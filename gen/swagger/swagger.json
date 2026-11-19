@@ -5155,7 +5155,7 @@
                         "TerminalID": []
                     }
                 ],
-                "description": "Creates an idempotent merchant checkout handoff authenticated by terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone. JWT and gateway Subject/Tenant/Context headers are not required.\nReturns a dual credit_kinds eligibility preview. The merchant website selects a kind via POST .../credit-kind before Hosted START. Create itself does not prepare financing offers.",
+                "description": "Creates an idempotent merchant checkout handoff authenticated by terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone. JWT and gateway Subject/Tenant/Context headers are not required.\nReturns a dual credit_kinds eligibility preview and evaluation_generation. The merchant website selects a kind via PUT .../credit-kind (with expected_evaluation_generation) before Hosted START. Create itself does not prepare financing offers.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5756,14 +5756,14 @@
             }
         },
         "/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind": {
-            "post": {
+            "put": {
                 "security": [
                     {
                         "TerminalAPIKey": [],
                         "TerminalID": []
                     }
                 ],
-                "description": "Records the merchant-site credit-kind selection for an open Partner checkout. Idempotent for the same kind. Hosted START cannot override this selection.",
+                "description": "Records or replaces the merchant-site credit-kind selection for an open Partner checkout. Same-kind PUT is idempotent. A different kind on an still-editable open session clears the current Decision linkage and advances evaluation_generation exactly once; prior Decisions remain immutable history. Hosted START cannot override this selection. expected_evaluation_generation is mandatory and must match Partner Create (or the previous Select response) for genuine mutations; same-kind replays may return the current state without advancing generation.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5773,7 +5773,7 @@
                 "tags": [
                     "Checkout Sessions"
                 ],
-                "summary": "Select partner checkout credit kind",
+                "summary": "Select or replace partner checkout credit kind",
                 "parameters": [
                     {
                         "type": "string",
@@ -5815,7 +5815,7 @@
                         "required": true
                     },
                     {
-                        "description": "Selected credit kind",
+                        "description": "Selected credit kind and expected evaluation generation",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -7359,6 +7359,97 @@
                     }
                 }
             }
+        },
+        "/s/{code}": {
+            "get": {
+                "description": "Resolves an opaque short code and redirects the browser to the stored HTTPS destination with HTTP 302.\nPublic endpoint outside /api/v1: the short code is the only credential. Gateway auth headers, tenant context, and permissions are neither required nor evaluated.\nMounted under /s on the configured public short-link host. A request whose Host does not match that host is answered with HTTP 404 by the route guard, before any code lookup.\nUnknown, revoked, and expired codes return HTTP 404. A blank code returns HTTP 400.\nBad-request and not-found responses are empty-bodied by design, so public codes cannot be confirmed or enumerated through this endpoint.\nResolution responses carry Cache-Control: no-store, Pragma: no-cache, and Referrer-Policy: no-referrer so revocation and destination changes take effect immediately.\nCodes therefore do not leak through intermediate caches or Referer headers.\nThe destination is authoritative only in the Location header. The redirect body is a browser artifact and must not be parsed as a payload.",
+                "tags": [
+                    "Short Links"
+                ],
+                "summary": "Redirect a public short link to its destination",
+                "parameters": [
+                    {
+                        "minLength": 1,
+                        "type": "string",
+                        "description": "Opaque short-link code",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "302": {
+                        "description": "Redirect to the stored destination; Location carries the destination URL",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "headers": {
+                            "Cache-Control": {
+                                "type": "string",
+                                "description": "Always no-store"
+                            },
+                            "Location": {
+                                "type": "string",
+                                "description": "Absolute HTTPS destination URL"
+                            },
+                            "Pragma": {
+                                "type": "string",
+                                "description": "Always no-cache"
+                            },
+                            "Referrer-Policy": {
+                                "type": "string",
+                                "description": "Always no-referrer"
+                            },
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Blank short code; the body is empty",
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Code unknown, revoked, or expired, or the request Host is not the configured public short-link host; the body is empty",
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -7628,6 +7719,18 @@
                 "checkout_session_id": {
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                },
+                "credit_kind": {
+                    "description": "CreditKind is the Partner-selected financing kind when set. Omitted before\nPartner SelectCreditKind. Hosted GET is read-only and never accepts a\nbrowser override of this value.",
+                    "enum": [
+                        "pay_in_installments",
+                        "pay_next_month"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditKind"
+                        }
+                    ]
                 },
                 "currency": {
                     "allOf": [
@@ -7930,6 +8033,11 @@
                         "$ref": "#/definitions/checkoutsessionrs.creditKindPreviewSchema"
                     }
                 },
+                "evaluation_generation": {
+                    "description": "EvaluationGeneration is the optimistic-concurrency token Partner must\necho on SelectCreditKind (PUT .../credit-kind), including the first\nselection. Create starts at 1 and does not prepare offers.",
+                    "type": "integer",
+                    "example": 1
+                },
                 "expires_at": {
                     "type": "string"
                 },
@@ -7998,7 +8106,8 @@
         "checkoutsessionrs.SelectCreditKindRequestSchema": {
             "type": "object",
             "required": [
-                "credit_kind"
+                "credit_kind",
+                "expected_evaluation_generation"
             ],
             "properties": {
                 "credit_kind": {
@@ -8011,6 +8120,12 @@
                             "$ref": "#/definitions/model.CreditKind"
                         }
                     ]
+                },
+                "expected_evaluation_generation": {
+                    "description": "ExpectedEvaluationGeneration fences concurrent / delayed PUT retries.\nRequired for every selection mutation, including the first selection\n(echo evaluation_generation from Partner Create).",
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 1
                 }
             }
         },
@@ -8031,6 +8146,11 @@
                             "$ref": "#/definitions/model.CreditKind"
                         }
                     ]
+                },
+                "evaluation_generation": {
+                    "description": "EvaluationGeneration is the authoritative generation after selection.\nEcho it on a subsequent replacement PUT as expected_evaluation_generation.",
+                    "type": "integer",
+                    "example": 1
                 },
                 "expires_at": {
                     "type": "string"

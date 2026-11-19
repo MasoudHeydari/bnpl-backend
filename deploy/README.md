@@ -7,9 +7,9 @@ files into a unified manifest. Darkoob resolves service names as
 
 | Deployment | Always-on containers | Separate one-shot jobs |
 | --- | --- | --- |
-| infrastructure | Postgres, Redis, Kafka, Temporal, Temporal UI | Kafka topics |
+| infrastructure | Postgres, Redis, Kafka (`compose.yaml` service `kafka`), Temporal, Temporal UI | Kafka topics (`jobs.yaml` service `kafka-init`; image under `kafka-init/`) |
 | gateway | Envoy | — |
-| bnpl | API and internal scheduled runtime | migrate, disposable dev bootstrap |
+| bnpl (`bnpl/hamravesh`) | API and internal scheduled runtime | migrate, disposable dev bootstrap |
 | identity | API, outbox, revocation, notification workers | migrate, seed |
 | customer | API | migrate |
 | financial-core | API, outbox, provider-start, accounting workers | migrate |
@@ -30,7 +30,11 @@ for ENV values to set in the Darkoob panel; they are not `env_file` inputs.
    The PostgreSQL first-boot script creates five databases (bnpl, identity,
    customer, financial_core, notification) but not their application roles.
 3. Run Kafka topic initialization from `infrastructure/jobs.yaml` once after
-   Kafka is reachable. Its script is copied into its own image, not bind-mounted.
+   Kafka is reachable. The broker itself is the `kafka` service in
+   `infrastructure/compose.yaml`; `kafka-init/` is only the one-shot topic
+   bootstrap image/script. `KAFKA_TOPICS` is set on the `kafka-init` job in
+   `jobs.yaml` (keep aligned with `docker-compose.local.yml` defaults). Its
+   script is copied into its own image, not bind-mounted.
 4. Provision service DB roles and run the team's `jobs.yaml` migrations. BNPL
    DBAdmin uses the command **`db migrate`**; do NOT use `migrate up`. It
    requires separately provisioned admin, bnpl_migrator, and bnpl logins. On
@@ -41,16 +45,26 @@ for ENV values to set in the Darkoob panel; they are not `env_file` inputs.
 
 ## Configuration contracts
 
+Internal service DNS follows Hamravesh Darkoob FAQ form
+`SVC_NAME.NS.svc` (not Pod/Service IP). For this environment:
+
 - Postgres: `postgres.parstis-technology-dpay-dev.svc:5432`
 - Kafka: `kafka.parstis-technology-dpay-dev.svc:29092`
 - Redis: `redis.parstis-technology-dpay-dev.svc:6379`
 - Temporal: `temporal.parstis-technology-dpay-dev.svc:7233`
 - Team API/gRPC URLs follow the same internal DNS pattern. Keep Kubernetes
   network access restricted; this bundle does not create NetworkPolicies.
+- Darkoob Compose import supports only: `image`, `command`, `entrypoint`,
+  `ports`, `environment`, `volumes`, `depends_on` (Compose >= 3.0). Do not
+  rely on `restart`, `profiles`, `networks`, `env_file`, `healthcheck`,
+  `build`, `container_name`, `tmpfs`, or YAML anchors/`x-*` merge keys.
+- BNPL ENV checklist for Darkoob: repo-root `.env.dev.hamravesh.example`
+  (mirror of `.env.example` with Hamravesh DNS defaults). Manifests under
+  `deploy/bnpl/hamravesh/` stay in sync with that file.
 - BNPL: `APP_EXECUTABLE=./bnpl`, `MESSAGING_PROVIDER=kafka`,
-  `POSTGRES_DB=bnpl`. BNPL uses PGPass roles, **not** the shared Postgres
-  bootstrap user. Placeholder passwords and any `REPLACE_...` values must
-  be entered/corrected in Darkoob ENV before deployment.
+  `POSTGRES_DB=bnpl`, `GIN_HOST=0.0.0.0`. BNPL uses PGPass roles, **not** the
+  shared Postgres bootstrap user. Placeholder passwords and any `REPLACE_...`
+  values must be entered/corrected in Darkoob ENV before deployment.
 - The published BNPL image does not include mTLS client PEMs. The runtime
   Compose file decodes panel-provided base64 PEMs to private files under
   `/tmp/dpay-grpc` before launching the existing entrypoint. Confirm CA,
@@ -79,12 +93,43 @@ use `docker-compose.local.yml`. The old unified
 `docker-compose.dev.yml` handoff is replaced by this folder; local assets
 are intentionally duplicated where needed. No CI/CD changes.
 
-## Infrastructure image commands
+## Image build / Hamravesh push (Makefiles)
+
+Each deploy app has its own Makefile. **Build and push are separate**
+(`push-to-hamravesh` never rebuilds). Image name/tag/registry are Makefile
+env vars (`TAG`, `IMAGE_NAME`, `REGISTRY`, `REGISTRY_NAMESPACE`, …).
+
+From `deploy/`:
 
 ```sh
-cd deploy/infrastructure/postgres && make push-to-hamravesh
-cd deploy/gateway/envoy && make push-to-hamravesh
+make help
 
-docker build -t registry.hamdocker.ir/parstis-technology/dpay-kafka-init:v0.1.0 deploy/infrastructure/kafka-init
-docker push registry.hamdocker.ir/parstis-technology/dpay-kafka-init:v0.1.0
+# BNPL (built from repo-root Dockerfile)
+make bnpl-image
+make bnpl-push-to-hamravesh
+make bnpl-image-dbadmin
+make bnpl-push-dbadmin-to-hamravesh
+
+# Gateway Envoy
+make gateway-image
+make gateway-push-to-hamravesh
+
+# Infrastructure images owned by this repo
+make postgres-image
+make postgres-push-to-hamravesh
+make kafka-init-image
+make kafka-init-push-to-hamravesh
 ```
+
+Or run inside an app directory:
+
+```sh
+cd deploy/bnpl/hamravesh && make image TAG=v0.1.0-development BUILD_ENV=development
+cd deploy/bnpl/hamravesh && make push-to-hamravesh TAG=v0.1.0-development
+cd deploy/infrastructure/kafka-init && make image && make push-to-hamravesh
+cd deploy/gateway && make image TAG=v0.1.0
+```
+
+Identity / Customer / Financial Core / Notification images are **not** built
+from this monorepo. Their Makefiles only support `tag` + `push-to-hamravesh`
+after you already have a local image (`SOURCE_IMAGE=... make -C identity tag`).
