@@ -106,6 +106,9 @@ usecases:
   contract:
     payment_result_processing_grace_period: ${CONTRACT_PAYMENT_RESULT_PROCESSING_GRACE_PERIOD}
     expiry_batch_size: ${CONTRACT_EXPIRY_BATCH_SIZE}
+    credit_debited_notification:
+      # Keep false until Notification confirms production command consumption.
+      enabled: ${CONTRACT_CREDIT_DEBITED_NOTIFICATION_ENABLED}
 
   customer_credit_limit:
 
@@ -188,6 +191,8 @@ infrastructure:
     slog:
       level: ${LOG_LEVEL}
       format: ${LOG_FORMAT}
+      # Optional dual-write path for Promtail on Hamravesh (empty = stdout only).
+      file: ${LOG_FILE}
 
   error_reporting:
     provider: ${ERROR_REPORTING_PROVIDER}
@@ -276,6 +281,7 @@ infrastructure:
         installment_payment_reconciliation_results: ${KAFKA_TOPIC_INSTALLMENT_PAYMENT_RECONCILIATION_RESULTS}
         installment_payment_reconciliation_acknowledgements: ${KAFKA_TOPIC_INSTALLMENT_PAYMENT_RECONCILIATION_ACKNOWLEDGEMENTS}
         notification_sms_requests: ${KAFKA_TOPIC_NOTIFICATION_SMS_REQUESTS}
+        notification_commands: ${KAFKA_TOPIC_NOTIFICATION_COMMANDS}
 
       producer:
         required_acks: ${KAFKA_PRODUCER_REQUIRED_ACKS}

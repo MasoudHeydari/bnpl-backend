@@ -90,6 +90,12 @@ func TestClassifyConfirmationExternalError(t *testing.T) {
 			want:         saga.StepOutcomeRetry,
 		},
 		{
+			name:         "external service unavailable is transient",
+			err:          cerr.ExternalServiceUnavailable(errors.New("fc down")),
+			attemptCount: 1,
+			want:         saga.StepOutcomeRetry,
+		},
+		{
 			name:         "too many requests backs off",
 			err:          cerr.NewPublic(cerr.CodeTooManyRequests, cerr.DefaultMessageKey(cerr.CodeTooManyRequests), errors.New("slow down"), cerr.Details{}),
 			attemptCount: 1,
@@ -127,7 +133,7 @@ func TestClassifyConfirmationExternalError(t *testing.T) {
 		},
 		{
 			name: "grpc unavailable shape after adapter normalization retries",
-			err: cerr.ServiceUnavailable(extcheckoutpayment.NewFailure(
+			err: cerr.ExternalServiceUnavailable(extcheckoutpayment.NewFailure(
 				extcheckoutpayment.FailureClassTransient,
 				errors.New("financial core unavailable (grpc_code=Unavailable)"),
 			)),
@@ -252,6 +258,51 @@ func TestClassifyConfirmationExternalError(t *testing.T) {
 			),
 			attemptCount: 1,
 			want:         saga.StepOutcomeManualReview,
+		},
+		{
+			name: "permission denied is non-retryable manual review",
+			err: cerr.Forbidden(extcheckoutpayment.NewFailure(
+				extcheckoutpayment.FailureClassPermanentAuth,
+				errors.New("acl"),
+			)),
+			attemptCount: 1,
+			want:         saga.StepOutcomeManualReview,
+		},
+		{
+			name: "unauthenticated is non-retryable manual review",
+			err: cerr.Unauthorized(extcheckoutpayment.NewFailure(
+				extcheckoutpayment.FailureClassPermanentAuth,
+				errors.New("token"),
+			)),
+			attemptCount: 1,
+			want:         saga.StepOutcomeManualReview,
+		},
+		{
+			name: "failed precondition is distinct non-retryable manual review",
+			err: cerr.Conflict(extcheckoutpayment.NewFailure(
+				extcheckoutpayment.FailureClassPermanentFailedPrecondition,
+				errors.New("scope missing"),
+			)),
+			attemptCount: 1,
+			want:         saga.StepOutcomeManualReview,
+		},
+		{
+			name: "not found reconciles without inventing absence",
+			err: cerr.ResourceNotFound(extcheckoutpayment.NewFailure(
+				extcheckoutpayment.FailureClassNotFound,
+				errors.New("missing"),
+			)),
+			attemptCount: 1,
+			want:         saga.StepOutcomeReconcile,
+		},
+		{
+			name: "ambiguous internal reconciles after budget",
+			err: cerr.InternalError(extcheckoutpayment.NewFailure(
+				extcheckoutpayment.FailureClassAmbiguous,
+				errors.New("fc internal"),
+			)),
+			attemptCount: 9,
+			want:         saga.StepOutcomeReconcile,
 		},
 		{
 			name:         "idempotency payload conflict is manual review",

@@ -331,6 +331,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.External.CheckoutPaymentClient,
 		a.External.ContractCancellationClient,
 		a.Repos.Outbox,
+		a.Repos.CheckoutSession,
 		a.Infrastructure.Clock,
 		a.Infrastructure.IdentifierGenerator,
 		a.Repos.Saga,
@@ -439,6 +440,10 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize checkout session use case: %w", op, err)
 	}
 
+	// Wire after both use cases exist to avoid an import cycle while keeping
+	// payment_pending expiry and hosted checkout session state aligned.
+	contractUseCase.SetHostedCheckoutSync(checkoutSessionUseCase)
+
 	paymentResultObserver, err := observer.NewFinancialCorePaymentResult(a.Infrastructure.Logger)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize financial core payment result observer: %w", op, err)
@@ -507,6 +512,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.Contract,
 		a.Repos.Outbox,
 		a.Infrastructure.IdentifierGenerator,
+		financialCorePaymentResultUseCase,
 		a.Infrastructure.Clock,
 		paymentAttemptReconciliationObserver,
 	)
@@ -645,17 +651,12 @@ func (a *App) NewUseCases() (UseCases, error) {
 		repaymentBatchSize = 200
 	}
 
-	notificationSchemaVersion := a.Config.Usecases.RepaymentReminder.NotificationSchemaVersion
-	if notificationSchemaVersion == 0 {
-		notificationSchemaVersion = 1
-	}
-
 	publicHost := strings.TrimSpace(a.Config.Usecases.ShortLink.PublicHost)
 	repaymentDestination := strings.TrimSpace(a.Config.Usecases.ShortLink.RepaymentDestinationURL)
 
-	notificationTopic := a.Config.Infrastructure.Messaging.Kafka.Topics.NotificationSMSRequests
+	notificationTopic := a.Config.Infrastructure.Messaging.Kafka.Topics.NotificationCommands
 	if notificationTopic == "" {
-		notificationTopic = "notification.sms.requests"
+		notificationTopic = "notification.commands.v1"
 	}
 
 	repaymentReminderUseCase, err := repaymentreminderuc.New(
@@ -675,7 +676,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 		publicHost,
 		repaymentDestination,
 		repaymentBatchSize,
-		notificationSchemaVersion,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize repayment reminder use case: %w", op, err)

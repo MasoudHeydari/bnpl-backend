@@ -7,7 +7,7 @@ files into a unified manifest. Darkoob resolves service names as
 
 | Deployment | Always-on containers | Separate one-shot jobs |
 | --- | --- | --- |
-| infrastructure | Postgres, Redis, Kafka (`compose.yaml` service `kafka`), Temporal, Temporal UI | Kafka topics (`jobs.yaml` service `kafka-init`; image under `kafka-init/`) |
+| infrastructure | Postgres, Redis, Kafka (`compose.yaml` service `kafka`), Temporal, Temporal UI, Loki, Promtail, Grafana | Kafka topics (`jobs.yaml` service `kafka-init`; image under `kafka-init/`) |
 | gateway | Envoy | — |
 | bnpl (`bnpl/hamravesh`) | API and internal scheduled runtime | migrate, disposable dev bootstrap |
 | identity | API, outbox, revocation, notification workers | migrate, seed |
@@ -65,11 +65,12 @@ Internal service DNS follows Hamravesh Darkoob FAQ form
   `POSTGRES_DB=bnpl`, `GIN_HOST=0.0.0.0`. BNPL uses PGPass roles, **not** the
   shared Postgres bootstrap user. Placeholder passwords and any `REPLACE_...`
   values must be entered/corrected in Darkoob ENV before deployment.
-- The published BNPL image does not include mTLS client PEMs. The runtime
-  Compose file decodes panel-provided base64 PEMs to private files under
-  `/tmp/dpay-grpc` before launching the existing entrypoint. Confirm CA,
-  SAN/server name, and TLS setting for FC, Customer and Notification; some
-  upstream handoff values in these configs are intentionally unfilled.
+- Hamravesh/dev BNPL runtime images (`runtime-development`) bake outbound
+  gRPC mTLS PEMs from `deploy/bnpl/hamravesh/certs` into
+  `/home/bnpluser/app/certs`. Compose points `EXTERNAL_*_GRPC_TLS_*_FILE`
+  there. Production images use target `runtime` without client keys.
+  Confirm CA, SAN/server name, and TLS settings for FC, Customer, and
+  Notification.
 - Envoy JWT issuer/audience and `GATEWAY_TRUST_PROOF` are runtime ENV,
   not image literals. **Rotate the gateway proof that was previously publicly
   committed**. TLS cert and key remain in the gitignored Gateway image
@@ -119,6 +120,12 @@ make postgres-image
 make postgres-push-to-hamravesh
 make kafka-init-image
 make kafka-init-push-to-hamravesh
+make loki-image
+make loki-push-to-hamravesh
+make promtail-image
+make promtail-push-to-hamravesh
+make grafana-image
+make grafana-push-to-hamravesh
 ```
 
 Or run inside an app directory:

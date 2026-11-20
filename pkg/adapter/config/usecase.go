@@ -118,13 +118,9 @@ type RepaymentReminder struct {
 	// page. Each page returns every eligible installment for those customers.
 	BatchSize int `yaml:"batch_size"`
 
-	// NotificationSchemaVersion selects the Kafka payload schema for reminder
-	// and collections-default notification outbox events:
-	//   1 — legacy notificationsms.Event (default)
-	//   2 — Notification Service envelope (EventV2)
-	// Enable 2 only after Notification confirms v2 consumer support on the
-	// shared topic. Existing Outbox rows are never rewritten; the publisher
-	// republishes durable payload bytes unchanged.
+	// NotificationSchemaVersion is retained for config compatibility only.
+	// Reminder/default SMS always publish Notification commands.v1 envelopes
+	// to notification.commands.v1; this field is ignored at runtime.
 	NotificationSchemaVersion int `yaml:"notification_schema_version"`
 }
 
@@ -542,6 +538,16 @@ type Contract struct {
 
 	// ExpiryBatchSize configures how many contracts are expired per batch.
 	ExpiryBatchSize int `yaml:"expiry_batch_size"`
+
+	// CreditDebitedNotification gates SMS commands after definitive credit debit.
+	CreditDebitedNotification CreditDebitedNotification `yaml:"credit_debited_notification"`
+}
+
+// CreditDebitedNotification configures credit-debited SMS command publication.
+// Keep disabled until Notification confirms production consumption.
+type CreditDebitedNotification struct {
+	// Enabled controls whether activation exposure increases enqueue a command.
+	Enabled bool `yaml:"enabled"`
 }
 
 func (c Contract) newUseCase(
@@ -559,8 +565,10 @@ func (c Contract) newUseCase(
 	checkoutPaymentClient extcheckoutpayment.Client,
 	contractCancellationClient extcontractcancellation.Client,
 	outbox repo.Outbox,
+	checkoutSession repo.CheckoutSession,
 	clk clock.Clock,
 	auditDestination string,
+	notificationCommandsTopic string,
 	idGenerator identifier.Generator,
 	paymentReturnURL string,
 	cancellationSagaRepo repo.Saga,
@@ -590,8 +598,10 @@ func (c Contract) newUseCase(
 		checkoutPaymentClient,
 		contractCancellationClient,
 		outbox,
+		checkoutSession,
 		clk,
 		auditDestination,
+		notificationCommandsTopic,
 		idGenerator,
 		paymentReturnURL,
 		c.PaymentResultProcessingGracePeriod,
@@ -603,6 +613,7 @@ func (c Contract) newUseCase(
 		jurisdictions,
 		logger,
 		businessMetrics,
+		c.CreditDebitedNotification.Enabled,
 		newCreditUsageGuard,
 		observer,
 	)
@@ -778,7 +789,7 @@ func (p PaymentAttemptReconciliation) newUseCase(
 	contractRepo repo.Contract,
 	outbox repo.Outbox,
 	idGenerator identifier.Generator,
-	reconciliationRequestsDestination string,
+	paymentStatus paymentattemptreconciliationuc.PaymentStatusRecoverer,
 	auditDestination string,
 	clk clock.Clock,
 	observer paymentattemptreconciliationuc.Observer,
@@ -794,7 +805,7 @@ func (p PaymentAttemptReconciliation) newUseCase(
 		contractRepo,
 		outbox,
 		idGenerator,
-		reconciliationRequestsDestination,
+		paymentStatus,
 		auditDestination,
 		p.BatchSize,
 		p.SubmittedExpiryGrace,

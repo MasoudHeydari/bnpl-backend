@@ -276,6 +276,7 @@ func (uc *UseCase) Process(ctx context.Context, input ProcessInput) (ProcessOutp
 			case installmentpaymentreconciliation.FailedResultStatus:
 				return uc.handleFailed(
 					ctx,
+					tx,
 					inboxQ,
 					outboxQ,
 					paymentAttemptQ,
@@ -290,12 +291,10 @@ func (uc *UseCase) Process(ctx context.Context, input ProcessInput) (ProcessOutp
 			case installmentpaymentreconciliation.CanceledResultStatus:
 				return uc.handleCanceled(
 					ctx,
+					tx,
 					inboxQ,
 					outboxQ,
 					paymentAttemptQ,
-					contractQ,
-					installmentQ,
-					installmentChargeQ,
 					inboxID,
 					input,
 					attempt,
@@ -988,6 +987,7 @@ func (uc *UseCase) handleSucceeded(
 
 func (uc *UseCase) handleFailed(
 	ctx context.Context,
+	tx repo.Tx,
 	inboxQ repo.InboxTxQueryer,
 	outboxQ repo.OutboxTxQueryer,
 	paymentAttemptQ repo.PaymentAttemptTxQueryer,
@@ -1075,6 +1075,20 @@ func (uc *UseCase) handleFailed(
 		return err
 	}
 
+	// FAILED closes only the PaymentAttempt. Keep payment_pending and reopen
+	// the hosted checkout so Confirm can mint a replacement attempt — same
+	// policy as the payment-result path.
+	if failedAttempt.Purpose == model.CheckoutFirstInstallmentFinancialCorePaymentPurpose {
+		if err := uc.paymentResult.SyncCheckoutAfterRetryablePaymentTerminal(
+			ctx,
+			tx,
+			failedAttempt.ContractID,
+			now,
+		); err != nil {
+			return err
+		}
+	}
+
 	return uc.finishReconciliationAcknowledgement(
 		ctx,
 		inboxQ,
@@ -1095,12 +1109,10 @@ func (uc *UseCase) handleFailed(
 
 func (uc *UseCase) handleCanceled(
 	ctx context.Context,
+	tx repo.Tx,
 	inboxQ repo.InboxTxQueryer,
 	outboxQ repo.OutboxTxQueryer,
 	paymentAttemptQ repo.PaymentAttemptTxQueryer,
-	contractQ repo.ContractTxQueryer,
-	installmentQ repo.InstallmentTxQueryer,
-	installmentChargeQ repo.InstallmentChargeTxQueryer,
 	inboxID model.InboxID,
 	input ProcessInput,
 	attempt model.PaymentAttempt,
@@ -1171,14 +1183,7 @@ func (uc *UseCase) handleCanceled(
 		return err
 	}
 
-	if err := finalizeCanceledCheckoutContract(
-		ctx,
-		contractQ,
-		installmentQ,
-		installmentChargeQ,
-		canceledAttempt,
-		now,
-	); err != nil {
+	if err := uc.finalizeCanceledCheckoutContract(ctx, tx, canceledAttempt, now); err != nil {
 		return err
 	}
 
@@ -1214,14 +1219,16 @@ func (uc *UseCase) handleCanceled(
 	)
 }
 
-// finalizeCanceledCheckoutContract closes a payment_pending checkout only after
-// Financial Core has authoritatively resolved the payment as canceled/not-found.
-// Installment-repayment cancellations do not change the contract lifecycle.
-func finalizeCanceledCheckoutContract(
+// finalizeCanceledCheckoutContract aligns local checkout state after Financial
+// Core authoritatively canceled a checkout PaymentAttempt.
+//
+// CANCELLED closes only that attempt — not the whole purchase. The
+// payment_pending Contract is kept and the CheckoutSession returns to open so
+// Confirm can mint a replacement attempt, matching the payment-result path.
+// Installment-repayment cancellations do not touch checkout lifecycle.
+func (uc *UseCase) finalizeCanceledCheckoutContract(
 	ctx context.Context,
-	contractQ repo.ContractTxQueryer,
-	installmentQ repo.InstallmentTxQueryer,
-	installmentChargeQ repo.InstallmentChargeTxQueryer,
+	tx repo.Tx,
 	attempt model.PaymentAttempt,
 	now time.Time,
 ) error {
@@ -1229,28 +1236,12 @@ func finalizeCanceledCheckoutContract(
 		return nil
 	}
 
-	contractRow, err := contractQ.LockByID(ctx, attempt.ContractID)
-	if err != nil {
-		return err
-	}
-
-	if contractRow.Status != model.PaymentPendingContractStatus {
-		return nil
-	}
-
-	if _, err := contractQ.MarkCanceledFromPaymentPending(ctx, contractRow.ID, now, now); err != nil {
-		return err
-	}
-
-	if _, err := installmentQ.ExpireOfferedByContractID(ctx, contractRow.ID, now); err != nil {
-		return err
-	}
-
-	if _, err := installmentChargeQ.CancelOfferedByContractID(ctx, contractRow.ID, now); err != nil {
-		return err
-	}
-
-	return nil
+	return uc.paymentResult.SyncCheckoutAfterRetryablePaymentTerminal(
+		ctx,
+		tx,
+		attempt.ContractID,
+		now,
+	)
 }
 
 func (uc *UseCase) handleNotFound(
