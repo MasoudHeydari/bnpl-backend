@@ -52,7 +52,9 @@ type OfferInstallmentSchema struct {
 
 // OfferSchema is the swagger-stable financing offer projection.
 //
-// A denied offer carries only outcome; every financing field is omitted.
+// A denied offer normally carries only outcome. When denial is a capacity
+// shortfall (insufficient available credit), available_credit_minor may also be
+// present so Partner on_create SelectCreditKind can explain the refusal.
 type OfferSchema struct {
 	Outcome                        checkoutsessionuc.OfferOutcome `json:"outcome" enums:"approved,denied"`
 	CreditKind                     model.CreditKind               `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
@@ -85,6 +87,18 @@ type CancelResponseSchema cancelResponse
 // CancelSuccessSchema is a schema-only success envelope for checkout cancellation.
 type CancelSuccessSchema struct {
 	Data CancelResponseSchema            `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
+// VerifyByMerchantRequestSchema is a schema-only merchant Verify request body.
+type VerifyByMerchantRequestSchema verifyByMerchantRequest
+
+// VerifyByMerchantResponseSchema is a schema-only merchant Verify response.
+type VerifyByMerchantResponseSchema verifyByMerchantResponse
+
+// VerifyByMerchantSuccessSchema is a schema-only success envelope for merchant Verify.
+type VerifyByMerchantSuccessSchema struct {
+	Data VerifyByMerchantResponseSchema  `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
 
@@ -122,18 +136,6 @@ type ReturnDestinationResponseSchema returnDestinationResponse
 type ReturnDestinationSuccessSchema struct {
 	Data ReturnDestinationResponseSchema `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
-
-// UpsertWebhookDestinationRequestSchema is a schema-only webhook destination body.
-type UpsertWebhookDestinationRequestSchema upsertWebhookDestinationRequest
-
-// WebhookDestinationResponseSchema is a schema-only webhook destination response.
-type WebhookDestinationResponseSchema webhookDestinationResponse
-
-// WebhookDestinationSuccessSchema is a schema-only success envelope for webhook destinations.
-type WebhookDestinationSuccessSchema struct {
-	Data WebhookDestinationResponseSchema `json:"data"`
-	Meta serdser.SuccessMetaNoPagination  `json:"meta"`
 }
 
 // HostedExternalGetResponseSchema is a schema-only hosted external page projection.

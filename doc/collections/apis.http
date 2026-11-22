@@ -11,9 +11,11 @@
 # After a JSON body only ### may follow; plain # there is parsed as body.
 #
 # Suggested partner → hosted checkout flow:
-#   Merchant terminal Provision → Partner return/webhook destinations →
+#   Merchant terminal Provision → Partner return destination →
 #   Partner Create → Hosted GET → Hosted Start → Hosted Confirm (+ OTP) →
-#   Hosted Return / Partner Get status. No x-auth-* on Hosted or Partner routes.
+#   Hosted Return (UX only) → Partner Get status (verify_pending) →
+#   Partner Verify → Partner Get status (verified_by_merchant).
+#   No x-auth-* on Hosted or Partner routes.
 
 ### Health — Liveness
 # Checks that the process is alive (K8s liveness). No dependency probes.
@@ -170,13 +172,32 @@ X-API-Key: {{merchant.api_key}}
 POST {{base_url}}/api/v1/partner/checkout-sessions
 Accept: application/json
 Content-Type: application/json
+# Why: poll outcome instead of trusting browser return. Returns
+# verification_deadline_at when verify_pending; verified_at when verified_by_merchant.
+# Auth: X-Terminal-Id + X-API-Key. Requires
+# bnpl:checkout-sessions:read:merchant on the terminal.
+GET {{base_url}}/api/v1/partner/checkout-sessions/{{runtime.checkout_session_id}}
+Accept: application/json
+X-Terminal-Id: {{merchant.terminal_id}}
+X-API-Key: {{merchant.api_key}}
+
+### Partner checkout — Verify session (merchant)
+# Explicit merchant acceptance after durable FC success (status verify_pending).
+# Why: browser return is UX only; fulfillment requires verified_by_merchant.
+# Auth: X-Terminal-Id + X-API-Key. Requires
+# bnpl:checkout-sessions:create:merchant (CheckoutSessionsCreateMerchant).
+# Body merchant_order_id must match the value used at Partner Create.
+# Idempotent when already verified. Prerequisite: Inquiry shows verify_pending
+# within verification_deadline_at.
+POST {{base_url}}/api/v1/partner/checkout-sessions/{{runtime.checkout_session_id}}/verify
+Accept: application/json
+Content-Type: application/json
 X-Terminal-Id: {{merchant.terminal_id}}
 X-API-Key: {{merchant.api_key}}
 
 {
-  "online_store_id": "{{merchant.online_store_id}}",
-  "merchant_order_id": "{{merchant.merchant_order_id_prefix}}-{{$timestamp}}",
-  "idempotency_key": "partner-checkout-{{$timestamp}}",
+  "merchant_order_id": "{{runtime.merchant_order_id}}"
+}
   "customer_reference": "{{merchant.customer_reference}}",
   "customer_phone": "{{merchant.customer_phone}}",
   "return_destination": "{{merchant.return_destination}}",
@@ -258,7 +279,7 @@ Content-Type: application/json
   "otp": "{{runtime.checkout_otp}}"
 }
 
-### Hosted checkout — Confirmation status (poll after inconclusive Confirm)
+# UX only — merchant backend must Inquire and Verify; never fulfill from redirect.
 # Unauthenticated. Read-only projection; never starts a Saga or calls Financial Core.
 # Use after Confirm HTTP timeout / ambiguous result. Poll while confirmation_status=processing.
 # completed/show_success only when CheckoutSession is completed. reconfirm_required after
