@@ -6,7 +6,7 @@ Independent BNPL deployment for namespace `parstis-technology-dpay-dev`.
 
 | File | Role |
 | --- | --- |
-| `compose.yaml` | Always-on `bnpl` app (Darkoob Compose import; mounts `dpay_service_logs` for Loki) |
+| `compose.yaml` | Always-on `bnpl` app (Darkoob Compose import; mounts log disk for Promtail scrape) |
 | `jobs.yaml` | One-shot `bnpl-migrate` / `bnpl-init` / `bnpl-import-trusted-customers` |
 | `trusted-customers.csv` | Trusted-cohort mobiles baked into the runtime image for the import job |
 | `certs/` | Dev outbound gRPC mTLS PEMs baked into `runtime-development` |
@@ -20,6 +20,14 @@ Canonical BNPL runtime ENV: repo-root
 import job uses the runtime image and the same runtime ENV shape as `compose.yaml`
 `bnpl` (TLS paths point at image-baked certs under `/home/bnpluser/app/certs/`).
 
+### Sentry (error reporting)
+
+Compose sets `ERROR_REPORTING_PROVIDER=sentry`. Put `SENTRY_DSN` (and
+optionally `SENTRY_RELEASE`) in the Darkoob panel from `secrets.example`.
+The app already reports panics and unexpected HTTP/runtime errors through the
+core `errorreporting` port and the Sentry adapter — no `sentrygin` middleware
+or process-global `sentry.Init` is required.
+
 ## Hamravesh constraints
 
 - Internal DNS: `SVC_NAME.NS.svc` (for example
@@ -27,6 +35,10 @@ import job uses the runtime image and the same runtime ENV shape as `compose.yam
 - Listen on `0.0.0.0` (`GIN_HOST=0.0.0.0`) so cluster traffic reaches the app.
 - Darkoob Compose import supports only: `image`, `command`, `entrypoint`,
   `ports`, `environment`, `volumes`, `depends_on` (Compose >= 3.0).
+  See [Hamravesh docs](https://docs.hamravesh.com/products/darkube/create/docker-compose/).
+- Darkoob disks are per-app and do not share across `bnpl` and `promtail`.
+  File-based Promtail scrape needs a platform-shared disk (or another ship
+  path); see `deploy/infrastructure/promtail/README.md`.
 - `jobs.yaml` must use **flow-form** exec arrays on one line, e.g.
   `command: ["db", "migrate"]` /
   `["policy-assignment", "import-trusted", "--file", "...", "--actor", "..."]`.
