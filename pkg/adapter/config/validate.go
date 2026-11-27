@@ -106,6 +106,10 @@ func (c *Config) Validate() error {
 		return err
 	}
 
+	if err := c.validateMerchantParticipation(env); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -636,7 +640,7 @@ func (m Messaging) validate(env model.RuntimeEnvironment) error {
 			return fmt.Errorf("%s: invalid infrastructure.messaging.kafka.consumer.quarantine_topic: value or group_id is required", op)
 		}
 
-		for _, topic := range m.Kafka.Consumer.Topics {
+		for _, topic := range m.Kafka.Consumer.SubscriptionTopics() {
 			if strings.TrimSpace(topic) == quarantineTopic {
 				return fmt.Errorf("%s: infrastructure.messaging.kafka.consumer.quarantine_topic must not be consumed by the same consumer group", op)
 			}
