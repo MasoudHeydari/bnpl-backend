@@ -22,9 +22,9 @@ import (
 //	@Tags			Merchant Branches
 //	@Produce		json
 //	@Param			x-auth-subject-id	header		string						true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
-//	@Param			x-auth-tenant-id	header		string						true	"Authenticated tenant UUID"																				format(uuid)
-//	@Param			x-auth-context-id	header		string						true	"Authenticated business-context UUID"																	format(uuid)
-//	@Param			x-auth-permissions	header		string						true	"Comma-separated gateway permissions"																	example(bnpl:branches:read:merchant)
+//	@Param			x-auth-tenant-id	header		string						true	"Authenticated tenant UUID"																						format(uuid)
+//	@Param			x-auth-context-id	header		string						true	"Authenticated business-context UUID"																			format(uuid)
+//	@Param			x-auth-permissions	header		string						true	"Comma-separated gateway permissions"																			example(bnpl:branches:read:merchant)
 //	@Param			X-Trace-Id			header		string						false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string						false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string						false	"Optional; reused when present otherwise generated. Always returned."

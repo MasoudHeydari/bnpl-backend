@@ -52,7 +52,7 @@ func eligibleEligibilityInput() checkout.EligibilityInput {
 			Status:             model.ActiveMerchantStatus,
 			Currencies:         []model.Currency{model.IRRCurrency},
 			MaxAmountMinor:     1_000_000,
-			MaxAmountCurrency:  model.IRRCurrency,
+			Currency:           model.IRRCurrency,
 			MaxTenureMonths:    12,
 			Jurisdiction:       model.IRJurisdiction,
 		},
@@ -206,7 +206,7 @@ func TestEvaluateEligibility_DenialBranches(t *testing.T) {
 		{
 			name: "merchant amount currency mismatch",
 			mutate: func(in *checkout.EligibilityInput) {
-				in.MerchantProfile.MaxAmountCurrency = model.USDCurrency
+				in.MerchantProfile.Currency = model.USDCurrency
 			},
 			wantReason: model.MerchantAmountCurrencyMismatchDecisionReason,
 		},

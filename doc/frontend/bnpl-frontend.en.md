@@ -143,8 +143,8 @@ Every route below uses the gateway identity context and the listed backend permi
 
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/customer-credit` | `bnpl:credit-limits:read:self` | `200` |
-| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:credit-limits:create:self` | `201` new grant; `202` new pending request; `200` replay/rejection |
+| `GET` | `/api/v1/customer-credit` | `bnpl:creditlimits:read:self` | `200` |
+| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:creditlimits:create:self` | `201` new grant; `202` new pending request; `200` replay/rejection |
 | `POST` | `/api/v1/checkout-decisions` | `bnpl:decisions:create:self` | `201` new; `200` replay |
 | `POST` | `/api/v1/checkout-decisions/{decision_id}/contracts` | `bnpl:contracts:create:self` | `201` new; `200` existing |
 | `POST` | `/api/v1/contracts/{contract_id}/cancel` | `bnpl:contracts:cancel:self` | `202` started; `200` replay |
@@ -551,10 +551,10 @@ These are **gateway-authenticated merchant dashboard routes**, **not** the termi
 
 | Method | Path | Permission | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/merchant` | `bnpl:merchant-profile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
+| `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
 | `GET` | `/api/v1/merchant/branches` | `bnpl:branches:read:merchant` | Physical and online branches (`external_branch_id`) |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Active BNPL sales |
-| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchant-terminals:manage:merchant` | Terminal list and credential metadata; **never plaintext key** |
+| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchantterminals:manage:merchant` | Terminal list and credential metadata; **never plaintext key** |
 | `POST` | `/api/v1/merchant/terminal` | Same | Provision one terminal; `Idempotency-Key` required; `201`/`200` |
 | `POST` | `/api/v1/merchant/terminal/credentials/rotate` | Same | Rotate key; `Idempotency-Key` required; optional `{"grace_period_seconds":3600}` |
 | `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | Same | Retire a key according to backend policy |
@@ -572,7 +572,7 @@ Authenticated **admin** APIs (gateway permissions, not terminal keys):
 | Method | Path | Permission |
 | --- | --- | --- |
 | `GET` | `/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds` | `bnpl:merchants:read:any` |
-| `PUT` | `/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds/{credit_kind}` | `bnpl:merchants:credit-kinds:update:any` |
+| `PUT` | `/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds/{credit_kind}` | `bnpl:merchants:creditkinds:update:any` |
 
 `PUT` body: `{"enabled": true|false}`. Defaults: `pay_in_installments` enabled unless disabled; `pay_next_month` **disabled until explicitly enabled**. Partner checkout selection fails for disabled kinds. These endpoints are **not** for Partner Backend terminal credentials.
 

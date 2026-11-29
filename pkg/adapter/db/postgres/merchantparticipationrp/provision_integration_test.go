@@ -51,17 +51,12 @@ func (f *merchantClient) ReportProgress(_ context.Context, p merchant.Progress) 
 	return merchant.Snapshot{
 		RequestID:           p.RequestID,
 		BusinessLine:        "bnpl",
-		Environment:         "SANDBOX",
 		Status:              p.Status,
 		DeclarationRevision: p.DeclarationRevision,
 		Issues:              p.Issues,
 		OwnerVersion:        p.OwnerVersion,
 		AccountReference:    p.AccountReference,
 	}, nil
-}
-
-func (f *merchantClient) GetOutletSetupEligibility(context.Context, model.ExternalMerchantID, model.ExternalBranchID) (merchant.OutletEligibility, error) {
-	return merchant.OutletEligibility{}, nil
 }
 
 func TestProvisionReplayAndDurableCallback(t *testing.T) {
@@ -98,13 +93,12 @@ func TestProvisionReplayAndDurableCallback(t *testing.T) {
 		DeclarationRevision:   1,
 		RequestID:             rid,
 		BusinessLine:          "bnpl",
-		Environment:           "SANDBOX",
 		TradeName:             "Synthetic store",
 		BaseApplicationStatus: "APPROVED",
 		SelfDeclaration: &model.MerchantSelfDeclaration{
-			MaxAmountMinor:    370_000_000,
-			MaxAmountCurrency: model.IRRCurrency,
-			MaxTenureMonths:   7,
+			MaxAmountMinor:  370_000_000,
+			Currency:        model.IRRCurrency,
+			MaxTenureMonths: 7,
 		},
 	}}
 	clk := adapterclock.NewFixed(time.Date(
@@ -137,10 +131,9 @@ func TestProvisionReplayAndDurableCallback(t *testing.T) {
 		RequestID:           rid,
 		ApplicationID:       aid,
 		DeclarationRevision: 1,
-		Environment:         "SANDBOX",
 		Event: model.InboxEvent{
 			EventID:            uuid.NewString(),
-			EventType:          "merchant_product_participation_requested",
+			EventType:          "merchant_business_line_participation_requested",
 			EventVersion:       "1",
 			SourceService:      "merchant_service",
 			Payload:            []byte(`{}`),
@@ -208,12 +201,14 @@ WHERE external_merchant_id = $1
 	clk.Time = clk.Time.Add(time.Minute)
 	client.unavailable = false
 	require.NoError(t, makeUC().DeliverDue(ctx))
-	require.Len(t, client.reports, 3)
+	require.Len(t, client.reports, 4)
 	require.Equal(t, client.reports[1], client.reports[2])
-	require.Equal(t, model.MerchantParticipationReady, client.reports[2].Status)
+	require.Equal(t, model.MerchantParticipationProvisioning, client.reports[2].Status)
 	require.Equal(t, int64(2), client.reports[2].OwnerVersion)
+	require.Equal(t, model.MerchantParticipationReady, client.reports[3].Status)
+	require.Equal(t, int64(3), client.reports[3].OwnerVersion)
 	var status string
-	err = pool.Pool.QueryRow(ctx, `SELECT delivery_status FROM merchant_participation_progress_deliveries WHERE request_id=$1 AND declaration_revision=2`, rid).Scan(&status)
+	err = pool.Pool.QueryRow(ctx, `SELECT delivery_status FROM merchant_participation_progress_deliveries WHERE request_id=$1 AND owner_version=3`, rid).Scan(&status)
 	require.NoError(t, err)
 	require.Equal(t, "delivered", status)
 
@@ -231,4 +226,51 @@ WHERE external_merchant_id = $1
 	err = pool.Pool.QueryRow(ctx, `SELECT max_amount_minor FROM merchant_profiles WHERE external_merchant_id=$1`, mid).Scan(&maxAmountMinor)
 	require.NoError(t, err)
 	require.Equal(t, int64(370_000_000), maxAmountMinor)
+
+	// Initial declaration completion can occur before the revision-zero report
+	// has been delivered. Retire the stale report without reusing owner version 1.
+	incomplete := input
+	incomplete.MerchantID = model.ExternalMerchantID(uuid.New())
+	incomplete.RequestID = model.MerchantParticipationRequestID(uuid.New())
+	incomplete.ApplicationID = model.MerchantApplicationID(uuid.New())
+	incomplete.DeclarationRevision = 0
+	incomplete.Event.EventID = uuid.NewString()
+	incomplete.Event.PayloadFingerprint = "sha256:" + strings.Repeat("d", 64)
+	client.reference = merchant.Reference{
+		MerchantID:            incomplete.MerchantID,
+		ApplicationID:         incomplete.ApplicationID,
+		RequestID:             incomplete.RequestID,
+		BusinessLine:          "bnpl",
+		Status:                "REQUESTED",
+		BaseApplicationStatus: "APPROVED",
+		TradeName:             "Second synthetic store",
+		AggregateVersion:      1,
+	}
+	require.NoError(t, uc.Process(ctx, incomplete))
+
+	completed := incomplete
+	completed.DeclarationRevision = 1
+	completed.Event.EventID = uuid.NewString()
+	completed.Event.PayloadFingerprint = "sha256:" + strings.Repeat("e", 64)
+	client.reference.DeclarationRevision = 1
+	client.reference.AggregateVersion = 2
+	client.reference.SelfDeclaration = &declaration
+	require.NoError(t, uc.Process(ctx, completed))
+
+	var staleStatus string
+	err = pool.Pool.QueryRow(ctx, `
+SELECT delivery_status
+FROM merchant_participation_progress_deliveries
+WHERE request_id = $1 AND owner_version = 1
+`, incomplete.RequestID).Scan(&staleStatus)
+	require.NoError(t, err)
+	require.Equal(t, "superseded", staleStatus)
+
+	before := len(client.reports)
+	require.NoError(t, uc.DeliverDue(ctx))
+	require.Len(t, client.reports, before+2)
+	require.Equal(t, model.MerchantParticipationProvisioning, client.reports[before].Status)
+	require.Equal(t, int64(2), client.reports[before].OwnerVersion)
+	require.Equal(t, model.MerchantParticipationReady, client.reports[before+1].Status)
+	require.Equal(t, int64(3), client.reports[before+1].OwnerVersion)
 }

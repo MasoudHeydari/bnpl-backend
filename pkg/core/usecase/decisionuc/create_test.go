@@ -270,7 +270,7 @@ func eligibleFixtures(now time.Time) (
 		Status:             model.ActiveMerchantStatus,
 		Currencies:         []model.Currency{model.IRRCurrency},
 		MaxAmountMinor:     1_000_000,
-		MaxAmountCurrency:  model.IRRCurrency,
+		Currency:           model.IRRCurrency,
 		MaxTenureMonths:    12,
 		Jurisdiction:       model.IRJurisdiction,
 	}

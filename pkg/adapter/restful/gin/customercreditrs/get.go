@@ -39,38 +39,38 @@ type GetSingleSuccessSchema struct {
 //	@Description	When a historical limit is expired, account status is expired; credit_request remains independent.
 //	@Description	For an active limit, limit_amount_minor is the governed total capacity and available_amount_minor is remaining usable credit; both are integer minor-unit amounts in the response currency.
 //
-// @Param credit_kind query string false "Optional single product" Enums(pay_in_installments,pay_next_month)
+//	@Param			credit_kind	query	string	false	"Optional single product"	Enums(pay_in_installments,pay_next_month)
 //
 //	@Tags			Credit Limits
 //	@Produce		json
-//	@Param			x-auth-subject-id		header		string				true	"Authenticated Identity Service subject UUID"															format(uuid)
-//	@Param			x-auth-mobile-number	header		string				true	"Canonical E.164 mobile from JWT auth_mobile_number (gateway-injected)"								example(+989121234567)
-//	@Param			x-auth-tenant-id		header		string				true	"Authenticated tenant UUID"																				format(uuid)
-//	@Param			x-auth-context-id		header		string				true	"Authenticated business-context UUID"																	format(uuid)
-//	@Param			x-auth-permissions		header		string				true	"Comma-separated gateway permissions"																	example(bnpl:credit-limits:read:self)
-//	@Param			X-Trace-Id			header		string				false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
-//	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."
-//	@Success		200					{object}	GetSuccessSchema	"All credit products returned"
-//	@Failure		400					{object}	serdser.ErrorResponse
-//	@Failure		401					{object}	serdser.ErrorResponse
-//	@Failure		403					{object}	serdser.ErrorResponse
-//	@Failure		500					{object}	serdser.ErrorResponse
-//	@Header			200					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			200					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			200					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Header			400					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			400					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			400					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Header			401					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			401					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			401					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Header			403					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			403					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			403					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Header			500					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Param			x-auth-subject-id		header		string				true	"Authenticated Identity Service subject UUID"							format(uuid)
+//	@Param			x-auth-mobile-number	header		string				true	"Canonical E.164 mobile from JWT auth_mobile_number (gateway-injected)"	example(+989121234567)
+//	@Param			x-auth-tenant-id		header		string				true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id		header		string				true	"Authenticated business-context UUID"									format(uuid)
+//	@Param			x-auth-permissions		header		string				true	"Comma-separated gateway permissions"									example(bnpl:creditlimits:read:self)
+//	@Param			X-Trace-Id				header		string				false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id			header		string				false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
+//	@Success		200						{object}	GetSuccessSchema	"All credit products returned"
+//	@Failure		400						{object}	serdser.ErrorResponse
+//	@Failure		401						{object}	serdser.ErrorResponse
+//	@Failure		403						{object}	serdser.ErrorResponse
+//	@Failure		500						{object}	serdser.ErrorResponse
+//	@Header			200						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			200						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			200						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			400						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			400						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			400						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			401						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			401						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			401						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			403						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			403						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			403						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			500						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			500						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			500						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
 //	@Router			/api/v1/customer-credit [get]
 func (rs *resource) Get(c *gin.Context) {

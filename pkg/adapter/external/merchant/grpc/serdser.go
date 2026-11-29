@@ -33,9 +33,9 @@ func toReference(response *merchantv1.GetParticipationRequestResponse) (merchant
 	var declaration *model.MerchantSelfDeclaration
 	if d := response.GetSelfDeclaration(); d != nil {
 		declaration = &model.MerchantSelfDeclaration{
-			MaxAmountMinor:    d.GetMaxAmountMinor(),
-			MaxAmountCurrency: model.Currency(d.GetMaxAmountCurrency()),
-			MaxTenureMonths:   uint(d.GetMaxTenureMonths()),
+			MaxAmountMinor:  d.GetMaxAmountMinor(),
+			Currency:        model.Currency(d.GetCurrency()),
+			MaxTenureMonths: uint(d.GetMaxTenureMonths()),
 		}
 	}
 
@@ -44,12 +44,12 @@ func toReference(response *merchantv1.GetParticipationRequestResponse) (merchant
 		ApplicationID:         applicationID,
 		RequestID:             snapshot.RequestID,
 		BusinessLine:          snapshot.BusinessLine,
-		Environment:           snapshot.Environment,
 		TradeName:             response.GetTradeName(),
 		BaseApplicationStatus: response.GetBaseApplicationStatus(),
 		Status:                snapshot.Status,
 		OwnerVersion:          snapshot.OwnerVersion,
 		DeclarationRevision:   snapshot.DeclarationRevision,
+		AggregateVersion:      snapshot.AggregateVersion,
 		SelfDeclaration:       declaration,
 	}, nil
 }
@@ -57,18 +57,18 @@ func toReference(response *merchantv1.GetParticipationRequestResponse) (merchant
 func toSnapshot(response *merchantv1.ParticipationSnapshot) (merchant.Snapshot, error) {
 	const op = "grpc.toSnapshot"
 
-	if response == nil || response.GetOwnerVersion() < 0 || response.GetDeclarationRevision() < 0 {
+	if response == nil ||
+		response.GetOwnerVersion() < 0 ||
+		response.GetDeclarationRevision() < 0 ||
+		response.GetAggregateVersion() <= 0 ||
+		response.GetBusinessLineCode() != "bnpl" ||
+		response.GetCredentialManagementOwner() != "bnpl" {
 		return merchant.Snapshot{}, fmt.Errorf("%s: invalid participation snapshot: %w", op, merchant.ErrBlocked)
 	}
 
 	id, err := model.ParseMerchantParticipationRequestID(response.GetRequestId())
 	if err != nil || id.IsZero() || id.String() != response.GetRequestId() {
 		return merchant.Snapshot{}, fmt.Errorf("%s: invalid request id: %w", op, merchant.ErrBlocked)
-	}
-
-	environment, err := mapEnvironment(response.GetEnvironment())
-	if err != nil {
-		return merchant.Snapshot{}, fmt.Errorf("%s: %w", op, err)
 	}
 
 	state, err := mapStatus(response.GetStatus())
@@ -92,10 +92,10 @@ func toSnapshot(response *merchantv1.ParticipationSnapshot) (merchant.Snapshot, 
 	return merchant.Snapshot{
 		RequestID:           id,
 		BusinessLine:        response.GetBusinessLineCode(),
-		Environment:         environment,
 		Status:              state,
 		OwnerVersion:        response.GetOwnerVersion(),
 		DeclarationRevision: response.GetDeclarationRevision(),
+		AggregateVersion:    response.GetAggregateVersion(),
 		AccountReference:    response.GetExternalAccountReference(),
 		Issues:              issues,
 	}, nil
@@ -114,6 +114,13 @@ func toProgressRequest(p merchant.Progress) (*merchantv1.ReportParticipationProg
 		OwnerVersion: p.OwnerVersion,
 	}
 	switch p.Status {
+	case model.MerchantParticipationProvisioning:
+		if p.AccountReference != "" || p.DeclarationRevision <= 0 || len(p.Issues) != 0 {
+			return nil, fmt.Errorf("%s: invalid provisioning report: %w", op, merchant.ErrBlocked)
+		}
+
+		request.Status = merchantv1.ParticipationStatus_PARTICIPATION_STATUS_PROVISIONING
+
 	case model.MerchantParticipationReady:
 		if p.AccountReference == "" || p.DeclarationRevision <= 0 || len(p.Issues) != 0 {
 			return nil, fmt.Errorf("%s: invalid readiness report: %w", op, merchant.ErrBlocked)
@@ -133,9 +140,7 @@ func toProgressRequest(p merchant.Progress) (*merchantv1.ReportParticipationProg
 		return nil, fmt.Errorf("%s: invalid report status: %w", op, merchant.ErrBlocked)
 	}
 
-	if p.DeclarationRevision > 0 {
-		request.DeclarationRevision = &p.DeclarationRevision
-	}
+	request.DeclarationRevision = &p.DeclarationRevision
 
 	for _, issue := range p.Issues {
 		request.Issues = append(request.Issues, &merchantv1.ParticipationIssue{
@@ -146,19 +151,6 @@ func toProgressRequest(p merchant.Progress) (*merchantv1.ReportParticipationProg
 	}
 
 	return request, nil
-}
-
-func mapEnvironment(value merchantv1.ParticipationEnvironment) (string, error) {
-	switch value {
-	case merchantv1.ParticipationEnvironment_PARTICIPATION_ENVIRONMENT_SANDBOX:
-		return "SANDBOX", nil
-
-	case merchantv1.ParticipationEnvironment_PARTICIPATION_ENVIRONMENT_LIVE:
-		return "LIVE", nil
-
-	default:
-		return "", fmt.Errorf("grpc.mapEnvironment: unknown environment: %w", merchant.ErrBlocked)
-	}
 }
 
 func mapStatus(value merchantv1.ParticipationStatus) (string, error) {
@@ -176,7 +168,7 @@ func mapStatus(value merchantv1.ParticipationStatus) (string, error) {
 		return "ACCEPTED", nil
 
 	case merchantv1.ParticipationStatus_PARTICIPATION_STATUS_PROVISIONING:
-		return "PROVISIONING", nil
+		return model.MerchantParticipationProvisioning, nil
 
 	case merchantv1.ParticipationStatus_PARTICIPATION_STATUS_READY:
 		return model.MerchantParticipationReady, nil

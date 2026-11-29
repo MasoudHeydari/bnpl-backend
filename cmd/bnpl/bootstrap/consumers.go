@@ -38,7 +38,6 @@ func (a *App) RegisterConsumers() (*consumers.Registry, error) {
 		handler, err := merchantparticipation.New(
 			a.UseCases.MerchantProvisioning,
 			a.Infrastructure.FingerprintHasher,
-			a.Config.External.Merchant.GRPC.Environment,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("%s: create merchant participation handler: %w", op, err)

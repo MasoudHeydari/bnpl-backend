@@ -5,12 +5,12 @@ package permission
 
 var (
 	CheckoutSessionsReadSelf = permission(
-		"bnpl:checkout-sessions:read:self",
+		"bnpl:checkoutsessions:read:self",
 		"Read own BNPL checkout sessions",
 		"Allows a customer to read their own BNPL checkout sessions.",
 	)
 	CheckoutSessionsStartSelf = permission(
-		"bnpl:checkout-sessions:start:self",
+		"bnpl:checkoutsessions:start:self",
 		"Start own BNPL checkout session",
 		"Allows a customer to start their own BNPL checkout session.",
 	)
@@ -25,12 +25,12 @@ var (
 		"Allows a customer to read their own BNPL checkout decisions.",
 	)
 	CreditLimitsReadSelf = permission(
-		"bnpl:credit-limits:read:self",
+		"bnpl:creditlimits:read:self",
 		"Read own BNPL credit limit",
 		"Allows a customer to read their own BNPL credit limit summary.",
 	)
 	CreditLimitsCreateSelf = permission(
-		"bnpl:credit-limits:create:self",
+		"bnpl:creditlimits:create:self",
 		"Create own BNPL credit limit",
 		"Allows a customer to initiate creation of their own BNPL credit limit.",
 	)
@@ -65,7 +65,7 @@ var (
 		"Allows a customer to cancel an active BNPL contract they own.",
 	)
 	RepaymentPlansReadSelf = permission(
-		"bnpl:repayment-plans:read:self",
+		"bnpl:repaymentplans:read:self",
 		"Read own BNPL repayment plans",
 		"Allows a customer to read their own BNPL repayment plans.",
 	)

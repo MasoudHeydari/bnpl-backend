@@ -134,8 +134,8 @@ Accept-Language: fa-IR
 
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/customer-credit` | `bnpl:credit-limits:read:self` | `200` |
-| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:credit-limits:create:self` | `201` تخصیص جدید؛ `202` درخواست Pending جدید؛ `200` تکرار یا رد درخواست |
+| `GET` | `/api/v1/customer-credit` | `bnpl:creditlimits:read:self` | `200` |
+| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:creditlimits:create:self` | `201` تخصیص جدید؛ `202` درخواست Pending جدید؛ `200` تکرار یا رد درخواست |
 | `POST` | `/api/v1/checkout-decisions` | `bnpl:decisions:create:self` | `201` جدید؛ `200` replay |
 | `POST` | `/api/v1/checkout-decisions/{decision_id}/contracts` | `bnpl:contracts:create:self` | `201` / `200` |
 | `POST` | `/api/v1/contracts/{contract_id}/cancel` | `bnpl:contracts:cancel:self` | `202` / `200` |
@@ -337,10 +337,10 @@ Idempotent بر اساس Decision. اگر `payment_required=true` و `redirect_u
 
 | Method | Path | Permission |
 | --- | --- | --- |
-| `GET` | `/api/v1/merchant` | `bnpl:merchant-profile:read:merchant` |
+| `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` |
 | `GET` | `/api/v1/merchant/branches` | `bnpl:branches:read:merchant` |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` |
-| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchant-terminals:manage:merchant` |
+| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchantterminals:manage:merchant` |
 | `POST` | `/api/v1/merchant/terminal` | همان؛ `Idempotency-Key` الزامی |
 | `POST` | `/api/v1/merchant/terminal/credentials/rotate` | همان؛ `Idempotency-Key` الزامی؛ Body اختیاری `{"grace_period_seconds":3600}` |
 | `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | همان |

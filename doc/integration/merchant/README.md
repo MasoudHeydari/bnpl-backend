@@ -1,6 +1,6 @@
 # Merchant participation and workspace access
 
-The authoritative participation contract is [Merchant gRPC v1](bnpl-participation-grpc.fa.md).
+The authoritative participation contract is [Merchant BNPL v1 final](contract/README.fa.md).
 The ordinary BNPL runtime consumes Merchant requests alongside its existing
 consumers and jobs. Merchant is an external provider (`grpc` or `noop`); there
 is no provisioning-only runtime and no Sandbox-specific domain policy.
@@ -18,6 +18,7 @@ Generate code with the existing tools before building or testing:
 ```sh
 make proto
 make mock
+make swagger
 make test-all
 ```
 
@@ -29,7 +30,6 @@ EXTERNAL_MERCHANT_PROVIDER=grpc
 EXTERNAL_MERCHANT_GRPC_ADDRESS=<merchant-private-host:port>
 EXTERNAL_MERCHANT_GRPC_TIMEOUT=5s
 EXTERNAL_MERCHANT_GRPC_CONNECTION_TIMEOUT=5s
-MERCHANT_PARTICIPATION_ENVIRONMENT=SANDBOX
 EXTERNAL_MERCHANT_GRPC_TLS_CA_FILE=<ca-file>
 EXTERNAL_MERCHANT_GRPC_TLS_CERT_FILE=<bnpl-client-cert-file>
 EXTERNAL_MERCHANT_GRPC_TLS_KEY_FILE=<bnpl-client-key-file>
@@ -45,13 +45,19 @@ Keep the other configured consumer subscriptions and scheduled tasks. The
 optional participation subscription is appended at consumer construction without
 mutating configuration. Set an appropriate isolated Kafka group and quarantine
 configuration. The default example uses the noop provider, no participation
-subscription and disabled delivery. SANDBOX requires development build/runtime;
-LIVE is rejected by configuration until separately agreed and tested.
+subscription and disabled delivery. The participation contract does not have an
+operational environment field or a development-only build restriction.
+
+**Implementation scope:** the participation and permission-code refactoring is
+not a complete implementation of the final integration. Do not enable commercial
+checkout or merchant-panel routes until the Outlet/Terminal refactoring, current
+Reference checks, lifecycle consumers and trusted Gateway are implemented and
+verified together.
 
 ## Participation and declarations
 
 The gRPC adapter uses existing mTLS, RPC deadlines and circuit breaker. The
-consumer validates the configured environment and matches the authoritative
+consumer validates the event envelope and matches the authoritative
 request, application, merchant and declaration revision. An older event does
 not evaluate a newer declaration; a future event waits for the reference.
 
@@ -63,12 +69,15 @@ and contradictory identities remain quarantine candidates.
 
 Request identity, immutable evaluation (request and declaration revision), and
 immutable progress delivery (event ID and owner version) are persisted together
-with the processed inbox record. Retries reuse the original report. A corrected
+with the processed inbox record. A successful evaluation enqueues PROVISIONING
+and READY in the same transaction; reports are delivered in owner-version order.
+Retries reuse the original report. A corrected
 declaration under the same request can be evaluated again. No terminal, outlet,
 financial entitlement or purchase source is created by participation READY.
 The existing funding, settlement, risk, jurisdiction and installment credit
-policy defaults remain unchanged. The outlet eligibility RPC is a reference
-operation only, not a user authorization check or an automatic setup operation.
+policy defaults remain unchanged. At revision zero, a report superseded by
+initial declaration completion is retained in history without blocking the new
+revision. The old Sandbox eligibility RPC has been removed.
 
 ## Panel authorization
 
@@ -77,7 +86,7 @@ and inject `x-auth-merchant-id`, `x-auth-outlet-scope`, and `x-auth-outlet-ids`
 after stripping client values. IDs are canonical UUIDs; the outlet list is a
 JSON array, not CSV. `ALL_OUTLETS` requires an empty list; `SELECTED_OUTLETS`
 with an empty list returns no outlet-scoped data. Merchant ID is not Subject ID.
-BNPL retains its existing operation permissions. Outlet restrictions are applied
+BNPL uses the [canonical permission-code catalog](permission-codes.md). Outlet restrictions are applied
 in SQL before counts and pagination; the external branch ID must be the actual
 Merchant outlet ID, never inferred from an online store ID. Terminal and API key
 operations require merchant-wide scope because the current terminal is owned by

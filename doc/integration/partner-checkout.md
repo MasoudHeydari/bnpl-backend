@@ -60,7 +60,7 @@ Merchant Backend -- POST .../verify --> BNPL  (merchant_order_id؛ سپس Fulfil
 
 ### ۳.۱. دریافت Terminal Credentials
 
-پنل Merchant با احراز هویت Gateway و Permission `bnpl:merchant-terminals:manage:merchant` این APIها را دارد:
+پنل Merchant با احراز هویت Gateway و Permission `bnpl:merchantterminals:manage:merchant` این APIها را دارد:
 
 | Method | Endpoint | کاربرد |
 | --- | --- | --- |
@@ -75,9 +75,9 @@ Merchant Backend -- POST .../verify --> BNPL  (merchant_order_id؛ سپس Fulfil
 
 | Permission روی Terminal | عملیات |
 | --- | --- |
-| `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMerchant`) | Create، Select credit kind، Verify (`POST .../verify`) و Cancel |
-| `bnpl:checkout-sessions:read:merchant` | Inquiry |
-| `bnpl:checkout-return-destinations:manage:merchant` | پیکربندی Return Destination |
+| `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerchant`) | Create، Select credit kind، Verify (`POST .../verify`) و Cancel |
+| `bnpl:checkoutsessions:read:merchant` | Inquiry |
+| `bnpl:checkoutreturndestinations:manage:merchant` | پیکربندی Return Destination |
 
 تغییر/Rotate کلید به‌معنی اعطای Permission جدید نیست. `403` با کلید صحیح می‌تواند نشان‌دهندهٔ نبود Permission باشد.
 
@@ -128,12 +128,12 @@ X-API-Key: ...
 
 | Method | Path | Permission |
 | --- | --- | --- |
-| `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkout-sessions:create:merchant` |
-| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkout-sessions:create:merchant` |
-| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkout-sessions:read:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkout-sessions:create:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkout-sessions:create:merchant` |
-| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkout-return-destinations:manage:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkoutsessions:create:merchant` |
+| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkoutsessions:read:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkoutsessions:create:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkoutreturndestinations:manage:merchant` |
 
 API پیکربندی Webhook Destination برای Partner وجود ندارد.
 
@@ -332,7 +332,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-Permission: `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMerchant`).
+Permission: `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerchant`).
 
 ~~~json
 {

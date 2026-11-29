@@ -106,7 +106,7 @@ func (c *Config) Validate() error {
 		return err
 	}
 
-	if err := c.validateMerchantParticipation(env); err != nil {
+	if err := c.validateMerchantParticipation(); err != nil {
 		return err
 	}
 

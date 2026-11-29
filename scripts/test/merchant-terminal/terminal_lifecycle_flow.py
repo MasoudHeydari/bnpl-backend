@@ -19,7 +19,7 @@ and expects a real JWT.
 Config (env, optional repo .env):
   BNPL_API_BASE                 default http://127.0.0.1:7080
   BNPL_EXTERNAL_MERCHANT_ID     default Damz seed (1e7c3dd4-…)
-  BNPL_MERCHANT_TERMINAL_PERM   default bnpl:merchant-terminals:manage:merchant
+  BNPL_MERCHANT_TERMINAL_PERM   default bnpl:merchantterminals:manage:merchant
   BNPL_ROTATE_GRACE_SECONDS     default 3600 (grace used in step 5)
   BNPL_CA_CERT / BNPL_SSL_INSECURE  same TLS helpers as checkout-flow
 """
@@ -44,7 +44,7 @@ from lib.api_client import APIClient  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 DEFAULT_EXTERNAL_MERCHANT_ID = "1e7c3dd4-0e8b-4ec1-aede-2a119f3ffecc"
-DEFAULT_MANAGE_PERM = "bnpl:merchant-terminals:manage:merchant"
+DEFAULT_MANAGE_PERM = "bnpl:merchantterminals:manage:merchant"
 REQUEST_DELAY_SECONDS = 0.5
 
 

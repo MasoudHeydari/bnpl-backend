@@ -2,19 +2,12 @@ syntax = "proto3";
 
 package parstis.merchant.participation.v1;
 
-option go_package = "github.com/parstis/bnpl-backend/gen/proto/merchant/participation/v1;merchantv1";
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/merchant/participation/v1;participationv1";
 
-// Private Merchant API. The server binds access to the authenticated workload and environment.
+// Private Merchant API. Authorization binds the authenticated workload to BNPL and the specific RPC.
 service MerchantParticipationService {
   rpc GetParticipationRequest(GetParticipationRequestRequest) returns (GetParticipationRequestResponse);
   rpc ReportParticipationProgress(ReportParticipationProgressRequest) returns (ParticipationSnapshot);
-  rpc GetOutletSetupEligibility(GetOutletSetupEligibilityRequest) returns (GetOutletSetupEligibilityResponse);
-}
-
-enum ParticipationEnvironment {
-  PARTICIPATION_ENVIRONMENT_UNSPECIFIED = 0;
-  PARTICIPATION_ENVIRONMENT_SANDBOX = 1;
-  PARTICIPATION_ENVIRONMENT_LIVE = 2;
 }
 
 enum ParticipationStatus {
@@ -50,7 +43,7 @@ message GetParticipationRequestResponse {
 
 message MerchantSelfDeclaration {
   uint64 max_amount_minor = 1;
-  string max_amount_currency = 2;
+  string currency = 2;
   uint32 max_tenure_months = 3;
 }
 
@@ -76,7 +69,6 @@ message ReportParticipationProgressRequest {
 message ParticipationSnapshot {
   string request_id = 1;
   string business_line_code = 2;
-  ParticipationEnvironment environment = 3;
   ParticipationStatus status = 4;
   int64 owner_version = 5;
   optional string external_account_reference = 6;
@@ -84,14 +76,6 @@ message ParticipationSnapshot {
   string credential_management_owner = 8;
   // 0 means there is no complete declaration. Every amendment increments this independently of owner_version.
   int64 declaration_revision = 9;
-}
-
-message GetOutletSetupEligibilityRequest {
-  string merchant_id = 1;
-  string outlet_id = 2;
-}
-
-message GetOutletSetupEligibilityResponse {
-  bool eligible_for_sandbox_setup = 1;
-  ParticipationEnvironment environment = 2;
+  // Merchant-owned revision of the persisted participation snapshot.
+  int64 aggregate_version = 10;
 }

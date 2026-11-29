@@ -647,7 +647,7 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
     -- Maximum BNPL transaction amount in the smallest currency unit.
     max_amount_minor bigint NOT NULL DEFAULT 0,
     -- Currency of the maximum BNPL transaction amount.
-    max_amount_currency text NOT NULL DEFAULT '',
+    currency text NOT NULL DEFAULT '',
     -- Maximum installment tenure, in months.
     max_tenure_months integer NOT NULL,
     -- Whether this merchant must configure per-branch profiles.
@@ -664,7 +664,7 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
     CONSTRAINT chk_merchant_profiles_max_amount_minor CHECK (max_amount_minor >= 0),
     CONSTRAINT chk_merchant_profiles_jurisdiction CHECK (jurisdiction IN ('IR')),
     CONSTRAINT chk_merchant_profiles_currencies CHECK (jsonb_typeof(currencies) = 'array' AND currencies <@ '["IRR", "EUR", "USD"]'::jsonb),
-    CONSTRAINT chk_merchant_profiles_max_amount_currency CHECK (max_amount_currency = '' OR max_amount_currency IN ('IRR', 'EUR', 'USD'))
+    CONSTRAINT chk_merchant_profiles_currency CHECK (currency = '' OR currency IN ('IRR', 'EUR', 'USD'))
 );
 
 -- -----------------------------------------------------------------------------
@@ -674,7 +674,6 @@ CREATE TABLE IF NOT EXISTS merchant_participation_requests (
     request_id uuid PRIMARY KEY,
     application_id uuid NOT NULL,
     external_merchant_id uuid NOT NULL,
-    environment text NOT NULL CHECK (environment IN ('SANDBOX', 'LIVE')),
     created_at timestamptz NOT NULL,
     UNIQUE (request_id, external_merchant_id)
 );
@@ -703,14 +702,16 @@ CREATE TABLE IF NOT EXISTS merchant_participation_progress_deliveries (
     request_id uuid NOT NULL,
     declaration_revision bigint NOT NULL,
     owner_version bigint NOT NULL CHECK (owner_version > 0),
-    delivery_status text NOT NULL CHECK (delivery_status IN ('pending', 'delivered', 'blocked')),
+    progress_status text NOT NULL CHECK (progress_status IN ('PROVISIONING', 'READY', 'CHANGES_REQUESTED')),
+    delivery_status text NOT NULL CHECK (delivery_status IN ('pending', 'delivered', 'blocked', 'superseded')),
     attempt_count bigint NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
     next_attempt_at timestamptz NOT NULL,
     last_error text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     UNIQUE (request_id, owner_version),
-    UNIQUE (request_id, declaration_revision),
+    CHECK (progress_status = 'CHANGES_REQUESTED' OR declaration_revision > 0),
+    CHECK (delivery_status <> 'superseded' OR (declaration_revision = 0 AND progress_status = 'CHANGES_REQUESTED')),
     FOREIGN KEY (request_id, declaration_revision) REFERENCES merchant_participation_evaluations (request_id, declaration_revision)
 );
 
@@ -1978,14 +1979,16 @@ CREATE TABLE IF NOT EXISTS merchant_terminal_permissions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     -- Terminal that receives the permission (not a credential version).
     merchant_terminal_id uuid NOT NULL REFERENCES merchant_terminals (id),
-    -- Catalog wire permission code (for example bnpl:checkout-sessions:create:merchant).
+    -- Catalog wire permission code (for example bnpl:checkoutsessions:create:merchant).
     -- Unknown codes must not be treated as grants by application code.
     permission text NOT NULL,
     -- When the assignment was persisted.
     created_at timestamptz NOT NULL DEFAULT now(),
     -- NULL means active; re-granting after revocation preserves history.
     revoked_at timestamptz NULL,
-    CONSTRAINT chk_merchant_terminal_permissions_permission CHECK (char_length(permission) BETWEEN 1 AND 128)
+    CONSTRAINT chk_merchant_terminal_permissions_permission CHECK (
+        char_length(permission) BETWEEN 1 AND 128 AND permission ~ '^bnpl(:[a-z0-9]+)+$'
+    )
 );
 
 COMMENT ON TABLE merchant_terminal_permissions IS 'Server-controlled partner terminal permission grants; independent of API-key credential versions.';

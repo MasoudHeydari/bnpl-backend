@@ -22,7 +22,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "List current public allocation settings Requires bnpl:credit:allocations:read:any.",
+                "description": "Requires bnpl:credit:allocations:read:any.",
                 "produces": [
                     "application/json"
                 ],
@@ -84,7 +84,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.ListRulesSuccessSchema"
                         },
@@ -251,7 +251,10 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Enable or disable public risk assessment. Enabling is unavailable until a real assessor is implemented. Requires bnpl:credit:allocations:manage:any.",
+                "description": "Requires bnpl:credit:allocations:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -311,18 +314,18 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
+                        "description": "Request body",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/creditallocationuc.DefaultInput"
-                        },
-                        "description": "Public allocation settings; does not accept an amount"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.PutRuleSuccessSchema"
                         },
@@ -445,6 +448,20 @@ const docTemplate = `{
                         "description": "Unsupported Media Type",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
                         }
                     },
                     "422": {
@@ -487,10 +504,7 @@ const docTemplate = `{
                             }
                         }
                     }
-                },
-                "consumes": [
-                    "application/json"
-                ]
+                }
             }
         },
         "/api/v1/admin/credits/allocation/rules": {
@@ -500,7 +514,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "List current group and individual allocation rules Requires bnpl:credit:allocations:read:any.",
+                "description": "Requires bnpl:credit:allocations:read:any.",
                 "produces": [
                     "application/json"
                 ],
@@ -562,7 +576,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.ListRulesSuccessSchema"
                         },
@@ -729,7 +743,10 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Append a group or individual allocation rule revision. Default amounts are forbidden. Risk-based is reserved and cannot yet be enabled. Requires bnpl:credit:allocations:manage:any.",
+                "description": "Requires bnpl:credit:allocations:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -789,18 +806,18 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
+                        "description": "Request body",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/creditallocationuc.RuleInput"
-                        },
-                        "description": "Desired configuration"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.PutRuleSuccessSchema"
                         },
@@ -923,6 +940,20 @@ const docTemplate = `{
                         "description": "Unsupported Media Type",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
                         }
                     },
                     "422": {
@@ -965,10 +996,7 @@ const docTemplate = `{
                             }
                         }
                     }
-                },
-                "consumes": [
-                    "application/json"
-                ]
+                }
             }
         },
         "/api/v1/admin/credits/eligibility": {
@@ -978,7 +1006,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "List eligibility entries; cursor is the last entry ID Requires bnpl:credit:allocations:read:any.",
+                "description": "Requires bnpl:credit:allocations:read:any.",
                 "produces": [
                     "application/json"
                 ],
@@ -989,22 +1017,22 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "group_code",
                         "name": "group_code",
                         "in": "query"
                     },
                     {
                         "type": "string",
+                        "format": "uuid",
+                        "description": "after",
                         "name": "after",
-                        "in": "query",
-                        "format": "uuid"
+                        "in": "query"
                     },
                     {
                         "type": "integer",
+                        "description": "limit",
                         "name": "limit",
-                        "in": "query",
-                        "minimum": 1,
-                        "maximum": 500,
-                        "default": 100
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -1059,7 +1087,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.ListEligibilitySuccessSchema"
                         },
@@ -1226,7 +1254,10 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Register eligibility or replace group membership; null removes membership Requires bnpl:credit:allocations:manage:any.",
+                "description": "Requires bnpl:credit:allocations:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -1286,18 +1317,18 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
+                        "description": "Request body",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/creditallocationuc.EligibilityInput"
-                        },
-                        "description": "Desired configuration"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.PutEligibilitySuccessSchema"
                         },
@@ -1456,10 +1487,7 @@ const docTemplate = `{
                             }
                         }
                     }
-                },
-                "consumes": [
-                    "application/json"
-                ]
+                }
             }
         },
         "/api/v1/admin/credits/eligibility/import": {
@@ -1469,7 +1497,10 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Atomically import a JSON array (default 1000 items and 2 MiB); null group removes membership Requires bnpl:credit:allocations:manage:any.",
+                "description": "Requires bnpl:credit:allocations:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -1529,22 +1560,21 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
+                        "description": "Eligibility entries (maximum configured by environment)",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "type": "array",
-                            "minItems": 1,
                             "items": {
                                 "$ref": "#/definitions/creditallocationuc.EligibilityInput"
                             }
-                        },
-                        "description": "Eligibility entries (maximum configured by environment; defaults to 1000)"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.ImportEligibilitySuccessSchema"
                         },
@@ -1667,12 +1697,40 @@ const docTemplate = `{
                         "description": "Request Entity Too Large",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
                         }
                     },
                     "415": {
                         "description": "Unsupported Media Type",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
                         }
                     },
                     "422": {
@@ -1715,10 +1773,7 @@ const docTemplate = `{
                             }
                         }
                     }
-                },
-                "consumes": [
-                    "application/json"
-                ]
+                }
             }
         },
         "/api/v1/admin/credits/eligibility/{eligibility_id}": {
@@ -1728,7 +1783,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Read eligibility, mobile aliases and current membership Requires bnpl:credit:allocations:read:any.",
+                "description": "Requires bnpl:credit:allocations:read:any.",
                 "produces": [
                     "application/json"
                 ],
@@ -1739,10 +1794,11 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "format": "uuid",
+                        "description": "eligibility_id",
                         "name": "eligibility_id",
                         "in": "path",
-                        "required": true,
-                        "format": "uuid"
+                        "required": true
                     },
                     {
                         "type": "string",
@@ -1797,7 +1853,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.GetEligibilitySuccessSchema"
                         },
@@ -1966,7 +2022,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "List credit groups Requires bnpl:credit:allocations:read:any.",
+                "description": "Requires bnpl:credit:allocations:read:any.",
                 "produces": [
                     "application/json"
                 ],
@@ -2028,7 +2084,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.ListGroupsSuccessSchema"
                         },
@@ -2197,7 +2253,10 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Create or update group; existing credits are unchanged Requires bnpl:credit:allocations:manage:any.",
+                "description": "Requires bnpl:credit:allocations:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -2208,6 +2267,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "group_code",
                         "name": "group_code",
                         "in": "path",
                         "required": true
@@ -2263,18 +2323,18 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
+                        "description": "Request body",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.groupRequest"
-                        },
-                        "description": "Desired configuration"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.PutGroupSuccessSchema"
                         },
@@ -2433,10 +2493,7 @@ const docTemplate = `{
                             }
                         }
                     }
-                },
-                "consumes": [
-                    "application/json"
-                ]
+                }
             }
         },
         "/api/v1/admin/credits/requests": {
@@ -2446,7 +2503,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "List pending or processing requests for a product Requires bnpl:credit:requests:read:any.",
+                "description": "Requires bnpl:credit:requests:read:any.",
                 "produces": [
                     "application/json"
                 ],
@@ -2457,27 +2514,23 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
+                        "description": "credit_kind",
                         "name": "credit_kind",
                         "in": "query",
-                        "required": true,
-                        "enum": [
-                            "pay_in_installments",
-                            "pay_next_month"
-                        ]
+                        "required": true
                     },
                     {
                         "type": "string",
+                        "format": "date-time",
+                        "description": "before",
                         "name": "before",
-                        "in": "query",
-                        "format": "date-time"
+                        "in": "query"
                     },
                     {
                         "type": "integer",
+                        "description": "limit",
                         "name": "limit",
-                        "in": "query",
-                        "minimum": 1,
-                        "maximum": 500,
-                        "default": 100
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -2532,7 +2585,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.ListRequestsSuccessSchema"
                         },
@@ -2920,7 +2973,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Sets whether a merchant may offer pay_in_installments or pay_next_month. pay_next_month stays disabled until explicitly enabled here.\nIdempotent: repeating the same desired state returns 200 with changed=false and records no audit event.\nOnly ACTIVE merchants can be changed (409 otherwise). Existing contracts are not affected.\nRequires bnpl:merchants:credit-kinds:update:any. A real change writes audit action merchant_credit_kind.set_enabled.",
+                "description": "Sets whether a merchant may offer pay_in_installments or pay_next_month. pay_next_month stays disabled until explicitly enabled here.\nIdempotent: repeating the same desired state returns 200 with changed=false and records no audit event.\nOnly ACTIVE merchants can be changed (409 otherwise). Existing contracts are not affected.\nRequires bnpl:merchants:creditkinds:update:any. A real change writes audit action merchant_credit_kind.set_enabled.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2977,7 +3030,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "example": "bnpl:merchants:credit-kinds:update:any",
+                        "example": "bnpl:merchants:creditkinds:update:any",
                         "description": "Comma-separated gateway permissions",
                         "name": "x-auth-permissions",
                         "in": "header",
@@ -3728,7 +3781,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "token",
                         "in": "path",
                         "required": true
@@ -3849,7 +3902,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "token",
                         "in": "path",
                         "required": true
@@ -3961,7 +4014,7 @@ const docTemplate = `{
         },
         "/api/v1/checkout-sessions/{token}/confirm": {
             "post": {
-                "description": "Unauthenticated. Verifies the SMS code, then runs Confirm & Pay for the customer bound to the checkout. A stale evaluation_generation returns reconfirm_required with the refreshed offer.",
+                "description": "Unauthenticated. Verifies the SMS code, then runs Confirm \u0026 Pay for the customer bound to the checkout. A stale evaluation_generation returns reconfirm_required with the refreshed offer.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3975,7 +4028,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "token",
                         "in": "path",
                         "required": true
@@ -4147,7 +4200,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "token",
                         "in": "path",
                         "required": true
@@ -4253,7 +4306,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "token",
                         "in": "path",
                         "required": true
@@ -4385,7 +4438,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "token",
                         "in": "path",
                         "required": true
@@ -4491,7 +4544,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "token",
                         "in": "path",
                         "required": true
@@ -5621,7 +5674,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns both independent credit products, or one when credit_kind is specified. Account status and persisted credit_request status are independent. No request record is returned for an account that has not submitted one. Pending requests are not rejected credit decisions.",
+                "description": "Without credit_kind returns pay_in_installments and pay_next_month in one response, even when not assigned.\nWith credit_kind returns the legacy single-product response for backward compatibility.\nResolves x-auth-mobile-number through Customer Reference Service (ACTIVE only); CRS customer_id is customer_profiles.external_customer_id.\nBNPL resolves or provisions the local customer profile automatically when missing. Profile provisioning is idempotent and does not assign initial credit.\nRequires an authenticated customer subject plus gateway-injected mobile; no BNPL profile eligibility or credit limit precondition applies.\nNo request body.\nAvailable credit = effective current credit limit minus active committed financed exposure.\nActive financed exposure is persisted on the customer CreditAccount as outstanding principal from activated contracts.\nCheckout decisions, installment offers, and pre-activation contracts (payment_pending) do not reduce available credit.\nCredit is consumed only when a contract becomes active under its persisted checkout policy.\nWhen no credit limit is assigned, account status is not_assigned; credit_request describes the persisted request if present. Pending requests are not rejected.\nWhen a historical limit is expired, account status is expired; credit_request remains independent.\nFor an active limit, limit_amount_minor is the governed total capacity and available_amount_minor is remaining usable credit; both are integer minor-unit amounts in the response currency.",
                 "produces": [
                     "application/json"
                 ],
@@ -5630,6 +5683,16 @@ const docTemplate = `{
                 ],
                 "summary": "Get all independently assigned credit products",
                 "parameters": [
+                    {
+                        "enum": [
+                            "pay_in_installments",
+                            "pay_next_month"
+                        ],
+                        "type": "string",
+                        "description": "Optional single product",
+                        "name": "credit_kind",
+                        "in": "query"
+                    },
                     {
                         "type": "string",
                         "format": "uuid",
@@ -5664,7 +5727,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "example": "bnpl:credit-limits:read:self",
+                        "example": "bnpl:creditlimits:read:self",
                         "description": "Comma-separated gateway permissions",
                         "name": "x-auth-permissions",
                         "in": "header",
@@ -5687,16 +5750,6 @@ const docTemplate = `{
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
-                    },
-                    {
-                        "name": "credit_kind",
-                        "in": "query",
-                        "type": "string",
-                        "enum": [
-                            "pay_in_installments",
-                            "pay_next_month"
-                        ],
-                        "description": "Optional independent product"
                     }
                 ],
                 "responses": {
@@ -5810,14 +5863,14 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Persists one request per legal person and product, then evaluates authorized requests. Default allocation is initially disabled; ordinary requests remain pending. An existing dormant request cannot bypass an explicit rollout campaign. 201: a new credit account grant; 202: newly pending request; 200: replay or terminal rejection. Omit credit_kind for both products; specify it for the single-product envelope.",
+                "description": "Assigns the configured initial credit limit after resolving x-auth-mobile-number through Customer Reference Service (ACTIVE only).\nCRS customer_id becomes customer_profiles.external_customer_id. The immutable national code links multiple accounts to one credit owner; each account must initiate credit to enroll. Trusted v2 policies are assigned only at the first credit grant to that owner.\nThe customer profile is created automatically when it does not exist; the profile primary key is assigned by the database.\nRequires an authenticated customer subject plus gateway-injected mobile. No request body.\nReturns 201 when a new limit is created, 202 for a newly pending request, and 200 for replay or rejected outcomes.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Credit Limits"
                 ],
-                "summary": "Submit or resume independent credit requests",
+                "summary": "Assign all available customer credit products",
                 "parameters": [
                     {
                         "enum": [
@@ -5863,7 +5916,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "example": "bnpl:credit-limits:create:self",
+                        "example": "bnpl:creditlimits:create:self",
                         "description": "Comma-separated gateway permissions",
                         "name": "x-auth-permissions",
                         "in": "header",
@@ -6336,7 +6389,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "example": "bnpl:merchant-profile:read:merchant",
+                        "example": "bnpl:merchantprofile:read:merchant",
                         "description": "Comma-separated gateway permissions",
                         "name": "x-auth-permissions",
                         "in": "header",
@@ -6932,7 +6985,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns the authenticated merchant's partner terminals and current credential metadata.\nA merchant currently owns at most one terminal. When none has been provisioned yet, the response is HTTP 200 with an empty data array (not 404).\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchant-terminals:manage:merchant together with the standard gateway tenant and context headers.\nShow-once policy: plaintext api_key is never returned by this read API.\nThe key is returned only by the initial issuance response (Provision/Rotate) and by an idempotent replay of that same issuance request within the configured replay window.\nOutside that window a lost key requires Rotate.",
+                "description": "Returns the authenticated merchant's partner terminals and current credential metadata.\nA merchant currently owns at most one terminal. When none has been provisioned yet, the response is HTTP 200 with an empty data array (not 404).\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nShow-once policy: plaintext api_key is never returned by this read API.\nThe key is returned only by the initial issuance response (Provision/Rotate) and by an idempotent replay of that same issuance request within the configured replay window.\nOutside that window a lost key requires Rotate.",
                 "produces": [
                     "application/json"
                 ],
@@ -6967,7 +7020,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "example": "bnpl:merchant-terminals:manage:merchant",
+                        "example": "bnpl:merchantterminals:manage:merchant",
                         "description": "Comma-separated gateway permissions",
                         "name": "x-auth-permissions",
                         "in": "header",
@@ -7101,7 +7154,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates the single partner terminal of the authenticated merchant together with its first API key.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchant-terminals:manage:merchant together with the standard gateway tenant and context headers.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.\nIdempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.\nThis endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.",
+                "description": "Creates the single partner terminal of the authenticated merchant together with its first API key.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.\nIdempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.\nThis endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7139,7 +7192,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "example": "bnpl:merchant-terminals:manage:merchant",
+                        "example": "bnpl:merchantterminals:manage:merchant",
                         "description": "Comma-separated gateway permissions",
                         "name": "x-auth-permissions",
                         "in": "header",
@@ -7362,7 +7415,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Issues a new API key for the authenticated merchant's terminal. The previous key stays accepted for the grace period.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchant-terminals:manage:merchant together with the standard gateway tenant and context headers.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET). Store it securely immediately. A lost key requires rotating again.\ngrace_period_seconds is optional: omit it for the server default; 0 retires the previous key immediately.\nIdempotent per Idempotency-Key: a retry within the issuance replay window returns the same new API key with replayed=true.\nA rotation is refused with 409 while a previous rotation is still inside its grace period.",
+                "description": "Issues a new API key for the authenticated merchant's terminal. The previous key stays accepted for the grace period.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET). Store it securely immediately. A lost key requires rotating again.\ngrace_period_seconds is optional: omit it for the server default; 0 retires the previous key immediately.\nIdempotent per Idempotency-Key: a retry within the issuance replay window returns the same new API key with replayed=true.\nA rotation is refused with 409 while a previous rotation is still inside its grace period.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7400,7 +7453,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "example": "bnpl:merchant-terminals:manage:merchant",
+                        "example": "bnpl:merchantterminals:manage:merchant",
                         "description": "Comma-separated gateway permissions",
                         "name": "x-auth-permissions",
                         "in": "header",
@@ -7631,7 +7684,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Ends the grace period of a retiring credential of the authenticated merchant's terminal at once.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchant-terminals:manage:merchant together with the standard gateway tenant and context headers.\nOnly a retiring credential can be retired; retiring an already retired credential succeeds without change.\nThe active credential cannot be retired; replace it through rotation. A credential of another terminal is reported as not found.",
+                "description": "Ends the grace period of a retiring credential of the authenticated merchant's terminal at once.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nOnly a retiring credential can be retired; retiring an already retired credential succeeds without change.\nThe active credential cannot be retired; replace it through rotation. A credential of another terminal is reported as not found.",
                 "produces": [
                     "application/json"
                 ],
@@ -7674,7 +7727,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "example": "bnpl:merchant-terminals:manage:merchant",
+                        "example": "bnpl:merchantterminals:manage:merchant",
                         "description": "Comma-separated gateway permissions",
                         "name": "x-auth-permissions",
                         "in": "header",
@@ -8120,7 +8173,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "checkout_session_id",
                         "in": "path",
                         "required": true
@@ -8321,7 +8374,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "checkout_session_id",
                         "in": "path",
                         "required": true
@@ -8525,7 +8578,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "checkout_session_id",
                         "in": "path",
                         "required": true
@@ -8738,7 +8791,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Public checkout session token (cs_<64 hex>)",
+                        "description": "Public checkout session token (cs_\u003c64 hex\u003e)",
                         "name": "checkout_session_id",
                         "in": "path",
                         "required": true
@@ -8905,7 +8958,7 @@ const docTemplate = `{
                         "TerminalID": []
                     }
                 ],
-                "description": "Registers or updates a symbolic browser-return destination for the authenticated merchant.\ndestination_name must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be 1..64 characters (lowercase kebab-case).\nCheckout create selects destinations by name only; arbitrary return URLs are never accepted on checkout requests.\nProduction requires https return_url; development/test may use http only for localhost/loopback.\nLeading or trailing whitespace in return_url is rejected (not trimmed).\nenabled is optional: omit it to preserve the stored value (true on first registration).\nRequires the dedicated bnpl:checkout-return-destinations:manage:merchant permission.",
+                "description": "Registers or updates a symbolic browser-return destination for the authenticated merchant.\ndestination_name must match ^[a-z0-9]+(-[a-z0-9]+)*$ and be 1..64 characters (lowercase kebab-case).\nCheckout create selects destinations by name only; arbitrary return URLs are never accepted on checkout requests.\nProduction requires https return_url; development/test may use http only for localhost/loopback.\nLeading or trailing whitespace in return_url is rejected (not trimmed).\nenabled is optional: omit it to preserve the stored value (true on first registration).\nRequires the dedicated bnpl:checkoutreturndestinations:manage:merchant permission.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10800,7 +10853,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "checkout_session_id": {
-                    "description": "CheckoutSessionID is the public opaque token (cs_<64 hex>), not the\ninternal UUID. The JSON field name stays checkout_session_id for partners.",
+                    "description": "CheckoutSessionID is the public opaque token (cs_\u003c64 hex\u003e), not the\ninternal UUID. The JSON field name stays checkout_session_id for partners.",
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
@@ -11496,8 +11549,8 @@ const docTemplate = `{
         "creditallocationrs.groupRequest": {
             "type": "object",
             "required": [
-                "name",
-                "enabled"
+                "enabled",
+                "name"
             ],
             "properties": {
                 "enabled": {
@@ -11517,31 +11570,33 @@ const docTemplate = `{
             ],
             "properties": {
                 "credit_kind": {
-                    "type": "string",
                     "enum": [
                         "pay_in_installments",
                         "pay_next_month"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditKind"
+                        }
                     ]
                 },
                 "currency": {
-                    "type": "string",
                     "enum": [
                         "IRR"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Currency"
+                        }
                     ]
                 },
                 "enabled": {
-                    "type": "boolean",
-                    "description": "Must be false until the risk-based assessor is implemented."
+                    "type": "boolean"
                 }
-            },
-            "additionalProperties": false
+            }
         },
         "creditallocationuc.EligibilityInput": {
             "type": "object",
-            "required": [
-                "national_code",
-                "mobile_e164"
-            ],
             "properties": {
                 "group_code": {
                     "type": "string"
@@ -11575,19 +11630,13 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "credit_kind": {
-                    "type": "string",
-                    "enum": [
-                        "pay_in_installments",
-                        "pay_next_month"
-                    ]
+                    "$ref": "#/definitions/model.CreditKind"
                 },
                 "credit_owner_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                 },
                 "customer_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                 },
                 "request": {
                     "$ref": "#/definitions/model.CreditRequestSummary"
@@ -11597,28 +11646,35 @@ const docTemplate = `{
         "creditallocationuc.RuleInput": {
             "type": "object",
             "required": [
-                "scope",
                 "credit_kind",
-                "strategy",
-                "currency"
+                "currency",
+                "scope",
+                "strategy"
             ],
             "properties": {
                 "credit_kind": {
-                    "type": "string",
                     "enum": [
                         "pay_in_installments",
                         "pay_next_month"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditKind"
+                        }
                     ]
                 },
                 "currency": {
-                    "type": "string",
                     "enum": [
                         "IRR"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Currency"
+                        }
                     ]
                 },
                 "eligibility_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                 },
                 "fixed_amount_minor": {
                     "type": "integer"
@@ -11627,73 +11683,36 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "scope": {
-                    "type": "string",
                     "enum": [
                         "group",
                         "individual"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditAllocationScope"
+                        }
                     ]
                 },
                 "strategy": {
-                    "type": "string",
                     "enum": [
                         "disabled",
                         "fixed_limit",
                         "deny",
                         "inherit"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditAllocationStrategy"
+                        }
                     ]
                 }
-            },
-            "additionalProperties": false
+            }
         },
         "customercreditrs.AssignAllSuccessSchema": {
             "type": "object",
             "properties": {
                 "data": {
                     "$ref": "#/definitions/customercreditrs.allCreditAssignmentsResponse"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "customercreditrs.AssignInitialLimitResponseSchema": {
-            "type": "object",
-            "properties": {
-                "credit_limit": {
-                    "$ref": "#/definitions/customercreditrs.creditLimitResponse"
-                },
-                "credit_limit_decision": {
-                    "$ref": "#/definitions/customercreditrs.decisionResponse"
-                },
-                "credit_request": {
-                    "$ref": "#/definitions/model.CreditRequestSummary"
-                },
-                "result": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/customercredituc.AssignInitialLimitResult"
-                        }
-                    ],
-                    "example": "created"
-                }
-            }
-        },
-        "customercreditrs.AssignInitialLimitSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/customercreditrs.AssignInitialLimitResponseSchema"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "customercreditrs.GetSingleSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/customercreditrs.creditSummaryResponse"
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
@@ -11721,11 +11740,15 @@ const docTemplate = `{
                     }
                 },
                 "status": {
-                    "type": "string",
                     "enum": [
                         "not_assigned",
                         "partially_assigned",
                         "assigned"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/customercredituc.AllCreditStatus"
+                        }
                     ]
                 }
             }
@@ -11756,6 +11779,9 @@ const docTemplate = `{
         "customercreditrs.creditAssignmentResponse": {
             "type": "object",
             "properties": {
+                "credit_kind": {
+                    "$ref": "#/definitions/model.CreditKind"
+                },
                 "credit_limit": {
                     "$ref": "#/definitions/customercreditrs.creditLimitResponse"
                 },
@@ -11772,13 +11798,6 @@ const docTemplate = `{
                         }
                     ],
                     "example": "created"
-                },
-                "credit_kind": {
-                    "type": "string",
-                    "enum": [
-                        "pay_in_installments",
-                        "pay_next_month"
-                    ]
                 }
             }
         },
@@ -11877,57 +11896,6 @@ const docTemplate = `{
                 }
             }
         },
-        "customercreditrs.creditSummaryResponse": {
-            "type": "object",
-            "properties": {
-                "available_amount_minor": {
-                    "type": "integer",
-                    "example": 4000000
-                },
-                "credit_kind": {
-                    "description": "Kept absent on legacy responses; supplied for monthly credit inquiries.",
-                    "enum": [
-                        "pay_in_installments",
-                        "pay_next_month"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.CreditKind"
-                        }
-                    ]
-                },
-                "credit_request": {
-                    "$ref": "#/definitions/model.CreditRequestSummary"
-                },
-                "credit_usage": {
-                    "$ref": "#/definitions/customercredituc.CreditUsage"
-                },
-                "currency": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.Currency"
-                        }
-                    ],
-                    "example": "IRR"
-                },
-                "expires_at": {
-                    "type": "string",
-                    "example": "2027-08-09T12:00:00Z"
-                },
-                "limit_amount_minor": {
-                    "type": "integer",
-                    "example": 90000000
-                },
-                "status": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/customercredituc.SummaryStatus"
-                        }
-                    ],
-                    "example": "active"
-                }
-            }
-        },
         "customercreditrs.decisionResponse": {
             "type": "object",
             "properties": {
@@ -11967,16 +11935,16 @@ const docTemplate = `{
         "customercredituc.AssignInitialLimitResult": {
             "type": "string",
             "enum": [
+                "pending",
                 "created",
                 "already_assigned",
-                "denied",
-                "pending"
+                "denied"
             ],
             "x-enum-varnames": [
+                "AssignInitialLimitResultPending",
                 "AssignInitialLimitResultCreated",
                 "AssignInitialLimitResultAlreadyAssigned",
-                "AssignInitialLimitResultDenied",
-                "AssignInitialLimitResultPending"
+                "AssignInitialLimitResultDenied"
             ]
         },
         "customercredituc.CreditUsage": {
@@ -13126,6 +13094,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.Currency"
                     }
                 },
+                "currency": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Currency"
+                        }
+                    ],
+                    "example": "IRR"
+                },
                 "display_name": {
                     "type": "string",
                     "example": "Sample Merchant"
@@ -13156,14 +13132,6 @@ const docTemplate = `{
                 "logo_url": {
                     "type": "string",
                     "example": "https://cdn.example/logo.png"
-                },
-                "max_amount_currency": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.Currency"
-                        }
-                    ],
-                    "example": "IRR"
                 },
                 "max_amount_minor": {
                     "type": "integer",
@@ -13657,28 +13625,19 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string",
-                    "format": "date-time"
+                    "type": "string"
                 },
                 "created_by": {
                     "type": "string"
                 },
                 "credit_kind": {
-                    "type": "string",
-                    "enum": [
-                        "pay_in_installments",
-                        "pay_next_month"
-                    ]
+                    "$ref": "#/definitions/model.CreditKind"
                 },
                 "currency": {
-                    "type": "string",
-                    "enum": [
-                        "IRR"
-                    ]
+                    "$ref": "#/definitions/model.Currency"
                 },
                 "eligibility_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                 },
                 "fixed_amount_minor": {
                     "type": "integer"
@@ -13687,49 +13646,63 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                 },
                 "scope": {
-                    "type": "string",
-                    "enum": [
-                        "default",
-                        "group",
-                        "individual"
-                    ]
+                    "$ref": "#/definitions/model.CreditAllocationScope"
                 },
                 "strategy": {
-                    "type": "string",
-                    "enum": [
-                        "disabled",
-                        "fixed_limit",
-                        "risk_based",
-                        "deny",
-                        "inherit"
-                    ]
+                    "$ref": "#/definitions/model.CreditAllocationStrategy"
                 },
                 "version": {
                     "type": "integer"
                 }
             }
         },
+        "model.CreditAllocationScope": {
+            "type": "string",
+            "enum": [
+                "default",
+                "group",
+                "individual"
+            ],
+            "x-enum-varnames": [
+                "DefaultCreditAllocationScope",
+                "GroupCreditAllocationScope",
+                "IndividualCreditAllocationScope"
+            ]
+        },
+        "model.CreditAllocationStrategy": {
+            "type": "string",
+            "enum": [
+                "disabled",
+                "fixed_limit",
+                "risk_based",
+                "deny",
+                "inherit"
+            ],
+            "x-enum-varnames": [
+                "DisabledCreditAllocationStrategy",
+                "FixedLimitCreditAllocationStrategy",
+                "RiskBasedCreditAllocationStrategy",
+                "DenyCreditAllocationStrategy",
+                "InheritCreditAllocationStrategy"
+            ]
+        },
         "model.CreditEligibilityEntry": {
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string",
-                    "format": "date-time"
+                    "type": "string"
                 },
                 "created_by": {
                     "type": "string"
                 },
                 "credit_owner_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                 },
                 "id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                 },
                 "national_code": {
                     "type": "string"
@@ -13740,15 +13713,13 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string",
-                    "format": "date-time"
+                    "type": "string"
                 },
                 "created_by": {
                     "type": "string"
                 },
                 "eligibility_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                 },
                 "mobile_e164": {
                     "type": "string"
@@ -13768,8 +13739,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "updated_at": {
-                    "type": "string",
-                    "format": "date-time"
+                    "type": "string"
                 },
                 "updated_by": {
                     "type": "string"
@@ -13780,15 +13750,13 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string",
-                    "format": "date-time"
+                    "type": "string"
                 },
                 "created_by": {
                     "type": "string"
                 },
                 "eligibility_id": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                 },
                 "group_code": {
                     "type": "string"
@@ -13809,6 +13777,23 @@ const docTemplate = `{
                 "PayNextMonthCreditKind"
             ]
         },
+        "model.CreditRequestStatus": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "processing",
+                "approved",
+                "rejected",
+                "canceled"
+            ],
+            "x-enum-varnames": [
+                "PendingCreditRequestStatus",
+                "ProcessingCreditRequestStatus",
+                "ApprovedCreditRequestStatus",
+                "RejectedCreditRequestStatus",
+                "CanceledCreditRequestStatus"
+            ]
+        },
         "model.CreditRequestSummary": {
             "type": "object",
             "properties": {
@@ -13820,17 +13805,20 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "requested_at": {
-                    "type": "string",
-                    "format": "date-time"
+                    "type": "string"
                 },
                 "status": {
-                    "type": "string",
                     "enum": [
                         "pending",
                         "processing",
                         "approved",
                         "rejected",
                         "canceled"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditRequestStatus"
+                        }
                     ]
                 }
             }

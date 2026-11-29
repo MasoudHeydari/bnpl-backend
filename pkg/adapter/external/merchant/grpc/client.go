@@ -99,31 +99,3 @@ func (c *Client) ReportProgress(ctx context.Context, progress merchant.Progress)
 
 	return toSnapshot(response)
 }
-
-// GetOutletSetupEligibility is a reference query, not user authorization.
-func (c *Client) GetOutletSetupEligibility(ctx context.Context, merchantID model.ExternalMerchantID, outletID model.ExternalBranchID) (merchant.OutletEligibility, error) {
-	const op = "grpc.Client.GetOutletSetupEligibility"
-
-	request := &merchantv1.GetOutletSetupEligibilityRequest{
-		MerchantId: merchantID.String(),
-		OutletId:   outletID.String(),
-	}
-	var response *merchantv1.GetOutletSetupEligibilityResponse
-	err := c.execute(ctx, op, func(ctx context.Context) error {
-		var err error
-		response, err = c.client.GetOutletSetupEligibility(ctx, request)
-		return err
-	})
-	if err != nil {
-		return merchant.OutletEligibility{}, err
-	}
-
-	if response == nil || response.GetEnvironment() != merchantv1.ParticipationEnvironment_PARTICIPATION_ENVIRONMENT_SANDBOX {
-		return merchant.OutletEligibility{}, fmt.Errorf("%s: invalid outlet eligibility response: %w", op, merchant.ErrBlocked)
-	}
-
-	return merchant.OutletEligibility{
-		Eligible:    response.GetEligibleForSandboxSetup(),
-		Environment: "SANDBOX",
-	}, nil
-}

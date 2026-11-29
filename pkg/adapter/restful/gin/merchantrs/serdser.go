@@ -44,7 +44,7 @@ type profileResponse struct {
 	SettlementModels   []model.SettlementModel  `json:"settlement_models"`
 	Currencies         []model.Currency         `json:"currencies"`
 	MaxAmountMinor     uint64                   `json:"max_amount_minor" example:"500000000"`
-	MaxAmountCurrency  model.Currency           `json:"max_amount_currency" example:"IRR"`
+	Currency           model.Currency           `json:"currency" example:"IRR"`
 	MaxTenureMonths    uint                     `json:"max_tenure_months" example:"12"`
 	RequiresBranchMode bool                     `json:"requires_branch_mode" example:"true"`
 	Jurisdiction       model.Jurisdiction       `json:"jurisdiction" example:"IR"`
@@ -65,7 +65,7 @@ func toProfileResponse(output merchantuc.GetProfileOutput) profileResponse {
 		SettlementModels:   output.SettlementModels,
 		Currencies:         output.Currencies,
 		MaxAmountMinor:     output.MaxAmountMinor,
-		MaxAmountCurrency:  output.MaxAmountCurrency,
+		Currency:           output.Currency,
 		MaxTenureMonths:    output.MaxTenureMonths,
 		RequiresBranchMode: output.RequiresBranchMode,
 		Jurisdiction:       output.Jurisdiction,

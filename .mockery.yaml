@@ -9,6 +9,8 @@ structname: "{{.InterfaceName}}"
 # mocks under the development profile used by `make test` / local tooling.
 build-tags: "go_json,nomsgpack,development"
 
+# Keep mocks that reference use-case DTOs in isolated packages. Importing
+# them from the shared mock package would introduce cycles in core tests.
 packages:
   github.com/parstis/bnpl-backend/pkg/core/repo:
     interfaces:
@@ -33,6 +35,7 @@ packages:
       CheckoutSessionConnQueryer:
       CheckoutSessionQueryer:
       CheckoutSessionTxQueryer:
+      CheckoutSessionCreditKindTxQueryer:
       CustomerProfile:
       CustomerProfileConnQueryer:
       CustomerProfileQueryer:
@@ -49,6 +52,10 @@ packages:
       InboxConnQueryer:
       InboxQueryer:
       InboxTxQueryer:
+      OTP:
+      OTPConnQueryer:
+      OTPQueryer:
+      OTPTxQueryer:
       Contract:
       ContractConnQueryer:
       ContractQueryer:
@@ -71,6 +78,11 @@ packages:
       MerchantProfileConnQueryer:
       MerchantProfileQueryer:
       MerchantProfileTxQueryer:
+      MerchantProductEligibilityQueryer:
+      MerchantProductEligibilityTxQueryer:
+      MerchantParticipation:
+      MerchantParticipationQueryer:
+      MerchantParticipationTxQueryer:
       MerchantTerminal:
       MerchantTerminalConnQueryer:
       MerchantTerminalQueryer:
@@ -95,6 +107,9 @@ packages:
       RepaymentReminderConnQueryer:
       RepaymentReminderQueryer:
       RepaymentReminderTxQueryer:
+      RepaymentBatch:
+      RepaymentBatchQueryer:
+      RepaymentBatchTxQueryer:
       DefaultEpisode:
       DefaultEpisodeConnQueryer:
       DefaultEpisodeQueryer:
@@ -149,12 +164,26 @@ packages:
   github.com/parstis/bnpl-backend/pkg/core/log:
     interfaces:
       Logger:
+      Event:
+        config:
+          structname: LogEvent
+      Field:
+        config:
+          structname: LogField
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/otp:
     interfaces:
       Observer:
         config:
           structname: OTPObserver
+      IssuanceAuthorizer:
+        config:
+          dir: "pkg/core/mock/otpmock"
+          pkgname: "otpmock"
+          structname: OTPIssuanceAuthorizer
+      ConsumeAuthorizer:
+        config:
+          structname: OTPConsumeAuthorizer
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc:
     interfaces:
@@ -173,6 +202,9 @@ packages:
       Observer:
         config:
           structname: DecisionObserver
+      NewCreditUsageGuard:
+        config:
+          structname: DecisionNewCreditUsageGuard
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc:
     interfaces:
@@ -185,6 +217,10 @@ packages:
       Observer:
         config:
           structname: ContractObserver
+      NewCreditUsageGuard:
+        config:
+          structname: ContractNewCreditUsageGuard
+      HostedCheckoutSync:
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc:
     interfaces:
@@ -209,6 +245,10 @@ packages:
       Observer:
         config:
           structname: PaymentAttemptReconciliationObserver
+      PaymentStatusRecoverer:
+        config:
+          dir: "pkg/core/mock/paymentattemptreconciliationmock"
+          pkgname: "paymentattemptreconciliationmock"
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptexpirationuc:
     interfaces:
@@ -221,6 +261,18 @@ packages:
       Observer:
         config:
           structname: OutboxPublisherObserver
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc:
+    interfaces:
+      FinancialInstructionsResolver:
+        config:
+          dir: "pkg/core/mock/repaymentbatchmock"
+          pkgname: "repaymentbatchmock"
+      PostedApplier:
+
+  github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc:
+    interfaces:
+      DefaultNoticeEvaluator:
 
   github.com/parstis/bnpl-backend/pkg/core/cache:
     interfaces:
@@ -278,6 +330,18 @@ packages:
         config:
           structname: ContractCancellationClient
 
+  github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment:
+    interfaces:
+      Client:
+        config:
+          structname: CollectionPaymentClient
+
+  github.com/parstis/bnpl-backend/pkg/core/external/merchant:
+    interfaces:
+      Client:
+        config:
+          structname: MerchantClient
+
   github.com/parstis/bnpl-backend/pkg/core/external/customer:
     interfaces:
       Resolver:
@@ -331,6 +395,15 @@ packages:
       Client:
         config:
           structname: HTTPClient
+      NetworkPolicy:
+        config:
+          structname: HTTPNetworkPolicy
+      SecureProfile:
+        config:
+          structname: HTTPSecureProfile
+      SecureProfileExecutor:
+        config:
+          structname: HTTPSecureProfileExecutor
 
   github.com/parstis/bnpl-backend/pkg/core/metrics:
     interfaces:
@@ -349,6 +422,30 @@ packages:
       Policy:
         config:
           structname: InitialCreditLimitPolicy
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/collections:
+    interfaces:
+      Policy:
+        config:
+          structname: CollectionsPolicy
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/merchantprovisioning:
+    interfaces:
+      Policy:
+        config:
+          structname: MerchantProvisioningPolicy
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/otp:
+    interfaces:
+      Policy:
+        config:
+          structname: OTPPolicy
+
+  github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination:
+    interfaces:
+      Policy:
+        config:
+          structname: ShortLinkDestinationPolicy
 
   github.com/parstis/bnpl-backend/pkg/core/saga:
     interfaces:

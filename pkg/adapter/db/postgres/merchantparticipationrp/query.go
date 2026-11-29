@@ -14,14 +14,13 @@ const merchantParticipationColumns = `
  r.request_id,
  r.application_id,
  r.external_merchant_id,
- e.merchant_profile_id,
- r.environment,
+ CASE WHEN d.progress_status = 'READY' THEN e.merchant_profile_id ELSE NULL END AS merchant_profile_id,
  d.progress_event_id::text AS progress_event_id,
  d.owner_version,
  e.declaration_revision,
  e.policy_id,
  e.policy_version,
- e.progress_status,
+ d.progress_status,
  e.issues,
  d.delivery_status,
  d.attempt_count,
@@ -49,13 +48,21 @@ LIMIT 1
 	)
 }
 
-// Insert stores a new immutable evaluation and the matching report atomically.
-func Insert(ctx context.Context, q *postgres.Tx, p model.MerchantParticipation, now time.Time) error {
+// Insert stores the evaluation and its ordered progress reports atomically.
+// provisioningEventID is required for a successful evaluation, which queues
+// PROVISIONING before READY. A rejected declaration has only one report.
+func Insert(
+	ctx context.Context,
+	q *postgres.Tx,
+	p model.MerchantParticipation,
+	provisioningEventID string,
+	now time.Time,
+) error {
 	const op = "merchantparticipationrp.Insert"
 
 	const identityQuery = `
-INSERT INTO merchant_participation_requests (request_id, application_id, external_merchant_id, environment, created_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO merchant_participation_requests (request_id, application_id, external_merchant_id, created_at)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (request_id) DO NOTHING
 `
 	_, err := q.Exec(
@@ -64,7 +71,6 @@ ON CONFLICT (request_id) DO NOTHING
 		p.RequestID,
 		p.ApplicationID,
 		p.MerchantID,
-		p.Environment,
 		now,
 	)
 	if err != nil {
@@ -76,9 +82,9 @@ INSERT INTO merchant_participation_evaluations (
  request_id, declaration_revision, external_merchant_id, merchant_profile_id,
  policy_id, policy_version, progress_status, issues, created_at
 )
-SELECT request_id, $5, external_merchant_id, $6, $7, $8, $9, $10, $11
+SELECT request_id, $4, external_merchant_id, $5, $6, $7, $8, $9, $10
 FROM merchant_participation_requests
-WHERE request_id = $1 AND application_id = $2 AND external_merchant_id = $3 AND environment = $4
+WHERE request_id = $1 AND application_id = $2 AND external_merchant_id = $3
 `
 	result, err := q.Exec(
 		ctx,
@@ -86,7 +92,6 @@ WHERE request_id = $1 AND application_id = $2 AND external_merchant_id = $3 AND 
 		p.RequestID,
 		p.ApplicationID,
 		p.MerchantID,
-		p.Environment,
 		p.DeclarationRevision,
 		p.ProfileID,
 		p.PolicyID,
@@ -105,11 +110,27 @@ WHERE request_id = $1 AND application_id = $2 AND external_merchant_id = $3 AND 
 
 	const deliveryQuery = `
 INSERT INTO merchant_participation_progress_deliveries (
- progress_event_id, request_id, declaration_revision, owner_version,
+ progress_event_id, request_id, declaration_revision, owner_version, progress_status,
  delivery_status, attempt_count, next_attempt_at, created_at, updated_at
 )
-VALUES ($1::text::uuid, $2, $3, $4, 'pending', 0, $5, $5, $5)
+VALUES ($1::text::uuid, $2, $3, $4, $5, 'pending', 0, $6, $6, $6)
 `
+	if p.ProgressStatus == model.MerchantParticipationReady {
+		_, err = q.Exec(
+			ctx,
+			deliveryQuery,
+			provisioningEventID,
+			p.RequestID,
+			p.DeclarationRevision,
+			p.OwnerVersion-1,
+			model.MerchantParticipationProvisioning,
+			now,
+		)
+		if err != nil {
+			return fmt.Errorf("%s: insert provisioning delivery: %w", op, postgres.MapError(err))
+		}
+	}
+
 	_, err = q.Exec(
 		ctx,
 		deliveryQuery,
@@ -117,6 +138,7 @@ VALUES ($1::text::uuid, $2, $3, $4, 'pending', 0, $5, $5, $5)
 		p.RequestID,
 		p.DeclarationRevision,
 		p.OwnerVersion,
+		p.ProgressStatus,
 		now,
 	)
 	if err != nil {
@@ -131,10 +153,17 @@ func ClaimDue(ctx context.Context, q *postgres.Tx, now, leaseUntil time.Time) (m
 	const query = `
 WITH candidate AS (
  SELECT progress_event_id
- FROM merchant_participation_progress_deliveries
- WHERE delivery_status = 'pending'
-   AND next_attempt_at <= $1
- ORDER BY next_attempt_at, request_id, owner_version
+ FROM merchant_participation_progress_deliveries d
+ WHERE d.delivery_status = 'pending'
+   AND d.next_attempt_at <= $1
+   AND NOT EXISTS (
+       SELECT 1
+       FROM merchant_participation_progress_deliveries preceding
+       WHERE preceding.request_id = d.request_id
+         AND preceding.owner_version < d.owner_version
+         AND preceding.delivery_status NOT IN ('delivered', 'superseded')
+   )
+ ORDER BY d.next_attempt_at, d.request_id, d.owner_version
  LIMIT 1
  FOR UPDATE SKIP LOCKED
 ), claimed AS (
@@ -162,6 +191,48 @@ JOIN merchant_participation_evaluations e
 	)
 }
 
+// SupersedeIncomplete retires a revision-zero report that Merchant can no
+// longer accept after the initial declaration was completed. The immutable
+// report and its owner version remain in history. A later version must not
+// be sent until every earlier report is delivered or conclusively superseded.
+func SupersedeIncomplete(
+	ctx context.Context,
+	q *postgres.Tx,
+	id model.MerchantParticipationRequestID,
+	ownerVersion int64,
+	now time.Time,
+) error {
+	const op = "merchantparticipationrp.SupersedeIncomplete"
+
+	const query = `
+UPDATE merchant_participation_progress_deliveries
+SET delivery_status = 'superseded',
+    last_error = 'declaration_completed_before_delivery',
+    updated_at = $3
+WHERE request_id = $1
+  AND owner_version = $2
+  AND declaration_revision = 0
+  AND progress_status = 'CHANGES_REQUESTED'
+  AND delivery_status IN ('pending', 'blocked', 'superseded')
+`
+	updated, err := q.Exec(
+		ctx,
+		query,
+		id,
+		ownerVersion,
+		now,
+	)
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, postgres.MapError(err))
+	}
+
+	if updated != 1 {
+		return fmt.Errorf("%s: incomplete report changed concurrently", op)
+	}
+
+	return nil
+}
+
 // Finish never lets an expired worker overwrite a newer claim.
 func Finish(ctx context.Context, q *postgres.Tx, r repo.MerchantProgressDeliveryResult) error {
 	const op = "merchantparticipationrp.Finish"
@@ -173,7 +244,7 @@ SET delivery_status = $4,
     next_attempt_at = $6,
     updated_at = $7
 WHERE request_id = $1
-  AND declaration_revision = $2
+  AND owner_version = $2
   AND attempt_count = $3
   AND delivery_status = 'pending'
 `
@@ -181,7 +252,7 @@ WHERE request_id = $1
 		ctx,
 		query,
 		r.RequestID,
-		r.DeclarationRevision,
+		r.OwnerVersion,
 		r.AttemptCount,
 		r.Status,
 		r.Reason,

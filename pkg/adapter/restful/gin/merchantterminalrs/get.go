@@ -14,16 +14,16 @@ import (
 //	@Description	Returns the authenticated merchant's partner terminals and current credential metadata.
 //	@Description	A merchant currently owns at most one terminal. When none has been provisioned yet, the response is HTTP 200 with an empty data array (not 404).
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
-//	@Description	Requires bnpl:merchant-terminals:manage:merchant together with the standard gateway tenant and context headers.
+//	@Description	Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
 //	@Description	Show-once policy: plaintext api_key is never returned by this read API.
 //	@Description	The key is returned only by the initial issuance response (Provision/Rotate) and by an idempotent replay of that same issuance request within the configured replay window.
 //	@Description	Outside that window a lost key requires Rotate.
 //	@Tags			Merchant Terminals
 //	@Produce		json
 //	@Param			x-auth-subject-id	header		string				true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
-//	@Param			x-auth-tenant-id	header		string				true	"Authenticated tenant UUID"																				format(uuid)
-//	@Param			x-auth-context-id	header		string				true	"Authenticated business-context UUID"																	format(uuid)
-//	@Param			x-auth-permissions	header		string				true	"Comma-separated gateway permissions"																	example(bnpl:merchant-terminals:manage:merchant)
+//	@Param			x-auth-tenant-id	header		string				true	"Authenticated tenant UUID"																						format(uuid)
+//	@Param			x-auth-context-id	header		string				true	"Authenticated business-context UUID"																			format(uuid)
+//	@Param			x-auth-permissions	header		string				true	"Comma-separated gateway permissions"																			example(bnpl:merchantterminals:manage:merchant)
 //	@Param			X-Trace-Id			header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string				false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string				false	"Optional; reused when present otherwise generated. Always returned."

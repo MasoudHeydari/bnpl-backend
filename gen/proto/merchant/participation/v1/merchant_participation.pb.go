@@ -4,7 +4,7 @@
 // 	protoc        v3.21.12
 // source: merchant/participation/v1/merchant_participation.proto
 
-package merchantv1
+package participationv1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -20,55 +20,6 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
-
-type ParticipationEnvironment int32
-
-const (
-	ParticipationEnvironment_PARTICIPATION_ENVIRONMENT_UNSPECIFIED ParticipationEnvironment = 0
-	ParticipationEnvironment_PARTICIPATION_ENVIRONMENT_SANDBOX     ParticipationEnvironment = 1
-	ParticipationEnvironment_PARTICIPATION_ENVIRONMENT_LIVE        ParticipationEnvironment = 2
-)
-
-// Enum value maps for ParticipationEnvironment.
-var (
-	ParticipationEnvironment_name = map[int32]string{
-		0: "PARTICIPATION_ENVIRONMENT_UNSPECIFIED",
-		1: "PARTICIPATION_ENVIRONMENT_SANDBOX",
-		2: "PARTICIPATION_ENVIRONMENT_LIVE",
-	}
-	ParticipationEnvironment_value = map[string]int32{
-		"PARTICIPATION_ENVIRONMENT_UNSPECIFIED": 0,
-		"PARTICIPATION_ENVIRONMENT_SANDBOX":     1,
-		"PARTICIPATION_ENVIRONMENT_LIVE":        2,
-	}
-)
-
-func (x ParticipationEnvironment) Enum() *ParticipationEnvironment {
-	p := new(ParticipationEnvironment)
-	*p = x
-	return p
-}
-
-func (x ParticipationEnvironment) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (ParticipationEnvironment) Descriptor() protoreflect.EnumDescriptor {
-	return file_merchant_participation_v1_merchant_participation_proto_enumTypes[0].Descriptor()
-}
-
-func (ParticipationEnvironment) Type() protoreflect.EnumType {
-	return &file_merchant_participation_v1_merchant_participation_proto_enumTypes[0]
-}
-
-func (x ParticipationEnvironment) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ParticipationEnvironment.Descriptor instead.
-func (ParticipationEnvironment) EnumDescriptor() ([]byte, []int) {
-	return file_merchant_participation_v1_merchant_participation_proto_rawDescGZIP(), []int{0}
-}
 
 type ParticipationStatus int32
 
@@ -121,11 +72,11 @@ func (x ParticipationStatus) String() string {
 }
 
 func (ParticipationStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_merchant_participation_v1_merchant_participation_proto_enumTypes[1].Descriptor()
+	return file_merchant_participation_v1_merchant_participation_proto_enumTypes[0].Descriptor()
 }
 
 func (ParticipationStatus) Type() protoreflect.EnumType {
-	return &file_merchant_participation_v1_merchant_participation_proto_enumTypes[1]
+	return &file_merchant_participation_v1_merchant_participation_proto_enumTypes[0]
 }
 
 func (x ParticipationStatus) Number() protoreflect.EnumNumber {
@@ -134,7 +85,7 @@ func (x ParticipationStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ParticipationStatus.Descriptor instead.
 func (ParticipationStatus) EnumDescriptor() ([]byte, []int) {
-	return file_merchant_participation_v1_merchant_participation_proto_rawDescGZIP(), []int{1}
+	return file_merchant_participation_v1_merchant_participation_proto_rawDescGZIP(), []int{0}
 }
 
 type GetParticipationRequestRequest struct {
@@ -307,12 +258,12 @@ func (x *GetParticipationRequestResponse) GetSelfDeclaration() *MerchantSelfDecl
 }
 
 type MerchantSelfDeclaration struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	MaxAmountMinor    uint64                 `protobuf:"varint,1,opt,name=max_amount_minor,json=maxAmountMinor,proto3" json:"max_amount_minor,omitempty"`
-	MaxAmountCurrency string                 `protobuf:"bytes,2,opt,name=max_amount_currency,json=maxAmountCurrency,proto3" json:"max_amount_currency,omitempty"`
-	MaxTenureMonths   uint32                 `protobuf:"varint,3,opt,name=max_tenure_months,json=maxTenureMonths,proto3" json:"max_tenure_months,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	MaxAmountMinor  uint64                 `protobuf:"varint,1,opt,name=max_amount_minor,json=maxAmountMinor,proto3" json:"max_amount_minor,omitempty"`
+	Currency        string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
+	MaxTenureMonths uint32                 `protobuf:"varint,3,opt,name=max_tenure_months,json=maxTenureMonths,proto3" json:"max_tenure_months,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *MerchantSelfDeclaration) Reset() {
@@ -352,9 +303,9 @@ func (x *MerchantSelfDeclaration) GetMaxAmountMinor() uint64 {
 	return 0
 }
 
-func (x *MerchantSelfDeclaration) GetMaxAmountCurrency() string {
+func (x *MerchantSelfDeclaration) GetCurrency() string {
 	if x != nil {
-		return x.MaxAmountCurrency
+		return x.Currency
 	}
 	return ""
 }
@@ -522,19 +473,20 @@ func (x *ReportParticipationProgressRequest) GetDeclarationRevision() int64 {
 }
 
 type ParticipationSnapshot struct {
-	state                     protoimpl.MessageState   `protogen:"open.v1"`
-	RequestId                 string                   `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	BusinessLineCode          string                   `protobuf:"bytes,2,opt,name=business_line_code,json=businessLineCode,proto3" json:"business_line_code,omitempty"`
-	Environment               ParticipationEnvironment `protobuf:"varint,3,opt,name=environment,proto3,enum=parstis.merchant.participation.v1.ParticipationEnvironment" json:"environment,omitempty"`
-	Status                    ParticipationStatus      `protobuf:"varint,4,opt,name=status,proto3,enum=parstis.merchant.participation.v1.ParticipationStatus" json:"status,omitempty"`
-	OwnerVersion              int64                    `protobuf:"varint,5,opt,name=owner_version,json=ownerVersion,proto3" json:"owner_version,omitempty"`
-	ExternalAccountReference  *string                  `protobuf:"bytes,6,opt,name=external_account_reference,json=externalAccountReference,proto3,oneof" json:"external_account_reference,omitempty"`
-	Issues                    []*ParticipationIssue    `protobuf:"bytes,7,rep,name=issues,proto3" json:"issues,omitempty"`
-	CredentialManagementOwner string                   `protobuf:"bytes,8,opt,name=credential_management_owner,json=credentialManagementOwner,proto3" json:"credential_management_owner,omitempty"`
+	state                     protoimpl.MessageState `protogen:"open.v1"`
+	RequestId                 string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	BusinessLineCode          string                 `protobuf:"bytes,2,opt,name=business_line_code,json=businessLineCode,proto3" json:"business_line_code,omitempty"`
+	Status                    ParticipationStatus    `protobuf:"varint,4,opt,name=status,proto3,enum=parstis.merchant.participation.v1.ParticipationStatus" json:"status,omitempty"`
+	OwnerVersion              int64                  `protobuf:"varint,5,opt,name=owner_version,json=ownerVersion,proto3" json:"owner_version,omitempty"`
+	ExternalAccountReference  *string                `protobuf:"bytes,6,opt,name=external_account_reference,json=externalAccountReference,proto3,oneof" json:"external_account_reference,omitempty"`
+	Issues                    []*ParticipationIssue  `protobuf:"bytes,7,rep,name=issues,proto3" json:"issues,omitempty"`
+	CredentialManagementOwner string                 `protobuf:"bytes,8,opt,name=credential_management_owner,json=credentialManagementOwner,proto3" json:"credential_management_owner,omitempty"`
 	// 0 means there is no complete declaration. Every amendment increments this independently of owner_version.
 	DeclarationRevision int64 `protobuf:"varint,9,opt,name=declaration_revision,json=declarationRevision,proto3" json:"declaration_revision,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Merchant-owned revision of the persisted participation snapshot.
+	AggregateVersion int64 `protobuf:"varint,10,opt,name=aggregate_version,json=aggregateVersion,proto3" json:"aggregate_version,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ParticipationSnapshot) Reset() {
@@ -581,13 +533,6 @@ func (x *ParticipationSnapshot) GetBusinessLineCode() string {
 	return ""
 }
 
-func (x *ParticipationSnapshot) GetEnvironment() ParticipationEnvironment {
-	if x != nil {
-		return x.Environment
-	}
-	return ParticipationEnvironment_PARTICIPATION_ENVIRONMENT_UNSPECIFIED
-}
-
 func (x *ParticipationSnapshot) GetStatus() ParticipationStatus {
 	if x != nil {
 		return x.Status
@@ -630,108 +575,11 @@ func (x *ParticipationSnapshot) GetDeclarationRevision() int64 {
 	return 0
 }
 
-type GetOutletSetupEligibilityRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MerchantId    string                 `protobuf:"bytes,1,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
-	OutletId      string                 `protobuf:"bytes,2,opt,name=outlet_id,json=outletId,proto3" json:"outlet_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetOutletSetupEligibilityRequest) Reset() {
-	*x = GetOutletSetupEligibilityRequest{}
-	mi := &file_merchant_participation_v1_merchant_participation_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetOutletSetupEligibilityRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetOutletSetupEligibilityRequest) ProtoMessage() {}
-
-func (x *GetOutletSetupEligibilityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_merchant_participation_v1_merchant_participation_proto_msgTypes[6]
+func (x *ParticipationSnapshot) GetAggregateVersion() int64 {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
+		return x.AggregateVersion
 	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetOutletSetupEligibilityRequest.ProtoReflect.Descriptor instead.
-func (*GetOutletSetupEligibilityRequest) Descriptor() ([]byte, []int) {
-	return file_merchant_participation_v1_merchant_participation_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *GetOutletSetupEligibilityRequest) GetMerchantId() string {
-	if x != nil {
-		return x.MerchantId
-	}
-	return ""
-}
-
-func (x *GetOutletSetupEligibilityRequest) GetOutletId() string {
-	if x != nil {
-		return x.OutletId
-	}
-	return ""
-}
-
-type GetOutletSetupEligibilityResponse struct {
-	state                   protoimpl.MessageState   `protogen:"open.v1"`
-	EligibleForSandboxSetup bool                     `protobuf:"varint,1,opt,name=eligible_for_sandbox_setup,json=eligibleForSandboxSetup,proto3" json:"eligible_for_sandbox_setup,omitempty"`
-	Environment             ParticipationEnvironment `protobuf:"varint,2,opt,name=environment,proto3,enum=parstis.merchant.participation.v1.ParticipationEnvironment" json:"environment,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
-}
-
-func (x *GetOutletSetupEligibilityResponse) Reset() {
-	*x = GetOutletSetupEligibilityResponse{}
-	mi := &file_merchant_participation_v1_merchant_participation_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetOutletSetupEligibilityResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetOutletSetupEligibilityResponse) ProtoMessage() {}
-
-func (x *GetOutletSetupEligibilityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_merchant_participation_v1_merchant_participation_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetOutletSetupEligibilityResponse.ProtoReflect.Descriptor instead.
-func (*GetOutletSetupEligibilityResponse) Descriptor() ([]byte, []int) {
-	return file_merchant_participation_v1_merchant_participation_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *GetOutletSetupEligibilityResponse) GetEligibleForSandboxSetup() bool {
-	if x != nil {
-		return x.EligibleForSandboxSetup
-	}
-	return false
-}
-
-func (x *GetOutletSetupEligibilityResponse) GetEnvironment() ParticipationEnvironment {
-	if x != nil {
-		return x.Environment
-	}
-	return ParticipationEnvironment_PARTICIPATION_ENVIRONMENT_UNSPECIFIED
+	return 0
 }
 
 var File_merchant_participation_v1_merchant_participation_proto protoreflect.FileDescriptor
@@ -758,10 +606,10 @@ const file_merchant_participation_v1_merchant_participation_proto_rawDesc = "" +
 	"\rparticipation\x18\n" +
 	" \x01(\v28.parstis.merchant.participation.v1.ParticipationSnapshotR\rparticipation\x12e\n" +
 	"\x10self_declaration\x18\v \x01(\v2:.parstis.merchant.participation.v1.MerchantSelfDeclarationR\x0fselfDeclarationB\r\n" +
-	"\v_context_id\"\x9f\x01\n" +
+	"\v_context_id\"\x8b\x01\n" +
 	"\x17MerchantSelfDeclaration\x12(\n" +
-	"\x10max_amount_minor\x18\x01 \x01(\x04R\x0emaxAmountMinor\x12.\n" +
-	"\x13max_amount_currency\x18\x02 \x01(\tR\x11maxAmountCurrency\x12*\n" +
+	"\x10max_amount_minor\x18\x01 \x01(\x04R\x0emaxAmountMinor\x12\x1a\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12*\n" +
 	"\x11max_tenure_months\x18\x03 \x01(\rR\x0fmaxTenureMonths\"X\n" +
 	"\x12ParticipationIssue\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x12\n" +
@@ -777,30 +625,20 @@ const file_merchant_participation_v1_merchant_participation_proto_rawDesc = "" +
 	"\x06issues\x18\x06 \x03(\v25.parstis.merchant.participation.v1.ParticipationIssueR\x06issues\x126\n" +
 	"\x14declaration_revision\x18\a \x01(\x03H\x01R\x13declarationRevision\x88\x01\x01B\x1d\n" +
 	"\x1b_external_account_referenceB\x17\n" +
-	"\x15_declaration_revision\"\xdc\x04\n" +
+	"\x15_declaration_revision\"\xaa\x04\n" +
 	"\x15ParticipationSnapshot\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12,\n" +
-	"\x12business_line_code\x18\x02 \x01(\tR\x10businessLineCode\x12]\n" +
-	"\venvironment\x18\x03 \x01(\x0e2;.parstis.merchant.participation.v1.ParticipationEnvironmentR\venvironment\x12N\n" +
+	"\x12business_line_code\x18\x02 \x01(\tR\x10businessLineCode\x12N\n" +
 	"\x06status\x18\x04 \x01(\x0e26.parstis.merchant.participation.v1.ParticipationStatusR\x06status\x12#\n" +
 	"\rowner_version\x18\x05 \x01(\x03R\fownerVersion\x12A\n" +
 	"\x1aexternal_account_reference\x18\x06 \x01(\tH\x00R\x18externalAccountReference\x88\x01\x01\x12M\n" +
 	"\x06issues\x18\a \x03(\v25.parstis.merchant.participation.v1.ParticipationIssueR\x06issues\x12>\n" +
 	"\x1bcredential_management_owner\x18\b \x01(\tR\x19credentialManagementOwner\x121\n" +
-	"\x14declaration_revision\x18\t \x01(\x03R\x13declarationRevisionB\x1d\n" +
-	"\x1b_external_account_reference\"`\n" +
-	" GetOutletSetupEligibilityRequest\x12\x1f\n" +
-	"\vmerchant_id\x18\x01 \x01(\tR\n" +
-	"merchantId\x12\x1b\n" +
-	"\toutlet_id\x18\x02 \x01(\tR\boutletId\"\xbf\x01\n" +
-	"!GetOutletSetupEligibilityResponse\x12;\n" +
-	"\x1aeligible_for_sandbox_setup\x18\x01 \x01(\bR\x17eligibleForSandboxSetup\x12]\n" +
-	"\venvironment\x18\x02 \x01(\x0e2;.parstis.merchant.participation.v1.ParticipationEnvironmentR\venvironment*\x90\x01\n" +
-	"\x18ParticipationEnvironment\x12)\n" +
-	"%PARTICIPATION_ENVIRONMENT_UNSPECIFIED\x10\x00\x12%\n" +
-	"!PARTICIPATION_ENVIRONMENT_SANDBOX\x10\x01\x12\"\n" +
-	"\x1ePARTICIPATION_ENVIRONMENT_LIVE\x10\x02*\xe3\x02\n" +
+	"\x14declaration_revision\x18\t \x01(\x03R\x13declarationRevision\x12+\n" +
+	"\x11aggregate_version\x18\n" +
+	" \x01(\x03R\x10aggregateVersionB\x1d\n" +
+	"\x1b_external_account_reference*\xe3\x02\n" +
 	"\x13ParticipationStatus\x12$\n" +
 	" PARTICIPATION_STATUS_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1ePARTICIPATION_STATUS_REQUESTED\x10\x01\x12%\n" +
@@ -810,11 +648,10 @@ const file_merchant_participation_v1_merchant_participation_proto_rawDesc = "" +
 	"!PARTICIPATION_STATUS_PROVISIONING\x10\x05\x12\x1e\n" +
 	"\x1aPARTICIPATION_STATUS_READY\x10\x06\x12!\n" +
 	"\x1dPARTICIPATION_STATUS_REJECTED\x10\a\x12\"\n" +
-	"\x1ePARTICIPATION_STATUS_SUSPENDED\x10\b2\x8b\x04\n" +
+	"\x1ePARTICIPATION_STATUS_SUSPENDED\x10\b2\xe2\x02\n" +
 	"\x1cMerchantParticipationService\x12\xa0\x01\n" +
 	"\x17GetParticipationRequest\x12A.parstis.merchant.participation.v1.GetParticipationRequestRequest\x1aB.parstis.merchant.participation.v1.GetParticipationRequestResponse\x12\x9e\x01\n" +
-	"\x1bReportParticipationProgress\x12E.parstis.merchant.participation.v1.ReportParticipationProgressRequest\x1a8.parstis.merchant.participation.v1.ParticipationSnapshot\x12\xa6\x01\n" +
-	"\x19GetOutletSetupEligibility\x12C.parstis.merchant.participation.v1.GetOutletSetupEligibilityRequest\x1aD.parstis.merchant.participation.v1.GetOutletSetupEligibilityResponseBPZNgithub.com/parstis/bnpl-backend/gen/proto/merchant/participation/v1;merchantv1b\x06proto3"
+	"\x1bReportParticipationProgress\x12E.parstis.merchant.participation.v1.ReportParticipationProgressRequest\x1a8.parstis.merchant.participation.v1.ParticipationSnapshotBUZSgithub.com/parstis/bnpl-backend/gen/proto/merchant/participation/v1;participationv1b\x06proto3"
 
 var (
 	file_merchant_participation_v1_merchant_participation_proto_rawDescOnce sync.Once
@@ -828,40 +665,33 @@ func file_merchant_participation_v1_merchant_participation_proto_rawDescGZIP() [
 	return file_merchant_participation_v1_merchant_participation_proto_rawDescData
 }
 
-var file_merchant_participation_v1_merchant_participation_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_merchant_participation_v1_merchant_participation_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_merchant_participation_v1_merchant_participation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_merchant_participation_v1_merchant_participation_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_merchant_participation_v1_merchant_participation_proto_goTypes = []any{
-	(ParticipationEnvironment)(0),              // 0: parstis.merchant.participation.v1.ParticipationEnvironment
-	(ParticipationStatus)(0),                   // 1: parstis.merchant.participation.v1.ParticipationStatus
-	(*GetParticipationRequestRequest)(nil),     // 2: parstis.merchant.participation.v1.GetParticipationRequestRequest
-	(*GetParticipationRequestResponse)(nil),    // 3: parstis.merchant.participation.v1.GetParticipationRequestResponse
-	(*MerchantSelfDeclaration)(nil),            // 4: parstis.merchant.participation.v1.MerchantSelfDeclaration
-	(*ParticipationIssue)(nil),                 // 5: parstis.merchant.participation.v1.ParticipationIssue
-	(*ReportParticipationProgressRequest)(nil), // 6: parstis.merchant.participation.v1.ReportParticipationProgressRequest
-	(*ParticipationSnapshot)(nil),              // 7: parstis.merchant.participation.v1.ParticipationSnapshot
-	(*GetOutletSetupEligibilityRequest)(nil),   // 8: parstis.merchant.participation.v1.GetOutletSetupEligibilityRequest
-	(*GetOutletSetupEligibilityResponse)(nil),  // 9: parstis.merchant.participation.v1.GetOutletSetupEligibilityResponse
+	(ParticipationStatus)(0),                   // 0: parstis.merchant.participation.v1.ParticipationStatus
+	(*GetParticipationRequestRequest)(nil),     // 1: parstis.merchant.participation.v1.GetParticipationRequestRequest
+	(*GetParticipationRequestResponse)(nil),    // 2: parstis.merchant.participation.v1.GetParticipationRequestResponse
+	(*MerchantSelfDeclaration)(nil),            // 3: parstis.merchant.participation.v1.MerchantSelfDeclaration
+	(*ParticipationIssue)(nil),                 // 4: parstis.merchant.participation.v1.ParticipationIssue
+	(*ReportParticipationProgressRequest)(nil), // 5: parstis.merchant.participation.v1.ReportParticipationProgressRequest
+	(*ParticipationSnapshot)(nil),              // 6: parstis.merchant.participation.v1.ParticipationSnapshot
 }
 var file_merchant_participation_v1_merchant_participation_proto_depIdxs = []int32{
-	7,  // 0: parstis.merchant.participation.v1.GetParticipationRequestResponse.participation:type_name -> parstis.merchant.participation.v1.ParticipationSnapshot
-	4,  // 1: parstis.merchant.participation.v1.GetParticipationRequestResponse.self_declaration:type_name -> parstis.merchant.participation.v1.MerchantSelfDeclaration
-	1,  // 2: parstis.merchant.participation.v1.ReportParticipationProgressRequest.status:type_name -> parstis.merchant.participation.v1.ParticipationStatus
-	5,  // 3: parstis.merchant.participation.v1.ReportParticipationProgressRequest.issues:type_name -> parstis.merchant.participation.v1.ParticipationIssue
-	0,  // 4: parstis.merchant.participation.v1.ParticipationSnapshot.environment:type_name -> parstis.merchant.participation.v1.ParticipationEnvironment
-	1,  // 5: parstis.merchant.participation.v1.ParticipationSnapshot.status:type_name -> parstis.merchant.participation.v1.ParticipationStatus
-	5,  // 6: parstis.merchant.participation.v1.ParticipationSnapshot.issues:type_name -> parstis.merchant.participation.v1.ParticipationIssue
-	0,  // 7: parstis.merchant.participation.v1.GetOutletSetupEligibilityResponse.environment:type_name -> parstis.merchant.participation.v1.ParticipationEnvironment
-	2,  // 8: parstis.merchant.participation.v1.MerchantParticipationService.GetParticipationRequest:input_type -> parstis.merchant.participation.v1.GetParticipationRequestRequest
-	6,  // 9: parstis.merchant.participation.v1.MerchantParticipationService.ReportParticipationProgress:input_type -> parstis.merchant.participation.v1.ReportParticipationProgressRequest
-	8,  // 10: parstis.merchant.participation.v1.MerchantParticipationService.GetOutletSetupEligibility:input_type -> parstis.merchant.participation.v1.GetOutletSetupEligibilityRequest
-	3,  // 11: parstis.merchant.participation.v1.MerchantParticipationService.GetParticipationRequest:output_type -> parstis.merchant.participation.v1.GetParticipationRequestResponse
-	7,  // 12: parstis.merchant.participation.v1.MerchantParticipationService.ReportParticipationProgress:output_type -> parstis.merchant.participation.v1.ParticipationSnapshot
-	9,  // 13: parstis.merchant.participation.v1.MerchantParticipationService.GetOutletSetupEligibility:output_type -> parstis.merchant.participation.v1.GetOutletSetupEligibilityResponse
-	11, // [11:14] is the sub-list for method output_type
-	8,  // [8:11] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	6, // 0: parstis.merchant.participation.v1.GetParticipationRequestResponse.participation:type_name -> parstis.merchant.participation.v1.ParticipationSnapshot
+	3, // 1: parstis.merchant.participation.v1.GetParticipationRequestResponse.self_declaration:type_name -> parstis.merchant.participation.v1.MerchantSelfDeclaration
+	0, // 2: parstis.merchant.participation.v1.ReportParticipationProgressRequest.status:type_name -> parstis.merchant.participation.v1.ParticipationStatus
+	4, // 3: parstis.merchant.participation.v1.ReportParticipationProgressRequest.issues:type_name -> parstis.merchant.participation.v1.ParticipationIssue
+	0, // 4: parstis.merchant.participation.v1.ParticipationSnapshot.status:type_name -> parstis.merchant.participation.v1.ParticipationStatus
+	4, // 5: parstis.merchant.participation.v1.ParticipationSnapshot.issues:type_name -> parstis.merchant.participation.v1.ParticipationIssue
+	1, // 6: parstis.merchant.participation.v1.MerchantParticipationService.GetParticipationRequest:input_type -> parstis.merchant.participation.v1.GetParticipationRequestRequest
+	5, // 7: parstis.merchant.participation.v1.MerchantParticipationService.ReportParticipationProgress:input_type -> parstis.merchant.participation.v1.ReportParticipationProgressRequest
+	2, // 8: parstis.merchant.participation.v1.MerchantParticipationService.GetParticipationRequest:output_type -> parstis.merchant.participation.v1.GetParticipationRequestResponse
+	6, // 9: parstis.merchant.participation.v1.MerchantParticipationService.ReportParticipationProgress:output_type -> parstis.merchant.participation.v1.ParticipationSnapshot
+	8, // [8:10] is the sub-list for method output_type
+	6, // [6:8] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_merchant_participation_v1_merchant_participation_proto_init() }
@@ -877,8 +707,8 @@ func file_merchant_participation_v1_merchant_participation_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_merchant_participation_v1_merchant_participation_proto_rawDesc), len(file_merchant_participation_v1_merchant_participation_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   8,
+			NumEnums:      1,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

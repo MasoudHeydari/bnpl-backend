@@ -22,12 +22,12 @@ type Reference struct {
 	ApplicationID         model.MerchantApplicationID
 	RequestID             model.MerchantParticipationRequestID
 	BusinessLine          string
-	Environment           string
 	TradeName             string
 	BaseApplicationStatus string
 	Status                string
 	OwnerVersion          int64
 	DeclarationRevision   int64
+	AggregateVersion      int64
 	SelfDeclaration       *model.MerchantSelfDeclaration
 }
 
@@ -46,18 +46,12 @@ type Progress struct {
 type Snapshot struct {
 	RequestID           model.MerchantParticipationRequestID
 	BusinessLine        string
-	Environment         string
 	Status              string
 	OwnerVersion        int64
 	DeclarationRevision int64
+	AggregateVersion    int64
 	AccountReference    string
 	Issues              []model.MerchantParticipationIssue
-}
-
-// OutletEligibility reports the source-owned eligibility, not panel authorization.
-type OutletEligibility struct {
-	Eligible    bool
-	Environment string
 }
 
 // Client reads participation references and reports immutable progress snapshots.
@@ -65,5 +59,4 @@ type OutletEligibility struct {
 type Client interface {
 	GetParticipation(context.Context, model.MerchantParticipationRequestID) (Reference, error)
 	ReportProgress(context.Context, Progress) (Snapshot, error)
-	GetOutletSetupEligibility(context.Context, model.ExternalMerchantID, model.ExternalBranchID) (OutletEligibility, error)
 }

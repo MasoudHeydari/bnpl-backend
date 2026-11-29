@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -16,37 +18,33 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantprovisioninguc"
 )
 
-const eventType = "merchant_product_participation_requested"
+const eventType = "merchant_business_line_participation_requested"
+
+var correlationIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 // Handler validates the transport envelope and delegates business processing.
 type Handler struct {
-	uc          *merchantprovisioninguc.UseCase
-	hasher      fingerprint.Hasher
-	environment string
+	uc     *merchantprovisioninguc.UseCase
+	hasher fingerprint.Hasher
 }
 
 // New constructs the participation consumer handler.
-func New(uc *merchantprovisioninguc.UseCase, hasher fingerprint.Hasher, environment string) (*Handler, error) {
+func New(uc *merchantprovisioninguc.UseCase, hasher fingerprint.Hasher) (*Handler, error) {
 	const op = "merchantparticipation.New"
 
 	if uc == nil || hasher == nil {
 		return nil, fmt.Errorf("%s: use case and fingerprint hasher required", op)
 	}
 
-	if environment != "SANDBOX" && environment != "LIVE" {
-		return nil, fmt.Errorf("%s: invalid expected participation environment", op)
-	}
-
 	return &Handler{
-		uc:          uc,
-		hasher:      hasher,
-		environment: environment,
+		uc:     uc,
+		hasher: hasher,
 	}, nil
 }
 
 // Handle validates a Kafka message and delegates durable processing.
 func (h *Handler) Handle(ctx context.Context, msg messaging.Message) error {
-	input, err := decode(msg, h.hasher, h.environment)
+	input, err := decode(msg, h.hasher)
 	if err != nil {
 		return messaging.NonRetryable(err)
 	}
@@ -61,7 +59,7 @@ func (h *Handler) Handle(ctx context.Context, msg messaging.Message) error {
 	return err
 }
 
-func decode(msg messaging.Message, hasher fingerprint.Hasher, environment string) (merchantprovisioninguc.Input, error) {
+func decode(msg messaging.Message, hasher fingerprint.Hasher) (merchantprovisioninguc.Input, error) {
 	const op = "merchantparticipation.decode"
 
 	var input merchantprovisioninguc.Input
@@ -74,8 +72,7 @@ func decode(msg messaging.Message, hasher fingerprint.Hasher, environment string
 	}
 
 	if event.EventID == uuid.Nil ||
-		event.CorrelationID == uuid.Nil ||
-		event.ActorSubjectID == uuid.Nil ||
+		!correlationIDPattern.MatchString(event.CorrelationID) ||
 		event.OccurredAt.IsZero() ||
 		event.MerchantID.IsZero() ||
 		event.ApplicationID.IsZero() ||
@@ -84,9 +81,12 @@ func decode(msg messaging.Message, hasher fingerprint.Hasher, environment string
 		*event.DeclarationRevision < 0 ||
 		event.EventType != eventType ||
 		event.SchemaVersion != 1 ||
-		event.BusinessLine != "bnpl" ||
-		event.Environment != environment {
-		return input, fmt.Errorf("%s: invalid or unsupported participation identity, version or environment", op)
+		event.BusinessLine != "bnpl" {
+		return input, fmt.Errorf("%s: invalid or unsupported participation identity or version", op)
+	}
+
+	if err := validateWireIdentity(msg.Value); err != nil {
+		return input, fmt.Errorf("%s: %w", op, err)
 	}
 
 	if string(msg.Key) != event.MerchantID.String() {
@@ -106,7 +106,7 @@ func decode(msg messaging.Message, hasher fingerprint.Hasher, environment string
 		}
 	}
 
-	correlation := event.CorrelationID.String()
+	correlation := event.CorrelationID
 	if header, ok := msg.Headers["x-correlation-id"]; ok && string(header) != correlation {
 		return input, fmt.Errorf("%s: correlation header mismatch", op)
 	}
@@ -137,7 +137,45 @@ func decode(msg messaging.Message, hasher fingerprint.Hasher, environment string
 		MerchantID:          event.MerchantID,
 		ApplicationID:       event.ApplicationID,
 		RequestID:           event.RequestID,
-		Environment:         event.Environment,
 		DeclarationRevision: *event.DeclarationRevision,
 	}, nil
+}
+
+// validateWireIdentity checks canonical identifiers before UUID decoding can
+// normalize their representation. Actor identities are optional metadata.
+func validateWireIdentity(payload []byte) error {
+	const op = "merchantparticipation.validateWireIdentity"
+
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+
+	for _, field := range []string{
+		"event_id", "merchant_id", "application_id", "request_id",
+		"actor_subject_id", "actor_membership_id", "actor_context_id",
+	} {
+		raw, exists := fields[field]
+		if !exists || bytes.Equal(raw, []byte("null")) {
+			// Required identities are checked by decode.
+			continue
+		}
+
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return fmt.Errorf("%s: invalid %s", op, field)
+		}
+
+		id, err := uuid.Parse(value)
+		if err != nil || id == uuid.Nil || value != id.String() {
+			return fmt.Errorf("%s: non-canonical %s", op, field)
+		}
+	}
+
+	var occurredAt string
+	if err := json.Unmarshal(fields["occurred_at"], &occurredAt); err != nil || !strings.HasSuffix(occurredAt, "Z") {
+		return fmt.Errorf("%s: occurred_at must be UTC", op)
+	}
+
+	return nil
 }

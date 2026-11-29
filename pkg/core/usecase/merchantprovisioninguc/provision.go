@@ -20,8 +20,7 @@ import (
 func (uc *UseCase) Process(ctx context.Context, input Input) error {
 	const op = "merchantprovisioninguc.Process"
 
-	if strings.TrimSpace(input.Environment) == "" ||
-		input.MerchantID.IsZero() ||
+	if input.MerchantID.IsZero() ||
 		input.ApplicationID.IsZero() ||
 		input.RequestID.IsZero() ||
 		input.DeclarationRevision < 0 ||
@@ -57,7 +56,7 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 			return err
 		}
 
-		if !p.MatchesCommand(input.MerchantID, input.ApplicationID, input.Environment) {
+		if !p.MatchesCommand(input.MerchantID, input.ApplicationID) {
 			return ErrConflict
 		}
 
@@ -89,8 +88,7 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 		if ref.MerchantID != input.MerchantID ||
 			ref.ApplicationID != input.ApplicationID ||
 			ref.RequestID != input.RequestID ||
-			ref.BusinessLine != "bnpl" ||
-			ref.Environment != input.Environment {
+			ref.BusinessLine != "bnpl" {
 			return ErrInvalidReference
 		}
 
@@ -109,25 +107,33 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 			// operational conflict. Never reconstruct accounts from a remote status.
 			return ErrConflict
 
-		case ref.DeclarationRevision == 0 || ref.SelfDeclaration == nil:
-			issues = append(issues, model.MerchantParticipationIssue{
-				Field:   "self_declaration",
-				Code:    "bnpl.declaration_required",
-				Message: "Complete the BNPL self declaration.",
-			})
+		case ref.DeclarationRevision > 0 && ref.SelfDeclaration == nil:
+			return fmt.Errorf("%s: positive revision has no declaration: %w", op, ErrInvalidReference)
 
 		default:
-			terms, err = uc.policy.Evaluate(*ref.SelfDeclaration)
+			// Revision zero has no complete declaration. Evaluate empty terms
+			// through the policy to produce the contractual required-field issues.
+			var declaration model.MerchantSelfDeclaration
+			if ref.DeclarationRevision > 0 {
+				declaration = *ref.SelfDeclaration
+			}
+
+			terms, err = uc.policy.Evaluate(declaration)
 			if err != nil {
 				if !errors.Is(err, merchantprovisioning.ErrInvalidDeclaration) {
 					return fmt.Errorf("%s: evaluate merchant declaration: %w", op, err)
 				}
 
-				issues = append(issues, model.MerchantParticipationIssue{
-					Field:   "self_declaration",
-					Code:    "bnpl.invalid_self_declaration",
-					Message: "Declared amount, currency or tenure does not satisfy BNPL policy.",
-				})
+				var declarationErr *merchantprovisioning.DeclarationError
+				if !errors.As(err, &declarationErr) || len(declarationErr.Issues) == 0 {
+					return fmt.Errorf("%s: policy returned no declaration issues: %w", op, err)
+				}
+
+				issues = append(issues, declarationErr.Issues...)
+			}
+
+			if ref.DeclarationRevision == 0 && len(issues) == 0 {
+				return fmt.Errorf("%s: incomplete declaration accepted by policy: %w", op, ErrInvalidReference)
 			}
 		}
 	}
@@ -160,7 +166,7 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 				return err
 			}
 
-			if exists && !current.MatchesCommand(input.MerchantID, input.ApplicationID, input.Environment) {
+			if exists && !current.MatchesCommand(input.MerchantID, input.ApplicationID) {
 				return ErrConflict
 			}
 
@@ -175,23 +181,39 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 					return ErrConflict
 				}
 
-				if ref.OwnerVersion != current.OwnerVersion || ref.OwnerVersion == math.MaxInt64 {
+				if current.OwnerVersion > math.MaxInt64-2 {
 					return ErrConflict
+				}
+
+				if ref.OwnerVersion != current.OwnerVersion {
+					// Initial completion may commit before the revision-zero
+					// CHANGES_REQUESTED report. Merchant then rejects that old
+					// revision permanently. Retire it without reusing its version.
+					if !exists || current.DeclarationRevision != 0 ||
+						current.OwnerVersion != ref.OwnerVersion+1 ||
+						current.DeliveryStatus == "delivered" {
+						return ErrConflict
+					}
+
+					err := participationQ.SupersedeIncomplete(ctx, input.RequestID, current.OwnerVersion, now)
+					if err != nil {
+						return fmt.Errorf("%s: supersede incomplete declaration report: %w", op, err)
+					}
 				}
 
 				p := model.MerchantParticipation{
 					RequestID:           input.RequestID,
 					ApplicationID:       input.ApplicationID,
 					MerchantID:          input.MerchantID,
-					Environment:         input.Environment,
 					DeclarationRevision: input.DeclarationRevision,
 					EventID:             uc.ids.Generate(),
-					OwnerVersion:        ref.OwnerVersion + 1,
+					OwnerVersion:        current.OwnerVersion + 1,
 					PolicyID:            uc.policy.Ref().ID,
 					PolicyVersion:       uc.policy.Ref().Version,
 					Issues:              issues,
 					ProgressStatus:      model.MerchantParticipationChangesRequested,
 				}
+				var provisioningEventID string
 				if len(issues) == 0 {
 					if strings.TrimSpace(ref.TradeName) == "" {
 						return ErrInvalidReference
@@ -211,9 +233,11 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 
 					p.ProfileID = &profile.ID
 					p.ProgressStatus = model.MerchantParticipationReady
+					provisioningEventID = uc.ids.Generate()
+					p.OwnerVersion++
 				}
 
-				if err := participationQ.Insert(ctx, p, now); err != nil {
+				if err := participationQ.Insert(ctx, p, provisioningEventID, now); err != nil {
 					// A concurrent evaluation can win a unique constraint. Roll
 					// back and retry against the committed result.
 					return err
@@ -251,7 +275,7 @@ func (uc *UseCase) ensureProfile(
 		}
 
 		if profile.MaxAmountMinor != terms.Limits.MaxAmountMinor ||
-			profile.MaxAmountCurrency != terms.Limits.MaxAmountCurrency ||
+			profile.Currency != terms.Limits.Currency ||
 			profile.MaxTenureMonths != terms.Limits.MaxTenureMonths {
 			return model.MerchantProfile{}, ErrConflict
 		}
@@ -279,7 +303,7 @@ func (uc *UseCase) ensureProfile(
 		terms.Currencies,
 		terms.RiskTier,
 		terms.Limits.MaxAmountMinor,
-		terms.Limits.MaxAmountCurrency,
+		terms.Limits.Currency,
 		terms.Limits.MaxTenureMonths,
 		terms.RequiresBranchMode,
 		terms.Jurisdiction,

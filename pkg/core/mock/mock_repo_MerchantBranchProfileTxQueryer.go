@@ -41,8 +41,8 @@ func (_m *MerchantBranchProfileTxQueryer) EXPECT() *MerchantBranchProfileTxQuery
 }
 
 // CountByMerchantID provides a mock function for the type MerchantBranchProfileTxQueryer
-func (_mock *MerchantBranchProfileTxQueryer) CountByMerchantID(ctx context.Context, merchantID model.ExternalMerchantID) (int64, error) {
-	ret := _mock.Called(ctx, merchantID)
+func (_mock *MerchantBranchProfileTxQueryer) CountByMerchantID(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope) (int64, error) {
+	ret := _mock.Called(ctx, merchantID, scope)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CountByMerchantID")
@@ -50,16 +50,16 @@ func (_mock *MerchantBranchProfileTxQueryer) CountByMerchantID(ctx context.Conte
 
 	var r0 int64
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID) (int64, error)); ok {
-		return returnFunc(ctx, merchantID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope) (int64, error)); ok {
+		return returnFunc(ctx, merchantID, scope)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID) int64); ok {
-		r0 = returnFunc(ctx, merchantID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope) int64); ok {
+		r0 = returnFunc(ctx, merchantID, scope)
 	} else {
 		r0 = ret.Get(0).(int64)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID) error); ok {
-		r1 = returnFunc(ctx, merchantID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope) error); ok {
+		r1 = returnFunc(ctx, merchantID, scope)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -74,11 +74,12 @@ type MerchantBranchProfileTxQueryer_CountByMerchantID_Call struct {
 // CountByMerchantID is a helper method to define mock.On call
 //   - ctx context.Context
 //   - merchantID model.ExternalMerchantID
-func (_e *MerchantBranchProfileTxQueryer_Expecter) CountByMerchantID(ctx any, merchantID any) *MerchantBranchProfileTxQueryer_CountByMerchantID_Call {
-	return &MerchantBranchProfileTxQueryer_CountByMerchantID_Call{Call: _e.mock.On("CountByMerchantID", ctx, merchantID)}
+//   - scope model.MerchantOutletScope
+func (_e *MerchantBranchProfileTxQueryer_Expecter) CountByMerchantID(ctx any, merchantID any, scope any) *MerchantBranchProfileTxQueryer_CountByMerchantID_Call {
+	return &MerchantBranchProfileTxQueryer_CountByMerchantID_Call{Call: _e.mock.On("CountByMerchantID", ctx, merchantID, scope)}
 }
 
-func (_c *MerchantBranchProfileTxQueryer_CountByMerchantID_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID)) *MerchantBranchProfileTxQueryer_CountByMerchantID_Call {
+func (_c *MerchantBranchProfileTxQueryer_CountByMerchantID_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope)) *MerchantBranchProfileTxQueryer_CountByMerchantID_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -88,9 +89,14 @@ func (_c *MerchantBranchProfileTxQueryer_CountByMerchantID_Call) Run(run func(ct
 		if args[1] != nil {
 			arg1 = args[1].(model.ExternalMerchantID)
 		}
+		var arg2 model.MerchantOutletScope
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantOutletScope)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -101,7 +107,7 @@ func (_c *MerchantBranchProfileTxQueryer_CountByMerchantID_Call) Return(n int64,
 	return _c
 }
 
-func (_c *MerchantBranchProfileTxQueryer_CountByMerchantID_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID) (int64, error)) *MerchantBranchProfileTxQueryer_CountByMerchantID_Call {
+func (_c *MerchantBranchProfileTxQueryer_CountByMerchantID_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope) (int64, error)) *MerchantBranchProfileTxQueryer_CountByMerchantID_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -589,8 +595,8 @@ func (_c *MerchantBranchProfileTxQueryer_ListByMerchantID_Call) RunAndReturn(run
 }
 
 // ListByMerchantIDKeyset provides a mock function for the type MerchantBranchProfileTxQueryer
-func (_mock *MerchantBranchProfileTxQueryer) ListByMerchantIDKeyset(ctx context.Context, merchantID model.ExternalMerchantID, page pagination.KeysetRequest) ([]model.MerchantBranchProfile, error) {
-	ret := _mock.Called(ctx, merchantID, page)
+func (_mock *MerchantBranchProfileTxQueryer) ListByMerchantIDKeyset(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope, page pagination.KeysetRequest) ([]model.MerchantBranchProfile, error) {
+	ret := _mock.Called(ctx, merchantID, scope, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListByMerchantIDKeyset")
@@ -598,18 +604,18 @@ func (_mock *MerchantBranchProfileTxQueryer) ListByMerchantIDKeyset(ctx context.
 
 	var r0 []model.MerchantBranchProfile
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, pagination.KeysetRequest) ([]model.MerchantBranchProfile, error)); ok {
-		return returnFunc(ctx, merchantID, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, pagination.KeysetRequest) ([]model.MerchantBranchProfile, error)); ok {
+		return returnFunc(ctx, merchantID, scope, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, pagination.KeysetRequest) []model.MerchantBranchProfile); ok {
-		r0 = returnFunc(ctx, merchantID, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, pagination.KeysetRequest) []model.MerchantBranchProfile); ok {
+		r0 = returnFunc(ctx, merchantID, scope, page)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]model.MerchantBranchProfile)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, pagination.KeysetRequest) error); ok {
-		r1 = returnFunc(ctx, merchantID, page)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, pagination.KeysetRequest) error); ok {
+		r1 = returnFunc(ctx, merchantID, scope, page)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -624,12 +630,13 @@ type MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call struct {
 // ListByMerchantIDKeyset is a helper method to define mock.On call
 //   - ctx context.Context
 //   - merchantID model.ExternalMerchantID
+//   - scope model.MerchantOutletScope
 //   - page pagination.KeysetRequest
-func (_e *MerchantBranchProfileTxQueryer_Expecter) ListByMerchantIDKeyset(ctx any, merchantID any, page any) *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call {
-	return &MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call{Call: _e.mock.On("ListByMerchantIDKeyset", ctx, merchantID, page)}
+func (_e *MerchantBranchProfileTxQueryer_Expecter) ListByMerchantIDKeyset(ctx any, merchantID any, scope any, page any) *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call {
+	return &MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call{Call: _e.mock.On("ListByMerchantIDKeyset", ctx, merchantID, scope, page)}
 }
 
-func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, page pagination.KeysetRequest)) *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call {
+func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope, page pagination.KeysetRequest)) *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -639,14 +646,19 @@ func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call) Run(run fu
 		if args[1] != nil {
 			arg1 = args[1].(model.ExternalMerchantID)
 		}
-		var arg2 pagination.KeysetRequest
+		var arg2 model.MerchantOutletScope
 		if args[2] != nil {
-			arg2 = args[2].(pagination.KeysetRequest)
+			arg2 = args[2].(model.MerchantOutletScope)
+		}
+		var arg3 pagination.KeysetRequest
+		if args[3] != nil {
+			arg3 = args[3].(pagination.KeysetRequest)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -657,14 +669,14 @@ func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call) Return(mer
 	return _c
 }
 
-func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, page pagination.KeysetRequest) ([]model.MerchantBranchProfile, error)) *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call {
+func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope, page pagination.KeysetRequest) ([]model.MerchantBranchProfile, error)) *MerchantBranchProfileTxQueryer_ListByMerchantIDKeyset_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // ListByMerchantIDOffset provides a mock function for the type MerchantBranchProfileTxQueryer
-func (_mock *MerchantBranchProfileTxQueryer) ListByMerchantIDOffset(ctx context.Context, merchantID model.ExternalMerchantID, page pagination.OffsetRequest) ([]model.MerchantBranchProfile, error) {
-	ret := _mock.Called(ctx, merchantID, page)
+func (_mock *MerchantBranchProfileTxQueryer) ListByMerchantIDOffset(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope, page pagination.OffsetRequest) ([]model.MerchantBranchProfile, error) {
+	ret := _mock.Called(ctx, merchantID, scope, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListByMerchantIDOffset")
@@ -672,18 +684,18 @@ func (_mock *MerchantBranchProfileTxQueryer) ListByMerchantIDOffset(ctx context.
 
 	var r0 []model.MerchantBranchProfile
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, pagination.OffsetRequest) ([]model.MerchantBranchProfile, error)); ok {
-		return returnFunc(ctx, merchantID, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, pagination.OffsetRequest) ([]model.MerchantBranchProfile, error)); ok {
+		return returnFunc(ctx, merchantID, scope, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, pagination.OffsetRequest) []model.MerchantBranchProfile); ok {
-		r0 = returnFunc(ctx, merchantID, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, pagination.OffsetRequest) []model.MerchantBranchProfile); ok {
+		r0 = returnFunc(ctx, merchantID, scope, page)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]model.MerchantBranchProfile)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, pagination.OffsetRequest) error); ok {
-		r1 = returnFunc(ctx, merchantID, page)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, pagination.OffsetRequest) error); ok {
+		r1 = returnFunc(ctx, merchantID, scope, page)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -698,12 +710,13 @@ type MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call struct {
 // ListByMerchantIDOffset is a helper method to define mock.On call
 //   - ctx context.Context
 //   - merchantID model.ExternalMerchantID
+//   - scope model.MerchantOutletScope
 //   - page pagination.OffsetRequest
-func (_e *MerchantBranchProfileTxQueryer_Expecter) ListByMerchantIDOffset(ctx any, merchantID any, page any) *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call {
-	return &MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call{Call: _e.mock.On("ListByMerchantIDOffset", ctx, merchantID, page)}
+func (_e *MerchantBranchProfileTxQueryer_Expecter) ListByMerchantIDOffset(ctx any, merchantID any, scope any, page any) *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call {
+	return &MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call{Call: _e.mock.On("ListByMerchantIDOffset", ctx, merchantID, scope, page)}
 }
 
-func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, page pagination.OffsetRequest)) *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call {
+func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope, page pagination.OffsetRequest)) *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -713,14 +726,19 @@ func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call) Run(run fu
 		if args[1] != nil {
 			arg1 = args[1].(model.ExternalMerchantID)
 		}
-		var arg2 pagination.OffsetRequest
+		var arg2 model.MerchantOutletScope
 		if args[2] != nil {
-			arg2 = args[2].(pagination.OffsetRequest)
+			arg2 = args[2].(model.MerchantOutletScope)
+		}
+		var arg3 pagination.OffsetRequest
+		if args[3] != nil {
+			arg3 = args[3].(pagination.OffsetRequest)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -731,7 +749,7 @@ func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call) Return(mer
 	return _c
 }
 
-func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, page pagination.OffsetRequest) ([]model.MerchantBranchProfile, error)) *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call {
+func (_c *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope, page pagination.OffsetRequest) ([]model.MerchantBranchProfile, error)) *MerchantBranchProfileTxQueryer_ListByMerchantIDOffset_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -58,7 +58,7 @@ type MerchantProfileTxQueryer interface {
 		currencies []model.Currency,
 		riskTier model.RiskTier,
 		maxAmountMinor uint64,
-		maxAmountCurrency model.Currency,
+		currency model.Currency,
 		maxTenureMonths uint,
 		requiresBranchMode bool,
 		jurisdiction model.Jurisdiction,

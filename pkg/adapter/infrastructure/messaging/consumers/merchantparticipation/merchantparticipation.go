@@ -1,2 +1,2 @@
-// Package merchantparticipation decodes Merchant Sandbox participation requests.
+// Package merchantparticipation decodes Merchant BNPL participation requests.
 package merchantparticipation

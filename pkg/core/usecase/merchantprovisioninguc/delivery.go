@@ -61,17 +61,18 @@ func (uc *UseCase) DeliverDue(ctx context.Context) error {
 		cancel()
 		now = uc.clock.Now()
 		result := repo.MerchantProgressDeliveryResult{
-			RequestID:           p.RequestID,
-			DeclarationRevision: p.DeclarationRevision,
-			AttemptCount:        p.AttemptCount,
-			Status:              "delivered",
-			NextAttemptAt:       now,
-			Now:                 now,
+			RequestID:     p.RequestID,
+			OwnerVersion:  p.OwnerVersion,
+			AttemptCount:  p.AttemptCount,
+			Status:        "delivered",
+			NextAttemptAt: now,
+			Now:           now,
 		}
 		switch {
 		case errors.Is(sendErr, merchant.ErrDeclarationRevisionConflict):
-			// A new declaration proves the preceding CHANGES_REQUESTED report
-			// was observed only if Merchant's version is at least ours.
+			// A later revision proves an earlier CHANGES_REQUESTED is
+			// obsolete. At revision zero, completion may have preceded
+			// delivery; never report that obsolete message as delivered.
 			readCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			ref, err := uc.client.GetParticipation(readCtx, p.RequestID)
 			cancel()
@@ -83,12 +84,19 @@ func (uc *UseCase) DeliverDue(ctx context.Context) error {
 			if ref.RequestID != p.RequestID ||
 				ref.MerchantID != p.MerchantID ||
 				ref.ApplicationID != p.ApplicationID ||
-				ref.Environment != p.Environment ||
 				ref.BusinessLine != "bnpl" ||
 				ref.DeclarationRevision <= p.DeclarationRevision ||
-				ref.OwnerVersion < p.OwnerVersion ||
 				p.ProgressStatus != model.MerchantParticipationChangesRequested {
 				result.Status, result.Reason = "blocked", "merchant_declaration_revision_conflict"
+				break
+			}
+
+			if ref.OwnerVersion < p.OwnerVersion {
+				if p.DeclarationRevision == 0 && ref.OwnerVersion == p.OwnerVersion-1 {
+					result.Status, result.Reason = "superseded", "declaration_completed_before_delivery"
+				} else {
+					result.Status, result.Reason = "blocked", "merchant_declaration_revision_conflict"
+				}
 			}
 
 		case errors.Is(sendErr, merchant.ErrBlocked), errors.Is(sendErr, merchant.ErrReferenceNotFound):
@@ -100,7 +108,6 @@ func (uc *UseCase) DeliverDue(ctx context.Context) error {
 
 		case snapshot.RequestID != p.RequestID ||
 			snapshot.BusinessLine != "bnpl" ||
-			snapshot.Environment != p.Environment ||
 			snapshot.OwnerVersion < p.OwnerVersion ||
 			snapshot.DeclarationRevision < p.DeclarationRevision:
 			result.Status, result.Reason = "blocked", "merchant_projection_mismatch"
@@ -124,8 +131,11 @@ func (uc *UseCase) DeliverDue(ctx context.Context) error {
 			return fmt.Errorf("%s: persist delivery outcome: %w", op, err)
 		}
 
-		if result.Status != "delivered" {
-			uc.logger.With("participation_request_id", p.RequestID.String(), "reason", result.Reason).Warn(log.Msg("merchant progress delivery requires retry or correction"))
+		if result.Status != "delivered" && result.Status != "superseded" {
+			uc.logger.With(
+				"participation_request_id", p.RequestID.String(),
+				"reason", result.Reason,
+			).Warn(log.Msg("merchant progress delivery requires retry or correction"))
 		}
 	}
 

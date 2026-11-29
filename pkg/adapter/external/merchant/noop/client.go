@@ -21,7 +21,3 @@ func (*Client) GetParticipation(context.Context, model.MerchantParticipationRequ
 func (*Client) ReportProgress(context.Context, merchant.Progress) (merchant.Snapshot, error) {
 	return merchant.Snapshot{}, merchant.ErrBlocked
 }
-
-func (*Client) GetOutletSetupEligibility(context.Context, model.ExternalMerchantID, model.ExternalBranchID) (merchant.OutletEligibility, error) {
-	return merchant.OutletEligibility{}, merchant.ErrBlocked
-}

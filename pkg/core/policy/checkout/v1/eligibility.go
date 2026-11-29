@@ -45,7 +45,7 @@ func (p policyV1) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 
 	currencies := input.MerchantProfile.Currencies
 	maxAmountMinor := input.MerchantProfile.MaxAmountMinor
-	maxAmountCurrency := input.MerchantProfile.MaxAmountCurrency
+	limitCurrency := input.MerchantProfile.Currency
 	maxTenureMonths := input.MerchantProfile.MaxTenureMonths
 
 	if branch != nil {
@@ -58,7 +58,7 @@ func (p policyV1) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 		}
 
 		if branch.MaxAmountOverrideCurrency != nil {
-			maxAmountCurrency = *branch.MaxAmountOverrideCurrency
+			limitCurrency = *branch.MaxAmountOverrideCurrency
 		}
 
 		if branch.MaxTenureMonthsOverride != nil {
@@ -84,7 +84,7 @@ func (p policyV1) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 	}
 
 	if reasonCode, ok := checkMerchantMaxAmount(
-		maxAmountMinor, maxAmountCurrency, input.Currency, input.RequestedAmountMinor,
+		maxAmountMinor, limitCurrency, input.Currency, input.RequestedAmountMinor,
 	); !ok {
 		return denyEligibility(result, reasonCode)
 	}
@@ -119,7 +119,7 @@ func denyEligibility(result checkout.EligibilityResult, reasonCode string) check
 
 func checkMerchantMaxAmount(
 	maxAmountMinor uint64,
-	maxAmountCurrency model.Currency,
+	limitCurrency model.Currency,
 	currency model.Currency,
 	requestedAmountMinor uint64,
 ) (string, bool) {
@@ -127,7 +127,7 @@ func checkMerchantMaxAmount(
 		return "", true
 	}
 
-	if maxAmountCurrency != currency {
+	if limitCurrency != currency {
 		return model.MerchantAmountCurrencyMismatchDecisionReason, false
 	}
 

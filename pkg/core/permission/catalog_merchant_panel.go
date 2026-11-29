@@ -8,7 +8,7 @@ package permission
 
 var (
 	MerchantProfileReadMerchant = permission(
-		"bnpl:merchant-profile:read:merchant",
+		"bnpl:merchantprofile:read:merchant",
 		"Read merchant BNPL profile",
 		"Allows a merchant operator to read the authenticated merchant BNPL profile.",
 	)
@@ -23,17 +23,17 @@ var (
 		"Allows a merchant operator to read branches belonging to the authenticated merchant.",
 	)
 	CheckoutSessionsCreateMerchant = permission(
-		"bnpl:checkout-sessions:create:merchant",
+		"bnpl:checkoutsessions:create:merchant",
 		"Create merchant BNPL checkout sessions",
 		"Allows a merchant operator to create BNPL checkout sessions for the authenticated merchant.",
 	)
 	CheckoutSessionsReadMerchant = permission(
-		"bnpl:checkout-sessions:read:merchant",
+		"bnpl:checkoutsessions:read:merchant",
 		"Read merchant BNPL checkout sessions",
 		"Allows a merchant operator to read BNPL checkout sessions for the authenticated merchant.",
 	)
 	CheckoutReturnDestinationsManageMerchant = permission(
-		"bnpl:checkout-return-destinations:manage:merchant",
+		"bnpl:checkoutreturndestinations:manage:merchant",
 		"Manage merchant BNPL checkout return destinations",
 		"Allows a merchant operator to register or update browser return destinations for the authenticated merchant.",
 	)
@@ -58,7 +58,7 @@ var (
 		"Allows a merchant operator to read BNPL reports for the authenticated merchant.",
 	)
 	MerchantTerminalsManageMerchant = permission(
-		"bnpl:merchant-terminals:manage:merchant",
+		"bnpl:merchantterminals:manage:merchant",
 		"Manage merchant partner terminals",
 		"Allows a merchant operator to get, provision, rotate, and retire the partner terminal and API-key credentials for the authenticated merchant.",
 	)

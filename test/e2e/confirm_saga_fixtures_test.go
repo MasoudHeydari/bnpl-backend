@@ -216,7 +216,7 @@ func insertMerchantOnlineStack(
 	require.NoError(t, testDB.QueryRow(ctx, `
 		INSERT INTO bnpl.merchant_profiles (
 			external_merchant_id, display_name, status, risk_tier, max_tenure_months, jurisdiction,
-			funding_models, settlement_models, currencies, max_amount_minor, max_amount_currency
+			funding_models, settlement_models, currencies, max_amount_minor, currency
 		) VALUES (
 			$1, 'e2e-merchant', 'active', 'low', 12, 'IR',
 			'["platform_funded"]', '["direct"]', '["IRR"]', 2000000000, 'IRR'

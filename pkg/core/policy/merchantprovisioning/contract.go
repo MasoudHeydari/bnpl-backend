@@ -10,6 +10,15 @@ import (
 // ErrInvalidDeclaration indicates missing, unsupported or out-of-policy declared limits.
 var ErrInvalidDeclaration = errors.New("invalid merchant self declaration")
 
+// DeclarationError carries the actionable violations of a rejected declaration.
+type DeclarationError struct {
+	Issues []model.MerchantParticipationIssue
+}
+
+func (e *DeclarationError) Error() string { return ErrInvalidDeclaration.Error() }
+
+func (e *DeclarationError) Unwrap() error { return ErrInvalidDeclaration }
+
 // Policy evaluates declared financing limits and determines BNPL-owned initial terms.
 type Policy interface {
 	Ref() policy.Ref

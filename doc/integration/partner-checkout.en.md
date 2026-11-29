@@ -61,7 +61,7 @@ The public `checkout_session_id` is a `cs_` prefix plus 64 hexadecimal character
 
 ### 3.1 Provisioning a terminal
 
-An authenticated Merchant management client, with gateway permission `bnpl:merchant-terminals:manage:merchant`, may use:
+An authenticated Merchant management client, with gateway permission `bnpl:merchantterminals:manage:merchant`, may use:
 
 | Method | Path | Behavior |
 | --- | --- | --- |
@@ -76,9 +76,9 @@ Terminal permissions are assigned server-side when provisioning and checked on e
 
 | Persisted terminal permission | Operations |
 | --- | --- |
-| `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMerchant`) | Create, Select credit kind (`PUT .../credit-kind`), Verify (`POST .../verify`), and Cancel sessions |
-| `bnpl:checkout-sessions:read:merchant` | Partner Inquiry |
-| `bnpl:checkout-return-destinations:manage:merchant` | Return Destination configuration |
+| `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerchant`) | Create, Select credit kind (`PUT .../credit-kind`), Verify (`POST .../verify`), and Cancel sessions |
+| `bnpl:checkoutsessions:read:merchant` | Partner Inquiry |
+| `bnpl:checkoutreturndestinations:manage:merchant` | Return Destination configuration |
 
 An authenticated key can still return `403` if its terminal lacks an assigned permission.
 
@@ -123,12 +123,12 @@ Every Partner Create refers to a registered `external_online_store_id` belonging
 
 | Method | Path | Terminal permission |
 | --- | --- | --- |
-| `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkout-sessions:create:merchant` |
-| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkout-sessions:create:merchant` |
-| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkout-sessions:read:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkout-sessions:create:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkout-sessions:create:merchant` |
-| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkout-return-destinations:manage:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkoutsessions:create:merchant` |
+| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkoutsessions:read:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkoutsessions:create:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkoutreturndestinations:manage:merchant` |
 
 These are the **only** public Partner checkout integration endpoints in this route family. Browser-only token endpoints are listed in section 8. Admin merchant credit-kind configuration uses authenticated admin routes (section 5.7), **not** terminal credentials. There is **no** Partner webhook-destination API.
 
@@ -236,7 +236,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-**Method is PUT (not POST).** Permission: `bnpl:checkout-sessions:create:merchant`.
+**Method is PUT (not POST).** Permission: `bnpl:checkoutsessions:create:merchant`.
 
 ~~~json
 {
@@ -399,7 +399,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-Permission: `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMerchant`).
+Permission: `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerchant`).
 
 ~~~json
 {

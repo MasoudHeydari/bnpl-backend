@@ -213,10 +213,7 @@ func TestToRetireInput(t *testing.T) {
 func TestToProvisionInput(t *testing.T) {
 	t.Parallel()
 
-	merchantID := uuid.New()
-	authCtx := permission.AuthContext{
-		SubjectID: model.SubjectID(merchantID),
-	}
+	authCtx := testAuthContext()
 
 	c, _ := newTestContext(
 		t,
@@ -230,7 +227,7 @@ func TestToProvisionInput(t *testing.T) {
 	input, ok := toProvisionInput(c)
 
 	require.True(t, ok)
-	require.Equal(t, merchantID, input.ExternalMerchantID.UUID())
+	require.Equal(t, testMerchantID, input.ExternalMerchantID)
 	require.Equal(t, "key-1", input.IdempotencyKey)
 
 	missingAuth, _ := newTestContext(

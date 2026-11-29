@@ -310,30 +310,33 @@ func TestRuntimeTerminalPermissionHistoryAndConcurrency(t *testing.T) {
 		}))
 		return out
 	}
-	require.NoError(t, replace([]string{"a", "a", "b"}))
-	require.Equal(t, []string{"a", "b"}, list())
-	require.NoError(t, replace([]string{"b"}))
-	require.Equal(t, []string{"b"}, list())
-	require.NoError(t, replace([]string{"a", "b"}))
+	require.NoError(t, replace([]string{"bnpl:test:read:a", "bnpl:test:read:a", "bnpl:test:read:b"}))
+	require.Equal(t, []string{"bnpl:test:read:a", "bnpl:test:read:b"}, list())
+	require.NoError(t, replace([]string{"bnpl:test:read:b"}))
+	require.Equal(t, []string{"bnpl:test:read:b"}, list())
+	require.NoError(t, replace([]string{"bnpl:test:read:a", "bnpl:test:read:b"}))
 	var count int
 	require.NoError(t, f.runtime.QueryRow(f.ctx, `SELECT count(*) FROM bnpl.merchant_terminal_permissions WHERE merchant_terminal_id=$1`, terminal).Scan(&count))
 	require.Equal(t, 3, count)
-	require.Error(t, replace([]string{""}))
-	require.Equal(t, []string{"a", "b"}, list())
+	// Invalid permission codes must not change the active grants.
+	for _, invalid := range []string{"", "a", "bnpl:test:read:rr-winner"} {
+		require.Error(t, replace([]string{invalid}))
+		require.Equal(t, []string{"bnpl:test:read:a", "bnpl:test:read:b"}, list())
+	}
 	require.NoError(t, replace(nil))
 	require.Empty(t, list())
 	// Both concurrent replacements use the parent lock and a fresh post-lock
 	// statement snapshot. The final set is one whole replacement, never a union.
 	done := make(chan error, 2)
 	start := make(chan struct{})
-	for _, set := range [][]string{{"x"}, {"y"}} {
+	for _, set := range [][]string{{"bnpl:test:read:x"}, {"bnpl:test:read:y"}} {
 		go func(set []string) { <-start; done <- replace(set) }(set)
 	}
 	close(start)
 	require.NoError(t, <-done)
 	require.NoError(t, <-done)
 	got := list()
-	require.True(t, slices.Equal(got, []string{"x"}) || slices.Equal(got, []string{"y"}), got)
+	require.True(t, slices.Equal(got, []string{"bnpl:test:read:x"}) || slices.Equal(got, []string{"bnpl:test:read:y"}), got)
 	a, e := f.runtime.BeginTx(f.ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	require.NoError(t, e)
 	defer a.Rollback(f.ctx)
@@ -342,11 +345,11 @@ func TestRuntimeTerminalPermissionHistoryAndConcurrency(t *testing.T) {
 	defer b.Rollback(f.ctx)
 	_, e = b.Exec(f.ctx, `SELECT * FROM bnpl.merchant_terminal_permissions WHERE merchant_terminal_id=$1`, terminal)
 	require.NoError(t, e)
-	require.NoError(t, merchantterminalrp.New().Tx(&postgres.Tx{Tx: a}).ReplacePermissions(f.ctx, model.MerchantTerminalID(terminal), []string{"rr-winner"}, time.Now()))
+	require.NoError(t, merchantterminalrp.New().Tx(&postgres.Tx{Tx: a}).ReplacePermissions(f.ctx, model.MerchantTerminalID(terminal), []string{"bnpl:test:read:rrwinner"}, time.Now()))
 	require.NoError(t, a.Commit(f.ctx))
-	require.Error(t, merchantterminalrp.New().Tx(&postgres.Tx{Tx: b}).ReplacePermissions(f.ctx, model.MerchantTerminalID(terminal), []string{"rr-stale"}, time.Now()))
+	require.Error(t, merchantterminalrp.New().Tx(&postgres.Tx{Tx: b}).ReplacePermissions(f.ctx, model.MerchantTerminalID(terminal), []string{"bnpl:test:read:rrstale"}, time.Now()))
 	require.NoError(t, b.Rollback(f.ctx))
-	require.Equal(t, []string{"rr-winner"}, list())
+	require.Equal(t, []string{"bnpl:test:read:rrwinner"}, list())
 
 }
 

@@ -57,7 +57,7 @@ Accept: application/json
 x-auth-subject-id: {{merchant.subject_id}}
 x-auth-tenant-id: {{auth.tenant_id}}
 x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:merchant-profile:read:merchant
+x-auth-permissions: bnpl:merchantprofile:read:merchant
 
 ### Merchant — List branches (keyset)
 # Lists merchant_branch_profiles with keyset pagination (default mode).
@@ -105,7 +105,7 @@ x-auth-permissions: bnpl:contracts:read:merchant
 # Issues the merchant's partner terminal + first API key (show-once).
 # Why: /api/v1/partner/** authenticates with X-Terminal-Id + X-API-Key, not x-auth-*.
 # Prerequisite: merchant profile exists; gateway auth with
-# bnpl:merchant-terminals:manage:merchant. Paste terminal_id / api_key into
+# bnpl:merchantterminals:manage:merchant. Paste terminal_id / api_key into
 # merchant.terminal_id / merchant.api_key in the env file immediately.
 POST {{base_url}}/api/v1/merchant/terminal
 Accept: application/json
@@ -114,7 +114,7 @@ Idempotency-Key: merchant-terminal-provision-{{$timestamp}}
 x-auth-subject-id: {{merchant.subject_id}}
 x-auth-tenant-id: {{auth.tenant_id}}
 x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:merchant-terminals:manage:merchant
+x-auth-permissions: bnpl:merchantterminals:manage:merchant
 
 ### Merchant panel — List partner terminals
 # Metadata only — never returns plaintext api_key.
@@ -123,13 +123,13 @@ Accept: application/json
 x-auth-subject-id: {{merchant.subject_id}}
 x-auth-tenant-id: {{auth.tenant_id}}
 x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:merchant-terminals:manage:merchant
+x-auth-permissions: bnpl:merchantterminals:manage:merchant
 
 ### Partner config — Upsert return destination
 # Registers/updates a symbolic return_destination → return_url mapping.
 # Why: partner create accepts only a name, never a free-form redirect URL.
 # Auth: X-Terminal-Id + X-API-Key. Requires server-side terminal permission
-# bnpl:checkout-return-destinations:manage:merchant (seeded at Provision).
+# bnpl:checkoutreturndestinations:manage:merchant (seeded at Provision).
 # Prerequisite: terminal provisioned; call before Partner checkout create
 # if the destination name is not already seeded.
 PUT {{base_url}}/api/v1/partner/return-destinations/{{merchant.return_destination}}
@@ -147,7 +147,7 @@ X-API-Key: {{merchant.api_key}}
 # Registers/rotates the merchant lifecycle webhook URL + signing secret.
 # Why: merchant learns checkout outcomes via signed webhooks, not return URL.
 # Auth: X-Terminal-Id + X-API-Key. Requires
-# bnpl:checkout-webhooks:manage:merchant on the terminal.
+# bnpl:checkoutwebhooks:manage:merchant on the terminal.
 PUT {{base_url}}/api/v1/partner/webhook-destination
 Accept: application/json
 Content-Type: application/json
@@ -166,7 +166,7 @@ X-API-Key: {{merchant.api_key}}
 # customer_phone is required (09… or +989…); customer_reference is optional.
 # Why: partner starts BNPL without naming a customer or supplying a raw return URL.
 # Auth: X-Terminal-Id + X-API-Key. Requires
-# bnpl:checkout-sessions:create:merchant on the terminal.
+# bnpl:checkoutsessions:create:merchant on the terminal.
 # Prerequisite: return destination exists; online_store_id belongs to this merchant.
 # After success: paste checkout_session_id → runtime.checkout_session_id
 POST {{base_url}}/api/v1/partner/checkout-sessions
@@ -175,7 +175,7 @@ Content-Type: application/json
 # Why: poll outcome instead of trusting browser return. Returns
 # verification_deadline_at when verify_pending; verified_at when verified_by_merchant.
 # Auth: X-Terminal-Id + X-API-Key. Requires
-# bnpl:checkout-sessions:read:merchant on the terminal.
+# bnpl:checkoutsessions:read:merchant on the terminal.
 GET {{base_url}}/api/v1/partner/checkout-sessions/{{runtime.checkout_session_id}}
 Accept: application/json
 X-Terminal-Id: {{merchant.terminal_id}}
@@ -185,7 +185,7 @@ X-API-Key: {{merchant.api_key}}
 # Explicit merchant acceptance after durable FC success (status verify_pending).
 # Why: browser return is UX only; fulfillment requires verified_by_merchant.
 # Auth: X-Terminal-Id + X-API-Key. Requires
-# bnpl:checkout-sessions:create:merchant (CheckoutSessionsCreateMerchant).
+# bnpl:checkoutsessions:create:merchant (CheckoutSessionsCreateMerchant).
 # Body merchant_order_id must match the value used at Partner Create.
 # Idempotent when already verified. Prerequisite: Inquiry shows verify_pending
 # within verification_deadline_at.
@@ -210,7 +210,7 @@ X-API-Key: {{merchant.api_key}}
 # Merchant inquiry of authoritative checkout status (no credit/offer details).
 # Why: poll/confirm outcome instead of trusting browser return.
 # Auth: X-Terminal-Id + X-API-Key. Requires
-# bnpl:checkout-sessions:read:merchant on the terminal.
+# bnpl:checkoutsessions:read:merchant on the terminal.
 GET {{base_url}}/api/v1/partner/checkout-sessions/{{runtime.checkout_session_id}}
 Accept: application/json
 X-Terminal-Id: {{merchant.terminal_id}}
@@ -312,7 +312,7 @@ Accept: application/json
 x-auth-subject-id: {{customer.subject_id}}
 x-auth-tenant-id: {{auth.tenant_id}}
 x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:credit-limits:read:self
+x-auth-permissions: bnpl:creditlimits:read:self
 
 ### Customer credit — Initiate
 # Ensures customer profile exists and assigns initial credit limit (or already_assigned).
@@ -324,7 +324,7 @@ Accept: application/json
 x-auth-subject-id: {{customer.subject_id}}
 x-auth-tenant-id: {{auth.tenant_id}}
 x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:credit-limits:create:self
+x-auth-permissions: bnpl:creditlimits:create:self
 
 ### Decision — Create POS
 # Evaluates checkout feasibility at a POS terminal; may return installment_offer.

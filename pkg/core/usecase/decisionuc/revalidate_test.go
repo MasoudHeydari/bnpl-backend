@@ -240,7 +240,7 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		Jurisdiction:       model.IRJurisdiction,
 		Currencies:         []model.Currency{model.IRRCurrency},
 		MaxAmountMinor:     2_000_000_000,
-		MaxAmountCurrency:  model.IRRCurrency,
+		Currency:           model.IRRCurrency,
 		MaxTenureMonths:    12,
 	}
 	branch := model.MerchantBranchProfile{

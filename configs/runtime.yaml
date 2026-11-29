@@ -589,7 +589,6 @@ external:
       address: ${EXTERNAL_MERCHANT_GRPC_ADDRESS}
       timeout: ${EXTERNAL_MERCHANT_GRPC_TIMEOUT}
       connection_timeout: ${EXTERNAL_MERCHANT_GRPC_CONNECTION_TIMEOUT}
-      environment: ${MERCHANT_PARTICIPATION_ENVIRONMENT}
       tls:
         ca_file: ${EXTERNAL_MERCHANT_GRPC_TLS_CA_FILE}
         cert_file: ${EXTERNAL_MERCHANT_GRPC_TLS_CERT_FILE}

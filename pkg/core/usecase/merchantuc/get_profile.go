@@ -41,7 +41,7 @@ func (uc *UseCase) GetProfile(ctx context.Context, input GetProfileInput) (GetPr
 			SettlementModels:   profile.SettlementModels,
 			Currencies:         profile.Currencies,
 			MaxAmountMinor:     profile.MaxAmountMinor,
-			MaxAmountCurrency:  profile.MaxAmountCurrency,
+			Currency:           profile.Currency,
 			MaxTenureMonths:    profile.MaxTenureMonths,
 			RequiresBranchMode: profile.RequiresBranchMode,
 			Jurisdiction:       profile.Jurisdiction,

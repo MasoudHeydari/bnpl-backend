@@ -40,7 +40,6 @@ func (id *MerchantParticipationRequestID) UnmarshalText(data []byte) error {
 	}
 
 	*id = MerchantParticipationRequestID(u)
-
 	return nil
 }
 
@@ -51,7 +50,6 @@ func (id *MerchantParticipationRequestID) Scan(src any) error {
 	}
 
 	*id = MerchantParticipationRequestID(u)
-
 	return nil
 }
 
@@ -87,7 +85,6 @@ func (id *MerchantApplicationID) UnmarshalText(data []byte) error {
 	}
 
 	*id = MerchantApplicationID(u)
-
 	return nil
 }
 
@@ -98,7 +95,6 @@ func (id *MerchantApplicationID) Scan(src any) error {
 	}
 
 	*id = MerchantApplicationID(u)
-
 	return nil
 }
 
@@ -113,6 +109,7 @@ type MerchantParticipationIssue struct {
 
 const (
 	MerchantParticipationReady            = "READY"
+	MerchantParticipationProvisioning     = "PROVISIONING"
 	MerchantParticipationChangesRequested = "CHANGES_REQUESTED"
 )
 
@@ -123,7 +120,6 @@ type MerchantParticipation struct {
 	ApplicationID       MerchantApplicationID          `db:"application_id"`
 	MerchantID          ExternalMerchantID             `db:"external_merchant_id"`
 	ProfileID           *MerchantProfileID             `db:"merchant_profile_id"`
-	Environment         string                         `db:"environment"`
 	EventID             string                         `db:"progress_event_id"`
 	OwnerVersion        int64                          `db:"owner_version"`
 	DeclarationRevision int64                          `db:"declaration_revision"`
@@ -137,6 +133,6 @@ type MerchantParticipation struct {
 }
 
 // MatchesCommand compares only the immutable business identity of a request.
-func (p MerchantParticipation) MatchesCommand(merchant ExternalMerchantID, application MerchantApplicationID, environment string) bool {
-	return p.MerchantID == merchant && p.ApplicationID == application && p.Environment == environment
+func (p MerchantParticipation) MatchesCommand(merchant ExternalMerchantID, application MerchantApplicationID) bool {
+	return p.MerchantID == merchant && p.ApplicationID == application
 }

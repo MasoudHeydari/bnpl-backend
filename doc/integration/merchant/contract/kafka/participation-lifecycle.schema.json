@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BNPL participation lifecycle v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+    },
+    "event_type": {
+      "enum": [
+        "merchant_business_line_participation_changed",
+        "merchant_business_line_participation_suspended",
+        "merchant_business_line_participation_reactivated"
+      ]
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "merchant_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+    },
+    "aggregate_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807
+    },
+    "request_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+    },
+    "business_line_code": {
+      "const": "bnpl"
+    },
+    "previous_status": {
+      "enum": [
+        null,
+        "REQUESTED",
+        "UNDER_REVIEW",
+        "CHANGES_REQUESTED",
+        "ACCEPTED",
+        "PROVISIONING",
+        "READY",
+        "REJECTED",
+        "SUSPENDED"
+      ]
+    },
+    "status": {
+      "enum": [
+        "REQUESTED",
+        "UNDER_REVIEW",
+        "CHANGES_REQUESTED",
+        "ACCEPTED",
+        "PROVISIONING",
+        "READY",
+        "REJECTED",
+        "SUSPENDED"
+      ]
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "correlation_id",
+    "occurred_at",
+    "merchant_id",
+    "aggregate_version",
+    "request_id",
+    "business_line_code",
+    "previous_status",
+    "status"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "merchant_business_line_participation_suspended"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "previous_status": {
+            "const": "READY"
+          },
+          "status": {
+            "const": "SUSPENDED"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "merchant_business_line_participation_reactivated"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "previous_status": {
+            "const": "SUSPENDED"
+          },
+          "status": {
+            "const": "READY"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "merchant_business_line_participation_changed"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "properties": {
+                "previous_status": {
+                  "const": "READY"
+                },
+                "status": {
+                  "const": "SUSPENDED"
+                }
+              }
+            },
+            {
+              "properties": {
+                "previous_status": {
+                  "const": "SUSPENDED"
+                },
+                "status": {
+                  "const": "READY"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

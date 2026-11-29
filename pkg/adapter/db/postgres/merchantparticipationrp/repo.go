@@ -50,8 +50,24 @@ func (q txQueryer) Get(ctx context.Context, id model.MerchantParticipationReques
 	return Get(ctx, q.Tx, id)
 }
 
-func (q txQueryer) Insert(ctx context.Context, p model.MerchantParticipation, now time.Time) error {
-	return Insert(ctx, q.Tx, p, now)
+func (q txQueryer) Insert(ctx context.Context, p model.MerchantParticipation, provisioningEventID string, now time.Time) error {
+	return Insert(
+		ctx,
+		q.Tx,
+		p,
+		provisioningEventID,
+		now,
+	)
+}
+
+func (q txQueryer) SupersedeIncomplete(ctx context.Context, id model.MerchantParticipationRequestID, ownerVersion int64, now time.Time) error {
+	return SupersedeIncomplete(
+		ctx,
+		q.Tx,
+		id,
+		ownerVersion,
+		now,
+	)
 }
 
 func (q txQueryer) ClaimDue(ctx context.Context, now, leaseUntil time.Time) (model.MerchantParticipation, error) {

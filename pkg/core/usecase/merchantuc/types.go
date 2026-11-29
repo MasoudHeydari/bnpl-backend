@@ -59,8 +59,8 @@ type GetProfileOutput struct {
 	Currencies []model.Currency
 	// MaxAmountMinor is the maximum allowed purchase amount in minor currency units.
 	MaxAmountMinor uint64
-	// MaxAmountCurrency is the currency for MaxAmountMinor.
-	MaxAmountCurrency model.Currency
+	// Currency is the currency for MaxAmountMinor.
+	Currency model.Currency
 	// MaxTenureMonths is the maximum tenure in months.
 	MaxTenureMonths uint
 	// RequiresBranchMode indicates whether branch-scoped checkout is required.

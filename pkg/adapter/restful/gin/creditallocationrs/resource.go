@@ -105,27 +105,51 @@ type groupRequest struct {
 
 // ListGroups handles GET /api/v1/admin/credits/groups.
 //
-// @Summary List credit groups
-// @Description Requires bnpl:credit:allocations:read:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Success 200 {object} ListGroupsSuccessSchema
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/groups [get]
+//	@Summary		List credit groups
+//	@Description	Requires bnpl:credit:allocations:read:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Success		200					{object}	ListGroupsSuccessSchema
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/groups [get]
 func (rs *resource) ListGroups(c *gin.Context) {
 	out, err := rs.allocation.ListGroups(c.Request.Context())
 	read(c, out, err)
@@ -133,30 +157,54 @@ func (rs *resource) ListGroups(c *gin.Context) {
 
 // PutGroup handles PUT /api/v1/admin/credits/groups/{group_code}.
 //
-// @Summary Create or update group; existing credits are unchanged
-// @Description Requires bnpl:credit:allocations:manage:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Accept json
-// @Param group_code path string true "group_code"
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param body body groupRequest true "Request body"
-// @Success 200 {object} PutGroupSuccessSchema
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/groups/{group_code} [put]
+//	@Summary		Create or update group; existing credits are unchanged
+//	@Description	Requires bnpl:credit:allocations:manage:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Accept			json
+//	@Param			group_code			path		string			true	"group_code"
+//	@Param			x-auth-subject-id	header		string			true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string			true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string			true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//	@Param			X-Trace-Id			header		string			false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string			false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string			false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			body				body		groupRequest	true	"Request body"
+//	@Success		200					{object}	PutGroupSuccessSchema
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/groups/{group_code} [put]
 func (rs *resource) PutGroup(c *gin.Context) {
 	a, ok := actor(c)
 	if !ok {
@@ -172,30 +220,54 @@ func (rs *resource) PutGroup(c *gin.Context) {
 
 // ListEligibility handles GET /api/v1/admin/credits/eligibility.
 //
-// @Summary List eligibility entries; cursor is the last entry ID
-// @Description Requires bnpl:credit:allocations:read:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Param group_code query string false "group_code"
-// @Param after query string false "after" format(uuid)
-// @Param limit query integer false "limit"
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Success 200 {object} ListEligibilitySuccessSchema
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/eligibility [get]
+//	@Summary		List eligibility entries; cursor is the last entry ID
+//	@Description	Requires bnpl:credit:allocations:read:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Param			group_code			query		string	false	"group_code"
+//	@Param			after				query		string	false	"after"	format(uuid)
+//	@Param			limit				query		integer	false	"limit"
+//	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Success		200					{object}	ListEligibilitySuccessSchema
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/eligibility [get]
 func (rs *resource) ListEligibility(c *gin.Context) {
 	n, ok := limit(c)
 	if !ok {
@@ -220,28 +292,52 @@ func (rs *resource) ListEligibility(c *gin.Context) {
 
 // GetEligibility handles GET /api/v1/admin/credits/eligibility/{eligibility_id}.
 //
-// @Summary Read eligibility, mobile aliases and current membership
-// @Description Requires bnpl:credit:allocations:read:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Param eligibility_id path string true "eligibility_id" format(uuid)
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Success 200 {object} GetEligibilitySuccessSchema
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/eligibility/{eligibility_id} [get]
+//	@Summary		Read eligibility, mobile aliases and current membership
+//	@Description	Requires bnpl:credit:allocations:read:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Param			eligibility_id		path		string	true	"eligibility_id"														format(uuid)
+//	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Success		200					{object}	GetEligibilitySuccessSchema
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/eligibility/{eligibility_id} [get]
 func (rs *resource) GetEligibility(c *gin.Context) {
 	id, ok := idParam(c, "eligibility_id")
 	if !ok {
@@ -253,29 +349,53 @@ func (rs *resource) GetEligibility(c *gin.Context) {
 
 // PutEligibility handles PUT /api/v1/admin/credits/eligibility.
 //
-// @Summary Register eligibility or replace group membership; null removes membership
-// @Description Requires bnpl:credit:allocations:manage:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Accept json
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param body body creditallocationuc.EligibilityInput true "Request body"
-// @Success 200 {object} PutEligibilitySuccessSchema
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/eligibility [put]
+//	@Summary		Register eligibility or replace group membership; null removes membership
+//	@Description	Requires bnpl:credit:allocations:manage:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Accept			json
+//	@Param			x-auth-subject-id	header		string								true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string								true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string								true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//	@Param			X-Trace-Id			header		string								false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string								false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string								false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			body				body		creditallocationuc.EligibilityInput	true	"Request body"
+//	@Success		200					{object}	PutEligibilitySuccessSchema
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/eligibility [put]
 func (rs *resource) PutEligibility(c *gin.Context) {
 	a, ok := actor(c)
 	if !ok {
@@ -368,40 +488,61 @@ func bindRuleJSON(c *gin.Context, req any) bool {
 
 // ImportEligibility handles POST /api/v1/admin/credits/eligibility/import.
 //
-// @Summary Atomically import a JSON array (default 1000 items and 2 MiB); null group removes membership
-// @Description Requires bnpl:credit:allocations:manage:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Accept json
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param body body []creditallocationuc.EligibilityInput true "Eligibility entries (maximum configured by environment)"
-// @Success 200 {object} ImportEligibilitySuccessSchema
-// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
-// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
-// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
-// @Failure 413 {object} serdser.ErrorResponse
-// @Header 413 {string} X-Trace-Id "Always set: reuse inbound value or generate"
-// @Header 413 {string} X-Request-Id "Always set: reuse inbound value or generate"
-// @Header 413 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
-// @Failure 415 {object} serdser.ErrorResponse
-// @Header 415 {string} X-Trace-Id "Always set: reuse inbound value or generate"
-// @Header 415 {string} X-Request-Id "Always set: reuse inbound value or generate"
-// @Header 415 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/eligibility/import [post]
+//	@Summary		Atomically import a JSON array (default 1000 items and 2 MiB); null group removes membership
+//	@Description	Requires bnpl:credit:allocations:manage:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Accept			json
+//	@Param			x-auth-subject-id	header		string									true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string									true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string									true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//	@Param			X-Trace-Id			header		string									false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string									false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string									false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			body				body		[]creditallocationuc.EligibilityInput	true	"Eligibility entries (maximum configured by environment)"
+//	@Success		200					{object}	ImportEligibilitySuccessSchema
+//	@Header			200					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			200					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			200					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Failure		413					{object}	serdser.ErrorResponse
+//	@Header			413					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			413					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			413					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Failure		415					{object}	serdser.ErrorResponse
+//	@Header			415					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			415					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			415					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/eligibility/import [post]
 func (rs *resource) ImportEligibility(c *gin.Context) {
 	a, ok := actor(c)
 	if !ok {
@@ -426,27 +567,51 @@ func (rs *resource) ImportEligibility(c *gin.Context) {
 
 // ListRules handles GET /api/v1/admin/credits/allocation/rules.
 //
-// @Summary List current group and individual allocation rules
-// @Description Requires bnpl:credit:allocations:read:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Success 200 {object} ListRulesSuccessSchema
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/allocation/rules [get]
+//	@Summary		List current group and individual allocation rules
+//	@Description	Requires bnpl:credit:allocations:read:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Success		200					{object}	ListRulesSuccessSchema
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/allocation/rules [get]
 func (rs *resource) ListRules(c *gin.Context) {
 	out, err := rs.allocation.ListRules(c.Request.Context())
 	read(c, out, err)
@@ -454,36 +619,57 @@ func (rs *resource) ListRules(c *gin.Context) {
 
 // PutRule handles PUT /api/v1/admin/credits/allocation/rules.
 //
-// @Summary Append a group or individual allocation rule revision. Default amounts are forbidden.
-// @Description Requires bnpl:credit:allocations:manage:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Accept json
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param body body creditallocationuc.RuleInput true "Request body"
-// @Success 200 {object} PutRuleSuccessSchema
-// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
-// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
-// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
-// @Failure 415 {object} serdser.ErrorResponse
-// @Header 415 {string} X-Trace-Id "Always set: reuse inbound value or generate"
-// @Header 415 {string} X-Request-Id "Always set: reuse inbound value or generate"
-// @Header 415 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/allocation/rules [put]
+//	@Summary		Append a group or individual allocation rule revision. Default amounts are forbidden.
+//	@Description	Requires bnpl:credit:allocations:manage:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Accept			json
+//	@Param			x-auth-subject-id	header		string							true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string							true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string							true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//	@Param			X-Trace-Id			header		string							false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string							false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string							false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			body				body		creditallocationuc.RuleInput	true	"Request body"
+//	@Success		200					{object}	PutRuleSuccessSchema
+//	@Header			200					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			200					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			200					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Failure		415					{object}	serdser.ErrorResponse
+//	@Header			415					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			415					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			415					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/allocation/rules [put]
 func (rs *resource) PutRule(c *gin.Context) {
 	a, ok := actor(c)
 	if !ok {
@@ -499,30 +685,54 @@ func (rs *resource) PutRule(c *gin.Context) {
 
 // ListRequests handles GET /api/v1/admin/credits/requests.
 //
-// @Summary List pending or processing requests for a product
-// @Description Requires bnpl:credit:requests:read:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Param credit_kind query string true "credit_kind"
-// @Param before query string false "before" format(date-time)
-// @Param limit query integer false "limit"
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Success 200 {object} ListRequestsSuccessSchema
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/requests [get]
+//	@Summary		List pending or processing requests for a product
+//	@Description	Requires bnpl:credit:requests:read:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Param			credit_kind			query		string	true	"credit_kind"
+//	@Param			before				query		string	false	"before"	format(date-time)
+//	@Param			limit				query		integer	false	"limit"
+//	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:requests:read:any)
+//	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Success		200					{object}	ListRequestsSuccessSchema
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/requests [get]
 func (rs *resource) ListRequests(c *gin.Context) {
 	n, ok := limit(c)
 	if !ok {
@@ -543,27 +753,51 @@ func (rs *resource) ListRequests(c *gin.Context) {
 
 // ListDefaults handles GET /api/v1/admin/credits/allocation/defaults.
 //
-// @Summary List current public allocation settings
-// @Description Requires bnpl:credit:allocations:read:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Success 200 {object} ListRulesSuccessSchema
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/allocation/defaults [get]
+//	@Summary		List current public allocation settings
+//	@Description	Requires bnpl:credit:allocations:read:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Success		200					{object}	ListRulesSuccessSchema
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/allocation/defaults [get]
 func (rs *resource) ListDefaults(c *gin.Context) {
 	out, err := rs.allocation.ListDefaults(c.Request.Context())
 	read(c, out, err)
@@ -571,36 +805,57 @@ func (rs *resource) ListDefaults(c *gin.Context) {
 
 // PutDefault handles PUT /api/v1/admin/credits/allocation/defaults.
 //
-// @Summary Enable or disable public risk assessment. Enabling is unavailable until a real assessor is implemented.
-// @Description Requires bnpl:credit:allocations:manage:any.
-// @Tags Credit Allocation Admin
-// @Produce json
-// @Accept json
-// @Param x-auth-subject-id header string true "Authenticated administrator subject UUID issued by Identity Service" format(uuid)
-// @Param x-auth-tenant-id header string true "Authenticated tenant UUID" format(uuid)
-// @Param x-auth-context-id header string true "Authenticated business-context UUID" format(uuid)
-// @Param x-auth-permissions header string true "Comma-separated gateway permissions"
-// @Param X-Trace-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Request-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param X-Correlation-Id header string false "Optional; reused when present otherwise generated. Always returned."
-// @Param body body creditallocationuc.DefaultInput true "Request body"
-// @Success 200 {object} PutRuleSuccessSchema
-// @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
-// @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
-// @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
-// @Failure 415 {object} serdser.ErrorResponse
-// @Header 415 {string} X-Trace-Id "Always set: reuse inbound value or generate"
-// @Header 415 {string} X-Request-Id "Always set: reuse inbound value or generate"
-// @Header 415 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
-// @Failure 400 {object} serdser.ErrorResponse
-// @Failure 401 {object} serdser.ErrorResponse
-// @Failure 403 {object} serdser.ErrorResponse
-// @Failure 404 {object} serdser.ErrorResponse
-// @Failure 409 {object} serdser.ErrorResponse
-// @Failure 422 {object} serdser.ErrorResponse
-// @Failure 500 {object} serdser.ErrorResponse
-// @Security PermissionAuth
-// @Router /api/v1/admin/credits/allocation/defaults [put]
+//	@Summary		Enable or disable public risk assessment. Enabling is unavailable until a real assessor is implemented.
+//	@Description	Requires bnpl:credit:allocations:manage:any.
+//	@Tags			Credit Allocation Admin
+//	@Produce		json
+//	@Accept			json
+//	@Param			x-auth-subject-id	header		string							true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header		string							true	"Authenticated tenant UUID"												format(uuid)
+//	@Param			x-auth-context-id	header		string							true	"Authenticated business-context UUID"									format(uuid)
+// @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//	@Param			X-Trace-Id			header		string							false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id		header		string							false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header		string							false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			body				body		creditallocationuc.DefaultInput	true	"Request body"
+//	@Success		200					{object}	PutRuleSuccessSchema
+//	@Header			200					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			200					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			200					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Failure		415					{object}	serdser.ErrorResponse
+//	@Header			415					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			415					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			415					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Failure		400					{object}	serdser.ErrorResponse
+//	@Failure		401					{object}	serdser.ErrorResponse
+//	@Failure		403					{object}	serdser.ErrorResponse
+//	@Failure		404					{object}	serdser.ErrorResponse
+//	@Failure		409					{object}	serdser.ErrorResponse
+//	@Failure		422					{object}	serdser.ErrorResponse
+//	@Failure		500					{object}	serdser.ErrorResponse
+//	@Security		PermissionAuth
+// @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 401 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 403 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 404 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 409 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 422 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
+// @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//	@Router			/api/v1/admin/credits/allocation/defaults [put]
 func (rs *resource) PutDefault(c *gin.Context) {
 	a, ok := actor(c)
 	if !ok {

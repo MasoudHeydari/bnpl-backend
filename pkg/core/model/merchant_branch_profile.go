@@ -333,7 +333,7 @@ type MerchantBranchProfile struct {
 	MaxAmountOverrideMinor *uint64 `db:"max_amount_override_minor" json:"max_amount_override_minor,omitempty"`
 
 	// MaxAmountOverrideCurrency, when set, replaces the parent MerchantProfile's
-	// MaxAmountCurrency for this branch.
+	// Currency for this branch.
 	MaxAmountOverrideCurrency *Currency `db:"max_amount_override_currency" json:"max_amount_override_currency,omitempty"`
 
 	// MaxTenureMonthsOverride, when set, replaces the parent

@@ -13,7 +13,7 @@ import (
 //	@Summary		Provision partner terminal for the authenticated merchant
 //	@Description	Creates the single partner terminal of the authenticated merchant together with its first API key.
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
-//	@Description	Requires bnpl:merchant-terminals:manage:merchant together with the standard gateway tenant and context headers.
+//	@Description	Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
 //	@Description	Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
 //	@Description	It is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.
 //	@Description	Idempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.
@@ -22,9 +22,9 @@ import (
 //	@Accept			json
 //	@Produce		json
 //	@Param			x-auth-subject-id	header		string					true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
-//	@Param			x-auth-tenant-id	header		string					true	"Authenticated tenant UUID"																				format(uuid)
-//	@Param			x-auth-context-id	header		string					true	"Authenticated business-context UUID"																	format(uuid)
-//	@Param			x-auth-permissions	header		string					true	"Comma-separated gateway permissions"																	example(bnpl:merchant-terminals:manage:merchant)
+//	@Param			x-auth-tenant-id	header		string					true	"Authenticated tenant UUID"																						format(uuid)
+//	@Param			x-auth-context-id	header		string					true	"Authenticated business-context UUID"																			format(uuid)
+//	@Param			x-auth-permissions	header		string					true	"Comma-separated gateway permissions"																			example(bnpl:merchantterminals:manage:merchant)
 //	@Param			Idempotency-Key		header		string					true	"Idempotency token (max 128 characters); retries with the same key return the same API key"
 //	@Param			X-Trace-Id			header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string					false	"Optional; reused when present otherwise generated. Always returned."

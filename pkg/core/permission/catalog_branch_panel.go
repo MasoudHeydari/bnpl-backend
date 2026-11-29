@@ -4,17 +4,17 @@ package permission
 
 var (
 	BranchProfileReadBranch = permission(
-		"bnpl:branch-profile:read:branch",
+		"bnpl:branchprofile:read:branch",
 		"Read branch BNPL profile",
 		"Allows a branch operator to read the authenticated branch BNPL profile.",
 	)
 	CheckoutSessionsCreateBranch = permission(
-		"bnpl:checkout-sessions:create:branch",
+		"bnpl:checkoutsessions:create:branch",
 		"Create branch BNPL checkout sessions",
 		"Allows a branch operator to create BNPL checkout sessions for the authenticated branch.",
 	)
 	CheckoutSessionsReadBranch = permission(
-		"bnpl:checkout-sessions:read:branch",
+		"bnpl:checkoutsessions:read:branch",
 		"Read branch BNPL checkout sessions",
 		"Allows a branch operator to read BNPL checkout sessions for the authenticated branch.",
 	)

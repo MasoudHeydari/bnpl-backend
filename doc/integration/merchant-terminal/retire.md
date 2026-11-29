@@ -14,7 +14,7 @@
 | --- | --- |
 | Method / Path | `POST /api/v1/merchant/terminal/credentials/{credential_id}/retire` |
 | Auth | Gateway JWT → `external_merchant_id` |
-| Permission | `bnpl:merchant-terminals:manage:merchant` |
+| Permission | `bnpl:merchantterminals:manage:merchant` |
 | Idempotency-Key | لازم نیست |
 | Body | ندارد |
 

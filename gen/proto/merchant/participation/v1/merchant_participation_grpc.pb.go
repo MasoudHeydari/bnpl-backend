@@ -4,7 +4,7 @@
 // - protoc             v3.21.12
 // source: merchant/participation/v1/merchant_participation.proto
 
-package merchantv1
+package participationv1
 
 import (
 	context "context"
@@ -21,18 +21,16 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	MerchantParticipationService_GetParticipationRequest_FullMethodName     = "/parstis.merchant.participation.v1.MerchantParticipationService/GetParticipationRequest"
 	MerchantParticipationService_ReportParticipationProgress_FullMethodName = "/parstis.merchant.participation.v1.MerchantParticipationService/ReportParticipationProgress"
-	MerchantParticipationService_GetOutletSetupEligibility_FullMethodName   = "/parstis.merchant.participation.v1.MerchantParticipationService/GetOutletSetupEligibility"
 )
 
 // MerchantParticipationServiceClient is the client API for MerchantParticipationService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Private Merchant API. The server binds access to the authenticated workload and environment.
+// Private Merchant API. Authorization binds the authenticated workload to BNPL and the specific RPC.
 type MerchantParticipationServiceClient interface {
 	GetParticipationRequest(ctx context.Context, in *GetParticipationRequestRequest, opts ...grpc.CallOption) (*GetParticipationRequestResponse, error)
 	ReportParticipationProgress(ctx context.Context, in *ReportParticipationProgressRequest, opts ...grpc.CallOption) (*ParticipationSnapshot, error)
-	GetOutletSetupEligibility(ctx context.Context, in *GetOutletSetupEligibilityRequest, opts ...grpc.CallOption) (*GetOutletSetupEligibilityResponse, error)
 }
 
 type merchantParticipationServiceClient struct {
@@ -63,25 +61,14 @@ func (c *merchantParticipationServiceClient) ReportParticipationProgress(ctx con
 	return out, nil
 }
 
-func (c *merchantParticipationServiceClient) GetOutletSetupEligibility(ctx context.Context, in *GetOutletSetupEligibilityRequest, opts ...grpc.CallOption) (*GetOutletSetupEligibilityResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetOutletSetupEligibilityResponse)
-	err := c.cc.Invoke(ctx, MerchantParticipationService_GetOutletSetupEligibility_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // MerchantParticipationServiceServer is the server API for MerchantParticipationService service.
 // All implementations must embed UnimplementedMerchantParticipationServiceServer
 // for forward compatibility.
 //
-// Private Merchant API. The server binds access to the authenticated workload and environment.
+// Private Merchant API. Authorization binds the authenticated workload to BNPL and the specific RPC.
 type MerchantParticipationServiceServer interface {
 	GetParticipationRequest(context.Context, *GetParticipationRequestRequest) (*GetParticipationRequestResponse, error)
 	ReportParticipationProgress(context.Context, *ReportParticipationProgressRequest) (*ParticipationSnapshot, error)
-	GetOutletSetupEligibility(context.Context, *GetOutletSetupEligibilityRequest) (*GetOutletSetupEligibilityResponse, error)
 	mustEmbedUnimplementedMerchantParticipationServiceServer()
 }
 
@@ -97,9 +84,6 @@ func (UnimplementedMerchantParticipationServiceServer) GetParticipationRequest(c
 }
 func (UnimplementedMerchantParticipationServiceServer) ReportParticipationProgress(context.Context, *ReportParticipationProgressRequest) (*ParticipationSnapshot, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportParticipationProgress not implemented")
-}
-func (UnimplementedMerchantParticipationServiceServer) GetOutletSetupEligibility(context.Context, *GetOutletSetupEligibilityRequest) (*GetOutletSetupEligibilityResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetOutletSetupEligibility not implemented")
 }
 func (UnimplementedMerchantParticipationServiceServer) mustEmbedUnimplementedMerchantParticipationServiceServer() {
 }
@@ -159,24 +143,6 @@ func _MerchantParticipationService_ReportParticipationProgress_Handler(srv inter
 	return interceptor(ctx, in, info, handler)
 }
 
-func _MerchantParticipationService_GetOutletSetupEligibility_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetOutletSetupEligibilityRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MerchantParticipationServiceServer).GetOutletSetupEligibility(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MerchantParticipationService_GetOutletSetupEligibility_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MerchantParticipationServiceServer).GetOutletSetupEligibility(ctx, req.(*GetOutletSetupEligibilityRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // MerchantParticipationService_ServiceDesc is the grpc.ServiceDesc for MerchantParticipationService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -191,10 +157,6 @@ var MerchantParticipationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportParticipationProgress",
 			Handler:    _MerchantParticipationService_ReportParticipationProgress_Handler,
-		},
-		{
-			MethodName: "GetOutletSetupEligibility",
-			Handler:    _MerchantParticipationService_GetOutletSetupEligibility_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

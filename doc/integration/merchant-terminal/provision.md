@@ -12,7 +12,7 @@
 | --- | --- |
 | Method / Path | `POST /api/v1/merchant/terminal` |
 | Auth | Gateway JWT → `x-auth-subject-id` = `external_merchant_id` |
-| Permission | `bnpl:merchant-terminals:manage:merchant` |
+| Permission | `bnpl:merchantterminals:manage:merchant` |
 | Header الزامی | `Idempotency-Key` (۱..۱۲۸ کاراکتر) |
 | Body | خالی / بدون فیلد الزامی |
 

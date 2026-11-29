@@ -19,7 +19,7 @@ var (
 		"Allows an administrator to unblock BNPL customers.",
 	)
 	DecisionsCreateOnBehalf = permission(
-		"bnpl:decisions:create:on-behalf",
+		"bnpl:decisions:create:onbehalf",
 		"Create BNPL decisions on behalf",
 		"Allows an administrator to create BNPL checkout decisions on behalf of a customer.",
 	)
@@ -34,12 +34,12 @@ var (
 		"Allows an administrator to override BNPL checkout decisions.",
 	)
 	CreditLimitsReadAny = permission(
-		"bnpl:credit-limits:read:any",
+		"bnpl:creditlimits:read:any",
 		"Read any BNPL credit limit",
 		"Allows an administrator to read BNPL credit limits.",
 	)
 	CreditLimitsUpdateAny = permission(
-		"bnpl:credit-limits:update:any",
+		"bnpl:creditlimits:update:any",
 		"Update any BNPL credit limit",
 		"Allows an administrator to update BNPL credit limits.",
 	)
@@ -59,7 +59,7 @@ var (
 		"Allows an administrator to read pending BNPL credit requests.",
 	)
 	ContractsCreateOnBehalf = permission(
-		"bnpl:contracts:create:on-behalf",
+		"bnpl:contracts:create:onbehalf",
 		"Create BNPL contracts on behalf",
 		"Allows an administrator to create BNPL contracts on behalf of a customer.",
 	)
@@ -69,7 +69,7 @@ var (
 		"Allows an administrator to read BNPL contracts.",
 	)
 	ContractsSubmitOnBehalf = permission(
-		"bnpl:contracts:submit:on-behalf",
+		"bnpl:contracts:submit:onbehalf",
 		"Submit BNPL contracts on behalf",
 		"Allows an administrator to submit BNPL contracts on behalf of a customer.",
 	)
@@ -94,7 +94,7 @@ var (
 		"Allows an administrator to override BNPL contract handling.",
 	)
 	RepaymentPlansReadAny = permission(
-		"bnpl:repayment-plans:read:any",
+		"bnpl:repaymentplans:read:any",
 		"Read any BNPL repayment plan",
 		"Allows an administrator to read BNPL repayment plans.",
 	)
@@ -124,7 +124,7 @@ var (
 		"Allows an administrator to read BNPL merchant profiles.",
 	)
 	MerchantsCreditProductsUpdateAny = permission(
-		"bnpl:merchants:credit-kinds:update:any",
+		"bnpl:merchants:creditkinds:update:any",
 		"Update any BNPL merchant credit kind eligibility",
 		"Allows an administrator to enable or disable BNPL credit kinds (pay_in_installments, pay_next_month) for a merchant.",
 	)

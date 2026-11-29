@@ -40,7 +40,10 @@ func TestPrivilegeRegistryMatchesInitialSchema(t *testing.T) {
 		}
 
 	}
-	require.Len(t, seen, 55)
+	require.Len(t, seen, 57)
+	require.Contains(t, seen, "merchant_participation_requests")
+	require.Contains(t, seen, "merchant_participation_evaluations")
+	require.Contains(t, seen, "merchant_participation_progress_deliveries")
 	a := PrivilegeRegistry()
 	a[0].Operations[0] = "DELETE"
 	require.Equal(t, SelectOperation, PrivilegeRegistry()[0].Operations[0])

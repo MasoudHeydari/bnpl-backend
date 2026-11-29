@@ -2,6 +2,7 @@ package routes
 
 import (
 	"fmt"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
 
 	"github.com/gin-gonic/gin"

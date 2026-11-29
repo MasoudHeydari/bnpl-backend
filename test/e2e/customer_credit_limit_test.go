@@ -741,7 +741,7 @@ func TestE2E_CustomerCreditLimit_ExpiredLimit_IsRefreshed(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------------
-// 6. Authorization: permission bnpl:credit-limits:create:self required
+// 6. Authorization: permission bnpl:creditlimits:create:self required
 // -----------------------------------------------------------------------------
 
 func TestE2E_CustomerCreditLimit_RequiresCreditCreatePermission(t *testing.T) {

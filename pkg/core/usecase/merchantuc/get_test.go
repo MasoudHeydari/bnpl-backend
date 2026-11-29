@@ -106,7 +106,7 @@ func TestGetProfile_ReturnsProfile(t *testing.T) {
 			Currencies:         []model.Currency{model.IRRCurrency},
 			RiskTier:           model.LowRiskTier,
 			MaxAmountMinor:     50_000_000,
-			MaxAmountCurrency:  model.IRRCurrency,
+			Currency:           model.IRRCurrency,
 			MaxTenureMonths:    3,
 			RequiresBranchMode: false,
 			Jurisdiction:       model.IRJurisdiction,
@@ -126,7 +126,7 @@ func TestGetProfile_ReturnsProfile(t *testing.T) {
 	require.Equal(t, "support@example.com", out.SupportEmail)
 	require.Equal(t, model.ActiveMerchantStatus, out.Status)
 	require.Equal(t, uint64(50_000_000), out.MaxAmountMinor)
-	require.Equal(t, model.IRRCurrency, out.MaxAmountCurrency)
+	require.Equal(t, model.IRRCurrency, out.Currency)
 	require.Equal(t, uint(3), out.MaxTenureMonths)
 	require.False(t, out.RequiresBranchMode)
 	require.Equal(t, model.IRJurisdiction, out.Jurisdiction)

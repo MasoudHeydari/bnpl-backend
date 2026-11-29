@@ -24,15 +24,12 @@ func (policyV1) Evaluate(declaration model.MerchantSelfDeclaration) (merchantpro
 	// A zero limit must not accidentally acquire the existing unlimited semantics.
 	// The platform ceilings also fit the PostgreSQL bigint/integer columns.
 	// Accepted declarations are preserved without clamping; checkout policies still apply.
-	if declaration.MaxAmountMinor == 0 ||
-		declaration.MaxAmountMinor > platformMaxAmountMinor ||
-		declaration.MaxTenureMonths == 0 ||
-		declaration.MaxTenureMonths > platformMaxTenureMonths ||
-		declaration.MaxAmountCurrency != model.IRRCurrency {
-		return merchantprovisioning.Terms{}, merchantprovisioning.ErrInvalidDeclaration
+	issues := declarationIssues(declaration)
+	if len(issues) != 0 {
+		return merchantprovisioning.Terms{}, &merchantprovisioning.DeclarationError{Issues: issues}
 	}
 
-	// Keep the previously selected pilot onboarding terms, now in a versioned
+	// Keep the previously selected onboarding terms, now in a versioned
 	// policy. They do not vary by deployment and are not merchant declarations.
 	return merchantprovisioning.Terms{
 		Limits:           declaration,

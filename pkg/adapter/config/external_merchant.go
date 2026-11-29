@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant"
 	merchantgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/grpc"
 	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
@@ -16,7 +15,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 const MerchantParticipationTopic = "merchant.business.line.participation.requests.v1"
@@ -30,12 +28,11 @@ type ExternalMerchant struct {
 
 type ExternalMerchantNoop struct{}
 
-// ExternalMerchantGRPC holds the transport and authoritative environment binding.
+// ExternalMerchantGRPC holds the transport settings.
 type ExternalMerchantGRPC struct {
 	Address           string                  `yaml:"address"`
 	Timeout           time.Duration           `yaml:"timeout"`
 	ConnectionTimeout time.Duration           `yaml:"connection_timeout"`
-	Environment       string                  `yaml:"environment"`
 	TLS               ExternalMerchantGRPCTLS `yaml:"tls"`
 }
 
@@ -85,7 +82,7 @@ func (c *Config) NewExternalMerchantClient(breaker circuitbreaker.CircuitBreaker
 	}
 }
 
-func (c *Config) validateMerchantParticipation(env model.RuntimeEnvironment) error {
+func (c *Config) validateMerchantParticipation() error {
 	const op = "config.Config.validateMerchantParticipation"
 
 	e := c.External.Merchant
@@ -106,18 +103,6 @@ func (c *Config) validateMerchantParticipation(env model.RuntimeEnvironment) err
 		}
 
 	case merchantext.GRPCProvider:
-		if e.GRPC.Environment != "SANDBOX" && e.GRPC.Environment != "LIVE" {
-			return fmt.Errorf("%s: invalid external.merchant.grpc.environment", op)
-		}
-
-		if e.GRPC.Environment == "SANDBOX" && (!buildprofile.IsDevelopment() || !env.IsDevelopment()) {
-			return fmt.Errorf("%s: SANDBOX participation requires a development build and runtime", op)
-		}
-
-		if e.GRPC.Environment == "LIVE" {
-			return fmt.Errorf("%s: LIVE participation is not supported by the current Merchant contract", op)
-		}
-
 		if strings.TrimSpace(e.GRPC.Address) == "" || e.GRPC.Timeout <= 0 || e.GRPC.ConnectionTimeout <= 0 ||
 			strings.TrimSpace(e.GRPC.TLS.CAFile) == "" || strings.TrimSpace(e.GRPC.TLS.CertFile) == "" ||
 			strings.TrimSpace(e.GRPC.TLS.KeyFile) == "" || strings.TrimSpace(e.GRPC.TLS.ServerName) == "" {

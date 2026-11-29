@@ -15,7 +15,7 @@ func fixture() messaging.Message {
 	return messaging.Message{
 		Key: []byte(merchantID),
 		Value: []byte(`{"event_id":"a5166f33-b950-4355-a835-a8216014d6be",` +
-			`"event_type":"merchant_product_participation_requested",` +
+			`"event_type":"merchant_business_line_participation_requested",` +
 			`"schema_version":1,` +
 			`"correlation_id":"c4f139c9-8a44-42dd-9aad-6a0f60200b6d",` +
 			`"occurred_at":"2026-11-28T08:30:00Z",` +
@@ -26,8 +26,7 @@ func fixture() messaging.Message {
 			`"application_id":"4d16a4fa-8bdc-4e50-9bb7-6d88fd7c1846",` +
 			`"request_id":"0bb456eb-945a-401d-b5d7-d51a974a7426",` +
 			`"business_line_code":"bnpl",` +
-			`"declaration_revision":1,` +
-			`"environment":"SANDBOX"}`),
+			`"declaration_revision":1}`),
 		Headers: map[string][]byte{
 			"x-event-id":       []byte(eventID),
 			"x-event-type":     []byte(eventType),
@@ -40,16 +39,16 @@ func fixture() messaging.Message {
 
 func TestDecodeContract(t *testing.T) {
 	msg := fixture()
-	input, err := decode(msg, sha256.New(), "SANDBOX")
+	input, err := decode(msg, sha256.New())
 	require.NoError(t, err)
 	require.Equal(t, string(msg.Key), input.MerchantID.String())
-	require.Equal(t, "SANDBOX", input.Environment)
+
 	require.Equal(t, string(msg.Key), *input.Event.CorrelationID)
 	var value map[string]any
 	require.NoError(t, json.Unmarshal(msg.Value, &value))
 	msg.Value, err = json.MarshalIndent(value, "", "  ")
 	require.NoError(t, err)
-	repeat, err := decode(msg, sha256.New(), "SANDBOX")
+	repeat, err := decode(msg, sha256.New())
 	require.NoError(t, err)
 	require.Equal(t, input.Event.PayloadFingerprint, repeat.Event.PayloadFingerprint)
 }
@@ -73,27 +72,23 @@ func TestDecodeRejectsInvalidContract(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			msg := fixture()
 			alter(&msg)
-			_, err := decode(msg, sha256.New(), "SANDBOX")
+			_, err := decode(msg, sha256.New())
 			require.Error(t, err)
 		})
 	}
 }
 
-// The same wire decoder works for either expected participation environment.
-// Deployment configuration still rejects LIVE activation during the pilot.
-func TestDecodeUsesConfiguredEnvironment(t *testing.T) {
+func TestDecodeOptionalActorAndOpaqueCorrelation(t *testing.T) {
 	msg := fixture()
-	var v map[string]any
-	require.NoError(t, json.Unmarshal(msg.Value, &v))
-	v["environment"] = "LIVE"
+	var value map[string]any
+	require.NoError(t, json.Unmarshal(msg.Value, &value))
+	delete(value, "actor_subject_id")
+	value["correlation_id"] = "merchant.request:42"
 	var err error
-	msg.Value, err = json.Marshal(v)
+	msg.Value, err = json.Marshal(value)
 	require.NoError(t, err)
-	_, err = decode(msg, sha256.New(), "SANDBOX")
-	require.Error(t, err)
-	input, err := decode(msg, sha256.New(), "LIVE")
+
+	input, err := decode(msg, sha256.New())
 	require.NoError(t, err)
-	require.Equal(t, "LIVE", input.Environment)
-	_, err = decode(fixture(), sha256.New(), "LIVE")
-	require.Error(t, err)
+	require.Equal(t, "merchant.request:42", *input.Event.CorrelationID)
 }

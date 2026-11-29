@@ -11,14 +11,14 @@ import (
 func TestDeclaredLimitsArePreserved(t *testing.T) {
 	for _, declaration := range []model.MerchantSelfDeclaration{
 		{
-			MaxAmountMinor:    370_000_000,
-			MaxAmountCurrency: model.IRRCurrency,
-			MaxTenureMonths:   7,
+			MaxAmountMinor:  370_000_000,
+			Currency:        model.IRRCurrency,
+			MaxTenureMonths: 7,
 		},
 		{
-			MaxAmountMinor:    42_000_000,
-			MaxAmountCurrency: model.IRRCurrency,
-			MaxTenureMonths:   2,
+			MaxAmountMinor:  42_000_000,
+			Currency:        model.IRRCurrency,
+			MaxTenureMonths: 2,
 		},
 	} {
 		terms, err := New().Evaluate(declaration)
@@ -33,15 +33,15 @@ func TestDeclaredLimitsArePreserved(t *testing.T) {
 
 func TestInvalidDeclarationCannotBecomeAnUnlimitedAccount(t *testing.T) {
 	valid := model.MerchantSelfDeclaration{
-		MaxAmountMinor:    42_000_000,
-		MaxAmountCurrency: model.IRRCurrency,
-		MaxTenureMonths:   4,
+		MaxAmountMinor:  42_000_000,
+		Currency:        model.IRRCurrency,
+		MaxTenureMonths: 4,
 	}
 	cases := map[string]func(*model.MerchantSelfDeclaration){
 		"missing amount":       func(d *model.MerchantSelfDeclaration) { d.MaxAmountMinor = 0 },
 		"missing tenure":       func(d *model.MerchantSelfDeclaration) { d.MaxTenureMonths = 0 },
-		"missing currency":     func(d *model.MerchantSelfDeclaration) { d.MaxAmountCurrency = "" },
-		"unsupported currency": func(d *model.MerchantSelfDeclaration) { d.MaxAmountCurrency = model.USDCurrency },
+		"missing currency":     func(d *model.MerchantSelfDeclaration) { d.Currency = "" },
+		"unsupported currency": func(d *model.MerchantSelfDeclaration) { d.Currency = model.USDCurrency },
 		"amount overflow":      func(d *model.MerchantSelfDeclaration) { d.MaxAmountMinor = 1 << 63 },
 		"tenure overflow":      func(d *model.MerchantSelfDeclaration) { d.MaxTenureMonths = 1 << 31 },
 	}
@@ -101,9 +101,9 @@ func TestPlatformCeilings(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			declaration := model.MerchantSelfDeclaration{
-				MaxAmountMinor:    tc.amount,
-				MaxAmountCurrency: model.IRRCurrency,
-				MaxTenureMonths:   tc.months,
+				MaxAmountMinor:  tc.amount,
+				Currency:        model.IRRCurrency,
+				MaxTenureMonths: tc.months,
 			}
 			terms, err := New().Evaluate(declaration)
 			if tc.accepted {
@@ -116,4 +116,19 @@ func TestPlatformCeilings(t *testing.T) {
 			require.Equal(t, merchantprovisioning.Terms{}, terms)
 		})
 	}
+}
+
+func TestDeclarationIssuesIdentifyEachRejectedField(t *testing.T) {
+	_, err := New().Evaluate(model.MerchantSelfDeclaration{
+		MaxAmountMinor:  5_000_000_001,
+		Currency:        model.USDCurrency,
+		MaxTenureMonths: 13,
+	})
+	var declarationErr *merchantprovisioning.DeclarationError
+	require.ErrorAs(t, err, &declarationErr)
+	require.ErrorIs(t, err, merchantprovisioning.ErrInvalidDeclaration)
+	require.Len(t, declarationErr.Issues, 3)
+	require.Equal(t, "max_amount_minor", declarationErr.Issues[0].Field)
+	require.Equal(t, "currency", declarationErr.Issues[1].Field)
+	require.Equal(t, "max_tenure_months", declarationErr.Issues[2].Field)
 }

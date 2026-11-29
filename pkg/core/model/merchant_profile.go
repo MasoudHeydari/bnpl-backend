@@ -284,8 +284,8 @@ type MerchantProfile struct {
 	// merchant.
 	MaxAmountMinor uint64 `db:"max_amount_minor" json:"max_amount_minor,omitempty"`
 
-	// MaxAmountCurrency identifies the currency of MaxAmountMinor.
-	MaxAmountCurrency Currency `db:"max_amount_currency" json:"max_amount_currency,omitempty"`
+	// Currency identifies the currency of MaxAmountMinor.
+	Currency Currency `db:"currency" json:"currency,omitempty"`
 
 	// MaxTenureMonths is the maximum installment tenure, in months,
 	// permitted for this merchant.
