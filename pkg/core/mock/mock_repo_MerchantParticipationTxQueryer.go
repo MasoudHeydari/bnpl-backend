@@ -112,6 +112,66 @@ func (_c *MerchantParticipationTxQueryer_ClaimDue_Call) RunAndReturn(run func(co
 	return _c
 }
 
+// CountBlockedWithPendingSuccessors provides a mock function for the type MerchantParticipationTxQueryer
+func (_mock *MerchantParticipationTxQueryer) CountBlockedWithPendingSuccessors(context1 context.Context) (int64, error) {
+	ret := _mock.Called(context1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CountBlockedWithPendingSuccessors")
+	}
+
+	var r0 int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (int64, error)); ok {
+		return returnFunc(context1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) int64); ok {
+		r0 = returnFunc(context1)
+	} else {
+		r0 = ret.Get(0).(int64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(context1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountBlockedWithPendingSuccessors'
+type MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call struct {
+	*mock.Call
+}
+
+// CountBlockedWithPendingSuccessors is a helper method to define mock.On call
+//   - context1 context.Context
+func (_e *MerchantParticipationTxQueryer_Expecter) CountBlockedWithPendingSuccessors(context1 any) *MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call {
+	return &MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call{Call: _e.mock.On("CountBlockedWithPendingSuccessors", context1)}
+}
+
+func (_c *MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call) Run(run func(context1 context.Context)) *MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call) Return(n int64, err error) *MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call) RunAndReturn(run func(context1 context.Context) (int64, error)) *MerchantParticipationTxQueryer_CountBlockedWithPendingSuccessors_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Finish provides a mock function for the type MerchantParticipationTxQueryer
 func (_mock *MerchantParticipationTxQueryer) Finish(context1 context.Context, merchantProgressDeliveryResult repo.MerchantProgressDeliveryResult) error {
 	ret := _mock.Called(context1, merchantProgressDeliveryResult)
@@ -300,6 +360,81 @@ func (_c *MerchantParticipationTxQueryer_Insert_Call) Return(err error) *Merchan
 }
 
 func (_c *MerchantParticipationTxQueryer_Insert_Call) RunAndReturn(run func(context1 context.Context, merchantParticipation model.MerchantParticipation, s string, time1 time.Time) error) *MerchantParticipationTxQueryer_Insert_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RequeueBlocked provides a mock function for the type MerchantParticipationTxQueryer
+func (_mock *MerchantParticipationTxQueryer) RequeueBlocked(context1 context.Context, merchantParticipationRequestID model.MerchantParticipationRequestID, n int64, time1 time.Time, s string) error {
+	ret := _mock.Called(context1, merchantParticipationRequestID, n, time1, s)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RequeueBlocked")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantParticipationRequestID, int64, time.Time, string) error); ok {
+		r0 = returnFunc(context1, merchantParticipationRequestID, n, time1, s)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MerchantParticipationTxQueryer_RequeueBlocked_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RequeueBlocked'
+type MerchantParticipationTxQueryer_RequeueBlocked_Call struct {
+	*mock.Call
+}
+
+// RequeueBlocked is a helper method to define mock.On call
+//   - context1 context.Context
+//   - merchantParticipationRequestID model.MerchantParticipationRequestID
+//   - n int64
+//   - time1 time.Time
+//   - s string
+func (_e *MerchantParticipationTxQueryer_Expecter) RequeueBlocked(context1 any, merchantParticipationRequestID any, n any, time1 any, s any) *MerchantParticipationTxQueryer_RequeueBlocked_Call {
+	return &MerchantParticipationTxQueryer_RequeueBlocked_Call{Call: _e.mock.On("RequeueBlocked", context1, merchantParticipationRequestID, n, time1, s)}
+}
+
+func (_c *MerchantParticipationTxQueryer_RequeueBlocked_Call) Run(run func(context1 context.Context, merchantParticipationRequestID model.MerchantParticipationRequestID, n int64, time1 time.Time, s string)) *MerchantParticipationTxQueryer_RequeueBlocked_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantParticipationRequestID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantParticipationRequestID)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantParticipationTxQueryer_RequeueBlocked_Call) Return(err error) *MerchantParticipationTxQueryer_RequeueBlocked_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MerchantParticipationTxQueryer_RequeueBlocked_Call) RunAndReturn(run func(context1 context.Context, merchantParticipationRequestID model.MerchantParticipationRequestID, n int64, time1 time.Time, s string) error) *MerchantParticipationTxQueryer_RequeueBlocked_Call {
 	_c.Call.Return(run)
 	return _c
 }

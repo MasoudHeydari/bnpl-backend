@@ -19,18 +19,21 @@ import (
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
+	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/merchantprovisioning/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantprovisioninguc"
 	"github.com/stretchr/testify/require"
 )
 
 type merchantClient struct {
-	reference   merchant.Reference
-	readCount   int
-	unavailable bool
-	reports     []merchant.Progress
+	reference      merchant.Reference
+	readCount      int
+	unavailable    bool
+	conflictReport bool
+	reports        []merchant.Progress
 }
 
 func (f *merchantClient) GetParticipation(context.Context, model.MerchantParticipationRequestID) (merchant.Reference, error) {
@@ -48,6 +51,10 @@ func (f *merchantClient) ReportProgress(_ context.Context, p merchant.Progress) 
 		return merchant.Snapshot{}, errors.New("synthetic timeout")
 	}
 
+	if f.conflictReport {
+		return merchant.Snapshot{}, merchant.ErrDeclarationRevisionConflict
+	}
+
 	return merchant.Snapshot{
 		RequestID:           p.RequestID,
 		BusinessLine:        "bnpl",
@@ -57,6 +64,36 @@ func (f *merchantClient) ReportProgress(_ context.Context, p merchant.Progress) 
 		OwnerVersion:        p.OwnerVersion,
 		AccountReference:    p.AccountReference,
 	}, nil
+}
+
+func openParticipationSchema(t *testing.T) (context.Context, *postgres.Pool) {
+	t.Helper()
+	dsn := os.Getenv("COLLECTIONS_TEST_DATABASE_URL")
+	require.NotEmpty(t, dsn, "dedicated disposable PostgreSQL is required")
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	require.NoError(t, err)
+	schema := "merchant_participation_it_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := postgres.NewPool(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = pool.Pool.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
+		pool.Close()
+		cancel()
+	})
+	_, err = pool.Pool.Exec(ctx, "CREATE SCHEMA "+schema)
+	require.NoError(t, err)
+	ddl, err := os.ReadFile("../migrationsrp/000_schema.sql")
+	require.NoError(t, err)
+	baseline := strings.SplitN(string(ddl), "-- MANAGED DATABASE PERMISSIONS: canonical initial grants (pre-release)", 2)[0]
+	baseline = strings.ReplaceAll(baseline, "SET search_path TO bnpl;", "SET search_path TO "+schema+";")
+	baseline = strings.ReplaceAll(baseline, "bnpl.", schema+".")
+	baseline = strings.ReplaceAll(baseline, "SET search_path = bnpl, pg_temp", "SET search_path = "+schema+", pg_temp")
+	baseline = strings.ReplaceAll(baseline, "pg_catalog, bnpl", "pg_catalog, "+schema)
+	_, err = pool.Pool.Exec(ctx, baseline)
+	require.NoError(t, err)
+	return ctx, pool
 }
 
 func TestProvisionReplayAndDurableCallback(t *testing.T) {
@@ -122,6 +159,7 @@ func TestProvisionReplayAndDurableCallback(t *testing.T) {
 			uuidgen.New(),
 			lognoop.New(),
 			merchantprovisioningv1.New(),
+			metricsnoop.New(),
 		)
 		require.NoError(t, e)
 		return uc
@@ -273,4 +311,170 @@ WHERE request_id = $1 AND owner_version = 1
 	require.Equal(t, int64(2), client.reports[before].OwnerVersion)
 	require.Equal(t, model.MerchantParticipationReady, client.reports[before+1].Status)
 	require.Equal(t, int64(3), client.reports[before+1].OwnerVersion)
+}
+
+func TestDeclarationRevisionConflictAndBlockedRecovery(t *testing.T) {
+	ctx, pool := openParticipationSchema(t)
+	mid := model.ExternalMerchantID(uuid.New())
+	rid := model.MerchantParticipationRequestID(uuid.New())
+	aid := model.MerchantApplicationID(uuid.New())
+	client := &merchantClient{
+		reference: merchant.Reference{
+			MerchantID:            mid,
+			ApplicationID:         aid,
+			Status:                "REQUESTED",
+			DeclarationRevision:   0,
+			RequestID:             rid,
+			BusinessLine:          "bnpl",
+			TradeName:             "Conflict store",
+			BaseApplicationStatus: "APPROVED",
+		},
+		conflictReport: true,
+	}
+	clk := adapterclock.NewFixed(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC), time.UTC)
+	uc, err := merchantprovisioninguc.New(
+		pool,
+		inboxrp.New(),
+		merchantparticipationrp.New(),
+		merchantprofilerp.New(),
+		client,
+		&clk,
+		uuidgen.New(),
+		lognoop.New(),
+		merchantprovisioningv1.New(),
+		metricsnoop.New(),
+	)
+	require.NoError(t, err)
+
+	input := merchantprovisioninguc.Input{
+		MerchantID:          mid,
+		RequestID:           rid,
+		ApplicationID:       aid,
+		DeclarationRevision: 0,
+		Event: model.InboxEvent{
+			EventID:            uuid.NewString(),
+			EventType:          "merchant_business_line_participation_requested",
+			EventVersion:       "1",
+			SourceService:      "merchant_service",
+			Payload:            []byte(`{}`),
+			PayloadFingerprint: "sha256:" + strings.Repeat("f", 64),
+			ConsumerName:       "merchant_participation",
+		},
+	}
+	require.NoError(t, uc.Process(ctx, input))
+
+	// Remote owner_version >= claimed must not mark the rejected report delivered.
+	client.reference.DeclarationRevision = 1
+	client.reference.OwnerVersion = 1
+	client.reference.SelfDeclaration = &model.MerchantSelfDeclaration{
+		MaxAmountMinor:  100,
+		Currency:        model.IRRCurrency,
+		MaxTenureMonths: 3,
+	}
+	require.NoError(t, uc.DeliverDue(ctx))
+	var status string
+	err = pool.Pool.QueryRow(ctx, `
+SELECT delivery_status
+FROM merchant_participation_progress_deliveries
+WHERE request_id = $1 AND owner_version = 1
+`, rid).Scan(&status)
+	require.NoError(t, err)
+	require.Equal(t, "blocked", status)
+
+	// Controlled recovery returns the same immutable row to pending.
+	require.NoError(t, uc.RequeueBlockedDelivery(ctx, rid, 1))
+	var eventID string
+	var attemptCount int64
+	err = pool.Pool.QueryRow(ctx, `
+SELECT delivery_status, progress_event_id::text, attempt_count
+FROM merchant_participation_progress_deliveries
+WHERE request_id = $1 AND owner_version = 1
+`, rid).Scan(&status, &eventID, &attemptCount)
+	require.NoError(t, err)
+	require.Equal(t, "pending", status)
+	require.Zero(t, attemptCount)
+	require.Equal(t, client.reports[0].EventID, eventID)
+}
+
+func TestFinishRejectsStaleClaim(t *testing.T) {
+	ctx, pool := openParticipationSchema(t)
+	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	requestID := model.MerchantParticipationRequestID(uuid.New())
+	merchantID := model.ExternalMerchantID(uuid.New())
+	applicationID := model.MerchantApplicationID(uuid.New())
+	eventID := uuid.NewString()
+
+	err := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			participationQ := merchantparticipationrp.New().Tx(tx)
+			return participationQ.Insert(ctx, model.MerchantParticipation{
+				RequestID:           requestID,
+				ApplicationID:       applicationID,
+				MerchantID:          merchantID,
+				EventID:             eventID,
+				OwnerVersion:        1,
+				DeclarationRevision: 0,
+				PolicyID:            "merchant_provisioning",
+				PolicyVersion:       "v1",
+				ProgressStatus:      model.MerchantParticipationChangesRequested,
+				Issues: []model.MerchantParticipationIssue{
+					{Field: "currency", Code: "required", Message: "required"},
+				},
+			}, "", now)
+		})
+	})
+	require.NoError(t, err)
+
+	var first, second model.MerchantParticipation
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			participationQ := merchantparticipationrp.New().Tx(tx)
+			var err error
+			first, err = participationQ.ClaimDue(ctx, now, now.Add(time.Minute))
+			return err
+		})
+	})
+	require.NoError(t, err)
+	require.Equal(t, int64(1), first.AttemptCount)
+
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			participationQ := merchantparticipationrp.New().Tx(tx)
+			var err error
+			second, err = participationQ.ClaimDue(ctx, now.Add(2*time.Minute), now.Add(3*time.Minute))
+			return err
+		})
+	})
+	require.NoError(t, err)
+	require.Equal(t, int64(2), second.AttemptCount)
+
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			participationQ := merchantparticipationrp.New().Tx(tx)
+			return participationQ.Finish(ctx, repo.MerchantProgressDeliveryResult{
+				RequestID:     first.RequestID,
+				OwnerVersion:  first.OwnerVersion,
+				AttemptCount:  first.AttemptCount,
+				Status:        "delivered",
+				NextAttemptAt: now,
+				Now:           now,
+			})
+		})
+	})
+	require.ErrorIs(t, err, repo.ErrStaleProgressClaim)
+
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			participationQ := merchantparticipationrp.New().Tx(tx)
+			return participationQ.Finish(ctx, repo.MerchantProgressDeliveryResult{
+				RequestID:     second.RequestID,
+				OwnerVersion:  second.OwnerVersion,
+				AttemptCount:  second.AttemptCount,
+				Status:        "delivered",
+				NextAttemptAt: now,
+				Now:           now,
+			})
+		})
+	})
+	require.NoError(t, err)
 }

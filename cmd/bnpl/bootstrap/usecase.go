@@ -779,6 +779,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.Clock,
 		a.Infrastructure.DomainUUIDGenerator,
 		a.Infrastructure.Logger,
+		a.Infrastructure.Metrics,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct merchant provisioning use case: %w", op, err)

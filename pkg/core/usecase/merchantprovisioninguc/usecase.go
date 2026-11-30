@@ -7,6 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
+	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/merchantprovisioning"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -22,6 +23,7 @@ type UseCase struct {
 	ids             identifier.Generator
 	logger          log.Logger
 	policy          merchantprovisioning.Policy
+	businessMetrics coremetrics.BusinessMetrics
 }
 
 // New requires all collaborators at construction.
@@ -35,6 +37,7 @@ func New(
 	ids identifier.Generator,
 	logger log.Logger,
 	policy merchantprovisioning.Policy,
+	businessMetrics coremetrics.BusinessMetrics,
 ) (*UseCase, error) {
 	const op = "merchantprovisioninguc.New"
 
@@ -50,6 +53,10 @@ func New(
 		return nil, fmt.Errorf("%s: all dependencies are required", op)
 	}
 
+	if businessMetrics == nil {
+		return nil, fmt.Errorf("%s: business metrics is required", op)
+	}
+
 	return &UseCase{
 		pool:            pool,
 		inbox:           inbox,
@@ -60,5 +67,6 @@ func New(
 		ids:             ids,
 		logger:          logger,
 		policy:          policy,
+		businessMetrics: businessMetrics,
 	}, nil
 }

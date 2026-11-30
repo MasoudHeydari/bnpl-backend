@@ -40,6 +40,10 @@ func (q connQueryer) Get(ctx context.Context, id model.MerchantParticipationRequ
 	return Get(ctx, q.Conn, id)
 }
 
+func (q connQueryer) CountBlockedWithPendingSuccessors(ctx context.Context) (int64, error) {
+	return CountBlockedWithPendingSuccessors(ctx, q.Conn)
+}
+
 type txQueryer struct {
 	*postgres.Tx
 }
@@ -48,6 +52,10 @@ var _ repo.MerchantParticipationTxQueryer = (*txQueryer)(nil)
 
 func (q txQueryer) Get(ctx context.Context, id model.MerchantParticipationRequestID) (model.MerchantParticipation, error) {
 	return Get(ctx, q.Tx, id)
+}
+
+func (q txQueryer) CountBlockedWithPendingSuccessors(ctx context.Context) (int64, error) {
+	return CountBlockedWithPendingSuccessors(ctx, q.Tx)
 }
 
 func (q txQueryer) Insert(ctx context.Context, p model.MerchantParticipation, provisioningEventID string, now time.Time) error {
@@ -76,4 +84,14 @@ func (q txQueryer) ClaimDue(ctx context.Context, now, leaseUntil time.Time) (mod
 
 func (q txQueryer) Finish(ctx context.Context, r repo.MerchantProgressDeliveryResult) error {
 	return Finish(ctx, q.Tx, r)
+}
+
+func (q txQueryer) RequeueBlocked(
+	ctx context.Context,
+	id model.MerchantParticipationRequestID,
+	ownerVersion int64,
+	now time.Time,
+	reason string,
+) error {
+	return RequeueBlocked(ctx, q.Tx, id, ownerVersion, now, reason)
 }

@@ -248,7 +248,7 @@ WHERE request_id = $1
   AND attempt_count = $3
   AND delivery_status = 'pending'
 `
-	_, err := q.Exec(
+	updated, err := q.Exec(
 		ctx,
 		query,
 		r.RequestID,
@@ -261,6 +261,85 @@ WHERE request_id = $1
 	)
 	if err != nil {
 		return fmt.Errorf("%s: finish delivery: %w", op, postgres.MapError(err))
+	}
+
+	if updated == 0 {
+		return fmt.Errorf("%s: %w", op, repo.ErrStaleProgressClaim)
+	}
+
+	if updated != 1 {
+		return fmt.Errorf("%s: unexpected row count %d", op, updated)
+	}
+
+	return nil
+}
+
+// CountBlockedWithPendingSuccessors counts blocked deliveries that keep later
+// pending reports undeliverable under strict owner-version ordering.
+func CountBlockedWithPendingSuccessors[Q postgres.Queryer](ctx context.Context, q Q) (int64, error) {
+	const op = "merchantparticipationrp.CountBlockedWithPendingSuccessors"
+
+	const query = `
+SELECT COUNT(*)::bigint AS count
+FROM merchant_participation_progress_deliveries blocked
+WHERE blocked.delivery_status = 'blocked'
+  AND EXISTS (
+      SELECT 1
+      FROM merchant_participation_progress_deliveries successor
+      WHERE successor.request_id = blocked.request_id
+        AND successor.owner_version > blocked.owner_version
+        AND successor.delivery_status = 'pending'
+  )
+`
+
+	type countRow struct {
+		Count int64 `db:"count"`
+	}
+
+	row, err := postgres.QueryOne[countRow](ctx, q, op, query)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", op, err)
+	}
+
+	return row.Count, nil
+}
+
+// RequeueBlocked returns a blocked delivery to pending for controlled recovery.
+func RequeueBlocked(
+	ctx context.Context,
+	q *postgres.Tx,
+	id model.MerchantParticipationRequestID,
+	ownerVersion int64,
+	now time.Time,
+	reason string,
+) error {
+	const op = "merchantparticipationrp.RequeueBlocked"
+
+	const query = `
+UPDATE merchant_participation_progress_deliveries
+SET delivery_status = 'pending',
+    attempt_count = 0,
+    next_attempt_at = $3,
+    last_error = $4,
+    updated_at = $3
+WHERE request_id = $1
+  AND owner_version = $2
+  AND delivery_status = 'blocked'
+`
+	updated, err := q.Exec(
+		ctx,
+		query,
+		id,
+		ownerVersion,
+		now,
+		reason,
+	)
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, postgres.MapError(err))
+	}
+
+	if updated != 1 {
+		return fmt.Errorf("%s: blocked delivery unavailable for requeue", op)
 	}
 
 	return nil

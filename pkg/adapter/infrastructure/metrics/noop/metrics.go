@@ -77,6 +77,18 @@ func (BusinessMetrics) CollectionsRecovered(context.Context, int) {}
 // CollectionsAssessmentSkipped intentionally discards the observation.
 func (BusinessMetrics) CollectionsAssessmentSkipped(context.Context, int) {}
 
+// MerchantProgressDeliveryCompleted intentionally discards the observation.
+func (BusinessMetrics) MerchantProgressDeliveryCompleted(context.Context, string) {}
+
+// MerchantProgressBlocked intentionally discards the observation.
+func (BusinessMetrics) MerchantProgressBlocked(context.Context, string) {}
+
+// MerchantProgressStalledByBlocked intentionally discards the observation.
+func (BusinessMetrics) MerchantProgressStalledByBlocked(context.Context, int) {}
+
+// MerchantProgressDeliveryRequeued intentionally discards the observation.
+func (BusinessMetrics) MerchantProgressDeliveryRequeued(context.Context) {}
+
 // OutboundHTTPInFlightChanged intentionally discards the gauge delta.
 func (BusinessMetrics) OutboundHTTPInFlightChanged(context.Context, int) {}
 

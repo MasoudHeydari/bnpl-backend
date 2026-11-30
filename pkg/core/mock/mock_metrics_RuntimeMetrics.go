@@ -458,6 +458,184 @@ func (_c *RuntimeMetrics_InstallmentStateChanged_Call) RunAndReturn(run func(ctx
 	return _c
 }
 
+// MerchantProgressBlocked provides a mock function for the type RuntimeMetrics
+func (_mock *RuntimeMetrics) MerchantProgressBlocked(ctx context.Context, reason string) {
+	_mock.Called(ctx, reason)
+	return
+}
+
+// RuntimeMetrics_MerchantProgressBlocked_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MerchantProgressBlocked'
+type RuntimeMetrics_MerchantProgressBlocked_Call struct {
+	*mock.Call
+}
+
+// MerchantProgressBlocked is a helper method to define mock.On call
+//   - ctx context.Context
+//   - reason string
+func (_e *RuntimeMetrics_Expecter) MerchantProgressBlocked(ctx any, reason any) *RuntimeMetrics_MerchantProgressBlocked_Call {
+	return &RuntimeMetrics_MerchantProgressBlocked_Call{Call: _e.mock.On("MerchantProgressBlocked", ctx, reason)}
+}
+
+func (_c *RuntimeMetrics_MerchantProgressBlocked_Call) Run(run func(ctx context.Context, reason string)) *RuntimeMetrics_MerchantProgressBlocked_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *RuntimeMetrics_MerchantProgressBlocked_Call) Return() *RuntimeMetrics_MerchantProgressBlocked_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *RuntimeMetrics_MerchantProgressBlocked_Call) RunAndReturn(run func(ctx context.Context, reason string)) *RuntimeMetrics_MerchantProgressBlocked_Call {
+	_c.Run(run)
+	return _c
+}
+
+// MerchantProgressDeliveryCompleted provides a mock function for the type RuntimeMetrics
+func (_mock *RuntimeMetrics) MerchantProgressDeliveryCompleted(ctx context.Context, outcome string) {
+	_mock.Called(ctx, outcome)
+	return
+}
+
+// RuntimeMetrics_MerchantProgressDeliveryCompleted_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MerchantProgressDeliveryCompleted'
+type RuntimeMetrics_MerchantProgressDeliveryCompleted_Call struct {
+	*mock.Call
+}
+
+// MerchantProgressDeliveryCompleted is a helper method to define mock.On call
+//   - ctx context.Context
+//   - outcome string
+func (_e *RuntimeMetrics_Expecter) MerchantProgressDeliveryCompleted(ctx any, outcome any) *RuntimeMetrics_MerchantProgressDeliveryCompleted_Call {
+	return &RuntimeMetrics_MerchantProgressDeliveryCompleted_Call{Call: _e.mock.On("MerchantProgressDeliveryCompleted", ctx, outcome)}
+}
+
+func (_c *RuntimeMetrics_MerchantProgressDeliveryCompleted_Call) Run(run func(ctx context.Context, outcome string)) *RuntimeMetrics_MerchantProgressDeliveryCompleted_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *RuntimeMetrics_MerchantProgressDeliveryCompleted_Call) Return() *RuntimeMetrics_MerchantProgressDeliveryCompleted_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *RuntimeMetrics_MerchantProgressDeliveryCompleted_Call) RunAndReturn(run func(ctx context.Context, outcome string)) *RuntimeMetrics_MerchantProgressDeliveryCompleted_Call {
+	_c.Run(run)
+	return _c
+}
+
+// MerchantProgressDeliveryRequeued provides a mock function for the type RuntimeMetrics
+func (_mock *RuntimeMetrics) MerchantProgressDeliveryRequeued(ctx context.Context) {
+	_mock.Called(ctx)
+	return
+}
+
+// RuntimeMetrics_MerchantProgressDeliveryRequeued_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MerchantProgressDeliveryRequeued'
+type RuntimeMetrics_MerchantProgressDeliveryRequeued_Call struct {
+	*mock.Call
+}
+
+// MerchantProgressDeliveryRequeued is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *RuntimeMetrics_Expecter) MerchantProgressDeliveryRequeued(ctx any) *RuntimeMetrics_MerchantProgressDeliveryRequeued_Call {
+	return &RuntimeMetrics_MerchantProgressDeliveryRequeued_Call{Call: _e.mock.On("MerchantProgressDeliveryRequeued", ctx)}
+}
+
+func (_c *RuntimeMetrics_MerchantProgressDeliveryRequeued_Call) Run(run func(ctx context.Context)) *RuntimeMetrics_MerchantProgressDeliveryRequeued_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *RuntimeMetrics_MerchantProgressDeliveryRequeued_Call) Return() *RuntimeMetrics_MerchantProgressDeliveryRequeued_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *RuntimeMetrics_MerchantProgressDeliveryRequeued_Call) RunAndReturn(run func(ctx context.Context)) *RuntimeMetrics_MerchantProgressDeliveryRequeued_Call {
+	_c.Run(run)
+	return _c
+}
+
+// MerchantProgressStalledByBlocked provides a mock function for the type RuntimeMetrics
+func (_mock *RuntimeMetrics) MerchantProgressStalledByBlocked(ctx context.Context, count int) {
+	_mock.Called(ctx, count)
+	return
+}
+
+// RuntimeMetrics_MerchantProgressStalledByBlocked_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MerchantProgressStalledByBlocked'
+type RuntimeMetrics_MerchantProgressStalledByBlocked_Call struct {
+	*mock.Call
+}
+
+// MerchantProgressStalledByBlocked is a helper method to define mock.On call
+//   - ctx context.Context
+//   - count int
+func (_e *RuntimeMetrics_Expecter) MerchantProgressStalledByBlocked(ctx any, count any) *RuntimeMetrics_MerchantProgressStalledByBlocked_Call {
+	return &RuntimeMetrics_MerchantProgressStalledByBlocked_Call{Call: _e.mock.On("MerchantProgressStalledByBlocked", ctx, count)}
+}
+
+func (_c *RuntimeMetrics_MerchantProgressStalledByBlocked_Call) Run(run func(ctx context.Context, count int)) *RuntimeMetrics_MerchantProgressStalledByBlocked_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *RuntimeMetrics_MerchantProgressStalledByBlocked_Call) Return() *RuntimeMetrics_MerchantProgressStalledByBlocked_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *RuntimeMetrics_MerchantProgressStalledByBlocked_Call) RunAndReturn(run func(ctx context.Context, count int)) *RuntimeMetrics_MerchantProgressStalledByBlocked_Call {
+	_c.Run(run)
+	return _c
+}
+
 // OutboundHTTPInFlightChanged provides a mock function for the type RuntimeMetrics
 func (_mock *RuntimeMetrics) OutboundHTTPInFlightChanged(ctx context.Context, delta int) {
 	_mock.Called(ctx, delta)
