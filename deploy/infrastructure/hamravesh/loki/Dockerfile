@@ -5,7 +5,7 @@
 # run there, so we copy the statically linked binary onto Alpine.
 #
 #   docker build -t registry.hamdocker.ir/parstis-technology/dpay-loki:v0.1.0 \
-#     -f deploy/infrastructure/loki/Dockerfile deploy/infrastructure/loki
+#     -f deploy/infrastructure/hamravesh/loki/Dockerfile deploy/infrastructure/hamravesh/loki
 
 FROM docker.arvancloud.ir/grafana/loki:3.7.10 AS loki
 

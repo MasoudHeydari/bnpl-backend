@@ -3,7 +3,7 @@
 # Pin matches Edge Alloy in the BNPL runtime-development-alloy image.
 #
 #   docker build -t registry.hamdocker.ir/parstis-technology/dpay-alloy:v0.1.0 \
-#     -f deploy/infrastructure/alloy/Dockerfile deploy/infrastructure/alloy
+#     -f deploy/infrastructure/hamravesh/alloy/Dockerfile deploy/infrastructure/hamravesh/alloy
 
 FROM docker.arvancloud.ir/grafana/alloy:v1.22.0
 

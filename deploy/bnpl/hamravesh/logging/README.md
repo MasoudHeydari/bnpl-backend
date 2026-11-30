@@ -22,7 +22,7 @@ BNPL container (supervisord PID 1)
 └── logrotate   →  copytruncate on bnpl.jsonl
 ```
 
-Central Alloy → Loki → Grafana (see `deploy/infrastructure/alloy/`).
+Central Alloy → Loki → Grafana (see `deploy/infrastructure/hamravesh/alloy/`).
 
 ## Files
 

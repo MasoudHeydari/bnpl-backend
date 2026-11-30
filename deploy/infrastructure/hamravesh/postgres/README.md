@@ -7,7 +7,7 @@ so first boot creates empty DBs `identity`, `customer`, `financial_core`, and
 `notification` alongside `POSTGRES_DB` (`bnpl`). No host bind mount (Hamravesh).
 
 ```bash
-cd deploy/infrastructure/postgres
+cd deploy/infrastructure/hamravesh/postgres
 make image
 make push-to-hamravesh
 ```

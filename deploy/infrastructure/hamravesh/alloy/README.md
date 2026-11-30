@@ -27,7 +27,7 @@ Edge Alloy(s) --Loki push--> Central Alloy :3500
 ## Build / push
 
 ```bash
-cd deploy/infrastructure/alloy
+cd deploy/infrastructure/hamravesh/alloy
 make image
 make push-to-hamravesh
 # or: make -C deploy alloy-image && make -C deploy alloy-push-to-hamravesh
@@ -101,7 +101,7 @@ guarantee.
 
 1. Confirm Loki ready: `curl -i http://loki.parstis-technology-dpay-dev.svc:3100/ready`
 2. `make alloy-image` / `make alloy-push-to-hamravesh`
-3. Create/update Darkoob app `alloy` from `deploy/infrastructure/compose.yaml`
+3. Create/update Darkoob app `alloy` from `deploy/infrastructure/hamravesh/compose.yaml`
 4. Attach disk at `/var/lib/alloy/data`, replica=1, set `LOKI_PUSH_URL`
 5. `curl -i http://alloy.parstis-technology-dpay-dev.svc:12345/-/ready`
 6. Build/push BNPL Alloy image; update BNPL app image + env (`ALLOY_PUSH_URL`, `LOG_*`)

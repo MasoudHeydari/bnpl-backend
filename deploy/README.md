@@ -5,15 +5,20 @@ This folder is self-contained and can be moved into a separate repository.
 files into a unified manifest. Darkoob resolves service names as
 `<service>.parstis-technology-dpay-dev.svc` within the intended environment.
 
+Provider layout: each service keeps Hamravesh/Darkoob manifests under
+`deploy/<service>/hamravesh/` so a future provider (e.g. Arvan Cloud) can
+live beside it under `deploy/<service>/<provider>/` without rewriting the
+Hamravesh tree.
+
 | Deployment | Always-on containers | Separate one-shot jobs |
 | --- | --- | --- |
-| infrastructure | Postgres, Redis, Kafka (`compose.yaml` service `kafka`), Temporal, Temporal UI, Loki, Central Alloy, Grafana (Promtail kept for local-dev images only) | Kafka topics (`jobs.yaml` service `kafka-init`; image under `kafka-init/`) |
-| gateway | Envoy | — |
+| infrastructure (`infrastructure/hamravesh`) | Postgres, Redis, Kafka (`compose.yaml` service `kafka`), Temporal, Temporal UI, Loki, Central Alloy, Grafana (Promtail kept for local-dev images only) | Kafka topics (`jobs.yaml` service `kafka-init`; image under `kafka-init/`) |
+| gateway (`gateway/hamravesh`) | Envoy | — |
 | bnpl (`bnpl/hamravesh`) | API and internal scheduled runtime | migrate, disposable dev bootstrap |
-| identity | API, outbox, revocation, notification workers | migrate, seed |
-| customer | API | migrate |
-| financial-core | API, outbox, provider-start, accounting workers | migrate |
-| notification | API, dispatch worker, optional outbox | migrate |
+| identity (`identity/hamravesh`) | API, outbox, revocation, notification workers | migrate, seed |
+| customer (`customer/hamravesh`) | API | migrate |
+| financial-core (`financial-core/hamravesh`) | API, outbox, provider-start, accounting workers | migrate |
+| notification (`notification/hamravesh`) | API, dispatch worker, optional outbox | migrate |
 
 Each team's `compose.yaml` is independent; its `jobs.yaml` holds one-shot
 operations and should NOT be deployed as a constantly running application.
@@ -26,14 +31,16 @@ for ENV values to set in the Darkoob panel; they are not `env_file` inputs.
 1. Build/publish infrastructure Postgres, Kafka init, and Gateway Envoy images
    from the included Dockerfiles. Publish team-owned images separately.
 2. Configure storage, required credentials and network policy; deploy
-   `infrastructure/compose.yaml`. Persistent volume ownership stays with infra.
-   The PostgreSQL first-boot script creates five databases (bnpl, identity,
-   customer, financial_core, notification) but not their application roles.
-3. Run Kafka topic initialization from `infrastructure/jobs.yaml` once after
-   Kafka is reachable. The broker itself is the `kafka` service in
-   `infrastructure/compose.yaml`; `kafka-init/` is only the one-shot topic
-   bootstrap image/script. `KAFKA_TOPICS` is set on the `kafka-init` job in
-   `jobs.yaml` (keep aligned with `docker-compose.local.yml` defaults). Its
+   `infrastructure/hamravesh/compose.yaml`. Persistent volume ownership stays
+   with infra. The PostgreSQL first-boot script creates five databases (bnpl,
+   identity, customer, financial_core, notification) but not their application
+   roles.
+3. Run Kafka topic initialization from
+   `infrastructure/hamravesh/jobs.yaml` once after Kafka is reachable. The
+   broker itself is the `kafka` service in
+   `infrastructure/hamravesh/compose.yaml`; `kafka-init/` is only the one-shot
+   topic bootstrap image/script. `KAFKA_TOPICS` is set on the `kafka-init` job
+   in `jobs.yaml` (keep aligned with `docker-compose.local.yml` defaults). Its
    script is copied into its own image, not bind-mounted.
 4. Provision service DB roles and run the team's `jobs.yaml` migrations. BNPL
    DBAdmin uses the command **`db migrate`**; do NOT use `migrate up`. It
@@ -144,10 +151,11 @@ Or run inside an app directory:
 ```sh
 cd deploy/bnpl/hamravesh && make image TAG=v0.1.0-development BUILD_ENV=development
 cd deploy/bnpl/hamravesh && make push-to-hamravesh TAG=v0.1.0-development
-cd deploy/infrastructure/kafka-init && make image && make push-to-hamravesh
-cd deploy/gateway && make image TAG=v0.1.0
+cd deploy/infrastructure/hamravesh/kafka-init && make image && make push-to-hamravesh
+cd deploy/gateway/hamravesh && make image TAG=v0.1.0
 ```
 
 Identity / Customer / Financial Core / Notification images are **not** built
 from this monorepo. Their Makefiles only support `tag` + `push-to-hamravesh`
-after you already have a local image (`SOURCE_IMAGE=... make -C identity tag`).
+after you already have a local image
+(`SOURCE_IMAGE=... make -C identity/hamravesh tag`).

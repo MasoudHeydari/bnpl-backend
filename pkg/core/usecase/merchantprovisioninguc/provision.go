@@ -161,10 +161,11 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 			}
 
 			current, err := participationQ.Get(ctx, input.RequestID)
-			exists := err == nil
 			if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 				return err
 			}
+
+			exists := err == nil
 
 			if exists && !current.MatchesCommand(input.MerchantID, input.ApplicationID) {
 				return ErrConflict

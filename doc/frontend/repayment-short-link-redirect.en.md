@@ -278,7 +278,7 @@ Origins already allowed (see the Envoy configs):
 - **Local dev:** `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:3000`, `http://localhost:3333`, `http://127.0.0.1:3000`, `http://localhost:8080`, `https://frontend.bnpl.test:5173`, and any `http://192.168.*` / `https://192.168.*`.
 - **Hamravesh dev:** `https://dev.dlend.ir`, `https://api.dev.dlend.ir`, plus the localhost/`192.168.*` entries above.
 
-If your page origin is not in that list, CORS will fail before your code runs. Adding an origin is an **infrastructure change** (Envoy `allow_origin_string_match` in `deploy/gateway/envoy/envoy.yaml` / the local dev config), not a frontend fix. Alternatively, use a dev server proxy so API calls are same-origin during local work.
+If your page origin is not in that list, CORS will fail before your code runs. Adding an origin is an **infrastructure change** (Envoy `allow_origin_string_match` in `deploy/gateway/hamravesh/envoy/envoy.yaml` / the local dev config), not a frontend fix. Alternatively, use a dev server proxy so API calls are same-origin during local work.
 
 Also required from deployment/ops:
 

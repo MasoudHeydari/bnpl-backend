@@ -2,7 +2,7 @@
 
 > **Hamravesh:** file scrape across Darkoob apps does not work (isolated disks).
 > Production/dev on Hamravesh uses Edge + Central Grafana Alloy instead
-> (`deploy/bnpl/hamravesh/logging/`, `deploy/infrastructure/alloy/`).
+> (`deploy/bnpl/hamravesh/logging/`, `deploy/infrastructure/hamravesh/alloy/`).
 > This image remains for **local development** and legacy builds.
 
 Own image: `registry.hamdocker.ir/parstis-technology/dpay-promtail:v0.1.0`
@@ -12,7 +12,7 @@ Bakes `config.yml` + `entrypoint.sh`. Scrapes
 `/var/log/services` and pushes to Loki.
 
 ```bash
-cd deploy/infrastructure/promtail
+cd deploy/infrastructure/hamravesh/promtail
 make image
 make push-to-hamravesh
 ```

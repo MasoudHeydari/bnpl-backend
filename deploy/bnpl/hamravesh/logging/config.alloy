@@ -2,7 +2,7 @@
 //
 // Responsibility: continuously tail the local BNPL JSONL file and forward
 // raw lines to Central Alloy. Parsing / enrichment / Loki write happen only
-// in deploy/infrastructure/alloy.
+// in deploy/infrastructure/hamravesh/alloy.
 //
 // Pin: grafana/alloy:v1.22.0 (same as Central Alloy).
 

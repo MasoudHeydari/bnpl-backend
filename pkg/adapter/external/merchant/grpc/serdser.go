@@ -154,6 +154,8 @@ func toProgressRequest(p merchant.Progress) (*merchantv1.ReportParticipationProg
 }
 
 func mapStatus(value merchantv1.ParticipationStatus) (string, error) {
+	const op = "grpc.mapStatus"
+
 	switch value {
 	case merchantv1.ParticipationStatus_PARTICIPATION_STATUS_REQUESTED:
 		return "REQUESTED", nil
@@ -180,6 +182,6 @@ func mapStatus(value merchantv1.ParticipationStatus) (string, error) {
 		return "SUSPENDED", nil
 
 	default:
-		return "", fmt.Errorf("grpc.mapStatus: unknown status: %w", merchant.ErrBlocked)
+		return "", fmt.Errorf("%s: unknown status: %w", op, merchant.ErrBlocked)
 	}
 }

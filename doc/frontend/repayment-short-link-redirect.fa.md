@@ -278,7 +278,7 @@ Originهای مجاز فعلی (طبق کانفیگ Envoy):
 - **Local dev:** `http://localhost:5173`، `http://127.0.0.1:5173`، `http://localhost:3000`، `http://localhost:3333`، `http://127.0.0.1:3000`، `http://localhost:8080`، `https://frontend.bnpl.test:5173` و هر `http://192.168.*` / `https://192.168.*`.
 - **Hamravesh dev:** `https://dev.dlend.ir`، `https://api.dev.dlend.ir` و همان موارد localhost/`192.168.*`.
 
-اگر Origin صفحهٔ شما در این لیست نیست، CORS قبل از اجرای کد شما fail می‌شود. اضافه کردن Origin یک **تغییر زیرساختی** است (فیلد `allow_origin_string_match` در `deploy/gateway/envoy/envoy.yaml` / کانفیگ لوکال)، نه اصلاح فرانت. در کار محلی می‌توانید از proxy سرور dev استفاده کنید تا فراخوانی API same-origin شود.
+اگر Origin صفحهٔ شما در این لیست نیست، CORS قبل از اجرای کد شما fail می‌شود. اضافه کردن Origin یک **تغییر زیرساختی** است (فیلد `allow_origin_string_match` در `deploy/gateway/hamravesh/envoy/envoy.yaml` / کانفیگ لوکال)، نه اصلاح فرانت. در کار محلی می‌توانید از proxy سرور dev استفاده کنید تا فراخوانی API same-origin شود.
 
 موارد لازم از سمت استقرار/ops:
 

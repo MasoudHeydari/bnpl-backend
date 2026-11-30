@@ -8,7 +8,7 @@ the static binary onto Alpine so the entrypoint can prepare `/loki` dirs.
 Single-binary filesystem TSDB, 744h retention, no auth (dev only).
 
 ```bash
-cd deploy/infrastructure/loki
+cd deploy/infrastructure/hamravesh/loki
 make image
 make push-to-hamravesh
 ```

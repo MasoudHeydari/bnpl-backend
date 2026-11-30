@@ -75,12 +75,14 @@ func (uc *UseCase) DeliverDue(ctx context.Context) error {
 			// delivery; never report that obsolete message as delivered.
 			readCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			ref, err := uc.client.GetParticipation(readCtx, p.RequestID)
-			cancel()
 			if err != nil {
+				cancel()
 				result.Status, result.Reason = "pending", "merchant_reconciliation_unavailable"
 				result.NextAttemptAt = now.Add(retryDelay(p.AttemptCount))
 				break
 			}
+
+			cancel()
 			if ref.RequestID != p.RequestID ||
 				ref.MerchantID != p.MerchantID ||
 				ref.ApplicationID != p.ApplicationID ||

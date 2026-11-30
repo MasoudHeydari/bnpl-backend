@@ -11,7 +11,7 @@ For renaming topics on an already-running broker, use the one-shot script
 `scripts/kafka/rename-topics-v1.sh` (not this image).
 
 ```bash
-cd deploy/infrastructure/kafka-init
+cd deploy/infrastructure/hamravesh/kafka-init
 make image
 make push-to-hamravesh
 ```

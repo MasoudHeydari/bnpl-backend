@@ -6,7 +6,7 @@ Bakes Loki datasource provisioning
 (`http://loki.parstis-technology-dpay-dev.svc:3100`) and a thin entrypoint.
 
 ```bash
-cd deploy/infrastructure/grafana
+cd deploy/infrastructure/hamravesh/grafana
 make image
 make push-to-hamravesh
 ```

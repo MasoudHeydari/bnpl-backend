@@ -1,7 +1,7 @@
 # dpay Promtail — config + entrypoint baked in (Hamravesh rejects host bind mounts).
 #
 #   docker build -t registry.hamdocker.ir/parstis-technology/dpay-promtail:v0.1.0 \
-#     -f deploy/infrastructure/promtail/Dockerfile deploy/infrastructure/promtail
+#     -f deploy/infrastructure/hamravesh/promtail/Dockerfile deploy/infrastructure/hamravesh/promtail
 FROM docker.arvancloud.ir/grafana/promtail:3.6.11
 
 USER root
