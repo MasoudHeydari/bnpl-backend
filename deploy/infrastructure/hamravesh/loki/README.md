@@ -15,7 +15,7 @@ make push-to-hamravesh
 
 Internal DNS after deploy: `loki.parstis-technology-dpay-dev.svc:3100`
 
-Promtail pushes to `http://loki.parstis-technology-dpay-dev.svc:3100/loki/api/v1/push`.
+Central Alloy pushes to `http://loki.parstis-technology-dpay-dev.svc:3100/loki/api/v1/push`.
 Grafana Explore uses the same host.
 
 ## Darkoob notes

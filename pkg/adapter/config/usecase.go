@@ -13,6 +13,7 @@ import (
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	extcreditassessment "github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	corehealth "github.com/parstis/bnpl-backend/pkg/core/health"
@@ -198,7 +199,7 @@ func (Decision) newUseCase(
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	policyAssignment repo.PolicyAssignment,
 	installment repo.Installment,
@@ -213,6 +214,7 @@ func (Decision) newUseCase(
 	jurisdictions domaincapability.OriginationJurisdictions,
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard decisionuc.NewCreditUsageGuard,
+	reference merchant.ReferenceClient,
 	observer decisionuc.Observer,
 ) (*decisionuc.UseCase, error) {
 	return decisionuc.New(
@@ -221,7 +223,7 @@ func (Decision) newUseCase(
 		customerProfile,
 		creditAccount,
 		merchantProfile,
-		merchantBranchProfile,
+		merchantOutlet,
 		checkoutDecisionAllocation,
 		policyAssignment,
 		installment,
@@ -236,6 +238,7 @@ func (Decision) newUseCase(
 		jurisdictions,
 		businessMetrics,
 		newCreditUsageGuard,
+		reference,
 		observer,
 	)
 }
@@ -330,7 +333,7 @@ func (c CheckoutSession) newUseCase(
 	pool repo.Pool,
 	checkoutSession repo.CheckoutSession,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	contract repo.Contract,
@@ -353,6 +356,7 @@ func (c CheckoutSession) newUseCase(
 	phoneCanonicalizer corephonenumber.Canonicalizer,
 	env model.RuntimeEnvironment,
 	otpUC *otpusecase.UseCase,
+	reference merchant.ReferenceClient,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
@@ -374,7 +378,7 @@ func (c CheckoutSession) newUseCase(
 		pool,
 		checkoutSession,
 		merchantProfile,
-		merchantBranchProfile,
+		merchantOutlet,
 		customerProfile,
 		creditAccount,
 		contract,
@@ -402,6 +406,7 @@ func (c CheckoutSession) newUseCase(
 		phoneCanonicalizer,
 		otpUC,
 		c.EffectiveOTPTemplateID(),
+		reference,
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,

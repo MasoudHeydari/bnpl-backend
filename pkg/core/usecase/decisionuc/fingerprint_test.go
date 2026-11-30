@@ -26,7 +26,7 @@ func TestCheckoutFingerprint_DeterministicAndSensitiveToInputs(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -41,6 +41,7 @@ func TestCheckoutFingerprint_DeterministicAndSensitiveToInputs(t *testing.T) {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
 		newInternalTestObserver(t),
 	)
 	require.NoError(t, err)

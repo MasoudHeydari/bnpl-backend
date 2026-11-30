@@ -26,15 +26,15 @@ const (
 
 func (h *harness) partnerRequest(mods ...func(*CheckoutSessionRequest)) CreatePartnerInput {
 	request := CheckoutSessionRequest{
-		ExternalMerchantID:    h.merchantID,
-		ExternalOnlineStoreID: h.storeID,
-		MerchantOrderID:       testMerchantOrderID,
-		IdempotencyKey:        testAttemptKey,
-		CustomerReference:     testCustomerReference,
-		ReturnDestination:     testReturnDestination,
-		MerchantState:         testMerchantStateValue,
-		RequestedAmountMinor:  testRequestedAmount,
-		Currency:              model.IRRCurrency,
+		ExternalMerchantID:   h.merchantID,
+		ExternalOutletID:     h.storeID,
+		MerchantOrderID:      testMerchantOrderID,
+		IdempotencyKey:       testAttemptKey,
+		CustomerReference:    testCustomerReference,
+		ReturnDestination:    testReturnDestination,
+		MerchantState:        testMerchantStateValue,
+		RequestedAmountMinor: testRequestedAmount,
+		Currency:             model.IRRCurrency,
 	}
 
 	for _, mod := range mods {
@@ -48,14 +48,19 @@ func (h *harness) partnerRequest(mods ...func(*CheckoutSessionRequest)) CreatePa
 }
 
 func (h *harness) expectActiveMerchant() {
+	profile := model.MerchantProfile{
+		ID:                 h.merchantPID,
+		ExternalMerchantID: h.merchantID,
+		Status:             model.ActiveMerchantStatus,
+		Jurisdiction:       model.IRJurisdiction,
+	}
+	// Admission peek (Conn) then create/replay (Tx).
+	h.merchantCQ.EXPECT().
+		GetByMerchantID(h.ctx, h.merchantID).
+		Return(profile, nil).Once()
 	h.merchantTx.EXPECT().
 		GetByMerchantID(h.ctx, h.merchantID).
-		Return(model.MerchantProfile{
-			ID:                 h.merchantPID,
-			ExternalMerchantID: h.merchantID,
-			Status:             model.ActiveMerchantStatus,
-			Jurisdiction:       model.IRJurisdiction,
-		}, nil).Once()
+		Return(profile, nil).Once()
 }
 
 func (h *harness) expectKeyNotFound() {
@@ -73,20 +78,37 @@ func (h *harness) expectNoExistingSession() {
 		Return(model.CheckoutSession{}, cerr.ResourceNotFound(errors.New("no order attempt"))).Once()
 }
 
+// expectPartnerReplayByKey peeks and locks an existing attempt under the create key.
+func (h *harness) expectPartnerReplayByKey(existing model.CheckoutSession) {
+	h.peekSessionByKey = &existing
+	h.sessionTx.EXPECT().
+		LockByMerchantIdempotencyKey(h.ctx, h.merchantPID, testAttemptKey).
+		Return(existing, nil).Once()
+}
+
+// expectPartnerOrderLookup peeks and locks the current attempt for the merchant order.
+func (h *harness) expectPartnerOrderLookup(existing model.CheckoutSession) {
+	h.peekSessionByOrder = &existing
+	h.sessionTx.EXPECT().
+		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
+		Return(existing, nil).Once()
+}
+
 // expectNewAttemptCreated expects the storefront resolution and insert for a
 // brand-new checkout attempt and returns the inserted session.
 func (h *harness) expectNewAttemptCreated() model.CheckoutSession {
-	branchID := model.MerchantBranchProfileID(uuid.New())
+	branchID := model.MerchantOutletID(uuid.New())
 
 	h.branchTx.EXPECT().
-		LockByOnlineStoreID(h.ctx, h.storeID).
-		Return(model.MerchantBranchProfile{
+		LockByOutletID(h.ctx, h.storeID).
+		Return(model.MerchantOutlet{
 			ID:                   branchID,
 			ExternalMerchantID:   h.merchantID,
+			Status:               model.ActiveOutletStatus,
 			OfferPreparationMode: h.branchOfferMode,
 		}, nil).Once()
 	h.sessionTx.EXPECT().
-		GetReturnDestination(h.ctx, h.merchantID, testReturnDestination).
+		GetReturnDestination(h.ctx, branchID, testReturnDestination).
 		Return(model.MerchantReturnDestination{
 			ExternalMerchantID: h.merchantID,
 			DestinationName:    testReturnDestination,
@@ -116,7 +138,6 @@ func (h *harness) expectNewAttemptCreated() model.CheckoutSession {
 			h.ctx,
 			h.merchantPID,
 			branchID,
-			h.storeID,
 			testMerchantOrderID,
 			testAttemptKey,
 			testifymock.AnythingOfType("model.CheckoutSessionToken"),
@@ -149,13 +170,7 @@ func TestCreatePartner_SameIdempotencyKeyReplaysExistingSession(t *testing.T) {
 	h.expectActiveMerchant()
 
 	existing := h.session(func(s *model.CheckoutSession) { s.IdempotencyKey = testAttemptKey })
-
-	// Replay never inserts: Create is not expected (strict mock).
-	h.sessionTx.EXPECT().
-		LockByMerchantIdempotencyKey(h.ctx, h.merchantPID, testAttemptKey).
-		Return(existing, nil).Once()
-	// replay: already bound; preview only
-	_ = existing
+	h.expectPartnerReplayByKey(existing)
 
 	output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
 	require.NoError(t, err)
@@ -178,10 +193,7 @@ func TestCreatePartner_ReassignedMobileRejectsBoundReplay(t *testing.T) {
 	existing := h.session(func(s *model.CheckoutSession) {
 		s.IdempotencyKey = testAttemptKey
 	})
-	h.sessionTx.EXPECT().
-		LockByMerchantIdempotencyKey(h.ctx, h.merchantPID, testAttemptKey).
-		Return(existing, nil).
-		Once()
+	h.expectPartnerReplayByKey(existing)
 	h.identityOutput = extcustomer.ResolveByMobileOutput{
 		ExternalCustomerID: model.ExternalCustomerID(uuid.New()),
 		Status:             extcustomer.ActiveStatus,
@@ -218,7 +230,7 @@ func TestCreatePartner_SameIdempotencyKeyDifferentPayloadConflicts(t *testing.T)
 		{name: "customer reference", mod: func(r *CheckoutSessionRequest) { r.CustomerReference = "cust-2" }},
 		{name: "merchant state", mod: func(r *CheckoutSessionRequest) { r.MerchantState = "cart-43" }},
 		{name: "return destination", mod: func(r *CheckoutSessionRequest) { r.ReturnDestination = "other" }},
-		{name: "online store", mod: func(r *CheckoutSessionRequest) { r.ExternalOnlineStoreID = model.ExternalOnlineStoreID(uuid.New()) }},
+		{name: "online store", mod: func(r *CheckoutSessionRequest) { r.ExternalOutletID = model.ExternalOutletID(uuid.New()) }},
 	}
 
 	for _, tt := range tests {
@@ -230,9 +242,7 @@ func TestCreatePartner_SameIdempotencyKeyDifferentPayloadConflicts(t *testing.T)
 			h.expectActiveMerchant()
 
 			existing := h.session(func(s *model.CheckoutSession) { s.IdempotencyKey = testAttemptKey })
-			h.sessionTx.EXPECT().
-				LockByMerchantIdempotencyKey(h.ctx, h.merchantPID, testAttemptKey).
-				Return(existing, nil).Once()
+			h.expectPartnerReplayByKey(existing)
 
 			// The stored session is never mutated and nothing is inserted.
 			_, err := h.uc.CreatePartner(h.ctx, h.partnerRequest(tt.mod))
@@ -260,9 +270,7 @@ func TestCreatePartner_NewAttemptAllowedAfterPreviousAttemptTerminalizes(t *test
 			h.expectKeyNotFound()
 
 			previous := h.session(withStatus(status), func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" })
-			h.sessionTx.EXPECT().
-				LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-				Return(previous, nil).Once()
+			h.expectPartnerOrderLookup(previous)
 
 			created := h.expectNewAttemptCreated()
 			unbound := created
@@ -292,9 +300,7 @@ func TestCreatePartner_NewAttemptRejectedWhenOrderAlreadyCompleted(t *testing.T)
 		withContract(h.contractID),
 		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
 	)
-	h.sessionTx.EXPECT().
-		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-		Return(completed, nil).Once()
+	h.expectPartnerOrderLookup(completed)
 
 	// Storefront resolution and Create are not expected (strict mocks).
 	_, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
@@ -312,11 +318,7 @@ func TestCreatePartner_LegacyActiveAttemptForSameOrderIsReplayed(t *testing.T) {
 	// An active attempt created under the legacy key (the order id) is still the
 	// current attempt when the terms match.
 	legacy := h.session(func(s *model.CheckoutSession) { s.IdempotencyKey = testMerchantOrderID })
-	h.sessionTx.EXPECT().
-		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-		Return(legacy, nil).Once()
-	// replay: already bound; preview only
-	_ = legacy
+	h.expectPartnerOrderLookup(legacy)
 
 	output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
 	require.NoError(t, err)
@@ -337,9 +339,7 @@ func TestCreatePartner_ActiveAttemptWithDifferentTermsConflicts(t *testing.T) {
 		withStatus(model.ProcessingCheckoutSessionStatus),
 		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
 	)
-	h.sessionTx.EXPECT().
-		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-		Return(active, nil).Once()
+	h.expectPartnerOrderLookup(active)
 
 	_, err := h.uc.CreatePartner(h.ctx, h.partnerRequest(func(r *CheckoutSessionRequest) {
 		r.RequestedAmountMinor = 1
@@ -362,11 +362,7 @@ func TestCreatePartner_IdempotentReplayIgnoresLaterBranchPolicyChange(t *testing
 		s.DecisionID = &h.decisionID
 	})
 	h.branchOfferMode = model.OfferPreparationOnStart
-	h.sessionTx.EXPECT().
-		LockByMerchantIdempotencyKey(h.ctx, h.merchantPID, testAttemptKey).
-		Return(existing, nil).Once()
-	// replay: already bound; preview only
-	_ = existing
+	h.expectPartnerReplayByKey(existing)
 
 	output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
 	require.NoError(t, err)
@@ -407,9 +403,7 @@ func TestCreatePartner_IdentityNotFound_ReturnsPhoneUnavailableError(t *testing.
 		withStatus(model.ExpiredCheckoutSessionStatus),
 		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
 	)
-	h.sessionTx.EXPECT().
-		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-		Return(previous, nil).Once()
+	h.expectPartnerOrderLookup(previous)
 
 	created := h.expectNewAttemptCreated()
 	unavailable := created
@@ -441,9 +435,7 @@ func TestCreatePartner_CustomerSuspended_ReturnsPhoneUnavailableError(t *testing
 		withStatus(model.ExpiredCheckoutSessionStatus),
 		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
 	)
-	h.sessionTx.EXPECT().
-		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-		Return(previous, nil).Once()
+	h.expectPartnerOrderLookup(previous)
 
 	created := h.expectNewAttemptCreated()
 	unavailable := created
@@ -478,9 +470,7 @@ func TestCreatePartner_BNPLProfileMissing_ReturnsPhoneUnavailableError(t *testin
 		withStatus(model.ExpiredCheckoutSessionStatus),
 		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
 	)
-	h.sessionTx.EXPECT().
-		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-		Return(previous, nil).Once()
+	h.expectPartnerOrderLookup(previous)
 
 	created := h.expectNewAttemptCreated()
 	unavailable := created
@@ -515,9 +505,7 @@ func TestCreatePartner_CreditLimitMissing_SurfacesInCreditKindsPreview(t *testin
 		withStatus(model.ExpiredCheckoutSessionStatus),
 		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
 	)
-	h.sessionTx.EXPECT().
-		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-		Return(previous, nil).Once()
+	h.expectPartnerOrderLookup(previous)
 
 	created := h.expectNewAttemptCreated()
 	unbound := created
@@ -563,9 +551,7 @@ func TestCreatePartner_UnsupportedCustomerStatusFailsClosed(t *testing.T) {
 		withStatus(model.ExpiredCheckoutSessionStatus),
 		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
 	)
-	h.sessionTx.EXPECT().
-		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-		Return(previous, nil).Once()
+	h.expectPartnerOrderLookup(previous)
 
 	_ = h.expectNewAttemptCreated()
 	h.identityOutput = extcustomer.ResolveByMobileOutput{
@@ -593,9 +579,7 @@ func TestCreatePartner_BindsCustomerAndReturnsCreditKindsWithoutOffer(t *testing
 		withStatus(model.ExpiredCheckoutSessionStatus),
 		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
 	)
-	h.sessionTx.EXPECT().
-		LockByMerchantOrderID(h.ctx, h.merchantPID, testMerchantOrderID).
-		Return(previous, nil).Once()
+	h.expectPartnerOrderLookup(previous)
 
 	created := h.expectNewAttemptCreated()
 	unbound := created
@@ -652,7 +636,7 @@ func TestCreatePartner_CanceledReplayDoesNotPreviewCredit(t *testing.T) {
 	h.expectPool(0, 1)
 	h.expectActiveMerchant()
 	existing := h.session(withStatus(model.CanceledCheckoutSessionStatus), func(s *model.CheckoutSession) { s.IdempotencyKey = testAttemptKey })
-	h.sessionTx.EXPECT().LockByMerchantIdempotencyKey(h.ctx, h.merchantPID, testAttemptKey).Return(existing, nil).Once()
+	h.expectPartnerReplayByKey(existing)
 	output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
 	require.NoError(t, err)
 	require.Equal(t, CreateResultAlreadyExists, output.Result)

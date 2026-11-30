@@ -56,8 +56,8 @@ const (
 	// SuccessCodeMerchantSalesListed indicates that merchant active sales were listed.
 	SuccessCodeMerchantSalesListed SuccessCode = "MERCHANT_SALES_LISTED"
 
-	// SuccessCodeMerchantBranchesListed indicates that merchant branches were listed.
-	SuccessCodeMerchantBranchesListed SuccessCode = "MERCHANT_BRANCHES_LISTED"
+	// SuccessCodeMerchantOutletsListed indicates that merchant outlets were listed.
+	SuccessCodeMerchantOutletsListed SuccessCode = "MERCHANT_OUTLETS_LISTED"
 
 	// SuccessCodeMerchantProfileRetrieved indicates that the merchant profile was returned.
 	SuccessCodeMerchantProfileRetrieved SuccessCode = "MERCHANT_PROFILE_RETRIEVED"
@@ -225,8 +225,8 @@ var (
 	SuccessMessageInstallmentPaymentAttemptQueued = SuccessMessageKey{value: "success.installment_payment_attempt_queued"}
 	// SuccessMessageInstallmentPaymentHistoryListed reports a successful payment-history listing.
 	SuccessMessageInstallmentPaymentHistoryListed = SuccessMessageKey{value: "success.installment_payment_history_listed"}
-	// SuccessMessageMerchantBranchesListed reports a successful merchant-branch listing.
-	SuccessMessageMerchantBranchesListed = SuccessMessageKey{value: "success.merchant_branches_listed"}
+	// SuccessMessageMerchantOutletsListed reports a successful merchant-outlet listing.
+	SuccessMessageMerchantOutletsListed = SuccessMessageKey{value: "success.merchant_outlets_listed"}
 	// SuccessMessageMerchantProfileReturned reports a successful merchant-profile lookup.
 	SuccessMessageMerchantProfileReturned = SuccessMessageKey{value: "success.merchant_profile_returned"}
 	// SuccessMessageMerchantCreditKindsListed reports a successful merchant credit kind eligibility listing.

@@ -46,6 +46,10 @@ type External struct {
 	// MerchantClient resolves participation and delivers progress reports.
 	MerchantClient extmerchant.Client
 
+	// MerchantReferenceClient reads Merchant/Outlet reference projections for
+	// admission and lifecycle materialization.
+	MerchantReferenceClient extmerchant.ReferenceClient
+
 	// NotificationSubmitter durably submits checkout OTP notifications.
 	NotificationSubmitter extnotification.Submitter
 
@@ -172,13 +176,16 @@ func (a *App) NewExternal() (_ External, err error) {
 	}
 
 	var merchantCloser io.Closer
-	external.MerchantClient, merchantCloser, err = a.Config.NewExternalMerchantClient(
+	merchantClients, merchantCloser, err := a.Config.NewExternalMerchantClients(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
 	)
 	if err != nil {
-		return External{}, fmt.Errorf("%s: initialize external merchant client: %w", op, err)
+		return External{}, fmt.Errorf("%s: initialize external merchant clients: %w", op, err)
 	}
+
+	external.MerchantClient = merchantClients.Participation
+	external.MerchantReferenceClient = merchantClients.Reference
 
 	if merchantCloser != nil {
 		external.closers = append(external.closers, merchantCloser)

@@ -39,16 +39,8 @@ type GetProfileInput struct {
 type GetProfileOutput struct {
 	// ExternalMerchantID is the resolved Merchant identity mapped to merchant_profiles.external_merchant_id.
 	ExternalMerchantID model.ExternalMerchantID
-	// DisplayName is the merchant display name.
+	// DisplayName is the BNPL-owned Hosted Checkout/OTP projection.
 	DisplayName string
-	// LegalName is the merchant legal name.
-	LegalName string
-	// LogoURL is the merchant logo URL.
-	LogoURL string
-	// SupportPhone is the merchant support phone number.
-	SupportPhone string
-	// SupportEmail is the merchant support email address.
-	SupportEmail string
 	// Status is the current lifecycle status.
 	Status model.MerchantStatus
 	// FundingModels lists supported funding models.
@@ -63,8 +55,6 @@ type GetProfileOutput struct {
 	Currency model.Currency
 	// MaxTenureMonths is the maximum tenure in months.
 	MaxTenureMonths uint
-	// RequiresBranchMode indicates whether branch-scoped checkout is required.
-	RequiresBranchMode bool
 	// Jurisdiction is the operating jurisdiction.
 	Jurisdiction model.Jurisdiction
 	// CreatedAt is when the record was created.
@@ -73,12 +63,12 @@ type GetProfileOutput struct {
 	UpdatedAt time.Time
 }
 
-// ListBranchesInput identifies the authenticated external merchant and pagination mode.
+// ListOutletsInput identifies the authenticated external merchant and pagination mode.
 //
 // ExternalMerchantID is the Merchant Workspace identity (merchant_profiles.external_merchant_id), not merchant_profiles.id.
 //
 // Exactly one of Keyset or Offset is consumed according to Mode.
-type ListBranchesInput struct {
+type ListOutletsInput struct {
 	// ExternalMerchantID is the resolved Merchant identity mapped to merchant_profiles.external_merchant_id.
 	ExternalMerchantID model.ExternalMerchantID
 	// OutletScope is the resolved authorization scope for the query.
@@ -91,45 +81,35 @@ type ListBranchesInput struct {
 	Offset pagination.OffsetRequest
 }
 
-// Branch is an API-facing merchant selling-point (branch profile) summary.
-// A branch may represent either a physical location or an online storefront.
-type Branch struct {
+// Outlet is an API-facing merchant selling-point summary.
+// An outlet may have PHYSICAL and/or VIRTUAL presence.
+type Outlet struct {
 	// ID uniquely identifies the record.
-	ID model.MerchantBranchProfileID
-	// ExternalBranchID is the external branch identity for the branch profile.
-	ExternalBranchID model.ExternalBranchID
-	// Type identifies whether this selling point is physical or online.
-	Type model.MerchantBranchType
+	ID model.MerchantOutletID
+	// ExternalOutletID is the Merchant Service outlet identity.
+	ExternalOutletID model.ExternalOutletID
+	// DisplayName is the Merchant-owned outlet display name projection.
+	DisplayName string
+	// Presences lists sales-surface capabilities (PHYSICAL and/or VIRTUAL).
+	Presences []model.OutletPresence
 	// Status is the current lifecycle status.
-	Status model.BranchStatus
-	// FundingModels lists supported funding models.
-	FundingModels []model.FundingModel
-	// SettlementModels lists supported settlement models.
-	SettlementModels []model.SettlementModel
-	// Currencies lists supported currencies.
-	Currencies []model.Currency
-	// RiskTierOverride overrides the merchant risk tier when set.
-	RiskTierOverride *model.RiskTier
-	// MaxAmountOverrideMinor overrides the merchant max amount in minor currency units when set.
-	MaxAmountOverrideMinor *uint64
-	// MaxAmountOverrideCurrency is the currency for MaxAmountOverrideMinor when set.
-	MaxAmountOverrideCurrency *model.Currency
-	// MaxTenureMonthsOverride overrides the merchant max tenure in months when set.
-	MaxTenureMonthsOverride *uint
+	Status model.OutletStatus
 	// Jurisdiction is the operating jurisdiction.
 	Jurisdiction model.Jurisdiction
+	// OfferPreparationMode is the trusted offer preparation policy.
+	OfferPreparationMode model.OfferPreparationMode
 	// CreatedAt is when the record was created.
 	CreatedAt time.Time
 	// UpdatedAt is when the record was last updated.
 	UpdatedAt time.Time
 }
 
-// ListBranchesOutput carries the branch page and pagination metadata for the selected mode.
+// ListOutletsOutput carries the outlet page and pagination metadata for the selected mode.
 //
 // Keyset is set when Mode is keyset. Page is set when Mode is page.
-type ListBranchesOutput struct {
-	// Branches lists the branch records.
-	Branches []Branch
+type ListOutletsOutput struct {
+	// Outlets lists the outlet records.
+	Outlets []Outlet
 	// Keyset carries keyset pagination parameters or results.
 	Keyset *pagination.KeysetMeta
 	// Page carries pagination request or response metadata.
@@ -160,8 +140,8 @@ type Sale struct {
 	ID model.ContractID
 	// CustomerID is the internal customer_profiles.id primary key.
 	CustomerID model.CustomerID
-	// MerchantBranchProfileID identifies the merchant branch profile when present.
-	MerchantBranchProfileID *model.MerchantBranchProfileID
+	// MerchantOutletID identifies the merchant outlet when present.
+	MerchantOutletID *model.MerchantOutletID
 	// RequestedAmountMinor is the requested amount in minor currency units.
 	RequestedAmountMinor uint64
 	// RemainingPrincipalAmountMinor is the remaining principal amount in minor currency units.

@@ -9,3 +9,11 @@ datasources:
     editable: false
     jsonData:
       maxLines: 1000
+      # Do not change the existing Loki UID. Link only OTel-format IDs;
+      # legacy ULIDs are not Tempo trace IDs.
+      derivedFields:
+        - name: TraceID
+          matcherRegex: '"trace_id"\s*:\s*"([0-9a-fA-F]{32})"'
+          datasourceUid: tempo
+          url: '$${__value.raw}'
+          urlDisplayLabel: View Trace

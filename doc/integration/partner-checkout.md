@@ -13,7 +13,7 @@
 
 در API تجاری **هیچ تقسیم‌بندی Internal/External برای Damz و Digikala وجود ندارد**. Backend همهٔ Partnerها از همان `/api/v1/partner/**` با `X-Terminal-Id` و `X-API-Key` استفاده می‌کند. مسیر قدیمی `/api/v1/internal/checkout-sessions` بخشی از قرارداد فعلی نیست. در Core ممکن است `InternalCheckoutSessionOrigin` یا Use Caseهای داخلی وجود داشته باشد؛ آن‌ها API مستقلی برای Merchantهای «داخلی» تعریف نمی‌کنند. Session ساخته‌شده با `CreatePartner` از origin مربوط به Partner Hosted Checkout استفاده می‌کند.
 
-آنچه میان فروشگاه‌ها فرق می‌کند **تنظیمات سروری Merchant/Branch و مجوزهای ترمینال** است؛ نه تشخیص داخلی یا خارجی بودن نام فروشگاه. تفاوت مهم `merchant_branch_profiles.offer_preparation_mode` در بخش ۶ توضیح داده شده است.
+آنچه میان فروشگاه‌ها فرق می‌کند **تنظیمات سروری Merchant/Branch و مجوزهای ترمینال** است؛ نه تشخیص داخلی یا خارجی بودن نام فروشگاه. تفاوت مهم `merchant_outlets.offer_preparation_mode` در بخش ۶ توضیح داده شده است.
 
 ### اصول مسئولیت‌ها
 
@@ -118,9 +118,9 @@ X-API-Key: ...
 
 ### ۳.۴. Online Store و تنظیم شعبه
 
-برای Create، Merchant به `external_online_store_id` معتبر و متعلق به همان Merchant نیاز دارد. BNPL از این شناسه، Merchant Branch آنلاین و سیاست‌های آن را پیدا می‌کند؛ Merchant حق ندارد به‌جای آن `external_merchant_id` یا `external_branch_id` دلخواه بفرستد.
+برای Create، Merchant به `external_outlet_id` معتبر و متعلق به همان Merchant نیاز دارد. BNPL از این شناسه، Merchant Branch آنلاین و سیاست‌های آن را پیدا می‌کند؛ Merchant حق ندارد به‌جای آن `external_merchant_id` یا `external_outlet_id` دلخواه بفرستد.
 
-`offer_preparation_mode` روی **MerchantBranchProfile** است؛ Merchant آن را در بدنهٔ Create یا هدر Terminal انتخاب نمی‌کند. مقدار در زمان ساخت Session Snapshot می‌شود.
+`offer_preparation_mode` روی **MerchantOutlet** است؛ Merchant آن را در بدنهٔ Create یا هدر Terminal انتخاب نمی‌کند. مقدار در زمان ساخت Session Snapshot می‌شود.
 
 ## ۴. فهرست API دقیق
 
@@ -158,7 +158,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-فیلدهای درخواست مانند قبل (`external_online_store_id`, `merchant_order_id`, `idempotency_key?`, `customer_phone`, `return_destination`, مبلغ، ارز، ...). **`credit_kind` در Create پذیرفته یا انتخاب نمی‌شود.**
+فیلدهای درخواست مانند قبل (`external_outlet_id`, `merchant_order_id`, `idempotency_key?`, `customer_phone`, `return_destination`, مبلغ، ارز، ...). **`credit_kind` در Create پذیرفته یا انتخاب نمی‌شود.**
 
 HTTP: `201` جدید؛ `200` replay.
 
@@ -203,7 +203,7 @@ HTTP: `201` جدید؛ `200` replay.
 | `repayment_plan` | فقط برای اقساطی (`pay_in_3` / `pay_in_4`) |
 | `installment_count` | طول سیاست (۱ برای ماهانه) |
 
-کدهای رایج (مقادیر واقعی runtime): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_BRANCH_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` برای نمایش محلی‌سازی می‌شود.)
+کدهای رایج (مقادیر واقعی runtime): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` برای نمایش محلی‌سازی می‌شود.)
 
 پیش‌نمایش فیلدهای پولی سطح حساب (`available_credit_minor` و سقف) را افشا نمی‌کند. Create **هرگز Offer آماده نمی‌کند**؛ `offer` روی Create غایب است. `evaluation_generation` از ۱ شروع می‌شود.
 
@@ -449,7 +449,7 @@ CREATE=$(curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions" \
   -H "X-Terminal-Id: $TERMINAL_ID" -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "external_online_store_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+    "external_outlet_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id":"ORDER-1001",
     "idempotency_key":"ORDER-1001-ATTEMPT-1",
     "customer_phone":"+989121234567",
@@ -493,7 +493,7 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 - [ ] Terminal Credential را از پنل گرفته و در Secret Manager ذخیره کرده است.
 - [ ] تمام Partner APIها را با دو Header ترمینال، در Backend و روی HTTPS صدا می‌زند.
 - [ ] Permissionهای ترمینال برای Create/Read/Verify/Return Destination روشن‌اند.
-- [ ] `external_online_store_id` و `return_destination` درست Provision شده‌اند.
+- [ ] `external_outlet_id` و `return_destination` درست Provision شده‌اند.
 - [ ] `customer_phone` در Create از منبع قابل اعتماد سفارش می‌آید؛ `customer_reference` هویت مشتری نیست.
 - [ ] حالت `on_create` و `on_start` را بدون hardcode کردن نوع Merchant تحمل می‌کند.
 - [ ] Idempotency Key/توکن/مبلغ/ارز سفارش را پایدار ذخیره می‌کند.
@@ -521,7 +521,7 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 
 - آدرس API در Sandbox/Production و Origin صفحهٔ Hosted Checkout.
 - Terminal ID و روش تحویل امن API Key، مشخصات Merchant Panel و Provision.
-- `external_online_store_id`های واقعی و Mode هر Branch (`on_create` یا `on_start`).
+- `external_outlet_id`های واقعی و Mode هر Branch (`on_create` یا `on_start`).
 - Return URL و نام Destination مورد توافق.
 - اکانت‌های تست، شماره‌های مجاز تست OTP و دادهٔ آزمون مناسب محیط.
 - پنجرهٔ ۳۰ دقیقه‌ای Verify Merchant (`checkout_merchant_verification/v1`) و رفتار Job `checkout_verification_expiry`.
@@ -538,7 +538,7 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 | Terminal Auth و Permission | `middleware/partner_terminal_auth.go`؛ `merchantterminaluc/authenticate.go`؛ `merchantterminal/permissions.go` |
 | Terminal lifecycle | `merchantterminalrs/resource.go`؛ `merchantterminaluc/provision.go` |
 | Create، Schema و Offer | `checkoutsessionrs/create_partner.go`؛ `checkoutsessionrs/serdser.go`؛ `checkoutsessionrs/swagger_schema.go`؛ `checkoutsessionuc/create_partner.go`؛ `checkoutsessionuc/session.go` |
-| Mode و Customer Resolution | `model/merchant_branch_profile.go`؛ `checkoutsessionuc/external_prepare.go` |
+| Mode و Customer Resolution | `model/merchant_outlet.go`؛ `checkoutsessionuc/external_prepare.go` |
 | Hosted GET/START/OTP/Confirm/Status/Return | `checkoutsessionrs/hosted_external.go`؛ `checkoutsessionrs/request_otp.go`؛ `checkoutsessionrs/confirmation_status.go`؛ `checkoutsessionuc/external_start.go`؛ `checkoutsessionuc/external_otp_request.go` |
 | Inquiry/Cancel | `checkoutsessionuc/get_partner_status.go`؛ `checkoutsessionrs/cancel.go` |
 | Merchant Verify | `checkoutsessionrs/verify_by_merchant.go`؛ `checkoutsessionuc/verify_by_merchant.go`؛ `policy/checkoutverification/v1` |

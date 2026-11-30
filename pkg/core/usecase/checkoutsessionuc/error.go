@@ -46,8 +46,8 @@ func checkoutSessionTokenInvalidError(cause error) error {
 	return validationError("INVALID", "checkout_session_id", "error.checkout_session_id_invalid")
 }
 
-func onlineStoreIDRequiredError() error {
-	return validationError("REQUIRED", "external_online_store_id", "error.online_store_id_required")
+func outletIDRequiredError() error {
+	return validationError("REQUIRED", "outlet_id", "error.outlet_id_required")
 }
 
 func merchantOrderIDRequiredError() error {
@@ -155,22 +155,56 @@ func returnDestinationNotRegisteredError(cause error) error {
 	)
 }
 
-// onlineStoreNotOwnedError rejects a storefront that resolves to a different
+// outletNotOwnedError rejects a storefront that resolves to a different
 // merchant than the authenticated one.
-func onlineStoreNotOwnedError(cause error) error {
+func outletNotOwnedError(cause error) error {
 	return cerr.NewPublic(
 		cerr.CodeForbidden,
-		"error.online_store_is_not_owned_by_the_authenticated_merchant",
+		"error.outlet_is_not_owned_by_the_authenticated_merchant",
 		cause,
 		cerr.Details{
-			Fields: []string{"external_online_store_id"},
+			Fields: []string{"outlet_id"},
 			Violations: []cerr.Violation{
 				{
 					Code:       "FORBIDDEN",
-					MessageKey: "error.online_store_is_not_owned_by_the_authenticated_merchant",
-					Fields:     []string{"external_online_store_id"},
+					MessageKey: "error.outlet_is_not_owned_by_the_authenticated_merchant",
+					Fields:     []string{"outlet_id"},
 				},
 			},
+		},
+	)
+}
+
+// outletAuthenticatedMismatchError rejects a Partner body outlet that does not
+// match the terminal-authenticated outlet.
+func outletAuthenticatedMismatchError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeForbidden,
+		"error.outlet_does_not_match_authenticated_terminal",
+		cause,
+		cerr.Details{
+			Fields: []string{"outlet_id"},
+			Violations: []cerr.Violation{
+				{
+					Code:       "FORBIDDEN",
+					MessageKey: "error.outlet_does_not_match_authenticated_terminal",
+					Fields:     []string{"outlet_id"},
+				},
+			},
+		},
+	)
+}
+
+// newCheckoutNotAllowedError rejects Partner checkout origination when Merchant
+// Reference denies new_checkout_allowed (or marks order-preparation-only).
+func newCheckoutNotAllowedError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeForbidden,
+		"error.new_checkout_not_allowed",
+		cause,
+		cerr.Details{
+			Fields:     []string{},
+			Violations: []cerr.Violation{},
 		},
 	)
 }

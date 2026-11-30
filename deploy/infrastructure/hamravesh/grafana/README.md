@@ -1,9 +1,11 @@
 # dpay Grafana
 
-Own image: `registry.hamdocker.ir/parstis-technology/dpay-grafana:v0.1.0`
+Own image: `registry.hamdocker.ir/parstis-technology/dpay-grafana:v0.1.1`
 
-Bakes Loki datasource provisioning
-(`http://loki.parstis-technology-dpay-dev.svc:3100`) and a thin entrypoint.
+Bakes Loki and Tempo datasource provisioning and a thin entrypoint.
+Loki remains the default data source; Tempo uses the internal query endpoint
+`http://tempo.parstis-technology-dpay-dev.svc:3200` and UID `tempo`.
+See the [Tempo runbook](../tempo/README.md) for rollout.
 
 ```bash
 cd deploy/infrastructure/hamravesh/grafana
@@ -17,6 +19,7 @@ Set in Darkoob panel (required):
 | --- | --- |
 | `GF_SECURITY_ADMIN_PASSWORD` | Admin password (do not commit). Entrypoint exits if unset. |
 | `GF_SERVER_ROOT_URL` | Public URL if exposed via gateway, e.g. `https://grafana.dev.example` |
+| `LOKI_DATASOURCE_UID` | Existing Loki UID (not the name); required for Tempo → Loki links, optional for trace viewing alone. |
 
 Default admin user: `admin` (`GF_SECURITY_ADMIN_USER`).
 

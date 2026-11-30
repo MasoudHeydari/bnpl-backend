@@ -12,6 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	"github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
@@ -57,7 +58,7 @@ type UseCase struct {
 	pool                       repo.Pool
 	checkoutSession            repo.CheckoutSession
 	merchantProfile            repo.MerchantProfile
-	merchantBranchProfile      repo.MerchantBranchProfile
+	merchantOutlet             repo.MerchantOutlet
 	customerProfile            repo.CustomerProfile
 	creditAccount              repo.CreditAccount
 	contract                   repo.Contract
@@ -87,6 +88,10 @@ type UseCase struct {
 	otp                otpService
 	otpTemplateID      string
 
+	// reference admits Partner new-checkout origination via GetOutlet
+	// (new_checkout_allowed). Idempotent replays never call it.
+	reference extmerchant.ReferenceClient
+
 	confirmationSagaRepo       repo.Saga
 	confirmationSagaExecutor   saga.Executor
 	confirmationSagaDefinition *ConfirmationSagaDefinition
@@ -114,7 +119,7 @@ func New(
 	pool repo.Pool,
 	checkoutSession repo.CheckoutSession,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	contract repo.Contract,
@@ -142,6 +147,7 @@ func New(
 	phoneCanonicalizer phonenumber.Canonicalizer,
 	otpUC *otp.UseCase,
 	otpTemplateID string,
+	reference extmerchant.ReferenceClient,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *ConfirmationSagaDefinition,
@@ -161,7 +167,7 @@ func New(
 		return nil, fmt.Errorf("%s: merchant profile repository is required", op)
 	}
 
-	if merchantBranchProfile == nil {
+	if merchantOutlet == nil {
 		return nil, fmt.Errorf("%s: merchant branch profile repository is required", op)
 	}
 
@@ -287,6 +293,10 @@ func New(
 		return nil, fmt.Errorf("%s: confirmation saga definition is required", op)
 	}
 
+	if reference == nil {
+		return nil, fmt.Errorf("%s: merchant reference client is required", op)
+	}
+
 	if observer == nil {
 		return nil, fmt.Errorf("%s: observer is required", op)
 	}
@@ -295,7 +305,7 @@ func New(
 		pool:                       pool,
 		checkoutSession:            checkoutSession,
 		merchantProfile:            merchantProfile,
-		merchantBranchProfile:      merchantBranchProfile,
+		merchantOutlet:             merchantOutlet,
 		customerProfile:            customerProfile,
 		creditAccount:              creditAccount,
 		contract:                   contract,
@@ -322,6 +332,7 @@ func New(
 		phoneCanonicalizer:         phoneCanonicalizer,
 		otp:                        otpUC,
 		otpTemplateID:              otpTemplateID,
+		reference:                  reference,
 		confirmationSagaRepo:       confirmationSagaRepo,
 		confirmationSagaExecutor:   confirmationSagaExecutor,
 		confirmationSagaDefinition: confirmationSagaDefinition,

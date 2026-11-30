@@ -19,15 +19,15 @@ import (
 // purchaseContextRequest is the checkout purchase surface on the wire.
 //
 // Discriminator: type
-//   - pos: requires external_pos_gps_id; external_online_store_id and merchant_order_id are forbidden
-//   - online: requires external_online_store_id; external_external_pos_gps_id is forbidden; merchant_order_id is optional (max 256)
+//   - pos: requires external_pos_gps_id; external_outlet_id and merchant_order_id are forbidden
+//   - online: requires external_outlet_id; external_external_pos_gps_id is forbidden; merchant_order_id is optional (max 256)
 //
 // OpenAPI Example Value uses the POS variant (type + external_pos_gps_id only). Online
 // fields intentionally have no example tags so they are not injected into that sample.
 type purchaseContextRequest struct {
 	Type                  model.PurchaseChannel       `json:"type" binding:"required" example:"pos" enums:"pos,online"`
 	ExternalPosGpsID      model.ExternalPosGpsID      `json:"external_pos_gps_id,omitempty" example:"6ba7b811-9dad-11d1-80b4-00c04fd430c8" format:"uuid"`
-	ExternalOnlineStoreID model.ExternalOnlineStoreID `json:"external_online_store_id,omitempty" format:"uuid"`
+	ExternalOutletID model.ExternalOutletID `json:"external_outlet_id,omitempty" format:"uuid"`
 	MerchantOrderID       string                      `json:"merchant_order_id,omitempty" maxLength:"256"`
 }
 
@@ -39,7 +39,7 @@ func (req purchaseContextRequest) validate() error {
 	return decisionuc.PurchaseContext{
 		Channel:               req.Type,
 		ExternalPosGpsID:      req.ExternalPosGpsID,
-		ExternalOnlineStoreID: req.ExternalOnlineStoreID,
+		ExternalOutletID: req.ExternalOutletID,
 		MerchantOrderID:       req.MerchantOrderID,
 	}.Validate()
 }
@@ -89,7 +89,7 @@ func toCreateInput(c *gin.Context) (decisionuc.CreateInput, bool) {
 		PurchaseContext: decisionuc.PurchaseContext{
 			Channel:               req.PurchaseContext.Type,
 			ExternalPosGpsID:      req.PurchaseContext.ExternalPosGpsID,
-			ExternalOnlineStoreID: req.PurchaseContext.ExternalOnlineStoreID,
+			ExternalOutletID: req.PurchaseContext.ExternalOutletID,
 			MerchantOrderID:       req.PurchaseContext.MerchantOrderID,
 		},
 		RequestedAmountMinor: req.RequestedAmountMinor,
@@ -130,7 +130,7 @@ type installmentOfferResponse struct {
 type purchaseContextResponse struct {
 	Type                  model.PurchaseChannel        `json:"type" example:"pos" enums:"pos,online"`
 	ExternalPosGpsID      *model.ExternalPosGpsID      `json:"external_pos_gps_id,omitempty" example:"6ba7b811-9dad-11d1-80b4-00c04fd430c8" format:"uuid"`
-	ExternalOnlineStoreID *model.ExternalOnlineStoreID `json:"external_online_store_id,omitempty" format:"uuid"`
+	ExternalOutletID *model.ExternalOutletID `json:"external_outlet_id,omitempty" format:"uuid"`
 	MerchantOrderID       string                       `json:"merchant_order_id,omitempty"`
 }
 
@@ -233,8 +233,8 @@ func toPurchaseContextResponse(context decisionuc.PurchaseContext) purchaseConte
 		resp.ExternalPosGpsID = &value
 
 	case model.OnlinePurchaseChannel:
-		value := context.ExternalOnlineStoreID
-		resp.ExternalOnlineStoreID = &value
+		value := context.ExternalOutletID
+		resp.ExternalOutletID = &value
 	}
 
 	return resp

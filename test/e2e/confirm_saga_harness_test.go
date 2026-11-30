@@ -16,12 +16,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	extcontractcancellationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/contractcancellation/noop"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
 	extnotificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/noop"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
@@ -37,6 +39,55 @@ import (
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/sagaexecutoruc"
 )
+
+// allowNewCheckoutReference is a Merchant Reference stub that admits new
+// checkout for every outlet so decision origination can run in e2e harnesses.
+type allowNewCheckoutReference struct{}
+
+func (allowNewCheckoutReference) GetMerchant(
+	_ context.Context,
+	merchantID model.ExternalMerchantID,
+) (extmerchant.MerchantRef, error) {
+	return extmerchant.MerchantRef{
+		MerchantID:       merchantID,
+		TradeName:        "e2e",
+		CommercialStatus: extmerchant.OperationalStatusActive,
+		AggregateVersion: 1,
+	}, nil
+}
+
+func (allowNewCheckoutReference) GetOutlet(
+	_ context.Context,
+	merchantID model.ExternalMerchantID,
+	outletID model.ExternalOutletID,
+) (extmerchant.OutletRef, error) {
+	return extmerchant.OutletRef{
+		OutletID:         outletID,
+		MerchantID:       merchantID,
+		DisplayName:      "e2e",
+		Status:           extmerchant.OperationalStatusActive,
+		AggregateVersion: 1,
+		Presences:        []model.OutletPresence{model.OutletPresencePhysical},
+		Bnpl: extmerchant.BnplOutletAccess{
+			TerminalSetupAllowed: true,
+			NewCheckoutAllowed:   true,
+			Versions: extmerchant.BnplAccessVersions{
+				MerchantAggregateVersion:      1,
+				OutletAggregateVersion:        1,
+				ParticipationAggregateVersion: 1,
+			},
+		},
+	}, nil
+}
+
+func (allowNewCheckoutReference) ListMerchantOutlets(
+	context.Context,
+	model.ExternalMerchantID,
+	uint32,
+	string,
+) (extmerchant.ListOutletsResult, error) {
+	return extmerchant.ListOutletsResult{}, nil
+}
 
 // fixedCustomerResolver returns a configured ExternalCustomerID for every mobile.
 type fixedCustomerResolver struct {
@@ -134,7 +185,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		repos.CustomerProfile,
 		repos.CreditAccount,
 		repos.MerchantProfile,
-		repos.MerchantBranchProfile,
+		repos.MerchantOutlet,
 		repos.CheckoutDecisionAllocation,
 		repos.PolicyAssignment,
 		repos.Installment,
@@ -148,6 +199,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		jurisdictions,
 		businessMetrics,
 		decisionuc.AllowAllNewCreditUsage{},
+		allowNewCheckoutReference{},
 		decisionObserver,
 	)
 	require.NoError(t, err)
@@ -270,7 +322,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		pool,
 		repos.CheckoutSession,
 		repos.MerchantProfile,
-		repos.MerchantBranchProfile,
+		repos.MerchantOutlet,
 		repos.CustomerProfile,
 		repos.CreditAccount,
 		repos.Contract,
@@ -290,6 +342,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		customerResolver,
 		jurisdictions,
 		otpUC,
+		merchantnoop.NewReferenceClient(),
 		repos.Saga,
 		sagaExecutor,
 		confirmationSagaDefinition,

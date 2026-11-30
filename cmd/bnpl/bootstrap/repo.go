@@ -15,7 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/inboxrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
-	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantbranchprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantparticipationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantterminalrp"
@@ -74,8 +74,8 @@ type Repos struct {
 	// MerchantProfile stores merchant identities.
 	MerchantProfile repo.MerchantProfile
 
-	// MerchantBranchProfile stores merchant branch identities.
-	MerchantBranchProfile repo.MerchantBranchProfile
+	// MerchantOutlet stores merchant outlet identities.
+	MerchantOutlet repo.MerchantOutlet
 
 	// MerchantTerminal stores external partner terminals, credentials, and
 	// held issuance deliveries.
@@ -138,7 +138,7 @@ func NewRepos() Repos {
 		CreditAllocation:           creditallocationrp.New(),
 		MerchantProfile:            merchantprofilerp.New(),
 		MerchantParticipation:      merchantparticipationrp.New(),
-		MerchantBranchProfile:      merchantbranchprofilerp.New(),
+		MerchantOutlet:      merchantoutletrp.New(),
 		MerchantTerminal:           merchantterminalrp.New(),
 		Installment:                installmentrp.New(),
 		InstallmentCharge:          installmentchargerp.New(),

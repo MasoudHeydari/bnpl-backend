@@ -202,7 +202,7 @@ func validatePersistedOffer(
 			return cerr.InternalError(fmt.Errorf("%s: persisted installment merchant mismatch", op))
 		}
 
-		if !sameOptionalMerchantBranchProfileID(installment.MerchantBranchProfileID, allocation.MerchantBranchProfileID) {
+		if !sameOptionalMerchantOutletID(installment.MerchantOutletID, allocation.MerchantOutletID) {
 			return cerr.InternalError(fmt.Errorf("%s: persisted installment merchant branch mismatch", op))
 		}
 
@@ -247,7 +247,7 @@ func validatePersistedOffer(
 	return nil
 }
 
-func sameOptionalMerchantBranchProfileID(a, b *model.MerchantBranchProfileID) bool {
+func sameOptionalMerchantOutletID(a, b *model.MerchantOutletID) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}

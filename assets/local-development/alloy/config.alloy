@@ -1,0 +1,416 @@
+// Local development: one log source per service, selected by *_LOG_SOURCE.
+// Host and Docker sources share the same normalization pipeline.
+// Docker discovery is restricted to explicitly opted-in service containers.
+
+logging {
+	level  = coalesce(sys.env("ALLOY_LOG_LEVEL"), "info")
+	format = "logfmt"
+}
+
+discovery.relabel "host" {
+	targets = [
+		{
+			__path__          = "/host-logs/identity-service/**/*.log",
+			job               = "services-host",
+			service           = "identity-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("IDENTITY_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/identity-service/**/*.json",
+			job               = "services-host",
+			service           = "identity-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("IDENTITY_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/merchant-service/**/*.log",
+			job               = "services-host",
+			service           = "merchant-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("MERCHANT_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/merchant-service/**/*.json",
+			job               = "services-host",
+			service           = "merchant-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("MERCHANT_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/location-service/**/*.log",
+			job               = "services-host",
+			service           = "location-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("LOCATION_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/location-service/**/*.json",
+			job               = "services-host",
+			service           = "location-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("LOCATION_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/bnpl-service/**/*.log",
+			job               = "services-host",
+			service           = "bnpl-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("BNPL_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/bnpl-service/**/*.json",
+			job               = "services-host",
+			service           = "bnpl-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("BNPL_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/document-service/**/*.log",
+			job               = "services-host",
+			service           = "document-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("DOCUMENT_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/document-service/**/*.json",
+			job               = "services-host",
+			service           = "document-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("DOCUMENT_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/financial-core-service/**/*.log",
+			job               = "services-host",
+			service           = "financial-core-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("FINANCIAL_CORE_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/financial-core-service/**/*.json",
+			job               = "services-host",
+			service           = "financial-core-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("FINANCIAL_CORE_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/customer-service/**/*.log",
+			job               = "services-host",
+			service           = "customer-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("CUSTOMER_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/customer-service/**/*.json",
+			job               = "services-host",
+			service           = "customer-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("CUSTOMER_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/notification-service/**/*.log",
+			job               = "services-host",
+			service           = "notification-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("NOTIFICATION_LOG_SOURCE"), "host"),
+		},
+		{
+			__path__          = "/host-logs/notification-service/**/*.json",
+			job               = "services-host",
+			service           = "notification-service",
+			application_env   = "test",
+			source_selection  = coalesce(sys.env("NOTIFICATION_LOG_SOURCE"), "host"),
+		},
+	]
+
+	rule {
+		source_labels = ["source_selection"]
+		regex         = "host"
+		action        = "keep"
+	}
+	rule {
+		regex  = "source_selection"
+		action = "labeldrop"
+	}
+}
+
+loki.source.file "host" {
+	targets    = discovery.relabel.host.output
+	forward_to = [loki.process.services.receiver]
+
+	file_match {
+		enabled     = true
+		sync_period = "5s"
+	}
+}
+
+// Docker source: begin (native host-only smoke test excludes this section).
+discovery.docker "services" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "5s"
+
+	filter {
+		name   = "label"
+		values = ["logging.parstis.enabled=true"]
+	}
+}
+
+discovery.relabel "docker" {
+	targets = discovery.docker.services.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		regex = "(identity-service|merchant-service|location-service|bnpl-service|document-service|financial-core-service|customer-service|notification-service)"
+		action = "keep"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label = "service"
+	}
+
+	rule {
+		source_labels = ["service"]
+		regex = "identity-service"
+		target_label = "source_selection"
+		replacement = coalesce(sys.env("IDENTITY_LOG_SOURCE"), "host")
+	}
+
+	rule {
+		source_labels = ["service"]
+		regex = "merchant-service"
+		target_label = "source_selection"
+		replacement = coalesce(sys.env("MERCHANT_LOG_SOURCE"), "host")
+	}
+
+	rule {
+		source_labels = ["service"]
+		regex = "location-service"
+		target_label = "source_selection"
+		replacement = coalesce(sys.env("LOCATION_LOG_SOURCE"), "host")
+	}
+
+	rule {
+		source_labels = ["service"]
+		regex = "bnpl-service"
+		target_label = "source_selection"
+		replacement = coalesce(sys.env("BNPL_LOG_SOURCE"), "host")
+	}
+
+	rule {
+		source_labels = ["service"]
+		regex = "document-service"
+		target_label = "source_selection"
+		replacement = coalesce(sys.env("DOCUMENT_LOG_SOURCE"), "host")
+	}
+
+	rule {
+		source_labels = ["service"]
+		regex = "financial-core-service"
+		target_label = "source_selection"
+		replacement = coalesce(sys.env("FINANCIAL_CORE_LOG_SOURCE"), "host")
+	}
+
+	rule {
+		source_labels = ["service"]
+		regex = "customer-service"
+		target_label = "source_selection"
+		replacement = coalesce(sys.env("CUSTOMER_LOG_SOURCE"), "host")
+	}
+
+	rule {
+		source_labels = ["service"]
+		regex = "notification-service"
+		target_label = "source_selection"
+		replacement = coalesce(sys.env("NOTIFICATION_LOG_SOURCE"), "host")
+	}
+
+	rule {
+		source_labels = ["source_selection"]
+		regex = "docker"
+		action = "keep"
+	}
+
+	rule {
+		regex = "source_selection"
+		action = "labeldrop"
+	}
+
+	rule {
+		target_label = "job"
+		replacement = "services-docker"
+	}
+
+	rule {
+		target_label = "application_env"
+		replacement = "test"
+	}
+}
+
+// Stream is supplied by the Docker log reader, not container discovery.
+discovery.relabel "docker_stream" {
+	targets = []
+
+	rule {
+		source_labels = ["__meta_docker_container_log_stream"]
+		regex         = "(stdout|stderr)"
+		target_label  = "stream"
+	}
+}
+
+loki.source.docker "services" {
+	host          = "unix:///var/run/docker.sock"
+	targets       = discovery.relabel.docker.output
+	relabel_rules = discovery.relabel.docker_stream.rules
+	forward_to    = [loki.process.services.receiver]
+}
+// Docker source: end
+
+loki.process "services" {
+	stage.json {
+		expressions = {
+			timestamp = "timestamp",
+			timestamp_at = "\"@timestamp\"",
+			level = "level",
+			logger = "logger",
+			thread = "thread",
+			service_field = "service",
+			env = "env",
+			application_env_field = "application_env",
+			message = "message",
+			trace_id = "trace_id",
+			request_id = "request_id",
+			correlation_id = "correlation_id",
+			span_id = "span_id",
+			subject_id = "subject_id",
+		}
+	}
+
+	stage.template {
+		source = "level"
+		template = `{{ if .level }}{{ ToUpper .level }}{{ end }}`
+	}
+
+	stage.template {
+		source = "ts_final"
+		template = `{{ if .timestamp }}{{ .timestamp }}{{ else if .timestamp_at }}{{ .timestamp_at }}{{ end }}`
+	}
+
+	stage.template {
+		source = "access_body"
+		template = `{{ if eq .logger "ir.parstis.common.http.access" }}{{ .message }}{{ end }}`
+	}
+
+	stage.regex {
+		source = "access_body"
+		expression = `^http_access method=(?P<http_method>GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|OTHER) route=(?P<http_path>[A-Za-z0-9._~/{?}*-]{1,256}) status=(?P<http_status>[1-5][0-9]{2}) duration_ms=(?P<latency_ms>[0-9]{1,12}) request_id=(?P<http_request_id>[A-Za-z0-9._:-]{1,128}) correlation_id=(?P<http_correlation_id>[A-Za-z0-9._:-]{1,128})$`
+	}
+
+	stage.template {
+		source = "request_id"
+		template = `{{ if .request_id }}{{ .request_id }}{{ else if .http_request_id }}{{ .http_request_id }}{{ end }}`
+	}
+
+	stage.template {
+		source = "correlation_id"
+		template = `{{ if .correlation_id }}{{ .correlation_id }}{{ else if .http_correlation_id }}{{ .http_correlation_id }}{{ end }}`
+	}
+
+	stage.timestamp {
+		source = "ts_final"
+		format = "2006-01-02T15:04:05.000Z"
+		fallback_formats = ["RFC3339Nano", "RFC3339", "2006-01-02T15:04:05.000Z07:00", "2006-01-02T15:04:05Z"]
+		action_on_failure = "skip"
+	}
+
+	stage.labels {
+		values = {
+			level = "",
+		}
+	}
+
+	stage.structured_metadata {
+		values = {
+			logger = "",
+			thread = "",
+			trace_id = "",
+			span_id = "",
+			subject_id = "",
+			request_id = "",
+			correlation_id = "",
+			http_method = "",
+			http_path = "",
+			http_status = "",
+			latency_ms = "",
+		}
+	}
+
+	forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+	endpoint {
+		url            = coalesce(sys.env("LOKI_PUSH_URL"), "http://loki:3100/loki/api/v1/push")
+		batch_wait     = "1s"
+		batch_size     = "1MiB"
+		remote_timeout = "10s"
+	}
+}
+
+// Trace pipeline. Keep the existing Loki pipeline independent of Tempo.
+// Only traces are wired; logs and metrics retain their existing paths.
+otelcol.receiver.otlp "traces" {
+	grpc {
+		endpoint = "0.0.0.0:4317"
+	}
+
+	http {
+		endpoint = "0.0.0.0:4318"
+	}
+
+	output {
+		traces = [otelcol.processor.memory_limiter.traces.input]
+	}
+}
+
+otelcol.processor.memory_limiter "traces" {
+	check_interval = "1s"
+	limit          = coalesce(sys.env("ALLOY_TRACE_MEMORY_LIMIT"), "512MiB")
+	spike_limit    = coalesce(sys.env("ALLOY_TRACE_MEMORY_SPIKE_LIMIT"), "128MiB")
+
+	output {
+		traces = [otelcol.processor.batch.traces.input]
+	}
+}
+
+otelcol.processor.batch "traces" {
+	timeout             = coalesce(sys.env("ALLOY_TRACE_BATCH_TIMEOUT"), "5s")
+	send_batch_size     = 1024
+	send_batch_max_size = 2048
+
+	output {
+		traces = [otelcol.exporter.otlp.tempo.input]
+	}
+}
+
+otelcol.exporter.otlp "tempo" {
+	client {
+		endpoint = coalesce(sys.env("TEMPO_OTLP_ENDPOINT"), "tempo:4317")
+
+		// Development only: traffic stays on the private local Docker network.
+		tls {
+			insecure = true
+		}
+	}
+
+	// Bounded in-memory queue; no durable trace-delivery guarantee.
+	sending_queue {
+		enabled    = true
+		queue_size = 256
+	}
+
+	retry_on_failure {
+		enabled          = true
+		max_elapsed_time = coalesce(sys.env("ALLOY_TRACE_RETRY_MAX_ELAPSED_TIME"), "2m")
+	}
+}

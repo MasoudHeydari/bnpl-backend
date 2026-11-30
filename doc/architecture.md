@@ -83,19 +83,19 @@ shutdown. Database management is not part of the Runtime binary.
 
 ## Merchant checkout context
 
-Merchant identity is independent of sales channel. `MerchantProfile` represents the business, while `MerchantBranchProfile` is a policy-bearing selling point that may be `physical` or `online`. This supports physical-only, online-only, and omnichannel merchants without introducing separate checkout APIs.
+Merchant identity is independent of sales channel. `MerchantProfile` represents the business and financing configuration, while `MerchantOutlet` is a selling point with one or more `presences` (`PHYSICAL` and/or `VIRTUAL`). This supports physical-only, virtual-only, and omnichannel merchants without introducing separate checkout APIs.
 
 Checkout accepts one explicit purchase-context discriminator:
 
 ```text
 purchase_context.type=pos
-    pos_gps_id -> merchant_pos_terminals -> physical MerchantBranchProfile -> MerchantProfile
+    external_pos_gps_id -> merchant_pos_terminals -> PHYSICAL MerchantOutlet -> MerchantProfile
 
 purchase_context.type=online
-    online_store_id -> merchant_online_stores -> online MerchantBranchProfile -> MerchantProfile
+    external_outlet_id -> MerchantOutlet (VIRTUAL) -> MerchantProfile
 ```
 
-The resolved merchant and branch are authoritative BNPL context; clients do not submit them directly. Purchase channel is orthogonal to checkout policy, so POS/online purchases may independently resolve to checkout policy v1, v2, or future versions. The Decision allocation snapshots both the resolved merchant context and original purchase-source identity for audit/idempotency.
+The resolved merchant and outlet are authoritative BNPL context; clients do not submit internal ids directly. Purchase channel is orthogonal to checkout policy, so POS/online purchases may independently resolve to checkout policy v1, v2, or future versions. The Decision allocation snapshots both the resolved merchant context and original purchase-source identity for audit/idempotency.
 
 For approved offers, `decisionuc` also derives a semantic `checkout_action` from the selected policy's contract plan. Clients render confirmation/payment UX from that action instead of knowing policy versions.
 

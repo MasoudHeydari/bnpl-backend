@@ -48,10 +48,6 @@ type MerchantProfileTxQueryer interface {
 		ctx context.Context,
 		merchantID model.ExternalMerchantID,
 		displayName string,
-		legalName string,
-		logoURL string,
-		supportPhone string,
-		supportEmail string,
 		status model.MerchantStatus,
 		fundingModels []model.FundingModel,
 		settlementModels []model.SettlementModel,
@@ -60,7 +56,6 @@ type MerchantProfileTxQueryer interface {
 		maxAmountMinor uint64,
 		currency model.Currency,
 		maxTenureMonths uint,
-		requiresBranchMode bool,
 		jurisdiction model.Jurisdiction,
 		createdAt time.Time,
 		updatedAt time.Time,
@@ -78,6 +73,21 @@ type MerchantProfileTxQueryer interface {
 		ctx context.Context,
 		merchantID model.ExternalMerchantID,
 	) (model.MerchantProfile, error)
+
+	// ApplyReferenceProjection updates display_name, commercial_status,
+	// aggregate_version, and updated_at when aggregateVersion is strictly newer
+	// than the stored version. It never writes the BNPL-owned status, funding,
+	// settlement, risk, or limit fields. Older or equal versions are ignored
+	// (no error). Returns false when no row was updated (missing profile or
+	// stale version).
+	ApplyReferenceProjection(
+		ctx context.Context,
+		merchantID model.ExternalMerchantID,
+		displayName string,
+		commercialStatus model.MerchantCommercialStatus,
+		aggregateVersion int64,
+		updatedAt time.Time,
+	) (applied bool, err error)
 }
 
 // MerchantProfile persists BNPL-specific merchant profile records.

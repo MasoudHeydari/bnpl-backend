@@ -207,8 +207,8 @@ swagger-fmt:
 # Docker / Local Infrastructure
 # -----------------------------------------------------------------------------
 
-# Local infra: Postgres, Kafka, Temporal, Envoy, Loki, Promtail, Grafana, …
-# Creates the Grafana Docker secret and Promtail log dirs when missing so a
+# Local infra: Postgres, Kafka, Temporal, Envoy, Loki, Alloy, Tempo, Grafana, …
+# Creates the Grafana Docker secret and Alloy log dirs when missing so a
 # plain `make up` is enough after `cp .env.example .env`.
 GRAFANA_SECRET_FILE ?= assets/local-development/secrets/bnpl_loki_grafana_password
 LOKI_LOG_ROOT ?= assets/local-development/logs

@@ -357,7 +357,7 @@ func toUnpaidInstallment(
 		ID:                         row.ID,
 		ContractID:                 *row.ContractID,
 		MerchantProfileID:          row.MerchantProfileID,
-		MerchantBranchProfileID:    row.MerchantBranchProfileID,
+		MerchantOutletID:    row.MerchantOutletID,
 		InstallmentOrder:           row.InstallmentOrder,
 		PrincipalAmountMinor:       row.PrincipalAmountMinor,
 		TotalAmountMinor:           row.TotalAmountMinor,

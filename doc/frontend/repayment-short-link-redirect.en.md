@@ -125,7 +125,7 @@ Response (`200`):
         "id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
         "contract_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
         "merchant_profile_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
-        "merchant_branch_profile_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "merchant_outlet_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
         "installment_order": 2,
         "principal_amount_minor": 25000000,
         "total_amount_minor": 25000000,

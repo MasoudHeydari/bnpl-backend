@@ -134,7 +134,7 @@ var (
 		"Allows an administrator to read BNPL stores.",
 	)
 	BranchesReadAny = permission(
-		"bnpl:branches:read:any",
+		"bnpl:outlets:read:any",
 		"Read any BNPL branch",
 		"Allows an administrator to read BNPL branches.",
 	)

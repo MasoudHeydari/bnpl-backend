@@ -34,7 +34,7 @@ func TestNew_ConstructsWithValidDependencies(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -49,6 +49,7 @@ func TestNew_ConstructsWithValidDependencies(t *testing.T) {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
 		newInternalTestObserver(t),
 	)
 	require.NoError(t, err)
@@ -64,7 +65,7 @@ func TestNew_RequiresCreditAccount(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		nil,
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -79,6 +80,7 @@ func TestNew_RequiresCreditAccount(t *testing.T) {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
 		newInternalTestObserver(t),
 	)
 	require.Error(t, err)
@@ -94,7 +96,7 @@ func TestNew_RequiresCheckoutPolicy(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -109,6 +111,7 @@ func TestNew_RequiresCheckoutPolicy(t *testing.T) {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
 		newInternalTestObserver(t),
 	)
 	require.Error(t, err)
@@ -124,7 +127,7 @@ func TestNew_RequiresJurisdictionCapability(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -139,6 +142,7 @@ func TestNew_RequiresJurisdictionCapability(t *testing.T) {
 		nil,
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
 		newInternalTestObserver(t),
 	)
 	require.Error(t, err)

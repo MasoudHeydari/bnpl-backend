@@ -238,7 +238,7 @@ Content-Type: application/json
 
 **بدنهٔ عمومی `credit_kind` ندارد.** فقط `purchase_context`، `requested_amount_minor`، `currency`. Kind حذف‌شده در use case به‌معنی `pay_in_installments` است. فعلاً انتخاب عمومی `pay_next_month` روی این endpoint وجود ندارد؛ مسیر دو‌محصولی Partner Hosted است.
 
-نمونه POS / Online مانند قبل با `external_pos_gps_id` / `external_online_store_id`.
+نمونه POS / Online مانند قبل با `external_pos_gps_id` / `external_outlet_id`.
 
 نمونهٔ تأیید **تأمین کامل** (قاعده لانچ فعال — بدون مسیر پیش‌پرداخت جزئی):
 
@@ -338,14 +338,14 @@ Idempotent بر اساس Decision. اگر `payment_required=true` و `redirect_u
 | Method | Path | Permission |
 | --- | --- | --- |
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` |
-| `GET` | `/api/v1/merchant/branches` | `bnpl:branches:read:merchant` |
+| `GET` | `/api/v1/merchant/branches` | `bnpl:outlets:read:merchant` |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` |
 | `GET` | `/api/v1/merchant/terminal` | `bnpl:merchantterminals:manage:merchant` |
 | `POST` | `/api/v1/merchant/terminal` | همان؛ `Idempotency-Key` الزامی |
 | `POST` | `/api/v1/merchant/terminal/credentials/rotate` | همان؛ `Idempotency-Key` الزامی؛ Body اختیاری `{"grace_period_seconds":3600}` |
 | `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | همان |
 
-`GET /merchant` اطلاعات پروفایل از جمله `external_merchant_id`، `display_name`، `status`، `currencies`، `funding_models`، `settlement_models` و محدودیت‌ها را دارد. Branchها `external_branch_id`، نوع `physical` یا `online` و وضعیت مستقل دارند. Sales فقط Contractهای `active` هستند.
+`GET /merchant` اطلاعات پروفایل از جمله `external_merchant_id`، `display_name`، `status`، `currencies`، `funding_models`، `settlement_models` و محدودیت‌ها را دارد. Branchها `external_outlet_id`، نوع `physical` یا `online` و وضعیت مستقل دارند. Sales فقط Contractهای `active` هستند.
 
 هر Merchant فعلاً حداکثر یک Terminal دارد. `GET /merchant/terminal` همیشه لیست `data[]` برمی‌گرداند و می‌تواند خالی باشد؛ **کلید خام را برنمی‌گرداند**.
 

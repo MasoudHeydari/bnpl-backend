@@ -105,7 +105,7 @@ type ContractTxQueryer interface {
 		customerID model.CustomerID,
 		creditAccountID model.CreditAccountID,
 		merchantProfileID model.MerchantProfileID,
-		merchantBranchProfileID *model.MerchantBranchProfileID,
+		merchantOutletID *model.MerchantOutletID,
 		currency model.Currency,
 		requestedAmountMinor uint64,
 		approvedFinancedAmountMinor uint64,

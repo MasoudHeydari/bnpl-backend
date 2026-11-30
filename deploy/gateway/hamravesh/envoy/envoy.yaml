@@ -395,6 +395,64 @@ static_resources:
                             cluster: "bnpl_backend"
                             timeout: 30s
 
+                        # ── BNPL: Merchant panel — outlet terminal (singular) ─────────────────────
+                        #
+                        # One partner terminal per outlet:
+                        #   GET/POST /api/v1/merchant/outlets/{outlet_id}/terminal
+                        #   POST     /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate
+                        #   POST     /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire
+                        #
+                        # These are panel (JWT) routes: they fall under the /api/ JWT rule and the
+                        # Lua x-auth-* injection like every other /api/v1/merchant route. Partner
+                        # checkout (/api/v1/partner) authenticates with X-Terminal-Id + X-API-Key
+                        # in BNPL and bypasses the gateway JWT; do not mix the two.
+                        #
+                        # Explicit routes pin the exact singular shape (no legacy plural
+                        # /terminals) and keep these mutating calls free of retries. They add no
+                        # ext_authz and do not widen access: BNPL still enforces workspace,
+                        # permission and outlet scope.
+                        #
+                        # EXTERNAL DEPENDENCY: the Gateway Workspace Resolver (the component that
+                        # resolves the selected merchant workspace and outlet scope into trusted
+                        # x-auth-merchant-id / x-auth-outlet-scope / x-auth-outlet-ids) is NOT
+                        # implemented in this Envoy snapshot. The Lua filter only strips
+                        # client-supplied copies of those headers. Until the platform-infra
+                        # Resolver is installed these protected routes stay closed in BNPL
+                        # (no workspace headers => deny). Do not simulate it here.
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/merchant/outlets/[^/]+/terminal$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|POST)$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/merchant/outlets/[^/]+/terminal/credentials/rotate$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/merchant/outlets/[^/]+/terminal/credentials/[^/]+/retire$"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
                         - match:
                             path_separated_prefix: "/api/v1/merchant"
                           route:

@@ -1,4 +1,4 @@
-# Local development Docker Compose (includes Loki / Promtail / Grafana).
+# Local development Docker Compose (includes Loki / Alloy / Tempo / Grafana).
 #
 # Usage:
 #   cp .env.example .env
@@ -15,11 +15,14 @@
 #   Envoy Gateway:       http://${COMPOSE_PUBLISH_HOST}:8088  (host net / envoy config)
 #   Redpanda Console:    http://${COMPOSE_PUBLISH_HOST}:8081
 #   Temporal UI:         http://${COMPOSE_PUBLISH_HOST}:${TEMPORAL_UI_PORT:-8233}
-#   Loki:                http://${COMPOSE_PUBLISH_HOST}:3100
-#   Promtail:            http://${COMPOSE_PUBLISH_HOST}:3101
+#   Loki:                http://${COMPOSE_PUBLISH_HOST}:${LOKI_PORT:-3100}
+#   Alloy:               http://${COMPOSE_PUBLISH_HOST}:${ALLOY_PORT:-3101}
+#   Alloy OTLP/gRPC:     ${COMPOSE_PUBLISH_HOST}:${ALLOY_OTLP_GRPC_PORT:-4317}
+#   Alloy OTLP/HTTP:     http://${COMPOSE_PUBLISH_HOST}:${ALLOY_OTLP_HTTP_PORT:-4318}
+#   Tempo:               http://${COMPOSE_PUBLISH_HOST}:${TEMPO_PORT:-3200}
 #   Grafana:             http://${COMPOSE_PUBLISH_HOST}:${GRAFANA_PORT:-3001}
 #
-# Loki configs live under assets/local-development/{loki,promtail,grafana,secrets,logs}.
+# Observability configs live under assets/local-development/{loki,alloy,tempo,grafana,secrets,logs}.
 # Test/local only; do not expose these ports beyond a trusted network.
 #
 # Credentials come from .env (gitignored). Grafana admin password is the Docker
@@ -200,7 +203,7 @@ services:
   #
   # Single-process development server for test only.
   temporal:
-    image: temporalio/temporal:1.8.3
+    image: docker.arvancloud.ir/temporalio/temporal:1.8.3
     container_name: bnpl-temporal
     restart: unless-stopped
 
@@ -232,7 +235,7 @@ services:
   #
   # Open: http://${COMPOSE_PUBLISH_HOST}:${TEMPORAL_UI_PORT}
   temporal-ui:
-    image: temporalio/ui:2.54.1
+    image: docker.arvancloud.ir/temporalio/ui:2.54.1
     container_name: bnpl-temporal-ui
     restart: unless-stopped
 
@@ -264,7 +267,7 @@ services:
   # Requires local Envoy config + TLS PEMs under
   # assets/local-development/envoy/development/certs/ (gitignored; see README).
   envoy:
-    image: envoyproxy/envoy:v1.39.0
+    image: docker.arvancloud.ir/envoyproxy/envoy:v1.39.0
     container_name: bnpl-envoy
     restart: unless-stopped
 
@@ -291,8 +294,9 @@ services:
 
   # ── Loki (log store) ───────────────────────────────────────────────────────
   #
-  # Test single-binary Loki with filesystem TSDB. Retention TTL 744h.
-  # No auth. Loopback bind only. Not HA / not production.
+  # Test single-binary Loki with filesystem TSDB. Retention defaults to 744h.
+  # No auth. Published only on COMPOSE_PUBLISH_HOST; trusted dev network only.
+  # Not HA / not production.
   loki:
     image: docker.arvancloud.ir/grafana/loki:3.6.8
     container_name: bnpl-loki
@@ -300,13 +304,17 @@ services:
 
     command:
       - -config.file=/etc/loki/local-config.yaml
+      - -config.expand-env=true
+
+    environment:
+      LOKI_RETENTION_PERIOD: ${LOKI_RETENTION_PERIOD:-744h}
 
     volumes:
       - ./assets/local-development/loki/local-config.yaml:/etc/loki/local-config.yaml:ro
       - loki_data:/loki
 
     ports:
-      - "${COMPOSE_PUBLISH_HOST}:3100:3100"
+      - "${COMPOSE_PUBLISH_HOST}:${LOKI_PORT:-3100}:3100"
 
     # Distroless image: no shell/wget. Binary check + start_period covers boot.
     # Orchestrators with HTTP probes should hit GET /ready on :3100 instead.
@@ -320,22 +328,67 @@ services:
     networks:
       - bnpl-net
 
-  # ── Promtail (collector) ───────────────────────────────────────────────────
-  #
-  # Pushes to http://loki:3100/loki/api/v1/push
-  # Host app logs: per-service *_LOG_DIR -> /host-logs/<service> (read-only)
-  # Docker logs: explicit opt-in and per-service *_LOG_SOURCE=docker
-  # HTTP listen 3101 reserved for ready/metrics (optional future receiver not activated)
-  promtail:
-    image: docker.arvancloud.ir/grafana/promtail:3.6.8
-    container_name: bnpl-promtail
+  # ── Tempo (trace store) ────────────────────────────────────────────────────
+  # Single-binary Tempo 2.x, local filesystem, no authentication.
+  # Reuse the Darkoob Dockerfile (named non-root user and entrypoint).
+  # Only Alloy sends to the internal OTLP port; publish the query API for smoke tests.
+  tempo:
+    image: docker.arvancloud.ir/dpay-tempo-local:2.10.0
+    container_name: bnpl-tempo
     restart: unless-stopped
 
     command:
-      - -config.file=/etc/promtail/config.yml
       - -config.expand-env=true
 
     environment:
+      TEMPO_BLOCK_RETENTION: ${TEMPO_BLOCK_RETENTION:-168h}
+
+    volumes:
+      - ./assets/local-development/tempo/config.yaml:/etc/tempo/config.yaml:ro
+      - tempo_data:/var/tempo
+
+    ports:
+      - "${COMPOSE_PUBLISH_HOST}:${TEMPO_PORT:-3200}:3200"
+
+    # The Alpine image has BusyBox wget; check actual Tempo readiness.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3200/ready >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    networks:
+      - bnpl-net
+
+  # ── Alloy (collector) ──────────────────────────────────────────────────────
+  #
+  # Pushes logs to Loki and OTLP traces to Tempo (independent pipelines).
+  # Host app logs: per-service *_LOG_DIR -> /host-logs/<service> (read-only)
+  # Docker logs: explicit opt-in and per-service *_LOG_SOURCE=docker
+  # Internal listeners: 3101 (ready/metrics), 4317 (OTLP/gRPC), 4318 (OTLP/HTTP).
+  alloy:
+    image: docker.arvancloud.ir/grafana/alloy:v1.22.0
+    container_name: bnpl-alloy
+    restart: unless-stopped
+
+    # Local-only Docker socket and host file access; never use this privilege in Darkoob.
+    user: root
+    entrypoint: ["/bin/alloy"]
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:3101
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+
+    environment:
+      LOKI_PUSH_URL: ${LOKI_PUSH_URL:-http://loki:3100/loki/api/v1/push}
+      TEMPO_OTLP_ENDPOINT: ${TEMPO_OTLP_ENDPOINT:-tempo:4317}
+      ALLOY_LOG_LEVEL: ${ALLOY_LOG_LEVEL:-info}
+      ALLOY_TRACE_MEMORY_LIMIT: ${ALLOY_TRACE_MEMORY_LIMIT:-512MiB}
+      ALLOY_TRACE_MEMORY_SPIKE_LIMIT: ${ALLOY_TRACE_MEMORY_SPIKE_LIMIT:-128MiB}
+      ALLOY_TRACE_BATCH_TIMEOUT: ${ALLOY_TRACE_BATCH_TIMEOUT:-5s}
+      ALLOY_TRACE_RETRY_MAX_ELAPSED_TIME: ${ALLOY_TRACE_RETRY_MAX_ELAPSED_TIME:-2m}
       IDENTITY_LOG_SOURCE: ${IDENTITY_LOG_SOURCE:-host}
       MERCHANT_LOG_SOURCE: ${MERCHANT_LOG_SOURCE:-host}
       LOCATION_LOG_SOURCE: ${LOCATION_LOG_SOURCE:-host}
@@ -346,8 +399,8 @@ services:
       NOTIFICATION_LOG_SOURCE: ${NOTIFICATION_LOG_SOURCE:-host}
 
     volumes:
-      - ./assets/local-development/promtail/config.yml:/etc/promtail/config.yml:ro
-      - bnpl_loki_positions:/var/lib/promtail
+      - ./assets/local-development/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - bnpl_alloy_data:/var/lib/alloy/data
       - ${IDENTITY_LOG_DIR:-./assets/local-development/logs/identity-service}:/host-logs/identity-service:ro
       - ${MERCHANT_LOG_DIR:-./assets/local-development/logs/merchant-service}:/host-logs/merchant-service:ro
       - ${LOCATION_LOG_DIR:-./assets/local-development/logs/location-service}:/host-logs/location-service:ro
@@ -359,7 +412,9 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
 
     ports:
-      - "${COMPOSE_PUBLISH_HOST}:3101:3101"
+      - "${COMPOSE_PUBLISH_HOST}:${ALLOY_PORT:-3101}:3101"
+      - "${COMPOSE_PUBLISH_HOST}:${ALLOY_OTLP_GRPC_PORT:-4317}:4317"
+      - "${COMPOSE_PUBLISH_HOST}:${ALLOY_OTLP_HTTP_PORT:-4318}:4318"
 
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -368,7 +423,7 @@ services:
       loki:
         condition: service_healthy
 
-    # Ubuntu base: no wget packaged. TCP open on HTTP listen port ≈ ready.
+    # TCP probe only; confirm Alloy readiness at /-/ready and log delivery separately.
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/3101'"]
       interval: 15s
@@ -379,7 +434,7 @@ services:
     networks:
       - bnpl-net
 
-  # ── Grafana (Explore Loki) ─────────────────────────────────────────────────
+  # ── Grafana (Explore Loki and Tempo) ───────────────────────────────────────
   #
   # Open: http://${COMPOSE_PUBLISH_HOST}:${GRAFANA_PORT:-3001}
   # Admin password from Docker secret file secrets/bnpl_loki_grafana_password
@@ -390,6 +445,9 @@ services:
 
     environment:
       GF_SECURITY_ADMIN_USER: admin
+      GRAFANA_LOKI_URL: ${GRAFANA_LOKI_URL:-http://loki:3100}
+      GRAFANA_TEMPO_URL: ${GRAFANA_TEMPO_URL:-http://tempo:3200}
+      LOKI_DATASOURCE_UID: ${LOKI_DATASOURCE_UID:-loki}
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/bnpl_loki_grafana_password
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
@@ -436,11 +494,10 @@ volumes:
   postgres_data_bnpl:
   kafka_data_bnpl:
   loki_data:
-  bnpl_loki_positions:
+  bnpl_alloy_data:
+  tempo_data:
   grafana_data:
 
 secrets:
   bnpl_loki_grafana_password:
     file: ./assets/local-development/secrets/bnpl_loki_grafana_password
-
-# COMMENT

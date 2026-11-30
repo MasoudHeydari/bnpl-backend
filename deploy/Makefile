@@ -34,8 +34,8 @@
 	kafka-init-image kafka-init-push-to-hamravesh \
 	loki-image loki-push-to-hamravesh \
 	alloy-image alloy-push-to-hamravesh \
-	promtail-image promtail-push-to-hamravesh \
 	grafana-image grafana-push-to-hamravesh \
+	tempo-image tempo-push-to-hamravesh \
 	bnpl-image-alloy bnpl-push-alloy-to-hamravesh \
 	identity-push-to-hamravesh customer-push-to-hamravesh \
 	financial-core-push-to-hamravesh notification-push-to-hamravesh
@@ -64,10 +64,10 @@ help:
 		'  make loki-push-to-hamravesh' \
 		'  make alloy-image' \
 		'  make alloy-push-to-hamravesh' \
-		'  make promtail-image' \
-		'  make promtail-push-to-hamravesh' \
 		'  make grafana-image' \
 		'  make grafana-push-to-hamravesh' \
+		'  make tempo-image' \
+		'  make tempo-push-to-hamravesh' \
 		'' \
 		'External (push only; tag first if needed):' \
 		'  make identity-push-to-hamravesh' \
@@ -123,17 +123,17 @@ alloy-image:
 alloy-push-to-hamravesh:
 	$(MAKE) -C infrastructure/hamravesh alloy-push-to-hamravesh
 
-promtail-image:
-	$(MAKE) -C infrastructure/hamravesh promtail-image
-
-promtail-push-to-hamravesh:
-	$(MAKE) -C infrastructure/hamravesh promtail-push-to-hamravesh
-
 grafana-image:
 	$(MAKE) -C infrastructure/hamravesh grafana-image
 
 grafana-push-to-hamravesh:
 	$(MAKE) -C infrastructure/hamravesh grafana-push-to-hamravesh
+
+tempo-image:
+	$(MAKE) -C infrastructure/hamravesh tempo-image
+
+tempo-push-to-hamravesh:
+	$(MAKE) -C infrastructure/hamravesh tempo-push-to-hamravesh
 
 identity-push-to-hamravesh:
 	$(MAKE) -C identity/hamravesh push-to-hamravesh

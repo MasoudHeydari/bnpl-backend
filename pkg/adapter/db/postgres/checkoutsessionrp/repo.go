@@ -74,10 +74,10 @@ func (q connQueryer) GetByContractID(
 
 func (q connQueryer) GetReturnDestination(
 	ctx context.Context,
-	merchantID model.ExternalMerchantID,
+	outletID model.MerchantOutletID,
 	destinationName string,
 ) (model.MerchantReturnDestination, error) {
-	return GetReturnDestination(ctx, q.Conn, merchantID, destinationName)
+	return GetReturnDestination(ctx, q.Conn, outletID, destinationName)
 }
 
 type txQueryer struct {
@@ -125,10 +125,10 @@ func (q txQueryer) GetByContractID(
 
 func (q txQueryer) GetReturnDestination(
 	ctx context.Context,
-	merchantID model.ExternalMerchantID,
+	outletID model.MerchantOutletID,
 	destinationName string,
 ) (model.MerchantReturnDestination, error) {
-	return GetReturnDestination(ctx, q.Tx, merchantID, destinationName)
+	return GetReturnDestination(ctx, q.Tx, outletID, destinationName)
 }
 
 func (q txQueryer) LockByID(
@@ -164,8 +164,7 @@ func (q txQueryer) LockByMerchantOrderID(
 func (q txQueryer) Create(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID model.MerchantBranchProfileID,
-	onlineStoreID model.ExternalOnlineStoreID,
+	merchantOutletID model.MerchantOutletID,
 	merchantOrderID string,
 	idempotencyKey string,
 	publicToken model.CheckoutSessionToken,
@@ -189,8 +188,7 @@ func (q txQueryer) Create(
 		ctx,
 		q.Tx,
 		merchantProfileID,
-		merchantBranchProfileID,
-		onlineStoreID,
+		merchantOutletID,
 		merchantOrderID,
 		idempotencyKey,
 		publicToken,
@@ -450,6 +448,7 @@ func (q txQueryer) BumpEvaluationGenerationCAS(
 
 func (q txQueryer) UpsertReturnDestination(
 	ctx context.Context,
+	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
 	destinationName string,
 	returnURL string,
@@ -459,6 +458,7 @@ func (q txQueryer) UpsertReturnDestination(
 	return UpsertReturnDestination(
 		ctx,
 		q.Tx,
+		outletID,
 		merchantID,
 		destinationName,
 		returnURL,

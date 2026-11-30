@@ -153,9 +153,9 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodGet,
-			GinPath:     "/api/v1/merchant/branches",
-			SwaggerPath: "/api/v1/merchant/branches",
-			Permission:  permission.BranchesReadMerchant,
+			GinPath:     "/api/v1/merchant/outlets",
+			SwaggerPath: "/api/v1/merchant/outlets",
+			Permission:  permission.OutletsReadMerchant,
 		},
 		{
 			Method:      http.MethodGet,
@@ -243,26 +243,26 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodGet,
-			GinPath:     "/api/v1/merchant/terminal",
-			SwaggerPath: "/api/v1/merchant/terminal",
+			GinPath:     "/api/v1/merchant/outlets/" + uuid.NewString() + "/terminal",
+			SwaggerPath: "/api/v1/merchant/outlets/{outlet_id}/terminal",
+			Permission:  permission.MerchantTerminalsReadMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/merchant/outlets/" + uuid.NewString() + "/terminal",
+			SwaggerPath: "/api/v1/merchant/outlets/{outlet_id}/terminal",
 			Permission:  permission.MerchantTerminalsManageMerchant,
 		},
 		{
 			Method:      http.MethodPost,
-			GinPath:     "/api/v1/merchant/terminal",
-			SwaggerPath: "/api/v1/merchant/terminal",
+			GinPath:     "/api/v1/merchant/outlets/" + uuid.NewString() + "/terminal/credentials/rotate",
+			SwaggerPath: "/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate",
 			Permission:  permission.MerchantTerminalsManageMerchant,
 		},
 		{
 			Method:      http.MethodPost,
-			GinPath:     "/api/v1/merchant/terminal/credentials/rotate",
-			SwaggerPath: "/api/v1/merchant/terminal/credentials/rotate",
-			Permission:  permission.MerchantTerminalsManageMerchant,
-		},
-		{
-			Method:      http.MethodPost,
-			GinPath:     "/api/v1/merchant/terminal/credentials/" + uuid.NewString() + "/retire",
-			SwaggerPath: "/api/v1/merchant/terminal/credentials/{credential_id}/retire",
+			GinPath:     "/api/v1/merchant/outlets/" + uuid.NewString() + "/terminal/credentials/" + uuid.NewString() + "/retire",
+			SwaggerPath: "/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire",
 			Permission:  permission.MerchantTerminalsManageMerchant,
 		},
 	}
@@ -291,11 +291,12 @@ func allEndpointPermissions() []permission.Permission {
 		permission.CreditLimitsReadSelf,
 		permission.ContractsCancelSelf,
 		permission.ContractsReadMerchant,
-		permission.BranchesReadMerchant,
+		permission.OutletsReadMerchant,
 		permission.CheckoutSessionsCreateMerchant,
 		permission.CheckoutSessionsReadMerchant,
 		permission.CheckoutReturnDestinationsManageMerchant,
 		permission.MerchantProfileReadMerchant,
+		permission.MerchantTerminalsReadMerchant,
 		permission.MerchantTerminalsManageMerchant,
 		permission.MerchantsReadAny,
 		permission.MerchantsCreditProductsUpdateAny,
@@ -508,7 +509,7 @@ func TestMerchantPanelRequiresResolvedWorkspace(t *testing.T) {
 			engine.ServeHTTP(recorder, req)
 			require.Equal(t, http.StatusUnauthorized, recorder.Code)
 
-			if strings.HasPrefix(route.SwaggerPath, "/api/v1/merchant/terminal") {
+			if strings.Contains(route.SwaggerPath, "/terminal") {
 				req = req.Clone(req.Context())
 				req.Header.Set(header.AuthMerchantID, uuid.NewString())
 				req.Header.Set(header.AuthOutletScope, "SELECTED_OUTLETS")

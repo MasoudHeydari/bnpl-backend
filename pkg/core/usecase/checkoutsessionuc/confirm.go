@@ -354,6 +354,17 @@ func (uc *UseCase) claimConfirmingAfterRevalidation(
 		}, nil
 	}
 
+	// Confirmation creates the Contract: the point where the credit obligation
+	// actually originates. Merchant Reference admission runs here, outside every
+	// transaction, and only on the fresh open → confirming path. Idempotent
+	// replay, payment retry, resume of an existing confirming Saga, repayment,
+	// reconciliation, and safe cancellation never reach this call. The session's
+	// outlet is immutable, so the admission covers the claim transaction that
+	// follows even if the session state changes in between.
+	if err := uc.admitSessionOrigination(ctx, session); err != nil {
+		return beginConfirmResult{}, err
+	}
+
 	return uc.claimConfirmingWithSaga(ctx, session)
 }
 

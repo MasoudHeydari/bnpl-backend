@@ -41,10 +41,10 @@ func Register(
 		rs.Get,
 	)
 	router.GET(
-		"/merchant/branches",
-		authMW.RequireAny(permission.BranchesReadMerchant),
+		"/merchant/outlets",
+		authMW.RequireAny(permission.OutletsReadMerchant),
 		authMW.RequireMerchantWorkspace(),
-		rs.ListBranches,
+		rs.ListOutlets,
 	)
 	router.GET(
 		"/merchant/sales",

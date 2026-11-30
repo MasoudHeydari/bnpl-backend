@@ -17,8 +17,8 @@ var (
 		"Read merchant BNPL stores",
 		"Allows a merchant operator to read stores belonging to the authenticated merchant.",
 	)
-	BranchesReadMerchant = permission(
-		"bnpl:branches:read:merchant",
+	OutletsReadMerchant = permission(
+		"bnpl:outlets:read:merchant",
 		"Read merchant BNPL branches",
 		"Allows a merchant operator to read branches belonging to the authenticated merchant.",
 	)
@@ -57,17 +57,22 @@ var (
 		"Read merchant BNPL reports",
 		"Allows a merchant operator to read BNPL reports for the authenticated merchant.",
 	)
+	MerchantTerminalsReadMerchant = permission(
+		"bnpl:merchantterminals:read:merchant",
+		"Read merchant partner terminals",
+		"Allows a merchant operator to read the partner terminal and API-key credential metadata of an outlet within the granted outlet scope.",
+	)
 	MerchantTerminalsManageMerchant = permission(
 		"bnpl:merchantterminals:manage:merchant",
 		"Manage merchant partner terminals",
-		"Allows a merchant operator to get, provision, rotate, and retire the partner terminal and API-key credentials for the authenticated merchant.",
+		"Allows a merchant operator to provision, rotate, and retire the partner terminal and API-key credentials of an outlet within the granted outlet scope.",
 	)
 )
 
 var merchantPanel = []Permission{
 	MerchantProfileReadMerchant,
 	StoresReadMerchant,
-	BranchesReadMerchant,
+	OutletsReadMerchant,
 	CheckoutSessionsCreateMerchant,
 	CheckoutSessionsReadMerchant,
 	CheckoutReturnDestinationsManageMerchant,
@@ -75,6 +80,7 @@ var merchantPanel = []Permission{
 	PaymentsReadMerchant,
 	SettlementsReadMerchant,
 	ReportsReadMerchant,
+	MerchantTerminalsReadMerchant,
 	MerchantTerminalsManageMerchant,
 }
 

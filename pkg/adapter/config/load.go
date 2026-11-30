@@ -26,6 +26,7 @@ import (
 	extcreditassessment "github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	extinstallmentpayment "github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	corehealth "github.com/parstis/bnpl-backend/pkg/core/health"
@@ -267,7 +268,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 	pool repo.Pool,
 	checkoutSession repo.CheckoutSession,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	contract repo.Contract,
@@ -287,6 +288,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 	customerResolver extcustomer.Resolver,
 	jurisdictions *domaincapability.Jurisdictions,
 	otpUC *otpusecase.UseCase,
+	reference merchant.ReferenceClient,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
@@ -306,7 +308,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 		pool,
 		checkoutSession,
 		merchantProfile,
-		merchantBranchProfile,
+		merchantOutlet,
 		customerProfile,
 		creditAccount,
 		contract,
@@ -329,6 +331,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 		phoneCanonicalizer,
 		env,
 		otpUC,
+		reference,
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,
@@ -383,7 +386,9 @@ func (c *Config) NewMerchantTerminalSecretBox() (*secretboxadapter.Box, error) {
 func (c *Config) NewMerchantTerminalUseCase(
 	pool repo.Pool,
 	merchantProfile repo.MerchantProfile,
+	merchantOutlet repo.MerchantOutlet,
 	merchantTerminal repo.MerchantTerminal,
+	reference merchant.ReferenceClient,
 	hasher fingerprint.Hasher,
 	box secretbox.Box,
 	clk clock.Clock,
@@ -391,7 +396,9 @@ func (c *Config) NewMerchantTerminalUseCase(
 	return c.Usecases.MerchantTerminal.newTerminalUseCase(
 		pool,
 		merchantProfile,
+		merchantOutlet,
 		merchantTerminal,
+		reference,
 		hasher,
 		box,
 		clk,
@@ -407,7 +414,7 @@ func (c *Config) NewDecisionUseCase(
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	policyAssignment repo.PolicyAssignment,
 	installment repo.Installment,
@@ -421,6 +428,7 @@ func (c *Config) NewDecisionUseCase(
 	jurisdictions domaincapability.OriginationJurisdictions,
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard decisionuc.NewCreditUsageGuard,
+	reference merchant.ReferenceClient,
 	observer decisionuc.Observer,
 ) (*decisionuc.UseCase, error) {
 	return c.Usecases.Decision.newUseCase(
@@ -429,7 +437,7 @@ func (c *Config) NewDecisionUseCase(
 		customerProfile,
 		creditAccount,
 		merchantProfile,
-		merchantBranchProfile,
+		merchantOutlet,
 		checkoutDecisionAllocation,
 		policyAssignment,
 		installment,
@@ -444,6 +452,7 @@ func (c *Config) NewDecisionUseCase(
 		jurisdictions,
 		businessMetrics,
 		newCreditUsageGuard,
+		reference,
 		observer,
 	)
 }

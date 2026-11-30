@@ -12,13 +12,14 @@ import (
 )
 
 const (
-	terminalMerchantIDUnique = "uq_merchant_terminals_merchant_id"
+	terminalOutletIDUnique   = "uq_merchant_terminals_outlet_id"
 	terminalTerminalIDUnique = "uq_merchant_terminals_terminal_id"
 )
 
 // merchantTerminalColumns is the shared projection of terminal reads.
 const merchantTerminalColumns = `
 	id,
+	merchant_outlet_id,
 	external_merchant_id,
 	terminal_id,
 	status,
@@ -74,13 +75,14 @@ func GetByTerminalID[Q postgres.Queryer](
 	)
 }
 
-// GetByMerchantID returns the terminal owned by merchantID.
+// GetByMerchantID returns one terminal owned by merchantID (legacy helper).
+// Prefer GetByOutletID for outlet-scoped lookups.
 func GetByMerchantID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantID model.ExternalMerchantID,
 ) (model.MerchantTerminal, error) {
-	const query = `SELECT` + merchantTerminalColumns + `FROM merchant_terminals WHERE external_merchant_id = $1`
+	const query = `SELECT` + merchantTerminalColumns + `FROM merchant_terminals WHERE external_merchant_id = $1 LIMIT 1`
 
 	return postgres.QueryOne[model.MerchantTerminal](
 		ctx,
@@ -88,6 +90,23 @@ func GetByMerchantID[Q postgres.Queryer](
 		"get merchant terminal by merchant id",
 		query,
 		merchantID,
+	)
+}
+
+// GetByOutletID returns the terminal owned by outletID.
+func GetByOutletID[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	outletID model.MerchantOutletID,
+) (model.MerchantTerminal, error) {
+	const query = `SELECT` + merchantTerminalColumns + `FROM merchant_terminals WHERE merchant_outlet_id = $1`
+
+	return postgres.QueryOne[model.MerchantTerminal](
+		ctx,
+		q,
+		"get merchant terminal by outlet id",
+		query,
+		outletID,
 	)
 }
 
@@ -108,13 +127,13 @@ func LockByTerminalID[Q postgres.Queryer](
 	)
 }
 
-// LockByMerchantID returns the terminal owned by merchantID and locks it for update.
+// LockByMerchantID returns one terminal owned by merchantID and locks it for update.
 func LockByMerchantID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantID model.ExternalMerchantID,
 ) (model.MerchantTerminal, error) {
-	const query = `SELECT` + merchantTerminalColumns + `FROM merchant_terminals WHERE external_merchant_id = $1 FOR UPDATE`
+	const query = `SELECT` + merchantTerminalColumns + `FROM merchant_terminals WHERE external_merchant_id = $1 FOR UPDATE LIMIT 1`
 
 	return postgres.QueryOne[model.MerchantTerminal](
 		ctx,
@@ -125,13 +144,31 @@ func LockByMerchantID[Q postgres.Queryer](
 	)
 }
 
+// LockByOutletID returns the terminal owned by outletID and locks it for update.
+func LockByOutletID[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	outletID model.MerchantOutletID,
+) (model.MerchantTerminal, error) {
+	const query = `SELECT` + merchantTerminalColumns + `FROM merchant_terminals WHERE merchant_outlet_id = $1 FOR UPDATE`
+
+	return postgres.QueryOne[model.MerchantTerminal](
+		ctx,
+		q,
+		"lock merchant terminal by outlet id",
+		query,
+		outletID,
+	)
+}
+
 // CreateTerminal inserts a terminal and returns the persisted row.
 //
 // A duplicate public terminal id maps to repo.ErrMerchantTerminalIDTaken and a
-// second terminal for the same merchant maps to repo.ErrMerchantTerminalExists.
+// second terminal for the same outlet maps to repo.ErrMerchantTerminalExists.
 func CreateTerminal[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
+	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
 	terminalID model.TerminalID,
 	status model.MerchantTerminalStatus,
@@ -152,13 +189,14 @@ func CreateTerminal[Q postgres.Queryer](
 
 	const query = `
 INSERT INTO merchant_terminals (
+	merchant_outlet_id,
 	external_merchant_id,
 	terminal_id,
 	status,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING` + merchantTerminalColumns
 
 	terminal, err := postgres.QueryOne[model.MerchantTerminal](
@@ -166,6 +204,7 @@ RETURNING` + merchantTerminalColumns
 		q,
 		"create merchant terminal",
 		query,
+		outletID,
 		merchantID,
 		terminalID,
 		status,
@@ -179,7 +218,7 @@ RETURNING` + merchantTerminalColumns
 			)
 		}
 
-		if postgres.IsUniqueViolation(err, terminalMerchantIDUnique) {
+		if postgres.IsUniqueViolation(err, terminalOutletIDUnique) {
 			return model.MerchantTerminal{}, cerr.Conflict(
 				fmt.Errorf("%s: %w", op, repo.ErrMerchantTerminalExists),
 			)

@@ -7,9 +7,9 @@ const (
 
 	CustomerProfileNotActiveDecisionReason              = "CUSTOMER_PROFILE_NOT_ACTIVE"
 	MerchantProfileNotActiveDecisionReason              = "MERCHANT_PROFILE_NOT_ACTIVE"
-	MerchantBranchProfileRequiredDecisionReason         = "MERCHANT_BRANCH_PROFILE_REQUIRED"
-	MerchantBranchProfileNotActiveDecisionReason        = "MERCHANT_BRANCH_PROFILE_NOT_ACTIVE"
-	MerchantBranchDoesNotBelongToMerchantDecisionReason = "MERCHANT_BRANCH_DOES_NOT_BELONG_TO_MERCHANT"
+	MerchantOutletRequiredDecisionReason         = "MERCHANT_OUTLET_REQUIRED"
+	MerchantOutletNotActiveDecisionReason        = "MERCHANT_OUTLET_NOT_ACTIVE"
+	MerchantOutletDoesNotBelongToMerchantDecisionReason = "MERCHANT_OUTLET_DOES_NOT_BELONG_TO_MERCHANT"
 	CurrencyNotSupportedDecisionReason                  = "CURRENCY_NOT_SUPPORTED"
 	MerchantAmountCurrencyMismatchDecisionReason        = "MERCHANT_AMOUNT_CURRENCY_MISMATCH"
 	CreditLimitMissingDecisionReason                    = "CREDIT_LIMIT_MISSING"

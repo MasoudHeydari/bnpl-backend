@@ -219,7 +219,7 @@ type InstallmentTxQueryer interface {
 		contractID *model.ContractID,
 		customerID model.CustomerID,
 		merchantProfileID model.MerchantProfileID,
-		merchantBranchProfileID *model.MerchantBranchProfileID,
+		merchantOutletID *model.MerchantOutletID,
 		installmentOrder int,
 		currency model.Currency,
 		principalAmountMinor uint64,

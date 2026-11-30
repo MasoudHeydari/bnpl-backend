@@ -96,10 +96,6 @@ func TestGetProfile_ReturnsProfile(t *testing.T) {
 			ID:                 model.MerchantProfileID(uuid.New()),
 			ExternalMerchantID: merchantID,
 			DisplayName:        "Demo Merchant",
-			LegalName:          "Demo Merchant LLC",
-			LogoURL:            "https://cdn.example/logo.png",
-			SupportPhone:       "+989121234567",
-			SupportEmail:       "support@example.com",
 			Status:             model.ActiveMerchantStatus,
 			FundingModels:      []model.FundingModel{model.PlatformFundedFundingModel},
 			SettlementModels:   []model.SettlementModel{model.DirectSettlementModel},
@@ -108,7 +104,6 @@ func TestGetProfile_ReturnsProfile(t *testing.T) {
 			MaxAmountMinor:     50_000_000,
 			Currency:           model.IRRCurrency,
 			MaxTenureMonths:    3,
-			RequiresBranchMode: false,
 			Jurisdiction:       model.IRJurisdiction,
 			CreatedAt:          createdAt,
 			UpdatedAt:          createdAt,
@@ -120,14 +115,9 @@ func TestGetProfile_ReturnsProfile(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, merchantID, out.ExternalMerchantID)
 	require.Equal(t, "Demo Merchant", out.DisplayName)
-	require.Equal(t, "Demo Merchant LLC", out.LegalName)
-	require.Equal(t, "https://cdn.example/logo.png", out.LogoURL)
-	require.Equal(t, "+989121234567", out.SupportPhone)
-	require.Equal(t, "support@example.com", out.SupportEmail)
 	require.Equal(t, model.ActiveMerchantStatus, out.Status)
 	require.Equal(t, uint64(50_000_000), out.MaxAmountMinor)
 	require.Equal(t, model.IRRCurrency, out.Currency)
 	require.Equal(t, uint(3), out.MaxTenureMonths)
-	require.False(t, out.RequiresBranchMode)
 	require.Equal(t, model.IRJurisdiction, out.Jurisdiction)
 }

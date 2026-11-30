@@ -40,6 +40,22 @@ func merchantIDRequiredError() error {
 	return validationError("REQUIRED", "external_merchant_id", "error.merchant_id_required")
 }
 
+func outletIDRequiredError() error {
+	return validationError("REQUIRED", "external_outlet_id", "error.outlet_id_required")
+}
+
+func outletNotFoundError(cause error) error {
+	return publicError(cerr.CodeResourceNotFound, "error.merchant_outlet_not_found", cause)
+}
+
+func outletOwnershipError(cause error) error {
+	return publicError(cerr.CodeForbidden, "error.merchant_outlet_ownership_mismatch", cause)
+}
+
+func terminalSetupNotAllowedError(cause error) error {
+	return publicError(cerr.CodeForbidden, "error.terminal_setup_not_allowed", cause)
+}
+
 func idempotencyKeyRequiredError() error {
 	return validationError("REQUIRED", "idempotency_key", "error.terminal_idempotency_key_required")
 }

@@ -7,6 +7,7 @@ import (
 	fingerprinthmac "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/hmac"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/secretbox"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -189,7 +190,9 @@ func (m MerchantTerminal) UseCaseConfig() merchantterminaluc.Config {
 func (m MerchantTerminal) newTerminalUseCase(
 	pool repo.Pool,
 	merchantProfile repo.MerchantProfile,
+	merchantOutlet repo.MerchantOutlet,
 	merchantTerminal repo.MerchantTerminal,
+	reference merchant.ReferenceClient,
 	hasher fingerprint.Hasher,
 	box coresecretbox.Box,
 	clk clock.Clock,
@@ -197,7 +200,9 @@ func (m MerchantTerminal) newTerminalUseCase(
 	return merchantterminaluc.New(
 		pool,
 		merchantProfile,
+		merchantOutlet,
 		merchantTerminal,
+		reference,
 		hasher,
 		box,
 		clk,

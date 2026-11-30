@@ -280,7 +280,7 @@ CREATE TABLE IF NOT EXISTS decisions (
 CONSTRAINT chk_decisions_idempotency CHECK ((idempotency_key = '' AND idempotency_fingerprint = '')
     OR (idempotency_key <> '' AND idempotency_fingerprint <> '')),
 CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override')),
-CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_branch_profile', 'contract', 'checkout_key')),
+CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key')),
 CONSTRAINT chk_decisions_outcome CHECK (outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')),
 CONSTRAINT chk_decisions_actor_type CHECK (actor_type IN ('system', 'admin')),
 CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
@@ -623,19 +623,12 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     -- Merchant identity this BNPL profile belongs to.
     external_merchant_id uuid NOT NULL UNIQUE,
-    -- Public/trade name shown on merchant-facing surfaces.
-    -- Temporarily stored in BNPL; later owned by Merchant Service.
+    -- BNPL-owned read-only projection for Hosted Checkout/OTP (seeded from trade_name).
     display_name text NOT NULL,
-    -- Registered legal entity name when known.
-    legal_name text NOT NULL DEFAULT '',
-    -- Optional absolute URL for the merchant logo.
-    logo_url text NOT NULL DEFAULT '',
-    -- Optional customer-support phone number.
-    support_phone text NOT NULL DEFAULT '',
-    -- Optional customer-support email address.
-    support_email text NOT NULL DEFAULT '',
     -- Current lifecycle state of the merchant's BNPL participation.
     status text NOT NULL,
+    -- Merchant-owned commercial status projected from Merchant Reference (empty = not yet projected); never derives or overwrites status.
+    commercial_status text NOT NULL DEFAULT '',
     -- Funding arrangements available to this merchant.
     funding_models jsonb NOT NULL DEFAULT '[]'::jsonb,
     -- Settlement arrangements available to this merchant.
@@ -650,22 +643,26 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
     currency text NOT NULL DEFAULT '',
     -- Maximum installment tenure, in months.
     max_tenure_months integer NOT NULL,
-    -- Whether this merchant must configure per-branch profiles.
-    requires_branch_mode boolean NOT NULL DEFAULT FALSE,
     -- Regulatory jurisdiction governing this merchant's BNPL activity.
     jurisdiction text NOT NULL,
+    -- Merchant Reference aggregate_version last applied to this projection (0 = unset).
+    aggregate_version bigint NOT NULL DEFAULT 0,
     -- Creation and update timestamps.
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_merchant_profiles_id_external UNIQUE (id, external_merchant_id),
     CONSTRAINT chk_merchant_profiles_status CHECK (status IN ('pending_review', 'active', 'deactivated', 'suspended', 'terminated')),
+    CONSTRAINT chk_merchant_profiles_commercial_status CHECK (commercial_status IN ('', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'CLOSED')),
     CONSTRAINT chk_merchant_profiles_risk_tier CHECK (risk_tier IN ('low', 'medium', 'high')),
     CONSTRAINT chk_merchant_profiles_max_tenure_months CHECK (max_tenure_months >= 0),
     CONSTRAINT chk_merchant_profiles_max_amount_minor CHECK (max_amount_minor >= 0),
     CONSTRAINT chk_merchant_profiles_jurisdiction CHECK (jurisdiction IN ('IR')),
     CONSTRAINT chk_merchant_profiles_currencies CHECK (jsonb_typeof(currencies) = 'array' AND currencies <@ '["IRR", "EUR", "USD"]'::jsonb),
-    CONSTRAINT chk_merchant_profiles_currency CHECK (currency = '' OR currency IN ('IRR', 'EUR', 'USD'))
+    CONSTRAINT chk_merchant_profiles_currency CHECK (currency = '' OR currency IN ('IRR', 'EUR', 'USD')),
+    CONSTRAINT chk_merchant_profiles_aggregate_version CHECK (aggregate_version >= 0)
 );
+
+COMMENT ON COLUMN merchant_profiles.aggregate_version IS 'Merchant Reference aggregate_version applied to this local projection; never apply an older version over a newer one.';
 
 -- -----------------------------------------------------------------------------
 -- Merchant participation identity, immutable declaration evaluations and durable reports
@@ -719,108 +716,84 @@ CREATE TABLE IF NOT EXISTS merchant_participation_progress_deliveries (
 CREATE INDEX IF NOT EXISTS idx_merchant_participation_due ON merchant_participation_progress_deliveries (next_attempt_at, request_id) WHERE delivery_status = 'pending';
 
 -- -----------------------------------------------------------------------------
--- Merchant Branch Profiles
+-- Merchant Outlets
 -- -----------------------------------------------------------------------------
--- Merchant selling points that may be physical locations or virtual online outlets.
--- Per-selling-point override columns fall back to the parent merchant configuration when unset.
-CREATE TABLE IF NOT EXISTS merchant_branch_profiles (
-    -- Unique selling-point profile identifier assigned by the database.
+-- Merchant selling points that may be physical, virtual, or both (presence model).
+-- Financing is inherited from merchant_profiles; outlets do not carry financial overrides.
+CREATE TABLE IF NOT EXISTS merchant_outlets (
+    -- Unique outlet identifier assigned by the database.
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    -- Parent merchant identity (external merchant_profiles.external_merchant_id natural key).
-    external_merchant_id uuid NOT NULL REFERENCES merchant_profiles (external_merchant_id),
-    -- External identity of this physical or online selling point.
-    external_branch_id uuid NOT NULL UNIQUE,
-    -- Sales-surface kind used to validate POS and online source mappings.
-    branch_type text NOT NULL,
-    -- Current lifecycle state of the selling point's BNPL participation.
+    -- Internal parent merchant profile FK.
+    merchant_profile_id uuid NOT NULL,
+    -- Parent merchant identity (external natural key).
+    external_merchant_id uuid NOT NULL,
+    -- External Merchant Service outlet identity.
+    external_outlet_id uuid NOT NULL UNIQUE,
+    -- Merchant-owned display name projection for panel/ops (from Reference).
+    display_name text NOT NULL DEFAULT '',
+    -- Current lifecycle state of the outlet's BNPL participation.
     status text NOT NULL,
-    -- Funding arrangements available to this selling point.
-    funding_models jsonb NOT NULL DEFAULT '[]'::jsonb,
-    -- Settlement arrangements available to this selling point.
-    settlement_models jsonb NOT NULL DEFAULT '[]'::jsonb,
-    -- Currencies this selling point may transact in.
-    currencies jsonb NOT NULL DEFAULT '[]'::jsonb,
-    -- Overrides the parent merchant risk tier when set.
-    risk_tier_override text NULL,
-    -- Overrides the parent merchant max amount minor unit when set.
-    max_amount_override_minor bigint NULL,
-    -- Overrides the parent merchant max amount currency when set.
-    max_amount_override_currency text NULL,
-    -- Overrides the parent merchant max tenure, in months, when set.
-    max_tenure_months_override integer NULL,
-    -- Regulatory jurisdiction governing this selling point's BNPL activity.
+    -- Sales-surface capabilities: PHYSICAL and/or VIRTUAL (jsonb string array).
+    presences jsonb NOT NULL DEFAULT '[]'::jsonb,
+    -- Regulatory jurisdiction governing this outlet's BNPL activity.
     jurisdiction text NOT NULL,
-    -- Trusted Offer preparation policy for checkouts at this selling point.
+    -- Trusted Offer preparation policy for checkouts at this outlet.
     -- Snapshotted onto checkout_sessions at Partner Create. Default on_start.
     offer_preparation_mode text NOT NULL DEFAULT 'on_start',
+    -- Merchant Reference aggregate_version last applied to this projection (0 = unset).
+    aggregate_version bigint NOT NULL DEFAULT 0,
     -- Creation and update timestamps.
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    -- Enables source-mapping foreign keys to enforce the selling-point kind.
-    CONSTRAINT uq_merchant_branch_profiles_id_type UNIQUE (id, branch_type),
-    CONSTRAINT chk_merchant_branch_profiles_type CHECK (branch_type IN ('physical', 'online')),
-    CONSTRAINT chk_merchant_branch_profiles_status CHECK (status IN ('pending_review', 'active', 'deactivated', 'suspended', 'terminated')),
-    CONSTRAINT chk_merchant_branch_profiles_offer_preparation_mode CHECK (offer_preparation_mode IN ('on_create', 'on_start')),
-    CONSTRAINT chk_merchant_branch_profiles_risk_tier_override CHECK (risk_tier_override IS NULL OR risk_tier_override IN ('low', 'medium', 'high')),
-    CONSTRAINT chk_merchant_branch_profiles_max_amount_override CHECK ((max_amount_override_minor IS NULL AND max_amount_override_currency IS NULL) OR (max_amount_override_minor IS NOT NULL AND max_amount_override_currency IN ('IRR', 'EUR', 'USD') AND max_amount_override_minor >= 0)),
-    CONSTRAINT chk_merchant_branch_profiles_jurisdiction CHECK (jurisdiction IN ('IR')),
-    CONSTRAINT chk_merchant_branch_profiles_currencies CHECK (jsonb_typeof(currencies) = 'array' AND currencies <@ '["IRR", "EUR", "USD"]'::jsonb)
+    CONSTRAINT fk_merchant_outlets_merchant_profile FOREIGN KEY (merchant_profile_id, external_merchant_id)
+        REFERENCES merchant_profiles (id, external_merchant_id),
+    CONSTRAINT uq_merchant_outlets_merchant_external UNIQUE (merchant_profile_id, external_outlet_id),
+    -- Composite parent keys: child tables reference (outlet, merchant) pairs so
+    -- an outlet can never be combined with a merchant that does not own it.
+    CONSTRAINT uq_merchant_outlets_id_merchant_profile UNIQUE (id, merchant_profile_id),
+    CONSTRAINT uq_merchant_outlets_id_external_merchant UNIQUE (id, external_merchant_id),
+    CONSTRAINT chk_merchant_outlets_status CHECK (status IN ('pending_review', 'active', 'deactivated', 'suspended', 'terminated')),
+    CONSTRAINT chk_merchant_outlets_offer_preparation_mode CHECK (offer_preparation_mode IN ('on_create', 'on_start')),
+    CONSTRAINT chk_merchant_outlets_jurisdiction CHECK (jurisdiction IN ('IR')),
+    CONSTRAINT chk_merchant_outlets_aggregate_version CHECK (aggregate_version >= 0),
+    CONSTRAINT chk_merchant_outlets_presences CHECK (
+        jsonb_typeof(presences) = 'array'
+        AND jsonb_array_length(presences) >= 1
+        AND presences <@ '["PHYSICAL", "VIRTUAL"]'::jsonb
+    )
 );
 
--- Lookup of selling-point profiles by parent merchant.
-CREATE INDEX IF NOT EXISTS idx_merchant_branch_profiles_merchant_id ON merchant_branch_profiles (external_merchant_id);
+-- Lookup of outlets by parent merchant.
+CREATE INDEX IF NOT EXISTS idx_merchant_outlets_merchant_id ON merchant_outlets (external_merchant_id);
 
-COMMENT ON COLUMN merchant_branch_profiles.offer_preparation_mode IS 'Trusted BNPL setting: on_create prepares the offer at Partner Create; on_start defers to customer START. Snapshotted onto checkout_sessions.';
+CREATE INDEX IF NOT EXISTS idx_merchant_outlets_merchant_profile_id ON merchant_outlets (merchant_profile_id);
+
+COMMENT ON COLUMN merchant_outlets.offer_preparation_mode IS 'Trusted BNPL setting: on_create prepares the offer at Partner Create; on_start defers to customer START. Snapshotted onto checkout_sessions.';
+
+COMMENT ON COLUMN merchant_outlets.presences IS 'Outlet sales-surface capabilities: PHYSICAL and/or VIRTUAL. Not an exclusive type.';
 
 -- -----------------------------------------------------------------------------
 -- Merchant POS Terminals
 -- -----------------------------------------------------------------------------
--- Maps external POS/GPS terminal identities to physical merchant selling points.
+-- Maps external POS/GPS device identities to outlets with PHYSICAL presence.
 CREATE TABLE IF NOT EXISTS merchant_pos_terminals (
     -- Internal mapping identifier assigned by the database.
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    -- Physical selling point that owns this terminal.
-    merchant_branch_profile_id uuid NOT NULL,
-    -- Fixed discriminator used by the composite FK to reject non-physical owners.
-    branch_type text NOT NULL DEFAULT 'physical',
+    -- Outlet that owns this POS/GPS device mapping.
+    merchant_outlet_id uuid NOT NULL REFERENCES merchant_outlets (id),
     -- External POS/GPS terminal identity supplied by physical checkout clients.
+    -- Merchant ownership is derived exclusively through merchant_outlet_id; this
+    -- table carries no merchant column that could disagree with the outlet.
     external_pos_gps_id uuid NOT NULL UNIQUE,
     -- Disabled mappings cannot be used to resolve a checkout source.
     enabled boolean NOT NULL DEFAULT TRUE,
     -- Creation and update timestamps.
     created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT chk_merchant_pos_terminals_branch_type CHECK (branch_type = 'physical'),
-    CONSTRAINT fk_merchant_pos_terminals_physical_branch FOREIGN KEY (merchant_branch_profile_id, branch_type) REFERENCES merchant_branch_profiles (id, branch_type)
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Supports listing or managing all POS terminals owned by one physical selling point.
-CREATE INDEX IF NOT EXISTS idx_merchant_pos_terminals_branch_profile_id ON merchant_pos_terminals (merchant_branch_profile_id);
-
--- -----------------------------------------------------------------------------
--- Merchant Online Stores
--- -----------------------------------------------------------------------------
--- Maps external online-store identities to virtual merchant selling points.
-CREATE TABLE IF NOT EXISTS merchant_online_stores (
-    -- Internal mapping identifier assigned by the database.
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    -- Online selling point represented by this storefront mapping.
-    merchant_branch_profile_id uuid NOT NULL,
-    -- Fixed discriminator used by the composite FK to reject non-online owners.
-    branch_type text NOT NULL DEFAULT 'online',
-    -- External online-store identity supplied by online checkout clients.
-    external_online_store_id uuid NOT NULL UNIQUE,
-    -- Disabled mappings cannot be used to resolve a checkout source.
-    enabled boolean NOT NULL DEFAULT TRUE,
-    -- Creation and update timestamps.
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT chk_merchant_online_stores_branch_type CHECK (branch_type = 'online'),
-    CONSTRAINT fk_merchant_online_stores_online_branch FOREIGN KEY (merchant_branch_profile_id, branch_type) REFERENCES merchant_branch_profiles (id, branch_type)
-);
-
--- Supports listing or managing all online storefronts owned by one virtual selling point.
-CREATE INDEX IF NOT EXISTS idx_merchant_online_stores_branch_profile_id ON merchant_online_stores (merchant_branch_profile_id);
+-- Supports listing or managing all POS devices owned by one outlet.
+CREATE INDEX IF NOT EXISTS idx_merchant_pos_terminals_outlet_id ON merchant_pos_terminals (merchant_outlet_id);
 
 -- -----------------------------------------------------------------------------
 -- Credit Accounts
@@ -983,7 +956,7 @@ CREATE TABLE IF NOT EXISTS contracts (
     credit_account_id uuid NOT NULL REFERENCES credit_accounts (id),
     credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
-    merchant_branch_profile_id uuid NULL REFERENCES merchant_branch_profiles (id),
+    merchant_outlet_id uuid NULL,
     currency text NOT NULL,
     requested_amount_minor bigint NOT NULL,
     approved_financed_amount_minor bigint NOT NULL,
@@ -1034,7 +1007,8 @@ CREATE TABLE IF NOT EXISTS contracts (
     CONSTRAINT uq_contracts_id_customer UNIQUE (id, customer_id),
     CONSTRAINT fk_contracts_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
     CONSTRAINT fk_contracts_account_owner_currency FOREIGN KEY (credit_account_id, credit_owner_id, currency) REFERENCES credit_accounts (id, credit_owner_id, currency),
-    CONSTRAINT fk_contracts_enrollment FOREIGN KEY (customer_id, credit_account_id) REFERENCES customer_credit_enrollments (customer_id, credit_account_id)
+    CONSTRAINT fk_contracts_enrollment FOREIGN KEY (customer_id, credit_account_id) REFERENCES customer_credit_enrollments (customer_id, credit_account_id),
+    CONSTRAINT fk_contracts_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id)
 );
 
 CREATE OR REPLACE FUNCTION bnpl.set_contract_credit_owner () RETURNS trigger
@@ -1096,7 +1070,7 @@ CREATE TABLE IF NOT EXISTS installments (
     contract_id uuid NULL REFERENCES contracts (id),
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
-    merchant_branch_profile_id uuid NULL REFERENCES merchant_branch_profiles (id),
+    merchant_outlet_id uuid NULL,
     installment_order integer NOT NULL,
     currency text NOT NULL,
     principal_amount_minor bigint NOT NULL,
@@ -1130,7 +1104,8 @@ CREATE TABLE IF NOT EXISTS installments (
     -- Composite keys must exist before default_episode_triggers reference them.
     -- Contract-less provisional offer installments remain allowed (NULL contract_id).
     CONSTRAINT uq_installments_id_customer UNIQUE (id, customer_id),
-    CONSTRAINT fk_installments_contract_customer FOREIGN KEY (contract_id, customer_id) REFERENCES contracts (id, customer_id)
+    CONSTRAINT fk_installments_contract_customer FOREIGN KEY (contract_id, customer_id) REFERENCES contracts (id, customer_id),
+    CONSTRAINT fk_installments_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_installments_decision_order ON installments (decision_id, installment_order);
@@ -1346,7 +1321,7 @@ CREATE TABLE IF NOT EXISTS checkout_decision_allocations (
     checkout_key text NOT NULL,
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
-    merchant_branch_profile_id uuid NULL REFERENCES merchant_branch_profiles (id),
+    merchant_outlet_id uuid NULL,
     -- Sales channel resolved when the Decision was created.
     purchase_channel text NOT NULL,
     -- External POS/GPS or online-store identity used to resolve the merchant selling point.
@@ -1370,7 +1345,8 @@ CREATE TABLE IF NOT EXISTS checkout_decision_allocations (
     CONSTRAINT chk_checkout_decision_allocations_merchant_order_id CHECK (merchant_order_id IS NULL OR char_length(merchant_order_id) BETWEEN 1 AND 256),
     CONSTRAINT chk_checkout_decision_allocations_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_checkout_decision_allocations_checkout_key CHECK (char_length(checkout_key) BETWEEN 1 AND 256),
-    CONSTRAINT chk_checkout_decision_allocations_business_rule CHECK (char_length(business_rule_id) BETWEEN 1 AND 128 AND char_length(business_rule_version) BETWEEN 1 AND 64)
+    CONSTRAINT chk_checkout_decision_allocations_business_rule CHECK (char_length(business_rule_id) BETWEEN 1 AND 128 AND char_length(business_rule_version) BETWEEN 1 AND 64),
+    CONSTRAINT fk_checkout_decision_allocations_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_checkout_decision_allocations_customer_id ON checkout_decision_allocations (customer_id);
@@ -1382,15 +1358,19 @@ CREATE INDEX IF NOT EXISTS idx_checkout_decision_allocations_expires_at ON check
 -- -----------------------------------------------------------------------------
 -- Merchant Return Destinations
 -- -----------------------------------------------------------------------------
--- Return URLs registered for a merchant during onboarding or configuration.
+-- Return URLs registered for an outlet during onboarding or configuration.
 --
 -- Checkout requests select a destination by symbolic name only. BNPL never
 -- accepts an arbitrary return URL from a checkout request, which is what keeps
--- the hosted handoff free of open-redirect exposure.
+-- the hosted handoff free of open-redirect exposure. Destinations are
+-- outlet-scoped; Partner mutations apply only to the authenticated outlet.
 CREATE TABLE IF NOT EXISTS merchant_return_destinations (
     -- Internal destination identifier assigned by the database.
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    -- Merchant BNPL profile that owns this destination.
+    -- Outlet that owns this destination.
+    merchant_outlet_id uuid NOT NULL,
+    -- Merchant identity denormalized for lookups; fk_merchant_return_destinations_outlet_merchant
+    -- guarantees it is the owning merchant of merchant_outlet_id.
     external_merchant_id uuid NOT NULL,
     -- Symbolic name merchants reference per checkout.
     destination_name text NOT NULL,
@@ -1401,17 +1381,19 @@ CREATE TABLE IF NOT EXISTS merchant_return_destinations (
     -- Creation and update timestamps.
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT fk_merchant_return_destinations_merchant_profile FOREIGN KEY (external_merchant_id) REFERENCES merchant_profiles (external_merchant_id),
     CONSTRAINT chk_merchant_return_destinations_text_lengths CHECK (char_length(destination_name) BETWEEN 1 AND 64 AND char_length(return_url) BETWEEN 1 AND 2048),
     -- Lowercase kebab-case: letters, digits, single hyphens; no leading/trailing hyphen.
     CONSTRAINT chk_merchant_return_destinations_destination_name_format CHECK (destination_name ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
     -- Application policy may further require HTTPS in production; DB allows http
     -- so development localhost fixtures remain valid.
-    CONSTRAINT chk_merchant_return_destinations_return_url_scheme CHECK (return_url ~ '^https?://')
+    CONSTRAINT chk_merchant_return_destinations_return_url_scheme CHECK (return_url ~ '^https?://'),
+    CONSTRAINT fk_merchant_return_destinations_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id) REFERENCES merchant_outlets (id, external_merchant_id)
 );
 
--- One destination name per merchant; checkout resolves the URL by this key.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_return_destinations_name ON merchant_return_destinations (external_merchant_id, destination_name);
+-- One destination name per outlet; checkout resolves the URL by this key.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_return_destinations_name ON merchant_return_destinations (merchant_outlet_id, destination_name);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_return_destinations_outlet_id ON merchant_return_destinations (merchant_outlet_id);
 
 -- -----------------------------------------------------------------------------
 -- Checkout Sessions
@@ -1442,10 +1424,8 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     origin text NOT NULL,
     -- Owning merchant BNPL profile.
     merchant_profile_id uuid NOT NULL,
-    -- Online selling point resolved from external_online_store_id at creation time.
-    merchant_branch_profile_id uuid NOT NULL,
-    -- External storefront identity supplied by the merchant.
-    external_online_store_id uuid NOT NULL,
+    -- Outlet resolved at Partner Create (from outlet_id or POS mapping).
+    merchant_outlet_id uuid NOT NULL,
     -- Merchant-supplied key that makes the create request idempotent.
     idempotency_key text NOT NULL,
     -- Merchant-owned business order reference. Not unique across all sessions:
@@ -1513,7 +1493,7 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     -- Increments when a new Decision evaluation is required (e.g. expired offer).
     evaluation_generation integer NOT NULL DEFAULT 1,
     CONSTRAINT fk_checkout_sessions_merchant_profile FOREIGN KEY (merchant_profile_id) REFERENCES merchant_profiles (id),
-    CONSTRAINT fk_checkout_sessions_merchant_branch_profile FOREIGN KEY (merchant_branch_profile_id) REFERENCES merchant_branch_profiles (id),
+    CONSTRAINT fk_checkout_sessions_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id),
     CONSTRAINT fk_checkout_sessions_customer FOREIGN KEY (customer_id) REFERENCES customer_profiles (id),
     CONSTRAINT fk_checkout_sessions_decision FOREIGN KEY (decision_id) REFERENCES decisions (id),
     CONSTRAINT fk_checkout_sessions_contract FOREIGN KEY (contract_id) REFERENCES contracts (id),
@@ -1575,7 +1555,7 @@ COMMENT ON COLUMN checkout_sessions.public_token IS 'Unguessable public checkout
 
 COMMENT ON COLUMN checkout_sessions.origin IS 'Create path: external_partner (phone OTP on hosted page) or internal (pre-bound trusted customer).';
 
-COMMENT ON COLUMN checkout_sessions.offer_preparation_mode IS 'Immutable snapshot of merchant_branch_profiles.offer_preparation_mode at Partner Create.';
+COMMENT ON COLUMN checkout_sessions.offer_preparation_mode IS 'Immutable snapshot of merchant_outlets.offer_preparation_mode at Partner Create.';
 
 COMMENT ON COLUMN checkout_sessions.customer_reference IS 'Optional merchant correlation handle; never used to resolve a customer identity.';
 
@@ -1813,16 +1793,19 @@ COMMENT ON COLUMN otp_rate_limits.scope_key IS 'Opaque bucket key: keyed phone f
 -- -----------------------------------------------------------------------------
 -- Merchant Terminals
 -- -----------------------------------------------------------------------------
--- Persistent integration identity belonging to a Merchant. One terminal per
--- merchant. Used by runtime /api/v1/partner/** authentication
+-- Persistent partner integration identity belonging to an Outlet. One effective
+-- terminal per outlet. Used by runtime /api/v1/partner/** authentication
 -- (X-Terminal-Id + X-API-Key). Terminal lifecycle APIs
 -- (provision/rotate/retire/get) are Merchant Admin Panel operations and do NOT
 -- use partner API-key authentication.
 CREATE TABLE IF NOT EXISTS merchant_terminals (
     -- Internal primary key; never presented to partners.
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    -- Owning merchant (merchant_profiles.external_merchant_id / Identity subject).
-    external_merchant_id uuid NOT NULL REFERENCES merchant_profiles (external_merchant_id),
+    -- Owning outlet (merchant_outlets.id).
+    merchant_outlet_id uuid NOT NULL,
+    -- Owning merchant (merchant_profiles.external_merchant_id / Identity subject);
+    -- fk_merchant_terminals_outlet_merchant guarantees it owns merchant_outlet_id.
+    external_merchant_id uuid NOT NULL,
     -- Public numeric terminal identifier. Immutable once issued, random,
     -- NOT a secret, and never rotated with the API key. Presented as
     -- X-Terminal-Id on partner runtime requests.
@@ -1834,17 +1817,20 @@ CREATE TABLE IF NOT EXISTS merchant_terminals (
     -- Row lifecycle timestamps.
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT uq_merchant_terminals_merchant_id UNIQUE (external_merchant_id),
+    CONSTRAINT uq_merchant_terminals_outlet_id UNIQUE (merchant_outlet_id),
     CONSTRAINT uq_merchant_terminals_terminal_id UNIQUE (terminal_id),
     CONSTRAINT chk_merchant_terminals_terminal_id CHECK (terminal_id > 0),
-    CONSTRAINT chk_merchant_terminals_status CHECK (status IN ('active', 'suspended', 'revoked'))
+    CONSTRAINT chk_merchant_terminals_status CHECK (status IN ('active', 'suspended', 'revoked')),
+    CONSTRAINT fk_merchant_terminals_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id) REFERENCES merchant_outlets (id, external_merchant_id)
 );
 
-COMMENT ON TABLE merchant_terminals IS 'Persistent partner integration identity for a merchant; one terminal per merchant.';
+COMMENT ON TABLE merchant_terminals IS 'Persistent partner integration identity for an outlet; one terminal per outlet.';
 
 COMMENT ON COLUMN merchant_terminals.terminal_id IS 'Public immutable non-secret terminal identifier used as X-Terminal-Id; never rotated with API keys.';
 
 COMMENT ON COLUMN merchant_terminals.status IS 'Lifecycle gate for partner authentication (active, suspended, revoked).';
+
+COMMENT ON COLUMN merchant_terminals.merchant_outlet_id IS 'Outlet that owns this partner terminal; uniqueness enforces one effective terminal per outlet.';
 
 -- -----------------------------------------------------------------------------
 -- Merchant Terminal Credentials
@@ -2491,7 +2477,7 @@ BEGIN
     END IF;
     IF (NEW.id,
         NEW.merchant_profile_id,
-        NEW.merchant_branch_profile_id,
+        NEW.merchant_outlet_id,
         NEW.principal_amount_minor,
         NEW.upfront_amount_minor,
         NEW.currency,
@@ -2504,7 +2490,7 @@ BEGIN
         NEW.due_at,
         NEW.grace_period_days) IS DISTINCT FROM (OLD.id,
     OLD.merchant_profile_id,
-    OLD.merchant_branch_profile_id,
+    OLD.merchant_outlet_id,
     OLD.principal_amount_minor,
     OLD.upfront_amount_minor,
     OLD.currency,
@@ -3105,19 +3091,15 @@ GRANT UPDATE (attempt_count, delivery_status, last_error, lock_version, next_att
 
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 
-GRANT UPDATE (id) ON bnpl.merchant_profiles TO bnpl;
+GRANT UPDATE (display_name, status, commercial_status, aggregate_version, updated_at) ON bnpl.merchant_profiles TO bnpl;
 
-GRANT SELECT, INSERT ON bnpl.merchant_branch_profiles TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_outlets TO bnpl;
 
-GRANT UPDATE (offer_preparation_mode, updated_at) ON bnpl.merchant_branch_profiles TO bnpl;
+GRANT UPDATE (display_name, status, presences, offer_preparation_mode, aggregate_version, updated_at) ON bnpl.merchant_outlets TO bnpl;
 
 GRANT SELECT ON bnpl.merchant_pos_terminals TO bnpl;
 
 GRANT UPDATE (id) ON bnpl.merchant_pos_terminals TO bnpl;
-
-GRANT SELECT ON bnpl.merchant_online_stores TO bnpl;
-
-GRANT UPDATE (id) ON bnpl.merchant_online_stores TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.credit_accounts TO bnpl;
 

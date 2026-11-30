@@ -17,6 +17,9 @@ type SelectCreditKindInput struct {
 	Token model.CheckoutSessionToken
 	// ExternalMerchantID must match the terminal-authenticated merchant.
 	ExternalMerchantID model.ExternalMerchantID
+	// MerchantOutletID is the authenticated terminal's outlet. Required so a
+	// credential for Outlet A cannot select credit for Outlet B checkouts.
+	MerchantOutletID model.MerchantOutletID
 	// CreditKind is the customer-selected kind (pay_in_installments or pay_next_month).
 	CreditKind model.CreditKind
 	// ExpectedEvaluationGeneration is the optimistic-concurrency token from
@@ -39,6 +42,10 @@ func (i SelectCreditKindInput) validate() error {
 
 	if i.ExternalMerchantID.IsZero() {
 		return validationError("REQUIRED", "external_merchant_id", "error.merchant_id_required")
+	}
+
+	if i.MerchantOutletID.IsZero() {
+		return validationError("REQUIRED", "outlet_id", "error.outlet_id_required")
 	}
 
 	if !i.CreditKind.IsValid() {
@@ -74,9 +81,14 @@ func (uc *UseCase) SelectCreditKind(
 		return SelectCreditKindOutput{}, err
 	}
 
-	// Check CRS ownership before a selection can affect the person-wide
-	// checkout claim. External I/O must stay outside the transaction.
-	ownership, err := uc.preflightPartnerCreditKind(ctx, input.Token, input.ExternalMerchantID)
+	// Check merchant/outlet ownership and CRS binding before a selection can
+	// affect the person-wide checkout claim. External I/O stays outside Tx.
+	ownership, err := uc.preflightPartnerCreditKind(
+		ctx,
+		input.Token,
+		input.ExternalMerchantID,
+		input.MerchantOutletID,
+	)
 	if err != nil {
 		return SelectCreditKindOutput{}, err
 	}
@@ -85,6 +97,7 @@ func (uc *UseCase) SelectCreditKind(
 		ctx,
 		input.Token,
 		input.ExternalMerchantID,
+		input.MerchantOutletID,
 		input.CreditKind,
 		input.ExpectedEvaluationGeneration,
 		ownership,
@@ -126,6 +139,7 @@ func (uc *UseCase) selectPartnerCreditKind(
 	ctx context.Context,
 	token model.CheckoutSessionToken,
 	externalMerchantID model.ExternalMerchantID,
+	merchantOutletID model.MerchantOutletID,
 	kind model.CreditKind,
 	expectedGeneration int,
 	ownership boundExternalMobileOwnership,
@@ -146,9 +160,10 @@ func (uc *UseCase) selectPartnerCreditKind(
 				return merchantErr
 			}
 
-			if merchant.ExternalMerchantID != externalMerchantID {
+			if merchant.ExternalMerchantID != externalMerchantID ||
+				!locked.OwnedByOutlet(merchantOutletID) {
 				return checkoutSessionNotFoundError(fmt.Errorf(
-					"%s: checkout does not belong to merchant", op,
+					"%s: checkout does not belong to merchant or outlet", op,
 				))
 			}
 
@@ -228,13 +243,16 @@ func (uc *UseCase) selectPartnerCreditKind(
 	return session, err
 }
 
-// preflightPartnerCreditKind checks merchant ownership before resolving the
-// previously bound phone in CRS. Read-only database work and the external RPC
-// complete before the mutation transaction and its row locks begin.
+// preflightPartnerCreditKind checks merchant and outlet ownership before
+// resolving the previously bound phone in CRS. Cross-outlet credentials must
+// not trigger CRS reassignment termination for another outlet's checkout.
+// Read-only database work and the external RPC complete before the mutation
+// transaction and its row locks begin.
 func (uc *UseCase) preflightPartnerCreditKind(
 	ctx context.Context,
 	token model.CheckoutSessionToken,
 	merchantID model.ExternalMerchantID,
+	outletID model.MerchantOutletID,
 ) (boundExternalMobileOwnership, error) {
 	const op = "checkoutsessionuc.UseCase.preflightPartnerCreditKind"
 
@@ -260,8 +278,10 @@ func (uc *UseCase) preflightPartnerCreditKind(
 			return fmt.Errorf("%s: load merchant: %w", op, err)
 		}
 
-		if merchant.ExternalMerchantID != merchantID {
-			return checkoutSessionNotFoundError(fmt.Errorf("%s: checkout belongs to a different merchant", op))
+		if merchant.ExternalMerchantID != merchantID || !found.OwnedByOutlet(outletID) {
+			return checkoutSessionNotFoundError(
+				fmt.Errorf("%s: checkout belongs to a different merchant or outlet", op),
+			)
 		}
 
 		session = found

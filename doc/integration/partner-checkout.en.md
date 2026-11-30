@@ -115,9 +115,9 @@ The symbolic `destination_name` must match `^[a-z0-9]+(-[a-z0-9]+)*$`, length 1â
 
 ### 3.4 Online Store and branch configuration
 
-Every Partner Create refers to a registered `external_online_store_id` belonging to the authenticated merchant. BNPL resolves the online merchant branch, its policies, and eligibility. Do **not** send free-form `external_merchant_id` or `external_branch_id` (BNPL resolves them from the store mapping).
+Every Partner Create refers to a registered `external_outlet_id` belonging to the authenticated merchant. BNPL resolves the online merchant branch, its policies, and eligibility. Do **not** send free-form `external_merchant_id` or `external_outlet_id` (BNPL resolves them from the store mapping).
 
-`merchant_branch_profiles.offer_preparation_mode` belongs to server-side branch configuration and is snapshotted onto the session when created. It cannot be selected by the Merchant via a Checkout Create field.
+`merchant_outlets.offer_preparation_mode` belongs to server-side branch configuration and is snapshotted onto the session when created. It cannot be selected by the Merchant via a Checkout Create field.
 
 ## 4. Partner backend endpoint index
 
@@ -143,7 +143,7 @@ X-API-Key: ...
 
 ~~~json
 {
-  "external_online_store_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+  "external_outlet_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
   "merchant_order_id": "ORDER-1001",
   "idempotency_key": "ORDER-1001-ATTEMPT-1",
   "customer_reference": "CUSTOMER-12345",
@@ -157,7 +157,7 @@ X-API-Key: ...
 
 | Field | Contract |
 | --- | --- |
-| `external_online_store_id` | Required; UUID registered for this merchant |
+| `external_outlet_id` | Required; UUID registered for this merchant |
 | `merchant_order_id` | Required merchant order reference; max 256 characters |
 | `idempotency_key` | Optional; max 256; defaults to `merchant_order_id` when omitted. Recommend supplying it explicitly |
 | `customer_reference` | Optional, max 256; merchant-only correlation, **not** customer identity |
@@ -169,7 +169,7 @@ X-API-Key: ...
 
 **Create does not accept or select `credit_kind`.** Product selection is a separate Partner PUT after the merchant UI presents `credit_kinds[]`.
 
-Do not send `external_merchant_id`, `external_branch_id`, `identity_subject_id`, `offer_preparation_mode`, or an arbitrary return URL.
+Do not send `external_merchant_id`, `external_outlet_id`, `identity_subject_id`, `offer_preparation_mode`, or an arbitrary return URL.
 
 **HTTP:** `201` new checkout; `200` idempotent replay.
 
@@ -219,7 +219,7 @@ Each entry:
 | `repayment_plan` | Optional; only for installment kind (`pay_in_3` / `pay_in_4`) |
 | `installment_count` | Optional policy length (1 for monthly) |
 
-Common reason codes (exact runtime values): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_BRANCH_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` is localized for display.)
+Common reason codes (exact runtime values): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` is localized for display.)
 
 **Privacy:** the preview does **not** expose account-level monetary fields (`available_credit_minor`, limits, customer IDs). Disable unavailable choices in the merchant UI; do not invent balances.
 
@@ -512,7 +512,7 @@ curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions" \
   -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "external_online_store_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+    "external_outlet_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id":"ORDER-1001",
     "idempotency_key":"ORDER-1001-ATTEMPT-1",
     "customer_phone":"+989121234567",
@@ -545,7 +545,7 @@ After return it requests the result from its own backend, not from a guessed sta
 
 **Merchant Backend**
 - [ ] Terminal ID and API key stored securely; HTTPS and required permissions in place.
-- [ ] `external_online_store_id` and Return Destination provisioned.
+- [ ] `external_outlet_id` and Return Destination provisioned.
 - [ ] Customer phone comes from the actual order; `customer_reference` is not treated as identity.
 - [ ] `on_create` and `on_start` are both supported without merchant-name conditionals.
 - [ ] Merchant UI presents `credit_kinds[]`, disables unavailable options, and PUTs selected kind with `expected_evaluation_generation`.
@@ -568,7 +568,7 @@ After return it requests the result from its own backend, not from a guessed sta
 
 ## 14. Environment handoff and implementation reference
 
-Request from BNPL per environment: API Gateway origin, Hosted Checkout origin, Terminal ID/secure API Key issuance, registered `external_online_store_id` and branch mode, Return Destination, safe testing OTP/checkout data, the 30-minute merchant verify window (`checkout_merchant_verification/v1`), and instructions for any `available_credit_minor` confidentiality restrictions.
+Request from BNPL per environment: API Gateway origin, Hosted Checkout origin, Terminal ID/secure API Key issuance, registered `external_outlet_id` and branch mode, Return Destination, safe testing OTP/checkout data, the 30-minute merchant verify window (`checkout_merchant_verification/v1`), and instructions for any `available_credit_minor` confidentiality restrictions.
 
 Backend code reference map:
 
@@ -579,7 +579,7 @@ Backend code reference map:
 | Terminal lifecycle | `merchantterminalrs/resource.go`; `merchantterminaluc/provision.go` |
 | Create + credit_kinds preview | `checkoutsessionrs/create_partner.go`; `checkoutsessionrs/serdser.go`; `checkoutsessionuc/credit_kinds_preview.go` |
 | Select credit kind (PUT) | `checkoutsessionrs/select_credit_kind.go`; `checkoutsessionuc/partner_select_credit_kind.go` |
-| Offer timing after selection | `checkoutsessionuc/partner_select_credit_kind.go`; `checkoutsessionuc/external_prepare.go`; `model/merchant_branch_profile.go` |
+| Offer timing after selection | `checkoutsessionuc/partner_select_credit_kind.go`; `checkoutsessionuc/external_prepare.go`; `model/merchant_outlet.go` |
 | Admin merchant credit-kinds | `merchantrs/list_credit_kinds.go`; `merchantrs/set_credit_kind.go` |
 | Hosted GET/START/OTP/CONFIRM | `checkoutsessionrs/hosted_external.go`; `checkoutsessionrs/request_otp.go`; `checkoutsessionuc/external_start.go` |
 | Inquiry / cancellation | `checkoutsessionuc/get_partner_status.go`; `checkoutsessionrs/cancel.go` |

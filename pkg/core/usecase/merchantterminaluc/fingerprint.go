@@ -13,10 +13,17 @@ import (
 const fingerprintVersion = "v1"
 
 // provisionFingerprint returns the canonical fingerprint of a Provision
-// request. Provision carries no caller-chosen parameters besides the merchant,
-// so the fingerprint is the merchant identity alone.
-func provisionFingerprint(merchantID model.ExternalMerchantID) string {
-	return fmt.Sprintf("%s|provision|%s", fingerprintVersion, merchantID.UUID())
+// request for one outlet.
+func provisionFingerprint(
+	merchantID model.ExternalMerchantID,
+	outletID model.ExternalOutletID,
+) string {
+	return fmt.Sprintf(
+		"%s|provision|%s|%s",
+		fingerprintVersion,
+		merchantID.UUID(),
+		outletID.UUID(),
+	)
 }
 
 // rotateFingerprint returns the canonical fingerprint of a Rotate request.

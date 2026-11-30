@@ -8,12 +8,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Provision handles POST /api/v1/merchant/terminal.
+// Provision handles POST /api/v1/merchant/outlets/{outlet_id}/terminal.
 //
 //	@Summary		Provision partner terminal for the authenticated merchant
 //	@Description	Creates the single partner terminal of the authenticated merchant together with its first API key.
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
 //	@Description	Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
+//	@Description	ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
 //	@Description	Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
 //	@Description	It is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.
 //	@Description	Idempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.
@@ -21,6 +22,7 @@ import (
 //	@Tags			Merchant Terminals
 //	@Accept			json
 //	@Produce		json
+//	@Param			outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
 //	@Param			x-auth-subject-id	header		string					true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string					true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string					true	"Authenticated business-context UUID"																			format(uuid)
@@ -66,7 +68,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/terminal [post]
+//	@Router			/api/v1/merchant/outlets/{outlet_id}/terminal [post]
 func (rs *resource) Provision(c *gin.Context) {
 	input, ok := toProvisionInput(c)
 	if !ok {

@@ -88,8 +88,8 @@ type revalidateHarness struct {
 	customerTQ   *mock.CustomerProfileTxQueryer
 	merchant     *mock.MerchantProfile
 	merchantTQ   *mock.MerchantProfileTxQueryer
-	branch       *mock.MerchantBranchProfile
-	branchTQ     *mock.MerchantBranchProfileTxQueryer
+	branch       *mock.MerchantOutlet
+	branchTQ     *mock.MerchantOutletTxQueryer
 	credit       *mock.CreditAccount
 	creditTQ     *mock.CreditAccountProductTxQueryer
 	assignment   *mock.PolicyAssignment
@@ -98,7 +98,7 @@ type revalidateHarness struct {
 	profileID    model.ExternalCustomerID
 	merchantPID  model.MerchantProfileID
 	merchantID   model.ExternalMerchantID
-	branchPID    model.MerchantBranchProfileID
+	branchPID    model.MerchantOutletID
 	expires      time.Time
 }
 
@@ -130,8 +130,8 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		customerTQ:   mock.NewCustomerProfileTxQueryer(t),
 		merchant:     mock.NewMerchantProfile(t),
 		merchantTQ:   mock.NewMerchantProfileTxQueryer(t),
-		branch:       mock.NewMerchantBranchProfile(t),
-		branchTQ:     mock.NewMerchantBranchProfileTxQueryer(t),
+		branch:       mock.NewMerchantOutlet(t),
+		branchTQ:     mock.NewMerchantOutletTxQueryer(t),
 		credit:       mock.NewCreditAccount(t),
 		creditTQ:     mock.NewCreditAccountProductTxQueryer(t),
 		assignment:   mock.NewPolicyAssignment(t),
@@ -140,7 +140,7 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		profileID:    model.ExternalCustomerID(uuid.New()),
 		merchantPID:  model.MerchantProfileID(uuid.New()),
 		merchantID:   model.ExternalMerchantID(uuid.New()),
-		branchPID:    model.MerchantBranchProfileID(uuid.New()),
+		branchPID:    model.MerchantOutletID(uuid.New()),
 		expires:      now.Add(15 * time.Minute),
 	}
 
@@ -173,6 +173,7 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		decisionuc.AllowAllNewCreditUsage{},
+		decisionuc.AllowNewCheckoutReference{},
 		newTestObserver(t),
 	)
 	require.NoError(t, err)
@@ -216,7 +217,7 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		DecisionID:                  h.decisionID,
 		CustomerID:                  h.customerID,
 		MerchantProfileID:           h.merchantPID,
-		MerchantBranchProfileID:     &h.branchPID,
+		MerchantOutletID:            &h.branchPID,
 		RequestedAmountMinor:        100_000,
 		ApprovedFinancedAmountMinor: 100_000,
 		UpfrontAmountMinor:          0,
@@ -243,10 +244,10 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		Currency:           model.IRRCurrency,
 		MaxTenureMonths:    12,
 	}
-	branch := model.MerchantBranchProfile{
+	branch := model.MerchantOutlet{
 		ID:                 h.branchPID,
 		ExternalMerchantID: h.merchantID,
-		Status:             model.ActiveMerchantBranchStatus,
+		Status:             model.ActiveOutletStatus,
 	}
 	account := model.CreditAccount{
 		CustomerID:          h.customerID,

@@ -54,7 +54,7 @@ func TestCreditDebitedNotification_OutboxAtomicWithExposure(t *testing.T) {
 	externalCustomerID := uuid.New()
 	merchantID := uuid.New()
 	externalMerchantID := uuid.New()
-	branchID := uuid.New()
+	outletID := uuid.New()
 	accountID := uuid.New()
 	decisionID := uuid.New()
 	contractID := uuid.New()
@@ -81,10 +81,10 @@ VALUES($1,$2,'test','active','low',12,'IR')`,
 		merchantID, externalMerchantID,
 	)
 	mustExec(
-		`INSERT INTO merchant_branch_profiles(
-id,external_merchant_id,external_branch_id,branch_type,status,jurisdiction,offer_preparation_mode
-) VALUES($1,$2,$3,'online','active','IR','on_start')`,
-		branchID, externalMerchantID, uuid.New(),
+		`INSERT INTO merchant_outlets(
+id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction,offer_preparation_mode
+) VALUES($1,$2,$3,$4,'active','["VIRTUAL"]','IR','on_start')`,
+		outletID, merchantID, externalMerchantID, uuid.New(),
 	)
 	mustExec(
 		`INSERT INTO decisions(
@@ -110,15 +110,15 @@ remaining_principal_amount_minor,status,expires_at,activated_at
 	verifyDeadline := now.Add(30 * time.Minute)
 	mustExec(
 		`INSERT INTO checkout_sessions(
-id,public_token,origin,merchant_profile_id,merchant_branch_profile_id,external_online_store_id,
+id,public_token,origin,merchant_profile_id,merchant_outlet_id,
 idempotency_key,merchant_order_id,offer_preparation_mode,customer_id,return_destination,return_url,
 requested_amount_minor,currency,status,decision_id,contract_id,expires_at,credit_kind,
 verification_pending_at,verification_deadline_at,verification_policy_version
 ) VALUES(
-$1,$2,'internal',$3,$4,$5,$6,$7,'on_start',$8,'default','https://merchant.example/return',
-100,'IRR','verify_pending',$9,$10,$11,'pay_next_month',$12,$13,'v1'
+$1,$2,'internal',$3,$4,$5,$6,'on_start',$7,'default','https://merchant.example/return',
+100,'IRR','verify_pending',$8,$9,$10,'pay_next_month',$11,$12,'v1'
 )`,
-		sessionID, publicToken, merchantID, branchID, uuid.New(), uuid.NewString(), uuid.NewString(),
+		sessionID, publicToken, merchantID, outletID, uuid.NewString(), uuid.NewString(),
 		customerID, decisionID, contractID, now.Add(time.Hour), now, verifyDeadline,
 	)
 

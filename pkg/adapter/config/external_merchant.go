@@ -17,13 +17,24 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 )
 
-const MerchantParticipationTopic = "merchant.business.line.participation.requests.v1"
+const (
+	MerchantParticipationTopic          = "merchant.business.line.participation.requests.v1"
+	MerchantLifecycleTopic              = "merchant.lifecycle.events.v1"
+	MerchantOutletLifecycleTopic        = "merchant.outlet.lifecycle.events.v1"
+	MerchantParticipationLifecycleTopic = "merchant.business.line.participation.events.v1"
+)
 
-// ExternalMerchant configures the private Merchant participation integration.
+// ExternalMerchant configures the private Merchant participation and reference integrations.
 type ExternalMerchant struct {
 	Provider string               `yaml:"provider"`
 	Noop     ExternalMerchantNoop `yaml:"noop"`
 	GRPC     ExternalMerchantGRPC `yaml:"grpc"`
+}
+
+// MerchantClients is the paired participation + reference surface over one dial.
+type MerchantClients struct {
+	Participation merchant.Client
+	Reference     merchant.ReferenceClient
 }
 
 type ExternalMerchantNoop struct{}
@@ -44,13 +55,30 @@ type ExternalMerchantGRPCTLS struct {
 }
 
 // NewExternalMerchantClient uses the same lifecycle and TLS infrastructure as other external services.
+// Deprecated path for callers that only need participation; prefer NewExternalMerchantClients.
 func (c *Config) NewExternalMerchantClient(breaker circuitbreaker.CircuitBreaker, logger log.Logger) (merchant.Client, io.Closer, error) {
-	const op = "config.Config.NewExternalMerchantClient"
+	clients, closer, err := c.NewExternalMerchantClients(breaker, logger)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return clients.Participation, closer, nil
+}
+
+// NewExternalMerchantClients constructs participation and reference clients sharing one dial.
+func (c *Config) NewExternalMerchantClients(
+	breaker circuitbreaker.CircuitBreaker,
+	logger log.Logger,
+) (MerchantClients, io.Closer, error) {
+	const op = "config.Config.NewExternalMerchantClients"
 
 	e := c.External.Merchant
 	switch merchantext.Provider(e.Provider) {
 	case "", merchantext.NoopProvider:
-		return merchantnoop.New(), nil, nil
+		return MerchantClients{
+			Participation: merchantnoop.New(),
+			Reference:     merchantnoop.NewReferenceClient(),
+		}, nil, nil
 
 	case merchantext.GRPCProvider:
 		conn, err := merchantgrpc.Dial(e.GRPC.Address, merchantgrpc.TLSConfig{
@@ -60,7 +88,7 @@ func (c *Config) NewExternalMerchantClient(breaker circuitbreaker.CircuitBreaker
 			ServerName: e.GRPC.TLS.ServerName,
 		})
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: dial merchant service: %w", op, err)
+			return MerchantClients{}, nil, fmt.Errorf("%s: dial merchant service: %w", op, err)
 		}
 
 		pingCtx, cancel := context.WithTimeout(context.Background(), e.GRPC.ConnectionTimeout)
@@ -70,15 +98,23 @@ func (c *Config) NewExternalMerchantClient(breaker circuitbreaker.CircuitBreaker
 			logger.With("address", e.GRPC.Address).Warn(log.Msg("merchant grpc service not ready at startup; continuing"))
 		}
 
-		client, err := merchantgrpc.New(conn, e.GRPC.Timeout, breaker)
+		participation, err := merchantgrpc.New(conn, e.GRPC.Timeout, breaker)
 		if err != nil {
-			return nil, nil, errors.Join(fmt.Errorf("%s: construct merchant client: %w", op, err), conn.Close())
+			return MerchantClients{}, nil, errors.Join(fmt.Errorf("%s: construct merchant client: %w", op, err), conn.Close())
 		}
 
-		return client, conn, nil
+		reference, err := merchantgrpc.NewReferenceClient(conn, e.GRPC.Timeout, breaker)
+		if err != nil {
+			return MerchantClients{}, nil, errors.Join(fmt.Errorf("%s: construct merchant reference client: %w", op, err), conn.Close())
+		}
+
+		return MerchantClients{
+			Participation: participation,
+			Reference:     reference,
+		}, conn, nil
 
 	default:
-		return nil, nil, fmt.Errorf("%s: unsupported external merchant provider %q", op, e.Provider)
+		return MerchantClients{}, nil, fmt.Errorf("%s: unsupported external merchant provider %q", op, e.Provider)
 	}
 }
 
@@ -107,6 +143,34 @@ func (c *Config) validateMerchantParticipation() error {
 			strings.TrimSpace(e.GRPC.TLS.CAFile) == "" || strings.TrimSpace(e.GRPC.TLS.CertFile) == "" ||
 			strings.TrimSpace(e.GRPC.TLS.KeyFile) == "" || strings.TrimSpace(e.GRPC.TLS.ServerName) == "" {
 			return fmt.Errorf("%s: Merchant address, timeouts and all mTLS fields are required", op)
+		}
+
+		lifecycleTopics := []string{
+			k.Topics.MerchantLifecycle,
+			k.Topics.MerchantOutletLifecycle,
+			k.Topics.MerchantParticipationLifecycle,
+		}
+		expectedLifecycle := []string{
+			MerchantLifecycleTopic,
+			MerchantOutletLifecycleTopic,
+			MerchantParticipationLifecycleTopic,
+		}
+		for i, name := range lifecycleTopics {
+			if name != expectedLifecycle[i] {
+				return fmt.Errorf("%s: Merchant gRPC requires lifecycle topic %s", op, expectedLifecycle[i])
+			}
+
+			found := false
+			for _, subscribedName := range k.Consumer.SubscriptionTopics() {
+				if subscribedName == name {
+					found = true
+					break
+				}
+			}
+
+			if !found {
+				return fmt.Errorf("%s: Merchant gRPC requires subscription to %s", op, expectedLifecycle[i])
+			}
 		}
 
 		if c.Infrastructure.Messaging.Provider != "kafka" || topic != MerchantParticipationTopic || !subscribed || !task.Enabled {

@@ -2,6 +2,7 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -37,12 +38,40 @@ func (uc *UseCase) CreatePartner(
 
 	uc.observer.SessionCreateRequested(ctx, input.ExternalMerchantID)
 
+	// Sales admission is outside the write Tx. Peek without a row lock; only
+	// expected new origination calls Merchant Reference GetOutlet up front.
+	// If the write path later discovers it must originate after a stale peek,
+	// it rolls back with errPartnerOriginationAdmissionRequired and we admit
+	// then retry once. Cross-service TOCTOU after admission remains.
+	admitted, err := uc.admitPartnerCreateIfOrigination(ctx, input.CheckoutSessionRequest)
+	if err != nil {
+		return CreatePartnerOutput{}, err
+	}
+
 	session, result, err := uc.createOrReplaySession(
 		ctx,
 		input.CheckoutSessionRequest,
 		nil,
 		input.CustomerPhone,
+		admitted,
 	)
+	if errors.Is(err, errPartnerOriginationAdmissionRequired) {
+		if admitErr := uc.admitPartnerNewCheckout(
+			ctx,
+			input.ExternalMerchantID,
+			input.ExternalOutletID,
+		); admitErr != nil {
+			return CreatePartnerOutput{}, admitErr
+		}
+
+		session, result, err = uc.createOrReplaySession(
+			ctx,
+			input.CheckoutSessionRequest,
+			nil,
+			input.CustomerPhone,
+			true,
+		)
+	}
 	if err != nil {
 		return CreatePartnerOutput{}, err
 	}

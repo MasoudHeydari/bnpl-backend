@@ -36,7 +36,7 @@ type newDeps struct {
 	pool                       repo.Pool
 	checkoutSession            repo.CheckoutSession
 	merchantProfile            repo.MerchantProfile
-	merchantBranchProfile      repo.MerchantBranchProfile
+	merchantOutlet             repo.MerchantOutlet
 	customerProfile            repo.CustomerProfile
 	creditAccount              repo.CreditAccount
 	contract                   repo.Contract
@@ -157,7 +157,7 @@ func newTestDeps(t *testing.T) newDeps {
 		pool:                       pool,
 		checkoutSession:            mock.NewCheckoutSession(t),
 		merchantProfile:            mock.NewMerchantProfile(t),
-		merchantBranchProfile:      mock.NewMerchantBranchProfile(t),
+		merchantOutlet:             mock.NewMerchantOutlet(t),
 		customerProfile:            mock.NewCustomerProfile(t),
 		contract:                   mock.NewContract(t),
 		paymentAttempt:             mock.NewPaymentAttempt(t),
@@ -202,7 +202,7 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		d.pool,
 		d.checkoutSession,
 		d.merchantProfile,
-		d.merchantBranchProfile,
+		d.merchantOutlet,
 		d.customerProfile,
 		creditAccount,
 		d.contract,
@@ -230,6 +230,7 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		d.phoneCanonicalizer,
 		d.otpUC,
 		d.otpTemplateID,
+		allowCheckoutReference{},
 		sagaRepo,
 		sagaExec,
 		sagaDef,
@@ -337,11 +338,11 @@ func TestNew_RequiresMerchantProfileRepository(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestNew_RequiresMerchantBranchProfileRepository(t *testing.T) {
+func TestNew_RequiresMerchantOutletRepository(t *testing.T) {
 	t.Parallel()
 
 	deps := newTestDeps(t)
-	deps.merchantBranchProfile = nil
+	deps.merchantOutlet = nil
 
 	_, err := deps.newUseCase(t)
 	require.Error(t, err)

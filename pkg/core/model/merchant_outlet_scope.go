@@ -4,7 +4,7 @@ package model
 // A selected scope with no IDs grants access to no outlets.
 type MerchantOutletScope struct {
 	Kind      MerchantOutletScopeKind
-	OutletIDs []ExternalBranchID
+	OutletIDs []ExternalOutletID
 }
 
 // MerchantOutletScopeKind describes whether a grant is merchant-wide or outlet-specific.
@@ -28,6 +28,32 @@ func (s MerchantOutletScope) IsValid() bool {
 			}
 		}
 		return true
+
+	default:
+		return false
+	}
+}
+
+// AllowsOutlet reports whether an outlet-scoped operation on outletID is
+// authorized by scope. ALL_OUTLETS allows every outlet of the merchant;
+// SELECTED_OUTLETS allows only the listed outlets.
+func (s MerchantOutletScope) AllowsOutlet(outletID ExternalOutletID) bool {
+	if outletID.IsZero() || !s.IsValid() {
+		return false
+	}
+
+	switch s.Kind {
+	case AllMerchantOutlets:
+		return true
+
+	case SelectedMerchantOutlets:
+		for _, id := range s.OutletIDs {
+			if id == outletID {
+				return true
+			}
+		}
+
+		return false
 
 	default:
 		return false

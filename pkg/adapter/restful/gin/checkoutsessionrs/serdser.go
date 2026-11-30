@@ -28,8 +28,10 @@ import (
 // return_destination is a symbolic name registered during merchant onboarding.
 // Arbitrary return URLs are never accepted.
 type createPartnerRequest struct {
-	ExternalOnlineStoreID model.ExternalOnlineStoreID `json:"external_online_store_id" binding:"required" format:"uuid"`
-	MerchantOrderID       string                      `json:"merchant_order_id" binding:"required,max=256" maxLength:"256"`
+	// OutletID is the Merchant-owned selling point. The authenticated terminal
+	// outlet is authoritative; a mismatched body value is rejected.
+	OutletID        model.ExternalOutletID `json:"outlet_id" binding:"required" format:"uuid"`
+	MerchantOrderID string                 `json:"merchant_order_id" binding:"required,max=256" maxLength:"256"`
 	// Distinct idempotency keys allow a new attempt after a terminal checkout.
 	IdempotencyKey    string `json:"idempotency_key" binding:"max=256" maxLength:"256"`
 	CustomerReference string `json:"customer_reference" binding:"max=256" maxLength:"256"`
@@ -188,7 +190,9 @@ type returnDestinationResponse struct {
 }
 
 func toCreatePartnerInput(c *gin.Context) (checkoutsessionuc.CreatePartnerInput, bool) {
-	merchantID, ok := authenticatedMerchantID(c)
+	const op = "checkoutsessionrs.toCreatePartnerInput"
+
+	principal, ok := authenticatedPartnerPrincipal(c)
 	if !ok {
 		return checkoutsessionuc.CreatePartnerInput{}, false
 	}
@@ -203,38 +207,64 @@ func toCreatePartnerInput(c *gin.Context) (checkoutsessionuc.CreatePartnerInput,
 		return checkoutsessionuc.CreatePartnerInput{}, false
 	}
 
+	if principal.ExternalOutletID.IsZero() {
+		serdser.SerErr(c, cerr.Unauthorized(
+			fmt.Errorf("%s: authenticated outlet is missing", op),
+		))
+		return checkoutsessionuc.CreatePartnerInput{}, false
+	}
+
+	// Terminal credential binds the checkout to one outlet. A body outlet that
+	// disagrees with the principal is rejected — never taken as authority.
+	if req.OutletID != principal.ExternalOutletID {
+		serdser.SerErr(c, cerr.NewPublic(
+			cerr.CodeForbidden,
+			"error.outlet_does_not_match_authenticated_terminal",
+			fmt.Errorf("%s: body outlet_id does not match authenticated outlet", op),
+			cerr.Details{Fields: []string{"outlet_id"}},
+		))
+		return checkoutsessionuc.CreatePartnerInput{}, false
+	}
+
 	return checkoutsessionuc.CreatePartnerInput{
 		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
-			ExternalMerchantID:    merchantID,
-			ExternalOnlineStoreID: req.ExternalOnlineStoreID,
-			MerchantOrderID:       strings.TrimSpace(req.MerchantOrderID),
-			IdempotencyKey:        strings.TrimSpace(req.IdempotencyKey),
-			CustomerReference:     strings.TrimSpace(req.CustomerReference),
-			ReturnDestination:     req.ReturnDestination,
-			MerchantState:         req.MerchantState,
-			RequestedAmountMinor:  req.RequestedAmountMinor,
-			Currency:              req.Currency,
+			ExternalMerchantID:   principal.ExternalMerchantID,
+			ExternalOutletID:     principal.ExternalOutletID,
+			MerchantOrderID:      strings.TrimSpace(req.MerchantOrderID),
+			IdempotencyKey:       strings.TrimSpace(req.IdempotencyKey),
+			CustomerReference:    strings.TrimSpace(req.CustomerReference),
+			ReturnDestination:    req.ReturnDestination,
+			MerchantState:        req.MerchantState,
+			RequestedAmountMinor: req.RequestedAmountMinor,
+			Currency:             req.Currency,
 		},
 		// Pass raw customer_phone unchanged — no TrimSpace, no country rules.
 		CustomerPhone: req.CustomerPhone,
 	}, true
 }
 
-func authenticatedMerchantID(c *gin.Context) (model.ExternalMerchantID, bool) {
-	const op = "checkoutsessionrs.authenticatedMerchantID"
+func authenticatedPartnerPrincipal(c *gin.Context) (merchantterminal.MerchantPrincipal, bool) {
+	const op = "checkoutsessionrs.authenticatedPartnerPrincipal"
 
-	// Partner terminal authentication is the source of truth for merchant
-	// identity on partner routes.
 	principal, ok := merchantterminal.MerchantPrincipalFromContext(c.Request.Context())
 	if ok {
-		return principal.ExternalMerchantID, true
+		return principal, true
 	}
 
 	serdser.SerErr(c, cerr.Unauthorized(
 		fmt.Errorf("%s: terminal principal is missing", op),
 	))
 
-	return model.ExternalMerchantID{}, false
+	return merchantterminal.MerchantPrincipal{}, false
+}
+
+func authenticatedMerchantID(c *gin.Context) (model.ExternalMerchantID, bool) {
+	principal, ok := authenticatedPartnerPrincipal(c)
+	if !ok {
+		return model.ExternalMerchantID{}, false
+	}
+
+	return principal.ExternalMerchantID, true
 }
 
 func authenticatedExternalSubjectID(c *gin.Context) (model.ExternalSubjectID, bool) {
@@ -436,9 +466,17 @@ func toVerifyByMerchantInput(c *gin.Context) (checkoutsessionuc.VerifyByMerchant
 		return checkoutsessionuc.VerifyByMerchantInput{}, false
 	}
 
+	if principal.MerchantOutletID.IsZero() {
+		serdser.SerErr(c, cerr.Unauthorized(
+			fmt.Errorf("%s: authenticated outlet is missing", op),
+		))
+		return checkoutsessionuc.VerifyByMerchantInput{}, false
+	}
+
 	return checkoutsessionuc.VerifyByMerchantInput{
 		CheckoutSessionToken: token,
 		ExternalMerchantID:   principal.ExternalMerchantID,
+		MerchantOutletID:     principal.MerchantOutletID,
 		MerchantOrderID:      req.MerchantOrderID,
 		TerminalID:           principal.MerchantTerminalID,
 	}, true
@@ -493,8 +531,17 @@ func toConfirmResponse(output checkoutsessionuc.ConfirmOutput) confirmResponse {
 }
 
 func toUpsertReturnDestinationInput(c *gin.Context) (checkoutsessionuc.UpsertReturnDestinationInput, bool) {
-	merchantID, ok := authenticatedMerchantID(c)
+	const op = "checkoutsessionrs.toUpsertReturnDestinationInput"
+
+	principal, ok := authenticatedPartnerPrincipal(c)
 	if !ok {
+		return checkoutsessionuc.UpsertReturnDestinationInput{}, false
+	}
+
+	if principal.ExternalOutletID.IsZero() || principal.MerchantOutletID.IsZero() {
+		serdser.SerErr(c, cerr.Unauthorized(
+			fmt.Errorf("%s: authenticated outlet is missing", op),
+		))
 		return checkoutsessionuc.UpsertReturnDestinationInput{}, false
 	}
 
@@ -509,7 +556,9 @@ func toUpsertReturnDestinationInput(c *gin.Context) (checkoutsessionuc.UpsertRet
 	}
 
 	return checkoutsessionuc.UpsertReturnDestinationInput{
-		ExternalMerchantID: merchantID,
+		ExternalMerchantID: principal.ExternalMerchantID,
+		ExternalOutletID:   principal.ExternalOutletID,
+		MerchantOutletID:   principal.MerchantOutletID,
 		DestinationName:    destinationName,
 		// Pass the raw URL unchanged. Leading/trailing whitespace must be rejected
 		// by Core policy, not silently normalized at the REST boundary.

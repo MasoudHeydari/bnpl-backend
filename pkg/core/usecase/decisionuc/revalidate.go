@@ -69,7 +69,7 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 			customerProfileQ := uc.customerProfile.Tx(tx)
 			creditAccountQ := uc.creditAccount.Tx(tx)
 			merchantProfileQ := uc.merchantProfile.Tx(tx)
-			merchantBranchProfileQ := uc.merchantBranchProfile.Tx(tx)
+			merchantOutletQ := uc.merchantOutlet.Tx(tx)
 
 			decision, err := decisionQ.GetByID(ctx, input.DecisionID)
 			if err != nil {
@@ -163,14 +163,14 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				return nil
 			}
 
-			var branchProfile *model.MerchantBranchProfile
-			if allocation.MerchantBranchProfileID != nil && !allocation.MerchantBranchProfileID.IsZero() {
-				branch, branchErr := merchantBranchProfileQ.GetByID(ctx, *allocation.MerchantBranchProfileID)
-				if branchErr != nil {
-					return fmt.Errorf("%s: load merchant branch profile: %w", op, branchErr)
+			var outletProfile *model.MerchantOutlet
+			if allocation.MerchantOutletID != nil && !allocation.MerchantOutletID.IsZero() {
+				loadedOutlet, outletErr := merchantOutletQ.GetByID(ctx, *allocation.MerchantOutletID)
+				if outletErr != nil {
+					return fmt.Errorf("%s: load merchant outlet: %w", op, outletErr)
 				}
 
-				branchProfile = &branch
+				outletProfile = &loadedOutlet
 			}
 
 			creditAccount, hasCreditAccount, err := loadCurrentCreditAccount(
@@ -207,7 +207,7 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				allocation.Currency,
 				customerProfile,
 				merchantProfile,
-				branchProfile,
+				outletProfile,
 				creditAccount,
 				hasCreditAccount,
 			)

@@ -6,10 +6,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-// ProvisionInput identifies the merchant to provision a terminal for.
+// ProvisionInput identifies the outlet to provision a terminal for.
 type ProvisionInput struct {
-	// ExternalMerchantID is the merchant that will own the terminal.
+	// ExternalMerchantID is the merchant that owns the outlet.
 	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that will own the terminal.
+	ExternalOutletID model.ExternalOutletID
 
 	// IdempotencyKey makes retries return the same terminal and API key.
 	IdempotencyKey string
@@ -43,10 +46,13 @@ type ProvisionOutput struct {
 	Replayed bool
 }
 
-// GetInput identifies the merchant whose terminal should be loaded.
+// GetInput identifies the outlet whose terminal should be loaded.
 type GetInput struct {
 	// ExternalMerchantID is the merchant taken from the gateway auth subject.
 	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that owns the terminal.
+	ExternalOutletID model.ExternalOutletID
 }
 
 // GetActiveCredential describes the active API key of a terminal without the
@@ -98,11 +104,14 @@ type GetOutput struct {
 	Items []GetTerminal
 }
 
-// RotateInput describes a credential rotation for the authenticated merchant's
+// RotateInput describes a credential rotation for the authenticated outlet's
 // terminal.
 type RotateInput struct {
 	// ExternalMerchantID is the merchant taken from the gateway auth subject.
 	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that owns the terminal.
+	ExternalOutletID model.ExternalOutletID
 
 	// GracePeriod is how long the previous credential stays accepted. Nil
 	// selects Config.DefaultGrace; zero retires the previous credential at once.
@@ -159,6 +168,9 @@ type RotateOutput struct {
 type RetireInput struct {
 	// ExternalMerchantID is the merchant taken from the gateway auth subject.
 	ExternalMerchantID model.ExternalMerchantID
+
+	// ExternalOutletID is the outlet that owns the terminal.
+	ExternalOutletID model.ExternalOutletID
 
 	// CredentialID is the credential to retire.
 	CredentialID model.MerchantTerminalCredentialID

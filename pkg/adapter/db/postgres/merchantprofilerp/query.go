@@ -2,9 +2,11 @@ package merchantprofilerp
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -13,11 +15,8 @@ const merchantProfileColumns = `
 	id,
 	external_merchant_id,
 	display_name,
-	legal_name,
-	logo_url,
-	support_phone,
-	support_email,
 	status,
+	commercial_status,
 	funding_models,
 	settlement_models,
 	currencies,
@@ -25,8 +24,8 @@ const merchantProfileColumns = `
 	max_amount_minor,
 	currency,
 	max_tenure_months,
-	requires_branch_mode,
 	jurisdiction,
+	aggregate_version,
 	created_at,
 	updated_at
 `
@@ -37,10 +36,6 @@ func Create[Q postgres.Queryer](
 	q Q,
 	merchantID model.ExternalMerchantID,
 	displayName string,
-	legalName string,
-	logoURL string,
-	supportPhone string,
-	supportEmail string,
 	status model.MerchantStatus,
 	fundingModels []model.FundingModel,
 	settlementModels []model.SettlementModel,
@@ -49,7 +44,6 @@ func Create[Q postgres.Queryer](
 	maxAmountMinor uint64,
 	currency model.Currency,
 	maxTenureMonths uint,
-	requiresBranchMode bool,
 	jurisdiction model.Jurisdiction,
 	createdAt time.Time,
 	updatedAt time.Time,
@@ -67,10 +61,6 @@ func Create[Q postgres.Queryer](
 INSERT INTO merchant_profiles (
 	external_merchant_id,
 	display_name,
-	legal_name,
-	logo_url,
-	support_phone,
-	support_email,
 	status,
 	funding_models,
 	settlement_models,
@@ -79,12 +69,11 @@ INSERT INTO merchant_profiles (
 	max_amount_minor,
 	currency,
 	max_tenure_months,
-	requires_branch_mode,
 	jurisdiction,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING` + merchantProfileColumns
 
 	return postgres.QueryOne[model.MerchantProfile](
@@ -94,10 +83,6 @@ RETURNING` + merchantProfileColumns
 		query,
 		merchantID,
 		displayName,
-		legalName,
-		logoURL,
-		supportPhone,
-		supportEmail,
 		status,
 		fundingModels,
 		settlementModels,
@@ -106,7 +91,6 @@ RETURNING` + merchantProfileColumns
 		maxAmountMinor,
 		currency,
 		maxTenureMonths,
-		requiresBranchMode,
 		jurisdiction,
 		createdAt,
 		updatedAt,
@@ -179,4 +163,63 @@ func LockByMerchantID[Q postgres.Queryer](
 		query,
 		merchantID,
 	)
+}
+
+// ApplyReferenceProjection updates Merchant-owned projection fields
+// (display_name, commercial_status) when aggregateVersion is newer. It never
+// writes the BNPL-owned status, funding, settlement, risk, or limit columns.
+func ApplyReferenceProjection[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	merchantID model.ExternalMerchantID,
+	displayName string,
+	commercialStatus model.MerchantCommercialStatus,
+	aggregateVersion int64,
+	updatedAt time.Time,
+) (bool, error) {
+	const op = "merchantprofilerp.ApplyReferenceProjection"
+
+	if aggregateVersion <= 0 {
+		return false, fmt.Errorf("%s: aggregate version must be positive", op)
+	}
+
+	if !commercialStatus.IsValid() {
+		return false, fmt.Errorf("%s: unsupported commercial status %q", op, commercialStatus)
+	}
+
+	if err := postgres.RequiredTimes(map[string]time.Time{"updated_at": updatedAt}); err != nil {
+		return false, err
+	}
+
+	const query = `
+UPDATE merchant_profiles
+SET
+	display_name = $2,
+	commercial_status = $3,
+	aggregate_version = $4,
+	updated_at = $5
+WHERE external_merchant_id = $1
+  AND aggregate_version < $4
+RETURNING` + merchantProfileColumns
+
+	_, err := postgres.QueryOne[model.MerchantProfile](
+		ctx,
+		q,
+		"apply merchant reference projection",
+		query,
+		merchantID,
+		displayName,
+		commercialStatus,
+		aggregateVersion,
+		updatedAt,
+	)
+	if err != nil {
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return false, nil
+		}
+
+		return false, err
+	}
+
+	return true, nil
 }

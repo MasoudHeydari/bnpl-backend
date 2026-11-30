@@ -48,7 +48,10 @@ func (uc *UseCase) evaluateSession(
 		))
 	}
 
-	var externalSubjectID model.ExternalSubjectID
+	var (
+		externalSubjectID model.ExternalSubjectID
+		externalOutletID  model.ExternalOutletID
+	)
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		customerProfileQ := uc.customerProfile.Conn(conn)
 		profile, profileErr := customerProfileQ.GetByID(ctx, *session.CustomerID)
@@ -57,6 +60,15 @@ func (uc *UseCase) evaluateSession(
 		}
 
 		externalSubjectID = profile.ExternalSubjectID
+
+		outletQ := uc.merchantOutlet.Conn(conn)
+		outlet, outletErr := outletQ.GetByID(ctx, session.MerchantOutletID)
+		if outletErr != nil {
+			return outletErr
+		}
+
+		externalOutletID = outlet.ExternalOutletID
+
 		return nil
 	})
 	if err != nil {
@@ -77,9 +89,9 @@ func (uc *UseCase) evaluateSession(
 		),
 		ExternalSubjectID: externalSubjectID,
 		PurchaseContext: decisionuc.PurchaseContext{
-			Channel:               model.OnlinePurchaseChannel,
-			ExternalOnlineStoreID: session.ExternalOnlineStoreID,
-			MerchantOrderID:       session.MerchantOrderID,
+			Channel:          model.OnlinePurchaseChannel,
+			ExternalOutletID: externalOutletID,
+			MerchantOrderID:  session.MerchantOrderID,
 		},
 		RequestedAmountMinor: session.RequestedAmountMinor,
 		Currency:             session.Currency,
@@ -175,9 +187,9 @@ func isSessionTerminalDecisionDenial(reasonCodes []string) bool {
 			model.CollectionsGracePeriodExceededDecisionReason,
 			model.CustomerProfileNotActiveDecisionReason,
 			model.MerchantProfileNotActiveDecisionReason,
-			model.MerchantBranchProfileRequiredDecisionReason,
-			model.MerchantBranchProfileNotActiveDecisionReason,
-			model.MerchantBranchDoesNotBelongToMerchantDecisionReason,
+			model.MerchantOutletRequiredDecisionReason,
+			model.MerchantOutletNotActiveDecisionReason,
+			model.MerchantOutletDoesNotBelongToMerchantDecisionReason,
 			model.CurrencyNotSupportedDecisionReason,
 			model.MerchantAmountCurrencyMismatchDecisionReason,
 			model.JurisdictionMismatchDecisionReason:

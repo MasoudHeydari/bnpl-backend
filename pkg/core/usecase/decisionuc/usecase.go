@@ -5,6 +5,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
@@ -20,7 +21,7 @@ type UseCase struct {
 	customerProfile            repo.CustomerProfile
 	creditAccount              repo.CreditAccount
 	merchantProfile            repo.MerchantProfile
-	merchantBranchProfile      repo.MerchantBranchProfile
+	merchantOutlet             repo.MerchantOutlet
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation
 	policyAssignment           repo.PolicyAssignment
 	installment                repo.Installment
@@ -36,6 +37,10 @@ type UseCase struct {
 	// existing Decision must not consult this capability.
 	jurisdictions   domaincapability.OriginationJurisdictions
 	businessMetrics coremetrics.BusinessMetrics
+
+	// reference admits new Decision origination via Merchant GetOutlet.
+	// Idempotent replay never consults it.
+	reference extmerchant.ReferenceClient
 
 	// newCreditUsageGuard fail-closes new Decision origination when collections
 	// default (or other) restrictions prohibit new credit usage.
@@ -53,7 +58,7 @@ func New(
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	policyAssignment repo.PolicyAssignment,
 	installment repo.Installment,
@@ -68,13 +73,14 @@ func New(
 	jurisdictions domaincapability.OriginationJurisdictions,
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard NewCreditUsageGuard,
+	reference extmerchant.ReferenceClient,
 	observer Observer,
 ) (*UseCase, error) {
 	const op = "decisionuc.New"
 
 	if pool == nil || decision == nil || customerProfile == nil ||
 		creditAccount == nil ||
-		merchantProfile == nil || merchantBranchProfile == nil ||
+		merchantProfile == nil || merchantOutlet == nil ||
 		checkoutDecisionAllocation == nil || policyAssignment == nil ||
 		installment == nil || installmentCharge == nil ||
 		outbox == nil || clk == nil || fingerprintHasher == nil ||
@@ -94,6 +100,10 @@ func New(
 		return nil, fmt.Errorf("%s: new credit usage guard is required", op)
 	}
 
+	if reference == nil {
+		return nil, fmt.Errorf("%s: merchant reference client is required", op)
+	}
+
 	if observer == nil {
 		return nil, fmt.Errorf("%s: observer is required", op)
 	}
@@ -104,7 +114,7 @@ func New(
 		customerProfile:            customerProfile,
 		creditAccount:              creditAccount,
 		merchantProfile:            merchantProfile,
-		merchantBranchProfile:      merchantBranchProfile,
+		merchantOutlet:             merchantOutlet,
 		checkoutDecisionAllocation: checkoutDecisionAllocation,
 		policyAssignment:           policyAssignment,
 		installment:                installment,
@@ -119,6 +129,7 @@ func New(
 		jurisdictions:              jurisdictions,
 		businessMetrics:            businessMetrics,
 		newCreditUsageGuard:        newCreditUsageGuard,
+		reference:                  reference,
 		observer:                   observer,
 	}, nil
 }

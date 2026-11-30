@@ -15,10 +15,10 @@ import (
 //	@Description	Evaluates checkout feasibility for a customer/merchant pair and persists a decision.
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id in the body.
 //	@Description	purchase_context.type must be "pos" or "online"; the channel is explicit and is never inferred from optional fields.
-//	@Description	For type=pos, purchase_context.external_pos_gps_id is required; external_online_store_id and merchant_order_id are forbidden.
-//	@Description	For type=online, purchase_context.external_online_store_id is required; external_pos_gps_id is forbidden; merchant_order_id is optional (max 256 characters).
+//	@Description	For type=pos, purchase_context.external_pos_gps_id is required; external_outlet_id and merchant_order_id are forbidden.
+//	@Description	For type=online, purchase_context.external_outlet_id is required; external_pos_gps_id is forbidden; merchant_order_id is optional (max 256 characters).
 //	@Description	Malformed purchase_context combinations are rejected with HTTP 400 before the use case runs.
-//	@Description	BNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id or external_branch_id.
+//	@Description	BNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id or external_outlet_id.
 //	@Description	Requires an authenticated customer subject, an eligible customer profile, and an active credit limit.
 //	@Description	An approved (including domain conditional / partial financing) checkout Decision atomically creates and returns the persisted installment offer
 //	@Description	(installment IDs, status, order, due date, principal, upfront, fees, totals, payable-now, and total payable).

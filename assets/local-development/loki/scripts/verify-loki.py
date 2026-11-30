@@ -3,7 +3,7 @@
 import json, os, time, uuid, urllib.request, urllib.parse
 from pathlib import Path
 from datetime import datetime, timezone
-ROOT=Path(__file__).resolve().parent.parent
+ROOT=Path(__file__).resolve().parents[4]
 settings={}
 envfile=Path(os.environ.get('ENV_FILE', ROOT/'.env'))
 if envfile.exists():
@@ -12,7 +12,7 @@ if envfile.exists():
             k,v=line.split('=',1); settings[k.strip()]=v.strip().strip('"\'')
 def setting(k,default): return os.environ.get(k,settings.get(k,default))
 services=['identity','merchant','location','bnpl','document','financial-core','customer','notification']
-base=setting('LOKI_URL','http://127.0.0.1:3100').rstrip('/')
+base=setting('LOKI_URL',f"http://{setting('COMPOSE_PUBLISH_HOST','127.0.0.1')}:{setting('LOKI_PORT','3100')}").rstrip('/')
 run=str(uuid.uuid4()); fixtures={}; paths=[]
 def query(q):
     params=urllib.parse.urlencode(dict(query=q,start=time.time_ns()-600_000_000_000,end=time.time_ns(),limit=200,direction='FORWARD'))
@@ -24,7 +24,7 @@ try:
         key=service.upper().replace('-','_'); name=service+'-service'
         if setting(key+'_LOG_SOURCE','host')!='host':
             raise SystemExit('Host verifier requires all eight *_LOG_SOURCE=host; Docker must be verified separately.')
-        folder=Path(setting(key+'_LOG_DIR','./logs/'+name))
+        folder=Path(setting(key+'_LOG_DIR','./assets/local-development/logs/'+name))
         if not folder.is_absolute(): folder=ROOT/folder
         if not folder.is_dir(): raise SystemExit('Missing log directory: '+str(folder))
         ts=datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')

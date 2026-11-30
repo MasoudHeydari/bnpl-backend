@@ -32,7 +32,6 @@ type Terms struct {
 	SettlementModels   []model.SettlementModel
 	Currencies         []model.Currency
 	RiskTier           model.RiskTier
-	RequiresBranchMode bool
 	Jurisdiction       model.Jurisdiction
 	CreditKinds        []model.CreditKind
 }

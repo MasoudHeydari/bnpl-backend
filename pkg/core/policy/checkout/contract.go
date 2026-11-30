@@ -121,7 +121,7 @@ type Terms struct {
 	Repayment RepaymentTerms
 }
 
-// EligibilityInput carries customer/merchant/branch/credit-limit context
+// EligibilityInput carries customer/merchant/outlet/credit-limit context
 // needed to gate a checkout request. Now must be supplied by the caller.
 type EligibilityInput struct {
 	// Now is the evaluation clock supplied by the caller.
@@ -130,14 +130,12 @@ type EligibilityInput struct {
 	RequestedAmountMinor uint64
 	// Currency is the currency of RequestedAmountMinor.
 	Currency model.Currency
-	// BranchRequested reports whether the checkout targets a specific merchant branch.
-	BranchRequested bool
 	// CustomerProfile is the customer profile under evaluation.
 	CustomerProfile model.CustomerProfile
 	// MerchantProfile is the merchant profile under evaluation.
 	MerchantProfile model.MerchantProfile
-	// MerchantBranchProfile is the branch profile when BranchRequested is true.
-	MerchantBranchProfile *model.MerchantBranchProfile
+	// MerchantOutlet is the required selling point under evaluation.
+	MerchantOutlet *model.MerchantOutlet
 	// CreditAccount is the customer's current BNPL credit-capacity snapshot.
 	CreditAccount model.CreditAccount
 	// HasCreditAccount reports whether CreditAccount is present.

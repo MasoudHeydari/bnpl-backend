@@ -65,7 +65,7 @@ The intended platform will support:
 | PaymentAttempt | Payment initiation and reconciliation |
 | CreditLimit | Customer exposure management |
 | CollectionsCase / LegalCase | Delinquency and escalation workflows |
-| MerchantProfile / MerchantBranchProfile | Channel-neutral merchants and physical/online selling points |
+| MerchantProfile / MerchantOutlet | Channel-neutral merchants and physical/online selling points |
 | Restriction / Block | Risk controls |
 | Audit | Regulatory and operational traceability |
 

@@ -185,9 +185,9 @@ const (
 	// merchant's BNPL profile.
 	MerchantProfileDecisionTargetType DecisionTargetType = "merchant_profile"
 
-	// MerchantBranchProfileDecisionTargetType indicates the decision applies to
+	// MerchantOutletDecisionTargetType indicates the decision applies to
 	// a merchant branch BNPL profile.
-	MerchantBranchProfileDecisionTargetType DecisionTargetType = "merchant_branch_profile"
+	MerchantOutletDecisionTargetType DecisionTargetType = "merchant_outlet"
 
 	// ContractDecisionTargetType indicates the decision applies to a BNPL
 	// contract.
@@ -203,7 +203,7 @@ func (t DecisionTargetType) IsValid() bool {
 	switch t {
 	case CustomerProfileDecisionTargetType,
 		MerchantProfileDecisionTargetType,
-		MerchantBranchProfileDecisionTargetType,
+		MerchantOutletDecisionTargetType,
 		ContractDecisionTargetType,
 		CheckoutKeyDecisionTargetType:
 		return true

@@ -42,7 +42,7 @@ type CheckoutDecisionAllocationTxQueryer interface {
 		checkoutKey string,
 		customerID model.CustomerID,
 		merchantProfileID model.MerchantProfileID,
-		merchantBranchProfileID *model.MerchantBranchProfileID,
+		merchantOutletID *model.MerchantOutletID,
 		purchaseChannel model.PurchaseChannel,
 		purchaseSourceID uuid.UUID,
 		merchantOrderID *string,

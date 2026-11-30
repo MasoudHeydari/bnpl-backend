@@ -354,8 +354,8 @@ func (_c *CheckoutSessionTxQueryer_ClampExpiresAt_Call) RunAndReturn(run func(ct
 }
 
 // Create provides a mock function for the type CheckoutSessionTxQueryer
-func (_mock *CheckoutSessionTxQueryer) Create(ctx context.Context, merchantProfileID model.MerchantProfileID, merchantBranchProfileID model.MerchantBranchProfileID, onlineStoreID model.ExternalOnlineStoreID, merchantOrderID string, idempotencyKey string, publicToken model.CheckoutSessionToken, origin model.CheckoutSessionOrigin, customerReference string, customerPhoneCiphertext *string, customerPhoneKeyID *string, offerPreparationMode model.OfferPreparationMode, customerID *model.CustomerID, returnDestination string, returnURL string, merchantState string, requestedAmountMinor uint64, currency model.Currency, status model.CheckoutSessionStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.CheckoutSession, error) {
-	ret := _mock.Called(ctx, merchantProfileID, merchantBranchProfileID, onlineStoreID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)
+func (_mock *CheckoutSessionTxQueryer) Create(ctx context.Context, merchantProfileID model.MerchantProfileID, merchantOutletID model.MerchantOutletID, merchantOrderID string, idempotencyKey string, publicToken model.CheckoutSessionToken, origin model.CheckoutSessionOrigin, customerReference string, customerPhoneCiphertext *string, customerPhoneKeyID *string, offerPreparationMode model.OfferPreparationMode, customerID *model.CustomerID, returnDestination string, returnURL string, merchantState string, requestedAmountMinor uint64, currency model.Currency, status model.CheckoutSessionStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.CheckoutSession, error) {
+	ret := _mock.Called(ctx, merchantProfileID, merchantOutletID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
@@ -363,16 +363,16 @@ func (_mock *CheckoutSessionTxQueryer) Create(ctx context.Context, merchantProfi
 
 	var r0 model.CheckoutSession
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantBranchProfileID, model.ExternalOnlineStoreID, string, string, model.CheckoutSessionToken, model.CheckoutSessionOrigin, string, *string, *string, model.OfferPreparationMode, *model.CustomerID, string, string, string, uint64, model.Currency, model.CheckoutSessionStatus, time.Time, time.Time, time.Time) (model.CheckoutSession, error)); ok {
-		return returnFunc(ctx, merchantProfileID, merchantBranchProfileID, onlineStoreID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletID, string, string, model.CheckoutSessionToken, model.CheckoutSessionOrigin, string, *string, *string, model.OfferPreparationMode, *model.CustomerID, string, string, string, uint64, model.Currency, model.CheckoutSessionStatus, time.Time, time.Time, time.Time) (model.CheckoutSession, error)); ok {
+		return returnFunc(ctx, merchantProfileID, merchantOutletID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantBranchProfileID, model.ExternalOnlineStoreID, string, string, model.CheckoutSessionToken, model.CheckoutSessionOrigin, string, *string, *string, model.OfferPreparationMode, *model.CustomerID, string, string, string, uint64, model.Currency, model.CheckoutSessionStatus, time.Time, time.Time, time.Time) model.CheckoutSession); ok {
-		r0 = returnFunc(ctx, merchantProfileID, merchantBranchProfileID, onlineStoreID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletID, string, string, model.CheckoutSessionToken, model.CheckoutSessionOrigin, string, *string, *string, model.OfferPreparationMode, *model.CustomerID, string, string, string, uint64, model.Currency, model.CheckoutSessionStatus, time.Time, time.Time, time.Time) model.CheckoutSession); ok {
+		r0 = returnFunc(ctx, merchantProfileID, merchantOutletID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)
 	} else {
 		r0 = ret.Get(0).(model.CheckoutSession)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantBranchProfileID, model.ExternalOnlineStoreID, string, string, model.CheckoutSessionToken, model.CheckoutSessionOrigin, string, *string, *string, model.OfferPreparationMode, *model.CustomerID, string, string, string, uint64, model.Currency, model.CheckoutSessionStatus, time.Time, time.Time, time.Time) error); ok {
-		r1 = returnFunc(ctx, merchantProfileID, merchantBranchProfileID, onlineStoreID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletID, string, string, model.CheckoutSessionToken, model.CheckoutSessionOrigin, string, *string, *string, model.OfferPreparationMode, *model.CustomerID, string, string, string, uint64, model.Currency, model.CheckoutSessionStatus, time.Time, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, merchantProfileID, merchantOutletID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -387,8 +387,7 @@ type CheckoutSessionTxQueryer_Create_Call struct {
 // Create is a helper method to define mock.On call
 //   - ctx context.Context
 //   - merchantProfileID model.MerchantProfileID
-//   - merchantBranchProfileID model.MerchantBranchProfileID
-//   - onlineStoreID model.ExternalOnlineStoreID
+//   - merchantOutletID model.MerchantOutletID
 //   - merchantOrderID string
 //   - idempotencyKey string
 //   - publicToken model.CheckoutSessionToken
@@ -407,11 +406,11 @@ type CheckoutSessionTxQueryer_Create_Call struct {
 //   - expiresAt time.Time
 //   - createdAt time.Time
 //   - updatedAt time.Time
-func (_e *CheckoutSessionTxQueryer_Expecter) Create(ctx any, merchantProfileID any, merchantBranchProfileID any, onlineStoreID any, merchantOrderID any, idempotencyKey any, publicToken any, origin any, customerReference any, customerPhoneCiphertext any, customerPhoneKeyID any, offerPreparationMode any, customerID any, returnDestination any, returnURL any, merchantState any, requestedAmountMinor any, currency any, status any, expiresAt any, createdAt any, updatedAt any) *CheckoutSessionTxQueryer_Create_Call {
-	return &CheckoutSessionTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, merchantProfileID, merchantBranchProfileID, onlineStoreID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)}
+func (_e *CheckoutSessionTxQueryer_Expecter) Create(ctx any, merchantProfileID any, merchantOutletID any, merchantOrderID any, idempotencyKey any, publicToken any, origin any, customerReference any, customerPhoneCiphertext any, customerPhoneKeyID any, offerPreparationMode any, customerID any, returnDestination any, returnURL any, merchantState any, requestedAmountMinor any, currency any, status any, expiresAt any, createdAt any, updatedAt any) *CheckoutSessionTxQueryer_Create_Call {
+	return &CheckoutSessionTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, merchantProfileID, merchantOutletID, merchantOrderID, idempotencyKey, publicToken, origin, customerReference, customerPhoneCiphertext, customerPhoneKeyID, offerPreparationMode, customerID, returnDestination, returnURL, merchantState, requestedAmountMinor, currency, status, expiresAt, createdAt, updatedAt)}
 }
 
-func (_c *CheckoutSessionTxQueryer_Create_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, merchantBranchProfileID model.MerchantBranchProfileID, onlineStoreID model.ExternalOnlineStoreID, merchantOrderID string, idempotencyKey string, publicToken model.CheckoutSessionToken, origin model.CheckoutSessionOrigin, customerReference string, customerPhoneCiphertext *string, customerPhoneKeyID *string, offerPreparationMode model.OfferPreparationMode, customerID *model.CustomerID, returnDestination string, returnURL string, merchantState string, requestedAmountMinor uint64, currency model.Currency, status model.CheckoutSessionStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time)) *CheckoutSessionTxQueryer_Create_Call {
+func (_c *CheckoutSessionTxQueryer_Create_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, merchantOutletID model.MerchantOutletID, merchantOrderID string, idempotencyKey string, publicToken model.CheckoutSessionToken, origin model.CheckoutSessionOrigin, customerReference string, customerPhoneCiphertext *string, customerPhoneKeyID *string, offerPreparationMode model.OfferPreparationMode, customerID *model.CustomerID, returnDestination string, returnURL string, merchantState string, requestedAmountMinor uint64, currency model.Currency, status model.CheckoutSessionStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time)) *CheckoutSessionTxQueryer_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -421,49 +420,49 @@ func (_c *CheckoutSessionTxQueryer_Create_Call) Run(run func(ctx context.Context
 		if args[1] != nil {
 			arg1 = args[1].(model.MerchantProfileID)
 		}
-		var arg2 model.MerchantBranchProfileID
+		var arg2 model.MerchantOutletID
 		if args[2] != nil {
-			arg2 = args[2].(model.MerchantBranchProfileID)
+			arg2 = args[2].(model.MerchantOutletID)
 		}
-		var arg3 model.ExternalOnlineStoreID
+		var arg3 string
 		if args[3] != nil {
-			arg3 = args[3].(model.ExternalOnlineStoreID)
+			arg3 = args[3].(string)
 		}
 		var arg4 string
 		if args[4] != nil {
 			arg4 = args[4].(string)
 		}
-		var arg5 string
+		var arg5 model.CheckoutSessionToken
 		if args[5] != nil {
-			arg5 = args[5].(string)
+			arg5 = args[5].(model.CheckoutSessionToken)
 		}
-		var arg6 model.CheckoutSessionToken
+		var arg6 model.CheckoutSessionOrigin
 		if args[6] != nil {
-			arg6 = args[6].(model.CheckoutSessionToken)
+			arg6 = args[6].(model.CheckoutSessionOrigin)
 		}
-		var arg7 model.CheckoutSessionOrigin
+		var arg7 string
 		if args[7] != nil {
-			arg7 = args[7].(model.CheckoutSessionOrigin)
+			arg7 = args[7].(string)
 		}
-		var arg8 string
+		var arg8 *string
 		if args[8] != nil {
-			arg8 = args[8].(string)
+			arg8 = args[8].(*string)
 		}
 		var arg9 *string
 		if args[9] != nil {
 			arg9 = args[9].(*string)
 		}
-		var arg10 *string
+		var arg10 model.OfferPreparationMode
 		if args[10] != nil {
-			arg10 = args[10].(*string)
+			arg10 = args[10].(model.OfferPreparationMode)
 		}
-		var arg11 model.OfferPreparationMode
+		var arg11 *model.CustomerID
 		if args[11] != nil {
-			arg11 = args[11].(model.OfferPreparationMode)
+			arg11 = args[11].(*model.CustomerID)
 		}
-		var arg12 *model.CustomerID
+		var arg12 string
 		if args[12] != nil {
-			arg12 = args[12].(*model.CustomerID)
+			arg12 = args[12].(string)
 		}
 		var arg13 string
 		if args[13] != nil {
@@ -473,21 +472,21 @@ func (_c *CheckoutSessionTxQueryer_Create_Call) Run(run func(ctx context.Context
 		if args[14] != nil {
 			arg14 = args[14].(string)
 		}
-		var arg15 string
+		var arg15 uint64
 		if args[15] != nil {
-			arg15 = args[15].(string)
+			arg15 = args[15].(uint64)
 		}
-		var arg16 uint64
+		var arg16 model.Currency
 		if args[16] != nil {
-			arg16 = args[16].(uint64)
+			arg16 = args[16].(model.Currency)
 		}
-		var arg17 model.Currency
+		var arg17 model.CheckoutSessionStatus
 		if args[17] != nil {
-			arg17 = args[17].(model.Currency)
+			arg17 = args[17].(model.CheckoutSessionStatus)
 		}
-		var arg18 model.CheckoutSessionStatus
+		var arg18 time.Time
 		if args[18] != nil {
-			arg18 = args[18].(model.CheckoutSessionStatus)
+			arg18 = args[18].(time.Time)
 		}
 		var arg19 time.Time
 		if args[19] != nil {
@@ -496,10 +495,6 @@ func (_c *CheckoutSessionTxQueryer_Create_Call) Run(run func(ctx context.Context
 		var arg20 time.Time
 		if args[20] != nil {
 			arg20 = args[20].(time.Time)
-		}
-		var arg21 time.Time
-		if args[21] != nil {
-			arg21 = args[21].(time.Time)
 		}
 		run(
 			arg0,
@@ -523,7 +518,6 @@ func (_c *CheckoutSessionTxQueryer_Create_Call) Run(run func(ctx context.Context
 			arg18,
 			arg19,
 			arg20,
-			arg21,
 		)
 	})
 	return _c
@@ -534,7 +528,7 @@ func (_c *CheckoutSessionTxQueryer_Create_Call) Return(checkoutSession model.Che
 	return _c
 }
 
-func (_c *CheckoutSessionTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, merchantBranchProfileID model.MerchantBranchProfileID, onlineStoreID model.ExternalOnlineStoreID, merchantOrderID string, idempotencyKey string, publicToken model.CheckoutSessionToken, origin model.CheckoutSessionOrigin, customerReference string, customerPhoneCiphertext *string, customerPhoneKeyID *string, offerPreparationMode model.OfferPreparationMode, customerID *model.CustomerID, returnDestination string, returnURL string, merchantState string, requestedAmountMinor uint64, currency model.Currency, status model.CheckoutSessionStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.CheckoutSession, error)) *CheckoutSessionTxQueryer_Create_Call {
+func (_c *CheckoutSessionTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, merchantOutletID model.MerchantOutletID, merchantOrderID string, idempotencyKey string, publicToken model.CheckoutSessionToken, origin model.CheckoutSessionOrigin, customerReference string, customerPhoneCiphertext *string, customerPhoneKeyID *string, offerPreparationMode model.OfferPreparationMode, customerID *model.CustomerID, returnDestination string, returnURL string, merchantState string, requestedAmountMinor uint64, currency model.Currency, status model.CheckoutSessionStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.CheckoutSession, error)) *CheckoutSessionTxQueryer_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -956,8 +950,8 @@ func (_c *CheckoutSessionTxQueryer_GetByPublicToken_Call) RunAndReturn(run func(
 }
 
 // GetReturnDestination provides a mock function for the type CheckoutSessionTxQueryer
-func (_mock *CheckoutSessionTxQueryer) GetReturnDestination(ctx context.Context, merchantID model.ExternalMerchantID, destinationName string) (model.MerchantReturnDestination, error) {
-	ret := _mock.Called(ctx, merchantID, destinationName)
+func (_mock *CheckoutSessionTxQueryer) GetReturnDestination(ctx context.Context, outletID model.MerchantOutletID, destinationName string) (model.MerchantReturnDestination, error) {
+	ret := _mock.Called(ctx, outletID, destinationName)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetReturnDestination")
@@ -965,16 +959,16 @@ func (_mock *CheckoutSessionTxQueryer) GetReturnDestination(ctx context.Context,
 
 	var r0 model.MerchantReturnDestination
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string) (model.MerchantReturnDestination, error)); ok {
-		return returnFunc(ctx, merchantID, destinationName)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, string) (model.MerchantReturnDestination, error)); ok {
+		return returnFunc(ctx, outletID, destinationName)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string) model.MerchantReturnDestination); ok {
-		r0 = returnFunc(ctx, merchantID, destinationName)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, string) model.MerchantReturnDestination); ok {
+		r0 = returnFunc(ctx, outletID, destinationName)
 	} else {
 		r0 = ret.Get(0).(model.MerchantReturnDestination)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, string) error); ok {
-		r1 = returnFunc(ctx, merchantID, destinationName)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOutletID, string) error); ok {
+		r1 = returnFunc(ctx, outletID, destinationName)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -988,21 +982,21 @@ type CheckoutSessionTxQueryer_GetReturnDestination_Call struct {
 
 // GetReturnDestination is a helper method to define mock.On call
 //   - ctx context.Context
-//   - merchantID model.ExternalMerchantID
+//   - outletID model.MerchantOutletID
 //   - destinationName string
-func (_e *CheckoutSessionTxQueryer_Expecter) GetReturnDestination(ctx any, merchantID any, destinationName any) *CheckoutSessionTxQueryer_GetReturnDestination_Call {
-	return &CheckoutSessionTxQueryer_GetReturnDestination_Call{Call: _e.mock.On("GetReturnDestination", ctx, merchantID, destinationName)}
+func (_e *CheckoutSessionTxQueryer_Expecter) GetReturnDestination(ctx any, outletID any, destinationName any) *CheckoutSessionTxQueryer_GetReturnDestination_Call {
+	return &CheckoutSessionTxQueryer_GetReturnDestination_Call{Call: _e.mock.On("GetReturnDestination", ctx, outletID, destinationName)}
 }
 
-func (_c *CheckoutSessionTxQueryer_GetReturnDestination_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, destinationName string)) *CheckoutSessionTxQueryer_GetReturnDestination_Call {
+func (_c *CheckoutSessionTxQueryer_GetReturnDestination_Call) Run(run func(ctx context.Context, outletID model.MerchantOutletID, destinationName string)) *CheckoutSessionTxQueryer_GetReturnDestination_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 model.ExternalMerchantID
+		var arg1 model.MerchantOutletID
 		if args[1] != nil {
-			arg1 = args[1].(model.ExternalMerchantID)
+			arg1 = args[1].(model.MerchantOutletID)
 		}
 		var arg2 string
 		if args[2] != nil {
@@ -1022,7 +1016,7 @@ func (_c *CheckoutSessionTxQueryer_GetReturnDestination_Call) Return(merchantRet
 	return _c
 }
 
-func (_c *CheckoutSessionTxQueryer_GetReturnDestination_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, destinationName string) (model.MerchantReturnDestination, error)) *CheckoutSessionTxQueryer_GetReturnDestination_Call {
+func (_c *CheckoutSessionTxQueryer_GetReturnDestination_Call) RunAndReturn(run func(ctx context.Context, outletID model.MerchantOutletID, destinationName string) (model.MerchantReturnDestination, error)) *CheckoutSessionTxQueryer_GetReturnDestination_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2404,8 +2398,8 @@ func (_c *CheckoutSessionTxQueryer_UpdateStatus_Call) RunAndReturn(run func(ctx 
 }
 
 // UpsertReturnDestination provides a mock function for the type CheckoutSessionTxQueryer
-func (_mock *CheckoutSessionTxQueryer) UpsertReturnDestination(ctx context.Context, merchantID model.ExternalMerchantID, destinationName string, returnURL string, enabled *bool, now time.Time) (model.MerchantReturnDestination, error) {
-	ret := _mock.Called(ctx, merchantID, destinationName, returnURL, enabled, now)
+func (_mock *CheckoutSessionTxQueryer) UpsertReturnDestination(ctx context.Context, outletID model.MerchantOutletID, merchantID model.ExternalMerchantID, destinationName string, returnURL string, enabled *bool, now time.Time) (model.MerchantReturnDestination, error) {
+	ret := _mock.Called(ctx, outletID, merchantID, destinationName, returnURL, enabled, now)
 
 	if len(ret) == 0 {
 		panic("no return value specified for UpsertReturnDestination")
@@ -2413,16 +2407,16 @@ func (_mock *CheckoutSessionTxQueryer) UpsertReturnDestination(ctx context.Conte
 
 	var r0 model.MerchantReturnDestination
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, string, *bool, time.Time) (model.MerchantReturnDestination, error)); ok {
-		return returnFunc(ctx, merchantID, destinationName, returnURL, enabled, now)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, model.ExternalMerchantID, string, string, *bool, time.Time) (model.MerchantReturnDestination, error)); ok {
+		return returnFunc(ctx, outletID, merchantID, destinationName, returnURL, enabled, now)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, string, *bool, time.Time) model.MerchantReturnDestination); ok {
-		r0 = returnFunc(ctx, merchantID, destinationName, returnURL, enabled, now)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, model.ExternalMerchantID, string, string, *bool, time.Time) model.MerchantReturnDestination); ok {
+		r0 = returnFunc(ctx, outletID, merchantID, destinationName, returnURL, enabled, now)
 	} else {
 		r0 = ret.Get(0).(model.MerchantReturnDestination)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, string, string, *bool, time.Time) error); ok {
-		r1 = returnFunc(ctx, merchantID, destinationName, returnURL, enabled, now)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOutletID, model.ExternalMerchantID, string, string, *bool, time.Time) error); ok {
+		r1 = returnFunc(ctx, outletID, merchantID, destinationName, returnURL, enabled, now)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -2436,40 +2430,45 @@ type CheckoutSessionTxQueryer_UpsertReturnDestination_Call struct {
 
 // UpsertReturnDestination is a helper method to define mock.On call
 //   - ctx context.Context
+//   - outletID model.MerchantOutletID
 //   - merchantID model.ExternalMerchantID
 //   - destinationName string
 //   - returnURL string
 //   - enabled *bool
 //   - now time.Time
-func (_e *CheckoutSessionTxQueryer_Expecter) UpsertReturnDestination(ctx any, merchantID any, destinationName any, returnURL any, enabled any, now any) *CheckoutSessionTxQueryer_UpsertReturnDestination_Call {
-	return &CheckoutSessionTxQueryer_UpsertReturnDestination_Call{Call: _e.mock.On("UpsertReturnDestination", ctx, merchantID, destinationName, returnURL, enabled, now)}
+func (_e *CheckoutSessionTxQueryer_Expecter) UpsertReturnDestination(ctx any, outletID any, merchantID any, destinationName any, returnURL any, enabled any, now any) *CheckoutSessionTxQueryer_UpsertReturnDestination_Call {
+	return &CheckoutSessionTxQueryer_UpsertReturnDestination_Call{Call: _e.mock.On("UpsertReturnDestination", ctx, outletID, merchantID, destinationName, returnURL, enabled, now)}
 }
 
-func (_c *CheckoutSessionTxQueryer_UpsertReturnDestination_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, destinationName string, returnURL string, enabled *bool, now time.Time)) *CheckoutSessionTxQueryer_UpsertReturnDestination_Call {
+func (_c *CheckoutSessionTxQueryer_UpsertReturnDestination_Call) Run(run func(ctx context.Context, outletID model.MerchantOutletID, merchantID model.ExternalMerchantID, destinationName string, returnURL string, enabled *bool, now time.Time)) *CheckoutSessionTxQueryer_UpsertReturnDestination_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 model.ExternalMerchantID
+		var arg1 model.MerchantOutletID
 		if args[1] != nil {
-			arg1 = args[1].(model.ExternalMerchantID)
+			arg1 = args[1].(model.MerchantOutletID)
 		}
-		var arg2 string
+		var arg2 model.ExternalMerchantID
 		if args[2] != nil {
-			arg2 = args[2].(string)
+			arg2 = args[2].(model.ExternalMerchantID)
 		}
 		var arg3 string
 		if args[3] != nil {
 			arg3 = args[3].(string)
 		}
-		var arg4 *bool
+		var arg4 string
 		if args[4] != nil {
-			arg4 = args[4].(*bool)
+			arg4 = args[4].(string)
 		}
-		var arg5 time.Time
+		var arg5 *bool
 		if args[5] != nil {
-			arg5 = args[5].(time.Time)
+			arg5 = args[5].(*bool)
+		}
+		var arg6 time.Time
+		if args[6] != nil {
+			arg6 = args[6].(time.Time)
 		}
 		run(
 			arg0,
@@ -2478,6 +2477,7 @@ func (_c *CheckoutSessionTxQueryer_UpsertReturnDestination_Call) Run(run func(ct
 			arg3,
 			arg4,
 			arg5,
+			arg6,
 		)
 	})
 	return _c
@@ -2488,7 +2488,7 @@ func (_c *CheckoutSessionTxQueryer_UpsertReturnDestination_Call) Return(merchant
 	return _c
 }
 
-func (_c *CheckoutSessionTxQueryer_UpsertReturnDestination_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, destinationName string, returnURL string, enabled *bool, now time.Time) (model.MerchantReturnDestination, error)) *CheckoutSessionTxQueryer_UpsertReturnDestination_Call {
+func (_c *CheckoutSessionTxQueryer_UpsertReturnDestination_Call) RunAndReturn(run func(ctx context.Context, outletID model.MerchantOutletID, merchantID model.ExternalMerchantID, destinationName string, returnURL string, enabled *bool, now time.Time) (model.MerchantReturnDestination, error)) *CheckoutSessionTxQueryer_UpsertReturnDestination_Call {
 	_c.Call.Return(run)
 	return _c
 }

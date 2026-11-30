@@ -61,6 +61,7 @@ func TestSelectCreditKind_FirstSelectionDoesNotBumpGeneration(t *testing.T) {
 	output, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           h.merchantID,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
 		ExpectedEvaluationGeneration: 1,
 	})
@@ -103,6 +104,7 @@ func TestSelectCreditKind_SameKindIsIdempotent(t *testing.T) {
 	output, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           h.merchantID,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
 		ExpectedEvaluationGeneration: 99, // stale expected still OK when kind matches
 	})
@@ -163,6 +165,7 @@ func TestSelectCreditKind_ReplaceApprovedDecisionBumpsOnce(t *testing.T) {
 	output, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           h.merchantID,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
 		ExpectedEvaluationGeneration: 1,
 	})
@@ -206,6 +209,7 @@ func TestSelectCreditKind_StaleExpectedGenerationConflicts(t *testing.T) {
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           h.merchantID,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
 		ExpectedEvaluationGeneration: 1,
 	})
@@ -242,6 +246,7 @@ func TestSelectCreditKind_RejectsConfirmingSession(t *testing.T) {
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           h.merchantID,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
 		ExpectedEvaluationGeneration: 1,
 	})
@@ -278,6 +283,7 @@ func TestSelectCreditKind_RejectsActiveConfirmationOwnership(t *testing.T) {
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           h.merchantID,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
 		ExpectedEvaluationGeneration: 1,
 	})
@@ -310,6 +316,7 @@ func TestSelectCreditKind_RejectsForeignMerchant(t *testing.T) {
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           foreignMerchant,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
 		ExpectedEvaluationGeneration: 1,
 	})
@@ -351,6 +358,7 @@ func TestSelectCreditKind_RejectsDisabledKind(t *testing.T) {
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           h.merchantID,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayNextMonthCreditKind,
 		ExpectedEvaluationGeneration: 1,
 	})
@@ -363,6 +371,7 @@ func TestSelectCreditKind_RequiresExpectedGeneration(t *testing.T) {
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:              h.publicToken,
 		ExternalMerchantID: h.merchantID,
+		MerchantOutletID:   h.branchID,
 		CreditKind:         model.PayInInstallmentsCreditKind,
 	})
 	requireCerr(t, err, cerr.CodeInvalidArgument, "error.expected_evaluation_generation_required")
@@ -408,6 +417,7 @@ func TestSelectCreditKind_ReassignedMobileCancelsSafeCheckout(t *testing.T) {
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           h.merchantID,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
 		ExpectedEvaluationGeneration: 1,
 	})
@@ -443,6 +453,7 @@ func TestSelectCreditKind_TransientCRSFailureDoesNotReleaseClaim(t *testing.T) {
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token:                        h.publicToken,
 		ExternalMerchantID:           h.merchantID,
+		MerchantOutletID:             h.branchID,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
 		ExpectedEvaluationGeneration: 1,
 	})
@@ -463,7 +474,8 @@ func TestSelectCreditKind_ReopenedSessionRequiresNewCRSPreflight(t *testing.T) {
 	h.merchantTx.EXPECT().GetByID(h.ctx, h.merchantPID).Return(merchant, nil).Once()
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
 		Token: h.publicToken, ExternalMerchantID: h.merchantID,
-		CreditKind: open.CreditKind, ExpectedEvaluationGeneration: open.EvaluationGeneration,
+		MerchantOutletID: h.branchID,
+		CreditKind:       open.CreditKind, ExpectedEvaluationGeneration: open.EvaluationGeneration,
 	})
 	requireCerr(t, err, cerr.CodeForbidden, "error.checkout_customer_identity_conflict")
 	require.Empty(t, h.identityCalls)

@@ -1,12 +1,12 @@
-# Build / push the dpay Grafana image (Loki datasource baked in).
+# Build / push the dpay Grafana image (Loki and Tempo datasources baked in).
 #
 #   make image
 #   make image TAG=v0.1.1
-#   make push-to-hamravesh TAG=v0.1.0
+#   make push-to-hamravesh TAG=v0.1.1
 #
 # image and push are separate: push never rebuilds.
 
-TAG ?= v0.1.0
+TAG ?= v0.1.1
 IMAGE_NAME ?= dpay-grafana
 REGISTRY ?= registry.hamdocker.ir
 REGISTRY_NAMESPACE ?= parstis-technology
@@ -33,6 +33,7 @@ print-image:
 image:
 	@test -f entrypoint.sh || (echo "missing entrypoint.sh" >&2; exit 1)
 	@test -f provisioning/datasources/loki.yml || (echo "missing provisioning/datasources/loki.yml" >&2; exit 1)
+	@test -f provisioning/datasources/tempo.yml || (echo "missing provisioning/datasources/tempo.yml" >&2; exit 1)
 	docker build -t "$(LOCAL_IMAGE)" -f Dockerfile .
 	docker tag "$(LOCAL_IMAGE)" "$(REMOTE_IMAGE)"
 

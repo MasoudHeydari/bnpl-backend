@@ -20,8 +20,8 @@ type CheckoutDecisionAllocation struct {
 	// MerchantProfileID identifies the merchant BNPL profile for this allocation.
 	MerchantProfileID MerchantProfileID `db:"merchant_profile_id" json:"merchant_profile_id"`
 
-	// MerchantBranchProfileID optionally identifies the branch profile used for checkout.
-	MerchantBranchProfileID *MerchantBranchProfileID `db:"merchant_branch_profile_id" json:"merchant_branch_profile_id,omitempty"`
+	// MerchantOutletID optionally identifies the branch profile used for checkout.
+	MerchantOutletID *MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id,omitempty"`
 
 	// PurchaseChannel identifies whether the checkout originated from POS or online sales.
 	PurchaseChannel PurchaseChannel `db:"purchase_channel" json:"purchase_channel"`

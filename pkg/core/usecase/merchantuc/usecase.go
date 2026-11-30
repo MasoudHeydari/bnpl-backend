@@ -4,11 +4,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// UseCase reads merchant profiles, branches, and sales.
+// UseCase reads merchant profiles, outlets, and sales.
 type UseCase struct {
 	pool            repo.Pool
 	merchantProfile repo.MerchantProfile
-	branchProfile   repo.MerchantBranchProfile
+	outlet          repo.MerchantOutlet
 	contract        repo.Contract
 }
 
@@ -16,13 +16,13 @@ type UseCase struct {
 func New(
 	pool repo.Pool,
 	merchantProfile repo.MerchantProfile,
-	branchProfile repo.MerchantBranchProfile,
+	outlet repo.MerchantOutlet,
 	contract repo.Contract,
 ) *UseCase {
 	return &UseCase{
 		pool:            pool,
 		merchantProfile: merchantProfile,
-		branchProfile:   branchProfile,
+		outlet:          outlet,
 		contract:        contract,
 	}
 }

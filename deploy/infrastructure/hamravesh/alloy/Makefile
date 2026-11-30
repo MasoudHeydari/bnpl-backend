@@ -2,11 +2,11 @@
 #
 #   make image
 #   make image TAG=v0.1.1
-#   make push-to-hamravesh TAG=v0.1.0
+#   make push-to-hamravesh TAG=v0.1.1
 #
 # image and push are separate: push never rebuilds.
 
-TAG ?= v0.1.0
+TAG ?= v0.1.1
 IMAGE_NAME ?= dpay-alloy
 REGISTRY ?= registry.hamdocker.ir
 REGISTRY_NAMESPACE ?= parstis-technology

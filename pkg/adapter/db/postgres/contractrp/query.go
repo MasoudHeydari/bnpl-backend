@@ -20,7 +20,7 @@ const contractColumns = `
 	credit_account_id,
 	credit_owner_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
 	currency,
 	requested_amount_minor,
 	approved_financed_amount_minor,
@@ -66,7 +66,7 @@ func Create[Q postgres.Queryer](
 	customerID model.CustomerID,
 	creditAccountID model.CreditAccountID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
 	currency model.Currency,
 	requestedAmountMinor uint64,
 	approvedFinancedAmountMinor uint64,
@@ -94,7 +94,7 @@ INSERT INTO contracts (
 	customer_id,
 	credit_account_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
 	currency,
 	requested_amount_minor,
 	approved_financed_amount_minor,
@@ -121,7 +121,7 @@ RETURNING` + contractColumns
 		customerID,
 		creditAccountID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
 		currency,
 		requestedAmountMinor,
 		approvedFinancedAmountMinor,
@@ -348,11 +348,11 @@ func ListActiveByMerchantProfileID[Q postgres.Queryer](
 	conditions = append(conditions, "merchant_profile_id = $1", "status IN ($2, $3)")
 	conditions = append(conditions, `($4 OR EXISTS (
     SELECT 1
-    FROM merchant_branch_profiles b
+    FROM merchant_outlets b
     JOIN merchant_profiles m ON m.external_merchant_id = b.external_merchant_id
-    WHERE b.id = contracts.merchant_branch_profile_id
+    WHERE b.id = contracts.merchant_outlet_id
       AND m.id = contracts.merchant_profile_id
-      AND b.external_branch_id = ANY($5::text[]::uuid[])
+      AND b.external_outlet_id = ANY($5::text[]::uuid[])
   ))`)
 
 	keysetWhere, keysetArgs, err := postgres.KeysetWhere("created_at", "id", page, len(args)+1)
@@ -416,11 +416,11 @@ WHERE merchant_profile_id = $1
   AND status IN ($2, $3)
   AND ($4 OR EXISTS (
     SELECT 1
-    FROM merchant_branch_profiles b
+    FROM merchant_outlets b
     JOIN merchant_profiles m ON m.external_merchant_id = b.external_merchant_id
-    WHERE b.id = contracts.merchant_branch_profile_id
+    WHERE b.id = contracts.merchant_outlet_id
       AND m.id = contracts.merchant_profile_id
-      AND b.external_branch_id = ANY($5::text[]::uuid[])
+      AND b.external_outlet_id = ANY($5::text[]::uuid[])
   ))
 ORDER BY created_at DESC, id DESC
 ` + limitOffsetSQL
@@ -458,11 +458,11 @@ WHERE merchant_profile_id = $1
   AND status IN ($2, $3)
   AND ($4 OR EXISTS (
     SELECT 1
-    FROM merchant_branch_profiles b
+    FROM merchant_outlets b
     JOIN merchant_profiles m ON m.external_merchant_id = b.external_merchant_id
-    WHERE b.id = contracts.merchant_branch_profile_id
+    WHERE b.id = contracts.merchant_outlet_id
       AND m.id = contracts.merchant_profile_id
-      AND b.external_branch_id = ANY($5::text[]::uuid[])
+      AND b.external_outlet_id = ANY($5::text[]::uuid[])
   ))
 `
 

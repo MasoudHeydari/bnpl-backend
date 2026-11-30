@@ -289,10 +289,27 @@ func TestLegacyOwnershipUpgradePreservesBusinessData(t *testing.T) {
 func TestRuntimeTerminalPermissionHistoryAndConcurrency(t *testing.T) {
 	f := newSecurityFixture(t)
 	f.init(t)
-	merchant, terminal := uuid.New(), uuid.New()
+	merchant, outlet, terminal := uuid.New(), uuid.New(), uuid.New()
 	_, e := f.runtime.Exec(f.ctx, `INSERT INTO merchant_profiles(external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,'security','active','low',12,'IR')`, merchant)
 	require.NoError(t, e)
-	_, e = f.runtime.Exec(f.ctx, `INSERT INTO merchant_terminals(id,external_merchant_id,terminal_id,status) VALUES($1,$2,999991,'active')`, terminal, merchant)
+	var merchantProfileID uuid.UUID
+	require.NoError(t, f.runtime.QueryRow(f.ctx, `SELECT id FROM merchant_profiles WHERE external_merchant_id=$1`, merchant).Scan(&merchantProfileID))
+	_, e = f.runtime.Exec(
+		f.ctx,
+		`INSERT INTO merchant_outlets(id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction) VALUES($1,$2,$3,$4,'active','["PHYSICAL"]','IR')`,
+		outlet,
+		merchantProfileID,
+		merchant,
+		uuid.New(),
+	)
+	require.NoError(t, e)
+	_, e = f.runtime.Exec(
+		f.ctx,
+		`INSERT INTO merchant_terminals(id,external_merchant_id,merchant_outlet_id,terminal_id,status) VALUES($1,$2,$3,999991,'active')`,
+		terminal,
+		merchant,
+		outlet,
+	)
 	require.NoError(t, e)
 	replace := func(permissions []string) error {
 		return f.runtime.Conn(f.ctx, func(ctx context.Context, c repo.Conn) error {

@@ -12,6 +12,12 @@ type MerchantPrincipal struct {
 	// ExternalMerchantID is the merchant that owns the authenticated terminal.
 	ExternalMerchantID model.ExternalMerchantID
 
+	// ExternalOutletID is the Merchant-owned outlet that owns the terminal.
+	ExternalOutletID model.ExternalOutletID
+
+	// MerchantOutletID is the internal outlet primary key.
+	MerchantOutletID model.MerchantOutletID
+
 	// MerchantTerminalID is the internal terminal primary key.
 	MerchantTerminalID model.MerchantTerminalID
 

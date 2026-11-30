@@ -26,12 +26,13 @@ func TestCatalogParity(t *testing.T) {
 		seenCodes[perm.Code] = struct{}{}
 	}
 
-	require.Len(t, all, 62, "expected 59 previous codes + credit:allocations:read:any + credit:allocations:manage:any + credit:requests:read:any")
+	require.Len(t, all, 63, "expected 62 previous codes + merchantterminals:read:merchant")
 	require.Contains(t, seenCodes, "bnpl:creditlimits:create:self")
 	require.Contains(t, seenCodes, "bnpl:decisions:create:self")
 	require.Contains(t, seenCodes, "bnpl:contracts:approve")
 	require.Contains(t, seenCodes, "bnpl:contracts:reject")
 	require.Contains(t, seenCodes, "bnpl:checkoutreturndestinations:manage:merchant")
+	require.Contains(t, seenCodes, "bnpl:merchantterminals:read:merchant")
 	require.Contains(t, seenCodes, "bnpl:merchantterminals:manage:merchant")
 	require.Contains(t, seenCodes, "bnpl:merchants:read:any")
 	require.Contains(t, seenCodes, "bnpl:merchants:creditkinds:update:any")
@@ -46,7 +47,7 @@ func TestCatalogGroupingsCoverAllWithoutDuplicates(t *testing.T) {
 	groups := [][]permission.Permission{
 		permission.CustomerApp(),
 		permission.MerchantPanel(),
-		permission.BranchPanel(),
+		permission.OutletPanel(),
 		permission.AdminPanel(),
 	}
 

@@ -4,14 +4,13 @@ Edge Alloy runs **inside** the BNPL container under `supervisord`, tails
 `LOG_FILE`, and pushes raw lines to Central Alloy. It does not talk to Loki
 directly and does not share a disk with other Darkoob apps.
 
-## Why not Promtail on Hamravesh?
+## Why Edge Alloy on Hamravesh?
 
 Darkoob turns each Compose service into a separate app with **isolated disks**.
-Promtail could not see BNPL’s `/var/log/services/...` tree, so `/ready` stayed
-`Unable to find any logs to tail`. Edge Alloy + HTTP push avoids shared volumes.
+A central file collector cannot see BNPL’s `/var/log/services/...` tree.
+Edge Alloy + HTTP push avoids shared volumes.
 
-Local development still uses Promtail under `assets/local-development/`; that
-migration is out of scope.
+Local development uses its own Alloy configuration under `assets/local-development/alloy/`.
 
 ## Architecture
 

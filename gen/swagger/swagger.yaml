@@ -48,9 +48,6 @@ definitions:
       customer_reference:
         maxLength: 256
         type: string
-      external_online_store_id:
-        format: uuid
-        type: string
       idempotency_key:
         description: Distinct idempotency keys allow a new attempt after a terminal
           checkout.
@@ -62,6 +59,12 @@ definitions:
       merchant_state:
         description: MerchantState is optional opaque correlation; empty is valid.
         maxLength: 256
+        type: string
+      outlet_id:
+        description: |-
+          OutletID is the Merchant-owned selling point. The authenticated terminal
+          outlet is authoritative; a mismatched body value is rejected.
+        format: uuid
         type: string
       requested_amount_minor:
         minimum: 1
@@ -78,8 +81,8 @@ definitions:
     required:
     - currency
     - customer_phone
-    - external_online_store_id
     - merchant_order_id
+    - outlet_id
     - requested_amount_minor
     - return_destination
     type: object
@@ -1180,7 +1183,7 @@ definitions:
       installment_count:
         example: 4
         type: integer
-      merchant_branch_profile_id:
+      merchant_outlet_id:
         format: uuid
         type: string
       merchant_profile_id:
@@ -1488,7 +1491,7 @@ definitions:
       late_fee_amount_minor:
         example: 0
         type: integer
-      merchant_branch_profile_id:
+      merchant_outlet_id:
         format: uuid
         type: string
       merchant_profile_id:
@@ -1667,7 +1670,7 @@ definitions:
     type: object
   decisionrs.purchaseContextRequest:
     properties:
-      external_online_store_id:
+      external_outlet_id:
         format: uuid
         type: string
       external_pos_gps_id:
@@ -1689,7 +1692,7 @@ definitions:
     type: object
   decisionrs.purchaseContextResponse:
     properties:
-      external_online_store_id:
+      external_outlet_id:
         format: uuid
         type: string
       external_pos_gps_id:
@@ -1798,67 +1801,6 @@ definitions:
     x-enum-varnames:
     - CreatePaymentAttemptResultQueued
     - CreatePaymentAttemptResultAlreadyExists
-  merchantrs.BranchSchema:
-    properties:
-      created_at:
-        example: "2026-01-01T00:00:00Z"
-        type: string
-      currencies:
-        items:
-          $ref: '#/definitions/model.Currency'
-        type: array
-      external_branch_id:
-        example: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
-        format: uuid
-        type: string
-      funding_models:
-        items:
-          $ref: '#/definitions/model.FundingModel'
-        type: array
-      id:
-        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-        format: uuid
-        type: string
-      jurisdiction:
-        allOf:
-        - $ref: '#/definitions/model.Jurisdiction'
-        example: IR
-      max_amount_override_currency:
-        $ref: '#/definitions/model.Currency'
-      max_amount_override_minor:
-        type: integer
-      max_tenure_months_override:
-        type: integer
-      risk_tier_override:
-        $ref: '#/definitions/model.RiskTier'
-      settlement_models:
-        items:
-          $ref: '#/definitions/model.SettlementModel'
-        type: array
-      status:
-        allOf:
-        - $ref: '#/definitions/model.BranchStatus'
-        example: active
-      type:
-        allOf:
-        - $ref: '#/definitions/model.MerchantBranchType'
-        enum:
-        - physical
-        - online
-        example: physical
-      updated_at:
-        example: "2026-08-09T12:00:00Z"
-        type: string
-    type: object
-  merchantrs.BranchesListSuccessSchema:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/merchantrs.BranchSchema'
-        type: array
-      meta:
-        $ref: '#/definitions/serdser.SuccessMeta'
-    type: object
   merchantrs.GetSuccessSchema:
     properties:
       data:
@@ -1883,6 +1825,49 @@ definitions:
         $ref: '#/definitions/merchantrs.ListCreditKindsSchema'
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantrs.OutletSchema:
+    properties:
+      created_at:
+        example: "2026-01-01T00:00:00Z"
+        type: string
+      display_name:
+        example: Tehran Main Store
+        type: string
+      id:
+        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        format: uuid
+        type: string
+      jurisdiction:
+        allOf:
+        - $ref: '#/definitions/model.Jurisdiction'
+        example: IR
+      offer_preparation_mode:
+        $ref: '#/definitions/model.OfferPreparationMode'
+      outlet_id:
+        example: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
+        format: uuid
+        type: string
+      presences:
+        items:
+          $ref: '#/definitions/model.OutletPresence'
+        type: array
+      status:
+        allOf:
+        - $ref: '#/definitions/model.OutletStatus'
+        example: active
+      updated_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+    type: object
+  merchantrs.OutletsListSuccessSchema:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/merchantrs.OutletSchema'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMeta'
     type: object
   merchantrs.ProfileSchema:
     properties:
@@ -1912,21 +1897,12 @@ definitions:
         allOf:
         - $ref: '#/definitions/model.Jurisdiction'
         example: IR
-      legal_name:
-        example: Sample Merchant LLC
-        type: string
-      logo_url:
-        example: https://cdn.example/logo.png
-        type: string
       max_amount_minor:
         example: 500000000
         type: integer
       max_tenure_months:
         example: 12
         type: integer
-      requires_branch_mode:
-        example: true
-        type: boolean
       settlement_models:
         items:
           $ref: '#/definitions/model.SettlementModel'
@@ -1935,12 +1911,6 @@ definitions:
         allOf:
         - $ref: '#/definitions/model.MerchantStatus'
         example: active
-      support_email:
-        example: support@example.com
-        type: string
-      support_phone:
-        example: "+989121234567"
-        type: string
       updated_at:
         example: "2026-08-09T12:00:00Z"
         type: string
@@ -1968,7 +1938,7 @@ definitions:
       installment_count:
         example: 4
         type: integer
-      merchant_branch_profile_id:
+      merchant_outlet_id:
         format: uuid
         type: string
       remaining_principal_amount_minor:
@@ -2202,20 +2172,6 @@ definitions:
         example: 1
         type: integer
     type: object
-  model.BranchStatus:
-    enum:
-    - pending_review
-    - active
-    - deactivated
-    - suspended
-    - terminated
-    type: string
-    x-enum-varnames:
-    - PendingReviewMerchantBranchStatus
-    - ActiveMerchantBranchStatus
-    - DeactivatedMerchantBranchStatus
-    - SuspendedMerchantBranchStatus
-    - TerminatedMerchantBranchStatus
   model.CheckoutSessionStatus:
     enum:
     - open
@@ -2450,14 +2406,6 @@ definitions:
     type: string
     x-enum-varnames:
     - IRJurisdiction
-  model.MerchantBranchType:
-    enum:
-    - physical
-    - online
-    type: string
-    x-enum-varnames:
-    - PhysicalMerchantBranchType
-    - OnlineMerchantBranchType
   model.MerchantStatus:
     enum:
     - pending_review
@@ -2482,6 +2430,38 @@ definitions:
     - ActiveMerchantTerminalStatus
     - SuspendedMerchantTerminalStatus
     - RevokedMerchantTerminalStatus
+  model.OfferPreparationMode:
+    enum:
+    - on_create
+    - on_start
+    - on_start
+    type: string
+    x-enum-varnames:
+    - OfferPreparationOnCreate
+    - OfferPreparationOnStart
+    - DefaultOfferPreparationMode
+  model.OutletPresence:
+    enum:
+    - PHYSICAL
+    - VIRTUAL
+    type: string
+    x-enum-varnames:
+    - OutletPresencePhysical
+    - OutletPresenceVirtual
+  model.OutletStatus:
+    enum:
+    - pending_review
+    - active
+    - deactivated
+    - suspended
+    - terminated
+    type: string
+    x-enum-varnames:
+    - PendingReviewOutletStatus
+    - ActiveOutletStatus
+    - DeactivatedOutletStatus
+    - SuspendedOutletStatus
+    - TerminatedOutletStatus
   model.PaymentAttemptState:
     enum:
     - created
@@ -2528,16 +2508,6 @@ definitions:
     x-enum-varnames:
     - PayIn3RepaymentPlan
     - PayIn4RepaymentPlan
-  model.RiskTier:
-    enum:
-    - low
-    - medium
-    - high
-    type: string
-    x-enum-varnames:
-    - LowRiskTier
-    - MediumRiskTier
-    - HighRiskTier
   model.SettlementModel:
     enum:
     - direct
@@ -5077,10 +5047,10 @@ paths:
         Evaluates checkout feasibility for a customer/merchant pair and persists a decision.
         x-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id in the body.
         purchase_context.type must be "pos" or "online"; the channel is explicit and is never inferred from optional fields.
-        For type=pos, purchase_context.external_pos_gps_id is required; external_online_store_id and merchant_order_id are forbidden.
-        For type=online, purchase_context.external_online_store_id is required; external_pos_gps_id is forbidden; merchant_order_id is optional (max 256 characters).
+        For type=pos, purchase_context.external_pos_gps_id is required; external_outlet_id and merchant_order_id are forbidden.
+        For type=online, purchase_context.external_outlet_id is required; external_pos_gps_id is forbidden; merchant_order_id is optional (max 256 characters).
         Malformed purchase_context combinations are rejected with HTTP 400 before the use case runs.
-        BNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id or external_branch_id.
+        BNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id or external_outlet_id.
         Requires an authenticated customer subject, an eligible customer profile, and an active credit limit.
         An approved (including domain conditional / partial financing) checkout Decision atomically creates and returns the persisted installment offer
         (installment IDs, status, order, due date, principal, upfront, fees, totals, payable-now, and total payable).
@@ -7470,13 +7440,14 @@ paths:
       summary: Get merchant profile
       tags:
       - Merchant Profile
-  /api/v1/merchant/branches:
+  /api/v1/merchant/outlets:
     get:
       description: |-
-        Returns BNPL merchant selling points (merchant_branch_profiles) for the authenticated merchant. A selling point may be physical or online.
+        Returns BNPL merchant selling points (merchant_outlets) for the authenticated merchant within the granted outlet scope (ALL_OUTLETS or SELECTED_OUTLETS). A selling point may be physical or online.
         x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
-        The response type field is physical or online. POS terminals and online-store identifiers are separate source mappings, not branch attributes.
-        All branch statuses are returned. Newest branches first (created_at DESC, id DESC). Empty list is 200, not 404.
+        Each item exposes outlet_id (the external Merchant Service outlet UUID), display_name, status, presences, and jurisdiction. id is the internal keyset cursor identifier.
+        Presences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals.
+        All outlet statuses are returned. Newest outlets first (created_at DESC, id DESC). Empty list is 200, not 404.
         Supports both keyset and page-number pagination via pagination=keyset|page (default keyset).
         Keyset mode uses limit, after_id, and after_created_at.
         Page mode uses page and limit and returns total counts in meta.pagination.
@@ -7501,7 +7472,7 @@ paths:
         required: true
         type: string
       - description: Comma-separated gateway permissions
-        example: bnpl:branches:read:merchant
+        example: bnpl:outlets:read:merchant
         in: header
         name: x-auth-permissions
         required: true
@@ -7532,12 +7503,12 @@ paths:
         minimum: 1
         name: limit
         type: integer
-      - description: 'Keyset cursor: last branch id from previous page (keyset mode)'
+      - description: 'Keyset cursor: last outlet id from previous page (keyset mode)'
         format: uuid
         in: query
         name: after_id
         type: string
-      - description: 'Keyset cursor: last branch created_at (RFC3339Nano) from previous
+      - description: 'Keyset cursor: last outlet created_at (RFC3339Nano) from previous
           page (keyset mode)'
         in: query
         name: after_created_at
@@ -7558,7 +7529,7 @@ paths:
       - application/json
       responses:
         "200":
-          description: Merchant branches listed
+          description: Merchant outlets listed
           headers:
             X-Correlation-Id:
               description: 'Always set: reuse inbound value or generate'
@@ -7570,7 +7541,7 @@ paths:
               description: 'Always set: reuse inbound value or generate'
               type: string
           schema:
-            $ref: '#/definitions/merchantrs.BranchesListSuccessSchema'
+            $ref: '#/definitions/merchantrs.OutletsListSuccessSchema'
         "400":
           description: Bad Request
           headers:
@@ -7629,181 +7600,27 @@ paths:
             $ref: '#/definitions/serdser.ErrorResponse'
       security:
       - PermissionAuth: []
-      summary: List merchant branches
+      summary: List merchant outlets
       tags:
-      - Merchant Branches
-  /api/v1/merchant/sales:
+      - Merchant Outlets
+  /api/v1/merchant/outlets/{outlet_id}/terminal:
     get:
       description: |-
-        Returns active BNPL sales (contracts with status=active) for the authenticated merchant.
+        Returns the partner terminal of the path outlet and its current credential metadata.
+        An outlet owns at most one terminal. When none has been provisioned yet, the response is HTTP 200 with an empty data array (not 404).
         x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
-        Newest sales first (created_at DESC, id DESC). Empty list is 200, not 404.
-        Supports both keyset and page-number pagination via pagination=keyset|page (default keyset).
-        Keyset mode uses limit, after_id, and after_created_at.
-        Page mode uses page and limit and returns total counts in meta.pagination.
-      parameters:
-      - description: Stable authenticated subject identifier issued by Identity Service
-          (merchant_profiles.external_merchant_id)
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:contracts:read:merchant
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      - default: keyset
-        description: Pagination mode
-        enum:
-        - keyset
-        - page
-        in: query
-        name: pagination
-        type: string
-      - description: Page size (default 20, max 100)
-        in: query
-        maximum: 100
-        minimum: 1
-        name: limit
-        type: integer
-      - description: 'Keyset cursor: last sale id from previous page (keyset mode)'
-        format: uuid
-        in: query
-        name: after_id
-        type: string
-      - description: 'Keyset cursor: last sale created_at (RFC3339Nano) from previous
-          page (keyset mode)'
-        in: query
-        name: after_created_at
-        type: string
-      - description: 1-based page number (page mode)
-        in: query
-        minimum: 1
-        name: page
-        type: integer
-      - description: Sort order; always applied as desc for this endpoint
-        enum:
-        - asc
-        - desc
-        in: query
-        name: order
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Merchant sales listed
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchantrs.SalesListSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: List merchant sales
-      tags:
-      - Merchant Sales
-  /api/v1/merchant/terminal:
-    get:
-      description: |-
-        Returns the authenticated merchant's partner terminals and current credential metadata.
-        A merchant currently owns at most one terminal. When none has been provisioned yet, the response is HTTP 200 with an empty data array (not 404).
-        x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
-        Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
+        Requires bnpl:merchantterminals:read:merchant together with the standard gateway tenant and context headers.
+        ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
         Show-once policy: plaintext api_key is never returned by this read API.
         The key is returned only by the initial issuance response (Provision/Rotate) and by an idempotent replay of that same issuance request within the configured replay window.
         Outside that window a lost key requires Rotate.
       parameters:
+      - description: External outlet identifier
+        format: uuid
+        in: path
+        name: outlet_id
+        required: true
+        type: string
       - description: Stable authenticated subject identifier issued by Identity Service
           (merchant_profiles.external_merchant_id)
         format: uuid
@@ -7824,7 +7641,7 @@ paths:
         required: true
         type: string
       - description: Comma-separated gateway permissions
-        example: bnpl:merchantterminals:manage:merchant
+        example: bnpl:merchantterminals:read:merchant
         in: header
         name: x-auth-permissions
         required: true
@@ -7916,7 +7733,7 @@ paths:
             $ref: '#/definitions/serdser.ErrorResponse'
       security:
       - PermissionAuth: []
-      summary: List partner terminals for the authenticated merchant
+      summary: Get the partner terminal of a merchant outlet
       tags:
       - Merchant Terminals
     post:
@@ -7926,11 +7743,18 @@ paths:
         Creates the single partner terminal of the authenticated merchant together with its first API key.
         x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
         Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
+        ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
         Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
         It is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.
         Idempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.
         This endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.
       parameters:
+      - description: External outlet identifier
+        format: uuid
+        in: path
+        name: outlet_id
+        required: true
+        type: string
       - description: Stable authenticated subject identifier issued by Identity Service
           (merchant_profiles.external_merchant_id)
         format: uuid
@@ -8108,12 +7932,13 @@ paths:
       summary: Provision partner terminal for the authenticated merchant
       tags:
       - Merchant Terminals
-  /api/v1/merchant/terminal/credentials/{credential_id}/retire:
+  /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire:
     post:
       description: |-
         Ends the grace period of a retiring credential of the authenticated merchant's terminal at once.
         x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
         Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
+        ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
         Only a retiring credential can be retired; retiring an already retired credential succeeds without change.
         The active credential cannot be retired; replace it through rotation. A credential of another terminal is reported as not found.
       parameters:
@@ -8121,6 +7946,12 @@ paths:
         format: uuid
         in: path
         name: credential_id
+        required: true
+        type: string
+      - description: External outlet identifier
+        format: uuid
+        in: path
+        name: outlet_id
         required: true
         type: string
       - description: Stable authenticated subject identifier issued by Identity Service
@@ -8280,7 +8111,7 @@ paths:
       summary: Retire superseded partner API key for the authenticated merchant
       tags:
       - Merchant Terminals
-  /api/v1/merchant/terminal/credentials/rotate:
+  /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate:
     post:
       consumes:
       - application/json
@@ -8288,12 +8119,19 @@ paths:
         Issues a new API key for the authenticated merchant's terminal. The previous key stays accepted for the grace period.
         x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
         Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
+        ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
         Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
         It is never exposed by read APIs (GET). Store it securely immediately. A lost key requires rotating again.
         grace_period_seconds is optional: omit it for the server default; 0 retires the previous key immediately.
         Idempotent per Idempotency-Key: a retry within the issuance replay window returns the same new API key with replayed=true.
         A rotation is refused with 409 while a previous rotation is still inside its grace period.
       parameters:
+      - description: External outlet identifier
+        format: uuid
+        in: path
+        name: outlet_id
+        required: true
+        type: string
       - description: Stable authenticated subject identifier issued by Identity Service
           (merchant_profiles.external_merchant_id)
         format: uuid
@@ -8476,6 +8314,167 @@ paths:
       summary: Rotate partner API key for the authenticated merchant
       tags:
       - Merchant Terminals
+  /api/v1/merchant/sales:
+    get:
+      description: |-
+        Returns active BNPL sales (contracts with status=active) for the authenticated merchant.
+        x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
+        Newest sales first (created_at DESC, id DESC). Empty list is 200, not 404.
+        Supports both keyset and page-number pagination via pagination=keyset|page (default keyset).
+        Keyset mode uses limit, after_id, and after_created_at.
+        Page mode uses page and limit and returns total counts in meta.pagination.
+      parameters:
+      - description: Stable authenticated subject identifier issued by Identity Service
+          (merchant_profiles.external_merchant_id)
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:contracts:read:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - default: keyset
+        description: Pagination mode
+        enum:
+        - keyset
+        - page
+        in: query
+        name: pagination
+        type: string
+      - description: Page size (default 20, max 100)
+        in: query
+        maximum: 100
+        minimum: 1
+        name: limit
+        type: integer
+      - description: 'Keyset cursor: last sale id from previous page (keyset mode)'
+        format: uuid
+        in: query
+        name: after_id
+        type: string
+      - description: 'Keyset cursor: last sale created_at (RFC3339Nano) from previous
+          page (keyset mode)'
+        in: query
+        name: after_created_at
+        type: string
+      - description: 1-based page number (page mode)
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - description: Sort order; always applied as desc for this endpoint
+        enum:
+        - asc
+        - desc
+        in: query
+        name: order
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Merchant sales listed
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchantrs.SalesListSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: List merchant sales
+      tags:
+      - Merchant Sales
   /api/v1/partner/checkout-sessions:
     post:
       consumes:

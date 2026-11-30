@@ -357,7 +357,7 @@ func (uc *UseCase) prepareMerchantFunding(
 				allocation.CustomerID,
 				account.ID,
 				allocation.MerchantProfileID,
-				allocation.MerchantBranchProfileID,
+				allocation.MerchantOutletID,
 				allocation.Currency,
 				allocation.RequestedAmountMinor,
 				allocation.ApprovedFinancedAmountMinor,

@@ -198,7 +198,7 @@ func (uc *UseCase) createPaymentPending(
 						allocation.CustomerID,
 						account.ID,
 						allocation.MerchantProfileID,
-						allocation.MerchantBranchProfileID,
+						allocation.MerchantOutletID,
 						allocation.Currency,
 						allocation.RequestedAmountMinor,
 						allocation.ApprovedFinancedAmountMinor,

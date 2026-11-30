@@ -47,6 +47,8 @@ func TestToUpsertReturnDestinationInput_PreservesRawReturnURLWhitespace(t *testi
 			req.Header.Set("Content-Type", "application/json")
 			c.Request = req.WithContext(merchantterminal.WithMerchantPrincipal(req.Context(), merchantterminal.MerchantPrincipal{
 				ExternalMerchantID: merchantID,
+				ExternalOutletID:   model.ExternalOutletID(uuid.New()),
+				MerchantOutletID:   model.MerchantOutletID(uuid.New()),
 			}))
 			c.Params = gin.Params{{Key: "destination_name", Value: "damz-web"}}
 

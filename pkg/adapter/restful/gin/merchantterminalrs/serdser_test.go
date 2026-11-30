@@ -18,6 +18,8 @@ import (
 
 var testMerchantID = model.ExternalMerchantID(uuid.MustParse("88888888-8888-4888-8888-888888888888"))
 
+var testOutletID = model.ExternalOutletID(uuid.MustParse("99999999-9999-4999-9999-999999999999"))
+
 func newTestContext(
 	t *testing.T,
 	method string,
@@ -47,6 +49,7 @@ func newTestContext(
 	}
 
 	c.Request = req
+	c.Params = append(c.Params, gin.Param{Key: "outlet_id", Value: testOutletID.String()})
 
 	return c, recorder
 }
@@ -74,6 +77,7 @@ func TestToRotateInput_EmptyBodyUsesDefaultGrace(t *testing.T) {
 
 	require.True(t, ok)
 	require.Equal(t, testMerchantID, input.ExternalMerchantID)
+	require.Equal(t, testOutletID, input.ExternalOutletID)
 	require.Equal(t, "key-1", input.IdempotencyKey)
 	require.Nil(t, input.GracePeriod)
 }
@@ -187,12 +191,16 @@ func TestToRetireInput(t *testing.T) {
 		"",
 		&authCtx,
 	)
-	c.Params = gin.Params{{Key: "credential_id", Value: credentialID.String()}}
+	c.Params = gin.Params{
+		{Key: "outlet_id", Value: testOutletID.String()},
+		{Key: "credential_id", Value: credentialID.String()},
+	}
 
 	input, ok := toRetireInput(c)
 
 	require.True(t, ok)
 	require.Equal(t, testMerchantID, input.ExternalMerchantID)
+	require.Equal(t, testOutletID, input.ExternalOutletID)
 	require.Equal(t, credentialID, input.CredentialID.UUID())
 
 	bad, _ := newTestContext(
@@ -202,7 +210,10 @@ func TestToRetireInput(t *testing.T) {
 		"",
 		&authCtx,
 	)
-	bad.Params = gin.Params{{Key: "credential_id", Value: "nope"}}
+	bad.Params = gin.Params{
+		{Key: "outlet_id", Value: testOutletID.String()},
+		{Key: "credential_id", Value: "nope"},
+	}
 
 	_, ok = toRetireInput(bad)
 
@@ -228,6 +239,7 @@ func TestToProvisionInput(t *testing.T) {
 
 	require.True(t, ok)
 	require.Equal(t, testMerchantID, input.ExternalMerchantID)
+	require.Equal(t, testOutletID, input.ExternalOutletID)
 	require.Equal(t, "key-1", input.IdempotencyKey)
 
 	missingAuth, _ := newTestContext(
@@ -256,4 +268,69 @@ func TestToProvisionInput(t *testing.T) {
 
 	require.False(t, ok)
 	require.True(t, missingKey.IsAborted())
+}
+
+func TestToGetInput_SelectedOutletsScope(t *testing.T) {
+	t.Parallel()
+
+	otherOutletID := model.ExternalOutletID(uuid.MustParse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
+	authCtx := testAuthContext()
+
+	tests := []struct {
+		name    string
+		scope   model.MerchantOutletScope
+		allowed bool
+	}{
+		{
+			name: "selected includes path outlet",
+			scope: model.MerchantOutletScope{
+				Kind:      model.SelectedMerchantOutlets,
+				OutletIDs: []model.ExternalOutletID{testOutletID},
+			},
+			allowed: true,
+		},
+		{
+			name: "selected excludes path outlet",
+			scope: model.MerchantOutletScope{
+				Kind:      model.SelectedMerchantOutlets,
+				OutletIDs: []model.ExternalOutletID{otherOutletID},
+			},
+			allowed: false,
+		},
+		{
+			name:    "selected empty",
+			scope:   model.MerchantOutletScope{Kind: model.SelectedMerchantOutlets, OutletIDs: []model.ExternalOutletID{}},
+			allowed: false,
+		},
+		{
+			name:    "all outlets",
+			scope:   model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+			allowed: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			c, _ := newTestContext(t, http.MethodGet, "/terminal", "", &authCtx)
+			ctx := permission.WithMerchantWorkspace(c.Request.Context(), permission.MerchantWorkspace{
+				MerchantID: testMerchantID,
+				Scope:      tc.scope,
+			})
+			c.Request = c.Request.WithContext(ctx)
+
+			input, ok := toGetInput(c)
+
+			require.Equal(t, tc.allowed, ok)
+
+			if tc.allowed {
+				require.Equal(t, testOutletID, input.ExternalOutletID)
+
+				return
+			}
+
+			require.True(t, c.IsAborted())
+		})
+	}
 }

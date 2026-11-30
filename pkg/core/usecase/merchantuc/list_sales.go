@@ -188,7 +188,7 @@ func mapSales(rows []model.Contract) []Sale {
 		sales = append(sales, Sale{
 			ID:                            row.ID,
 			CustomerID:                    row.CustomerID,
-			MerchantBranchProfileID:       row.MerchantBranchProfileID,
+			MerchantOutletID:              row.MerchantOutletID,
 			RequestedAmountMinor:          row.RequestedAmountMinor,
 			RemainingPrincipalAmountMinor: row.RemainingPrincipalAmountMinor,
 			Currency:                      row.Currency,

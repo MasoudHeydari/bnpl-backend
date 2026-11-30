@@ -17,7 +17,7 @@ type merchantWorkspaceKey struct{}
 
 // WithMerchantWorkspace attaches a defensive copy of the validated workspace.
 func WithMerchantWorkspace(ctx context.Context, workspace MerchantWorkspace) context.Context {
-	workspace.Scope.OutletIDs = append([]model.ExternalBranchID(nil), workspace.Scope.OutletIDs...)
+	workspace.Scope.OutletIDs = append([]model.ExternalOutletID(nil), workspace.Scope.OutletIDs...)
 	return context.WithValue(ctx, merchantWorkspaceKey{}, workspace)
 }
 
@@ -32,6 +32,6 @@ func MerchantWorkspaceFromContext(ctx context.Context) (MerchantWorkspace, bool)
 		return MerchantWorkspace{}, false
 	}
 
-	workspace.Scope.OutletIDs = append([]model.ExternalBranchID(nil), workspace.Scope.OutletIDs...)
+	workspace.Scope.OutletIDs = append([]model.ExternalOutletID(nil), workspace.Scope.OutletIDs...)
 	return workspace, true
 }

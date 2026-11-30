@@ -106,6 +106,6 @@ assets/local-development/envoy/development/certs/*
 # Grafana admin Docker secret for local Loki stack.
 assets/local-development/secrets/bnpl_loki_grafana_password
 
-# Local host log files collected by Promtail (keep directory .gitkeep files).
+# Local host log files collected by Alloy (keep directory .gitkeep files).
 assets/local-development/logs/**/*.log
 assets/local-development/logs/**/*.json

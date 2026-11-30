@@ -5,9 +5,12 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
 )
 
-// EvaluateEligibility applies the same merchant/customer/credit prerequisites
-// as other checkout policy versions. V2-specific financing behavior is kept in
-// EvaluateFinancing so the policy family preserves one consistent phase model.
+// EvaluateEligibility gates a checkout request against customer/merchant/
+// outlet status, jurisdiction, currency support, merchant amount and
+// tenure limits, and credit-limit status.
+//
+// Financing limits are inherited from MerchantProfile; outlets do not carry
+// financial overrides. An outlet is always required.
 func (p policyV3) EvaluateEligibility(input checkout.EligibilityInput) checkout.EligibilityResult {
 	result := checkout.EligibilityResult{
 		Outcome:      model.DeniedDecisionOutcome,
@@ -22,51 +25,22 @@ func (p policyV3) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 		return denyEligibility(result, model.MerchantProfileNotActiveDecisionReason)
 	}
 
-	if input.MerchantProfile.RequiresBranchMode && !input.BranchRequested {
-		return denyEligibility(result, model.MerchantBranchProfileRequiredDecisionReason)
+	if input.MerchantOutlet == nil {
+		return denyEligibility(result, model.MerchantOutletRequiredDecisionReason)
 	}
 
-	var branch *model.MerchantBranchProfile
-	if input.BranchRequested {
-		if input.MerchantBranchProfile == nil {
-			return denyEligibility(result, model.MerchantBranchProfileNotActiveDecisionReason)
-		}
+	outlet := input.MerchantOutlet
 
-		branch = input.MerchantBranchProfile
-		if branch.ExternalMerchantID != input.MerchantProfile.ExternalMerchantID {
-			return denyEligibility(result, model.MerchantBranchDoesNotBelongToMerchantDecisionReason)
-		}
-
-		if branch.Status != model.ActiveMerchantBranchStatus {
-			return denyEligibility(result, model.MerchantBranchProfileNotActiveDecisionReason)
-		}
+	if outlet.ExternalMerchantID != input.MerchantProfile.ExternalMerchantID {
+		return denyEligibility(result, model.MerchantOutletDoesNotBelongToMerchantDecisionReason)
 	}
 
-	currencies := input.MerchantProfile.Currencies
-	maxAmountMinor := input.MerchantProfile.MaxAmountMinor
-	limitCurrency := input.MerchantProfile.Currency
-	maxTenureMonths := input.MerchantProfile.MaxTenureMonths
+	if outlet.Status != model.ActiveOutletStatus {
+		return denyEligibility(result, model.MerchantOutletNotActiveDecisionReason)
+	}
 
-	if branch != nil {
-		if len(branch.Currencies) > 0 {
-			currencies = branch.Currencies
-		}
-
-		if branch.MaxAmountOverrideMinor != nil {
-			maxAmountMinor = *branch.MaxAmountOverrideMinor
-		}
-
-		if branch.MaxAmountOverrideCurrency != nil {
-			limitCurrency = *branch.MaxAmountOverrideCurrency
-		}
-
-		if branch.MaxTenureMonthsOverride != nil {
-			maxTenureMonths = *branch.MaxTenureMonthsOverride
-		}
-
-		if branch.Jurisdiction != "" && branch.Jurisdiction != input.CustomerProfile.Jurisdiction {
-			return denyEligibility(result, model.JurisdictionMismatchDecisionReason)
-		}
+	if outlet.Jurisdiction != "" && outlet.Jurisdiction != input.CustomerProfile.Jurisdiction {
+		return denyEligibility(result, model.JurisdictionMismatchDecisionReason)
 	}
 
 	if input.MerchantProfile.Jurisdiction != "" &&
@@ -74,16 +48,20 @@ func (p policyV3) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 		return denyEligibility(result, model.JurisdictionMismatchDecisionReason)
 	}
 
-	if !supportsCurrency(currencies, input.Currency) {
+	if !supportsCurrency(input.MerchantProfile.Currencies, input.Currency) {
 		return denyEligibility(result, model.CurrencyNotSupportedDecisionReason)
 	}
 
+	maxTenureMonths := input.MerchantProfile.MaxTenureMonths
 	if maxTenureMonths > 0 && uint(p.Terms().InstallmentCount) > maxTenureMonths {
 		return denyEligibility(result, model.InstallmentCountNotSupportedDecisionReason)
 	}
 
 	if reasonCode, ok := checkMerchantMaxAmount(
-		maxAmountMinor, limitCurrency, input.Currency, input.RequestedAmountMinor,
+		input.MerchantProfile.MaxAmountMinor,
+		input.MerchantProfile.Currency,
+		input.Currency,
+		input.RequestedAmountMinor,
 	); !ok {
 		return denyEligibility(result, reasonCode)
 	}
@@ -105,12 +83,14 @@ func (p policyV3) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 	}
 
 	result.Outcome = model.ApprovedDecisionOutcome
+
 	return result
 }
 
 func denyEligibility(result checkout.EligibilityResult, reasonCode string) checkout.EligibilityResult {
 	result.Outcome = model.DeniedDecisionOutcome
 	result.ReasonCodes = []string{reasonCode}
+
 	return result
 }
 

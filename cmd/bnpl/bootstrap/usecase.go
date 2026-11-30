@@ -29,6 +29,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantprovisioninguc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantreferenceuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
@@ -92,6 +93,9 @@ type UseCases struct {
 
 	// MerchantProvisioning evaluates declarations and persists progress.
 	MerchantProvisioning *merchantprovisioninguc.UseCase
+
+	// MerchantReference materializes Merchant/Outlet projections from lifecycle.
+	MerchantReference *merchantreferenceuc.UseCase
 
 	// Merchant serves merchant-facing queries.
 	Merchant *merchantuc.UseCase
@@ -221,7 +225,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.CustomerProfile,
 		a.Repos.CreditAccount,
 		a.Repos.MerchantProfile,
-		a.Repos.MerchantBranchProfile,
+		a.Repos.MerchantOutlet,
 		a.Repos.CheckoutDecisionAllocation,
 		a.Repos.PolicyAssignment,
 		a.Repos.Installment,
@@ -235,6 +239,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		jurisdictions,
 		a.Infrastructure.Metrics,
 		collectionsUseCase,
+		a.External.MerchantReferenceClient,
 		decisionObserver,
 	)
 	if err != nil {
@@ -417,7 +422,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Pool,
 		a.Repos.CheckoutSession,
 		a.Repos.MerchantProfile,
-		a.Repos.MerchantBranchProfile,
+		a.Repos.MerchantOutlet,
 		a.Repos.CustomerProfile,
 		a.Repos.CreditAccount,
 		a.Repos.Contract,
@@ -437,6 +442,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.External.CustomerResolver,
 		jurisdictions,
 		otpUseCase,
+		a.External.MerchantReferenceClient,
 		a.Repos.Saga,
 		sagaExecutorUseCase,
 		confirmationSagaDefinition,
@@ -611,7 +617,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 	merchantUseCase := merchantuc.New(
 		a.Pool,
 		a.Repos.MerchantProfile,
-		a.Repos.MerchantBranchProfile,
+		a.Repos.MerchantOutlet,
 		a.Repos.Contract,
 	)
 
@@ -640,7 +646,9 @@ func (a *App) NewUseCases() (UseCases, error) {
 	merchantTerminalUseCase, err := a.Config.NewMerchantTerminalUseCase(
 		a.Pool,
 		a.Repos.MerchantProfile,
+		a.Repos.MerchantOutlet,
 		a.Repos.MerchantTerminal,
+		a.External.MerchantReferenceClient,
 		merchantTerminalHasher,
 		merchantTerminalSecretBox,
 		a.Infrastructure.Clock,
@@ -785,6 +793,18 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct merchant provisioning use case: %w", op, err)
 	}
 
+	merchantReferenceUseCase, err := merchantreferenceuc.New(
+		a.Pool,
+		a.Repos.Inbox,
+		a.Repos.MerchantProfile,
+		a.Repos.MerchantOutlet,
+		a.External.MerchantReferenceClient,
+		a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct merchant reference use case: %w", op, err)
+	}
+
 	return UseCases{
 		OutboxPublisher:                    outboxPublisherUseCase,
 		Health:                             healthUseCase,
@@ -802,6 +822,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		Contract:                           contractUseCase,
 		Merchant:                           merchantUseCase,
 		MerchantProvisioning:               merchantProvisioningUseCase,
+		MerchantReference:                  merchantReferenceUseCase,
 		MerchantCreditKind:                 merchantCreditKindUseCase,
 		MerchantTerminal:                   merchantTerminalUseCase,
 		CustomerAccount:                    customerAccountUseCase,

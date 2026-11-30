@@ -61,7 +61,7 @@ func TestPurchaseContextRequestValidate(t *testing.T) {
 	t.Parallel()
 
 	posID := model.ExternalPosGpsID(uuid.New())
-	onlineID := model.ExternalOnlineStoreID(uuid.New())
+	onlineID := model.ExternalOutletID(uuid.New())
 
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
@@ -73,12 +73,12 @@ func TestPurchaseContextRequestValidate(t *testing.T) {
 
 		require.NoError(t, purchaseContextRequest{
 			Type:                  model.OnlinePurchaseChannel,
-			ExternalOnlineStoreID: onlineID,
+			ExternalOutletID: onlineID,
 		}.validate())
 
 		require.NoError(t, purchaseContextRequest{
 			Type:                  model.OnlinePurchaseChannel,
-			ExternalOnlineStoreID: onlineID,
+			ExternalOutletID: onlineID,
 			MerchantOrderID:       "ORDER-123",
 		}.validate())
 	})
@@ -122,11 +122,11 @@ func TestPurchaseContextRequestValidate(t *testing.T) {
 				req: purchaseContextRequest{
 					Type:                  model.POSPurchaseChannel,
 					ExternalPosGpsID:      posID,
-					ExternalOnlineStoreID: onlineID,
+					ExternalOutletID: onlineID,
 				},
-				field:  "purchase_context.external_online_store_id",
+				field:  "purchase_context.external_outlet_id",
 				code:   cerr.CodeInvalidArgument,
-				msgKey: "error.online_store_id_not_allowed_for_pos_purchase",
+				msgKey: "error.outlet_id_not_allowed_for_pos_purchase",
 			},
 			{
 				name: "pos_with_merchant_order_id",
@@ -144,34 +144,34 @@ func TestPurchaseContextRequestValidate(t *testing.T) {
 				req: purchaseContextRequest{
 					Type:                  model.POSPurchaseChannel,
 					ExternalPosGpsID:      posID,
-					ExternalOnlineStoreID: onlineID,
+					ExternalOutletID: onlineID,
 				},
-				field:  "purchase_context.external_online_store_id",
+				field:  "purchase_context.external_outlet_id",
 				code:   cerr.CodeInvalidArgument,
-				msgKey: "error.online_store_id_not_allowed_for_pos_purchase",
+				msgKey: "error.outlet_id_not_allowed_for_pos_purchase",
 			},
 			{
 				name:   "online_without_online_store_id",
 				req:    purchaseContextRequest{Type: model.OnlinePurchaseChannel},
-				field:  "purchase_context.external_online_store_id",
+				field:  "purchase_context.external_outlet_id",
 				code:   cerr.CodeInvalidArgument,
-				msgKey: "error.online_store_id_required",
+				msgKey: "error.outlet_id_required",
 			},
 			{
 				name: "online_with_empty_online_store_id",
 				req: purchaseContextRequest{
 					Type:                  model.OnlinePurchaseChannel,
-					ExternalOnlineStoreID: model.ExternalOnlineStoreID{},
+					ExternalOutletID: model.ExternalOutletID{},
 				},
-				field:  "purchase_context.external_online_store_id",
+				field:  "purchase_context.external_outlet_id",
 				code:   cerr.CodeInvalidArgument,
-				msgKey: "error.online_store_id_required",
+				msgKey: "error.outlet_id_required",
 			},
 			{
 				name: "online_with_pos_gps_id",
 				req: purchaseContextRequest{
 					Type:                  model.OnlinePurchaseChannel,
-					ExternalOnlineStoreID: onlineID,
+					ExternalOutletID: onlineID,
 					ExternalPosGpsID:      posID,
 				},
 				field:  "purchase_context.external_pos_gps_id",
@@ -182,7 +182,7 @@ func TestPurchaseContextRequestValidate(t *testing.T) {
 				name: "online_merchant_order_id_too_long",
 				req: purchaseContextRequest{
 					Type:                  model.OnlinePurchaseChannel,
-					ExternalOnlineStoreID: onlineID,
+					ExternalOutletID: onlineID,
 					MerchantOrderID:       strings.Repeat("a", decisionuc.MaxMerchantOrderIDLength+1),
 				},
 				field:  "purchase_context.merchant_order_id",
@@ -235,7 +235,7 @@ func TestToCreateInput_PurchaseContextValidation(t *testing.T) {
 		c, w := newCreateInputContext(t, map[string]any{
 			"purchase_context": map[string]any{
 				"type":                     "online",
-				"external_online_store_id": onlineID.String(),
+				"external_outlet_id": onlineID.String(),
 				"merchant_order_id":        "ORDER-123",
 			},
 			"requested_amount_minor": 1_500_000,
@@ -312,13 +312,13 @@ func TestToCreateInput_PurchaseContextValidation(t *testing.T) {
 				"purchase_context": map[string]any{
 					"type":                     "pos",
 					"external_pos_gps_id":      posID.String(),
-					"external_online_store_id": onlineID.String(),
+					"external_outlet_id": onlineID.String(),
 				},
 				"requested_amount_minor": 1_500_000,
 				"currency":               "IRR",
 			},
 			status: http.StatusBadRequest,
-			field:  "purchase_context.external_online_store_id",
+			field:  "purchase_context.external_outlet_id",
 			code:   string(cerr.CodeInvalidArgument),
 		},
 		{
@@ -344,7 +344,7 @@ func TestToCreateInput_PurchaseContextValidation(t *testing.T) {
 				"currency":               "IRR",
 			},
 			status: http.StatusBadRequest,
-			field:  "purchase_context.external_online_store_id",
+			field:  "purchase_context.external_outlet_id",
 			code:   string(cerr.CodeInvalidArgument),
 		},
 		{
@@ -352,7 +352,7 @@ func TestToCreateInput_PurchaseContextValidation(t *testing.T) {
 			body: map[string]any{
 				"purchase_context": map[string]any{
 					"type":                     "online",
-					"external_online_store_id": onlineID.String(),
+					"external_outlet_id": onlineID.String(),
 					"external_pos_gps_id":      posID.String(),
 				},
 				"requested_amount_minor": 1_500_000,

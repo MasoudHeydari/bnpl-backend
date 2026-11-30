@@ -60,7 +60,7 @@ x-auth-context-id: {{auth.context_id}}
 x-auth-permissions: bnpl:merchantprofile:read:merchant
 
 ### Merchant — List branches (keyset)
-# Lists merchant_branch_profiles with keyset pagination (default mode).
+# Lists merchant_outlets with keyset pagination (default mode).
 # Why: discover branch / selling-point IDs after onboarding.
 # Prerequisite: merchant profile exists; preferably at least one branch seeded.
 GET {{base_url}}/api/v1/merchant/branches?pagination=keyset&limit=20
@@ -68,7 +68,7 @@ Accept: application/json
 x-auth-subject-id: {{merchant.subject_id}}
 x-auth-tenant-id: {{auth.tenant_id}}
 x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:branches:read:merchant
+x-auth-permissions: bnpl:outlets:read:merchant
 
 ### Merchant — List branches (page)
 # Same branch list with offset/page pagination (page=1&limit=20).
@@ -78,7 +78,7 @@ Accept: application/json
 x-auth-subject-id: {{merchant.subject_id}}
 x-auth-tenant-id: {{auth.tenant_id}}
 x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:branches:read:merchant
+x-auth-permissions: bnpl:outlets:read:merchant
 
 ### Merchant — List sales (keyset)
 # Lists active BNPL contracts (sales) owned by this merchant (keyset).

@@ -361,7 +361,7 @@ Content-Type: application/json
 {
   "purchase_context": {
     "type": "online",
-    "external_online_store_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+    "external_outlet_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id": "ORDER-1001"
   },
   "requested_amount_minor": 150000000,
@@ -369,7 +369,7 @@ Content-Type: application/json
 }
 ~~~
 
-`purchase_context.type` is mandatory. `pos` requires `external_pos_gps_id` and forbids online fields; `online` requires `external_online_store_id`, forbids `external_pos_gps_id`, and accepts optional `merchant_order_id` (max 256). Currency on the wire is one of `IRR`, `EUR` or `USD`; business eligibility can be narrower.
+`purchase_context.type` is mandatory. `pos` requires `external_pos_gps_id` and forbids online fields; `online` requires `external_outlet_id`, forbids `external_pos_gps_id`, and accepts optional `merchant_order_id` (max 256). Currency on the wire is one of `IRR`, `EUR` or `USD`; business eligibility can be narrower.
 
 Key `data` fields on a successful **full-financing** approval (active launch rule — no partial upfront path):
 
@@ -384,7 +384,7 @@ Key `data` fields on a successful **full-financing** approval (active launch rul
   },
   "purchase_context": {
     "type": "online",
-    "external_online_store_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+    "external_outlet_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id": "ORDER-1001"
   },
   "requested_amount_minor": 150000000,
@@ -552,7 +552,7 @@ These are **gateway-authenticated merchant dashboard routes**, **not** the termi
 | Method | Path | Permission | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
-| `GET` | `/api/v1/merchant/branches` | `bnpl:branches:read:merchant` | Physical and online branches (`external_branch_id`) |
+| `GET` | `/api/v1/merchant/branches` | `bnpl:outlets:read:merchant` | Physical and online branches (`external_outlet_id`) |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Active BNPL sales |
 | `GET` | `/api/v1/merchant/terminal` | `bnpl:merchantterminals:manage:merchant` | Terminal list and credential metadata; **never plaintext key** |
 | `POST` | `/api/v1/merchant/terminal` | Same | Provision one terminal; `Idempotency-Key` required; `201`/`200` |

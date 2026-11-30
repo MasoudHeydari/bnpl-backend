@@ -1,17 +1,19 @@
 # dpay Central Grafana Alloy
 
-Own image: `registry.hamdocker.ir/parstis-technology/dpay-alloy:v0.1.0`
+Own image: `registry.hamdocker.ir/parstis-technology/dpay-alloy:v0.1.1`
 
 Central Alloy receives Loki push from Edge collectors (BNPL Edge Alloy today;
 other services later), normalizes JSON when possible, applies low-cardinality
-labels + structured metadata, and forwards to Loki.
+labels + structured metadata, and forwards to Loki. It also receives OTLP
+traces on a separate pipeline and exports them to Tempo. See the
+[Tempo runbook](../tempo/README.md) for the tracing rollout and smoke test.
 
-## Why Central Alloy (not Promtail file scrape)
+## Why Central Alloy
 
-Hamravesh Darkoob disks are **per-app**. Promtail could not read BNPL’s log
-files on another app’s disk. Edges push over HTTP to this service instead.
+Hamravesh Darkoob disks are **per-app**. A central file collector cannot read
+BNPL’s log files on another app’s disk. Edges push over HTTP instead.
 
-Local Promtail under `assets/local-development/` is unchanged.
+Local development uses a separate Alloy config under `assets/local-development/alloy/`.
 
 ## Architecture
 
@@ -42,6 +44,7 @@ Config is baked at `/etc/alloy/config.alloy` (no host bind mounts).
 | Key | Default / example |
 | --- | --- |
 | `LOKI_PUSH_URL` | `http://loki.parstis-technology-dpay-dev.svc:3100/loki/api/v1/push` |
+| `TEMPO_OTLP_ENDPOINT` | `tempo.parstis-technology-dpay-dev.svc:4317` (required; gRPC host:port) |
 
 ## Ports (internal only)
 
@@ -49,6 +52,8 @@ Config is baked at `/etc/alloy/config.alloy` (no host bind mounts).
 | --- | --- |
 | `3500` | Loki push ingest (`loki.source.api`) |
 | `12345` | Alloy ready / management HTTP |
+| `4317` | OTLP/gRPC trace ingest |
+| `4318` | OTLP/HTTP trace ingest (`/v1/traces`) |
 
 Do not publish these to the public internet.
 
@@ -97,17 +102,25 @@ WAL for `loki.write` is experimental in Alloy and is **not** enabled here
 possible loss under prolonged Loki outage or disk pressure — no exactly-once
 guarantee.
 
+The trace pipeline uses a 512 MiB process-memory limiter, bounded batches,
+and a bounded in-memory exporter queue with retry. It does not persist
+queued traces to disk; loss is possible during outages/restarts. Allow at
+least 1 GiB RAM initially for Central Alloy, including the log workload.
+
 ## Deploy order (Darkoob)
+
+For an existing log stack, use the [Tempo rollout](../tempo/README.md)
+instead of rebuilding BNPL. The following steps also describe initial
+log-stack deployment; deploy Tempo before this Alloy version.
 
 1. Confirm Loki ready: `curl -i http://loki.parstis-technology-dpay-dev.svc:3100/ready`
 2. `make alloy-image` / `make alloy-push-to-hamravesh`
 3. Create/update Darkoob app `alloy` from `deploy/infrastructure/hamravesh/compose.yaml`
-4. Attach disk at `/var/lib/alloy/data`, replica=1, set `LOKI_PUSH_URL`
+4. Attach disk at `/var/lib/alloy/data`, replica=1, set `LOKI_PUSH_URL` and `TEMPO_OTLP_ENDPOINT`
 5. `curl -i http://alloy.parstis-technology-dpay-dev.svc:12345/-/ready`
 6. Build/push BNPL Alloy image; update BNPL app image + env (`ALLOY_PUSH_URL`, `LOG_*`)
 7. Verify Edge ready + Grafana Explore shows BNPL lines
-8. Stop/disable the old Promtail app after confirming no duplicate ingestion
-9. Do **not** delete Loki or Grafana disks
+8. Do **not** delete Loki or Grafana disks
 
 ## Smoke tests
 
@@ -127,13 +140,11 @@ Ready ≠ end-to-end delivery; always confirm lines in Grafana.
 ## Validate config (same Alloy version)
 
 ```bash
-docker run --rm --entrypoint /bin/alloy \
-  docker.arvancloud.ir/grafana/alloy:v1.22.0 \
-  fmt /etc/alloy/config.alloy
-# or mount local file:
-docker run --rm -v "$PWD/config.alloy:/tmp/config.alloy:ro" \
-  --entrypoint /bin/alloy docker.arvancloud.ir/grafana/alloy:v1.22.0 \
-  fmt /tmp/config.alloy
+# Run from this directory, after make image.
+docker run --rm \
+  -e LOKI_PUSH_URL=http://loki:3100/loki/api/v1/push \
+  -e TEMPO_OTLP_ENDPOINT=tempo:4317 \
+  dpay-alloy:v0.1.1 validate /etc/alloy/config.alloy
 ```
 
 ## Security

@@ -10,6 +10,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditallocationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/trustedmobilerp"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
@@ -321,7 +322,7 @@ func TestDecision_newUseCase_WiresCheckoutPolicy(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -336,6 +337,7 @@ func TestDecision_newUseCase_WiresCheckoutPolicy(t *testing.T) {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		decisionuc.AllowAllNewCreditUsage{},
+		merchantnoop.NewReferenceClient(),
 		newTestDecisionObserver(t),
 	)
 	require.NoError(t, err)

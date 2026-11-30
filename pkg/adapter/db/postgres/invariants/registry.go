@@ -5,7 +5,7 @@ package invariants
 const Migration = "000_schema.sql"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:ab6dbb2a54aa851f0f8fe227f4a7437be654a59ff4bdaf9d5e5756de5137d22d"
+const MigrationSHA256 = "sha256:3e84efc56126d598e6da8599b2e326f9ed8d69a348522536498587f724e430bb"
 
 var managed = []Invariant{
 	{
@@ -54,7 +54,7 @@ var managed = []Invariant{
 		EnabledState:   "O",
 		TriggerType:    31,
 		Deferred:       false,
-		FunctionSHA256: "6f81d07c44df9f94fd7a71bfdec2d1c4539c757907f764aea16a32b9c9b9d4c6",
+		FunctionSHA256: "c834de3011c458dc1e1735b88728606a9908a865b61aa6e160af42c16b83a130",
 	},
 	{
 		Name:           "installment_payment_freeze",

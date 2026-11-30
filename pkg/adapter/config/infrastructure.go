@@ -821,6 +821,15 @@ type Topics struct {
 	// MerchantParticipationRequests receives Merchant participation commands.
 	MerchantParticipationRequests string `yaml:"merchant_participation_requests"`
 
+	// MerchantLifecycle receives Merchant aggregate lifecycle wake-ups.
+	MerchantLifecycle string `yaml:"merchant_lifecycle"`
+
+	// MerchantOutletLifecycle receives Outlet aggregate lifecycle wake-ups.
+	MerchantOutletLifecycle string `yaml:"merchant_outlet_lifecycle"`
+
+	// MerchantParticipationLifecycle receives BNPL participation snapshot wake-ups.
+	MerchantParticipationLifecycle string `yaml:"merchant_participation_lifecycle"`
+
 	// PaymentResults receives payment gateway or financial-core payment result
 	// events.
 	PaymentResults string `yaml:"payment_results"`
@@ -883,6 +892,15 @@ type Consumer struct {
 	// MerchantParticipationTopic is an optional additional subscription.
 	MerchantParticipationTopic string `yaml:"merchant_participation_topic"`
 
+	// MerchantLifecycleTopic is an optional Merchant aggregate lifecycle subscription.
+	MerchantLifecycleTopic string `yaml:"merchant_lifecycle_topic"`
+
+	// MerchantOutletLifecycleTopic is an optional Outlet lifecycle subscription.
+	MerchantOutletLifecycleTopic string `yaml:"merchant_outlet_lifecycle_topic"`
+
+	// MerchantParticipationLifecycleTopic is an optional participation snapshot subscription.
+	MerchantParticipationLifecycleTopic string `yaml:"merchant_participation_lifecycle_topic"`
+
 	// InitialOffset is the transport-neutral policy ("oldest" | "newest") used
 	// when a consumer group has no committed offset. Parsed via
 	// messaging.ParseInitialOffset and mapped to broker constants by the Kafka
@@ -907,8 +925,15 @@ type Consumer struct {
 // SubscriptionTopics returns the configured topics without mutating configuration.
 func (c Consumer) SubscriptionTopics() []string {
 	topics := append([]string(nil), c.Topics...)
-	if c.MerchantParticipationTopic != "" {
-		topics = append(topics, c.MerchantParticipationTopic)
+	for _, topic := range []string{
+		c.MerchantParticipationTopic,
+		c.MerchantLifecycleTopic,
+		c.MerchantOutletLifecycleTopic,
+		c.MerchantParticipationLifecycleTopic,
+	} {
+		if topic != "" {
+			topics = append(topics, topic)
+		}
 	}
 
 	return topics

@@ -39,9 +39,99 @@ func (_m *MerchantProfileTxQueryer) EXPECT() *MerchantProfileTxQueryer_Expecter 
 	return &MerchantProfileTxQueryer_Expecter{mock: &_m.Mock}
 }
 
+// ApplyReferenceProjection provides a mock function for the type MerchantProfileTxQueryer
+func (_mock *MerchantProfileTxQueryer) ApplyReferenceProjection(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, commercialStatus model.MerchantCommercialStatus, aggregateVersion int64, updatedAt time.Time) (bool, error) {
+	ret := _mock.Called(ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ApplyReferenceProjection")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, model.MerchantCommercialStatus, int64, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, model.MerchantCommercialStatus, int64, time.Time) bool); ok {
+		r0 = returnFunc(ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, string, model.MerchantCommercialStatus, int64, time.Time) error); ok {
+		r1 = returnFunc(ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantProfileTxQueryer_ApplyReferenceProjection_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ApplyReferenceProjection'
+type MerchantProfileTxQueryer_ApplyReferenceProjection_Call struct {
+	*mock.Call
+}
+
+// ApplyReferenceProjection is a helper method to define mock.On call
+//   - ctx context.Context
+//   - merchantID model.ExternalMerchantID
+//   - displayName string
+//   - commercialStatus model.MerchantCommercialStatus
+//   - aggregateVersion int64
+//   - updatedAt time.Time
+func (_e *MerchantProfileTxQueryer_Expecter) ApplyReferenceProjection(ctx any, merchantID any, displayName any, commercialStatus any, aggregateVersion any, updatedAt any) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
+	return &MerchantProfileTxQueryer_ApplyReferenceProjection_Call{Call: _e.mock.On("ApplyReferenceProjection", ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)}
+}
+
+func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, commercialStatus model.MerchantCommercialStatus, aggregateVersion int64, updatedAt time.Time)) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 model.MerchantCommercialStatus
+		if args[3] != nil {
+			arg3 = args[3].(model.MerchantCommercialStatus)
+		}
+		var arg4 int64
+		if args[4] != nil {
+			arg4 = args[4].(int64)
+		}
+		var arg5 time.Time
+		if args[5] != nil {
+			arg5 = args[5].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) Return(applied bool, err error) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
+	_c.Call.Return(applied, err)
+	return _c
+}
+
+func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, commercialStatus model.MerchantCommercialStatus, aggregateVersion int64, updatedAt time.Time) (bool, error)) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Create provides a mock function for the type MerchantProfileTxQueryer
-func (_mock *MerchantProfileTxQueryer) Create(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, legalName string, logoURL string, supportPhone string, supportEmail string, status model.MerchantStatus, fundingModels []model.FundingModel, settlementModels []model.SettlementModel, currencies []model.Currency, riskTier model.RiskTier, maxAmountMinor uint64, currency model.Currency, maxTenureMonths uint, requiresBranchMode bool, jurisdiction model.Jurisdiction, createdAt time.Time, updatedAt time.Time) (model.MerchantProfile, error) {
-	ret := _mock.Called(ctx, merchantID, displayName, legalName, logoURL, supportPhone, supportEmail, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, requiresBranchMode, jurisdiction, createdAt, updatedAt)
+func (_mock *MerchantProfileTxQueryer) Create(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, status model.MerchantStatus, fundingModels []model.FundingModel, settlementModels []model.SettlementModel, currencies []model.Currency, riskTier model.RiskTier, maxAmountMinor uint64, currency model.Currency, maxTenureMonths uint, jurisdiction model.Jurisdiction, createdAt time.Time, updatedAt time.Time) (model.MerchantProfile, error) {
+	ret := _mock.Called(ctx, merchantID, displayName, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, jurisdiction, createdAt, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
@@ -49,16 +139,16 @@ func (_mock *MerchantProfileTxQueryer) Create(ctx context.Context, merchantID mo
 
 	var r0 model.MerchantProfile
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, string, string, string, string, model.MerchantStatus, []model.FundingModel, []model.SettlementModel, []model.Currency, model.RiskTier, uint64, model.Currency, uint, bool, model.Jurisdiction, time.Time, time.Time) (model.MerchantProfile, error)); ok {
-		return returnFunc(ctx, merchantID, displayName, legalName, logoURL, supportPhone, supportEmail, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, requiresBranchMode, jurisdiction, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, model.MerchantStatus, []model.FundingModel, []model.SettlementModel, []model.Currency, model.RiskTier, uint64, model.Currency, uint, model.Jurisdiction, time.Time, time.Time) (model.MerchantProfile, error)); ok {
+		return returnFunc(ctx, merchantID, displayName, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, jurisdiction, createdAt, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, string, string, string, string, model.MerchantStatus, []model.FundingModel, []model.SettlementModel, []model.Currency, model.RiskTier, uint64, model.Currency, uint, bool, model.Jurisdiction, time.Time, time.Time) model.MerchantProfile); ok {
-		r0 = returnFunc(ctx, merchantID, displayName, legalName, logoURL, supportPhone, supportEmail, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, requiresBranchMode, jurisdiction, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, model.MerchantStatus, []model.FundingModel, []model.SettlementModel, []model.Currency, model.RiskTier, uint64, model.Currency, uint, model.Jurisdiction, time.Time, time.Time) model.MerchantProfile); ok {
+		r0 = returnFunc(ctx, merchantID, displayName, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, jurisdiction, createdAt, updatedAt)
 	} else {
 		r0 = ret.Get(0).(model.MerchantProfile)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, string, string, string, string, string, model.MerchantStatus, []model.FundingModel, []model.SettlementModel, []model.Currency, model.RiskTier, uint64, model.Currency, uint, bool, model.Jurisdiction, time.Time, time.Time) error); ok {
-		r1 = returnFunc(ctx, merchantID, displayName, legalName, logoURL, supportPhone, supportEmail, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, requiresBranchMode, jurisdiction, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, string, model.MerchantStatus, []model.FundingModel, []model.SettlementModel, []model.Currency, model.RiskTier, uint64, model.Currency, uint, model.Jurisdiction, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, merchantID, displayName, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, jurisdiction, createdAt, updatedAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -74,10 +164,6 @@ type MerchantProfileTxQueryer_Create_Call struct {
 //   - ctx context.Context
 //   - merchantID model.ExternalMerchantID
 //   - displayName string
-//   - legalName string
-//   - logoURL string
-//   - supportPhone string
-//   - supportEmail string
 //   - status model.MerchantStatus
 //   - fundingModels []model.FundingModel
 //   - settlementModels []model.SettlementModel
@@ -86,15 +172,14 @@ type MerchantProfileTxQueryer_Create_Call struct {
 //   - maxAmountMinor uint64
 //   - currency model.Currency
 //   - maxTenureMonths uint
-//   - requiresBranchMode bool
 //   - jurisdiction model.Jurisdiction
 //   - createdAt time.Time
 //   - updatedAt time.Time
-func (_e *MerchantProfileTxQueryer_Expecter) Create(ctx any, merchantID any, displayName any, legalName any, logoURL any, supportPhone any, supportEmail any, status any, fundingModels any, settlementModels any, currencies any, riskTier any, maxAmountMinor any, currency any, maxTenureMonths any, requiresBranchMode any, jurisdiction any, createdAt any, updatedAt any) *MerchantProfileTxQueryer_Create_Call {
-	return &MerchantProfileTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, merchantID, displayName, legalName, logoURL, supportPhone, supportEmail, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, requiresBranchMode, jurisdiction, createdAt, updatedAt)}
+func (_e *MerchantProfileTxQueryer_Expecter) Create(ctx any, merchantID any, displayName any, status any, fundingModels any, settlementModels any, currencies any, riskTier any, maxAmountMinor any, currency any, maxTenureMonths any, jurisdiction any, createdAt any, updatedAt any) *MerchantProfileTxQueryer_Create_Call {
+	return &MerchantProfileTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, merchantID, displayName, status, fundingModels, settlementModels, currencies, riskTier, maxAmountMinor, currency, maxTenureMonths, jurisdiction, createdAt, updatedAt)}
 }
 
-func (_c *MerchantProfileTxQueryer_Create_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, legalName string, logoURL string, supportPhone string, supportEmail string, status model.MerchantStatus, fundingModels []model.FundingModel, settlementModels []model.SettlementModel, currencies []model.Currency, riskTier model.RiskTier, maxAmountMinor uint64, currency model.Currency, maxTenureMonths uint, requiresBranchMode bool, jurisdiction model.Jurisdiction, createdAt time.Time, updatedAt time.Time)) *MerchantProfileTxQueryer_Create_Call {
+func (_c *MerchantProfileTxQueryer_Create_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, status model.MerchantStatus, fundingModels []model.FundingModel, settlementModels []model.SettlementModel, currencies []model.Currency, riskTier model.RiskTier, maxAmountMinor uint64, currency model.Currency, maxTenureMonths uint, jurisdiction model.Jurisdiction, createdAt time.Time, updatedAt time.Time)) *MerchantProfileTxQueryer_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -108,69 +193,49 @@ func (_c *MerchantProfileTxQueryer_Create_Call) Run(run func(ctx context.Context
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
-		var arg3 string
+		var arg3 model.MerchantStatus
 		if args[3] != nil {
-			arg3 = args[3].(string)
+			arg3 = args[3].(model.MerchantStatus)
 		}
-		var arg4 string
+		var arg4 []model.FundingModel
 		if args[4] != nil {
-			arg4 = args[4].(string)
+			arg4 = args[4].([]model.FundingModel)
 		}
-		var arg5 string
+		var arg5 []model.SettlementModel
 		if args[5] != nil {
-			arg5 = args[5].(string)
+			arg5 = args[5].([]model.SettlementModel)
 		}
-		var arg6 string
+		var arg6 []model.Currency
 		if args[6] != nil {
-			arg6 = args[6].(string)
+			arg6 = args[6].([]model.Currency)
 		}
-		var arg7 model.MerchantStatus
+		var arg7 model.RiskTier
 		if args[7] != nil {
-			arg7 = args[7].(model.MerchantStatus)
+			arg7 = args[7].(model.RiskTier)
 		}
-		var arg8 []model.FundingModel
+		var arg8 uint64
 		if args[8] != nil {
-			arg8 = args[8].([]model.FundingModel)
+			arg8 = args[8].(uint64)
 		}
-		var arg9 []model.SettlementModel
+		var arg9 model.Currency
 		if args[9] != nil {
-			arg9 = args[9].([]model.SettlementModel)
+			arg9 = args[9].(model.Currency)
 		}
-		var arg10 []model.Currency
+		var arg10 uint
 		if args[10] != nil {
-			arg10 = args[10].([]model.Currency)
+			arg10 = args[10].(uint)
 		}
-		var arg11 model.RiskTier
+		var arg11 model.Jurisdiction
 		if args[11] != nil {
-			arg11 = args[11].(model.RiskTier)
+			arg11 = args[11].(model.Jurisdiction)
 		}
-		var arg12 uint64
+		var arg12 time.Time
 		if args[12] != nil {
-			arg12 = args[12].(uint64)
+			arg12 = args[12].(time.Time)
 		}
-		var arg13 model.Currency
+		var arg13 time.Time
 		if args[13] != nil {
-			arg13 = args[13].(model.Currency)
-		}
-		var arg14 uint
-		if args[14] != nil {
-			arg14 = args[14].(uint)
-		}
-		var arg15 bool
-		if args[15] != nil {
-			arg15 = args[15].(bool)
-		}
-		var arg16 model.Jurisdiction
-		if args[16] != nil {
-			arg16 = args[16].(model.Jurisdiction)
-		}
-		var arg17 time.Time
-		if args[17] != nil {
-			arg17 = args[17].(time.Time)
-		}
-		var arg18 time.Time
-		if args[18] != nil {
-			arg18 = args[18].(time.Time)
+			arg13 = args[13].(time.Time)
 		}
 		run(
 			arg0,
@@ -187,11 +252,6 @@ func (_c *MerchantProfileTxQueryer_Create_Call) Run(run func(ctx context.Context
 			arg11,
 			arg12,
 			arg13,
-			arg14,
-			arg15,
-			arg16,
-			arg17,
-			arg18,
 		)
 	})
 	return _c
@@ -202,7 +262,7 @@ func (_c *MerchantProfileTxQueryer_Create_Call) Return(merchantProfile model.Mer
 	return _c
 }
 
-func (_c *MerchantProfileTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, legalName string, logoURL string, supportPhone string, supportEmail string, status model.MerchantStatus, fundingModels []model.FundingModel, settlementModels []model.SettlementModel, currencies []model.Currency, riskTier model.RiskTier, maxAmountMinor uint64, currency model.Currency, maxTenureMonths uint, requiresBranchMode bool, jurisdiction model.Jurisdiction, createdAt time.Time, updatedAt time.Time) (model.MerchantProfile, error)) *MerchantProfileTxQueryer_Create_Call {
+func (_c *MerchantProfileTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, status model.MerchantStatus, fundingModels []model.FundingModel, settlementModels []model.SettlementModel, currencies []model.Currency, riskTier model.RiskTier, maxAmountMinor uint64, currency model.Currency, maxTenureMonths uint, jurisdiction model.Jurisdiction, createdAt time.Time, updatedAt time.Time) (model.MerchantProfile, error)) *MerchantProfileTxQueryer_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -3,6 +3,7 @@ package checkoutsessionuc
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
@@ -17,6 +18,8 @@ func (uc *UseCase) UpsertReturnDestination(
 	ctx context.Context,
 	input UpsertReturnDestinationInput,
 ) (UpsertReturnDestinationOutput, error) {
+	const op = "checkoutsessionuc.UseCase.UpsertReturnDestination"
+
 	if err := input.validate(uc.returnURLPolicy); err != nil {
 		return UpsertReturnDestinationOutput{}, err
 	}
@@ -30,6 +33,7 @@ func (uc *UseCase) UpsertReturnDestination(
 				ctx,
 				func(ctx context.Context, tx repo.Tx) error {
 					merchantProfileQ := uc.merchantProfile.Tx(tx)
+					outletQ := uc.merchantOutlet.Tx(tx)
 					sessionQ := uc.checkoutSession.Tx(tx)
 
 					merchant, merchantErr := merchantProfileQ.GetByMerchantID(ctx, input.ExternalMerchantID)
@@ -37,10 +41,23 @@ func (uc *UseCase) UpsertReturnDestination(
 						return merchantErr
 					}
 
+					outlet, outletErr := outletQ.LockByOutletID(ctx, input.ExternalOutletID)
+					if outletErr != nil {
+						return outletErr
+					}
+
+					if outlet.ID != input.MerchantOutletID ||
+						outlet.ExternalMerchantID != merchant.ExternalMerchantID {
+						return outletNotOwnedError(
+							fmt.Errorf("%s: outlet does not belong to authenticated merchant", op),
+						)
+					}
+
 					now := uc.clock.Now().UTC()
 
 					saved, saveErr := sessionQ.UpsertReturnDestination(
 						ctx,
+						outlet.ID,
 						merchant.ExternalMerchantID,
 						input.DestinationName,
 						input.ReturnURL,
@@ -68,6 +85,10 @@ func (uc *UseCase) UpsertReturnDestination(
 func (i UpsertReturnDestinationInput) validate(policy returndestination.Policy) error {
 	if i.ExternalMerchantID.IsZero() {
 		return merchantIDRequiredError()
+	}
+
+	if i.ExternalOutletID.IsZero() || i.MerchantOutletID.IsZero() {
+		return outletIDRequiredError()
 	}
 
 	// Destination names are canonical identifiers: no trim/lowercase rewriting.

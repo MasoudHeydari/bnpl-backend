@@ -7,28 +7,28 @@
 #   make kafka-init-push-to-hamravesh
 #   make loki-image / loki-push-to-hamravesh
 #   make alloy-image / alloy-push-to-hamravesh
-#   make promtail-image / promtail-push-to-hamravesh  (local-dev legacy)
 #   make grafana-image / grafana-push-to-hamravesh
+#   make tempo-image / tempo-push-to-hamravesh
 
 .PHONY: help \
 	postgres-image postgres-tag postgres-push postgres-push-to-hamravesh \
 	kafka-init-image kafka-init-tag kafka-init-push kafka-init-push-to-hamravesh \
 	loki-image loki-tag loki-push loki-push-to-hamravesh \
 	alloy-image alloy-tag alloy-push alloy-push-to-hamravesh \
-	promtail-image promtail-tag promtail-push promtail-push-to-hamravesh \
-	grafana-image grafana-tag grafana-push grafana-push-to-hamravesh
+	grafana-image grafana-tag grafana-push grafana-push-to-hamravesh \
+	tempo-image tempo-tag tempo-push tempo-push-to-hamravesh
 
 help:
 	@printf '%s\n' \
-		'postgres-*, kafka-init-*, loki-*, alloy-*, promtail-*, grafana-* delegate to subdirectory Makefiles.' \
+		'postgres-*, kafka-init-*, loki-*, alloy-*, grafana-*, tempo-* delegate to subdirectory Makefiles.' \
 		'Pass TAG=... IMAGE_NAME=... through as needed.' \
 		'' \
 		'  make postgres-image && make postgres-push-to-hamravesh' \
 		'  make kafka-init-image && make kafka-init-push-to-hamravesh' \
 		'  make loki-image && make loki-push-to-hamravesh' \
 		'  make alloy-image && make alloy-push-to-hamravesh' \
-		'  make promtail-image && make promtail-push-to-hamravesh' \
-		'  make grafana-image && make grafana-push-to-hamravesh'
+		'  make grafana-image && make grafana-push-to-hamravesh' \
+		'  make tempo-image && make tempo-push-to-hamravesh'
 
 postgres-image:
 	$(MAKE) -C postgres image
@@ -78,18 +78,6 @@ alloy-push:
 alloy-push-to-hamravesh:
 	$(MAKE) -C alloy push-to-hamravesh
 
-promtail-image:
-	$(MAKE) -C promtail image
-
-promtail-tag:
-	$(MAKE) -C promtail tag
-
-promtail-push:
-	$(MAKE) -C promtail push
-
-promtail-push-to-hamravesh:
-	$(MAKE) -C promtail push-to-hamravesh
-
 grafana-image:
 	$(MAKE) -C grafana image
 
@@ -101,3 +89,15 @@ grafana-push:
 
 grafana-push-to-hamravesh:
 	$(MAKE) -C grafana push-to-hamravesh
+
+tempo-image:
+	$(MAKE) -C tempo image
+
+tempo-tag:
+	$(MAKE) -C tempo tag
+
+tempo-push:
+	$(MAKE) -C tempo push
+
+tempo-push-to-hamravesh:
+	$(MAKE) -C tempo push-to-hamravesh

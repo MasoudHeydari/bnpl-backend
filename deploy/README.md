@@ -12,7 +12,7 @@ Hamravesh tree.
 
 | Deployment | Always-on containers | Separate one-shot jobs |
 | --- | --- | --- |
-| infrastructure (`infrastructure/hamravesh`) | Postgres, Redis, Kafka (`compose.yaml` service `kafka`), Temporal, Temporal UI, Loki, Central Alloy, Grafana (Promtail kept for local-dev images only) | Kafka topics (`jobs.yaml` service `kafka-init`; image under `kafka-init/`) |
+| infrastructure (`infrastructure/hamravesh`) | Postgres, Redis, Kafka (`compose.yaml` service `kafka`), Temporal, Temporal UI, Loki, Central Alloy, Tempo, Grafana | Kafka topics (`jobs.yaml` service `kafka-init`; image under `kafka-init/`) |
 | gateway (`gateway/hamravesh`) | Envoy | — |
 | bnpl (`bnpl/hamravesh`) | API and internal scheduled runtime | migrate, disposable dev bootstrap |
 | identity (`identity/hamravesh`) | API, outbox, revocation, notification workers | migrate, seed |
@@ -138,8 +138,8 @@ make loki-image
 make loki-push-to-hamravesh
 make alloy-image
 make alloy-push-to-hamravesh
-make promtail-image
-make promtail-push-to-hamravesh
+make tempo-image
+make tempo-push-to-hamravesh
 make grafana-image
 make grafana-push-to-hamravesh
 make bnpl-image-alloy

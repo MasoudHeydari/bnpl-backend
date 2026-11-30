@@ -15,13 +15,13 @@ aliases. Regenerate API documentation after changing source annotations.
 
 ```text
 bnpl:audits:read:any
-bnpl:branches:read:any
-bnpl:branches:read:merchant
-bnpl:branchprofile:read:branch
+bnpl:outlets:read:any
+bnpl:outlets:read:merchant
+bnpl:outlets:read:outlet
 bnpl:checkoutreturndestinations:manage:merchant
-bnpl:checkoutsessions:create:branch
+bnpl:checkoutsessions:create:outlet
 bnpl:checkoutsessions:create:merchant
-bnpl:checkoutsessions:read:branch
+bnpl:checkoutsessions:read:outlet
 bnpl:checkoutsessions:read:merchant
 bnpl:checkoutsessions:read:self
 bnpl:checkoutsessions:start:self
@@ -34,7 +34,7 @@ bnpl:contracts:create:onbehalf
 bnpl:contracts:create:self
 bnpl:contracts:override:any
 bnpl:contracts:read:any
-bnpl:contracts:read:branch
+bnpl:contracts:read:outlet
 bnpl:contracts:read:merchant
 bnpl:contracts:read:self
 bnpl:contracts:reject
@@ -62,8 +62,9 @@ bnpl:merchantprofile:read:merchant
 bnpl:merchants:creditkinds:update:any
 bnpl:merchants:read:any
 bnpl:merchantterminals:manage:merchant
+bnpl:merchantterminals:read:merchant
 bnpl:payments:read:any
-bnpl:payments:read:branch
+bnpl:payments:read:outlet
 bnpl:payments:read:merchant
 bnpl:payments:read:self
 bnpl:payments:refund:any

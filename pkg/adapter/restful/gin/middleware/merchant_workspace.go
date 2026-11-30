@@ -83,7 +83,7 @@ func merchantWorkspaceFromHeaders(c *gin.Context) (permission.MerchantWorkspace,
 
 	scope := model.MerchantOutletScope{
 		Kind:      model.MerchantOutletScopeKind(rawScope),
-		OutletIDs: make([]model.ExternalBranchID, 0, len(ids)),
+		OutletIDs: make([]model.ExternalOutletID, 0, len(ids)),
 	}
 	seen := make(map[uuid.UUID]struct{}, len(ids))
 	for _, rawID := range ids {
@@ -97,7 +97,7 @@ func merchantWorkspaceFromHeaders(c *gin.Context) (permission.MerchantWorkspace,
 		}
 
 		seen[id] = struct{}{}
-		scope.OutletIDs = append(scope.OutletIDs, model.ExternalBranchID(id))
+		scope.OutletIDs = append(scope.OutletIDs, model.ExternalOutletID(id))
 	}
 
 	if !scope.IsValid() {

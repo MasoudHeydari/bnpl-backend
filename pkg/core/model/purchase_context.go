@@ -11,7 +11,7 @@ const (
 	// POSPurchaseChannel identifies an in-person purchase addressed by a POS/GPS terminal identity.
 	POSPurchaseChannel PurchaseChannel = "pos"
 
-	// OnlinePurchaseChannel identifies an online purchase addressed by an online-store identity.
+	// OnlinePurchaseChannel identifies an online purchase addressed by an external outlet identity.
 	OnlinePurchaseChannel PurchaseChannel = "online"
 )
 

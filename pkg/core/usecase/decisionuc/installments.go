@@ -245,7 +245,7 @@ func (uc *UseCase) persistOfferedInstallments(
 			nil,
 			allocation.CustomerID,
 			allocation.MerchantProfileID,
-			allocation.MerchantBranchProfileID,
+			allocation.MerchantOutletID,
 			draft.Order,
 			allocation.Currency,
 			draft.PrincipalAmountMinor,

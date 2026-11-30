@@ -16,10 +16,14 @@ func TestUpsertReturnDestinationInput_ValidateDestinationName(t *testing.T) {
 	t.Parallel()
 
 	merchantID := model.ExternalMerchantID(uuid.New())
+	outletID := model.ExternalOutletID(uuid.New())
+	internalOutletID := model.MerchantOutletID(uuid.New())
 	policy := returndestination.Development()
 
 	valid := UpsertReturnDestinationInput{
 		ExternalMerchantID: merchantID,
+		ExternalOutletID:   outletID,
+		MerchantOutletID:   internalOutletID,
 		DestinationName:    "damz-web",
 		ReturnURL:          "https://merchant.example/return",
 	}
@@ -40,6 +44,8 @@ func TestUpsertReturnDestinationInput_ValidateDestinationName(t *testing.T) {
 	} {
 		err := (UpsertReturnDestinationInput{
 			ExternalMerchantID: merchantID,
+			ExternalOutletID:   outletID,
+			MerchantOutletID:   internalOutletID,
 			DestinationName:    name,
 			ReturnURL:          "https://merchant.example/return",
 		}).validate(policy)
@@ -51,9 +57,13 @@ func TestUpsertReturnDestinationInput_ValidateReturnURLPolicy(t *testing.T) {
 	t.Parallel()
 
 	merchantID := model.ExternalMerchantID(uuid.New())
+	outletID := model.ExternalOutletID(uuid.New())
+	internalOutletID := model.MerchantOutletID(uuid.New())
 
 	loopback := UpsertReturnDestinationInput{
 		ExternalMerchantID: merchantID,
+		ExternalOutletID:   outletID,
+		MerchantOutletID:   internalOutletID,
 		DestinationName:    "default",
 		ReturnURL:          "http://localhost:3000/bnpl/return",
 	}
@@ -67,6 +77,8 @@ func TestUpsertReturnDestinationInput_ValidateReturnURLPolicy(t *testing.T) {
 
 	publicHTTP := UpsertReturnDestinationInput{
 		ExternalMerchantID: merchantID,
+		ExternalOutletID:   outletID,
+		MerchantOutletID:   internalOutletID,
 		DestinationName:    "default",
 		ReturnURL:          "http://merchant.example/return",
 	}
@@ -91,6 +103,8 @@ func TestUpsertReturnDestinationInput_ValidateReturnURLPolicy(t *testing.T) {
 	} {
 		err := (UpsertReturnDestinationInput{
 			ExternalMerchantID: merchantID,
+			ExternalOutletID:   outletID,
+			MerchantOutletID:   internalOutletID,
 			DestinationName:    "default",
 			ReturnURL:          raw,
 		}).validate(returndestination.Development())
@@ -102,12 +116,12 @@ func TestCheckoutSessionRequest_ValidateReturnDestinationGrammar(t *testing.T) {
 	t.Parallel()
 
 	base := CheckoutSessionRequest{
-		ExternalMerchantID:    model.ExternalMerchantID(uuid.New()),
-		ExternalOnlineStoreID: model.ExternalOnlineStoreID(uuid.New()),
-		MerchantOrderID:       "order-1",
-		ReturnDestination:     "default",
-		RequestedAmountMinor:  1,
-		Currency:              model.IRRCurrency,
+		ExternalMerchantID:   model.ExternalMerchantID(uuid.New()),
+		ExternalOutletID:     model.ExternalOutletID(uuid.New()),
+		MerchantOrderID:      "order-1",
+		ReturnDestination:    "default",
+		RequestedAmountMinor: 1,
+		Currency:             model.IRRCurrency,
 	}
 	require.NoError(t, base.validate())
 

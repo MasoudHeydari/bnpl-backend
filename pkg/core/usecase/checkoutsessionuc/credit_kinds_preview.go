@@ -104,18 +104,18 @@ func (uc *UseCase) buildCreditKindsPreview(
 			}
 		}
 
-		var branchBlocked *CreditKindPreviewReason
-		if !session.MerchantBranchProfileID.IsZero() {
-			branchQ := uc.merchantBranchProfile.Conn(conn)
-			branch, branchErr := branchQ.GetByID(ctx, session.MerchantBranchProfileID)
-			if branchErr != nil {
-				return fmt.Errorf("%s: load merchant branch: %w", op, branchErr)
+		var outletBlocked *CreditKindPreviewReason
+		if !session.MerchantOutletID.IsZero() {
+			outletQ := uc.merchantOutlet.Conn(conn)
+			outlet, outletErr := outletQ.GetByID(ctx, session.MerchantOutletID)
+			if outletErr != nil {
+				return fmt.Errorf("%s: load merchant outlet: %w", op, outletErr)
 			}
 
-			if branch.Status != model.ActiveMerchantBranchStatus {
-				branchBlocked = &CreditKindPreviewReason{
-					Code:       "MERCHANT_BRANCH_NOT_ACTIVE",
-					MessageKey: "error.merchant_branch_not_active",
+			if outlet.Status != model.ActiveOutletStatus {
+				outletBlocked = &CreditKindPreviewReason{
+					Code:       "MERCHANT_OUTLET_NOT_ACTIVE",
+					MessageKey: "error.merchant_outlet_not_active",
 				}
 			}
 		}
@@ -148,8 +148,8 @@ func (uc *UseCase) buildCreditKindsPreview(
 				continue
 			}
 
-			if branchBlocked != nil {
-				reason := *branchBlocked
+			if outletBlocked != nil {
+				reason := *outletBlocked
 				preview.Reason = &reason
 				previews = append(previews, preview)
 

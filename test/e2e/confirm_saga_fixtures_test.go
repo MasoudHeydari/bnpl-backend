@@ -21,7 +21,7 @@ const (
 
 type confirmSagaSeed struct {
 	ExternalMerchantID    model.ExternalMerchantID
-	ExternalOnlineStoreID model.ExternalOnlineStoreID
+	ExternalOutletID model.ExternalOutletID
 	ExternalCustomerID    model.ExternalCustomerID
 	CustomerID            model.CustomerID
 	Session               model.CheckoutSession
@@ -39,21 +39,21 @@ func seedMerchantFundingCheckout(
 	insertCheckoutPolicyV2Assignment(t, externalCustomerID)
 
 	merchantID := model.ExternalMerchantID(uuid.New())
-	onlineStoreID := model.ExternalOnlineStoreID(uuid.New())
-	merchantProfileID, branchProfileID := insertMerchantOnlineStack(
+	outletID := model.ExternalOutletID(uuid.New())
+	merchantProfileID, outletProfileID := insertMerchantOutletStack(
 		t,
 		merchantID,
-		onlineStoreID,
+		outletID,
 		confirmSagaReturnDest,
 	)
 
 	_ = merchantProfileID
-	_ = branchProfileID
+	_ = outletProfileID
 
 	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
 		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
 			ExternalMerchantID:    merchantID,
-			ExternalOnlineStoreID: onlineStoreID,
+			ExternalOutletID: outletID,
 			MerchantOrderID:       "order-" + uuid.NewString(),
 			IdempotencyKey:        "idem-" + uuid.NewString(),
 			CustomerReference:     "cust-ref",
@@ -77,7 +77,7 @@ func seedMerchantFundingCheckout(
 
 	return confirmSagaSeed{
 		ExternalMerchantID:    merchantID,
-		ExternalOnlineStoreID: onlineStoreID,
+		ExternalOutletID: outletID,
 		ExternalCustomerID:    externalCustomerID,
 		CustomerID:            customerID,
 		Session:               session,
@@ -113,21 +113,21 @@ func seedInitialPaymentCheckout(
 	insertCheckoutPolicyV1Assignment(t, externalCustomerID)
 
 	merchantID := model.ExternalMerchantID(uuid.New())
-	onlineStoreID := model.ExternalOnlineStoreID(uuid.New())
-	merchantProfileID, branchProfileID := insertMerchantOnlineStack(
+	outletID := model.ExternalOutletID(uuid.New())
+	merchantProfileID, outletProfileID := insertMerchantOutletStack(
 		t,
 		merchantID,
-		onlineStoreID,
+		outletID,
 		confirmSagaReturnDest,
 	)
 
 	_ = merchantProfileID
-	_ = branchProfileID
+	_ = outletProfileID
 
 	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
 		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
 			ExternalMerchantID:    merchantID,
-			ExternalOnlineStoreID: onlineStoreID,
+			ExternalOutletID: outletID,
 			MerchantOrderID:       "order-" + uuid.NewString(),
 			IdempotencyKey:        "idem-" + uuid.NewString(),
 			CustomerReference:     "cust-ref",
@@ -152,7 +152,7 @@ func seedInitialPaymentCheckout(
 
 	return confirmSagaSeed{
 		ExternalMerchantID:    merchantID,
-		ExternalOnlineStoreID: onlineStoreID,
+		ExternalOutletID: outletID,
 		ExternalCustomerID:    externalCustomerID,
 		CustomerID:            customerID,
 		Session:               session,
@@ -201,12 +201,12 @@ func insertCheckoutPolicyV2Assignment(t *testing.T, externalCustomerID model.Ext
 	require.NoError(t, err)
 }
 
-func insertMerchantOnlineStack(
+func insertMerchantOutletStack(
 	t *testing.T,
 	merchantID model.ExternalMerchantID,
-	onlineStoreID model.ExternalOnlineStoreID,
+	outletID model.ExternalOutletID,
 	returnDestination string,
-) (model.MerchantProfileID, model.MerchantBranchProfileID) {
+) (model.MerchantProfileID, model.MerchantOutletID) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -224,33 +224,25 @@ func insertMerchantOnlineStack(
 	`, merchantID).Scan(&merchantProfileIDStr))
 	merchantProfileID := model.MerchantProfileID(uuid.MustParse(merchantProfileIDStr))
 
-	var branchProfileIDStr string
+	var outletProfileIDStr string
 	require.NoError(t, testDB.QueryRow(ctx, `
-		INSERT INTO bnpl.merchant_branch_profiles (
-			external_merchant_id, external_branch_id, branch_type, status, jurisdiction,
-			funding_models, settlement_models, currencies, offer_preparation_mode
+		INSERT INTO bnpl.merchant_outlets (
+			merchant_profile_id, external_merchant_id, external_outlet_id, status, presences,
+			jurisdiction, offer_preparation_mode
 		) VALUES (
-			$1, $2, 'online', 'active', 'IR',
-			'["platform_funded"]', '["direct"]', '["IRR"]', 'on_create'
+			$1, $2, $3, 'active', '["VIRTUAL"]', 'IR', 'on_create'
 		) RETURNING id
-	`, merchantID, uuid.New()).Scan(&branchProfileIDStr))
-	branchProfileID := model.MerchantBranchProfileID(uuid.MustParse(branchProfileIDStr))
+	`, merchantProfileID, merchantID, outletID).Scan(&outletProfileIDStr))
+	outletProfileID := model.MerchantOutletID(uuid.MustParse(outletProfileIDStr))
 
 	_, err := testDB.Exec(ctx, `
-		INSERT INTO bnpl.merchant_online_stores (
-			merchant_branch_profile_id, online_store_id, enabled, created_at, updated_at
-		) VALUES ($1, $2, true, now(), now())
-	`, branchProfileID, onlineStoreID)
-	require.NoError(t, err)
-
-	_, err = testDB.Exec(ctx, `
 		INSERT INTO bnpl.merchant_return_destinations (
-			external_merchant_id, destination_name, return_url, enabled, created_at, updated_at
-		) VALUES ($1, $2, 'https://merchant.example/return', true, now(), now())
-	`, merchantID, returnDestination)
+			merchant_outlet_id, external_merchant_id, destination_name, return_url, enabled, created_at, updated_at
+		) VALUES ($1, $2, $3, 'https://merchant.example/return', true, now(), now())
+	`, outletProfileID, merchantID, returnDestination)
 	require.NoError(t, err)
 
-	return merchantProfileID, branchProfileID
+	return merchantProfileID, outletProfileID
 }
 
 func confirmInputForSeed(seed confirmSagaSeed) checkoutsessionuc.ConfirmInput {

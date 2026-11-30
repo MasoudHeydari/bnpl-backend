@@ -42,8 +42,8 @@ type CheckoutSessionRequest struct {
 	// ExternalMerchantID is the authenticated merchant identity.
 	ExternalMerchantID model.ExternalMerchantID
 
-	// ExternalOnlineStoreID addresses the merchant storefront this checkout belongs to.
-	ExternalOnlineStoreID model.ExternalOnlineStoreID
+	// ExternalOutletID addresses the merchant storefront this checkout belongs to.
+	ExternalOutletID model.ExternalOutletID
 
 	// MerchantOrderID is the merchant-owned business order reference.
 	MerchantOrderID string
@@ -149,6 +149,10 @@ type GetPartnerStatusInput struct {
 
 	// ExternalMerchantID is the authenticated merchant identity.
 	ExternalMerchantID model.ExternalMerchantID
+
+	// MerchantOutletID is the authenticated terminal's outlet. Required: a
+	// credential for Outlet A must not read Outlet B checkouts.
+	MerchantOutletID model.MerchantOutletID
 }
 
 // GetPartnerStatusOutput is the authoritative merchant inquiry projection.
@@ -186,6 +190,10 @@ type CancelByMerchantInput struct {
 
 	// ExternalMerchantID is the authenticated merchant identity.
 	ExternalMerchantID model.ExternalMerchantID
+
+	// MerchantOutletID is the authenticated terminal's outlet. Required: a
+	// credential for Outlet A must not cancel Outlet B checkouts.
+	MerchantOutletID model.MerchantOutletID
 }
 
 // CancelByTokenInput carries a browser cancellation using the public token.
@@ -284,9 +292,12 @@ type ExpireDueOpenSessionsOutput struct {
 	ExpiredCount int
 }
 
-// UpsertReturnDestinationInput registers a browser return destination.
+// UpsertReturnDestinationInput registers a browser return destination for the
+// authenticated Partner outlet only.
 type UpsertReturnDestinationInput struct {
 	ExternalMerchantID model.ExternalMerchantID
+	ExternalOutletID   model.ExternalOutletID
+	MerchantOutletID   model.MerchantOutletID
 	DestinationName    string
 	ReturnURL          string
 
@@ -372,8 +383,8 @@ func (r CheckoutSessionRequest) validate() error {
 		return merchantIDRequiredError()
 	}
 
-	if r.ExternalOnlineStoreID.IsZero() {
-		return onlineStoreIDRequiredError()
+	if r.ExternalOutletID.IsZero() {
+		return outletIDRequiredError()
 	}
 
 	if r.MerchantOrderID == "" {

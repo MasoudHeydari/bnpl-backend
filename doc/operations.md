@@ -37,9 +37,9 @@ make up
 ```
 
 Starts the full local stack via `docker-compose.local.yml` (creates the Grafana
-password secret and Promtail log dirs when missing):
+password secret and Alloy log dirs when missing):
 
-- PostgreSQL / Kafka / Temporal / Redpanda / Loki / Promtail / Grafana published on
+- PostgreSQL / Kafka / Temporal / Redpanda / Loki / Alloy / Tempo / Grafana published on
   `COMPOSE_PUBLISH_HOST` from `.env` (default in `.env.example`: `192.168.1.104`)
 - Envoy uses host networking (see envoy config); BNPL itself still binds via `GIN_HOST`
 

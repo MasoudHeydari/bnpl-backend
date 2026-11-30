@@ -8,12 +8,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 )
 
-// Rotate handles POST /api/v1/merchant/terminal/credentials/rotate.
+// Rotate handles POST /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate.
 //
 //	@Summary		Rotate partner API key for the authenticated merchant
 //	@Description	Issues a new API key for the authenticated merchant's terminal. The previous key stays accepted for the grace period.
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
 //	@Description	Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
+//	@Description	ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
 //	@Description	Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
 //	@Description	It is never exposed by read APIs (GET). Store it securely immediately. A lost key requires rotating again.
 //	@Description	grace_period_seconds is optional: omit it for the server default; 0 retires the previous key immediately.
@@ -22,6 +23,7 @@ import (
 //	@Tags			Merchant Terminals
 //	@Accept			json
 //	@Produce		json
+//	@Param			outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
 //	@Param			x-auth-subject-id	header		string				true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string				true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string				true	"Authenticated business-context UUID"																			format(uuid)
@@ -68,7 +70,7 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/merchant/terminal/credentials/rotate [post]
+//	@Router			/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate [post]
 func (rs *resource) Rotate(c *gin.Context) {
 	input, ok := toRotateInput(c)
 	if !ok {

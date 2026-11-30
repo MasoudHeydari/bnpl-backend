@@ -1,6 +1,6 @@
-# dpay Grafana — Loki datasource provisioning baked in.
+# dpay Grafana — Loki and Tempo datasource provisioning baked in.
 #
-#   docker build -t registry.hamdocker.ir/parstis-technology/dpay-grafana:v0.1.0 \
+#   docker build -t registry.hamdocker.ir/parstis-technology/dpay-grafana:v0.1.1 \
 #     -f deploy/infrastructure/hamravesh/grafana/Dockerfile deploy/infrastructure/hamravesh/grafana
 FROM docker.arvancloud.ir/grafana/grafana:13.3.2
 

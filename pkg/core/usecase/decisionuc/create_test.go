@@ -19,6 +19,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	"github.com/parstis/bnpl-backend/pkg/core/event/audit"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
@@ -36,63 +37,65 @@ func testRequestContext() context.Context {
 }
 
 type createDeps struct {
-	pool                    *mock.Pool
-	conn                    *mock.Conn
-	tx                      *mock.Tx
-	decision                *mock.Decision
-	decisionTx              *mock.DecisionTxQueryer
-	customerProfile         *mock.CustomerProfile
-	customerProfileTx       *mock.CustomerProfileTxQueryer
-	creditAccount           *mock.CreditAccount
-	creditAccountTx         *mock.CreditAccountProductTxQueryer
-	merchantProfile         *mock.MerchantProfile
-	merchantProfileTx       *mock.MerchantProfileTxQueryer
-	merchantBranchProfile   *mock.MerchantBranchProfile
-	merchantBranchProfileTx *mock.MerchantBranchProfileTxQueryer
-	allocation              *mock.CheckoutDecisionAllocation
-	allocationTx            *mock.CheckoutDecisionAllocationTxQueryer
-	policyAssignment        *mock.PolicyAssignment
-	policyAssignmentTx      *mock.PolicyAssignmentTxQueryer
-	installment             *mock.Installment
-	installmentTx           *mock.InstallmentTxQueryer
-	installmentCharge       *mock.InstallmentCharge
-	installmentChargeTx     *mock.InstallmentChargeTxQueryer
-	outbox                  *mock.Outbox
-	outboxTx                *mock.OutboxTxQueryer
-	idGenerator             *mock.IdentifierGenerator
-	clock                   adapterclock.Fixed
-	jurisdictions           domaincapability.OriginationJurisdictions
+	pool                *mock.Pool
+	conn                *mock.Conn
+	tx                  *mock.Tx
+	decision            *mock.Decision
+	decisionTx          *mock.DecisionTxQueryer
+	customerProfile     *mock.CustomerProfile
+	customerProfileTx   *mock.CustomerProfileTxQueryer
+	creditAccount       *mock.CreditAccount
+	creditAccountTx     *mock.CreditAccountProductTxQueryer
+	merchantProfile     *mock.MerchantProfile
+	merchantProfileTx   *mock.MerchantProfileTxQueryer
+	merchantOutlet      *mock.MerchantOutlet
+	merchantOutletTx    *mock.MerchantOutletTxQueryer
+	allocation          *mock.CheckoutDecisionAllocation
+	allocationTx        *mock.CheckoutDecisionAllocationTxQueryer
+	policyAssignment    *mock.PolicyAssignment
+	policyAssignmentTx  *mock.PolicyAssignmentTxQueryer
+	installment         *mock.Installment
+	installmentTx       *mock.InstallmentTxQueryer
+	installmentCharge   *mock.InstallmentCharge
+	installmentChargeTx *mock.InstallmentChargeTxQueryer
+	outbox              *mock.Outbox
+	outboxTx            *mock.OutboxTxQueryer
+	idGenerator         *mock.IdentifierGenerator
+	clock               adapterclock.Fixed
+	jurisdictions       domaincapability.OriginationJurisdictions
+	// reference overrides the default allow-all Merchant Reference stub.
+	reference extmerchant.ReferenceClient
 }
 
 func newCreateDeps(t *testing.T, now time.Time) createDeps {
 	t.Helper()
 
 	return createDeps{
-		pool:                    mock.NewPool(t),
-		conn:                    mock.NewConn(t),
-		tx:                      mock.NewTx(t),
-		decision:                mock.NewDecision(t),
-		decisionTx:              mock.NewDecisionTxQueryer(t),
-		customerProfile:         mock.NewCustomerProfile(t),
-		customerProfileTx:       mock.NewCustomerProfileTxQueryer(t),
-		creditAccount:           mock.NewCreditAccount(t),
-		creditAccountTx:         mock.NewCreditAccountProductTxQueryer(t),
-		merchantProfile:         mock.NewMerchantProfile(t),
-		merchantProfileTx:       mock.NewMerchantProfileTxQueryer(t),
-		merchantBranchProfile:   mock.NewMerchantBranchProfile(t),
-		merchantBranchProfileTx: mock.NewMerchantBranchProfileTxQueryer(t),
-		allocation:              mock.NewCheckoutDecisionAllocation(t),
-		allocationTx:            mock.NewCheckoutDecisionAllocationTxQueryer(t),
-		policyAssignment:        mock.NewPolicyAssignment(t),
-		policyAssignmentTx:      mock.NewPolicyAssignmentTxQueryer(t),
-		installment:             mock.NewInstallment(t),
-		installmentTx:           mock.NewInstallmentTxQueryer(t),
-		installmentCharge:       mock.NewInstallmentCharge(t),
-		installmentChargeTx:     mock.NewInstallmentChargeTxQueryer(t),
-		outbox:                  mock.NewOutbox(t),
-		outboxTx:                mock.NewOutboxTxQueryer(t),
-		idGenerator:             mock.NewIdentifierGenerator(t),
-		clock:                   adapterclock.NewFixed(now, time.UTC),
+		pool:                mock.NewPool(t),
+		conn:                mock.NewConn(t),
+		tx:                  mock.NewTx(t),
+		decision:            mock.NewDecision(t),
+		decisionTx:          mock.NewDecisionTxQueryer(t),
+		customerProfile:     mock.NewCustomerProfile(t),
+		customerProfileTx:   mock.NewCustomerProfileTxQueryer(t),
+		creditAccount:       mock.NewCreditAccount(t),
+		creditAccountTx:     mock.NewCreditAccountProductTxQueryer(t),
+		merchantProfile:     mock.NewMerchantProfile(t),
+		merchantProfileTx:   mock.NewMerchantProfileTxQueryer(t),
+		merchantOutlet:      mock.NewMerchantOutlet(t),
+		merchantOutletTx:    mock.NewMerchantOutletTxQueryer(t),
+		allocation:          mock.NewCheckoutDecisionAllocation(t),
+		allocationTx:        mock.NewCheckoutDecisionAllocationTxQueryer(t),
+		policyAssignment:    mock.NewPolicyAssignment(t),
+		policyAssignmentTx:  mock.NewPolicyAssignmentTxQueryer(t),
+		installment:         mock.NewInstallment(t),
+		installmentTx:       mock.NewInstallmentTxQueryer(t),
+		installmentCharge:   mock.NewInstallmentCharge(t),
+		installmentChargeTx: mock.NewInstallmentChargeTxQueryer(t),
+		outbox:              mock.NewOutbox(t),
+		outboxTx:            mock.NewOutboxTxQueryer(t),
+		idGenerator:         mock.NewIdentifierGenerator(t),
+		clock:               adapterclock.NewFixed(now, time.UTC),
 	}
 }
 
@@ -109,13 +112,18 @@ func (d createDeps) newUseCase(t *testing.T) *decisionuc.UseCase {
 		jurisdictions = mustTestJurisdictions(t)
 	}
 
+	var reference extmerchant.ReferenceClient = decisionuc.AllowNewCheckoutReference{}
+	if d.reference != nil {
+		reference = d.reference
+	}
+
 	uc, err := decisionuc.New(
 		d.pool,
 		d.decision,
 		d.customerProfile,
 		d.creditAccount,
 		d.merchantProfile,
-		d.merchantBranchProfile,
+		d.merchantOutlet,
 		d.allocation,
 		d.policyAssignment,
 		d.installment,
@@ -130,6 +138,7 @@ func (d createDeps) newUseCase(t *testing.T) *decisionuc.UseCase {
 		jurisdictions,
 		metricsnoop.New(),
 		decisionuc.AllowAllNewCreditUsage{},
+		reference,
 		newTestObserver(t),
 	)
 	if err != nil {
@@ -146,6 +155,50 @@ func (d createDeps) expectDefaultCheckoutPolicyAssignment(ctx context.Context) {
 		model.CheckoutPolicyFamily,
 		testifymock.Anything,
 	).Return(model.PolicyAssignment{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
+}
+
+// expectPeekReplay stubs the pre-Tx admission peek finding an existing
+// Decision for the idempotency key. A replay never calls Merchant Reference.
+func (d createDeps) expectPeekReplay(t *testing.T, ctx context.Context) {
+	t.Helper()
+
+	d.pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(
+		func(ctx context.Context, handler repo.ConnHandler) error {
+			return handler(ctx, d.conn)
+		},
+	).Once()
+
+	decisionConn := mock.NewDecisionConnQueryer(t)
+	d.decision.EXPECT().Conn(d.conn).Return(decisionConn).Once()
+	decisionConn.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
+		Return(model.Decision{}, nil).Once()
+}
+
+// expectPeekOutlet stubs the pre-Tx admission peek finding no Decision and
+// resolving the POS outlet (or the given error) without a lock.
+func (d createDeps) expectPeekOutlet(
+	t *testing.T,
+	ctx context.Context,
+	posGpsID model.ExternalPosGpsID,
+	outlet model.MerchantOutlet,
+	outletErr error,
+) {
+	t.Helper()
+
+	d.pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(
+		func(ctx context.Context, handler repo.ConnHandler) error {
+			return handler(ctx, d.conn)
+		},
+	).Once()
+
+	decisionConn := mock.NewDecisionConnQueryer(t)
+	d.decision.EXPECT().Conn(d.conn).Return(decisionConn).Once()
+	decisionConn.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
+		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
+
+	outletConn := mock.NewMerchantOutletConnQueryer(t)
+	d.merchantOutlet.EXPECT().Conn(d.conn).Return(outletConn).Once()
+	outletConn.EXPECT().GetByPosGpsID(ctx, posGpsID).Return(outlet, outletErr).Once()
 }
 
 func (d createDeps) expectConnTx(ctx context.Context) {
@@ -167,7 +220,7 @@ func (d createDeps) expectTxBindings() {
 	d.customerProfile.EXPECT().Tx(d.tx).Return(d.customerProfileTx).Once()
 	d.creditAccount.EXPECT().Tx(d.tx).Return(d.creditAccountTx).Once()
 	d.merchantProfile.EXPECT().Tx(d.tx).Return(d.merchantProfileTx).Once()
-	d.merchantBranchProfile.EXPECT().Tx(d.tx).Return(d.merchantBranchProfileTx).Once()
+	d.merchantOutlet.EXPECT().Tx(d.tx).Return(d.merchantOutletTx).Once()
 	d.policyAssignment.EXPECT().Tx(d.tx).Return(d.policyAssignmentTx).Once()
 	d.installment.EXPECT().Tx(d.tx).Return(d.installmentTx).Once()
 	d.installmentCharge.EXPECT().Tx(d.tx).Return(d.installmentChargeTx).Once()
@@ -249,7 +302,7 @@ func eligibleFixtures(now time.Time) (
 	posGpsID model.ExternalPosGpsID,
 	customerProfile model.CustomerProfile,
 	merchantProfile model.MerchantProfile,
-	branch model.MerchantBranchProfile,
+	branch model.MerchantOutlet,
 	creditAccount model.CreditAccount,
 ) {
 	externalSubjectID = model.ExternalSubjectID(uuid.New())
@@ -274,12 +327,12 @@ func eligibleFixtures(now time.Time) (
 		MaxTenureMonths:    12,
 		Jurisdiction:       model.IRJurisdiction,
 	}
-	branch = model.MerchantBranchProfile{
-		ID:                 model.MerchantBranchProfileID(uuid.New()),
+	branch = model.MerchantOutlet{
+		ID:                 model.MerchantOutletID(uuid.New()),
 		ExternalMerchantID: merchantIdentityID,
-		ExternalBranchID:   model.ExternalBranchID(uuid.New()),
-		Type:               model.PhysicalMerchantBranchType,
-		Status:             model.ActiveMerchantBranchStatus,
+		ExternalOutletID:   model.ExternalOutletID(uuid.New()),
+		Presences:          []model.OutletPresence{model.OutletPresencePhysical},
+		Status:             model.ActiveOutletStatus,
 	}
 	expiresAt := now.Add(365 * 24 * time.Hour)
 	creditAccount = model.CreditAccount{
@@ -305,19 +358,19 @@ func expectOfferedInstallments(
 	installments := make([]model.Installment, 0, allocation.InstallmentCount)
 	for order := 1; order <= allocation.InstallmentCount; order++ {
 		row := model.Installment{
-			ID:                      model.InstallmentID(uuid.New()),
-			DecisionID:              decisionID,
-			CustomerID:              allocation.CustomerID,
-			MerchantProfileID:       allocation.MerchantProfileID,
-			MerchantBranchProfileID: allocation.MerchantBranchProfileID,
-			InstallmentOrder:        order,
-			Currency:                allocation.Currency,
-			PrincipalAmountMinor:    25_000,
-			UpfrontAmountMinor:      0,
-			BaseFeeAmountMinor:      0,
-			TotalAmountMinor:        25_000,
-			DueAt:                   now.Add(time.Duration(order) * time.Hour),
-			Status:                  model.OfferedInstallmentStatus,
+			ID:                   model.InstallmentID(uuid.New()),
+			DecisionID:           decisionID,
+			CustomerID:           allocation.CustomerID,
+			MerchantProfileID:    allocation.MerchantProfileID,
+			MerchantOutletID:     allocation.MerchantOutletID,
+			InstallmentOrder:     order,
+			Currency:             allocation.Currency,
+			PrincipalAmountMinor: 25_000,
+			UpfrontAmountMinor:   0,
+			BaseFeeAmountMinor:   0,
+			TotalAmountMinor:     25_000,
+			DueAt:                now.Add(time.Duration(order) * time.Hour),
+			Status:               model.OfferedInstallmentStatus,
 		}
 
 		if order == 1 {
@@ -331,7 +384,7 @@ func expectOfferedInstallments(
 			(*model.ContractID)(nil),
 			allocation.CustomerID,
 			allocation.MerchantProfileID,
-			allocation.MerchantBranchProfileID,
+			allocation.MerchantOutletID,
 			order,
 			allocation.Currency,
 			testifymock.Anything,
@@ -402,14 +455,15 @@ func TestCreate_MissingBranch_ReturnsNotFound(t *testing.T) {
 	deps := newCreateDeps(t, now)
 	externalSubjectID, posGpsID, customerProfile, _, _, _ := eligibleFixtures(now)
 
+	deps.expectPeekOutlet(t, ctx, posGpsID, model.MerchantOutlet{}, cerr.ResourceNotFound(errors.New("branch missing")))
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
 	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
-	deps.merchantBranchProfileTx.EXPECT().LockByPosGpsID(ctx, posGpsID).
-		Return(model.MerchantBranchProfile{}, cerr.ResourceNotFound(errors.New("branch missing"))).Once()
+	deps.merchantOutletTx.EXPECT().LockByPosGpsID(ctx, posGpsID).
+		Return(model.MerchantOutlet{}, cerr.ResourceNotFound(errors.New("branch missing"))).Once()
 
 	_, err := deps.newUseCase(t).Create(ctx, decisionuc.CreateInput{
 		CheckoutKey:       "checkout-key",
@@ -441,17 +495,18 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 	)
 	deps := newCreateDeps(t, now)
 	externalSubjectID, posGpsID, customerProfile, merchantProfile, branch, _ := eligibleFixtures(now)
-	branch.Status = model.SuspendedMerchantBranchStatus
+	branch.Status = model.SuspendedOutletStatus
 	decisionID := model.DecisionID(uuid.New())
 	expiresAt := now.Add(checkoutv1.New().Terms().DecisionTTL)
 
+	deps.expectPeekOutlet(t, ctx, posGpsID, branch, nil)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
 	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
-	deps.merchantBranchProfileTx.EXPECT().LockByPosGpsID(ctx, posGpsID).Return(branch, nil).Once()
+	deps.merchantOutletTx.EXPECT().LockByPosGpsID(ctx, posGpsID).Return(branch, nil).Once()
 	deps.merchantProfileTx.EXPECT().LockByMerchantID(ctx, branch.ExternalMerchantID).Return(merchantProfile, nil).Once()
 	deps.expectMerchantCreditKindEnabled(ctx, merchantProfile.ID, model.PayInInstallmentsCreditKind)
 	deps.creditAccountTx.EXPECT().GetByCustomerIDAndCurrency(
@@ -464,7 +519,7 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 		model.CheckoutKeyDecisionTargetType,
 		testifymock.Anything,
 		model.DeniedDecisionOutcome,
-		[]string{model.MerchantBranchProfileNotActiveDecisionReason},
+		[]string{model.MerchantOutletNotActiveDecisionReason},
 		"checkout_contract_approval",
 		"v1",
 		model.IRJurisdiction,
@@ -481,7 +536,7 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 		ID:             decisionID,
 		Type:           model.ContractApprovalDecisionType,
 		Outcome:        model.DeniedDecisionOutcome,
-		ReasonCodes:    []string{model.MerchantBranchProfileNotActiveDecisionReason},
+		ReasonCodes:    []string{model.MerchantOutletNotActiveDecisionReason},
 		PolicyID:       "checkout_contract_approval",
 		PolicyVersion:  "v1",
 		ActorType:      model.SystemDecisionActorType,
@@ -509,18 +564,18 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 		expiresAt,
 		now,
 	).Return(model.CheckoutDecisionAllocation{
-		DecisionID:              decisionID,
-		CheckoutKey:             "checkout-key",
-		CustomerID:              customerProfile.ID,
-		MerchantProfileID:       merchantProfile.ID,
-		MerchantBranchProfileID: &branch.ID,
-		PurchaseChannel:         model.POSPurchaseChannel,
-		PurchaseSourceID:        posGpsID.UUID(),
-		RequestedAmountMinor:    100_000,
-		AvailableCreditMinor:    0,
-		Currency:                model.IRRCurrency,
-		InstallmentCount:        4,
-		ExpiresAt:               expiresAt,
+		DecisionID:           decisionID,
+		CheckoutKey:          "checkout-key",
+		CustomerID:           customerProfile.ID,
+		MerchantProfileID:    merchantProfile.ID,
+		MerchantOutletID:     &branch.ID,
+		PurchaseChannel:      model.POSPurchaseChannel,
+		PurchaseSourceID:     posGpsID.UUID(),
+		RequestedAmountMinor: 100_000,
+		AvailableCreditMinor: 0,
+		Currency:             model.IRRCurrency,
+		InstallmentCount:     4,
+		ExpiresAt:            expiresAt,
 	}, nil).Once()
 	auditEvent := deps.expectAuditOutbox(
 		t,
@@ -543,20 +598,20 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, model.DeniedDecisionOutcome, output.Decision.Outcome)
-	require.Equal(t, []string{model.MerchantBranchProfileNotActiveDecisionReason}, output.Decision.ReasonCodes)
+	require.Equal(t, []string{model.MerchantOutletNotActiveDecisionReason}, output.Decision.ReasonCodes)
 	require.Equal(t, uint64(100_000), output.RequestedAmountMinor)
 	require.Equal(t, uint64(0), output.AvailableCreditMinor)
 	require.Equal(t, model.IRRCurrency, output.Currency)
 	require.Nil(t, output.InstallmentOffer)
 
-	require.Equal(t, model.MerchantBranchProfileNotActiveDecisionReason, *auditEvent.Data.ReasonCode)
-	require.Equal(t, []any{model.MerchantBranchProfileNotActiveDecisionReason}, auditEvent.Data.Metadata["reason_codes"])
+	require.Equal(t, model.MerchantOutletNotActiveDecisionReason, *auditEvent.Data.ReasonCode)
+	require.Equal(t, []any{model.MerchantOutletNotActiveDecisionReason}, auditEvent.Data.Metadata["reason_codes"])
 	require.Equal(t, customerProfile.ID.String(), auditEvent.Data.Metadata["customer_id"])
 	require.Equal(t, externalSubjectID.String(), auditEvent.Data.Metadata["identity_subject_id"])
 	require.Equal(t, merchantProfile.ID.String(), auditEvent.Data.Metadata["merchant_profile_id"])
 	require.Equal(t, merchantProfile.ExternalMerchantID.String(), auditEvent.Data.Metadata["external_merchant_id"])
-	require.Equal(t, branch.ID.String(), auditEvent.Data.Metadata["merchant_branch_profile_id"])
-	require.Equal(t, branch.ExternalBranchID.String(), auditEvent.Data.Metadata["external_branch_id"])
+	require.Equal(t, branch.ID.String(), auditEvent.Data.Metadata["merchant_outlet_id"])
+	require.Equal(t, branch.ExternalOutletID.String(), auditEvent.Data.Metadata["external_outlet_id"])
 	require.Equal(t, string(model.SystemDecisionActorType), fmt.Sprint(auditEvent.Data.Metadata["decision_actor_type"]))
 	_, hasInstallmentIDs := auditEvent.Data.Metadata["installment_ids"]
 	require.False(t, hasInstallmentIDs)
@@ -586,13 +641,14 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 	decisionID := model.DecisionID(uuid.New())
 	expiresAt := now.Add(checkoutv1.New().Terms().DecisionTTL)
 
+	deps.expectPeekOutlet(t, ctx, posGpsID, branch, nil)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
 	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
-	deps.merchantBranchProfileTx.EXPECT().LockByPosGpsID(ctx, posGpsID).Return(branch, nil).Once()
+	deps.merchantOutletTx.EXPECT().LockByPosGpsID(ctx, posGpsID).Return(branch, nil).Once()
 	deps.merchantProfileTx.EXPECT().LockByMerchantID(ctx, branch.ExternalMerchantID).Return(merchantProfile, nil).Once()
 	deps.expectMerchantCreditKindEnabled(ctx, merchantProfile.ID, model.PayInInstallmentsCreditKind)
 	deps.creditAccountTx.EXPECT().GetByCustomerIDAndCurrency(
@@ -635,7 +691,7 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 		CheckoutKey:                 "checkout-key",
 		CustomerID:                  customerProfile.ID,
 		MerchantProfileID:           merchantProfile.ID,
-		MerchantBranchProfileID:     &branch.ID,
+		MerchantOutletID:            &branch.ID,
 		RequestedAmountMinor:        100_000,
 		ApprovedFinancedAmountMinor: 100_000,
 		UpfrontAmountMinor:          0,
@@ -709,8 +765,8 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 	require.Equal(t, externalSubjectID.String(), auditEvent.Data.Metadata["identity_subject_id"])
 	require.Equal(t, merchantProfile.ID.String(), auditEvent.Data.Metadata["merchant_profile_id"])
 	require.Equal(t, merchantProfile.ExternalMerchantID.String(), auditEvent.Data.Metadata["external_merchant_id"])
-	require.Equal(t, branch.ID.String(), auditEvent.Data.Metadata["merchant_branch_profile_id"])
-	require.Equal(t, branch.ExternalBranchID.String(), auditEvent.Data.Metadata["external_branch_id"])
+	require.Equal(t, branch.ID.String(), auditEvent.Data.Metadata["merchant_outlet_id"])
+	require.Equal(t, branch.ExternalOutletID.String(), auditEvent.Data.Metadata["external_outlet_id"])
 	require.Equal(t, string(model.SystemDecisionActorType), fmt.Sprint(auditEvent.Data.Metadata["decision_actor_type"]))
 	require.EqualValues(t, 4, auditEvent.Data.Metadata["installment_count"])
 	ids, ok := auditEvent.Data.Metadata["installment_ids"].([]any)
@@ -745,13 +801,14 @@ func TestCreate_InstallmentCreateFailure_RollsBack(t *testing.T) {
 	externalSubjectID, posGpsID, customerProfile, merchantProfile, branch, creditAccount := eligibleFixtures(now)
 	decisionID := model.DecisionID(uuid.New())
 
+	deps.expectPeekOutlet(t, ctx, posGpsID, branch, nil)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
 	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
-	deps.merchantBranchProfileTx.EXPECT().LockByPosGpsID(ctx, posGpsID).Return(branch, nil).Once()
+	deps.merchantOutletTx.EXPECT().LockByPosGpsID(ctx, posGpsID).Return(branch, nil).Once()
 	deps.merchantProfileTx.EXPECT().LockByMerchantID(ctx, branch.ExternalMerchantID).Return(merchantProfile, nil).Once()
 	deps.expectMerchantCreditKindEnabled(ctx, merchantProfile.ID, model.PayInInstallmentsCreditKind)
 	deps.creditAccountTx.EXPECT().GetByCustomerIDAndCurrency(
@@ -805,7 +862,7 @@ func TestCreate_InstallmentCreateFailure_RollsBack(t *testing.T) {
 		now,
 	).Return(model.CheckoutDecisionAllocation{
 		DecisionID: decisionID, CustomerID: customerProfile.ID,
-		MerchantProfileID: merchantProfile.ID, MerchantBranchProfileID: &branch.ID,
+		MerchantProfileID: merchantProfile.ID, MerchantOutletID: &branch.ID,
 		PurchaseChannel:      model.POSPurchaseChannel,
 		PurchaseSourceID:     posGpsID.UUID(),
 		RequestedAmountMinor: 100_000, ApprovedFinancedAmountMinor: 100_000,
@@ -883,6 +940,7 @@ func TestCreate_IdempotentReplay_ReturnsPersistedInstallments(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	deps.expectPeekReplay(t, ctx)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, "checkout-key").
@@ -895,7 +953,7 @@ func TestCreate_IdempotentReplay_ReturnsPersistedInstallments(t *testing.T) {
 
 	allocation := model.CheckoutDecisionAllocation{
 		DecisionID: decisionID, CustomerID: customerProfile.ID,
-		MerchantProfileID: merchantProfile.ID, MerchantBranchProfileID: &branch.ID,
+		MerchantProfileID: merchantProfile.ID, MerchantOutletID: &branch.ID,
 		PurchaseChannel:      model.POSPurchaseChannel,
 		PurchaseSourceID:     posGpsID.UUID(),
 		RequestedAmountMinor: 100_000, ApprovedFinancedAmountMinor: 100_000,
@@ -907,25 +965,25 @@ func TestCreate_IdempotentReplay_ReturnsPersistedInstallments(t *testing.T) {
 	installments := []model.Installment{{
 		ID: model.InstallmentID(uuid.New()), DecisionID: decisionID, InstallmentOrder: 1,
 		CustomerID: customerProfile.ID, MerchantProfileID: merchantProfile.ID,
-		MerchantBranchProfileID: &branch.ID, Currency: model.IRRCurrency,
+		MerchantOutletID: &branch.ID, Currency: model.IRRCurrency,
 		PrincipalAmountMinor: 25_000, TotalAmountMinor: 25_000,
 		Status: model.OfferedInstallmentStatus,
 	}, {
 		ID: model.InstallmentID(uuid.New()), DecisionID: decisionID, InstallmentOrder: 2,
 		CustomerID: customerProfile.ID, MerchantProfileID: merchantProfile.ID,
-		MerchantBranchProfileID: &branch.ID, Currency: model.IRRCurrency,
+		MerchantOutletID: &branch.ID, Currency: model.IRRCurrency,
 		PrincipalAmountMinor: 25_000, TotalAmountMinor: 25_000,
 		Status: model.OfferedInstallmentStatus,
 	}, {
 		ID: model.InstallmentID(uuid.New()), DecisionID: decisionID, InstallmentOrder: 3,
 		CustomerID: customerProfile.ID, MerchantProfileID: merchantProfile.ID,
-		MerchantBranchProfileID: &branch.ID, Currency: model.IRRCurrency,
+		MerchantOutletID: &branch.ID, Currency: model.IRRCurrency,
 		PrincipalAmountMinor: 25_000, TotalAmountMinor: 25_000,
 		Status: model.OfferedInstallmentStatus,
 	}, {
 		ID: model.InstallmentID(uuid.New()), DecisionID: decisionID, InstallmentOrder: 4,
 		CustomerID: customerProfile.ID, MerchantProfileID: merchantProfile.ID,
-		MerchantBranchProfileID: &branch.ID, Currency: model.IRRCurrency,
+		MerchantOutletID: &branch.ID, Currency: model.IRRCurrency,
 		PrincipalAmountMinor: 25_000, TotalAmountMinor: 25_000,
 		Status: model.OfferedInstallmentStatus,
 	}}
@@ -983,6 +1041,7 @@ func TestCreate_DeniedIdempotentReplay_ReturnsPersistedAvailableCredit(t *testin
 	)
 	require.NoError(t, err)
 
+	deps.expectPeekReplay(t, ctx)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, "checkout-key").Return(model.Decision{
@@ -1054,6 +1113,7 @@ func TestCreate_ChangedBranch_IdempotencyConflict(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	deps.expectPeekReplay(t, ctx)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, "checkout-key").
@@ -1096,13 +1156,14 @@ func TestCreate_OriginationDisabled_FailsClosedBeforePersist(t *testing.T) {
 	externalSubjectID, posGpsID, customerProfile, merchantProfile, branch, _ := eligibleFixtures(now)
 	merchantProfile.Jurisdiction = model.Jurisdiction("TR")
 
+	deps.expectPeekOutlet(t, ctx, posGpsID, branch, nil)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
 	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
-	deps.merchantBranchProfileTx.EXPECT().LockByPosGpsID(ctx, posGpsID).Return(branch, nil).Once()
+	deps.merchantOutletTx.EXPECT().LockByPosGpsID(ctx, posGpsID).Return(branch, nil).Once()
 	deps.merchantProfileTx.EXPECT().LockByMerchantID(ctx, branch.ExternalMerchantID).Return(merchantProfile, nil).Once()
 	// Origination is rejected before merchant product eligibility is consulted.
 
@@ -1155,6 +1216,7 @@ func TestCreate_IdempotentReplay_AfterOriginationDisabled(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	deps.expectPeekReplay(t, ctx)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, "checkout-key").
@@ -1167,7 +1229,7 @@ func TestCreate_IdempotentReplay_AfterOriginationDisabled(t *testing.T) {
 
 	allocation := model.CheckoutDecisionAllocation{
 		DecisionID: decisionID, CustomerID: customerProfile.ID,
-		MerchantProfileID: merchantProfile.ID, MerchantBranchProfileID: &branch.ID,
+		MerchantProfileID: merchantProfile.ID, MerchantOutletID: &branch.ID,
 		PurchaseChannel:      model.POSPurchaseChannel,
 		PurchaseSourceID:     posGpsID.UUID(),
 		RequestedAmountMinor: 100_000, ApprovedFinancedAmountMinor: 100_000,
@@ -1179,25 +1241,25 @@ func TestCreate_IdempotentReplay_AfterOriginationDisabled(t *testing.T) {
 	installments := []model.Installment{{
 		ID: model.InstallmentID(uuid.New()), DecisionID: decisionID, InstallmentOrder: 1,
 		CustomerID: customerProfile.ID, MerchantProfileID: merchantProfile.ID,
-		MerchantBranchProfileID: &branch.ID, Currency: model.IRRCurrency,
+		MerchantOutletID: &branch.ID, Currency: model.IRRCurrency,
 		PrincipalAmountMinor: 25_000, TotalAmountMinor: 25_000,
 		Status: model.OfferedInstallmentStatus,
 	}, {
 		ID: model.InstallmentID(uuid.New()), DecisionID: decisionID, InstallmentOrder: 2,
 		CustomerID: customerProfile.ID, MerchantProfileID: merchantProfile.ID,
-		MerchantBranchProfileID: &branch.ID, Currency: model.IRRCurrency,
+		MerchantOutletID: &branch.ID, Currency: model.IRRCurrency,
 		PrincipalAmountMinor: 25_000, TotalAmountMinor: 25_000,
 		Status: model.OfferedInstallmentStatus,
 	}, {
 		ID: model.InstallmentID(uuid.New()), DecisionID: decisionID, InstallmentOrder: 3,
 		CustomerID: customerProfile.ID, MerchantProfileID: merchantProfile.ID,
-		MerchantBranchProfileID: &branch.ID, Currency: model.IRRCurrency,
+		MerchantOutletID: &branch.ID, Currency: model.IRRCurrency,
 		PrincipalAmountMinor: 25_000, TotalAmountMinor: 25_000,
 		Status: model.OfferedInstallmentStatus,
 	}, {
 		ID: model.InstallmentID(uuid.New()), DecisionID: decisionID, InstallmentOrder: 4,
 		CustomerID: customerProfile.ID, MerchantProfileID: merchantProfile.ID,
-		MerchantBranchProfileID: &branch.ID, Currency: model.IRRCurrency,
+		MerchantOutletID: &branch.ID, Currency: model.IRRCurrency,
 		PrincipalAmountMinor: 25_000, TotalAmountMinor: 25_000,
 		Status: model.OfferedInstallmentStatus,
 	}}

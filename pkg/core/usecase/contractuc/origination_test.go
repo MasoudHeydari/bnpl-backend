@@ -543,7 +543,7 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 			customerID,
 			creditAccountID,
 			merchantProfileID,
-			(*model.MerchantBranchProfileID)(nil),
+			(*model.MerchantOutletID)(nil),
 			model.IRRCurrency,
 			allocation.RequestedAmountMinor,
 			allocation.ApprovedFinancedAmountMinor,

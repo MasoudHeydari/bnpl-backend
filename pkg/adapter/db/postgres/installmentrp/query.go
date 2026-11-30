@@ -20,7 +20,7 @@ const installmentColumns = `
 	contract_id,
 	customer_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
 	installment_order,
 	currency,
 	principal_amount_minor,
@@ -48,7 +48,7 @@ func Create[Q postgres.Queryer](
 	contractID *model.ContractID,
 	customerID model.CustomerID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
 	installmentOrder int,
 	currency model.Currency,
 	principalAmountMinor uint64,
@@ -80,7 +80,7 @@ INSERT INTO installments (
 	contract_id,
 	customer_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
 	installment_order,
 	currency,
 	principal_amount_minor,
@@ -110,7 +110,7 @@ RETURNING` + installmentColumns
 		contractID,
 		customerID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
 		installmentOrder,
 		currency,
 		principalAmountMinor,
@@ -404,7 +404,7 @@ type collectionsObligationRow struct {
 	ContractID                  *model.ContractID              `db:"contract_id"`
 	CustomerID                  model.CustomerID               `db:"customer_id"`
 	MerchantProfileID           model.MerchantProfileID        `db:"merchant_profile_id"`
-	MerchantBranchProfileID     *model.MerchantBranchProfileID `db:"merchant_branch_profile_id"`
+	MerchantOutletID     *model.MerchantOutletID `db:"merchant_outlet_id"`
 	InstallmentOrder            int                            `db:"installment_order"`
 	Currency                    model.Currency                 `db:"currency"`
 	PrincipalAmountMinor        uint64                         `db:"principal_amount_minor"`
@@ -456,7 +456,7 @@ SELECT
 	i.contract_id,
 	i.customer_id,
 	i.merchant_profile_id,
-	i.merchant_branch_profile_id,
+	i.merchant_outlet_id,
 	i.installment_order,
 	i.currency,
 	i.principal_amount_minor,
@@ -543,7 +543,7 @@ ORDER BY i.due_at ASC, i.id ASC
 				ContractID:                  row.ContractID,
 				CustomerID:                  row.CustomerID,
 				MerchantProfileID:           row.MerchantProfileID,
-				MerchantBranchProfileID:     row.MerchantBranchProfileID,
+				MerchantOutletID:     row.MerchantOutletID,
 				InstallmentOrder:            row.InstallmentOrder,
 				Currency:                    row.Currency,
 				PrincipalAmountMinor:        row.PrincipalAmountMinor,
@@ -1269,7 +1269,7 @@ type reminderCandidateRow struct {
 	ContractID              *model.ContractID              `db:"contract_id"`
 	CustomerID              model.CustomerID               `db:"customer_id"`
 	MerchantProfileID       model.MerchantProfileID        `db:"merchant_profile_id"`
-	MerchantBranchProfileID *model.MerchantBranchProfileID `db:"merchant_branch_profile_id"`
+	MerchantOutletID *model.MerchantOutletID `db:"merchant_outlet_id"`
 	InstallmentOrder        int                            `db:"installment_order"`
 	Currency                model.Currency                 `db:"currency"`
 	PrincipalAmountMinor    uint64                         `db:"principal_amount_minor"`
@@ -1360,7 +1360,7 @@ SELECT
 	i.contract_id,
 	i.customer_id,
 	i.merchant_profile_id,
-	i.merchant_branch_profile_id,
+	i.merchant_outlet_id,
 	i.installment_order,
 	i.currency,
 	i.principal_amount_minor,
@@ -1437,7 +1437,7 @@ ORDER BY i.customer_id ASC, i.due_at ASC, i.id ASC
 				ContractID:              row.ContractID,
 				CustomerID:              row.CustomerID,
 				MerchantProfileID:       row.MerchantProfileID,
-				MerchantBranchProfileID: row.MerchantBranchProfileID,
+				MerchantOutletID: row.MerchantOutletID,
 				InstallmentOrder:        row.InstallmentOrder,
 				Currency:                row.Currency,
 				PrincipalAmountMinor:    row.PrincipalAmountMinor,

@@ -32,10 +32,6 @@ func (uc *UseCase) GetProfile(ctx context.Context, input GetProfileInput) (GetPr
 		output = GetProfileOutput{
 			ExternalMerchantID: profile.ExternalMerchantID,
 			DisplayName:        profile.DisplayName,
-			LegalName:          profile.LegalName,
-			LogoURL:            profile.LogoURL,
-			SupportPhone:       profile.SupportPhone,
-			SupportEmail:       profile.SupportEmail,
 			Status:             profile.Status,
 			FundingModels:      profile.FundingModels,
 			SettlementModels:   profile.SettlementModels,
@@ -43,7 +39,6 @@ func (uc *UseCase) GetProfile(ctx context.Context, input GetProfileInput) (GetPr
 			MaxAmountMinor:     profile.MaxAmountMinor,
 			Currency:           profile.Currency,
 			MaxTenureMonths:    profile.MaxTenureMonths,
-			RequiresBranchMode: profile.RequiresBranchMode,
 			Jurisdiction:       profile.Jurisdiction,
 			CreatedAt:          profile.CreatedAt,
 			UpdatedAt:          profile.UpdatedAt,
