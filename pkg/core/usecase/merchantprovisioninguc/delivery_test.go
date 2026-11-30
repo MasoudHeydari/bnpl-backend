@@ -71,6 +71,7 @@ func TestDeliverDue_StaleFinishIsExpectedConcurrency(t *testing.T) {
 		DeclarationRevision: 1,
 		ProgressStatus:      model.MerchantParticipationChangesRequested,
 		AttemptCount:        1,
+		LockVersion:         17,
 		Issues:              []model.MerchantParticipationIssue{{Field: "currency", Code: "required", Message: "x"}},
 	}
 
@@ -91,6 +92,7 @@ func TestDeliverDue_StaleFinishIsExpectedConcurrency(t *testing.T) {
 		RunAndReturn(func(_ context.Context, result repo.MerchantProgressDeliveryResult) error {
 			finishCalls++
 			require.Equal(t, "delivered", result.Status)
+			require.Equal(t, claimed.LockVersion, result.LockVersion)
 			return repo.ErrStaleProgressClaim
 		}).Once()
 	participationTx.EXPECT().ClaimDue(testifymock.Anything, testifymock.Anything, testifymock.Anything).
@@ -136,6 +138,7 @@ func TestDeliverDue_RetryExhaustionBlocks(t *testing.T) {
 		DeclarationRevision: 1,
 		ProgressStatus:      model.MerchantParticipationChangesRequested,
 		AttemptCount:        12,
+		LockVersion:         24,
 		Issues:              []model.MerchantParticipationIssue{{Field: "currency", Code: "required", Message: "x"}},
 	}
 
@@ -155,6 +158,7 @@ func TestDeliverDue_RetryExhaustionBlocks(t *testing.T) {
 		RunAndReturn(func(_ context.Context, result repo.MerchantProgressDeliveryResult) error {
 			require.Equal(t, "blocked", result.Status)
 			require.Equal(t, "merchant_retry_exhausted", result.Reason)
+			require.Equal(t, claimed.LockVersion, result.LockVersion)
 			return nil
 		}).Once()
 	participationTx.EXPECT().ClaimDue(testifymock.Anything, testifymock.Anything, testifymock.Anything).

@@ -33,7 +33,7 @@ type MerchantParticipationTxQueryer interface {
 	// operator recovery attempt. Event identity, payload fields, declaration
 	// revision, and owner version are preserved. Attempt count resets so the
 	// recovered report receives a fresh retry budget without infinite automatic
-	// retries of permanent failures.
+	// retries of permanent failures. LockVersion advances to invalidate old claims.
 	RequeueBlocked(
 		context.Context,
 		model.MerchantParticipationRequestID,
@@ -43,11 +43,11 @@ type MerchantParticipationTxQueryer interface {
 	) error
 }
 
-// MerchantProgressDeliveryResult is conditional on the claimed attempt generation.
+// MerchantProgressDeliveryResult is conditional on the claimed lock version.
 type MerchantProgressDeliveryResult struct {
 	RequestID     model.MerchantParticipationRequestID
 	OwnerVersion  int64
-	AttemptCount  int64
+	LockVersion   int64
 	Status        string
 	Reason        string
 	NextAttemptAt time.Time

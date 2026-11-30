@@ -425,7 +425,7 @@ func TestFinishRejectsStaleClaim(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	var first, second model.MerchantParticipation
+	var first, second, third model.MerchantParticipation
 	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			participationQ := merchantparticipationrp.New().Tx(tx)
@@ -436,6 +436,7 @@ func TestFinishRejectsStaleClaim(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, int64(1), first.AttemptCount)
+	require.Equal(t, int64(1), first.LockVersion)
 
 	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -447,6 +448,7 @@ func TestFinishRejectsStaleClaim(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, int64(2), second.AttemptCount)
+	require.Equal(t, int64(2), second.LockVersion)
 
 	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -454,7 +456,7 @@ func TestFinishRejectsStaleClaim(t *testing.T) {
 			return participationQ.Finish(ctx, repo.MerchantProgressDeliveryResult{
 				RequestID:     first.RequestID,
 				OwnerVersion:  first.OwnerVersion,
-				AttemptCount:  first.AttemptCount,
+				LockVersion:   first.LockVersion,
 				Status:        "delivered",
 				NextAttemptAt: now,
 				Now:           now,
@@ -469,10 +471,93 @@ func TestFinishRejectsStaleClaim(t *testing.T) {
 			return participationQ.Finish(ctx, repo.MerchantProgressDeliveryResult{
 				RequestID:     second.RequestID,
 				OwnerVersion:  second.OwnerVersion,
-				AttemptCount:  second.AttemptCount,
-				Status:        "delivered",
+				LockVersion:   second.LockVersion,
+				Status:        "blocked",
 				NextAttemptAt: now,
 				Now:           now,
+			})
+		})
+	})
+	require.NoError(t, err)
+
+	// Requeue grants a fresh retry budget without reusing the original claim token.
+	requeueAt := now.Add(4 * time.Minute)
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			participationQ := merchantparticipationrp.New().Tx(tx)
+			return participationQ.RequeueBlocked(
+				ctx,
+				requestID,
+				second.OwnerVersion,
+				requeueAt,
+				"operator_requeue",
+			)
+		})
+	})
+	require.NoError(t, err)
+
+	// Requeue must invalidate the last claim before a new worker claims the row.
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			participationQ := merchantparticipationrp.New().Tx(tx)
+			return participationQ.Finish(ctx, repo.MerchantProgressDeliveryResult{
+				RequestID:     second.RequestID,
+				OwnerVersion:  second.OwnerVersion,
+				LockVersion:   second.LockVersion,
+				Status:        "delivered",
+				NextAttemptAt: requeueAt,
+				Now:           requeueAt,
+			})
+		})
+	})
+	require.ErrorIs(t, err, repo.ErrStaleProgressClaim)
+
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			participationQ := merchantparticipationrp.New().Tx(tx)
+			var err error
+			third, err = participationQ.ClaimDue(ctx, requeueAt, requeueAt.Add(time.Minute))
+			return err
+		})
+	})
+	require.NoError(t, err)
+	require.Equal(t, first.AttemptCount, third.AttemptCount)
+	require.Equal(t, second.LockVersion+2, third.LockVersion)
+	require.Equal(t, first.EventID, third.EventID)
+	require.Equal(t, first.OwnerVersion, third.OwnerVersion)
+	require.Equal(t, first.DeclarationRevision, third.DeclarationRevision)
+	require.Equal(t, first.ProgressStatus, third.ProgressStatus)
+	require.Equal(t, first.Issues, third.Issues)
+
+	// The first claim has the same attempt count again (ABA), but neither old
+	// worker may overwrite the currently claimed delivery.
+	for _, stale := range []model.MerchantParticipation{first, second} {
+		err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				participationQ := merchantparticipationrp.New().Tx(tx)
+				return participationQ.Finish(ctx, repo.MerchantProgressDeliveryResult{
+					RequestID:     stale.RequestID,
+					OwnerVersion:  stale.OwnerVersion,
+					LockVersion:   stale.LockVersion,
+					Status:        "delivered",
+					NextAttemptAt: requeueAt,
+					Now:           requeueAt,
+				})
+			})
+		})
+		require.ErrorIs(t, err, repo.ErrStaleProgressClaim)
+	}
+
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			participationQ := merchantparticipationrp.New().Tx(tx)
+			return participationQ.Finish(ctx, repo.MerchantProgressDeliveryResult{
+				RequestID:     third.RequestID,
+				OwnerVersion:  third.OwnerVersion,
+				LockVersion:   third.LockVersion,
+				Status:        "delivered",
+				NextAttemptAt: requeueAt,
+				Now:           requeueAt,
 			})
 		})
 	})

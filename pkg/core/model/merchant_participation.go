@@ -129,7 +129,10 @@ type MerchantParticipation struct {
 	Issues              []MerchantParticipationIssue   `db:"issues"`
 	DeliveryStatus      string                         `db:"delivery_status"`
 	AttemptCount        int64                          `db:"attempt_count"`
-	NextAttemptAt       time.Time                      `db:"next_attempt_at"`
+
+	// LockVersion advances on each claim or requeue for lease fencing.
+	LockVersion   int64     `db:"lock_version"`
+	NextAttemptAt time.Time `db:"next_attempt_at"`
 }
 
 // MatchesCommand compares only the immutable business identity of a request.

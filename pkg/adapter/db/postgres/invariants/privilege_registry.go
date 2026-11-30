@@ -74,7 +74,7 @@ var privileges = []TablePrivilegePolicy{
 		Migration:     PrivilegeMigration,
 		Description:   "Immutable progress identity and leased callback delivery.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"attempt_count", "delivery_status", "last_error", "next_attempt_at", "updated_at"},
+		UpdateColumns: []string{"attempt_count", "delivery_status", "last_error", "lock_version", "next_attempt_at", "updated_at"},
 	},
 	{Schema: "bnpl", Table: "merchant_profiles", Migration: PrivilegeMigration, Description: "Minimal UPDATE(id) compatibility exception for existing SELECT FOR UPDATE; no repository key mutation.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"id"}},
 	{Schema: "bnpl", Table: "merchant_branch_profiles", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"offer_preparation_mode", "updated_at"}},
@@ -142,7 +142,7 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:cd7f13873d900666442ca566c3fb084bcb33e277467031c9b996f764791156c3"
+const PrivilegeMigrationSHA256 = "sha256:ab6dbb2a54aa851f0f8fe227f4a7437be654a59ff4bdaf9d5e5756de5137d22d"
 
 const PermissionHistoryMigration = "000_schema.sql"
-const PermissionHistoryMigrationSHA256 = "sha256:cd7f13873d900666442ca566c3fb084bcb33e277467031c9b996f764791156c3"
+const PermissionHistoryMigrationSHA256 = "sha256:ab6dbb2a54aa851f0f8fe227f4a7437be654a59ff4bdaf9d5e5756de5137d22d"

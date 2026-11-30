@@ -705,6 +705,7 @@ CREATE TABLE IF NOT EXISTS merchant_participation_progress_deliveries (
     progress_status text NOT NULL CHECK (progress_status IN ('PROVISIONING', 'READY', 'CHANGES_REQUESTED')),
     delivery_status text NOT NULL CHECK (delivery_status IN ('pending', 'delivered', 'blocked', 'superseded')),
     attempt_count bigint NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+    lock_version bigint NOT NULL DEFAULT 0 CHECK (lock_version >= 0),
     next_attempt_at timestamptz NOT NULL,
     last_error text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL,
@@ -3100,7 +3101,7 @@ GRANT SELECT, INSERT ON bnpl.merchant_participation_evaluations TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_participation_progress_deliveries TO bnpl;
 
-GRANT UPDATE (attempt_count, delivery_status, last_error, next_attempt_at, updated_at) ON bnpl.merchant_participation_progress_deliveries TO bnpl;
+GRANT UPDATE (attempt_count, delivery_status, last_error, lock_version, next_attempt_at, updated_at) ON bnpl.merchant_participation_progress_deliveries TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 

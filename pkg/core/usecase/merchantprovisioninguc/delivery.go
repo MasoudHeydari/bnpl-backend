@@ -195,7 +195,7 @@ func resolveDeliveryResult(
 	result := repo.MerchantProgressDeliveryResult{
 		RequestID:     p.RequestID,
 		OwnerVersion:  p.OwnerVersion,
-		AttemptCount:  p.AttemptCount,
+		LockVersion:   p.LockVersion,
 		NextAttemptAt: now,
 		Now:           now,
 	}

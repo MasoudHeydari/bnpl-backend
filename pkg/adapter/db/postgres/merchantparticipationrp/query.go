@@ -24,6 +24,7 @@ const merchantParticipationColumns = `
  e.issues,
  d.delivery_status,
  d.attempt_count,
+ d.lock_version,
  d.next_attempt_at
 `
 
@@ -169,6 +170,7 @@ WITH candidate AS (
 ), claimed AS (
  UPDATE merchant_participation_progress_deliveries p
  SET attempt_count = p.attempt_count + 1,
+     lock_version = p.lock_version + 1,
      next_attempt_at = $2,
      updated_at = $1
  WHERE p.progress_event_id = (SELECT progress_event_id FROM candidate)
@@ -245,7 +247,7 @@ SET delivery_status = $4,
     updated_at = $7
 WHERE request_id = $1
   AND owner_version = $2
-  AND attempt_count = $3
+  AND lock_version = $3
   AND delivery_status = 'pending'
 `
 	updated, err := q.Exec(
@@ -253,7 +255,7 @@ WHERE request_id = $1
 		query,
 		r.RequestID,
 		r.OwnerVersion,
-		r.AttemptCount,
+		r.LockVersion,
 		r.Status,
 		r.Reason,
 		r.NextAttemptAt,
@@ -305,6 +307,8 @@ WHERE blocked.delivery_status = 'blocked'
 }
 
 // RequeueBlocked returns a blocked delivery to pending for controlled recovery.
+// The retry budget resets, but the lock version advances to invalidate old claims
+// even before the next worker claims the report.
 func RequeueBlocked(
 	ctx context.Context,
 	q *postgres.Tx,
@@ -319,6 +323,7 @@ func RequeueBlocked(
 UPDATE merchant_participation_progress_deliveries
 SET delivery_status = 'pending',
     attempt_count = 0,
+    lock_version = lock_version + 1,
     next_attempt_at = $3,
     last_error = $4,
     updated_at = $3
