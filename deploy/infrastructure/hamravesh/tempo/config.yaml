@@ -1,5 +1,5 @@
 # Development only: single process, local disk, no authentication.
-# Config schema pinned to Grafana Tempo 2.10.0.
+# Tempo 3.x monolithic; no Kafka ingest required.
 target: all
 
 server:
@@ -14,7 +14,13 @@ distributor:
         grpc:
           endpoint: 0.0.0.0:4317
 
-compactor:
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: 168h
+
+backend_worker:
   compaction:
     block_retention: 168h
 

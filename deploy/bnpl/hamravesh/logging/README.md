@@ -10,7 +10,7 @@ Darkoob turns each Compose service into a separate app with **isolated disks**.
 A central file collector cannot see BNPL’s `/var/log/services/...` tree.
 Edge Alloy + HTTP push avoids shared volumes.
 
-Local development uses its own Alloy configuration under `assets/local-development/alloy/`.
+Local development uses its own Alloy configuration under `deploy/infrastructure/local/alloy/`.
 
 ## Architecture
 

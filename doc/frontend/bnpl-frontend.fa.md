@@ -225,6 +225,8 @@ Authorization: Bearer <access-token>
 
 ## ۶. Checkout مستقیم مشتری: Decision → Offer → Contract
 
+مسیرهای مستقیم Decision و Contract فعلاً برای خرید فیزیکی POS لازم‌اند. Hosted Checkout در نسخهٔ فعلی فقط با کانال `online`، Decision می‌سازد؛ انتقال خرید فیزیکی به آن نیازمند قرارداد مشخص برای زمینهٔ خرید و اعتبارسنجی مالکیت دستگاه است. تا تکمیل مسیر جایگزین، این دو API حذف نمی‌شوند.
+
 مسیر مشتری احرازشده. Hosted Merchant مسیر جدا است (بخش ۱۰).
 
 ### ساخت Decision
@@ -297,7 +299,9 @@ Idempotent بر اساس Decision. اگر `payment_required=true` و `redirect_u
 
 `POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` با `Idempotency-Key` و `{"channel":"gateway"|"bank_transfer"|"wallet"}`. ترتیب اقساط را سرور enforce می‌کند. Redirect ≠ تسویه.
 
-### Repayment Batch (چند قسط)
+### Repayment Batch (یک یا چند قسط)
+
+**محدودیت فعلی:** در Bootstrap سرویس BNPL، resolver معتبر دستورهای مالی Financial Core هنوز متصل نشده است. ایجاد Batch جدید با `503` رد می‌شود و قسطی رزرو نمی‌شود. تا تکمیل این قرارداد، مسیر فعلی پرداخت تک‌قسط را حفظ کنید. پس از آماده‌شدن زیرساخت مالی، Batch می‌تواند شامل یک یا چند قسط مجاز باشد؛ قواعد انتخاب زیر همچنان برقرارند.
 
 قوانین انتخاب سرور:
 

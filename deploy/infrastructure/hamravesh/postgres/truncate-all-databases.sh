@@ -10,7 +10,7 @@ DB_HOST="57cfb9fc-72e1-40d3-ac92-ac9b807a5e41.hadb.ir"
 DB_PORT="26532"
 DB_USER="postgres"
 
-POSTGRES_IMAGE="docker.arvancloud.ir/postgres:18"
+POSTGRES_IMAGE="docker.arvancloud.ir/postgres:18.7"
 DISCOVERY_DB="postgres"
 
 TARGET_DB=""

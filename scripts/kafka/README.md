@@ -2,11 +2,11 @@
 
 | Script | Role |
 | --- | --- |
-| `init-topics.sh` | Greenfield create/ensure (used by local compose `kafka-init`) |
+| `deploy/common/kafka/init-topics.sh` | Greenfield create/ensure (used by local compose `kafka-init`) |
 | `rename-topics-v1.sh` | One-shot migration: create v1 names, delete old topics |
 
 Hamravesh bake path: `deploy/infrastructure/hamravesh/kafka-init/` copies its own
-`init-topics.sh` into the `dpay-kafka-init` image. Keep topic lists in
+`deploy/common/kafka/init-topics.sh` into the `dpay-kafka-init` image. Keep topic lists in
 `deploy/infrastructure/hamravesh/jobs.yaml` and `.env.example` aligned.
 
 ## One-shot rename (existing broker)

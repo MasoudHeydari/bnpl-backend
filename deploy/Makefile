@@ -42,6 +42,7 @@
 
 help:
 	@printf '%s\n' \
+		'Local: local-prepare, local-images, local-up, local-down, local-config, local-ps, local-logs, local-recreate' \
 		'Per-app Makefiles live under each deploy/<app>/hamravesh/ directory.' \
 		'Use separate image vs push-to-hamravesh commands (push never rebuilds).' \
 		'' \
@@ -146,3 +147,7 @@ financial-core-push-to-hamravesh:
 
 notification-push-to-hamravesh:
 	$(MAKE) -C notification/hamravesh push-to-hamravesh
+
+.PHONY: local-prepare local-images local-up local-down local-config local-ps local-logs local-recreate
+local-prepare local-images local-up local-down local-config local-ps local-logs local-recreate: local-%:
+	$(MAKE) -C infrastructure/local $*

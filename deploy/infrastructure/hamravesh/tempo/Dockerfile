@@ -1,13 +1,13 @@
 # dpay Tempo — config + entrypoint baked in (Hamravesh rejects host bind mounts).
-# Tempo 2.x configuration; do not switch to a 3.x image without migration.
+# Tempo 3.x monolithic configuration.
 # Upstream is distroless; copy the binary onto Alpine, as for Loki.
 #
-#   docker build -t registry.hamdocker.ir/parstis-technology/dpay-tempo:v0.1.1 \
+#   docker build -t registry.hamdocker.ir/parstis-technology/dpay-tempo:v0.1.2 \
 #     -f deploy/infrastructure/hamravesh/tempo/Dockerfile deploy/infrastructure/hamravesh/tempo
 
-FROM docker.arvancloud.ir/grafana/tempo:2.10.0 AS tempo
+FROM docker.arvancloud.ir/grafana/tempo:3.1.0 AS tempo
 
-FROM docker.arvancloud.ir/alpine:3.23
+FROM docker.arvancloud.ir/alpine:3.24.4
 
 RUN apk add --no-cache ca-certificates \
 	&& addgroup -g 10001 -S tempo \

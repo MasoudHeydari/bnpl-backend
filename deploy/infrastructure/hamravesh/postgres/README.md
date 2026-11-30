@@ -1,6 +1,6 @@
 # dpay Postgres
 
-Own image: `registry.hamdocker.ir/parstis-technology/dpay-postgres:v0.1.0`
+Own image: `registry.hamdocker.ir/parstis-technology/dpay-postgres:v0.1.1`
 
 Bakes `init-databases.sh` into `/docker-entrypoint-initdb.d/01-init-databases.sh`
 so first boot creates empty DBs `identity`, `customer`, `financial_core`, and

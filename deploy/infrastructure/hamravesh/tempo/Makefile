@@ -1,12 +1,12 @@
 # Build / push the dpay Tempo image (config baked in).
 #
 #   make image
-#   make image TAG=v0.1.1
-#   make push-to-hamravesh TAG=v0.1.1
+#   make image TAG=v0.1.2
+#   make push-to-hamravesh TAG=v0.1.2
 #
 # image and push are separate: push never rebuilds.
 
-TAG ?= v0.1.1
+TAG ?= v0.1.2
 IMAGE_NAME ?= dpay-tempo
 REGISTRY ?= registry.hamdocker.ir
 REGISTRY_NAMESPACE ?= parstis-technology

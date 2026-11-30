@@ -1,8 +1,8 @@
 # dpay Tempo — development tracing (phase 1)
 
-Own image: `registry.hamdocker.ir/parstis-technology/dpay-tempo:v0.1.1`.
-Upstream pin: `docker.arvancloud.ir/grafana/tempo:2.10.0` (2.x configuration).
-No BNPL rebuild or instrumentation is needed for this phase.
+Own image: `registry.hamdocker.ir/parstis-technology/dpay-tempo:v0.1.2`.
+Upstream pin: `docker.arvancloud.ir/grafana/tempo:3.1.0` (3.x monolithic configuration).
+Back up the Tempo disk and drain existing 2.x WAL before upgrading; see the upstream migration guide. No BNPL rebuild or instrumentation is needed for this phase.
 
 ```text
 Existing Edge Alloy(s) -- Loki push --> Central Alloy :3500 --> Loki :3100
@@ -21,12 +21,12 @@ make tempo-image
 make alloy-image
 make grafana-image
 
-docker run --rm dpay-tempo:v0.1.1 -config.verify
+docker run --rm dpay-tempo:v0.1.2 -config.verify
 
 docker run --rm \
   -e LOKI_PUSH_URL=http://loki:3100/loki/api/v1/push \
   -e TEMPO_OTLP_ENDPOINT=tempo:4317 \
-  dpay-alloy:v0.1.1 validate /etc/alloy/config.alloy
+  dpay-alloy:v0.1.2 validate /etc/alloy/config.alloy
 
 make tempo-push-to-hamravesh
 make alloy-push-to-hamravesh
@@ -46,7 +46,7 @@ replace the existing observability stack as a whole.
 
 | Setting | Initial dev value |
 | --- | --- |
-| Image | `registry.hamdocker.ir/parstis-technology/dpay-tempo:v0.1.1` |
+| Image | `registry.hamdocker.ir/parstis-technology/dpay-tempo:v0.1.2` |
 | Replicas | 1 |
 | CPU / memory | 1 CPU / 2 GiB (initial sizing, tune under load) |
 | Disk | 10 GiB, mounted at `/var/tempo` |
@@ -70,7 +70,7 @@ curl -fsS http://tempo.parstis-technology-dpay-dev.svc:3200/ready
 ## 3. Update the existing Central Alloy app
 
 Keep the existing disk and Loki configuration. Update the image to
-`dpay-alloy:v0.1.1` and keep `LOKI_PUSH_URL` unchanged. Add:
+`dpay-alloy:v0.1.2` and keep `LOKI_PUSH_URL` unchanged. Add:
 
 ```text
 TEMPO_OTLP_ENDPOINT=tempo.parstis-technology-dpay-dev.svc:4317
@@ -98,7 +98,7 @@ from its URL (or inspect `GET /api/datasources/name/Loki` as an authorized
 Grafana user). The previous provisioned Loki has no explicit UID; this patch
 intentionally leaves it untouched to preserve dashboard references.
 
-Update the Grafana image to `dpay-grafana:v0.1.1`, preserve the existing disk,
+Update the Grafana image to `dpay-grafana:v0.1.2`, preserve the existing disk,
 admin password and URL, and set `LOKI_DATASOURCE_UID` to the exact existing
 UID in the Darkoob panel. This setting is needed for Tempo-to-Loki links,
 not for trace search. For a fresh Grafana, read Loki's UID after provisioning

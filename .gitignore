@@ -86,9 +86,9 @@ assets/csv/trusted-subjects/*.csv
 assets/csv/trusted-customers/*.csv
 
 # Development-only TLS keys and local overrides.
-assets/local-development/**/*.key
-assets/local-development/**/*-key.pem
-assets/local-development/**/.env
+deploy/**/local/**/*.key
+deploy/**/local/**/*-key.pem
+deploy/**/.env
 
 # Hamravesh/dev mTLS materials (keep README tracked). Place PEMs locally before
 # `make image` (Dockerfile target runtime-development).
@@ -96,16 +96,19 @@ deploy/bnpl/hamravesh/certs/*
 !deploy/bnpl/hamravesh/certs/README.md
 
 # Outbound mTLS PEMs for FC/customer/notification (keep README tracked).
-assets/local-development/certs/*
-!assets/local-development/certs/README.md
+deploy/bnpl/local/certs/*
+!deploy/bnpl/local/certs/README.md
 
 # Local Envoy listener TLS PEMs mounted at /etc/envoy/certs (keep README tracked).
-assets/local-development/envoy/development/certs/*
-!assets/local-development/envoy/development/certs/README.md
+deploy/gateway/local/envoy/certs/*
+!deploy/gateway/local/envoy/certs/README.md
 
 # Grafana admin Docker secret for local Loki stack.
-assets/local-development/secrets/bnpl_loki_grafana_password
+deploy/infrastructure/local/grafana/secrets/bnpl_loki_grafana_password
 
 # Local host log files collected by Alloy (keep directory .gitkeep files).
-assets/local-development/logs/**/*.log
-assets/local-development/logs/**/*.json
+deploy/infrastructure/local/alloy/logs/**/*.log
+deploy/infrastructure/local/alloy/logs/**/*.json
+
+# Local deployment env migration backup (contains credentials).
+.env.before-local-refactor

@@ -24,7 +24,7 @@ Config (env, optional repo .env):
   BNPL_AMOUNT_MINOR          default 15000000
   BNPL_CURRENCY              default IRR
   BNPL_CUSTOMER_REFERENCE    optional
-  BNPL_CA_CERT               optional PEM CA path (e.g. assets/local-development/certs/ca.crt)
+  BNPL_CA_CERT               optional PEM CA path (e.g. deploy/bnpl/local/certs/ca.crt)
   BNPL_SSL_INSECURE          set 1 to skip TLS verify (local only)
 """
 
@@ -87,7 +87,7 @@ def candidate_ca_files() -> list[Path]:
     mkcert_root = Path.home() / ".local/share/mkcert/rootCA.pem"
     candidates.append(mkcert_root)
 
-    candidates.append(REPO_ROOT / "assets/local-development/certs/ca.crt")
+    candidates.append(REPO_ROOT / "deploy/bnpl/local/certs/ca.crt")
     return candidates
 
 

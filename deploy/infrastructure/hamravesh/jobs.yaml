@@ -11,9 +11,9 @@
 
 services:
   kafka-init:
-    image: registry.hamdocker.ir/parstis-technology/dpay-kafka-init:v0.1.0
+    image: registry.hamdocker.ir/parstis-technology/dpay-kafka-init:v0.1.1
     environment:
-      # Keep in sync with docker-compose.local.yml kafka-init defaults and
+      # Keep in sync with local/kafka-init/compose.yaml defaults and
       # .env.example KAFKA_TOPIC_* values (v1 naming).
       # Space-separated list; init-topics.sh deduplicates identical names.
       # Set here (Darkoob job ENV), not on the always-on kafka broker service.

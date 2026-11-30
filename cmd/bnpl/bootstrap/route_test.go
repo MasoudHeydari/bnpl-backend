@@ -46,6 +46,14 @@ func TestRegisterRoutes_HealthEnabled(t *testing.T) {
 	requireRouteNotRegistered(t, routes, "POST", "/api/v1/internal/checkout-sessions")
 	requireRouteNotRegistered(t, routes, "GET", "/api/v1/hosted/checkout-sessions/:checkout_session_id")
 	requireRouteRegistered(t, routes, "POST", "/api/v1/checkout-decisions")
+	// Retain the direct purchase routes until physical checkout has an equivalent
+	// authenticated session flow, and repayment until FC provisioning is wired.
+	requireRouteRegistered(t, routes, "POST", "/api/v1/checkout-decisions/:decision_id/contracts")
+	requireRouteRegistered(t, routes, "POST", "/api/v1/contracts/:contract_id/cancel")
+	requireRouteRegistered(t, routes, "POST", "/api/v1/contracts/:contract_id/installments/:installment_id/pay")
+	requireRouteRegistered(t, routes, "POST", "/api/v1/repayment-batches")
+	requireRouteRegistered(t, routes, "POST", "/api/v1/repayment-batches/:id/start")
+	requireRouteRegistered(t, routes, "GET", "/api/v1/repayment-batches/:id")
 	requireRouteNotRegistered(t, routes, "POST", "/api/v1/checkout-decisions/:decision_id/installments/offer")
 	requireRouteRegistered(t, routes, "POST", "/api/v1/customer-credit/initiate")
 	requireRouteRegistered(t, routes, "GET", "/api/v1/payments")

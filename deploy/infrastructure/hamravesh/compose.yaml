@@ -19,7 +19,7 @@ services:
   # Central Alloy; Central Alloy writes to Loki. Isolated disks prevent
   # file scraping across Darkoob apps.
   loki:
-    image: registry.hamdocker.ir/parstis-technology/dpay-loki:v0.1.0
+    image: registry.hamdocker.ir/parstis-technology/dpay-loki:v0.1.1
     volumes:
       - dpay_loki_data:/loki
     ports:
@@ -27,7 +27,7 @@ services:
 
   # Single-binary Tempo for development only; the attached disk is not HA.
   tempo:
-    image: registry.hamdocker.ir/parstis-technology/dpay-tempo:v0.1.1
+    image: registry.hamdocker.ir/parstis-technology/dpay-tempo:v0.1.2
     volumes:
       - dpay_tempo_data:/var/tempo
     ports:

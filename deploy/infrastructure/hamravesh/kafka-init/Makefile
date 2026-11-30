@@ -2,11 +2,11 @@
 #
 #   make image
 #   make image TAG=v0.1.1
-#   make push-to-hamravesh TAG=v0.1.0
+#   make push-to-hamravesh TAG=v0.1.1
 #
 # image and push are separate: push never rebuilds.
 
-TAG ?= v0.1.0
+TAG ?= v0.1.1
 IMAGE_NAME ?= dpay-kafka-init
 REGISTRY ?= registry.hamdocker.ir
 REGISTRY_NAMESPACE ?= parstis-technology
@@ -31,8 +31,8 @@ print-image:
 	@printf 'LOCAL_IMAGE=%s\nREMOTE_IMAGE=%s\n' "$(LOCAL_IMAGE)" "$(REMOTE_IMAGE)"
 
 image:
-	@test -f init-topics.sh || (echo "missing init-topics.sh" >&2; exit 1)
-	docker build -t "$(LOCAL_IMAGE)" -f Dockerfile .
+	@test -f ../../../common/kafka/init-topics.sh || (echo "missing init-topics.sh" >&2; exit 1)
+	docker build -t "$(LOCAL_IMAGE)" -f Dockerfile ../../..
 	docker tag "$(LOCAL_IMAGE)" "$(REMOTE_IMAGE)"
 
 tag:

@@ -1,6 +1,6 @@
 # dpay / Hamravesh-dev Envoy gateway (self-hosted).
 #
-# Derived from assets/local-development/envoy/development/config.yaml (full platform
+# Derived from deploy/gateway/local/envoy/config.yaml (full platform
 # gateway: JWT, Lua x-auth injection, CORS, BNPL/Identity/Customer/Merchant routes).
 # Adapted for the unified Compose stack:
 #   - TLS-only listener on 0.0.0.0:443 (no plaintext :80)
@@ -327,6 +327,20 @@ static_resources:
                               per_try_timeout: 15s
 
                         - match:
+                            path_separated_prefix: "/api/v1/repayment-batches"
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "GET"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                            retry_policy:
+                              retry_on: "connect-failure,refused-stream,reset,gateway-error"
+                              num_retries: 1
+                              per_try_timeout: 15s
+
+                        - match:
                             path_separated_prefix: "/api/v1/payments"
                             headers:
                               - name: ":method"
@@ -379,6 +393,14 @@ static_resources:
 
                         - match:
                             path_separated_prefix: "/api/v1/installments"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        # Repayment Batch writes must not be retried by Envoy.
+                        # New batch creation remains fail-closed until FC provisioning is wired.
+                        - match:
+                            path_separated_prefix: "/api/v1/repayment-batches"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s

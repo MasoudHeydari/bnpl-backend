@@ -1,0 +1,65 @@
+# Local development; image is built explicitly by this service Makefile.
+services:
+  alloy:
+    image: ${ALLOY_LOCAL_IMAGE:?set ALLOY_LOCAL_IMAGE}
+    pull_policy: never
+    container_name: bnpl-alloy
+    restart: unless-stopped
+
+    # Local-only Docker socket and host file access; never use this privilege in Darkoob.
+    user: root
+
+    environment:
+      LOKI_PUSH_URL: ${LOKI_PUSH_URL:-http://loki:3100/loki/api/v1/push}
+      TEMPO_OTLP_ENDPOINT: ${TEMPO_OTLP_ENDPOINT:-tempo:4317}
+      ALLOY_LOG_LEVEL: ${ALLOY_LOG_LEVEL:-info}
+      ALLOY_TRACE_MEMORY_LIMIT: ${ALLOY_TRACE_MEMORY_LIMIT:-512MiB}
+      ALLOY_TRACE_MEMORY_SPIKE_LIMIT: ${ALLOY_TRACE_MEMORY_SPIKE_LIMIT:-128MiB}
+      ALLOY_TRACE_BATCH_TIMEOUT: ${ALLOY_TRACE_BATCH_TIMEOUT:-5s}
+      ALLOY_TRACE_RETRY_MAX_ELAPSED_TIME: ${ALLOY_TRACE_RETRY_MAX_ELAPSED_TIME:-2m}
+      IDENTITY_LOG_SOURCE: ${IDENTITY_LOG_SOURCE:-host}
+      MERCHANT_LOG_SOURCE: ${MERCHANT_LOG_SOURCE:-host}
+      LOCATION_LOG_SOURCE: ${LOCATION_LOG_SOURCE:-host}
+      BNPL_LOG_SOURCE: ${BNPL_LOG_SOURCE:-host}
+      DOCUMENT_LOG_SOURCE: ${DOCUMENT_LOG_SOURCE:-host}
+      FINANCIAL_CORE_LOG_SOURCE: ${FINANCIAL_CORE_LOG_SOURCE:-host}
+      CUSTOMER_LOG_SOURCE: ${CUSTOMER_LOG_SOURCE:-host}
+      NOTIFICATION_LOG_SOURCE: ${NOTIFICATION_LOG_SOURCE:-host}
+
+    volumes:
+      - bnpl_alloy_data:/var/lib/alloy/data
+      - ${IDENTITY_LOG_DIR:-./logs/identity-service}:/host-logs/identity-service:ro
+      - ${MERCHANT_LOG_DIR:-./logs/merchant-service}:/host-logs/merchant-service:ro
+      - ${LOCATION_LOG_DIR:-./logs/location-service}:/host-logs/location-service:ro
+      - ${BNPL_LOG_DIR:-./logs/bnpl-service}:/host-logs/bnpl-service:ro
+      - ${DOCUMENT_LOG_DIR:-./logs/document-service}:/host-logs/document-service:ro
+      - ${FINANCIAL_CORE_LOG_DIR:-./logs/financial-core-service}:/host-logs/financial-core-service:ro
+      - ${CUSTOMER_LOG_DIR:-./logs/customer-service}:/host-logs/customer-service:ro
+      - ${NOTIFICATION_LOG_DIR:-./logs/notification-service}:/host-logs/notification-service:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+    ports:
+      - "${COMPOSE_PUBLISH_HOST}:${ALLOY_PORT:-3101}:3101"
+      - "${COMPOSE_PUBLISH_HOST}:${ALLOY_OTLP_GRPC_PORT:-4317}:4317"
+      - "${COMPOSE_PUBLISH_HOST}:${ALLOY_OTLP_HTTP_PORT:-4318}:4318"
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    depends_on:
+      loki:
+        condition: service_healthy
+
+    # TCP probe only; confirm Alloy readiness at /-/ready and log delivery separately.
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/3101'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+    networks:
+      - bnpl-net
+
+volumes:
+  bnpl_alloy_data:

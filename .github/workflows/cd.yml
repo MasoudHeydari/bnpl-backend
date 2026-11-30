@@ -78,7 +78,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile
+          file: ./deploy/bnpl/Dockerfile
           push: true
           # Tag with the immutable SHA (used for deploy) AND latest (for reference only).
           # NEVER deploy the `latest` tag directly — always deploy by SHA.
@@ -112,7 +112,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile
+          file: ./deploy/bnpl/Dockerfile
           push: true
           tags: ${{ steps.hamravesh_meta.outputs.tags }}
           labels: ${{ steps.hamravesh_meta.outputs.labels }}

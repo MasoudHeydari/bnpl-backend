@@ -76,7 +76,7 @@ def candidate_ca_files() -> list[Path]:
 
     mkcert_root = Path.home() / ".local/share/mkcert/rootCA.pem"
     candidates.append(mkcert_root)
-    candidates.append(REPO_ROOT / "assets/local-development/certs/ca.crt")
+    candidates.append(REPO_ROOT / "deploy/bnpl/local/certs/ca.crt")
     return candidates
 
 

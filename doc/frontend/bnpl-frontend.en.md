@@ -329,6 +329,8 @@ Trusted-customer Checkout Policy **v2** (three installments) may be selected ser
 
 ## 6. Customer direct checkout: Decision → Offer → Contract
 
+The direct Decision and Contract endpoints remain supported for the current physical POS flow. Hosted Checkout currently evaluates the `online` channel only; switching POS clients to Hosted Checkout requires an agreed physical purchase-context contract. Do not remove the direct flow before that replacement is implemented and verified.
+
 This is the **authenticated customer** checkout path. Merchant-initiated Hosted Checkout is a separate route flow (section 10).
 
 ### Create checkout Decision
@@ -469,9 +471,9 @@ Content-Type: application/json
 
 `202` for a new attempt and `200` for replay. If `redirect_url` is returned, navigate to it. Final settlement is asynchronous — redirect ≠ paid.
 
-### Repayment batches (multi-installment)
+### Repayment batches (one or more installments)
 
-Use when the customer pays several installments together. Selection is validated server-side:
+**Availability:** the current BNPL bootstrap has no authoritative Financial Core financial-instructions resolver. New batch creation fails closed with `503`; do not switch the production repayment UI to batches until that integration is available. Keep the existing single-installment payment flow in the meantime. The eventual batch flow accepts a single eligible installment or several installments, subject to the same selection rules. Selection is validated server-side:
 
 1. **All overdue** installments across **both credit products and all merchants** must be included.
 2. Within a multi-installment contract, earlier unpaid installments cannot be skipped.

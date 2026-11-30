@@ -13,7 +13,7 @@ traces on a separate pipeline and exports them to Tempo. See the
 Hamravesh Darkoob disks are **per-app**. A central file collector cannot read
 BNPL’s log files on another app’s disk. Edges push over HTTP instead.
 
-Local development uses a separate Alloy config under `assets/local-development/alloy/`.
+Local development uses a separate Alloy config under `deploy/infrastructure/local/alloy/`.
 
 ## Architecture
 

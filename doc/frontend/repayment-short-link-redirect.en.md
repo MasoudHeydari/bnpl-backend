@@ -97,7 +97,7 @@ On page load:
    | Blocked | `payment_block_reason` present | Explain the block; do not enable payment |
    | Not authenticated | `401` from the API | Login, then come back |
 
-5. **Start the payment.** Pick exactly one path and keep it per UX (see §4.2 and §4.3):
+5. **Start the payment.** Use the currently operational single-installment flow (§4.2). The target batch flow (§4.3) requires FC provisioning before it can create new batches:
    - one-tap “pay next”: `POST …/pay` for `data.repayment.next_payable` only;
    - “settle everything overdue in one payment”: create a repayment batch with every overdue installment, then start it.
 
@@ -223,7 +223,7 @@ Rules:
 
 ### 4.3 Settle several installments at once (repayment batch)
 
-Use this path only when the product UX is “settle everything overdue in one payment”. Single-pay and batch are both supported contracts; choose per UX and never mix them for the same installment.
+This is the intended repayment flow for one or more eligible installments. **Current availability:** BNPL does not yet have the authoritative Financial Core financial-instructions resolver. A valid new batch request returns `503` without creating a batch or claiming installments. Keep single-installment payment available until that dependency is delivered. Do not retry through a different payment path after an ambiguous financial result.
 
 ~~~http
 POST /api/v1/repayment-batches HTTP/1.1

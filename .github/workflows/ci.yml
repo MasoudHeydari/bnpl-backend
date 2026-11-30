@@ -23,10 +23,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify Dockerfile Go version matches go.mod
+      - name: Verify Dockerfile Go version satisfies go.mod
         run: |
           GOMOD_VERSION=$(grep -E '^go [0-9]+\.[0-9]+\.[0-9]+' go.mod | awk '{print $2}')
-          DOCKERFILE_VERSION=$(grep -oP 'golang:\K[0-9]+\.[0-9]+\.[0-9]+' Dockerfile)
+          DOCKERFILE_VERSION=$(grep -oP 'golang:\K[0-9]+\.[0-9]+\.[0-9]+' deploy/bnpl/Dockerfile)
           
           if [ -z "$GOMOD_VERSION" ]; then
             echo "Could not find a full go version (X.Y.Z) in go.mod"
@@ -37,7 +37,7 @@ jobs:
             exit 1
           fi
           
-          if [ "$GOMOD_VERSION" != "$DOCKERFILE_VERSION" ]; then
+          if [ "$(printf '%s\n' "$GOMOD_VERSION" "$DOCKERFILE_VERSION" | sort -V | head -n1)" != "$GOMOD_VERSION" ]; then
             echo "Mismatch: go.mod wants go $GOMOD_VERSION, Dockerfile uses golang:$DOCKERFILE_VERSION"
             exit 1
           fi
@@ -164,7 +164,7 @@ jobs:
     needs: [unit-test]
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18.7
         env:
           POSTGRES_USER: admin
           POSTGRES_PASSWORD: ci-only
@@ -268,7 +268,7 @@ jobs:
         run: |
           for environment in development production; do
             for target in runtime dbadmin; do
-              docker build --target "$target" --build-arg BUILD_ENV="$environment" \
+              docker build -f deploy/bnpl/Dockerfile --target "$target" --build-arg BUILD_ENV="$environment" \
                 --tag "bnpl-${target}:${{ github.sha }}-${environment}" .
             done
           done
@@ -290,7 +290,7 @@ jobs:
         run: |
           # Scan the deployed production artifact, not the default
           # development image which requires private mTLS key files.
-          docker build \
+          docker build -f deploy/bnpl/Dockerfile \
             --target runtime \
             --build-arg BUILD_ENV=production \
             --tag bnpl-backend:${{ github.sha }} \

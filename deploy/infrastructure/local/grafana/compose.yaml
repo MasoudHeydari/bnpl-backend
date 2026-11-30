@@ -1,0 +1,56 @@
+# Local development; image is built explicitly by this service Makefile.
+services:
+  grafana:
+    image: ${GRAFANA_LOCAL_IMAGE:?set GRAFANA_LOCAL_IMAGE}
+    pull_policy: never
+    container_name: bnpl-grafana
+    restart: unless-stopped
+
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GRAFANA_LOKI_URL: ${GRAFANA_LOKI_URL:-http://loki:3100}
+      GRAFANA_TEMPO_URL: ${GRAFANA_TEMPO_URL:-http://tempo:3200}
+      LOKI_DATASOURCE_UID: ${LOKI_DATASOURCE_UID:-loki}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/bnpl_loki_grafana_password
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_HTTP_ADDR: 0.0.0.0
+      GF_SERVER_ROOT_URL: http://${COMPOSE_PUBLISH_HOST}:${GRAFANA_PORT:-3001}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+    # Grafana runs as named user grafana (UID 472). Compose file-backed secrets inherit host mode
+    # bits (uid/gid/mode are ignored on this engine), so `make up` keeps the
+    # secret file mode 0644 for the grafana user to read.
+    secrets:
+      - bnpl_loki_grafana_password
+
+    ports:
+      - "${COMPOSE_PUBLISH_HOST}:${GRAFANA_PORT:-3001}:3000"
+
+    depends_on:
+      loki:
+        condition: service_healthy
+
+    healthcheck:
+      test: [
+        "CMD-SHELL",
+        "wget -qO- http://127.0.0.1:3000/api/health >/dev/null 2>&1 || curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1 || exit 1",
+      ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    networks:
+      - bnpl-net
+
+volumes:
+  grafana_data:
+
+secrets:
+  bnpl_loki_grafana_password:
+    file: ./secrets/bnpl_loki_grafana_password

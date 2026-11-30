@@ -1,6 +1,6 @@
 # dpay Loki
 
-Own image: `registry.hamdocker.ir/parstis-technology/dpay-loki:v0.1.0`
+Own image: `registry.hamdocker.ir/parstis-technology/dpay-loki:v0.1.1`
 
 Bakes `config.yaml` + `entrypoint.sh` so Hamravesh does not need host bind
 mounts. Upstream `grafana/loki` is distroless (no shell); this image copies

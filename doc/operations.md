@@ -19,7 +19,9 @@ Optional dev tools (Makefile `install-tools`):
 ### 1. Environment
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env
+make -C deploy local-prepare
+make -C deploy local-images
 # Edit POSTGRES_* and GIN_* as needed
 ```
 
@@ -36,7 +38,7 @@ MESSAGING_PROVIDER=noop
 make up
 ```
 
-Starts the full local stack via `docker-compose.local.yml` (creates the Grafana
+Starts the pre-built local stack via `docker-compose.local.yml` (creates the Grafana
 password secret and Alloy log dirs when missing):
 
 - PostgreSQL / Kafka / Temporal / Redpanda / Loki / Alloy / Tempo / Grafana published on

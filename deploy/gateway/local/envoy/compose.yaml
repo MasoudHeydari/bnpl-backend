@@ -1,0 +1,27 @@
+# Local development; image is built explicitly by this service Makefile.
+services:
+  envoy:
+    image: ${ENVOY_LOCAL_IMAGE:?set ENVOY_LOCAL_IMAGE}
+    pull_policy: never
+    container_name: bnpl-envoy
+    restart: unless-stopped
+
+    network_mode: host
+
+    volumes:
+      - ./certs:/etc/envoy/certs:ro
+
+    command:
+      - envoy
+      - -c
+      - /etc/envoy/envoy.yaml
+      - --log-level
+      - ${ENVOY_LOG_LEVEL:-info}
+
+    # Envoy image has no wget; TCP to admin port is the portable ready signal.
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9901'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s

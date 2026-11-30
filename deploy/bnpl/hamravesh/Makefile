@@ -1,4 +1,4 @@
-# Build / push BNPL runtime and dbadmin images from the monorepo root Dockerfile.
+# Build / push BNPL runtime and dbadmin images from the shared deploy/bnpl/Dockerfile.
 #
 #   make image
 #   make image-alloy
@@ -27,7 +27,7 @@ REMOTE_ALLOY_IMAGE ?= $(REGISTRY)/$(REGISTRY_NAMESPACE)/$(IMAGE_NAME):$(ALLOY_TA
 LOCAL_DBADMIN_IMAGE ?= $(DBADMIN_IMAGE_NAME):$(TAG)
 REMOTE_DBADMIN_IMAGE ?= $(REGISTRY)/$(REGISTRY_NAMESPACE)/$(DBADMIN_IMAGE_NAME):$(TAG)
 
-DOCKERFILE ?= $(REPO_ROOT)/Dockerfile
+DOCKERFILE ?= $(REPO_ROOT)/deploy/bnpl/Dockerfile
 
 .PHONY: help \
 	image tag push push-to-hamravesh \

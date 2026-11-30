@@ -99,14 +99,13 @@ Internal service DNS follows Hamravesh Darkoob FAQ form
 - Envoy body-preview fields and BNPL HTTP debug/response-body logging are
   disabled in these deployments to reduce accidental personal-data exposure.
 
-## Local development preservation
+## Local development
 
-The root `Makefile`, `docker-compose.local.yml`, `.env.example`,
-`scripts/kafka/init-topics.sh`, `assets/local-development/` and
-the existing Go Dockerfile are unchanged. `make up` and `make down` still
-use `docker-compose.local.yml`. The old unified
-`docker-compose.dev.yml` handoff is replaced by this folder; local assets
-are intentionally duplicated where needed. No CI/CD changes.
+The local deployment has a dedicated service directory for each of the eleven
+Compose services, including the gateway. See [local infrastructure](infrastructure/local/README.md)
+for configuration ownership, migration, build, validation and runtime commands.
+The shared BNPL Dockerfile is `deploy/bnpl/Dockerfile`; its build context is still
+repository root. Local BNPL runs on the host. Hamravesh image build/push remains separate.
 
 ## Image build / Hamravesh push (Makefiles)
 
@@ -119,7 +118,7 @@ From `deploy/`:
 ```sh
 make help
 
-# BNPL (built from repo-root Dockerfile)
+# BNPL (built from deploy/bnpl/Dockerfile)
 make bnpl-image
 make bnpl-push-to-hamravesh
 make bnpl-image-dbadmin

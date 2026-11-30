@@ -68,6 +68,9 @@ Entry: `cmd/bnpl/command/root.go` → `bootstrap.Boot`.
 | `/api/v1/merchant/branches` | `GET` | `merchantuc.ListOutlets` | Merchant branches |
 | `/api/v1/merchant/sales` | `GET` | `merchantuc.ListSales` | Merchant sales |
 | `/api/v1/contracts/:contract_id/installments/:installment_id/pay` | `POST` | `installmentrepaymentuc.CreatePaymentAttempt` | Creates a payment attempt for the next payable scheduled installment; requires `Idempotency-Key` |
+| `/api/v1/repayment-batches` | `POST` | `repaymentbatchuc.CreateForCustomer` | Creates a batch for one or more eligible installments; requires `Idempotency-Key` and authoritative FC provisioning (currently unavailable for new batches) |
+| `/api/v1/repayment-batches/:id/start` | `POST` | `repaymentbatchuc.StartForCustomer` | Starts a previously prepared customer batch; requires `Idempotency-Key` |
+| `/api/v1/repayment-batches/:id` | `GET` | `repaymentbatchuc.RequireCustomerBatch` | Reads the authenticated customer's durable batch state |
 
 Health routes are registered only when `usecases.health.enabled` is true (`HEALTH_ENABLED`).
 
@@ -224,6 +227,12 @@ Create Checkout Decision
 For a direct-activation checkout, `checkout_action.type` is `confirm_purchase`, `payment_required` is `false`, `payment_amount_minor` and `payable_now_amount_minor` are both `0`, while installments remain visible in the offer.
 
 Idempotent replay returns `result: "already_exists"` with the same Decision, purchase-source snapshot, checkout action, and persisted installments.
+
+### Repayment entry points and removal prerequisites
+
+The direct Decision and Contract creation routes remain registered because the POS purchase context is currently available only through the direct Decision route. Hosted Checkout creates Decisions with the `online` channel. Do not remove either direct purchase route until the physical flow has an equivalent authenticated Checkout Session contract and preserves device ownership validation. Direct Contract cancellation is independent and remains supported.
+
+Repayment Batch is the intended public entry point for new repayments of one or more installments. The current bootstrap deliberately does not configure `FinancialInstructionsResolver`: a valid new batch request fails closed with HTTP `503` before creating a batch or reserving installments. The existing single-installment payment route must remain available until an authoritative Financial Core provisioning contract supplies the required funding shares, recognition references and distribution rules. Do not fabricate those values or bypass the existing guard. See [API consolidation prerequisites](api-consolidation-prerequisites.md).
 
 ### Installment payment attempt
 
