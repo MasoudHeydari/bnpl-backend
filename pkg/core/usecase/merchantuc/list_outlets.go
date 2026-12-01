@@ -188,6 +188,7 @@ func mapOutlets(rows []model.MerchantOutlet) []Outlet {
 			ExternalOutletID:     row.ExternalOutletID,
 			DisplayName:          row.DisplayName,
 			Presences:            row.Presences,
+			OrderPreparationOnly: row.OrderPreparationOnly,
 			Status:               row.Status,
 			Jurisdiction:         row.Jurisdiction,
 			OfferPreparationMode: row.OfferPreparationMode,

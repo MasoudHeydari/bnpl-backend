@@ -24,9 +24,9 @@ var errTerminalSetupAdmissionRequired = errors.New(
 // Provision creates the merchant's terminal: it generates the public
 // terminal_id, stores the v1 credential, persists initial server-side
 // permission assignments, and issues the first plaintext API key.
-// The merchant must be active and may own only one terminal.
+// The merchant account must be active; each outlet may own only one terminal.
 //
-// Provision is idempotent per merchant and IdempotencyKey: a retry within
+// Provision is idempotent per outlet and IdempotencyKey: a retry within
 // Config.IssuanceDeliveryTTL returns the same terminal and API key while that
 // credential is still ACTIVE. Reusing the key after the replay window, after the
 // credential was superseded by a rotation, or after the secret was purged is an
@@ -67,11 +67,11 @@ func (uc *UseCase) Provision(ctx context.Context, input ProvisionInput) (Provisi
 
 	var (
 		lastRetryable error
-		admitted      bool
+		admitted      extmerchant.AdmissionEvidence
 	)
 
 	// Only retryable storage races consume the attempt budget. The single
-	// admission round trip is bounded by the admitted flag.
+	// admission round trip is bounded by the evidence for this outlet.
 	for attempt := 0; attempt < provisionMaxAttempts; {
 		output, attemptErr := uc.provisionOnce(ctx, input, admitted)
 		if attemptErr == nil {
@@ -79,18 +79,18 @@ func (uc *UseCase) Provision(ctx context.Context, input ProvisionInput) (Provisi
 		}
 
 		if errors.Is(attemptErr, errTerminalSetupAdmissionRequired) {
-			if admitted {
+			if admitted.Covers(input.ExternalMerchantID, input.ExternalOutletID) {
 				return ProvisionOutput{}, cerr.InternalError(
 					fmt.Errorf("%s: admission required after admission: %w", op, attemptErr),
 				)
 			}
 
-			admitErr := uc.admitTerminalSetup(ctx, input)
+			evidence, admitErr := uc.admitTerminalSetup(ctx, input)
 			if admitErr != nil {
 				return ProvisionOutput{}, admitErr
 			}
 
-			admitted = true
+			admitted = evidence
 
 			continue
 		}
@@ -110,10 +110,10 @@ func (uc *UseCase) Provision(ctx context.Context, input ProvisionInput) (Provisi
 
 // admitTerminalSetup requires current Merchant Reference terminal_setup_allowed.
 // It performs a network call and must run outside any transaction.
-func (uc *UseCase) admitTerminalSetup(ctx context.Context, input ProvisionInput) error {
+func (uc *UseCase) admitTerminalSetup(ctx context.Context, input ProvisionInput) (extmerchant.AdmissionEvidence, error) {
 	const op = "merchantterminaluc.UseCase.admitTerminalSetup"
 
-	err := extmerchant.AdmitTerminalSetup(
+	evidence, err := extmerchant.AdmitTerminalSetup(
 		ctx,
 		uc.reference,
 		input.ExternalMerchantID,
@@ -121,13 +121,13 @@ func (uc *UseCase) admitTerminalSetup(ctx context.Context, input ProvisionInput)
 	)
 	if err != nil {
 		if errors.Is(err, extmerchant.ErrTerminalSetupNotAllowed) {
-			return terminalSetupNotAllowedError(fmt.Errorf("%s: %w", op, err))
+			return extmerchant.AdmissionEvidence{}, terminalSetupNotAllowedError(fmt.Errorf("%s: %w", op, err))
 		}
 
-		return fmt.Errorf("%s: %w", op, err)
+		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: %w", op, err))
 	}
 
-	return nil
+	return evidence, nil
 }
 
 func isRetryableProvisionError(err error) bool {
@@ -138,7 +138,7 @@ func isRetryableProvisionError(err error) bool {
 func (uc *UseCase) provisionOnce(
 	ctx context.Context,
 	input ProvisionInput,
-	terminalSetupAdmitted bool,
+	terminalAdmission extmerchant.AdmissionEvidence,
 ) (ProvisionOutput, error) {
 	const op = "merchantterminaluc.UseCase.provisionOnce"
 
@@ -210,8 +210,21 @@ func (uc *UseCase) provisionOnce(
 						return nil
 
 					case cerr.IsCode(err, cerr.CodeResourceNotFound):
-						if !terminalSetupAdmitted {
+						if !terminalAdmission.Covers(input.ExternalMerchantID, input.ExternalOutletID) {
 							return errTerminalSetupAdmissionRequired
+						}
+
+						lockedProfile, err := profileQ.LockByID(ctx, profile.ID)
+						if err != nil {
+							return fmt.Errorf("%s: lock merchant account: %w", op, err)
+						}
+
+						if !lockedProfile.Status.IsActive() {
+							return merchantNotActiveError(fmt.Errorf("%s: merchant account is not active", op))
+						}
+
+						if err := terminalAdmission.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+							return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify terminal admission: %w", op, err))
 						}
 
 						created, createErr := uc.createTerminal(

@@ -56,12 +56,13 @@ func (uc *UseCase) CreatePartner(
 		admitted,
 	)
 	if errors.Is(err, errPartnerOriginationAdmissionRequired) {
-		if admitErr := uc.admitPartnerNewCheckout(
+		admitted, err = uc.admitPartnerNewCheckout(
 			ctx,
 			input.ExternalMerchantID,
 			input.ExternalOutletID,
-		); admitErr != nil {
-			return CreatePartnerOutput{}, admitErr
+		)
+		if err != nil {
+			return CreatePartnerOutput{}, err
 		}
 
 		session, result, err = uc.createOrReplaySession(
@@ -69,7 +70,7 @@ func (uc *UseCase) CreatePartner(
 			input.CheckoutSessionRequest,
 			nil,
 			input.CustomerPhone,
-			true,
+			admitted,
 		)
 	}
 	if err != nil {

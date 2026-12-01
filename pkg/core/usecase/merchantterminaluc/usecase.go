@@ -69,6 +69,7 @@ type UseCase struct {
 	merchantOutlet   repo.MerchantOutlet
 	merchantTerminal repo.MerchantTerminal
 	reference        merchant.ReferenceClient
+	versions         repo.MerchantReferenceVersions
 	hasher           fingerprint.Hasher
 	box              secretbox.Box
 	clock            clock.Clock
@@ -85,6 +86,7 @@ func New(
 	merchantOutlet repo.MerchantOutlet,
 	merchantTerminal repo.MerchantTerminal,
 	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	hasher fingerprint.Hasher,
 	box secretbox.Box,
 	clk clock.Clock,
@@ -106,6 +108,10 @@ func New(
 
 	if merchantTerminal == nil {
 		return nil, fmt.Errorf("%s: merchant terminal repository is required", op)
+	}
+
+	if versions == nil {
+		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
 	}
 
 	if reference == nil {
@@ -135,6 +141,7 @@ func New(
 		merchantOutlet:   merchantOutlet,
 		merchantTerminal: merchantTerminal,
 		reference:        reference,
+		versions:         versions,
 		hasher:           hasher,
 		box:              box,
 		clock:            clk,

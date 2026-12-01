@@ -618,6 +618,24 @@ CREATE INDEX idx_credit_requests_pending ON credit_requests (credit_kind, reques
 -- Defines whether and how a merchant offers BNPL, including funding and
 -- settlement arrangements, exposure limits, and supported currencies. Composite
 -- and list-valued fields are stored as jsonb to match the domain model exactly.
+-- Independent version floors survive a missing BNPL account and failed synchronization.
+CREATE TABLE IF NOT EXISTS merchant_reference_versions (
+    aggregate_kind text NOT NULL,
+    aggregate_id uuid NOT NULL,
+    merchant_id uuid NOT NULL,
+    participation_request_id uuid,
+    version bigint NOT NULL,
+    event_version bigint NOT NULL DEFAULT 0,
+    event_fingerprint text NOT NULL DEFAULT '',
+    PRIMARY KEY (aggregate_kind, aggregate_id),
+    CHECK (aggregate_kind IN ('merchant', 'outlet', 'participation')),
+    CHECK (aggregate_kind = 'outlet' OR aggregate_id = merchant_id),
+    CHECK (aggregate_kind = 'participation' OR participation_request_id IS NULL),
+    CHECK (version >= 0 AND (aggregate_kind = 'participation' OR version > 0)),
+    CHECK (event_version BETWEEN 0 AND version),
+    CHECK ((event_version = 0) = (event_fingerprint = ''))
+);
+
 CREATE TABLE IF NOT EXISTS merchant_profiles (
     -- Unique profile identifier assigned by the database.
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
@@ -647,6 +665,8 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
     jurisdiction text NOT NULL,
     -- Merchant Reference aggregate_version last applied to this projection (0 = unset).
     aggregate_version bigint NOT NULL DEFAULT 0,
+    -- Durable scheduling for independent outlet reconciliation.
+    reference_sync_after timestamptz NOT NULL DEFAULT now(),
     -- Creation and update timestamps.
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
@@ -661,6 +681,8 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
     CONSTRAINT chk_merchant_profiles_currency CHECK (currency = '' OR currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_merchant_profiles_aggregate_version CHECK (aggregate_version >= 0)
 );
+
+CREATE INDEX idx_merchant_profiles_reference_sync ON merchant_profiles (reference_sync_after, id);
 
 COMMENT ON COLUMN merchant_profiles.aggregate_version IS 'Merchant Reference aggregate_version applied to this local projection; never apply an older version over a newer one.';
 
@@ -735,6 +757,8 @@ CREATE TABLE IF NOT EXISTS merchant_outlets (
     status text NOT NULL,
     -- Sales-surface capabilities: PHYSICAL and/or VIRTUAL (jsonb string array).
     presences jsonb NOT NULL DEFAULT '[]'::jsonb,
+    -- Merchant-owned projection; never use this as a positive admission decision.
+    order_preparation_only boolean NOT NULL DEFAULT false,
     -- Regulatory jurisdiction governing this outlet's BNPL activity.
     jurisdiction text NOT NULL,
     -- Trusted Offer preparation policy for checkouts at this outlet.
@@ -3089,13 +3113,16 @@ GRANT SELECT, INSERT ON bnpl.merchant_participation_progress_deliveries TO bnpl;
 
 GRANT UPDATE (attempt_count, delivery_status, last_error, lock_version, next_attempt_at, updated_at) ON bnpl.merchant_participation_progress_deliveries TO bnpl;
 
+GRANT SELECT, INSERT ON bnpl.merchant_reference_versions TO bnpl;
+GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;
+
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 
-GRANT UPDATE (display_name, status, commercial_status, aggregate_version, updated_at) ON bnpl.merchant_profiles TO bnpl;
+GRANT UPDATE (display_name, status, commercial_status, aggregate_version, reference_sync_after, updated_at) ON bnpl.merchant_profiles TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_outlets TO bnpl;
 
-GRANT UPDATE (display_name, status, presences, offer_preparation_mode, aggregate_version, updated_at) ON bnpl.merchant_outlets TO bnpl;
+GRANT UPDATE (display_name, status, presences, order_preparation_only, offer_preparation_mode, aggregate_version, updated_at) ON bnpl.merchant_outlets TO bnpl;
 
 GRANT SELECT ON bnpl.merchant_pos_terminals TO bnpl;
 

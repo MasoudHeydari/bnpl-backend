@@ -215,6 +215,7 @@ func (Decision) newUseCase(
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard decisionuc.NewCreditUsageGuard,
 	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	observer decisionuc.Observer,
 ) (*decisionuc.UseCase, error) {
 	return decisionuc.New(
@@ -239,6 +240,7 @@ func (Decision) newUseCase(
 		businessMetrics,
 		newCreditUsageGuard,
 		reference,
+		versions,
 		observer,
 	)
 }
@@ -357,6 +359,7 @@ func (c CheckoutSession) newUseCase(
 	env model.RuntimeEnvironment,
 	otpUC *otpusecase.UseCase,
 	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
@@ -407,6 +410,7 @@ func (c CheckoutSession) newUseCase(
 		otpUC,
 		c.EffectiveOTPTemplateID(),
 		reference,
+		versions,
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,

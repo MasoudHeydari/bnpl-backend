@@ -18,7 +18,7 @@ import (
 //	@Description	For type=pos, purchase_context.external_pos_gps_id is required; external_outlet_id and merchant_order_id are forbidden.
 //	@Description	For type=online, purchase_context.external_outlet_id is required; external_pos_gps_id is forbidden; merchant_order_id is optional (max 256 characters).
 //	@Description	Malformed purchase_context combinations are rejected with HTTP 400 before the use case runs.
-//	@Description	BNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id or external_outlet_id.
+//	@Description	BNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id; provide the source identifier required by the purchase channel.
 //	@Description	Requires an authenticated customer subject, an eligible customer profile, and an active credit limit.
 //	@Description	An approved (including domain conditional / partial financing) checkout Decision atomically creates and returns the persisted installment offer
 //	@Description	(installment IDs, status, order, due date, principal, upfront, fees, totals, payable-now, and total payable).

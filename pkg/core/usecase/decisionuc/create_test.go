@@ -27,6 +27,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func testRequestContext() context.Context {
@@ -139,6 +140,7 @@ func (d createDeps) newUseCase(t *testing.T) *decisionuc.UseCase {
 		metricsnoop.New(),
 		decisionuc.AllowAllNewCreditUsage{},
 		reference,
+		merchantversions.New(),
 		newTestObserver(t),
 	)
 	if err != nil {

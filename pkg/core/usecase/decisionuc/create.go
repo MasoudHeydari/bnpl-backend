@@ -261,6 +261,10 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			return errNewDecisionAdmissionRequired
 		}
 
+		if err := admission.evidence.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+			return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
+		}
+
 		// Merchant eligibility is a separate policy from customer capacity.
 		// A merchant accepting installment credit must not automatically
 		// accept the revolving monthly product.
@@ -513,7 +517,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 	err = runTx()
 	if errors.Is(err, errNewDecisionAdmissionRequired) {
 		// Stale or missing peek: admit outside the Tx, then retry exactly once.
-		admission, err = uc.admitNewCheckout(ctx, required.merchantID, required.outletID)
+		admission, err = uc.admitNewCheckout(ctx, required.merchantID, required.outletID, input.PurchaseContext.Channel)
 		if err != nil {
 			return CreateOutput{}, err
 		}

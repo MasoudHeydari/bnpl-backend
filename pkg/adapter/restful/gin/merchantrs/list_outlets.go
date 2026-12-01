@@ -15,7 +15,7 @@ import (
 //	@Description	Returns BNPL merchant selling points (merchant_outlets) for the authenticated merchant within the granted outlet scope (ALL_OUTLETS or SELECTED_OUTLETS). A selling point may be physical or online.
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
 //	@Description	Each item exposes outlet_id (the external Merchant Service outlet UUID), display_name, status, presences, and jurisdiction. id is the internal keyset cursor identifier.
-//	@Description	Presences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals.
+//	@Description	Presences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals. order_preparation_only is a projected Merchant restriction, not a current admission grant.
 //	@Description	All outlet statuses are returned. Newest outlets first (created_at DESC, id DESC). Empty list is 200, not 404.
 //	@Description	Supports both keyset and page-number pagination via pagination=keyset|page (default keyset).
 //	@Description	Keyset mode uses limit, after_id, and after_created_at.

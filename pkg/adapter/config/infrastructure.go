@@ -1456,6 +1456,14 @@ func (t Task) getTaskDefinitions() ([]TaskDefinitionEntry, error) {
 		definitions = append(definitions, TaskDefinitionEntry{
 			Name:           "merchant_progress_delivery",
 			TaskDefinition: t.Scheduled.MerchantProgressDelivery,
+		}, TaskDefinitionEntry{
+			Name: "merchant_reference_reconciliation",
+			TaskDefinition: TaskDefinition{
+				Enabled:   t.Scheduled.MerchantProgressDelivery.Enabled,
+				Execution: t.Scheduled.MerchantProgressDelivery.Execution,
+				Handler:   "merchant_reference_reconciliation",
+				Trigger:   TaskTrigger{Type: task.TriggerInterval, Interval: "1m", RunOnStart: true},
+			},
 		})
 	}
 

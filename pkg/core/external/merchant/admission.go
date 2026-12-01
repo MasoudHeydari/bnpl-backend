@@ -50,23 +50,28 @@ func AdmitNewCheckout(
 	client ReferenceClient,
 	merchantID model.ExternalMerchantID,
 	outletID model.ExternalOutletID,
-) error {
+	channel model.PurchaseChannel,
+) (AdmissionEvidence, error) {
 	const op = "merchant.AdmitNewCheckout"
 
 	outletRef, err := client.GetOutlet(ctx, merchantID, outletID)
 	if err != nil {
-		return fmt.Errorf("%s: get outlet reference: %w", op, err)
+		return AdmissionEvidence{}, fmt.Errorf("%s: get outlet reference: %w", op, err)
 	}
 
 	if outletRef.MerchantID != merchantID || outletRef.OutletID != outletID {
-		return fmt.Errorf("%s: reference identity mismatch: %w", op, ErrNewCheckoutNotAllowed)
+		return AdmissionEvidence{}, fmt.Errorf("%s: reference identity mismatch: %w", op, ErrNewCheckoutNotAllowed)
 	}
 
-	if outletRef.OrderPreparationOnly || !outletRef.Bnpl.NewCheckoutAllowed {
-		return fmt.Errorf("%s: new checkout not allowed: %w", op, ErrNewCheckoutNotAllowed)
+	if !outletRef.ValidVersions() || outletRef.Status != OperationalStatusActive || outletRef.OrderPreparationOnly || !outletRef.Bnpl.NewCheckoutAllowed {
+		return AdmissionEvidence{}, fmt.Errorf("%s: new checkout not allowed: %w", op, ErrNewCheckoutNotAllowed)
 	}
 
-	return nil
+	if !outletRef.SupportsChannel(channel) {
+		return AdmissionEvidence{}, fmt.Errorf("%s: purchase channel not supported: %w", op, ErrNewCheckoutNotAllowed)
+	}
+
+	return outletRef.Evidence(), nil
 }
 
 // AdmitTerminalSetup fails closed unless Merchant Reference currently admits
@@ -77,21 +82,21 @@ func AdmitTerminalSetup(
 	client ReferenceClient,
 	merchantID model.ExternalMerchantID,
 	outletID model.ExternalOutletID,
-) error {
+) (AdmissionEvidence, error) {
 	const op = "merchant.AdmitTerminalSetup"
 
 	outletRef, err := client.GetOutlet(ctx, merchantID, outletID)
 	if err != nil {
-		return fmt.Errorf("%s: get outlet reference: %w", op, err)
+		return AdmissionEvidence{}, fmt.Errorf("%s: get outlet reference: %w", op, err)
 	}
 
 	if outletRef.MerchantID != merchantID || outletRef.OutletID != outletID {
-		return fmt.Errorf("%s: reference identity mismatch: %w", op, ErrTerminalSetupNotAllowed)
+		return AdmissionEvidence{}, fmt.Errorf("%s: reference identity mismatch: %w", op, ErrTerminalSetupNotAllowed)
 	}
 
-	if outletRef.OrderPreparationOnly || !outletRef.Bnpl.TerminalSetupAllowed {
-		return fmt.Errorf("%s: terminal setup not allowed: %w", op, ErrTerminalSetupNotAllowed)
+	if !outletRef.ValidVersions() || outletRef.Status != OperationalStatusActive || outletRef.OrderPreparationOnly || !outletRef.Bnpl.TerminalSetupAllowed {
+		return AdmissionEvidence{}, fmt.Errorf("%s: terminal setup not allowed: %w", op, ErrTerminalSetupNotAllowed)
 	}
 
-	return nil
+	return outletRef.Evidence(), nil
 }

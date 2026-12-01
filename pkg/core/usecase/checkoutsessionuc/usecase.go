@@ -91,6 +91,7 @@ type UseCase struct {
 	// reference admits Partner new-checkout origination via GetOutlet
 	// (new_checkout_allowed). Idempotent replays never call it.
 	reference extmerchant.ReferenceClient
+	versions  repo.MerchantReferenceVersions
 
 	confirmationSagaRepo       repo.Saga
 	confirmationSagaExecutor   saga.Executor
@@ -148,6 +149,7 @@ func New(
 	otpUC *otp.UseCase,
 	otpTemplateID string,
 	reference extmerchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *ConfirmationSagaDefinition,
@@ -293,6 +295,10 @@ func New(
 		return nil, fmt.Errorf("%s: confirmation saga definition is required", op)
 	}
 
+	if versions == nil {
+		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
+	}
+
 	if reference == nil {
 		return nil, fmt.Errorf("%s: merchant reference client is required", op)
 	}
@@ -333,6 +339,7 @@ func New(
 		otp:                        otpUC,
 		otpTemplateID:              otpTemplateID,
 		reference:                  reference,
+		versions:                   versions,
 		confirmationSagaRepo:       confirmationSagaRepo,
 		confirmationSagaExecutor:   confirmationSagaExecutor,
 		confirmationSagaDefinition: confirmationSagaDefinition,

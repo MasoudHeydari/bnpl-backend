@@ -289,6 +289,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 	jurisdictions *domaincapability.Jurisdictions,
 	otpUC *otpusecase.UseCase,
 	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
@@ -332,6 +333,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 		env,
 		otpUC,
 		reference,
+		versions,
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,
@@ -389,6 +391,7 @@ func (c *Config) NewMerchantTerminalUseCase(
 	merchantOutlet repo.MerchantOutlet,
 	merchantTerminal repo.MerchantTerminal,
 	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	hasher fingerprint.Hasher,
 	box secretbox.Box,
 	clk clock.Clock,
@@ -399,6 +402,7 @@ func (c *Config) NewMerchantTerminalUseCase(
 		merchantOutlet,
 		merchantTerminal,
 		reference,
+		versions,
 		hasher,
 		box,
 		clk,
@@ -429,6 +433,7 @@ func (c *Config) NewDecisionUseCase(
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard decisionuc.NewCreditUsageGuard,
 	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	observer decisionuc.Observer,
 ) (*decisionuc.UseCase, error) {
 	return c.Usecases.Decision.newUseCase(
@@ -453,6 +458,7 @@ func (c *Config) NewDecisionUseCase(
 		businessMetrics,
 		newCreditUsageGuard,
 		reference,
+		versions,
 		observer,
 	)
 }

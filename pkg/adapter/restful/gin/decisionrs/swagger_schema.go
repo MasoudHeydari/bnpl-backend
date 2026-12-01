@@ -7,7 +7,7 @@ import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 //
 // purchase_context is a discriminator on type:
 //   - type=pos requires external_pos_gps_id; external_outlet_id and merchant_order_id are forbidden
-//   - type=online requires external_outlet_id; external_external_pos_gps_id is forbidden; merchant_order_id is optional
+//   - type=online requires external_outlet_id; external_pos_gps_id is forbidden; merchant_order_id is optional
 //
 // swag v1 does not emit OpenAPI oneOf/discriminator for this nested object cleanly,
 // so the contract is documented here and on the Create endpoint descriptions.
@@ -25,9 +25,9 @@ type POSPurchaseContextSchema struct {
 //
 //	@Description	Online purchase context: type must be "online", external_outlet_id is required, external_pos_gps_id must be omitted, merchant_order_id is optional.
 type OnlinePurchaseContextSchema struct {
-	Type                  string `json:"type" binding:"required" example:"online" enums:"online"`
+	Type             string `json:"type" binding:"required" example:"online" enums:"online"`
 	ExternalOutletID string `json:"external_outlet_id" binding:"required" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	MerchantOrderID       string `json:"merchant_order_id,omitempty" example:"ORD-2026-847291" maxLength:"256"`
+	MerchantOrderID  string `json:"merchant_order_id,omitempty" example:"ORD-2026-847291" maxLength:"256"`
 }
 
 // DecisionSchema is a schema-only representation of the decision payload.

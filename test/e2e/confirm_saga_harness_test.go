@@ -16,7 +16,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	extcontractcancellationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/contractcancellation/noop"
-	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
 	extnotificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/noop"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
@@ -67,7 +66,7 @@ func (allowNewCheckoutReference) GetOutlet(
 		DisplayName:      "e2e",
 		Status:           extmerchant.OperationalStatusActive,
 		AggregateVersion: 1,
-		Presences:        []model.OutletPresence{model.OutletPresencePhysical},
+		Presences:        []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
 		Bnpl: extmerchant.BnplOutletAccess{
 			TerminalSetupAllowed: true,
 			NewCheckoutAllowed:   true,
@@ -200,6 +199,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		businessMetrics,
 		decisionuc.AllowAllNewCreditUsage{},
 		allowNewCheckoutReference{},
+		repos.MerchantReferenceVersions,
 		decisionObserver,
 	)
 	require.NoError(t, err)
@@ -342,7 +342,8 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		customerResolver,
 		jurisdictions,
 		otpUC,
-		merchantnoop.NewReferenceClient(),
+		allowNewCheckoutReference{},
+		repos.MerchantReferenceVersions,
 		repos.Saga,
 		sagaExecutor,
 		confirmationSagaDefinition,

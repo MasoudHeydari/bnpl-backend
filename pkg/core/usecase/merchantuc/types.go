@@ -92,6 +92,9 @@ type Outlet struct {
 	DisplayName string
 	// Presences lists sales-surface capabilities (PHYSICAL and/or VIRTUAL).
 	Presences []model.OutletPresence
+
+	// OrderPreparationOnly is a projected Merchant restriction, not a live authorization.
+	OrderPreparationOnly bool
 	// Status is the current lifecycle status.
 	Status model.OutletStatus
 	// Jurisdiction is the operating jurisdiction.

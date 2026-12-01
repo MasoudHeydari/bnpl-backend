@@ -2,6 +2,7 @@ package merchant
 
 import (
 	"context"
+	"slices"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
@@ -88,4 +89,24 @@ type ReferenceClient interface {
 		pageSize uint32,
 		pageToken string,
 	) (ListOutletsResult, error)
+}
+
+// ValidVersions checks the coherent version tuple independently of admission.
+func (r OutletRef) ValidVersions() bool {
+	v := r.Bnpl.Versions
+	return r.AggregateVersion > 0 && v.OutletAggregateVersion == r.AggregateVersion &&
+		v.MerchantAggregateVersion > 0 && v.ParticipationAggregateVersion >= 0 &&
+		(v.ParticipationAggregateVersion > 0 || (!r.Bnpl.NewCheckoutAllowed && !r.Bnpl.TerminalSetupAllowed))
+}
+
+// SupportsChannel checks the sales surface from the current Reference.
+func (r OutletRef) SupportsChannel(channel model.PurchaseChannel) bool {
+	switch channel {
+	case model.POSPurchaseChannel:
+		return slices.Contains(r.Presences, model.OutletPresencePhysical)
+	case model.OnlinePurchaseChannel:
+		return slices.Contains(r.Presences, model.OutletPresenceVirtual)
+	default:
+		return false
+	}
 }

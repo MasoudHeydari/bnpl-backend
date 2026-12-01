@@ -929,8 +929,8 @@ func (_c *MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call) RunAndReturn(
 }
 
 // UpsertReferenceProjection provides a mock function for the type MerchantOutletTxQueryer
-func (_mock *MerchantOutletTxQueryer) UpsertReferenceProjection(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, displayName string, status model.OutletStatus, presences []model.OutletPresence, jurisdiction model.Jurisdiction, aggregateVersion int64, updatedAt time.Time) (bool, error) {
-	ret := _mock.Called(ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, jurisdiction, aggregateVersion, updatedAt)
+func (_mock *MerchantOutletTxQueryer) UpsertReferenceProjection(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, displayName string, status model.OutletStatus, presences []model.OutletPresence, orderPreparationOnly bool, jurisdiction model.Jurisdiction, aggregateVersion int64, updatedAt time.Time) (bool, error) {
+	ret := _mock.Called(ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, orderPreparationOnly, jurisdiction, aggregateVersion, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for UpsertReferenceProjection")
@@ -938,16 +938,16 @@ func (_mock *MerchantOutletTxQueryer) UpsertReferenceProjection(ctx context.Cont
 
 	var r0 bool
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, string, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, int64, time.Time) (bool, error)); ok {
-		return returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, jurisdiction, aggregateVersion, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, string, model.OutletStatus, []model.OutletPresence, bool, model.Jurisdiction, int64, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, orderPreparationOnly, jurisdiction, aggregateVersion, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, string, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, int64, time.Time) bool); ok {
-		r0 = returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, jurisdiction, aggregateVersion, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, string, model.OutletStatus, []model.OutletPresence, bool, model.Jurisdiction, int64, time.Time) bool); ok {
+		r0 = returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, orderPreparationOnly, jurisdiction, aggregateVersion, updatedAt)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, string, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, int64, time.Time) error); ok {
-		r1 = returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, jurisdiction, aggregateVersion, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, string, model.OutletStatus, []model.OutletPresence, bool, model.Jurisdiction, int64, time.Time) error); ok {
+		r1 = returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, orderPreparationOnly, jurisdiction, aggregateVersion, updatedAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -967,14 +967,15 @@ type MerchantOutletTxQueryer_UpsertReferenceProjection_Call struct {
 //   - displayName string
 //   - status model.OutletStatus
 //   - presences []model.OutletPresence
+//   - orderPreparationOnly bool
 //   - jurisdiction model.Jurisdiction
 //   - aggregateVersion int64
 //   - updatedAt time.Time
-func (_e *MerchantOutletTxQueryer_Expecter) UpsertReferenceProjection(ctx any, merchantProfileID any, externalMerchantID any, outletID any, displayName any, status any, presences any, jurisdiction any, aggregateVersion any, updatedAt any) *MerchantOutletTxQueryer_UpsertReferenceProjection_Call {
-	return &MerchantOutletTxQueryer_UpsertReferenceProjection_Call{Call: _e.mock.On("UpsertReferenceProjection", ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, jurisdiction, aggregateVersion, updatedAt)}
+func (_e *MerchantOutletTxQueryer_Expecter) UpsertReferenceProjection(ctx any, merchantProfileID any, externalMerchantID any, outletID any, displayName any, status any, presences any, orderPreparationOnly any, jurisdiction any, aggregateVersion any, updatedAt any) *MerchantOutletTxQueryer_UpsertReferenceProjection_Call {
+	return &MerchantOutletTxQueryer_UpsertReferenceProjection_Call{Call: _e.mock.On("UpsertReferenceProjection", ctx, merchantProfileID, externalMerchantID, outletID, displayName, status, presences, orderPreparationOnly, jurisdiction, aggregateVersion, updatedAt)}
 }
 
-func (_c *MerchantOutletTxQueryer_UpsertReferenceProjection_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, displayName string, status model.OutletStatus, presences []model.OutletPresence, jurisdiction model.Jurisdiction, aggregateVersion int64, updatedAt time.Time)) *MerchantOutletTxQueryer_UpsertReferenceProjection_Call {
+func (_c *MerchantOutletTxQueryer_UpsertReferenceProjection_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, displayName string, status model.OutletStatus, presences []model.OutletPresence, orderPreparationOnly bool, jurisdiction model.Jurisdiction, aggregateVersion int64, updatedAt time.Time)) *MerchantOutletTxQueryer_UpsertReferenceProjection_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1004,17 +1005,21 @@ func (_c *MerchantOutletTxQueryer_UpsertReferenceProjection_Call) Run(run func(c
 		if args[6] != nil {
 			arg6 = args[6].([]model.OutletPresence)
 		}
-		var arg7 model.Jurisdiction
+		var arg7 bool
 		if args[7] != nil {
-			arg7 = args[7].(model.Jurisdiction)
+			arg7 = args[7].(bool)
 		}
-		var arg8 int64
+		var arg8 model.Jurisdiction
 		if args[8] != nil {
-			arg8 = args[8].(int64)
+			arg8 = args[8].(model.Jurisdiction)
 		}
-		var arg9 time.Time
+		var arg9 int64
 		if args[9] != nil {
-			arg9 = args[9].(time.Time)
+			arg9 = args[9].(int64)
+		}
+		var arg10 time.Time
+		if args[10] != nil {
+			arg10 = args[10].(time.Time)
 		}
 		run(
 			arg0,
@@ -1027,6 +1032,7 @@ func (_c *MerchantOutletTxQueryer_UpsertReferenceProjection_Call) Run(run func(c
 			arg7,
 			arg8,
 			arg9,
+			arg10,
 		)
 	})
 	return _c
@@ -1037,7 +1043,7 @@ func (_c *MerchantOutletTxQueryer_UpsertReferenceProjection_Call) Return(applied
 	return _c
 }
 
-func (_c *MerchantOutletTxQueryer_UpsertReferenceProjection_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, displayName string, status model.OutletStatus, presences []model.OutletPresence, jurisdiction model.Jurisdiction, aggregateVersion int64, updatedAt time.Time) (bool, error)) *MerchantOutletTxQueryer_UpsertReferenceProjection_Call {
+func (_c *MerchantOutletTxQueryer_UpsertReferenceProjection_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, displayName string, status model.OutletStatus, presences []model.OutletPresence, orderPreparationOnly bool, jurisdiction model.Jurisdiction, aggregateVersion int64, updatedAt time.Time) (bool, error)) *MerchantOutletTxQueryer_UpsertReferenceProjection_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantparticipationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantterminalrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/otprp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/outboxrp"
@@ -73,6 +74,9 @@ type Repos struct {
 
 	// MerchantProfile stores merchant identities.
 	MerchantProfile repo.MerchantProfile
+
+	// MerchantReferenceVersions stores durable aggregate version floors.
+	MerchantReferenceVersions repo.MerchantReferenceVersions
 
 	// MerchantOutlet stores merchant outlet identities.
 	MerchantOutlet repo.MerchantOutlet
@@ -137,8 +141,9 @@ func NewRepos() Repos {
 		CreditAccount:              creditaccountrp.New(),
 		CreditAllocation:           creditallocationrp.New(),
 		MerchantProfile:            merchantprofilerp.New(),
+		MerchantReferenceVersions:  merchantreferenceversionrp.New(),
 		MerchantParticipation:      merchantparticipationrp.New(),
-		MerchantOutlet:      merchantoutletrp.New(),
+		MerchantOutlet:             merchantoutletrp.New(),
 		MerchantTerminal:           merchantterminalrp.New(),
 		Installment:                installmentrp.New(),
 		InstallmentCharge:          installmentchargerp.New(),

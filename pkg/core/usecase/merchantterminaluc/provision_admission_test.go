@@ -54,11 +54,14 @@ func (r *recordingReference) GetOutlet(
 	}
 
 	return extmerchant.OutletRef{
+		AggregateVersion:     1,
+		Presences:            []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
 		OutletID:             outletID,
 		MerchantID:           merchantID,
 		Status:               extmerchant.OperationalStatusActive,
 		OrderPreparationOnly: r.orderPreparationOnly,
 		Bnpl: extmerchant.BnplOutletAccess{
+			Versions:             extmerchant.BnplAccessVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1, ParticipationAggregateVersion: 1},
 			TerminalSetupAllowed: r.terminalSetupAllowed,
 			NewCheckoutAllowed:   true,
 		},

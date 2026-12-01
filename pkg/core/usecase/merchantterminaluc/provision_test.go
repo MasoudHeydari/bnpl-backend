@@ -11,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantterminal"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func cerrAs(err error) (*cerr.Error, bool) {
@@ -157,6 +158,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		h.outletsRepo,
 		h.terminalsRepo,
 		ref,
+		merchantversions.New(),
 		h.uc.hasher,
 		h.uc.box,
 		h.uc.clock,
@@ -170,6 +172,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		h.outletsRepo,
 		h.terminalsRepo,
 		ref,
+		merchantversions.New(),
 		h.uc.hasher,
 		h.uc.box,
 		h.uc.clock,
@@ -183,6 +186,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		nil,
 		h.terminalsRepo,
 		ref,
+		merchantversions.New(),
 		h.uc.hasher,
 		h.uc.box,
 		h.uc.clock,
@@ -196,6 +200,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		h.outletsRepo,
 		nil,
 		ref,
+		merchantversions.New(),
 		h.uc.hasher,
 		h.uc.box,
 		h.uc.clock,
@@ -209,6 +214,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		h.outletsRepo,
 		h.terminalsRepo,
 		nil,
+		merchantversions.New(),
 		h.uc.hasher,
 		h.uc.box,
 		h.uc.clock,
@@ -222,6 +228,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		h.outletsRepo,
 		h.terminalsRepo,
 		ref,
+		merchantversions.New(),
 		nil,
 		h.uc.box,
 		h.uc.clock,
@@ -235,6 +242,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		h.outletsRepo,
 		h.terminalsRepo,
 		ref,
+		merchantversions.New(),
 		h.uc.hasher,
 		nil,
 		h.uc.clock,
@@ -248,6 +256,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		h.outletsRepo,
 		h.terminalsRepo,
 		ref,
+		merchantversions.New(),
 		h.uc.hasher,
 		h.uc.box,
 		nil,
@@ -261,6 +270,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		h.outletsRepo,
 		h.terminalsRepo,
 		ref,
+		merchantversions.New(),
 		h.uc.hasher,
 		h.uc.box,
 		h.uc.clock,
@@ -278,6 +288,7 @@ func TestNewRejectsMissingDependenciesAndBadConfig(t *testing.T) {
 		h.outletsRepo,
 		h.terminalsRepo,
 		ref,
+		merchantversions.New(),
 		h.uc.hasher,
 		h.uc.box,
 		h.uc.clock,

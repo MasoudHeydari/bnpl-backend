@@ -197,3 +197,16 @@ func sampleParticipation(ownerVersion, declarationRevision int64, status string)
 		},
 	}
 }
+
+func TestResolveDeliveryResult_AheadSnapshotIsNotReceipt(t *testing.T) {
+	t.Parallel()
+	p := sampleParticipation(1, 1, model.MerchantParticipationReady)
+	progress := merchant.Progress{RequestID: p.RequestID, EventID: p.EventID, OwnerVersion: p.OwnerVersion, DeclarationRevision: p.DeclarationRevision, Status: p.ProgressStatus, AccountReference: "acct"}
+	snapshot := merchant.Snapshot{RequestID: p.RequestID, BusinessLine: "bnpl", Status: p.ProgressStatus, OwnerVersion: p.OwnerVersion + 1, DeclarationRevision: p.DeclarationRevision, AccountReference: "acct"}
+	result := resolveDeliveryResult(p, progress, snapshot, nil, time.Now().UTC(), resolveClient{}, context.Background())
+	require.Equal(t, "blocked", result.Status)
+	snapshot.OwnerVersion = p.OwnerVersion
+	snapshot.DeclarationRevision++
+	result = resolveDeliveryResult(p, progress, snapshot, nil, time.Now().UTC(), resolveClient{}, context.Background())
+	require.Equal(t, "blocked", result.Status)
+}

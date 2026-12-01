@@ -24,6 +24,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantprovisioninguc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantreferenceuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/outboxpublisheruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptexpirationuc"
@@ -45,6 +46,7 @@ type Registry struct {
 	sagaexecutoruc                 *sagaexecutoruc.UseCase
 	merchantterminaluc             *merchantterminaluc.UseCase
 	merchantProvisioning           *merchantprovisioninguc.UseCase
+	merchantReference              *merchantreferenceuc.UseCase
 	repaymentreminderuc            *repaymentreminderuc.UseCase
 	collectionsuc                  *collectionsuc.UseCase
 	repaymentBatchUC               *repaymentbatchuc.UseCase
@@ -98,6 +100,12 @@ func (r Registry) WithCreditRequests(uc *customercredituc.UseCase, provider trac
 // WithMerchantProvisioning installs the durable participation delivery handler.
 func (r Registry) WithMerchantProvisioning(uc *merchantprovisioninguc.UseCase) Registry {
 	r.merchantProvisioning = uc
+	return r
+}
+
+// WithMerchantReference installs independent reference reconciliation.
+func (r Registry) WithMerchantReference(uc *merchantreferenceuc.UseCase) Registry {
+	r.merchantReference = uc
 	return r
 }
 
@@ -169,6 +177,13 @@ func (r Registry) Resolve(handler string) (coretask.Job, error) {
 		}
 
 		return r.merchantProvisioning.DeliverDue, nil
+
+	case "merchant_reference_reconciliation":
+		if r.merchantReference == nil {
+			return nil, fmt.Errorf("%s: merchant reference use case is not configured", op)
+		}
+
+		return r.merchantReference.ReconcileDue, nil
 
 	case "merchant_terminal_issuance_scrub":
 		return merchantterminaljob.IssuanceDeliveryCleanup(r.logger, r.merchantterminaluc), nil

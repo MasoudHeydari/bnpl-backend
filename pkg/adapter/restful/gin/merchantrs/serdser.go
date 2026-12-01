@@ -129,6 +129,7 @@ type outletResponse struct {
 	OutletID             model.ExternalOutletID     `json:"outlet_id" example:"6ba7b811-9dad-11d1-80b4-00c04fd430c8" format:"uuid"`
 	DisplayName          string                     `json:"display_name" example:"Tehran Main Store"`
 	Presences            []model.OutletPresence     `json:"presences"`
+	OrderPreparationOnly bool                       `json:"order_preparation_only"`
 	Status               model.OutletStatus         `json:"status" example:"active"`
 	Jurisdiction         model.Jurisdiction         `json:"jurisdiction" example:"IR"`
 	OfferPreparationMode model.OfferPreparationMode `json:"offer_preparation_mode,omitempty"`
@@ -144,6 +145,7 @@ func toOutletResponses(output merchantuc.ListOutletsOutput) []outletResponse {
 			OutletID:             item.ExternalOutletID,
 			DisplayName:          item.DisplayName,
 			Presences:            item.Presences,
+			OrderPreparationOnly: item.OrderPreparationOnly,
 			Status:               item.Status,
 			Jurisdiction:         item.Jurisdiction,
 			OfferPreparationMode: item.OfferPreparationMode,

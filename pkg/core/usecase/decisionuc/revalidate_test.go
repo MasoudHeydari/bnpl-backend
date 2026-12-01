@@ -19,6 +19,7 @@ import (
 	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func TestRevalidateCheckoutOffer_StillHonorableWhenAvailableCreditDropsButTermsMatch(t *testing.T) {
@@ -174,6 +175,7 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		metricsnoop.New(),
 		decisionuc.AllowAllNewCreditUsage{},
 		decisionuc.AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newTestObserver(t),
 	)
 	require.NoError(t, err)

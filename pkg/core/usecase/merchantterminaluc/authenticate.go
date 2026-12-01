@@ -155,9 +155,10 @@ func (uc *UseCase) matchCredential(
 	now time.Time,
 ) (model.MerchantTerminalCredential, error) {
 	var (
-		matched     model.MerchantTerminalCredential
-		found       bool
-		pepperError error
+		matched          model.MerchantTerminalCredential
+		pepperCredential model.MerchantTerminalCredential
+		found            bool
+		pepperError      error
 	)
 
 	for _, credential := range credentials {
@@ -169,7 +170,7 @@ func (uc *UseCase) matchCredential(
 		if err != nil {
 			if errors.Is(err, fingerprint.ErrPepperKeyMissing) && pepperError == nil {
 				pepperError = err
-				matched = credential
+				pepperCredential = credential
 			}
 
 			continue
@@ -186,7 +187,7 @@ func (uc *UseCase) matchCredential(
 	}
 
 	if pepperError != nil {
-		return matched, pepperError
+		return pepperCredential, pepperError
 	}
 
 	return model.MerchantTerminalCredential{}, fmt.Errorf("no matching credential")

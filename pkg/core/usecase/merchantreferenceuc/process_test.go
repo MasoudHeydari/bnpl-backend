@@ -16,6 +16,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 // fakeProfileTx is an in-memory profile queryer that mirrors the contract of
@@ -155,7 +156,16 @@ func newProjectionHarness(t *testing.T, status model.MerchantStatus) *projection
 		testifymock.Anything,
 	).Return(merchant.ListOutletsResult{}, nil).Maybe()
 
-	uc, err := New(pool, inbox, profiles, outlets, reference, adapterclock.NewFixed(now, time.UTC))
+	uc, err := New(
+		pool,
+		inbox,
+		profiles,
+		outlets,
+		reference,
+		mock.NewMerchantClient(t),
+		merchantversions.New(),
+		adapterclock.NewFixed(now, time.UTC),
+	)
 	require.NoError(t, err)
 
 	return &projectionHarness{
@@ -269,6 +279,8 @@ func TestProcessMerchantLifecycleClosedAndInactiveCommercialKeepBNPLStatus(t *te
 func TestProcessMerchantLifecycleStaleVersionLeavesProfileUntouched(t *testing.T) {
 	h := newProjectionHarness(t, model.SuspendedMerchantStatus)
 
+	h.profile.profile.AggregateVersion = 2
+	h.before = h.profile.profile
 	h.process(t, merchant.OperationalStatusActive, 1)
 
 	require.Equal(t, 0, h.profile.applied)
@@ -278,4 +290,21 @@ func TestProcessMerchantLifecycleStaleVersionLeavesProfileUntouched(t *testing.T
 func TestMapMerchantCommercialStatusRejectsUnknown(t *testing.T) {
 	_, err := mapMerchantCommercialStatus(merchant.OperationalStatusUnspecified)
 	require.Error(t, err)
+}
+
+func TestMerchantLifecycleRejectsReferenceBehindEvent(t *testing.T) {
+	t.Parallel()
+	h := newProjectionHarness(t, model.ActiveMerchantStatus)
+	h.reference.EXPECT().GetMerchant(testifymock.Anything, h.merchantID).Return(merchant.MerchantRef{
+		MerchantID: h.merchantID, TradeName: "Old snapshot", CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 11,
+	}, nil).Once()
+	err := h.uc.ProcessMerchantLifecycle(context.Background(), LifecycleInput{
+		MerchantID: h.merchantID, AggregateVersion: 12,
+		Event: model.InboxEvent{EventID: uuid.NewString(), SourceService: "merchant", PayloadFingerprint: "event-12"},
+	})
+	require.ErrorIs(t, err, repo.ErrStaleMerchantReference)
+	require.Zero(t, h.profile.applied)
+	floor, err := h.uc.versions.Tx(nil).Observe(context.Background(), repo.MerchantReferenceVersion{MerchantID: h.merchantID, Version: 11})
+	require.NoError(t, err)
+	require.EqualValues(t, 12, floor)
 }

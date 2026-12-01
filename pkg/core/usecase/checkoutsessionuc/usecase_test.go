@@ -30,6 +30,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 type newDeps struct {
@@ -231,6 +232,7 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		d.otpUC,
 		d.otpTemplateID,
 		allowCheckoutReference{},
+		merchantversions.New(),
 		sagaRepo,
 		sagaExec,
 		sagaDef,

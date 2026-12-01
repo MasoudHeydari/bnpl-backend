@@ -41,6 +41,7 @@ type UseCase struct {
 	// reference admits new Decision origination via Merchant GetOutlet.
 	// Idempotent replay never consults it.
 	reference extmerchant.ReferenceClient
+	versions  repo.MerchantReferenceVersions
 
 	// newCreditUsageGuard fail-closes new Decision origination when collections
 	// default (or other) restrictions prohibit new credit usage.
@@ -74,6 +75,7 @@ func New(
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard NewCreditUsageGuard,
 	reference extmerchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	observer Observer,
 ) (*UseCase, error) {
 	const op = "decisionuc.New"
@@ -98,6 +100,10 @@ func New(
 
 	if newCreditUsageGuard == nil {
 		return nil, fmt.Errorf("%s: new credit usage guard is required", op)
+	}
+
+	if versions == nil {
+		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
 	}
 
 	if reference == nil {
@@ -130,6 +136,7 @@ func New(
 		businessMetrics:            businessMetrics,
 		newCreditUsageGuard:        newCreditUsageGuard,
 		reference:                  reference,
+		versions:                   versions,
 		observer:                   observer,
 	}, nil
 }

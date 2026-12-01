@@ -27,7 +27,7 @@ var errNewDecisionAdmissionRequired = errors.New(
 type outletAdmission struct {
 	merchantID model.ExternalMerchantID
 	outletID   model.ExternalOutletID
-	admitted   bool
+	evidence   extmerchant.AdmissionEvidence
 }
 
 // covers reports whether the recorded admission was granted for exactly the
@@ -36,7 +36,7 @@ func (a outletAdmission) covers(
 	merchantID model.ExternalMerchantID,
 	outletID model.ExternalOutletID,
 ) bool {
-	return a.admitted && a.merchantID == merchantID && a.outletID == outletID
+	return a.evidence.Covers(merchantID, outletID)
 }
 
 // admitCreateIfOrigination peeks without locking and admits NEW Decision
@@ -93,7 +93,7 @@ func (uc *UseCase) admitCreateIfOrigination(
 		return outletAdmission{}, nil
 	}
 
-	return uc.admitNewCheckout(ctx, outlet.ExternalMerchantID, outlet.ExternalOutletID)
+	return uc.admitNewCheckout(ctx, outlet.ExternalMerchantID, outlet.ExternalOutletID, input.PurchaseContext.Channel)
 }
 
 // admitNewCheckout fails closed on Merchant Reference before a NEW Decision is
@@ -104,10 +104,17 @@ func (uc *UseCase) admitNewCheckout(
 	ctx context.Context,
 	merchantID model.ExternalMerchantID,
 	outletID model.ExternalOutletID,
+	channel model.PurchaseChannel,
 ) (outletAdmission, error) {
 	const op = "decisionuc.UseCase.admitNewCheckout"
 
-	err := extmerchant.AdmitNewCheckout(ctx, uc.reference, merchantID, outletID)
+	evidence, err := extmerchant.AdmitNewCheckout(
+		ctx,
+		uc.reference,
+		merchantID,
+		outletID,
+		channel,
+	)
 	if err != nil {
 		// An explicit or contradictory denial, or an outlet Merchant does not
 		// know, never admits new origination.
@@ -124,6 +131,6 @@ func (uc *UseCase) admitNewCheckout(
 	return outletAdmission{
 		merchantID: merchantID,
 		outletID:   outletID,
-		admitted:   true,
+		evidence:   evidence,
 	}, nil
 }

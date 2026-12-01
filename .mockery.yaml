@@ -74,6 +74,8 @@ packages:
       MerchantOutletConnQueryer:
       MerchantOutletQueryer:
       MerchantOutletTxQueryer:
+      MerchantReferenceVersions:
+      MerchantReferenceVersionTxQueryer:
       MerchantProfile:
       MerchantProfileConnQueryer:
       MerchantProfileQueryer:

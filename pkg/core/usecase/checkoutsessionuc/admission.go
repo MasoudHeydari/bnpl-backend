@@ -28,29 +28,25 @@ var errPartnerOriginationAdmissionRequired = errors.New(
 func (uc *UseCase) admitPartnerCreateIfOrigination(
 	ctx context.Context,
 	request CheckoutSessionRequest,
-) (admitted bool, err error) {
+) (extmerchant.AdmissionEvidence, error) {
 	const op = "checkoutsessionuc.UseCase.admitPartnerCreateIfOrigination"
 
 	var wouldOriginate bool
 
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		var peekErr error
 		wouldOriginate, peekErr = uc.partnerCreateWouldOriginate(ctx, conn, request)
 		return peekErr
 	})
 	if err != nil {
-		return false, fmt.Errorf("%s: peek partner create: %w", op, err)
+		return extmerchant.AdmissionEvidence{}, fmt.Errorf("%s: peek partner create: %w", op, err)
 	}
 
 	if !wouldOriginate {
-		return false, nil
+		return extmerchant.AdmissionEvidence{}, nil
 	}
 
-	if err := uc.admitPartnerNewCheckout(ctx, request.ExternalMerchantID, request.ExternalOutletID); err != nil {
-		return false, err
-	}
-
-	return true, nil
+	return uc.admitPartnerNewCheckout(ctx, request.ExternalMerchantID, request.ExternalOutletID)
 }
 
 // partnerCreateWouldOriginate reports whether a Partner create would open a new
@@ -82,6 +78,17 @@ func (uc *UseCase) partnerCreateWouldOriginate(
 
 	existing, err = sessionQ.GetByMerchantOrderID(ctx, profile.ID, request.MerchantOrderID)
 	if err == nil {
+		// Do not classify another outlet's order by its financial state. The
+		// transactional path will return the same opaque order conflict.
+		outlet, err := uc.merchantOutlet.Conn(conn).GetByID(ctx, existing.MerchantOutletID)
+		if err != nil {
+			return false, fmt.Errorf("%s: resolve order outlet: %w", op, err)
+		}
+
+		if outlet.ExternalOutletID != request.ExternalOutletID {
+			return false, nil
+		}
+
 		// Active attempt → replay. Financially successful → conflict (no new
 		// origination). Other terminal rows fall through to new attempt.
 		if existing.Status.IsActiveCheckoutAttempt() || existing.Status.IsFinanciallySuccessful() {
@@ -106,27 +113,25 @@ func (uc *UseCase) admitPartnerNewCheckout(
 	ctx context.Context,
 	merchantID model.ExternalMerchantID,
 	outletID model.ExternalOutletID,
-) error {
+) (extmerchant.AdmissionEvidence, error) {
 	const op = "checkoutsessionuc.UseCase.admitPartnerNewCheckout"
 
-	outletRef, err := uc.reference.GetOutlet(ctx, merchantID, outletID)
+	evidence, err := extmerchant.AdmitNewCheckout(
+		ctx,
+		uc.reference,
+		merchantID,
+		outletID,
+		model.OnlinePurchaseChannel,
+	)
 	if err != nil {
-		return fmt.Errorf("%s: get outlet reference: %w", op, err)
+		if errors.Is(err, extmerchant.ErrNewCheckoutNotAllowed) || errors.Is(err, extmerchant.ErrReferenceNotFound) {
+			return extmerchant.AdmissionEvidence{}, newCheckoutNotAllowedError(fmt.Errorf("%s: %w", op, err))
+		}
+
+		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: %w", op, err))
 	}
 
-	if outletRef.MerchantID != merchantID || outletRef.OutletID != outletID {
-		return newCheckoutNotAllowedError(
-			fmt.Errorf("%s: reference identity mismatch", op),
-		)
-	}
-
-	if outletRef.OrderPreparationOnly || !outletRef.Bnpl.NewCheckoutAllowed {
-		return newCheckoutNotAllowedError(
-			fmt.Errorf("%s: new checkout not allowed", op),
-		)
-	}
-
-	return nil
+	return evidence, nil
 }
 
 // admitSessionOrigination requires Merchant Reference new-checkout admission for
@@ -140,7 +145,7 @@ func (uc *UseCase) admitPartnerNewCheckout(
 func (uc *UseCase) admitSessionOrigination(
 	ctx context.Context,
 	session model.CheckoutSession,
-) error {
+) (extmerchant.AdmissionEvidence, error) {
 	const op = "checkoutsessionuc.UseCase.admitSessionOrigination"
 
 	var outlet model.MerchantOutlet
@@ -154,25 +159,26 @@ func (uc *UseCase) admitSessionOrigination(
 		return outletErr
 	})
 	if err != nil {
-		return fmt.Errorf("%s: load session outlet: %w", op, err)
+		return extmerchant.AdmissionEvidence{}, fmt.Errorf("%s: load session outlet: %w", op, err)
 	}
 
-	err = extmerchant.AdmitNewCheckout(
+	evidence, err := extmerchant.AdmitNewCheckout(
 		ctx,
 		uc.reference,
 		outlet.ExternalMerchantID,
 		outlet.ExternalOutletID,
+		model.OnlinePurchaseChannel,
 	)
 	if err != nil {
 		if errors.Is(err, extmerchant.ErrNewCheckoutNotAllowed) ||
 			errors.Is(err, extmerchant.ErrReferenceNotFound) {
-			return newCheckoutNotAllowedError(fmt.Errorf("%s: %w", op, err))
+			return extmerchant.AdmissionEvidence{}, newCheckoutNotAllowedError(fmt.Errorf("%s: %w", op, err))
 		}
 
 		// Transport failure, open circuit breaker, timeout, or blocked
 		// contract: Merchant admission is unknown — fail closed.
-		return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: %w", op, err))
+		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: %w", op, err))
 	}
 
-	return nil
+	return evidence, nil
 }

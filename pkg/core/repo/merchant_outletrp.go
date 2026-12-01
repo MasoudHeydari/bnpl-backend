@@ -138,6 +138,7 @@ type MerchantOutletTxQueryer interface {
 		displayName string,
 		status model.OutletStatus,
 		presences []model.OutletPresence,
+		orderPreparationOnly bool,
 		jurisdiction model.Jurisdiction,
 		aggregateVersion int64,
 		updatedAt time.Time,

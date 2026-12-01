@@ -7,6 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
@@ -361,11 +362,12 @@ func (uc *UseCase) claimConfirmingAfterRevalidation(
 	// reconciliation, and safe cancellation never reach this call. The session's
 	// outlet is immutable, so the admission covers the claim transaction that
 	// follows even if the session state changes in between.
-	if err := uc.admitSessionOrigination(ctx, session); err != nil {
+	evidence, err := uc.admitSessionOrigination(ctx, session)
+	if err != nil {
 		return beginConfirmResult{}, err
 	}
 
-	return uc.claimConfirmingWithSaga(ctx, session)
+	return uc.claimConfirmingWithSaga(ctx, session, evidence)
 }
 
 // claimConfirmingWithSaga claims open → confirming and creates the confirmation
@@ -373,6 +375,7 @@ func (uc *UseCase) claimConfirmingAfterRevalidation(
 func (uc *UseCase) claimConfirmingWithSaga(
 	ctx context.Context,
 	session model.CheckoutSession,
+	evidence extmerchant.AdmissionEvidence,
 ) (beginConfirmResult, error) {
 	const op = "checkoutsessionuc.UseCase.claimConfirmingWithSaga"
 
@@ -433,6 +436,30 @@ func (uc *UseCase) claimConfirmingWithSaga(
 				)
 			}
 
+			// A new claim must still satisfy local account ownership/status and
+			// the durable floors, even if lifecycle advanced after the RPC.
+			outletQ := uc.merchantOutlet.Tx(tx)
+			profileQ := uc.merchantProfile.Tx(tx)
+			outlet, err := outletQ.LockByID(ctx, locked.MerchantOutletID)
+			if err != nil {
+				return fmt.Errorf("%s: lock outlet: %w", op, err)
+			}
+
+			profile, err := profileQ.LockByID(ctx, locked.MerchantProfileID)
+			if err != nil {
+				return fmt.Errorf("%s: lock merchant profile: %w", op, err)
+			}
+
+			if !profile.Status.IsActive() || outlet.MerchantProfileID != profile.ID ||
+				outlet.ExternalMerchantID != profile.ExternalMerchantID ||
+				!evidence.Covers(profile.ExternalMerchantID, outlet.ExternalOutletID) {
+				return newCheckoutNotAllowedError(fmt.Errorf("%s: merchant account or admission no longer eligible", op))
+			}
+
+			if err := evidence.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+				return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
+			}
+
 			claimed, startedSagaID, startErr := uc.startConfirmSagaTx(ctx, tx, locked, now)
 			if startErr != nil {
 				return startErr
@@ -464,7 +491,7 @@ func (uc *UseCase) markConfirmingOpenSession(
 	ctx context.Context,
 	session model.CheckoutSession,
 ) (model.CheckoutSession, error) {
-	result, err := uc.claimConfirmingWithSaga(ctx, session)
+	result, err := uc.claimConfirmingWithSaga(ctx, session, extmerchant.AdmissionEvidence{})
 	if err != nil {
 		return model.CheckoutSession{}, err
 	}

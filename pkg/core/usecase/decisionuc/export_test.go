@@ -57,7 +57,7 @@ func (AllowNewCheckoutReference) GetOutlet(
 		DisplayName:      "test",
 		Status:           extmerchant.OperationalStatusActive,
 		AggregateVersion: 1,
-		Presences:        []model.OutletPresence{model.OutletPresencePhysical},
+		Presences:        []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
 		Bnpl: extmerchant.BnplOutletAccess{
 			TerminalSetupAllowed: true,
 			NewCheckoutAllowed:   true,

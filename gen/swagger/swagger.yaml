@@ -1844,6 +1844,8 @@ definitions:
         example: IR
       offer_preparation_mode:
         $ref: '#/definitions/model.OfferPreparationMode'
+      order_preparation_only:
+        type: boolean
       outlet_id:
         example: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
         format: uuid
@@ -5050,7 +5052,7 @@ paths:
         For type=pos, purchase_context.external_pos_gps_id is required; external_outlet_id and merchant_order_id are forbidden.
         For type=online, purchase_context.external_outlet_id is required; external_pos_gps_id is forbidden; merchant_order_id is optional (max 256 characters).
         Malformed purchase_context combinations are rejected with HTTP 400 before the use case runs.
-        BNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id or external_outlet_id.
+        BNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id; provide the source identifier required by the purchase channel.
         Requires an authenticated customer subject, an eligible customer profile, and an active credit limit.
         An approved (including domain conditional / partial financing) checkout Decision atomically creates and returns the persisted installment offer
         (installment IDs, status, order, due date, principal, upfront, fees, totals, payable-now, and total payable).
@@ -7446,7 +7448,7 @@ paths:
         Returns BNPL merchant selling points (merchant_outlets) for the authenticated merchant within the granted outlet scope (ALL_OUTLETS or SELECTED_OUTLETS). A selling point may be physical or online.
         x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
         Each item exposes outlet_id (the external Merchant Service outlet UUID), display_name, status, presences, and jurisdiction. id is the internal keyset cursor identifier.
-        Presences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals.
+        Presences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals. order_preparation_only is a projected Merchant restriction, not a current admission grant.
         All outlet statuses are returned. Newest outlets first (created_at DESC, id DESC). Empty list is 200, not 404.
         Supports both keyset and page-number pagination via pagination=keyset|page (default keyset).
         Keyset mode uses limit, after_id, and after_created_at.

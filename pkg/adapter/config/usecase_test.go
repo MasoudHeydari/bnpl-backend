@@ -338,6 +338,7 @@ func TestDecision_newUseCase_WiresCheckoutPolicy(t *testing.T) {
 		metricsnoop.New(),
 		decisionuc.AllowAllNewCreditUsage{},
 		merchantnoop.NewReferenceClient(),
+		mock.NewMerchantReferenceVersions(t),
 		newTestDecisionObserver(t),
 	)
 	require.NoError(t, err)

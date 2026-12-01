@@ -12,6 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func TestCheckoutFingerprint_DeterministicAndSensitiveToInputs(t *testing.T) {
@@ -42,6 +43,7 @@ func TestCheckoutFingerprint_DeterministicAndSensitiveToInputs(t *testing.T) {
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
 		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
 	)
 	require.NoError(t, err)

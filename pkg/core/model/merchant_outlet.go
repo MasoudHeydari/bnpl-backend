@@ -272,6 +272,9 @@ type MerchantOutlet struct {
 	// (PHYSICAL and/or VIRTUAL). At least one presence is required.
 	Presences []OutletPresence `db:"presences" json:"presences,omitempty"`
 
+	// OrderPreparationOnly is a Merchant-owned projection, not an admission grant.
+	OrderPreparationOnly bool `db:"order_preparation_only" json:"order_preparation_only"`
+
 	// Jurisdiction is the regulatory jurisdiction governing this outlet's
 	// BNPL activity.
 	Jurisdiction Jurisdiction `db:"jurisdiction" json:"jurisdiction,omitempty"`

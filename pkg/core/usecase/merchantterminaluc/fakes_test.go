@@ -20,6 +20,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 // The fakes below are in-memory queryer implementations returned by generated
@@ -53,6 +54,15 @@ func (f fakeMerchantProfileTx) GetByMerchantID(
 	}
 
 	return profile, nil
+}
+
+func (f fakeMerchantProfileTx) LockByID(_ context.Context, id model.MerchantProfileID) (model.MerchantProfile, error) {
+	for _, profile := range f.profiles {
+		if profile.ID == id {
+			return profile, nil
+		}
+	}
+	return model.MerchantProfile{}, notFound()
 }
 
 // fakeTerminals is an in-memory repo.MerchantTerminal. Conn and Tx share state;
@@ -519,7 +529,7 @@ func (f *fakeOutlets) LockByOutletID(ctx context.Context, outletID model.Externa
 func (f *fakeOutlets) LockByPosGpsID(context.Context, model.ExternalPosGpsID) (model.MerchantOutlet, error) {
 	return model.MerchantOutlet{}, notFound()
 }
-func (f *fakeOutlets) UpsertReferenceProjection(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, string, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, int64, time.Time) (bool, error) {
+func (f *fakeOutlets) UpsertReferenceProjection(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, string, model.OutletStatus, []model.OutletPresence, bool, model.Jurisdiction, int64, time.Time) (bool, error) {
 	return false, nil
 }
 
@@ -658,6 +668,7 @@ func newHarness(t *testing.T) *harness {
 		h.outletsRepo,
 		h.terminalsRepo,
 		allowReference{},
+		merchantversions.New(),
 		hasher,
 		box,
 		adapterclock.NewFixed(now, time.UTC),

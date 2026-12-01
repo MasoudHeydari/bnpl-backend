@@ -21,6 +21,7 @@ const merchantOutletColumns = `
 	display_name,
 	status,
 	presences,
+ order_preparation_only,
 	jurisdiction,
 	offer_preparation_mode,
 	aggregate_version,
@@ -37,6 +38,7 @@ const merchantOutletJoinColumns = `
 	o.display_name,
 	o.status,
 	o.presences,
+ o.order_preparation_only,
 	o.jurisdiction,
 	o.offer_preparation_mode,
 	o.aggregate_version,
@@ -429,6 +431,7 @@ func UpsertReferenceProjection[Q postgres.Queryer](
 	displayName string,
 	status model.OutletStatus,
 	presences []model.OutletPresence,
+	orderPreparationOnly bool,
 	jurisdiction model.Jurisdiction,
 	aggregateVersion int64,
 	updatedAt time.Time,
@@ -451,18 +454,20 @@ INSERT INTO merchant_outlets (
 	display_name,
 	status,
 	presences,
+ order_preparation_only,
 	jurisdiction,
 	offer_preparation_mode,
 	aggregate_version,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
 ON CONFLICT (external_outlet_id) DO UPDATE
 SET
 	display_name = EXCLUDED.display_name,
 	status = EXCLUDED.status,
 	presences = EXCLUDED.presences,
+ order_preparation_only = EXCLUDED.order_preparation_only,
 	aggregate_version = EXCLUDED.aggregate_version,
 	updated_at = EXCLUDED.updated_at
 WHERE merchant_outlets.aggregate_version < EXCLUDED.aggregate_version
@@ -481,6 +486,7 @@ RETURNING` + merchantOutletColumns
 		displayName,
 		status,
 		presences,
+		orderPreparationOnly,
 		jurisdiction,
 		model.DefaultOfferPreparationMode,
 		aggregateVersion,

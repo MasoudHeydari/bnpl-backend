@@ -35,6 +35,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 const testMerchantEventsDestination = "bnpl.merchant.checkout.events.v1"
@@ -309,6 +310,7 @@ func newHarness(t *testing.T) *harness {
 		GetByID(testifymock.Anything, h.branchID).
 		Return(model.MerchantOutlet{
 			ID:                   h.branchID,
+			MerchantProfileID:    h.merchantPID,
 			ExternalMerchantID:   h.merchantID,
 			ExternalOutletID:     h.storeID,
 			Status:               model.ActiveOutletStatus,
@@ -319,6 +321,7 @@ func newHarness(t *testing.T) *harness {
 		GetByOutletID(testifymock.Anything, h.storeID).
 		Return(model.MerchantOutlet{
 			ID:                   h.branchID,
+			MerchantProfileID:    h.merchantPID,
 			ExternalMerchantID:   h.merchantID,
 			Status:               model.ActiveOutletStatus,
 			OfferPreparationMode: h.branchOfferMode,
@@ -328,12 +331,21 @@ func newHarness(t *testing.T) *harness {
 		GetByID(testifymock.Anything, h.branchID).
 		Return(model.MerchantOutlet{
 			ID:                   h.branchID,
+			MerchantProfileID:    h.merchantPID,
 			ExternalMerchantID:   h.merchantID,
 			ExternalOutletID:     h.storeID,
 			Status:               model.ActiveOutletStatus,
 			OfferPreparationMode: h.branchOfferMode,
 		}, nil).
 		Maybe()
+
+	h.branchTx.EXPECT().LockByID(testifymock.Anything, h.branchID).Return(model.MerchantOutlet{
+		ID: h.branchID, MerchantProfileID: h.merchantPID, ExternalMerchantID: h.merchantID,
+		ExternalOutletID: h.storeID, Status: model.ActiveOutletStatus,
+	}, nil).Maybe()
+	h.merchantTx.EXPECT().LockByID(testifymock.Anything, h.merchantPID).Return(model.MerchantProfile{
+		ID: h.merchantPID, ExternalMerchantID: h.merchantID, Status: model.ActiveMerchantStatus, Jurisdiction: model.IRJurisdiction,
+	}, nil).Maybe()
 
 	jurisdictions, err := domaincapability.NewJurisdictions([]model.Jurisdiction{model.IRJurisdiction})
 	if err != nil {
@@ -535,6 +547,7 @@ func newHarness(t *testing.T) *harness {
 		otp:                        h.otpUC,
 		otpTemplateID:              testOTPTemplateID,
 		reference:                  allowCheckoutReference{},
+		versions:                   merchantversions.New(),
 		idGenerator:                h.idGenerator,
 		observer:                   checkoutObserver,
 	}
@@ -1161,7 +1174,7 @@ func (allowCheckoutReference) GetOutlet(
 		DisplayName:      "test",
 		Status:           extmerchant.OperationalStatusActive,
 		AggregateVersion: 1,
-		Presences:        []model.OutletPresence{model.OutletPresencePhysical},
+		Presences:        []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
 		Bnpl: extmerchant.BnplOutletAccess{
 			TerminalSetupAllowed: true,
 			NewCheckoutAllowed:   true,

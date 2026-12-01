@@ -40,10 +40,13 @@ func (r *scriptedCheckoutReference) GetOutlet(
 	}
 
 	return extmerchant.OutletRef{
-		OutletID:   outletID,
-		MerchantID: merchantID,
-		Status:     extmerchant.OperationalStatusActive,
+		AggregateVersion: 1,
+		Presences:        []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
+		OutletID:         outletID,
+		MerchantID:       merchantID,
+		Status:           extmerchant.OperationalStatusActive,
 		Bnpl: extmerchant.BnplOutletAccess{
+			Versions:             extmerchant.BnplAccessVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1, ParticipationAggregateVersion: 1},
 			NewCheckoutAllowed:   r.newCheckoutAllowed,
 			TerminalSetupAllowed: true,
 		},

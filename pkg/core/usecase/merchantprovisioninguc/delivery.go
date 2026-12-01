@@ -15,6 +15,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
+// TODO(MERCHANT_SUSPENSION_REPORTING): Report BNPL-owned account suspension/reactivation
+// through ordered durable participation progress; local origination guards remain mandatory.
+
 // DeliverDue claims one pending report per iteration. Leases recover work after
 // a process crash; a generation check prevents an expired worker overwriting a
 // later delivery. Remote retries always use the original immutable report.
@@ -251,18 +254,18 @@ func resolveDeliveryResult(
 
 	case snapshot.RequestID != p.RequestID ||
 		snapshot.BusinessLine != "bnpl" ||
-		snapshot.OwnerVersion < p.OwnerVersion ||
-		snapshot.DeclarationRevision < p.DeclarationRevision:
+		snapshot.OwnerVersion != p.OwnerVersion ||
+		snapshot.DeclarationRevision != p.DeclarationRevision:
 		result.Status, result.Reason = "blocked", "merchant_projection_mismatch"
 		return result
 
-	case snapshot.OwnerVersion == p.OwnerVersion && snapshot.DeclarationRevision == p.DeclarationRevision &&
-		(snapshot.Status != progress.Status || snapshot.AccountReference != progress.AccountReference || !slices.Equal(snapshot.Issues, progress.Issues)):
+	case snapshot.Status != progress.Status || snapshot.AccountReference != progress.AccountReference || !slices.Equal(snapshot.Issues, progress.Issues):
 		result.Status, result.Reason = "blocked", "merchant_projection_mismatch"
 		return result
 
 	default:
-		// Snapshot reflects this owner_version/revision without contradiction.
+		// Only an exact owner version, declaration revision and payload confirms delivery.
+		// A later snapshot may be the result of an ignored stale report; it is not a receipt.
 		result.Status = "delivered"
 		return result
 	}

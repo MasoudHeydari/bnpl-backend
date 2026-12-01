@@ -7,6 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
@@ -219,6 +220,11 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize decision observer: %w", op, err)
 	}
 
+	admissionReference, err := merchant.NewTrackingReference(a.External.MerchantReferenceClient, a.Pool, a.Repos.MerchantReferenceVersions)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct tracking reference: %w", op, err)
+	}
+
 	decisionUseCase, err := a.Config.NewDecisionUseCase(
 		a.Pool,
 		a.Repos.Decision,
@@ -239,7 +245,8 @@ func (a *App) NewUseCases() (UseCases, error) {
 		jurisdictions,
 		a.Infrastructure.Metrics,
 		collectionsUseCase,
-		a.External.MerchantReferenceClient,
+		admissionReference,
+		a.Repos.MerchantReferenceVersions,
 		decisionObserver,
 	)
 	if err != nil {
@@ -442,7 +449,8 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.External.CustomerResolver,
 		jurisdictions,
 		otpUseCase,
-		a.External.MerchantReferenceClient,
+		admissionReference,
+		a.Repos.MerchantReferenceVersions,
 		a.Repos.Saga,
 		sagaExecutorUseCase,
 		confirmationSagaDefinition,
@@ -648,7 +656,8 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.MerchantProfile,
 		a.Repos.MerchantOutlet,
 		a.Repos.MerchantTerminal,
-		a.External.MerchantReferenceClient,
+		admissionReference,
+		a.Repos.MerchantReferenceVersions,
 		merchantTerminalHasher,
 		merchantTerminalSecretBox,
 		a.Infrastructure.Clock,
@@ -759,6 +768,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		_, err := collectionsUseCase.AssessCustomer(ctx, id)
 		return err
 	})
+	// TODO(FC_REPAYMENT_BATCH): Wire the authoritative Financial Core financial instructions resolver.
 	// FinancialInstructionsResolver remains unset (fail-closed ServiceUnavailable).
 	//
 	// Evidence from FC CollectionPayment PrepareCollectionPaymentRequest:
@@ -799,6 +809,8 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.MerchantProfile,
 		a.Repos.MerchantOutlet,
 		a.External.MerchantReferenceClient,
+		a.External.MerchantClient,
+		a.Repos.MerchantReferenceVersions,
 		a.Infrastructure.Clock,
 	)
 	if err != nil {

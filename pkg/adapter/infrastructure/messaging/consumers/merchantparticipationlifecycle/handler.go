@@ -61,17 +61,17 @@ func (h *Handler) Handle(ctx context.Context, msg messaging.Message) error {
 }
 
 type lifecycleEvent struct {
-	EventID          uuid.UUID                           `json:"event_id"`
-	EventType        string                              `json:"event_type"`
-	SchemaVersion    int                                 `json:"schema_version"`
-	CorrelationID    string                              `json:"correlation_id"`
-	OccurredAt       time.Time                           `json:"occurred_at"`
-	MerchantID       model.ExternalMerchantID            `json:"merchant_id"`
+	EventID          uuid.UUID                            `json:"event_id"`
+	EventType        string                               `json:"event_type"`
+	SchemaVersion    int                                  `json:"schema_version"`
+	CorrelationID    string                               `json:"correlation_id"`
+	OccurredAt       time.Time                            `json:"occurred_at"`
+	MerchantID       model.ExternalMerchantID             `json:"merchant_id"`
 	RequestID        model.MerchantParticipationRequestID `json:"request_id"`
-	BusinessLineCode string                              `json:"business_line_code"`
-	PreviousStatus   *string                             `json:"previous_status"`
-	Status           string                              `json:"status"`
-	AggregateVersion int64                               `json:"aggregate_version"`
+	BusinessLineCode string                               `json:"business_line_code"`
+	PreviousStatus   *string                              `json:"previous_status"`
+	Status           string                               `json:"status"`
+	AggregateVersion int64                                `json:"aggregate_version"`
 }
 
 func decode(msg messaging.Message, hasher fingerprint.Hasher) (merchantreferenceuc.LifecycleInput, error) {
@@ -94,12 +94,16 @@ func decode(msg messaging.Message, hasher fingerprint.Hasher) (merchantreference
 		event.AggregateVersion <= 0 ||
 		event.SchemaVersion != 1 ||
 		event.BusinessLineCode != "bnpl" ||
-		event.Status == "" {
+		!validStatus(event.Status) {
 		return input, fmt.Errorf("%s: invalid or unsupported lifecycle identity", op)
 	}
 
 	if _, ok := eventTypes[event.EventType]; !ok {
 		return input, fmt.Errorf("%s: unsupported event type", op)
+	}
+
+	if err := validateTransition(event); err != nil {
+		return input, fmt.Errorf("%s: %w", op, err)
 	}
 
 	if err := validateWireIdentity(msg.Value); err != nil {
@@ -164,6 +168,10 @@ func validateWireIdentity(payload []byte) error {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 
+	if _, exists := fields["previous_status"]; !exists {
+		return fmt.Errorf("%s: previous_status is required", op)
+	}
+
 	for _, field := range []string{"event_id", "merchant_id", "request_id"} {
 		raw, exists := fields[field]
 		if !exists {
@@ -184,6 +192,48 @@ func validateWireIdentity(payload []byte) error {
 	var occurredAt string
 	if err := json.Unmarshal(fields["occurred_at"], &occurredAt); err != nil || !strings.HasSuffix(occurredAt, "Z") {
 		return fmt.Errorf("%s: occurred_at must be UTC", op)
+	}
+
+	return nil
+}
+
+// validStatus accepts exactly the lifecycle schema's participation statuses.
+func validStatus(status string) bool {
+	switch status {
+	case "REQUESTED", "UNDER_REVIEW", "CHANGES_REQUESTED", "ACCEPTED", "PROVISIONING", "READY", "REJECTED", "SUSPENDED":
+		return true
+	default:
+		return false
+	}
+}
+
+// validateTransition follows the wire event discriminator, not the owner
+// callback transition table: correction and same-state updates are valid events.
+func validateTransition(event lifecycleEvent) error {
+	const op = "merchantparticipationlifecycle.validateTransition"
+	var previous string
+	if event.PreviousStatus != nil {
+		previous = *event.PreviousStatus
+		if !validStatus(previous) {
+			return fmt.Errorf("%s: unknown previous status", op)
+		}
+	}
+
+	suspended := previous == "READY" && event.Status == "SUSPENDED"
+	reactivated := previous == "SUSPENDED" && event.Status == "READY"
+	switch event.EventType {
+	case "merchant_business_line_participation_suspended":
+		if !suspended {
+			return fmt.Errorf("%s: invalid suspension transition", op)
+		}
+	case "merchant_business_line_participation_reactivated":
+		if !reactivated {
+			return fmt.Errorf("%s: invalid reactivation transition", op)
+		}
+	case "merchant_business_line_participation_changed":
+		if suspended || reactivated {
+			return fmt.Errorf("%s: transition requires dedicated event type", op)
+		}
 	}
 
 	return nil
