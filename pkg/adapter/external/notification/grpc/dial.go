@@ -13,14 +13,14 @@ import (
 type TLSConfig = adaptergrpc.TLSConfig
 
 // Dial opens a gRPC client connection to the Notification Service.
-func Dial(address string, insecureTransport bool, tlsCfg TLSConfig) (*grpcclient.ClientConn, error) {
+func Dial(address string, insecureTransport bool, tlsCfg TLSConfig, options ...grpcclient.DialOption) (*grpcclient.ClientConn, error) {
 	const op = "grpc.Dial"
 
 	if strings.TrimSpace(address) == "" {
 		return nil, fmt.Errorf("%s: notification grpc address is required", op)
 	}
 
-	conn, err := adaptergrpc.Dial(address, insecureTransport, tlsCfg)
+	conn, err := adaptergrpc.Dial(address, insecureTransport, tlsCfg, options...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: dial notification grpc service: %w", op, err)
 	}

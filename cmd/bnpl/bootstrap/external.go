@@ -9,6 +9,7 @@ import (
 	checkoutgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment/grpc"
 	collectiongrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/collectionpayment/grpc"
 	collectionnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/collectionpayment/noop"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
@@ -85,6 +86,7 @@ func (e External) Close() error {
 // release them on partial failure or process shutdown.
 func (a *App) NewExternal() (_ External, err error) {
 	const op = "bootstrap.App.NewExternal"
+	traceOptions := adaptertrace.GRPCDialOptions(a.Infrastructure.Trace)
 
 	external := External{}
 
@@ -116,6 +118,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.CheckoutPaymentClient, checkoutPaymentCloser, err = a.Config.NewExternalCheckoutPaymentClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external checkout payment client: %w", op, err)
@@ -144,6 +147,7 @@ func (a *App) NewExternal() (_ External, err error) {
 				KeyFile:    financialConfig.TLS.KeyFile,
 				ServerName: financialConfig.TLS.ServerName,
 			},
+			traceOptions...,
 		)
 		if dialErr != nil {
 			return External{}, fmt.Errorf("%s: dial collection payment service: %w", op, dialErr)
@@ -166,6 +170,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.CustomerResolver, customerCloser, err = a.Config.NewExternalCustomerClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external customer client: %w", op, err)
@@ -179,6 +184,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	merchantClients, merchantCloser, err := a.Config.NewExternalMerchantClients(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external merchant clients: %w", op, err)
@@ -195,6 +201,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.NotificationSubmitter, notificationCloser, err = a.Config.NewExternalNotificationClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external notification client: %w", op, err)

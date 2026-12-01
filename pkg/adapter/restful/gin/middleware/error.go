@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	coreerrorreporting "github.com/parstis/bnpl-backend/pkg/core/errorreporting"
@@ -158,7 +159,7 @@ func logServerError(
 ) {
 	ctx := c.Request.Context()
 
-	logger.With(
+	entry := logger.With(
 		"error_code",
 		code,
 		"trace_id",
@@ -177,9 +178,11 @@ func logServerError(
 		statusCode,
 		"error",
 		err,
-	).Error(
-		corelog.Msg("http request failed with server error"),
 	)
+	if id := adaptertrace.SpanID(ctx); id != "" {
+		entry = entry.With("span_id", id)
+	}
+	entry.Error(corelog.Msg("http request failed with server error"))
 }
 
 // reportServerError reports a 5xx failure once at the HTTP transport boundary.

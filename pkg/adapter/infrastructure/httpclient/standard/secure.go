@@ -12,9 +12,8 @@ import (
 	"sync"
 	"syscall"
 
-	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
-
 	corehttpclient "github.com/parstis/bnpl-backend/pkg/core/httpclient"
+	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 )
 
 // Resolver resolves hostnames to IP addresses for secure dialing tests and
@@ -112,8 +111,12 @@ func (c *Client) NewSecureProfile(cfg corehttpclient.SecureProfileConfig) (coreh
 		ForceAttemptHTTP2:     true,
 	}
 
+	var rt http.RoundTripper = profile.transport
+	if c.wrapTransport != nil {
+		rt = c.wrapTransport(rt)
+	}
 	profile.client = &http.Client{
-		Transport: profile.transport,
+		Transport: rt,
 		Timeout:   cfg.Timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse

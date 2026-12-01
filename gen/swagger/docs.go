@@ -14111,8 +14111,7 @@ const docTemplate = `{
                 },
                 "trace_id": {
                     "type": "string",
-                    "format": "uuid",
-                    "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    "example": "4bf92f3577b34da6a3ce929d0e0e4736"
                 }
             }
         },
@@ -14290,8 +14289,7 @@ const docTemplate = `{
                 },
                 "trace_id": {
                     "type": "string",
-                    "format": "uuid",
-                    "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    "example": "4bf92f3577b34da6a3ce929d0e0e4736"
                 }
             }
         },
@@ -14336,8 +14334,7 @@ const docTemplate = `{
                 },
                 "trace_id": {
                     "type": "string",
-                    "format": "uuid",
-                    "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    "example": "4bf92f3577b34da6a3ce929d0e0e4736"
                 }
             }
         },
@@ -14379,8 +14376,7 @@ const docTemplate = `{
                 },
                 "trace_id": {
                     "type": "string",
-                    "format": "uuid",
-                    "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                    "example": "4bf92f3577b34da6a3ce929d0e0e4736"
                 }
             }
         }

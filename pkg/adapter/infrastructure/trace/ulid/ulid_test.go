@@ -1,25 +1,25 @@
-package trace
+package ulid
 
 import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/oklog/ulid/v2"
+	oklogulid "github.com/oklog/ulid/v2"
 	"github.com/stretchr/testify/require"
 )
 
 func TestProvider_IDFormats(t *testing.T) {
 	t.Parallel()
 
-	provider := NewULIDProvider()
+	provider := New()
 
-	_, err := ulid.Parse(provider.NewTraceID())
+	_, err := oklogulid.Parse(provider.NewTraceID())
 	require.NoError(t, err)
 
-	_, err = ulid.Parse(provider.NewRequestID())
+	_, err = oklogulid.Parse(provider.NewRequestID())
 	require.NoError(t, err)
 
-	_, err = ulid.Parse(provider.Generate())
+	_, err = oklogulid.Parse(provider.Generate())
 	require.NoError(t, err)
 
 	_, err = uuid.Parse(provider.NewCorrelationID())
@@ -35,7 +35,7 @@ func (g fixedCorrelationIDGenerator) Generate() string {
 func TestProvider_NewCorrelationIDUsesUUIDGenerator(t *testing.T) {
 	t.Parallel()
 
-	provider := NewULIDProvider()
+	provider := New()
 	provider.correlationIDGenerator = fixedCorrelationIDGenerator("delegated-correlation-id")
 
 	require.Equal(t, "delegated-correlation-id", provider.NewCorrelationID())

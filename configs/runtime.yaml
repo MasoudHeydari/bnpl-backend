@@ -180,6 +180,18 @@ infrastructure:
       - consumer
 
   trace:
+    provider: ${TRACE_PROVIDER}
+    noop:
+    ulid:
+    otel:
+      service_name: ${OTEL_SERVICE_NAME}
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT}
+      insecure: ${OTEL_EXPORTER_OTLP_INSECURE}
+      sampler: ${OTEL_TRACES_SAMPLER}
+      sampler_arg: ${OTEL_TRACES_SAMPLER_ARG}
+      export_timeout_ms: ${OTEL_EXPORTER_OTLP_TIMEOUT}
+      shutdown_timeout: ${TRACE_SHUTDOWN_TIMEOUT}
+      trust_remote_parent: ${TRACE_OTEL_TRUST_REMOTE_PARENT}
 
   clock:
     location: ${SYSTEM_CLOCK_LOCATION}

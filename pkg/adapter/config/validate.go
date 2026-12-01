@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
-
 	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
 	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment"
 	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
@@ -407,6 +406,10 @@ func (i Infrastructure) validate(environment string) error {
 	env, err := model.ParseRuntimeEnvironment(environment)
 	if err != nil {
 		return err
+	}
+
+	if err = i.Trace.validate(environment); err != nil {
+		return fmt.Errorf("%s: invalid infrastructure.trace: %w", op, err)
 	}
 
 	if strings.TrimSpace(i.Clock.Location) == "" {

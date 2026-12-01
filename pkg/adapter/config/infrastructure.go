@@ -46,7 +46,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/inprocess"
 	tasknoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/noop"
 	tasktemporal "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/temporal"
-	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/cache"
 	corecb "github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	coreclock "github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -106,13 +105,6 @@ type Infrastructure struct {
 
 	// CircuitBreaker configures the circuit breaker infrastructure.
 	CircuitBreaker CircuitBreaker `yaml:"circuit_breaker"`
-}
-
-// Trace contains tracing infrastructure configuration.
-type Trace struct{}
-
-func (t Trace) newTraceInfrastructure() (*trace.Provider, error) {
-	return trace.NewULIDProvider(), nil
 }
 
 // Clock defines runtime clock configuration.
@@ -575,6 +567,7 @@ func (h HTTPClient) newHTTPClientInfrastructure(
 	clk coreclock.Clock,
 	logger corelog.Logger,
 	metrics coremetrics.OutboundHTTPMetrics,
+	wrap func(http.RoundTripper) http.RoundTripper,
 ) (corehttpclient.Client, error) {
 	const op = "config.HTTPClient.newHTTPClientInfrastructure"
 
@@ -585,6 +578,7 @@ func (h HTTPClient) newHTTPClientInfrastructure(
 	case adapterhttpclient.StandardProvider:
 		return httpclientstandard.New(
 			httpclientstandard.Config{
+				WrapTransport:         wrap,
 				MaxInFlight:           h.Standard.MaxInFlight,
 				MaxQueueSize:          h.Standard.MaxQueueSize,
 				QueueWaitTimeout:      h.Standard.QueueWaitTimeout,
@@ -922,7 +916,9 @@ type Consumer struct {
 	QuarantineTopic string `yaml:"quarantine_topic"`
 }
 
-// SubscriptionTopics returns the configured topics without mutating configuration.
+// SubscriptionTopics returns configured consumer topics without mutating configuration.
+// Prefer Config.ActiveConsumerSubscriptionTopics for runtime subscribe lists; that
+// omits Merchant topics when external.merchant.provider is noop.
 func (c Consumer) SubscriptionTopics() []string {
 	topics := append([]string(nil), c.Topics...)
 	for _, topic := range []string{
@@ -1019,13 +1015,19 @@ func (m Messaging) newSubscriberInfrastructure(
 	logger corelog.Logger,
 	publisher coremessaging.Publisher,
 ) (coremessaging.Subscriber, error) {
-	return m.newSubscriberInfrastructureWithConsumer(logger, publisher, nil)
+	return m.newSubscriberInfrastructureWithConsumer(
+		logger,
+		publisher,
+		nil,
+		m.Kafka.Consumer.SubscriptionTopics(),
+	)
 }
 
 func (m Messaging) newSubscriberInfrastructureWithConsumer(
 	logger corelog.Logger,
 	publisher coremessaging.Publisher,
 	consumerHealth corehealth.ConsumerStateWriter,
+	subscriptionTopics []string,
 ) (coremessaging.Subscriber, error) {
 	const op = "config.Messaging.newSubscriberInfrastructureWithConsumer"
 
@@ -1054,7 +1056,7 @@ func (m Messaging) newSubscriberInfrastructureWithConsumer(
 		return saramamessaging.NewConsumer(
 			m.Kafka.Brokers,
 			m.Kafka.GroupID,
-			m.Kafka.Consumer.SubscriptionTopics(),
+			subscriptionTopics,
 			logger,
 			saramamessaging.ConsumerConfig{
 				ClientID:            m.Kafka.ClientID,

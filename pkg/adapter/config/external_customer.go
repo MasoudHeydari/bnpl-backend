@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc"
+
 	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/customer"
 	customergrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/customer/grpc"
 	customernoop "github.com/parstis/bnpl-backend/pkg/adapter/external/customer/noop"
@@ -75,13 +77,15 @@ type ExternalCustomerGRPCTLS struct {
 func (c *Config) NewExternalCustomerClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	options ...grpc.DialOption,
 ) (extcustomer.Resolver, io.Closer, error) {
-	return c.External.Customer.newClient(breaker, logger)
+	return c.External.Customer.newClient(breaker, logger, options...)
 }
 
 func (e ExternalCustomer) newClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	options ...grpc.DialOption,
 ) (extcustomer.Resolver, io.Closer, error) {
 	const op = "config.ExternalCustomer.newClient"
 
@@ -89,7 +93,7 @@ func (e ExternalCustomer) newClient(
 
 	switch provider {
 	case customerext.GRPCProvider:
-		return e.newGRPCClient(breaker, logger)
+		return e.newGRPCClient(breaker, logger, options...)
 
 	case customerext.NoopProvider:
 		return customernoop.New(), nil, nil
@@ -102,6 +106,7 @@ func (e ExternalCustomer) newClient(
 func (e ExternalCustomer) newGRPCClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	options ...grpc.DialOption,
 ) (extcustomer.Resolver, io.Closer, error) {
 	const op = "config.ExternalCustomer.newGRPCClient"
 
@@ -114,7 +119,7 @@ func (e ExternalCustomer) newGRPCClient(
 		CertFile:   e.GRPC.TLS.CertFile,
 		KeyFile:    e.GRPC.TLS.KeyFile,
 		ServerName: e.GRPC.TLS.ServerName,
-	})
+	}, options...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: initialize external customer grpc client: %w", op, err)
 	}

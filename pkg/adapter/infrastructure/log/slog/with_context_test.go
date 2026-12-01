@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	stdslog "log/slog"
 	"sync"
 	"testing"
 
-	stdslog "log/slog"
-
 	"github.com/stretchr/testify/require"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/event"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/field"
@@ -134,4 +134,22 @@ func decodeLastJSON(t *testing.T, raw []byte) map[string]any {
 	var record map[string]any
 	require.NoError(t, json.Unmarshal(lines[len(lines)-1], &record))
 	return record
+}
+
+func TestWithContext_RebindsCurrentSpanWithoutDuplicate(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := adapterslog.New(&buf, nil, stdslog.LevelInfo, corelog.JSONFormat, false)
+	sdk := sdktrace.NewTracerProvider()
+	t.Cleanup(func() { require.NoError(t, sdk.Shutdown(context.Background())) })
+	parentCtx, parent := sdk.Tracer("test").Start(context.Background(), "parent")
+	defer parent.End()
+	parentCtx = trace.WithTraceID(parentCtx, parent.SpanContext().TraceID().String())
+	childCtx, child := sdk.Tracer("test").Start(parentCtx, "child")
+	defer child.End()
+	logger.WithContext(parentCtx).With("component", "test").WithContext(childCtx).Info(corelog.Msg("span correlation"))
+	record := decodeLastJSON(t, buf.Bytes())
+	require.Equal(t, child.SpanContext().SpanID().String(), record["span_id"])
+	require.Equal(t, parent.SpanContext().TraceID().String(), record["trace_id"])
+	require.Equal(t, 1, bytes.Count(buf.Bytes(), []byte(`"span_id"`)))
 }

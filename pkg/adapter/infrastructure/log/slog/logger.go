@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/field"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
@@ -18,6 +19,7 @@ const (
 	corrTraceBit uint8 = 1 << iota
 	corrRequestBit
 	corrCorrelationBit
+	corrSpanBit
 )
 
 // Slog adapts the standard library slog.Logger to the core logging contract.
@@ -30,6 +32,9 @@ type Slog struct {
 	// corrBits tracks which request-scoped correlation keys were already
 	// attached so WithContext does not duplicate them.
 	corrBits uint8
+	// Keep context-derived span IDs separate from immutable slog attributes so a
+	// logger rebound to a child span can replace the ID without duplicating keys.
+	spanID string
 }
 
 // New constructs a structured logger backed by the standard library slog package.
@@ -122,14 +127,17 @@ func NewDefault() *Slog {
 // The returned logger inherits all existing attributes and appends args as
 // slog key-value pairs or slog.Attr values.
 func (l *Slog) With(args ...any) corelog.Logger {
-	return &Slog{
-		logger:   l.logger.With(args...),
-		corrBits: l.corrBits | correlationBitsFromArgs(args...),
+	bits := l.corrBits | correlationBitsFromArgs(args...)
+	spanID := l.spanID
+	if bits&corrSpanBit != 0 {
+		spanID = ""
 	}
+	return &Slog{logger: l.logger.With(args...), corrBits: bits, spanID: spanID}
 }
 
 // WithContext returns a child logger enriched with trace_id, request_id, and
-// correlation_id from ctx when present and not already attached.
+// correlation_id from ctx when present and not already attached. The current
+// span_id may be rebound to a child span without duplicating the field.
 //
 // The receiver is never mutated. A nil or empty ctx is a no-op.
 func (l *Slog) WithContext(ctx context.Context) corelog.Logger {
@@ -161,18 +169,19 @@ func (l *Slog) WithContext(ctx context.Context) corelog.Logger {
 		}
 	}
 
+	spanID := l.spanID
+	if bits&corrSpanBit == 0 {
+		if id := adaptertrace.SpanID(ctx); id != "" {
+			spanID = id
+		}
+	}
 	if len(args) == 0 {
-		if bits == l.corrBits {
+		if bits == l.corrBits && spanID == l.spanID {
 			return l
 		}
-
-		return &Slog{logger: l.logger, corrBits: bits}
+		return &Slog{logger: l.logger, corrBits: bits, spanID: spanID}
 	}
-
-	return &Slog{
-		logger:   l.logger.With(args...),
-		corrBits: bits,
-	}
+	return &Slog{logger: l.logger.With(args...), corrBits: bits, spanID: spanID}
 }
 
 // Debug records a diagnostic Event.
@@ -216,6 +225,9 @@ func (l *Slog) emit(level stdslog.Level, event corelog.Event, fields ...corelog.
 		attrs = append(attrs, key, value)
 	}
 
+	if l.spanID != "" && correlationBitsFromArgs(attrs...)&corrSpanBit == 0 {
+		attrs = append(attrs, field.KeySpanID, l.spanID)
+	}
 	l.logger.Log(context.Background(), level, message, attrs...)
 }
 
@@ -231,6 +243,8 @@ func correlationBitsFromArgs(args ...any) uint8 {
 		switch key {
 		case field.KeyTraceID:
 			bits |= corrTraceBit
+		case field.KeySpanID:
+			bits |= corrSpanBit
 
 		case field.KeyRequestID:
 			bits |= corrRequestBit

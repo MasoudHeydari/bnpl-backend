@@ -206,10 +206,11 @@ func validateConsumerSubscriptions(cfg *config.Config) error {
 		configured[b.handlerTopic] = b
 	}
 
-	subscribed := make([]string, 0, len(m.Kafka.Consumer.SubscriptionTopics()))
-	seenSubscribed := make(map[string]struct{}, len(m.Kafka.Consumer.SubscriptionTopics()))
+	activeSubscriptions := cfg.ActiveConsumerSubscriptionTopics()
+	subscribed := make([]string, 0, len(activeSubscriptions))
+	seenSubscribed := make(map[string]struct{}, len(activeSubscriptions))
 
-	for _, raw := range m.Kafka.Consumer.SubscriptionTopics() {
+	for _, raw := range activeSubscriptions {
 		topic := strings.TrimSpace(raw)
 		if topic == "" {
 			return fmt.Errorf(

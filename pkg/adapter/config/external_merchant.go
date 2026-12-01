@@ -8,20 +8,16 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc"
+
 	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant"
 	merchantgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/grpc"
 	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
+	adaptermessaging "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
-)
-
-const (
-	MerchantParticipationTopic          = "merchant.business.line.participation.requests.v1"
-	MerchantLifecycleTopic              = "merchant.lifecycle.events.v1"
-	MerchantOutletLifecycleTopic        = "merchant.outlet.lifecycle.events.v1"
-	MerchantParticipationLifecycleTopic = "merchant.business.line.participation.events.v1"
 )
 
 // ExternalMerchant configures the private Merchant participation and reference integrations.
@@ -69,6 +65,7 @@ func (c *Config) NewExternalMerchantClient(breaker circuitbreaker.CircuitBreaker
 func (c *Config) NewExternalMerchantClients(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	options ...grpc.DialOption,
 ) (MerchantClients, io.Closer, error) {
 	const op = "config.Config.NewExternalMerchantClients"
 
@@ -86,7 +83,7 @@ func (c *Config) NewExternalMerchantClients(
 			CertFile:   e.GRPC.TLS.CertFile,
 			KeyFile:    e.GRPC.TLS.KeyFile,
 			ServerName: e.GRPC.TLS.ServerName,
-		})
+		}, options...)
 		if err != nil {
 			return MerchantClients{}, nil, fmt.Errorf("%s: dial merchant service: %w", op, err)
 		}
@@ -118,25 +115,52 @@ func (c *Config) NewExternalMerchantClients(
 	}
 }
 
+// merchantKafkaConsumersEnabled reports whether Merchant Kafka consumer bindings are active.
+func (c *Config) merchantKafkaConsumersEnabled() bool {
+	return merchantext.Provider(c.External.Merchant.Provider) == merchantext.GRPCProvider
+}
+
+// ActiveConsumerSubscriptionTopics returns topics the Kafka consumer should subscribe to.
+//
+// Merchant participation/lifecycle consumer topics are included only when
+// external.merchant.provider=grpc. With noop they are ignored even if set in env,
+// so local/shared topic defaults do not require clearing for noop startups.
+func (c *Config) ActiveConsumerSubscriptionTopics() []string {
+	consumer := c.Infrastructure.Messaging.Kafka.Consumer
+	topics := append([]string(nil), consumer.Topics...)
+	if !c.merchantKafkaConsumersEnabled() {
+		return topics
+	}
+
+	for _, topic := range []string{
+		consumer.MerchantParticipationTopic,
+		consumer.MerchantLifecycleTopic,
+		consumer.MerchantOutletLifecycleTopic,
+		consumer.MerchantParticipationLifecycleTopic,
+	} {
+		if trimmed := strings.TrimSpace(topic); trimmed != "" {
+			topics = append(topics, trimmed)
+		}
+	}
+
+	return topics
+}
+
 func (c *Config) validateMerchantParticipation() error {
 	const op = "config.Config.validateMerchantParticipation"
 
 	e := c.External.Merchant
 	k := c.Infrastructure.Messaging.Kafka
-	topic := k.Topics.MerchantParticipationRequests
 	task := c.Infrastructure.Task.Scheduled.MerchantProgressDelivery
-	subscribed := false
-	for _, name := range k.Consumer.SubscriptionTopics() {
-		if name != "" && (name == topic || name == MerchantParticipationTopic) {
-			subscribed = true
-		}
-	}
+	active := c.ActiveConsumerSubscriptionTopics()
 
 	switch merchantext.Provider(e.Provider) {
 	case "", merchantext.NoopProvider:
-		if subscribed || task.Enabled {
-			return fmt.Errorf("%s: participation subscription and delivery require external.merchant.provider=grpc", op)
+		if task.Enabled {
+			return fmt.Errorf("%s: participation delivery requires external.merchant.provider=grpc", op)
 		}
+
+		return nil
 
 	case merchantext.GRPCProvider:
 		if strings.TrimSpace(e.GRPC.Address) == "" || e.GRPC.Timeout <= 0 || e.GRPC.ConnectionTimeout <= 0 ||
@@ -145,36 +169,32 @@ func (c *Config) validateMerchantParticipation() error {
 			return fmt.Errorf("%s: Merchant address, timeouts and all mTLS fields are required", op)
 		}
 
-		lifecycleTopics := []string{
-			k.Topics.MerchantLifecycle,
-			k.Topics.MerchantOutletLifecycle,
-			k.Topics.MerchantParticipationLifecycle,
+		participationTopic := strings.TrimSpace(k.Topics.MerchantParticipationRequests)
+		if participationTopic == "" {
+			return fmt.Errorf("%s: KAFKA_TOPIC_MERCHANT_PARTICIPATION_REQUESTS must be set", op)
 		}
-		expectedLifecycle := []string{
-			MerchantLifecycleTopic,
-			MerchantOutletLifecycleTopic,
-			MerchantParticipationLifecycleTopic,
+
+		requiredTopics := []struct {
+			env   string
+			topic string
+		}{
+			{"KAFKA_TOPIC_MERCHANT_PARTICIPATION_REQUESTS", participationTopic},
+			{"KAFKA_TOPIC_MERCHANT_LIFECYCLE", strings.TrimSpace(k.Topics.MerchantLifecycle)},
+			{"KAFKA_TOPIC_MERCHANT_OUTLET_LIFECYCLE", strings.TrimSpace(k.Topics.MerchantOutletLifecycle)},
+			{"KAFKA_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE", strings.TrimSpace(k.Topics.MerchantParticipationLifecycle)},
 		}
-		for i, name := range lifecycleTopics {
-			if name != expectedLifecycle[i] {
-				return fmt.Errorf("%s: Merchant gRPC requires lifecycle topic %s", op, expectedLifecycle[i])
+		for _, item := range requiredTopics {
+			if item.topic == "" {
+				return fmt.Errorf("%s: %s must be set for Merchant gRPC", op, item.env)
 			}
 
-			found := false
-			for _, subscribedName := range k.Consumer.SubscriptionTopics() {
-				if subscribedName == name {
-					found = true
-					break
-				}
-			}
-
-			if !found {
-				return fmt.Errorf("%s: Merchant gRPC requires subscription to %s", op, expectedLifecycle[i])
+			if !containsSubscriptionTopic(active, item.topic) {
+				return fmt.Errorf("%s: Merchant gRPC requires subscription to %q (from %s)", op, item.topic, item.env)
 			}
 		}
 
-		if c.Infrastructure.Messaging.Provider != "kafka" || topic != MerchantParticipationTopic || !subscribed || !task.Enabled {
-			return fmt.Errorf("%s: Merchant gRPC requires its Kafka subscription and scheduled progress delivery", op)
+		if c.Infrastructure.Messaging.Provider != adaptermessaging.KafkaProvider || !task.Enabled {
+			return fmt.Errorf("%s: Merchant gRPC requires Kafka and scheduled progress delivery", op)
 		}
 
 		if c.Infrastructure.Task.Provider == "noop" || task.Handler != "merchant_progress_delivery" {
@@ -190,4 +210,14 @@ func (c *Config) validateMerchantParticipation() error {
 	}
 
 	return nil
+}
+
+func containsSubscriptionTopic(topics []string, want string) bool {
+	for _, topic := range topics {
+		if topic == want {
+			return true
+		}
+	}
+
+	return false
 }

@@ -12,7 +12,7 @@ import (
 type TLSConfig = adaptergrpc.TLSConfig
 
 // Dial requires mTLS; plaintext or server-only TLS is not a valid transport.
-func Dial(address string, tlsCfg TLSConfig) (*grpcclient.ClientConn, error) {
+func Dial(address string, tlsCfg TLSConfig, options ...grpcclient.DialOption) (*grpcclient.ClientConn, error) {
 	const op = "grpc.Dial"
 
 	if strings.TrimSpace(tlsCfg.CAFile) == "" ||
@@ -22,5 +22,5 @@ func Dial(address string, tlsCfg TLSConfig) (*grpcclient.ClientConn, error) {
 		return nil, fmt.Errorf("%s: Merchant mTLS requires CA, certificate, key and server name", op)
 	}
 
-	return adaptergrpc.Dial(address, false, tlsCfg)
+	return adaptergrpc.Dial(address, false, tlsCfg, options...)
 }

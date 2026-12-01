@@ -1,10 +1,10 @@
-package trace
+package ulid
 
 import (
 	"crypto/rand"
 	"time"
 
-	"github.com/oklog/ulid/v2"
+	oklogulid "github.com/oklog/ulid/v2"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
@@ -29,8 +29,8 @@ type Provider struct {
 	correlationIDGenerator identifier.Generator
 }
 
-// NewULIDProvider returns the default transport trace provider.
-func NewULIDProvider() *Provider {
+// New returns the default transport trace provider.
+func New() *Provider {
 	return &Provider{correlationIDGenerator: uuidgen.New()}
 }
 
@@ -55,5 +55,5 @@ func (p *Provider) Generate() string {
 }
 
 func newULID() string {
-	return ulid.MustNew(ulid.Timestamp(time.Now()), rand.Reader).String()
+	return oklogulid.MustNew(oklogulid.Timestamp(time.Now()), rand.Reader).String()
 }

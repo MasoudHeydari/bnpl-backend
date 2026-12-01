@@ -14,6 +14,7 @@ import (
 const (
 	KeyEvent         = "event"
 	KeyTraceID       = "trace_id"
+	KeySpanID        = "span_id"
 	KeyRequestID     = "request_id"
 	KeyCorrelationID = "correlation_id"
 
@@ -291,7 +292,7 @@ func Reason(reason string) log.Field {
 
 // allowlist is the set of keys accepted by Sanitize.
 var allowlist = map[string]struct{}{
-	KeyEvent: {}, KeyTraceID: {}, KeyRequestID: {}, KeyCorrelationID: {},
+	KeyEvent: {}, KeyTraceID: {}, KeySpanID: {}, KeyRequestID: {}, KeyCorrelationID: {},
 	KeySessionID: {}, KeyCustomerID: {}, KeyExternalCustomerID: {}, KeyExternalSubjectID: {},
 	KeyMerchantProfileID: {}, KeyExternalMerchantID: {}, KeyMerchantOutletID: {},
 	KeyContractID: {}, KeyPaymentAttemptID: {}, KeyInstallmentID: {}, KeyDecisionID: {},

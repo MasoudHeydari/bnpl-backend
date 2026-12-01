@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc"
+
 	notificationext "github.com/parstis/bnpl-backend/pkg/adapter/external/notification"
 	notificationgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/grpc"
 	notificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/noop"
@@ -75,13 +77,15 @@ type ExternalNotificationGRPCTLS struct {
 func (c *Config) NewExternalNotificationClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	options ...grpc.DialOption,
 ) (extnotification.Submitter, io.Closer, error) {
-	return c.External.Notification.newClient(breaker, logger)
+	return c.External.Notification.newClient(breaker, logger, options...)
 }
 
 func (e ExternalNotification) newClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	options ...grpc.DialOption,
 ) (extnotification.Submitter, io.Closer, error) {
 	const op = "config.ExternalNotification.newClient"
 
@@ -89,7 +93,7 @@ func (e ExternalNotification) newClient(
 
 	switch provider {
 	case notificationext.GRPCProvider:
-		return e.newGRPCClient(breaker, logger)
+		return e.newGRPCClient(breaker, logger, options...)
 
 	case notificationext.NoopProvider:
 		return notificationnoop.New(), nil, nil
@@ -102,6 +106,7 @@ func (e ExternalNotification) newClient(
 func (e ExternalNotification) newGRPCClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	options ...grpc.DialOption,
 ) (extnotification.Submitter, io.Closer, error) {
 	const op = "config.ExternalNotification.newGRPCClient"
 
@@ -114,7 +119,7 @@ func (e ExternalNotification) newGRPCClient(
 		CertFile:   e.GRPC.TLS.CertFile,
 		KeyFile:    e.GRPC.TLS.KeyFile,
 		ServerName: e.GRPC.TLS.ServerName,
-	})
+	}, options...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: initialize external notification grpc client: %w", op, err)
 	}

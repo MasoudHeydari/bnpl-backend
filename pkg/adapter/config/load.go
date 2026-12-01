@@ -10,11 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc"
 	"gopkg.in/yaml.v3"
 
 	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
 	fingerprinthmac "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/hmac"
 	secretboxadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/secretbox"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin"
 	"github.com/parstis/bnpl-backend/pkg/core/cache"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
@@ -906,8 +908,8 @@ func (c *Config) NewMessagingHealthInfrastructure() (messaging.Health, error) {
 }
 
 // NewTraceInfrastructure constructs the configured tracing provider.
-func (c *Config) NewTraceInfrastructure() (trace.Provider, error) {
-	return c.Infrastructure.Trace.newTraceInfrastructure()
+func (c *Config) NewTraceInfrastructure(ctx context.Context) (trace.Provider, error) {
+	return c.Infrastructure.Trace.newTraceInfrastructure(ctx, c.Runtime.Environment)
 }
 
 // NewSystemClockInfrastructure constructs the configured clock adapter.
@@ -943,8 +945,13 @@ func (c *Config) NewHTTPClientInfrastructure(
 	clk clock.Clock,
 	logger corelog.Logger,
 	metrics coremetrics.OutboundHTTPMetrics,
+	provider trace.Provider,
 ) (corehttpclient.Client, error) {
-	return c.Infrastructure.HTTPClient.newHTTPClientInfrastructure(clk, logger, metrics)
+	var wrap func(http.RoundTripper) http.RoundTripper
+	if p, ok := provider.(adaptertrace.Instrumentation); ok {
+		wrap = p.WrapHTTPTransport
+	}
+	return c.Infrastructure.HTTPClient.newHTTPClientInfrastructure(clk, logger, metrics, wrap)
 }
 
 // MetricsServerEnabled reports whether the dedicated metrics scrape server should start.
@@ -983,7 +990,12 @@ func (c *Config) NewMessagingSubscriberInfrastructure(
 	publisher messaging.Publisher,
 	consumerHealth corehealth.ConsumerStateWriter,
 ) (messaging.Subscriber, error) {
-	return c.Infrastructure.Messaging.newSubscriberInfrastructureWithConsumer(logger, publisher, consumerHealth)
+	return c.Infrastructure.Messaging.newSubscriberInfrastructureWithConsumer(
+		logger,
+		publisher,
+		consumerHealth,
+		c.ActiveConsumerSubscriptionTopics(),
+	)
 }
 
 // NewTaskInfrastructure validates and constructs the configured task runtime adapter.
@@ -1080,8 +1092,9 @@ func (c *Config) GetInstallmentPaymentReconciliationAcknowledgementsTopic() stri
 func (c *Config) NewExternalCheckoutPaymentClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger corelog.Logger,
+	options ...grpc.DialOption,
 ) (extcheckoutpayment.Client, io.Closer, error) {
-	return c.External.FinancialCore.newExternalCheckoutPaymentClient(breaker, logger)
+	return c.External.FinancialCore.newExternalCheckoutPaymentClient(breaker, logger, options...)
 }
 
 // NewExternalInstallmentPaymentClient constructs the configured Financial Core installment payment client.

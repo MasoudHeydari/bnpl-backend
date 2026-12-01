@@ -9,6 +9,7 @@ import (
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	adapterhealth "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/health"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/cache"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -114,9 +115,22 @@ func (i *Infrastructure) Close() error {
 	err = errors.Join(err, i.closeCache())
 	err = errors.Join(err, i.closeObjectStorage())
 	err = errors.Join(err, i.closeTask())
+	err = errors.Join(err, i.closeTrace())
 	err = errors.Join(err, i.closeErrorReporter())
 
 	return err
+}
+
+// closeTrace runs after instrumented transports have been drained and before
+// error reporting is closed, including partial startup rollback.
+func (i *Infrastructure) closeTrace() error {
+	if i == nil {
+		return nil
+	}
+	if p, ok := i.Trace.(adaptertrace.Instrumentation); ok {
+		return p.Close()
+	}
+	return nil
 }
 
 func (i *Infrastructure) closeHTTPClient() error {
@@ -230,7 +244,7 @@ func (a *App) NewInfrastructures(ctx context.Context) (_ Infrastructure, err err
 		}
 	}()
 
-	infra.Trace, err = a.Config.NewTraceInfrastructure()
+	infra.Trace, err = a.Config.NewTraceInfrastructure(ctx)
 	if err != nil {
 		return Infrastructure{}, fmt.Errorf("%s: initialize trace: %w", op, err)
 	}
@@ -267,6 +281,7 @@ func (a *App) NewInfrastructures(ctx context.Context) (_ Infrastructure, err err
 		infra.Clock,
 		infra.Logger,
 		infra.Metrics,
+		infra.Trace,
 	)
 	if err != nil {
 		return Infrastructure{}, fmt.Errorf("%s: initialize outbound http client: %w", op, err)

@@ -2599,8 +2599,7 @@ definitions:
         example: Request validation failed.
         type: string
       trace_id:
-        example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
-        format: uuid
+        example: 4bf92f3577b34da6a3ce929d0e0e4736
         type: string
     type: object
   serdser.ErrorViolation:
@@ -2724,8 +2723,7 @@ definitions:
         example: "2026-08-09T12:00:00Z"
         type: string
       trace_id:
-        example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
-        format: uuid
+        example: 4bf92f3577b34da6a3ce929d0e0e4736
         type: string
     type: object
   serdser.SuccessMetaKeyset:
@@ -2758,8 +2756,7 @@ definitions:
         example: "2026-08-09T12:00:00Z"
         type: string
       trace_id:
-        example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
-        format: uuid
+        example: 4bf92f3577b34da6a3ce929d0e0e4736
         type: string
     type: object
   serdser.SuccessMetaNoPagination:
@@ -2790,8 +2787,7 @@ definitions:
         example: "2026-08-09T12:00:00Z"
         type: string
       trace_id:
-        example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
-        format: uuid
+        example: 4bf92f3577b34da6a3ce929d0e0e4736
         type: string
     type: object
 info:

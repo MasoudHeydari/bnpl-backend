@@ -32,6 +32,7 @@ func TestHTTPClient_newHTTPClientInfrastructure_UnknownProvider(t *testing.T) {
 		adapterclock.NewSystem(time.UTC, time.UTC),
 		lognoop.New(),
 		metricsnoop.New(),
+		nil,
 	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `unsupported http client provider: "unknown"`)
@@ -47,6 +48,7 @@ func TestHTTPClient_newHTTPClientInfrastructure_Noop(t *testing.T) {
 		adapterclock.NewSystem(time.UTC, time.UTC),
 		lognoop.New(),
 		httpMetrics,
+		nil,
 	)
 	require.NoError(t, err)
 	require.NotNil(t, client)
@@ -64,6 +66,7 @@ func TestHTTPClient_newHTTPClientInfrastructure_Standard(t *testing.T) {
 		adapterclock.NewSystem(time.UTC, time.UTC),
 		lognoop.New(),
 		httpMetrics,
+		nil,
 	)
 	require.NoError(t, err)
 	require.NotNil(t, client)
@@ -501,7 +504,7 @@ func TestClock_newSystemClockInfrastructure_Valid(t *testing.T) {
 func TestTrace_newTraceInfrastructure(t *testing.T) {
 	t.Parallel()
 
-	provider, err := (Trace{}).newTraceInfrastructure()
+	provider, err := (Trace{}).newTraceInfrastructure(context.Background(), "development")
 	require.NoError(t, err)
 	require.NotNil(t, provider)
 }
