@@ -77,7 +77,6 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			customerProfileQ := uc.customerProfile.Tx(tx)
-			policyAssignmentQ := uc.policyAssignment.Tx(tx)
 			creditAccountQ := uc.creditAccount.Tx(tx)
 			customerRestrictionQ := uc.customerRestriction.Tx(tx)
 			installmentQ := uc.installment.Tx(tx)
@@ -97,10 +96,15 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 
 			output.CustomerID = profile.ID
 
-			// Currency is determined by the customer's existing governed limit
-			// policy, not by a caller-supplied amount or HTTP query.
-			selectedPolicy, err := uc.resolveInitialLimitPolicy(
-				ctx, policyAssignmentQ, externalCustomerID, now,
+			// Currency is determined by the managed initial-credit policy for
+			// this owner, not by a caller-supplied amount or HTTP query.
+			selectedPolicy, err := uc.initialCredit.CurrentInitialCredit(
+				ctx,
+				tx,
+				model.PayInInstallmentsCreditKind,
+				model.IRRCurrency,
+				model.DefaultCreditAllocationScope,
+				profile.CreditOwnerID,
 			)
 			if err != nil {
 				return err

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 
 	corephonenumber "github.com/parstis/bnpl-backend/pkg/core/canonicalizer/phonenumber"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -23,10 +23,10 @@ import (
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
-	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/otp"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"

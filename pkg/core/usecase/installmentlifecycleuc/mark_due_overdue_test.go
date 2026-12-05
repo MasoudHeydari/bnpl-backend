@@ -20,6 +20,7 @@ import (
 )
 
 type markDueOverdueDeps struct {
+	t                          *testing.T
 	pool                       *mock.Pool
 	conn                       *mock.Conn
 	tx                         *mock.Tx
@@ -42,6 +43,7 @@ func newMarkDueOverdueDeps(t *testing.T, now time.Time) markDueOverdueDeps {
 	t.Helper()
 
 	deps := markDueOverdueDeps{
+		t:                          t,
 		pool:                       mock.NewPool(t),
 		conn:                       mock.NewConn(t),
 		tx:                         mock.NewTx(t),
@@ -84,6 +86,8 @@ func (d markDueOverdueDeps) newUseCase(batchDue, batchOverdue int) *UseCase {
 	if err != nil {
 		panic(err)
 	}
+
+	wireManagedPolicies(d.t, uc, d.clock)
 
 	return uc
 }

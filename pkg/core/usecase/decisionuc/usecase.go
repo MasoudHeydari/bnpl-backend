@@ -10,12 +10,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // UseCase orchestrates governed BNPL decisions.
 type UseCase struct {
+	managedRuntime             *policymanagementuc.Runtime
 	pool                       repo.Pool
 	decision                   repo.Decision
 	customerProfile            repo.CustomerProfile
@@ -139,4 +141,18 @@ func New(
 		versions:                   versions,
 		observer:                   observer,
 	}, nil
+}
+
+// WithManagedPolicies wires the mandatory shared policy runtime before serving
+// requests. A nil runtime is a wiring error; methods never re-check it.
+func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
+	const op = "decisionuc.UseCase.WithManagedPolicies"
+
+	if runtime == nil {
+		return fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	uc.managedRuntime = runtime
+
+	return nil
 }

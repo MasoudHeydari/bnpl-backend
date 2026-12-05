@@ -15,10 +15,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v1"
-	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/defaultnotification/v1"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
+	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/defaultnotification/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
@@ -261,6 +261,7 @@ func TestDispatch_DefaultNoticeIndependentOfCancelingContract(t *testing.T) {
 		10,
 	)
 	require.NoError(t, err)
+	wireManagedPolicies(t, uc, adapterclock.NewFixed(now, loc))
 	uc.WithDefaultNotifications(stubDefaultNotice{
 		eligibility: notificationv1.Eligibility{
 			Eligible:       true,
@@ -467,6 +468,7 @@ func dispatchOrdinaryReminder(
 		10,
 	)
 	require.NoError(t, err)
+	wireManagedPolicies(t, uc, adapterclock.NewFixed(now, loc))
 
 	out, err := uc.Dispatch(context.Background())
 	require.NoError(t, err)

@@ -136,7 +136,6 @@ func TestCreate_Admission_StalePeekAdmitsOutsideTxAndRetriesOnce(t *testing.T) {
 	// Attempt 1 discovers a new origination without admission and rolls back.
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
-	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
@@ -145,10 +144,9 @@ func TestCreate_Admission_StalePeekAdmitsOutsideTxAndRetriesOnce(t *testing.T) {
 
 	// Attempt 2 (after admission outside the Tx) must run exactly once more.
 	// It stops at a missing outlet so the retry is observable without
-	// duplicating the full approval flow.
+	// duplicating the full approval flow (policy resolution never runs).
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
-	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
@@ -180,7 +178,6 @@ func TestCreate_Admission_RetryIsBoundedWhenOutletKeepsChanging(t *testing.T) {
 	for _, resolved := range []model.MerchantOutlet{branch, otherBranch} {
 		deps.expectConnTx(ctx)
 		deps.expectTxBindings()
-		deps.expectDefaultCheckoutPolicyAssignment(ctx)
 		deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 			Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 		deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()

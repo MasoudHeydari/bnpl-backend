@@ -11,7 +11,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/merchantprovisioning"
+	"github.com/parstis/bnpl-backend/pkg/core/policy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning"
+	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -72,7 +74,7 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 	}
 
 	var ref merchant.Reference
-	var terms merchantprovisioning.Terms
+	var declaration model.MerchantSelfDeclaration
 	var skip bool
 	issues := make([]model.MerchantParticipationIssue, 0)
 	if !evaluated {
@@ -111,30 +113,12 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 			return fmt.Errorf("%s: positive revision has no declaration: %w", op, ErrInvalidReference)
 
 		default:
-			// Revision zero has no complete declaration. Evaluate empty terms
-			// through the policy to produce the contractual required-field issues.
-			var declaration model.MerchantSelfDeclaration
+			// Revision zero has no complete declaration. The evaluator produces
+			// actionable field issues when a policy is configured.
 			if ref.DeclarationRevision > 0 {
 				declaration = *ref.SelfDeclaration
 			}
 
-			terms, err = uc.policy.Evaluate(declaration)
-			if err != nil {
-				if !errors.Is(err, merchantprovisioning.ErrInvalidDeclaration) {
-					return fmt.Errorf("%s: evaluate merchant declaration: %w", op, err)
-				}
-
-				var declarationErr *merchantprovisioning.DeclarationError
-				if !errors.As(err, &declarationErr) || len(declarationErr.Issues) == 0 {
-					return fmt.Errorf("%s: policy returned no declaration issues: %w", op, err)
-				}
-
-				issues = append(issues, declarationErr.Issues...)
-			}
-
-			if ref.DeclarationRevision == 0 && len(issues) == 0 {
-				return fmt.Errorf("%s: incomplete declaration accepted by policy: %w", op, ErrInvalidReference)
-			}
 		}
 	}
 
@@ -202,6 +186,29 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 					}
 				}
 
+				// Resolve and evaluate only for a fresh revision, under the same
+				// transaction and configuration fence as the persisted outcome.
+				candidate, e := uc.managedRuntime.Resolve(ctx, tx, merchantprovisioningv1.FamilyCode, merchantprovisioningv1.Facts(declaration))
+				if e != nil {
+					return e
+				}
+
+				selected, e := merchantprovisioningv1.NewConfigured(policy.Ref{ID: candidate.PolicyID, Version: candidate.Version}, candidate.Configuration)
+				if e != nil {
+					return e
+				}
+
+				terms, e := selected.Evaluate(declaration)
+				if e != nil {
+					var declarationErr *merchantprovisioning.DeclarationError
+					if !errors.As(e, &declarationErr) || len(declarationErr.Issues) == 0 {
+						return fmt.Errorf("%s: evaluate merchant declaration: %w", op, e)
+					}
+					issues = append(issues, declarationErr.Issues...)
+				}
+				if ref.DeclarationRevision == 0 && len(issues) == 0 {
+					return fmt.Errorf("%s: incomplete declaration accepted by policy: %w", op, ErrInvalidReference)
+				}
 				p := model.MerchantParticipation{
 					RequestID:           input.RequestID,
 					ApplicationID:       input.ApplicationID,
@@ -209,8 +216,8 @@ func (uc *UseCase) Process(ctx context.Context, input Input) error {
 					DeclarationRevision: input.DeclarationRevision,
 					EventID:             uc.ids.Generate(),
 					OwnerVersion:        current.OwnerVersion + 1,
-					PolicyID:            uc.policy.Ref().ID,
-					PolicyVersion:       uc.policy.Ref().Version,
+					PolicyID:            selected.Ref().ID,
+					PolicyVersion:       selected.Ref().Version,
 					Issues:              issues,
 					ProgressStatus:      model.MerchantParticipationChangesRequested,
 				}

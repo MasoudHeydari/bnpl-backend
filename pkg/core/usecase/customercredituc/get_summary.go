@@ -49,8 +49,14 @@ func (uc *UseCase) GetSummary(ctx context.Context, input Input) (Output, error) 
 			}
 
 			accountQ := uc.creditAccount.Tx(tx)
-			policyAssignmentQ := uc.policyAssignment.Tx(tx)
-			selectedPolicy, err := uc.resolveInitialLimitPolicy(ctx, policyAssignmentQ, externalCustomerID, now)
+			selectedPolicy, err := uc.initialCredit.CurrentInitialCredit(
+				ctx,
+				tx,
+				kind,
+				model.IRRCurrency,
+				model.DefaultCreditAllocationScope,
+				profile.CreditOwnerID,
+			)
 			if err != nil {
 				return err
 			}

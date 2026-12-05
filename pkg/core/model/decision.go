@@ -110,6 +110,9 @@ const (
 	// ManualOverrideDecisionType records a governed manual override of a prior
 	// decision.
 	ManualOverrideDecisionType DecisionType = "manual_override"
+
+	// PolicyGovernanceDecisionType records an approved business policy publication or activation.
+	PolicyGovernanceDecisionType DecisionType = "policy_governance"
 )
 
 // IsValid reports whether the decision type is known by the domain.
@@ -119,7 +122,7 @@ func (t DecisionType) IsValid() bool {
 		CreditLimitDecisionType,
 		RestrictionDecisionType,
 		ContractApprovalDecisionType,
-		ManualOverrideDecisionType:
+		ManualOverrideDecisionType, PolicyGovernanceDecisionType:
 		return true
 
 	default:
@@ -130,7 +133,7 @@ func (t DecisionType) IsValid() bool {
 // allowsOutcome reports whether the outcome is compatible with the decision type.
 func (t DecisionType) allowsOutcome(o DecisionOutcome) bool {
 	switch t {
-	case EligibilityDecisionType, ContractApprovalDecisionType:
+	case EligibilityDecisionType, ContractApprovalDecisionType, PolicyGovernanceDecisionType:
 		switch o {
 		case ApprovedDecisionOutcome,
 			DeniedDecisionOutcome,
@@ -195,7 +198,9 @@ const (
 
 	// CheckoutKeyDecisionTargetType indicates the decision applies to a checkout
 	// identified by the canonical checkout key.
-	CheckoutKeyDecisionTargetType DecisionTargetType = "checkout_key"
+	CheckoutKeyDecisionTargetType      DecisionTargetType = "checkout_key"
+	PolicyVersionDecisionTargetType    DecisionTargetType = "policy_version"
+	PolicyAssignmentDecisionTargetType DecisionTargetType = "policy_assignment"
 )
 
 // IsValid reports whether the decision target type is known by the domain.
@@ -205,7 +210,7 @@ func (t DecisionTargetType) IsValid() bool {
 		MerchantProfileDecisionTargetType,
 		MerchantOutletDecisionTargetType,
 		ContractDecisionTargetType,
-		CheckoutKeyDecisionTargetType:
+		CheckoutKeyDecisionTargetType, PolicyVersionDecisionTargetType, PolicyAssignmentDecisionTargetType:
 		return true
 
 	default:

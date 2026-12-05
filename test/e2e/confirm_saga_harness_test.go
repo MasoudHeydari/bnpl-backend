@@ -27,7 +27,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -37,6 +37,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/sagaexecutoruc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
 // allowNewCheckoutReference is a Merchant Reference stub that admits new
@@ -204,6 +205,16 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	)
 	require.NoError(t, err)
 
+	// Dev/test uses an explicit fixture Runtime seeded with the compiled
+	// terms; production wiring is database-backed and never falls back.
+	managedRuntime := managedpolicyfixture.NewRuntime(
+		t,
+		fixedClock,
+		managedpolicyfixture.WithCheckout(checkoutPolicies, checkoutcatalog.DefaultRef()),
+		managedpolicyfixture.WithCollections(fixedClock.BusinessLocation()),
+	)
+	require.NoError(t, decisionUC.WithManagedPolicies(managedRuntime))
+
 	cancellationClient := extcontractcancellationnoop.New()
 	cancellationSagaDefinition, err := cfg.NewContractCancellationSagaDefinition(
 		pool,
@@ -252,6 +263,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		contractObserver,
 	)
 	require.NoError(t, err)
+	require.NoError(t, contractUC.WithManagedPolicies(managedRuntime))
 
 	lifecycle, err := checkoutsessionuc.NewLifecycleOutbox(
 		repos.MerchantProfile,
@@ -350,6 +362,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		checkoutSessionObserver,
 	)
 	require.NoError(t, err)
+	require.NoError(t, checkoutUC.WithManagedPolicies(managedRuntime))
 
 	contractUC.SetHostedCheckoutSync(checkoutUC)
 

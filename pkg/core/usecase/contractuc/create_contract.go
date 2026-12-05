@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -161,7 +161,7 @@ func (uc *UseCase) resolveContractActivationMode(
 		}
 
 		var resolveErr error
-		selected, resolveErr = uc.checkoutPolicies.Resolve(policy.Ref{
+		selected, resolveErr = uc.managedRuntime.HistoricalCheckout(ctx, conn, uc.checkoutPolicies, policy.Ref{
 			ID:      decision.PolicyID,
 			Version: decision.PolicyVersion,
 		})
@@ -195,7 +195,7 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 			return err
 		}
 
-		selected, err = uc.checkoutPolicies.Resolve(policy.Ref{
+		selected, err = uc.managedRuntime.HistoricalCheckout(ctx, conn, uc.checkoutPolicies, policy.Ref{
 			ID:      decision.PolicyID,
 			Version: decision.PolicyVersion,
 		})

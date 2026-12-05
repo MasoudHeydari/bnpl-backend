@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
@@ -133,7 +133,7 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 				return chargeErr
 			}
 
-			selected, resolveErr := uc.checkoutPolicies.Resolve(policy.Ref{
+			selected, resolveErr := uc.managedRuntime.HistoricalCheckout(ctx, conn, uc.checkoutPolicies, policy.Ref{
 				ID:      decision.PolicyID,
 				Version: decision.PolicyVersion,
 			})

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v3"
+	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/stretchr/testify/require"
 )
 

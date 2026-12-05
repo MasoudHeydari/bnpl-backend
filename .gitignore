@@ -112,3 +112,9 @@ deploy/infrastructure/local/alloy/logs/**/*.json
 
 # Local deployment env migration backup (contains credentials).
 .env.before-local-refactor
+
+# Temporary files
+/tmp/
+
+# Local Alloy logs
+/deploy/infrastructure/local/alloy/logs/

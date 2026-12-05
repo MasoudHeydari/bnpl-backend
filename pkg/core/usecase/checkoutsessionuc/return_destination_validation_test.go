@@ -9,7 +9,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 )
 
 func TestUpsertReturnDestinationInput_ValidateDestinationName(t *testing.T) {

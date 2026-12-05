@@ -14,11 +14,12 @@ import (
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout/businessrule"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v2"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
@@ -179,6 +180,7 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		newTestObserver(t),
 	)
 	require.NoError(t, err)
+	require.NoError(t, uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, adapterclock.NewFixed(now, time.UTC))))
 	h.uc = uc
 
 	return h

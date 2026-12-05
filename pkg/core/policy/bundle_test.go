@@ -7,8 +7,8 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
 )
 
 func TestTrustedCustomerBundle_MatchesFamilyTrustedRefs(t *testing.T) {

@@ -2,11 +2,11 @@ package config
 
 import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 )
 
 // returnURLPolicyForEnvironment maps runtime environment onto a
-// pkg/core/policy/returndestination Policy profile.
+// pkg/core/policy/staticpolicy/returndestination Policy profile.
 //
 // Development and test allow HTTP only for localhost / loopback hosts.
 // Every other environment, including unknown values, requires HTTPS.

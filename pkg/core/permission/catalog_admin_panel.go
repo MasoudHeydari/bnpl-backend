@@ -3,6 +3,11 @@ package permission
 // Admin-panel BNPL permissions from the Identity/FC catalog.
 
 var (
+	PoliciesReadAny     = permission("bnpl:policies:read:any", "Read business policies", "Allows reading policy definitions, versions and assignments.")
+	PoliciesManageAny   = permission("bnpl:policies:manage:any", "Manage business policy drafts", "Allows creating and editing draft policy definitions.")
+	PoliciesPublishAny  = permission("bnpl:policies:publish:any", "Publish business policies", "Allows approving a draft created by another administrator.")
+	PoliciesActivateAny = permission("bnpl:policies:activate:any", "Activate business policies", "Allows managing effective policy assignment intervals.")
+
 	CustomersReadAny = permission(
 		"bnpl:customers:read:any",
 		"Read any BNPL customer",
@@ -156,6 +161,7 @@ var (
 )
 
 var adminPanel = []Permission{
+	PoliciesReadAny, PoliciesManageAny, PoliciesPublishAny, PoliciesActivateAny,
 	CustomersReadAny,
 	CustomersBlockAny,
 	CustomersUnblockAny,

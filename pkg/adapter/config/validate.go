@@ -18,7 +18,7 @@ import (
 	adapterobjectstorage "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage"
 	taskadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	coretask "github.com/parstis/bnpl-backend/pkg/core/task"
 )
 

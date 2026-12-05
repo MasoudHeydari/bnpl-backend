@@ -6,7 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -23,6 +23,7 @@ type UseCase struct {
 	idGenerator      identifier.Generator
 	auditDestination string
 	importMaxItems   int
+	managedTerms     bool
 }
 
 // New constructs the allocation management use case with product guardrails.
@@ -47,3 +48,7 @@ func (uc *UseCase) tx(ctx context.Context, write bool, fn func(context.Context, 
 		})
 	})
 }
+
+// UseManagedTerms removes the compiled commercial ceiling from rule authoring.
+// The credit-grant transaction enforces the effective typed Policy Maker limit.
+func (uc *UseCase) UseManagedTerms() { uc.managedTerms = true }

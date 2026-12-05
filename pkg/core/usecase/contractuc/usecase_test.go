@@ -213,6 +213,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			newTestObserver(t),
 		)
 		require.NoError(t, err)
+		wireManagedPolicies(t, uc, clock)
 		require.Equal(t, settings, uc.CancellationSaga)
 	})
 

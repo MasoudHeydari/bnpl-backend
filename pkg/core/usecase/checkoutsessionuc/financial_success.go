@@ -8,7 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutverification/v1"
+	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutverification/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 

@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -48,12 +47,6 @@ func (uc *UseCase) eligibleTrustedOwner(ctx context.Context, tx repo.Tx, profile
 	}
 
 	return true, nil
-}
-
-// trustedInstallmentPolicy selects the agreed 200m-toman v2 limit; checkout/v2
-// is granted to the person in the SAME transaction that first creates credit.
-func (uc *UseCase) trustedInstallmentPolicy() (initialcreditlimit.Policy, error) {
-	return uc.initialLimitPolicies.Resolve(policy.Ref{ID: "customer_default_initial_limit", Version: "v2"})
 }
 
 func grantTrustedOwnerPolicies(ctx context.Context, q repo.PolicyAssignmentTxQueryer, owner model.CreditOwnerID, now time.Time) error {

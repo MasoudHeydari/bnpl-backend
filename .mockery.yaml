@@ -416,37 +416,37 @@ packages:
       OutboundHTTPMetrics:
       RuntimeMetrics:
 
-  github.com/parstis/bnpl-backend/pkg/core/policy/checkout:
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout:
     interfaces:
       Policy:
         config:
           structname: CheckoutPolicy
 
-  github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit:
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit:
     interfaces:
       Policy:
         config:
           structname: InitialCreditLimitPolicy
 
-  github.com/parstis/bnpl-backend/pkg/core/policy/collections:
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections:
     interfaces:
       Policy:
         config:
           structname: CollectionsPolicy
 
-  github.com/parstis/bnpl-backend/pkg/core/policy/merchantprovisioning:
+  github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning:
     interfaces:
       Policy:
         config:
           structname: MerchantProvisioningPolicy
 
-  github.com/parstis/bnpl-backend/pkg/core/policy/otp:
+  github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp:
     interfaces:
       Policy:
         config:
           structname: OTPPolicy
 
-  github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination:
+  github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination:
     interfaces:
       Policy:
         config:

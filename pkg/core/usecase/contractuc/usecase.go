@@ -14,9 +14,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // CancellationSagaSettings contains business-specific retry timing for the
@@ -31,6 +32,7 @@ type CancellationSagaSettings struct {
 
 // UseCase orchestrates checkout contract creation and activation.
 type UseCase struct {
+	managedRuntime             *policymanagementuc.Runtime
 	pool                       repo.Pool
 	customerProfile            repo.CustomerProfile
 	merchantProfile            repo.MerchantProfile
@@ -319,4 +321,18 @@ func New(
 		newCreditUsageGuard:                newCreditUsageGuard,
 		hostedCheckoutSync:                 noopHostedCheckoutSync{},
 	}, nil
+}
+
+// WithManagedPolicies wires the mandatory shared policy runtime before serving
+// requests. A nil runtime is a wiring error; methods never re-check it.
+func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
+	const op = "contractuc.UseCase.WithManagedPolicies"
+
+	if runtime == nil {
+		return fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	uc.managedRuntime = runtime
+
+	return nil
 }

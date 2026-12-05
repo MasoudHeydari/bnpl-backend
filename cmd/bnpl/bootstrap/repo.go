@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/inboxrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/managedpolicyrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantparticipationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
@@ -99,6 +100,7 @@ type Repos struct {
 
 	// PolicyAssignment stores runtime subject-to-policy assignment history.
 	PolicyAssignment repo.PolicyAssignment
+	ManagedPolicy    repo.ManagedPolicy
 	// TrustedMobile is the raw, immutable phone/national-ID membership table.
 	TrustedMobile repo.TrustedMobile
 
@@ -150,6 +152,7 @@ func NewRepos() Repos {
 		PaymentAttempt:             paymentattemptrp.New(),
 		RepaymentBatch:             repaymentbatchrp.New(),
 		PolicyAssignment:           policyassignmentrp.New(),
+		ManagedPolicy:              managedpolicyrp.New(),
 		TrustedMobile:              trustedmobilerp.New(),
 		PolicyAssignmentImport:     policyassignmentimportrp.New(),
 		Saga:                       sagarp.New(),

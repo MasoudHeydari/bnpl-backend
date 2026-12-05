@@ -49,7 +49,7 @@ func (uc *UseCase) validateRule(input RuleInput) error {
 		if input.CreditKind == model.PayNextMonthCreditKind {
 			terms = uc.monthly.Terms()
 		}
-		if model.ValidatePositiveAmountMinor(input.FixedAmountMinor) != nil || input.FixedAmountMinor > terms.MaxAmountMinor {
+		if model.ValidatePositiveAmountMinor(input.FixedAmountMinor) != nil || (!uc.managedTerms && input.FixedAmountMinor > terms.MaxAmountMinor) {
 			return invalidInput("fixed_amount_minor")
 		}
 	case model.DisabledCreditAllocationStrategy, model.DenyCreditAllocationStrategy, model.InheritCreditAllocationStrategy:

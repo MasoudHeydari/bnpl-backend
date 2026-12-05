@@ -22,11 +22,12 @@ import (
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v1"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
@@ -54,7 +55,6 @@ type createDeps struct {
 	allocation          *mock.CheckoutDecisionAllocation
 	allocationTx        *mock.CheckoutDecisionAllocationTxQueryer
 	policyAssignment    *mock.PolicyAssignment
-	policyAssignmentTx  *mock.PolicyAssignmentTxQueryer
 	installment         *mock.Installment
 	installmentTx       *mock.InstallmentTxQueryer
 	installmentCharge   *mock.InstallmentCharge
@@ -88,7 +88,6 @@ func newCreateDeps(t *testing.T, now time.Time) createDeps {
 		allocation:          mock.NewCheckoutDecisionAllocation(t),
 		allocationTx:        mock.NewCheckoutDecisionAllocationTxQueryer(t),
 		policyAssignment:    mock.NewPolicyAssignment(t),
-		policyAssignmentTx:  mock.NewPolicyAssignmentTxQueryer(t),
 		installment:         mock.NewInstallment(t),
 		installmentTx:       mock.NewInstallmentTxQueryer(t),
 		installmentCharge:   mock.NewInstallmentCharge(t),
@@ -147,16 +146,17 @@ func (d createDeps) newUseCase(t *testing.T) *decisionuc.UseCase {
 		panic(err)
 	}
 
-	return uc
-}
+	err = uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(
+		t,
+		d.clock,
+		managedpolicyfixture.WithCheckout(registry, checkoutcatalog.DefaultRef()),
+		managedpolicyfixture.WithCollections(d.clock.BusinessLocation()),
+	))
+	if err != nil {
+		panic(err)
+	}
 
-func (d createDeps) expectDefaultCheckoutPolicyAssignment(ctx context.Context) {
-	d.policyAssignmentTx.EXPECT().GetActiveForCustomerOrOwner(
-		ctx,
-		testifymock.Anything,
-		model.CheckoutPolicyFamily,
-		testifymock.Anything,
-	).Return(model.PolicyAssignment{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
+	return uc
 }
 
 // expectPeekReplay stubs the pre-Tx admission peek finding an existing
@@ -223,7 +223,6 @@ func (d createDeps) expectTxBindings() {
 	d.creditAccount.EXPECT().Tx(d.tx).Return(d.creditAccountTx).Once()
 	d.merchantProfile.EXPECT().Tx(d.tx).Return(d.merchantProfileTx).Once()
 	d.merchantOutlet.EXPECT().Tx(d.tx).Return(d.merchantOutletTx).Once()
-	d.policyAssignment.EXPECT().Tx(d.tx).Return(d.policyAssignmentTx).Once()
 	d.installment.EXPECT().Tx(d.tx).Return(d.installmentTx).Once()
 	d.installmentCharge.EXPECT().Tx(d.tx).Return(d.installmentChargeTx).Once()
 	d.outbox.EXPECT().Tx(d.tx).Return(d.outboxTx).Once()
@@ -460,7 +459,7 @@ func TestCreate_MissingBranch_ReturnsNotFound(t *testing.T) {
 	deps.expectPeekOutlet(t, ctx, posGpsID, model.MerchantOutlet{}, cerr.ResourceNotFound(errors.New("branch missing")))
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
-	deps.expectDefaultCheckoutPolicyAssignment(ctx)
+	// Outlet lookup fails before checkout-policy resolution.
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
@@ -504,7 +503,6 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 	deps.expectPeekOutlet(t, ctx, posGpsID, branch, nil)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
-	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
@@ -646,7 +644,6 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 	deps.expectPeekOutlet(t, ctx, posGpsID, branch, nil)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
-	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
@@ -806,7 +803,6 @@ func TestCreate_InstallmentCreateFailure_RollsBack(t *testing.T) {
 	deps.expectPeekOutlet(t, ctx, posGpsID, branch, nil)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
-	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
@@ -1161,7 +1157,6 @@ func TestCreate_OriginationDisabled_FailsClosedBeforePersist(t *testing.T) {
 	deps.expectPeekOutlet(t, ctx, posGpsID, branch, nil)
 	deps.expectConnTx(ctx)
 	deps.expectTxBindings()
-	deps.expectDefaultCheckoutPolicyAssignment(ctx)
 	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
 		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()

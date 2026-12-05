@@ -26,15 +26,16 @@ import (
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutorigin"
-	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutverification/v1"
-	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/otp"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutorigin"
+	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutverification/v1"
+	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
@@ -233,7 +234,6 @@ type harness struct {
 	peekKeyMissesRemaining int
 	confirmationAttemptID  model.ConfirmationAttemptID
 	idGenerator            *mock.IdentifierGenerator
-	policyAssignmentCQ     *mock.PolicyAssignmentConnQueryer
 }
 
 func newHarness(t *testing.T) *harness {
@@ -502,18 +502,6 @@ func newHarness(t *testing.T) *harness {
 	creditAccountRepo := &harnessCreditAccountRepo{conn: mock.NewCreditAccountConnQueryer(t)}
 
 	policyAssignmentRepo := mock.NewPolicyAssignment(t)
-	h.policyAssignmentCQ = mock.NewPolicyAssignmentConnQueryer(t)
-	policyAssignmentRepo.EXPECT().Conn(h.conn).Return(h.policyAssignmentCQ).Maybe()
-	// Ordinary customers have no trusted assignment; preview falls back to catalog default (v1).
-	h.policyAssignmentCQ.EXPECT().
-		GetActiveForCustomerOrOwner(
-			testifymock.Anything,
-			testifymock.Anything,
-			model.CheckoutPolicyFamily,
-			testifymock.Anything,
-		).
-		Return(model.PolicyAssignment{}, cerr.ResourceNotFound(nil)).
-		Maybe()
 
 	h.uc = &UseCase{
 		pool:                       h.pool,
@@ -551,6 +539,23 @@ func newHarness(t *testing.T) *harness {
 		idGenerator:                h.idGenerator,
 		observer:                   checkoutObserver,
 	}
+
+	// Credit-kind preview resolves current checkout terms through the managed
+	// Runtime. The fixture explicitly seeds the compiled default terms.
+	require.NoError(t, h.uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(
+		t,
+		adapterclock.NewFixed(now, time.UTC),
+		managedpolicyfixture.WithCheckout(checkoutPolicies, checkoutcatalog.DefaultRef()),
+		managedpolicyfixture.WithCollections(time.UTC),
+	)))
+
+	// Preview fences managed policy membership inside a transaction.
+	h.conn.EXPECT().
+		Tx(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, h.tx)
+		}).
+		Maybe()
 
 	installHarnessSaga(h)
 

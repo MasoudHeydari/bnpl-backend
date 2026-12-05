@@ -403,6 +403,19 @@ static_resources:
                             cluster: "bnpl_backend"
                             timeout: 30s
 
+                        # Business Policy Maker is gateway-authenticated; BNPL checks per-command permission.
+                        - match:
+                            path_separated_prefix: "/api/v1/admin/policies"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        - match:
+                            path_separated_prefix: "/api/v1/admin/policy"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
                         - match:
                             path_separated_prefix: "/api/v1/customer-credit"
                           route:

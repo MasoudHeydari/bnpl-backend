@@ -18,9 +18,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v1"
-	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v2"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
+	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -143,6 +143,8 @@ func (d originationDeps) newUseCase(t *testing.T) *UseCase {
 		newTestObserver(t),
 	)
 	require.NoError(t, err)
+
+	wireManagedPolicies(t, uc, d.clock)
 
 	return uc
 }

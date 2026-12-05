@@ -265,6 +265,102 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			SwaggerPath: "/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire",
 			Permission:  permission.MerchantTerminalsManageMerchant,
 		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policy/families",
+			SwaggerPath: "/api/v1/admin/policy/families",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/families/checkout/validate",
+			SwaggerPath: "/api/v1/admin/policy/families/{family}/validate",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/families/checkout/simulate",
+			SwaggerPath: "/api/v1/admin/policy/families/{family}/simulate",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policies",
+			SwaggerPath: "/api/v1/admin/policies",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policies",
+			SwaggerPath: "/api/v1/admin/policies",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions",
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions",
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{version_id}",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{version_id}",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions/" + uuid.NewString() + "/publish",
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{version_id}/publish",
+			Permission:  permission.PoliciesPublishAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policy/assignments",
+			SwaggerPath: "/api/v1/admin/policy/assignments",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/assignments",
+			SwaggerPath: "/api/v1/admin/policy/assignments",
+			Permission:  permission.PoliciesActivateAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/assignments/reorder",
+			SwaggerPath: "/api/v1/admin/policy/assignments/reorder",
+			Permission:  permission.PoliciesActivateAny,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/admin/policy/assignments/" + uuid.NewString() + "/expiration",
+			SwaggerPath: "/api/v1/admin/policy/assignments/{assignment_id}/expiration",
+			Permission:  permission.PoliciesActivateAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policy/decisions/" + uuid.NewString() + "/reasons",
+			SwaggerPath: "/api/v1/admin/policy/decisions/{decision_id}/reasons",
+			Permission:  permission.DecisionsReadAny,
+		},
 	}
 }
 
@@ -300,6 +396,11 @@ func allEndpointPermissions() []permission.Permission {
 		permission.MerchantTerminalsManageMerchant,
 		permission.MerchantsReadAny,
 		permission.MerchantsCreditProductsUpdateAny,
+		permission.PoliciesReadAny,
+		permission.PoliciesManageAny,
+		permission.PoliciesPublishAny,
+		permission.PoliciesActivateAny,
+		permission.DecisionsReadAny,
 	}
 }
 

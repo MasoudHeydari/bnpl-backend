@@ -18,7 +18,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -102,6 +102,8 @@ func (d submitPreparedFulfillmentDeps) useCase(t *testing.T) *UseCase {
 		newTestObserver(t),
 	)
 	require.NoError(t, err)
+
+	wireManagedPolicies(t, uc, d.clock)
 
 	return uc
 }

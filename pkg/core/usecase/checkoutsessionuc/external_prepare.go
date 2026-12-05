@@ -337,7 +337,7 @@ func (uc *UseCase) projectPersistedOffer(
 			return chargeErr
 		}
 
-		selected, resolveErr := uc.checkoutPolicies.Resolve(policy.Ref{
+		selected, resolveErr := uc.managedRuntime.HistoricalCheckout(ctx, conn, uc.checkoutPolicies, policy.Ref{
 			ID:      decision.PolicyID,
 			Version: decision.PolicyVersion,
 		})

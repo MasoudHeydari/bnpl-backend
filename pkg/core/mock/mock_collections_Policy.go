@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 	mock "github.com/stretchr/testify/mock"
 )
 

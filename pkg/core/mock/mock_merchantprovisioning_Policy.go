@@ -7,7 +7,7 @@ package mock
 import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/merchantprovisioning"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning"
 	mock "github.com/stretchr/testify/mock"
 )
 

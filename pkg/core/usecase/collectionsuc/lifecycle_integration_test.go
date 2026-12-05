@@ -21,16 +21,17 @@ import (
 	reconciliationevent "github.com/parstis/bnpl-backend/pkg/core/event/installmentpaymentreconciliation"
 	fc "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	cancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
-	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v1"
-	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v2"
-	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v3"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
+	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v1"
+	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
+	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	reconciliationuc "github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentreconciliationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 
 	"sync"
 	"testing"
@@ -55,8 +56,8 @@ import (
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/shortlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/repaymentreminder/v1"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptreconciliationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
@@ -140,6 +141,7 @@ func newCollectionsFixture(t *testing.T, locations ...*time.Location) *collectio
 		creditaccountrp.NewSharedCredit(),
 	)
 	require.NoError(t, err)
+	require.NoError(t, uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, clk)))
 	exec := func(t *testing.T, sql string, args ...any) {
 		t.Helper()
 		_, e := pool.Pool.Exec(ctx, sql, args...)
@@ -335,6 +337,7 @@ func TestPostgreSQLCollections_ReminderAtomicDispatch(t *testing.T) {
 		require.NoError(t, regErr)
 		reminder, e := repaymentreminderuc.New(pool, installmentrp.New(), contractrp.New(), repaymentreminderrp.New(), paymentattemptrp.New(), decisionrp.New(), checkoutPolicies, outbox, links, clk, uuidgen.New(), metricsnoop.New(), "bnpl.notifications.v1", "s.example.com", "https://pay.example.com/installments", 10)
 		require.NoError(t, e)
+		require.NoError(t, reminder.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, clk, managedpolicyfixture.WithReminder())))
 		return reminder
 	}
 	initialLinks := scalar(t, `SELECT count(*) FROM short_links`)
@@ -501,6 +504,7 @@ func (f *collectionsFixture) reminders(t *testing.T, at time.Time, outbox repo.O
 	require.NoError(t, regErr)
 	reminders, e := repaymentreminderuc.New(f.pool, installmentrp.New(), contractrp.New(), repaymentreminderrp.New(), paymentattemptrp.New(), decisionrp.New(), checkoutPolicies, outbox, links, clk, uuidgen.New(), metricsnoop.New(), "bnpl.notifications.v1", "s.example.com", "https://pay.example.com/installments", 10)
 	require.NoError(t, e)
+	require.NoError(t, reminders.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, clk, managedpolicyfixture.WithReminder())))
 	return reminders.WithDefaultNotifications(f.uc)
 }
 

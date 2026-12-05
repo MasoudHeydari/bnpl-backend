@@ -15,14 +15,15 @@ import (
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // decisionCreator is the slice of decisionuc.UseCase the checkout session
@@ -55,6 +56,7 @@ type contractCreator interface {
 // TODO(checkout-session-metrics): decide whether create/start/cancel rates belong
 // on BusinessMetrics; decisionuc/contractuc already take that dependency.
 type UseCase struct {
+	managedRuntime             *policymanagementuc.Runtime
 	pool                       repo.Pool
 	checkoutSession            repo.CheckoutSession
 	merchantProfile            repo.MerchantProfile
@@ -346,4 +348,18 @@ func New(
 		idGenerator:                idGenerator,
 		observer:                   observer,
 	}, nil
+}
+
+// WithManagedPolicies wires the mandatory shared policy runtime before serving
+// requests. A nil runtime is a wiring error; methods never re-check it.
+func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
+	const op = "checkoutsessionuc.UseCase.WithManagedPolicies"
+
+	if runtime == nil {
+		return fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	uc.managedRuntime = runtime
+
+	return nil
 }

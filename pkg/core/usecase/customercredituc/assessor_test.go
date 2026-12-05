@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v2"
+	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
 
 	"github.com/google/uuid"
 	testifymock "github.com/stretchr/testify/mock"
@@ -14,14 +14,13 @@ import (
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	corepolicy "github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/catalog"
-	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
+	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 )
@@ -33,6 +32,7 @@ func newAssessUseCase(
 	policyAssignment *mock.PolicyAssignment,
 	registry *initialcreditlimit.Registry,
 	defaultRef corepolicy.Ref,
+	selected initialcreditlimit.Policy,
 ) *customercredituc.UseCase {
 	t.Helper()
 
@@ -72,33 +72,31 @@ func newAssessUseCase(
 		mock.NewLogger(t),
 	)
 	require.NoError(t, err)
+	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: selected})
 
 	return uc
 }
 
-func expectAssessDefaultPolicyAssignment(
+func expectAssessConnTx(
 	t *testing.T,
 	pool *mock.Pool,
-	policyAssignment *mock.PolicyAssignment,
 	times int,
 ) {
 	t.Helper()
 
 	conn := mock.NewConn(t)
-	cq := mock.NewPolicyAssignmentConnQueryer(t)
+	tx := mock.NewTx(t)
 
 	pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).RunAndReturn(
 		func(ctx context.Context, handler repo.ConnHandler) error {
 			return handler(ctx, conn)
 		},
 	).Times(times)
-	policyAssignment.EXPECT().Conn(conn).Return(cq).Times(times)
-	cq.EXPECT().GetActiveForCustomerOrOwner(
-		testifymock.Anything,
-		testifymock.Anything,
-		model.InitialCreditLimitPolicyFamily,
-		testifymock.Anything,
-	).Return(model.PolicyAssignment{}, cerr.ResourceNotFound(errors.New("missing"))).Times(times)
+	conn.EXPECT().Tx(testifymock.Anything, testifymock.Anything).RunAndReturn(
+		func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, tx)
+		},
+	).Times(times)
 }
 
 func TestAssessInitialLimit_UsesInjectedPolicyRef(t *testing.T) {
@@ -121,8 +119,7 @@ func TestAssessInitialLimit_UsesInjectedPolicyRef(t *testing.T) {
 	require.NoError(t, err)
 
 	pool := mock.NewPool(t)
-	policyAssignment := mock.NewPolicyAssignment(t)
-	expectAssessDefaultPolicyAssignment(t, pool, policyAssignment, 1)
+	expectAssessConnTx(t, pool, 1)
 
 	client := mock.NewCreditAssessmentClient(t)
 	client.EXPECT().FetchSignals(testifymock.Anything, testifymock.Anything).
@@ -132,9 +129,10 @@ func TestAssessInitialLimit_UsesInjectedPolicyRef(t *testing.T) {
 		t,
 		client,
 		pool,
-		policyAssignment,
+		mock.NewPolicyAssignment(t),
 		registry,
 		ref,
+		policy,
 	)
 
 	result, err := uc.AssessInitialLimit(context.Background(), customercredituc.InitialLimitAssessmentInput{
@@ -168,8 +166,7 @@ func TestAssessInitialLimit_DeterministicAgainstRealPolicy(t *testing.T) {
 	terms := policy.Terms()
 
 	pool := mock.NewPool(t)
-	policyAssignment := mock.NewPolicyAssignment(t)
-	expectAssessDefaultPolicyAssignment(t, pool, policyAssignment, 2)
+	expectAssessConnTx(t, pool, 2)
 
 	client := mock.NewCreditAssessmentClient(t)
 	client.EXPECT().FetchSignals(testifymock.Anything, testifymock.Anything).
@@ -179,9 +176,10 @@ func TestAssessInitialLimit_DeterministicAgainstRealPolicy(t *testing.T) {
 		t,
 		client,
 		pool,
-		policyAssignment,
+		mock.NewPolicyAssignment(t),
 		registry,
 		policy.Ref(),
+		policy,
 	)
 
 	input := customercredituc.InitialLimitAssessmentInput{
@@ -221,8 +219,7 @@ func TestAssessInitialLimit_PropagatesClientError(t *testing.T) {
 	require.NoError(t, err)
 
 	pool := mock.NewPool(t)
-	policyAssignment := mock.NewPolicyAssignment(t)
-	expectAssessDefaultPolicyAssignment(t, pool, policyAssignment, 1)
+	expectAssessConnTx(t, pool, 1)
 
 	client := mock.NewCreditAssessmentClient(t)
 	client.EXPECT().FetchSignals(testifymock.Anything, testifymock.Anything).
@@ -232,9 +229,10 @@ func TestAssessInitialLimit_PropagatesClientError(t *testing.T) {
 		t,
 		client,
 		pool,
-		policyAssignment,
+		mock.NewPolicyAssignment(t),
 		registry,
 		policy.Ref(),
+		policy,
 	)
 
 	_, err = uc.AssessInitialLimit(context.Background(), customercredituc.InitialLimitAssessmentInput{

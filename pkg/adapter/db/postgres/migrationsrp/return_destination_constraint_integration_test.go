@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 )
 
 func TestReturnDestinationConstraints_PostgreSQLEnforcesGrammar(t *testing.T) {

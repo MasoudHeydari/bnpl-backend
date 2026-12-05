@@ -80,3 +80,16 @@ bnpl:stores:read:merchant
 ```
 
 Outlet-specific route and permission changes belong to the Outlet/Terminal refactoring; the list above reflects the current code, not the final Gateway route matrix.
+
+### Business Policy Maker (platform administration only)
+
+These permissions are not merchant-terminal permissions. They must be issued to authorized platform administrators through the Identity/FC catalog: `bnpl:policies:read:any`, `bnpl:policies:manage:any`, `bnpl:policies:publish:any`, `bnpl:policies:activate:any`. See [Policy Maker](../../frontend/policy-maker.fa.md).
+
+| Code | Covers |
+| --- | --- |
+| `bnpl:policies:read:any` | Family catalog (including each family's read-only `composition`), policies, versions, assignments |
+| `bnpl:policies:manage:any` | Create policy, create/edit draft, validate, simulate (a dry-run that writes no Decision) |
+| `bnpl:policies:publish:any` | Publish a version |
+| `bnpl:policies:activate:any` | Activate, expire and reorder assignments (reorder is limited to one family and one scope/subject) |
+
+Composition (`first_match`, `collect_matches`, `deny_overrides`) is declared in code per family and has no permission: no role can change it. Reading the structured reasons of a Decision uses the separate `bnpl:decisions:read:any`. Architecture: [Policy Maker](../../architecture/policy-maker.md).

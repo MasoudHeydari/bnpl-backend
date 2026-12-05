@@ -3,11 +3,12 @@ package checkoutsessionuc
 import (
 	"testing"
 
-	testifymock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v2"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v2"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
 func TestCreatePartner_TrustedAssignment_SurfacesPayIn3Preview(t *testing.T) {
@@ -32,26 +33,21 @@ func TestCreatePartner_TrustedAssignment_SurfacesPayIn3Preview(t *testing.T) {
 	bound.CustomerID = &h.customerID
 	h.expectPartnerCreateCustomerBind(unbound, bound)
 
+	// Replace the harness default (compiled v1 terms) with trusted v2 terms
+	// as the explicitly seeded current policy.
 	v2 := checkoutv2.New()
-	assignment := model.PolicyAssignment{
-		SubjectType:   model.CustomerPolicySubjectType,
-		SubjectID:     h.profileID.String(),
-		PolicyFamily:  model.CheckoutPolicyFamily,
-		PolicyID:      v2.Ref().ID,
-		PolicyVersion: v2.Ref().Version,
-	}
+	registry, err := checkoutcatalog.NewRegistry()
+	require.NoError(t, err)
 
-	// Replace the harness default (no assignment → catalog v1) with trusted v2.
-	h.policyAssignmentCQ.ExpectedCalls = nil
-	h.policyAssignmentCQ.Calls = nil
-	h.policyAssignmentCQ.EXPECT().
-		GetActiveForCustomerOrOwner(
-			testifymock.Anything,
-			testifymock.Anything,
-			model.CheckoutPolicyFamily,
-			testifymock.Anything,
-		).
-		Return(assignment, nil)
+	monthly, err := registry.ForCreditKind(model.PayNextMonthCreditKind)
+	require.NoError(t, err)
+
+	require.NoError(t, h.uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(
+		t,
+		h.uc.clock,
+		managedpolicyfixture.WithCheckoutPolicy(v2),
+		managedpolicyfixture.WithCheckoutPolicy(monthly),
+	)))
 
 	output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
 	require.NoError(t, err)

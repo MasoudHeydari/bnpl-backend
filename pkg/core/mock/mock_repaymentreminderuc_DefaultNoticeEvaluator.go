@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/defaultnotification/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/defaultnotification/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	mock "github.com/stretchr/testify/mock"
 )

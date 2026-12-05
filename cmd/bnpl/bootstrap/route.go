@@ -47,6 +47,7 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		a.UseCases.CustomerCredit,
 		a.UseCases.MerchantTerminal,
 		routes.RegisterOptions{
+			PolicyManagement:           a.UseCases.PolicyManagement,
 			CreditAllocation:           a.UseCases.CreditAllocation,
 			CreditAllocationOptions:    creditallocationrs.RegisterOptions{ImportMaxItems: a.Config.Usecases.CreditAllocation.EffectiveMaxItems(), ImportMaxBodyBytes: a.Config.Usecases.CreditAllocation.EffectiveMaxBodyBytes()},
 			RepaymentBatchProviderCode: a.Config.External.FinancialCore.CheckoutPaymentProviderCode,

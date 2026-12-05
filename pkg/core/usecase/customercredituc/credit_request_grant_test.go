@@ -17,11 +17,11 @@ import (
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v2"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/catalog"
-	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/v1"
-	initialcreditlimitv3 "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/v3"
+	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
+	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
+	initialcreditlimitv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 )
@@ -247,6 +247,23 @@ func (g *grantingCreditAllocation) ListPendingRequests(context.Context, model.Cr
 	return nil, nil
 }
 
+// fixedInitialCreditSource is a deterministic test-only InitialCreditSource
+// standing in for the database-backed managed runtime.
+type fixedInitialCreditSource struct {
+	selected initialcreditlimit.Policy
+}
+
+func (s fixedInitialCreditSource) CurrentInitialCredit(
+	context.Context,
+	repo.Tx,
+	model.CreditKind,
+	model.Currency,
+	model.CreditAllocationScope,
+	model.CreditOwnerID,
+) (initialcreditlimit.Policy, error) {
+	return s.selected, nil
+}
+
 func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T) {
 	t.Parallel()
 
@@ -334,10 +351,10 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	).Return(model.CreditAccount{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 
 	var (
-		nilActorID        *uuid.UUID
-		nilPriorDecision  *model.DecisionID
+		nilActorID         *uuid.UUID
+		nilPriorDecision   *model.DecisionID
 		nilReviewableUntil *time.Time
-		nilExpiresAt      *time.Time
+		nilExpiresAt       *time.Time
 	)
 	decision.EXPECT().Tx(tx).Return(decisionTx).Once()
 	decisionTx.EXPECT().Create(
@@ -431,6 +448,7 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		mock.NewLogger(t),
 	)
 	require.NoError(t, err)
+	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: monthlyPolicy})
 
 	output, err := uc.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{
 		SubjectID:  model.SubjectID(uuid.New()),

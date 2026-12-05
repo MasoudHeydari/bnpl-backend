@@ -528,9 +528,9 @@ func TestCreatePartner_CreditLimitMissing_SurfacesInCreditKindsPreview(t *testin
 	installments := byKind[model.PayInInstallmentsCreditKind]
 	require.False(t, installments.Available)
 	require.NotNil(t, installments.Reason)
-	// Ordinary catalog default is Checkout Policy v1 (pay_in_4), which requires
-	// upfront payment and stays unavailable while the launch rule is FullFinancingOnly.
-	require.Equal(t, "CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE", installments.Reason.Code)
+	// The managed Runtime selects the seeded pay_in_4 terms, which always use
+	// full financing, so availability is decided by the missing credit account.
+	require.Equal(t, "CREDIT_NOT_ASSIGNED", installments.Reason.Code)
 	require.Equal(t, model.PayIn4RepaymentPlan, installments.RepaymentPlan)
 	require.Equal(t, 4, installments.InstallmentCount)
 	require.False(t, byKind[model.PayNextMonthCreditKind].Available)

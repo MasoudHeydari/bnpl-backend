@@ -12,12 +12,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // UseCase assesses collections default entry and recovery for customers.
 type UseCase struct {
+	managedRuntime      *policymanagementuc.Runtime
 	pool                repo.Pool
 	customerProfile     repo.CustomerProfile
 	sharedCredit        repo.SharedCredit
@@ -155,4 +157,18 @@ func (uc *UseCase) nextUUID() (uuid.UUID, error) {
 		return uuid.Nil, cerr.InternalError(fmt.Errorf("collections identifier generator returned invalid UUID"))
 	}
 	return id, nil
+}
+
+// WithManagedPolicies wires the mandatory shared policy runtime before serving
+// requests. A nil runtime is a wiring error; methods never re-check it.
+func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
+	const op = "collectionsuc.UseCase.WithManagedPolicies"
+
+	if runtime == nil {
+		return fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	uc.managedRuntime = runtime
+
+	return nil
 }

@@ -355,3 +355,6 @@ error.credit_request_identity_mismatch: "اطلاعات هویتی شما تغی
 
 error.credit_allocation_currency_not_supported: "این ارز برای تخصیص اعتبار پشتیبانی نمی‌شود."
 error.default.unsupported_media_type: "نوع محتوای درخواست پشتیبانی نمی‌شود."
+
+success.policy_retrieved: "اطلاعات سیاست دریافت شد."
+success.policy_configured: "تنظیمات سیاست ثبت شد."

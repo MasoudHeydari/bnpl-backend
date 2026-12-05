@@ -279,8 +279,8 @@ CREATE TABLE IF NOT EXISTS decisions (
     OR idempotency_fingerprint ~ '^sha256:[0-9a-f]{64}$'),
 CONSTRAINT chk_decisions_idempotency CHECK ((idempotency_key = '' AND idempotency_fingerprint = '')
     OR (idempotency_key <> '' AND idempotency_fingerprint <> '')),
-CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override')),
-CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key')),
+CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override', 'policy_governance')),
+CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment')),
 CONSTRAINT chk_decisions_outcome CHECK (outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')),
 CONSTRAINT chk_decisions_actor_type CHECK (actor_type IN ('system', 'admin')),
 CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
@@ -391,8 +391,97 @@ COMMENT ON COLUMN customer_profiles.external_subject_id IS 'Identity Service sub
 -- Runtime business data mapping a generic subject to one versioned policy
 -- family. Policy definitions/limits live in code; this table stores only who
 -- receives which policy and preserves assignment history over time.
+-- Business-owned policies. Configuration versions are immutable after publication;
+-- only effective assignment intervals can be closed or replaced.
+CREATE TABLE IF NOT EXISTS policies (
+    id uuid PRIMARY KEY,
+    family text NOT NULL CHECK (char_length(family) BETWEEN 1 AND 64),
+    code text NOT NULL CHECK (code ~ '^[a-z][a-z0-9_]{0,63}$'),
+    name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 200),
+    created_by uuid NOT NULL,
+    created_at timestamptz NOT NULL,
+    UNIQUE (family, code)
+);
+
+-- Each family has an independent cache revision. Readers fence it with the
+-- same transaction-scoped lock as assignment writers.
+CREATE TABLE IF NOT EXISTS policy_family_revisions (
+    family text PRIMARY KEY CHECK (char_length(family) BETWEEN 1 AND 64),
+    revision bigint NOT NULL CHECK (revision > 0)
+);
+
+-- Successful command receipts are immutable, including their original result.
+-- This is technical idempotency evidence, not a business Decision.
+CREATE TABLE IF NOT EXISTS policy_command_receipts (
+    operation text NOT NULL CHECK (char_length(operation) BETWEEN 1 AND 64),
+    command_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    target_id uuid NOT NULL,
+    fingerprint text NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
+    response jsonb NOT NULL,
+    PRIMARY KEY (operation, command_id)
+);
+CREATE INDEX IF NOT EXISTS idx_policy_command_editors ON policy_command_receipts (target_id,actor_id) WHERE operation='edit_draft';
+
+CREATE TABLE IF NOT EXISTS policy_versions (
+    id uuid PRIMARY KEY,
+    policy_id uuid NOT NULL REFERENCES policies (id),
+    version integer NOT NULL CHECK (version > 0),
+    revision integer NOT NULL CHECK (revision > 0),
+    schema_version integer NOT NULL CHECK (schema_version > 0),
+    evaluator_version text NOT NULL CHECK (char_length(evaluator_version) BETWEEN 1 AND 64),
+    configuration jsonb NOT NULL CHECK (jsonb_typeof(configuration) = 'object'),
+    conditions jsonb NOT NULL DEFAULT 'null'::jsonb CHECK (jsonb_typeof(conditions) IN ('object', 'null')),
+    created_by uuid NOT NULL,
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    updated_by uuid NOT NULL,
+    published_at timestamptz NULL,
+    published_by uuid NULL,
+    CHECK ((published_at IS NULL) = (published_by IS NULL)),
+    UNIQUE (policy_id, version)
+);
+
+-- Enforce publication immutability even if a future runtime caller forgets
+-- the optimistic-lock predicate. Draft identity and evaluator are immutable.
+CREATE OR REPLACE FUNCTION bnpl.guard_policy_version_update() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF OLD.published_at IS NOT NULL OR NEW.id IS DISTINCT FROM OLD.id
+        OR NEW.policy_id IS DISTINCT FROM OLD.policy_id OR NEW.version IS DISTINCT FROM OLD.version
+        OR NEW.schema_version IS DISTINCT FROM OLD.schema_version
+        OR NEW.evaluator_version IS DISTINCT FROM OLD.evaluator_version
+        OR NEW.created_by IS DISTINCT FROM OLD.created_by OR NEW.created_at IS DISTINCT FROM OLD.created_at
+        OR NEW.revision <> OLD.revision + 1 THEN
+        RAISE EXCEPTION 'immutable policy version or invalid revision' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.published_at IS NOT NULL AND (NEW.configuration IS DISTINCT FROM OLD.configuration OR NEW.conditions IS DISTINCT FROM OLD.conditions) THEN
+        RAISE EXCEPTION 'publication must not edit a draft' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+DROP TRIGGER IF EXISTS guard_policy_version_update ON policy_versions;
+CREATE TRIGGER guard_policy_version_update BEFORE UPDATE ON policy_versions
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_policy_version_update();
+
+-- Structured evidence is attached only to significant business decisions.
+CREATE TABLE IF NOT EXISTS decision_reasons (
+    decision_id uuid NOT NULL REFERENCES decisions (id),
+    sequence_no integer NOT NULL CHECK (sequence_no > 0),
+    reason_code text NOT NULL CHECK (char_length(reason_code) BETWEEN 1 AND 128),
+    rule_code text NOT NULL CHECK (char_length(rule_code) BETWEEN 1 AND 128),
+    rule_version text NOT NULL CHECK (char_length(rule_version) BETWEEN 1 AND 64),
+    evaluation_outcome text NOT NULL CHECK (evaluation_outcome IN ('passed','failed','not_applicable')),
+    evidence jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(evidence) = 'object'),
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (decision_id, sequence_no)
+);
+
 CREATE TABLE IF NOT EXISTS policy_assignments (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    managed_version_id uuid NULL REFERENCES policy_versions (id),
+    priority integer NOT NULL DEFAULT 0 CHECK (priority BETWEEN -100000 AND 100000),
     subject_type text NOT NULL,
     subject_id text NOT NULL,
     policy_family text NOT NULL,
@@ -412,7 +501,11 @@ CREATE TABLE IF NOT EXISTS policy_assignments (
 -- Historical rows remain queryable after they are closed.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_policy_assignments_open ON policy_assignments (subject_type, subject_id, policy_family)
 WHERE
-    valid_until IS NULL;
+    valid_until IS NULL AND managed_version_id IS NULL;
+
+-- Managed rows can have several simultaneously applicable priorities.
+CREATE INDEX IF NOT EXISTS idx_managed_policy_assignment_scope ON policy_assignments (policy_family, subject_type, subject_id, priority DESC, valid_from) WHERE managed_version_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_managed_policy_assignment_version ON policy_assignments (managed_version_id) WHERE managed_version_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_policy_assignments_active_lookup ON policy_assignments (subject_type, subject_id, policy_family, valid_from DESC);
 
@@ -3079,6 +3172,14 @@ GRANT SELECT, INSERT ON bnpl.customer_profiles TO bnpl;
 
 GRANT UPDATE (status, updated_at) ON bnpl.customer_profiles TO bnpl;
 
+GRANT EXECUTE ON FUNCTION bnpl.guard_policy_version_update () TO bnpl;
+GRANT SELECT, INSERT ON bnpl.policies TO bnpl;
+GRANT SELECT, INSERT ON bnpl.policy_family_revisions TO bnpl;
+GRANT UPDATE (revision) ON bnpl.policy_family_revisions TO bnpl;
+GRANT SELECT, INSERT ON bnpl.policy_command_receipts TO bnpl;
+GRANT SELECT, INSERT ON bnpl.policy_versions TO bnpl;
+GRANT UPDATE (configuration, conditions, revision, updated_at, updated_by, published_at, published_by) ON bnpl.policy_versions TO bnpl;
+GRANT SELECT, INSERT ON bnpl.decision_reasons TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_assignments TO bnpl;
 
 GRANT UPDATE (updated_at, valid_until) ON bnpl.policy_assignments TO bnpl;

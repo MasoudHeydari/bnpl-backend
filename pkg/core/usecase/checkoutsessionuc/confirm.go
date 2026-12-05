@@ -10,7 +10,7 @@ import (
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
@@ -1046,7 +1046,7 @@ func (uc *UseCase) contractRequiresInitialPayment(ctx context.Context, contract 
 		return false, err
 	}
 
-	selected, err := uc.checkoutPolicies.Resolve(ref)
+	selected, err := uc.managedRuntime.ReadCheckout(ctx, uc.pool, uc.checkoutPolicies, ref)
 	if err != nil {
 		return false, err
 	}

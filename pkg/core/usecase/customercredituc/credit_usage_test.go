@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v2"
+	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
 
 	"github.com/google/uuid"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"

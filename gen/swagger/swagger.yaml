@@ -2520,6 +2520,88 @@ definitions:
     - DirectSettlementModel
     - BankSettlementModel
     - MerchantFundedSettlementModel
+  policymanagementuc.AssignmentInput:
+    properties:
+      id:
+        type: string
+      priority:
+        type: integer
+      reason:
+        type: string
+      scope:
+        type: string
+      subject_id:
+        type: string
+      valid_from:
+        type: string
+      valid_until:
+        type: string
+      version_id:
+        type: string
+    type: object
+  policymanagementuc.DefinitionInput:
+    properties:
+      code:
+        type: string
+      family:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  policymanagementuc.ExpireInput:
+    properties:
+      command_id:
+        type: string
+      reason:
+        type: string
+      valid_until:
+        type: string
+    type: object
+  policymanagementuc.PublishInput:
+    properties:
+      command_id:
+        type: string
+      expected_revision:
+        type: integer
+      reason:
+        type: string
+    type: object
+  policymanagementuc.ReorderInput:
+    properties:
+      command_id:
+        type: string
+      family:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/policymanagementuc.ReorderItem'
+        type: array
+      reason:
+        type: string
+      scope:
+        description: Scope defaults to "global" when empty.
+        type: string
+      subject_id:
+        description: SubjectID defaults to "*" for the global scope.
+        type: string
+    type: object
+  policymanagementuc.ReorderItem:
+    properties:
+      assignment_id:
+        type: string
+      priority:
+        type: integer
+      replacement_id:
+        type: string
+    type: object
+  policymanagementuc.SimulationInput:
+    type: object
+  policymanagementuc.ValidateInput:
+    type: object
+  policymanagementuc.VersionInput:
+    type: object
   repaymentbatchrs.BatchStatusSchema:
     properties:
       currency:
@@ -2789,6 +2871,12 @@ definitions:
       trace_id:
         example: 4bf92f3577b34da6a3ce929d0e0e4736
         type: string
+    type: object
+  serdser.SuccessResponse:
+    properties:
+      data: {}
+      meta:
+        $ref: '#/definitions/serdser.SuccessMeta'
     type: object
 info:
   contact: {}
@@ -5037,6 +5125,2725 @@ paths:
       summary: Enable or disable a merchant credit kind (admin)
       tags:
       - Merchant Credit Products Admin
+  /api/v1/admin/policies:
+    get:
+      description: Requires bnpl:policies:read:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Page size, 1 to 100
+        in: query
+        name: limit
+        type: integer
+      - description: Exclusive keyset cursor
+        in: query
+        name: after
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: List policy definitions
+      tags:
+      - Policy Maker
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:policies:manage:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Request body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/policymanagementuc.DefinitionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Create a policy definition
+      tags:
+      - Policy Maker
+  /api/v1/admin/policies/{policy_id}:
+    get:
+      description: Requires bnpl:policies:read:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: policy_id
+        in: path
+        name: policy_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Get policy definition
+      tags:
+      - Policy Maker
+  /api/v1/admin/policies/{policy_id}/versions:
+    get:
+      description: Requires bnpl:policies:read:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: policy_id
+        in: path
+        name: policy_id
+        required: true
+        type: string
+      - description: Page size, 1 to 100
+        in: query
+        name: limit
+        type: integer
+      - description: Exclusive keyset cursor
+        in: query
+        name: after
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: List policy configuration versions
+      tags:
+      - Policy Maker
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:policies:manage:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: policy_id
+        in: path
+        name: policy_id
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/policymanagementuc.VersionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Create a draft version
+      tags:
+      - Policy Maker
+  /api/v1/admin/policies/{policy_id}/versions/{version_id}:
+    get:
+      description: Requires bnpl:policies:read:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: policy_id
+        in: path
+        name: policy_id
+        required: true
+        type: string
+      - description: version_id
+        in: path
+        name: version_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Get a version
+      tags:
+      - Policy Maker
+    put:
+      consumes:
+      - application/json
+      description: Requires bnpl:policies:manage:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: policy_id
+        in: path
+        name: policy_id
+        required: true
+        type: string
+      - description: version_id
+        in: path
+        name: version_id
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/policymanagementuc.VersionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Edit a draft version
+      tags:
+      - Policy Maker
+  /api/v1/admin/policies/{policy_id}/versions/{version_id}/publish:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:policies:publish:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:publish:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: policy_id
+        in: path
+        name: policy_id
+        required: true
+        type: string
+      - description: version_id
+        in: path
+        name: version_id
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/policymanagementuc.PublishInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Approve and publish a version
+      tags:
+      - Policy Maker
+  /api/v1/admin/policy/assignments:
+    get:
+      description: Requires bnpl:policies:read:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Page size, 1 to 100
+        in: query
+        name: limit
+        type: integer
+      - description: Exclusive keyset cursor
+        in: query
+        name: after
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: List effective assignment history
+      tags:
+      - Policy Maker
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:policies:activate:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:activate:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Request body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/policymanagementuc.AssignmentInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Activate or schedule a published version
+      tags:
+      - Policy Maker
+  /api/v1/admin/policy/assignments/{assignment_id}/expiration:
+    put:
+      consumes:
+      - application/json
+      description: Requires bnpl:policies:activate:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:activate:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: assignment_id
+        in: path
+        name: assignment_id
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/policymanagementuc.ExpireInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Shorten an assignment interval
+      tags:
+      - Policy Maker
+  /api/v1/admin/policy/assignments/reorder:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:policies:activate:any. Every item must belong to
+        the request family, scope and subject_id (scope defaults to global and subject_id
+        to *); cross-subject reorders are rejected with 409.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:activate:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Request body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/policymanagementuc.ReorderInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Atomically reorder effective assignments
+      tags:
+      - Policy Maker
+  /api/v1/admin/policy/decisions/{decision_id}/reasons:
+    get:
+      description: Requires bnpl:decisions:read:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:decisions:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Decision UUID
+        in: path
+        name: decision_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Read structured decision evidence
+      tags:
+      - Policy Maker
+  /api/v1/admin/policy/families:
+    get:
+      description: Requires bnpl:policies:read:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Read supported policy schemas
+      tags:
+      - Policy Maker
+  /api/v1/admin/policy/families/{family}/simulate:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:policies:manage:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: family
+        in: path
+        name: family
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/policymanagementuc.SimulationInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Simulate a hypothetical policy
+      tags:
+      - Policy Maker
+  /api/v1/admin/policy/families/{family}/validate:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:policies:manage:any.
+      parameters:
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated auth-context UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:policies:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation header
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: family
+        in: path
+        name: family
+        required: true
+        type: string
+      - description: Request body
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/policymanagementuc.ValidateInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.SuccessResponse'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Validate a hypothetical policy document
+      tags:
+      - Policy Maker
   /api/v1/checkout-decisions:
     post:
       consumes:

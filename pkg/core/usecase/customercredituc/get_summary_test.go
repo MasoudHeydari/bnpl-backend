@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v2"
+	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
 
 	"github.com/google/uuid"
 	testifymock "github.com/stretchr/testify/mock"
@@ -17,9 +17,9 @@ import (
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/catalog"
-	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
+	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 )
@@ -92,6 +92,7 @@ func newSummaryUseCase(
 		mock.NewLogger(t),
 	)
 	require.NoError(t, err)
+	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: policy})
 
 	return uc
 }
@@ -111,23 +112,6 @@ func expectSummaryResolveActive(
 		Status:             extcustomer.ActiveStatus,
 		NationalCode:       "0012345678",
 	}, nil).Once()
-}
-
-func expectSummaryPolicyAssignmentDefault(
-	t *testing.T,
-	tx *mock.Tx,
-	policyAssignment *mock.PolicyAssignment,
-) {
-	t.Helper()
-
-	txQ := mock.NewPolicyAssignmentTxQueryer(t)
-	policyAssignment.EXPECT().Tx(tx).Return(txQ).Once()
-	txQ.EXPECT().GetActiveForCustomerOrOwner(
-		testifymock.Anything,
-		testifymock.Anything,
-		model.InitialCreditLimitPolicyFamily,
-		testifymock.Anything,
-	).Return(model.PolicyAssignment{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 }
 
 func TestGetSummary_ExpiredLimit_ReturnsExpiredNotZeroAssigned(t *testing.T) {
@@ -193,7 +177,6 @@ func TestGetSummary_ExpiredLimit_ReturnsExpiredNotZeroAssigned(t *testing.T) {
 		Once()
 
 	creditAccount.EXPECT().Tx(tx).Return(creditAccountTx).Once()
-	expectSummaryPolicyAssignmentDefault(t, tx, policyAssignment)
 	creditAccountTx.EXPECT().
 		ExpireDueByCustomerIDAndCurrency(
 			testifymock.Anything,
@@ -329,7 +312,6 @@ func TestGetSummary_ActiveLimit_UsesInternalCustomerIDNotExternal(t *testing.T) 
 		Once()
 
 	creditAccount.EXPECT().Tx(tx).Return(creditAccountTx).Once()
-	expectSummaryPolicyAssignmentDefault(t, tx, policyAssignment)
 	creditAccountTx.EXPECT().
 		ExpireDueByCustomerIDAndCurrency(testifymock.Anything, profileID, model.IRRCurrency, now).
 		Return(nil).
@@ -468,7 +450,6 @@ func TestGetSummary_NoLimit_ReturnsNotAssigned(t *testing.T) {
 		Once()
 
 	creditAccount.EXPECT().Tx(tx).Return(creditAccountTx).Once()
-	expectSummaryPolicyAssignmentDefault(t, tx, policyAssignment)
 	creditAccountTx.EXPECT().
 		ExpireDueByCustomerIDAndCurrency(testifymock.Anything, profileID, model.IRRCurrency, now).
 		Return(nil).

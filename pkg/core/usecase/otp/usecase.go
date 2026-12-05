@@ -10,7 +10,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
-	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/otp"
+	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 

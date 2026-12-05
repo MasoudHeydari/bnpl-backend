@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 

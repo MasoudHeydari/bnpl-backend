@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v1"
+	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v1"
 )
 
 func TestCollectionsPolicy_EntryAndRecoveryBoundaries(t *testing.T) {

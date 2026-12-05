@@ -495,7 +495,7 @@ Notification owns durable `SubmitNotification` acceptance for customer token che
 
 ### Checkout session OTP
 
-Code length, lifetime (2m), wrong-code attempt budget (5), send cooldown (60s), and sends per checkout (3) are immutable security policy (`pkg/core/policy/otp`, `V1`). They are deliberately **not** configurable; the retired `CHECKOUT_SESSION_OTP_TTL` and `CHECKOUT_SESSION_OTP_MAX_ATTEMPTS` keys are ignored if still set in the environment.
+Code length, lifetime (2m), wrong-code attempt budget (5), send cooldown (60s), and sends per checkout (3) are immutable security policy (`pkg/core/policy/staticpolicy/otp`, `V1`). They are deliberately **not** configurable; the retired `CHECKOUT_SESSION_OTP_TTL` and `CHECKOUT_SESSION_OTP_MAX_ATTEMPTS` keys are ignored if still set in the environment.
 
 | Key | Source | Required | Default | Notes |
 | --- | --- | --- | --- | --- |

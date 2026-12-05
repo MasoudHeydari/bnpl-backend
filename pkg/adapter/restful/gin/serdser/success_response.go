@@ -19,6 +19,8 @@ import (
 type SuccessCode string
 
 const (
+	SuccessCodePolicyRetrieved            SuccessCode = "POLICY_RETRIEVED"
+	SuccessCodePolicyConfigured           SuccessCode = "POLICY_CONFIGURED"
 	SuccessCodeCreditRequestReceived      SuccessCode = "CREDIT_REQUEST_RECEIVED"
 	SuccessCodeCreditRequestRejected      SuccessCode = "CREDIT_REQUEST_REJECTED"
 	SuccessCodeCreditAllocationConfigured SuccessCode = "CREDIT_ALLOCATION_CONFIGURED"
@@ -521,6 +523,8 @@ var (
 	SuccessMessageCreditRequestReceived         = SuccessMessageKey{value: "success.credit_request_received"}
 	SuccessMessageCreditRequestRejected         = SuccessMessageKey{value: "success.credit_request_rejected"}
 	SuccessMessageCreditRequestIdentityMismatch = SuccessMessageKey{value: "success.credit_request_identity_mismatch"}
+	SuccessMessagePolicyRetrieved               = SuccessMessageKey{value: "success.policy_retrieved"}
+	SuccessMessagePolicyConfigured              = SuccessMessageKey{value: "success.policy_configured"}
 	SuccessMessageCreditAllocationConfigured    = SuccessMessageKey{value: "success.credit_allocation_configured"}
 	SuccessMessageCreditAllocationRetrieved     = SuccessMessageKey{value: "success.credit_allocation_retrieved"}
 )

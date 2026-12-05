@@ -8,8 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -133,7 +132,7 @@ func installmentIDs(installments []model.Installment) []model.InstallmentID {
 }
 
 func (uc *UseCase) loadPersistedInstallmentOffer(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	installmentQ repo.InstallmentTxQueryer,
 	installmentChargeQ repo.InstallmentChargeTxQueryer,
 	allocation model.CheckoutDecisionAllocation,
@@ -157,7 +156,7 @@ func (uc *UseCase) loadPersistedInstallmentOffer(
 		return nil, nil, err
 	}
 
-	selectedPolicy, err := uc.resolveCheckoutPolicyRef(policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
+	selectedPolicy, err := uc.resolveCheckoutPolicyRef(ctx, tx, policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -175,7 +174,7 @@ func (uc *UseCase) loadPersistedInstallmentOffer(
 // transaction. Calculation uses the same checkout policy schedule builder that
 // previously lived only in a standalone installment-offer use case.
 func (uc *UseCase) createApprovedDecisionInstallments(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	selectedPolicy checkout.Policy,
 	installmentQ repo.InstallmentTxQueryer,
 	installmentChargeQ repo.InstallmentChargeTxQueryer,
@@ -205,7 +204,7 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 	}
 
 	installments, charges, err := uc.persistOfferedInstallments(
-		ctx,
+		ctx, tx,
 		installmentQ,
 		installmentChargeQ,
 		allocation,
@@ -222,7 +221,7 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 }
 
 func (uc *UseCase) persistOfferedInstallments(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	installmentQ repo.InstallmentTxQueryer,
 	installmentChargeQ repo.InstallmentChargeTxQueryer,
 	allocation model.CheckoutDecisionAllocation,
@@ -234,9 +233,12 @@ func (uc *UseCase) persistOfferedInstallments(
 	installments := make([]model.Installment, 0, len(drafts))
 	allCharges := make([]model.InstallmentCharge, 0)
 
-	// Stamp the build-time Current Collections rule onto every obligation so
+	// Stamp the effective Collections rule onto every obligation so
 	// later assessment never silently adopts a newer rule.
-	collectionsRule := collectionsv3.New(uc.clock.BusinessLocation())
+	collectionsRule, err := uc.managedRuntime.CurrentCollections(ctx, tx, uc.clock.BusinessLocation())
+	if err != nil {
+		return nil, nil, err
+	}
 
 	for _, draft := range drafts {
 		row, err := installmentQ.Create(
@@ -256,7 +258,7 @@ func (uc *UseCase) persistOfferedInstallments(
 			selectedPolicy.Terms().Repayment.GracePeriodDays,
 			collectionsRule.ID(),
 			collectionsRule.Version(),
-			collectionsv3.DefaultAfterDays,
+			collectionsRule.Configuration().DefaultAfterDays,
 			model.OfferedInstallmentStatus,
 			0,
 			nil,

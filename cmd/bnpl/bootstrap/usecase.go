@@ -10,13 +10,18 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
-	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v1"
-	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v2"
-	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v3"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/catalog"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
+	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v1"
+	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
+	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
+	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
+	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/collectionsuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
@@ -37,6 +42,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/outboxpublisheruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptexpirationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptreconciliationuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/sagaexecutoruc"
@@ -116,6 +122,8 @@ type UseCases struct {
 
 	// CreditAllocation manages named and public credit allocation.
 	CreditAllocation *creditallocationuc.UseCase
+	// PolicyManagement owns published business policy administration.
+	PolicyManagement *policymanagementuc.UseCase
 
 	// ShortLink creates and resolves modular opaque URL short links.
 	ShortLink *shortlinkuc.UseCase
@@ -803,6 +811,42 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct merchant provisioning use case: %w", op, err)
 	}
 
+	policyRegistry, err := dynamicpolicy.NewRegistry(merchantprovisioningv1.Family(), initialcreditlimit.Family(), reminderv1.Family(), configuredcheckout.Family(), collectionsv3.Family())
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: build managed policy registry: %w", op, err)
+	}
+	policyManagement, err := policymanagementuc.New(a.Pool, a.Repos.ManagedPolicy, a.Repos.Decision, a.Infrastructure.Clock, policyRegistry)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct policy management: %w", op, err)
+	}
+	managedRuntime, err := policymanagementuc.NewRuntime(a.Repos.ManagedPolicy, policyRegistry, a.Infrastructure.Clock)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct managed runtime: %w", op, err)
+	}
+
+	// The managed policy runtime is mandatory. A use case that cannot be wired
+	// is a configuration error at startup, never a silent compiled fallback.
+	for _, wire := range []struct {
+		name string
+		with func(*policymanagementuc.Runtime) error
+	}{
+		{name: "collections", with: collectionsUseCase.WithManagedPolicies},
+		{name: "installment lifecycle", with: installmentLifecycleUseCase.WithManagedPolicies},
+		{name: "customer credit", with: customerCreditUseCase.WithManagedPolicies},
+		{name: "decision", with: decisionUseCase.WithManagedPolicies},
+		{name: "contract", with: contractUseCase.WithManagedPolicies},
+		{name: "checkout session", with: checkoutSessionUseCase.WithManagedPolicies},
+		{name: "repayment reminder", with: repaymentReminderUseCase.WithManagedPolicies},
+		{name: "merchant provisioning", with: merchantProvisioningUseCase.WithManagedPolicies},
+	} {
+		err = wire.with(managedRuntime)
+		if err != nil {
+			return UseCases{}, fmt.Errorf("%s: wire managed policies for %s: %w", op, wire.name, err)
+		}
+	}
+
+	creditAllocationUseCase.UseManagedTerms()
+
 	merchantReferenceUseCase, err := merchantreferenceuc.New(
 		a.Pool,
 		a.Repos.Inbox,
@@ -840,6 +884,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		CustomerAccount:                    customerAccountUseCase,
 		CustomerCredit:                     customerCreditUseCase,
 		CreditAllocation:                   creditAllocationUseCase,
+		PolicyManagement:                   policyManagement,
 		ShortLink:                          shortLinkUseCase,
 		RepaymentReminder:                  repaymentReminderUseCase,
 		Collections:                        collectionsUseCase,

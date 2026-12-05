@@ -11,7 +11,8 @@ import (
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
@@ -47,6 +48,7 @@ func TestCheckoutFingerprint_DeterministicAndSensitiveToInputs(t *testing.T) {
 		newInternalTestObserver(t),
 	)
 	require.NoError(t, err)
+	require.NoError(t, uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, mock.NewClock(t))))
 
 	externalSubjectID := model.ExternalSubjectID(uuid.New())
 	purchaseContext := PurchaseContext{

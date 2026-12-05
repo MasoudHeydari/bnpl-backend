@@ -8,7 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -117,7 +117,7 @@ func (uc *UseCase) submitPreparedMerchantFunding(
 		externalSubjectID = profile.ExternalSubjectID
 
 		var resolveErr error
-		selected, resolveErr = uc.checkoutPolicies.Resolve(policy.Ref{
+		selected, resolveErr = uc.managedRuntime.HistoricalCheckout(ctx, conn, uc.checkoutPolicies, policy.Ref{
 			ID:      decision.PolicyID,
 			Version: decision.PolicyVersion,
 		})
@@ -262,7 +262,7 @@ func (uc *UseCase) prepareMerchantFunding(
 				return err
 			}
 
-			persistedPolicy, err := uc.checkoutPolicies.Resolve(policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
+			persistedPolicy, err := uc.managedRuntime.HistoricalCheckout(ctx, tx, uc.checkoutPolicies, policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
 			if err != nil {
 				return fmt.Errorf("%s: resolve persisted policy: %w", op, err)
 			}

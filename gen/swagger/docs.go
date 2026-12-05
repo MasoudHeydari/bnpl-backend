@@ -3228,6 +3228,3929 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/admin/policies": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "List policy definitions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exclusive keyset cursor",
+                        "name": "after",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Create a policy definition",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:manage:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/policymanagementuc.DefinitionInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policies/{policy_id}": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Get policy definition",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "policy_id",
+                        "name": "policy_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policies/{policy_id}/versions": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "List policy configuration versions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "policy_id",
+                        "name": "policy_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Exclusive keyset cursor",
+                        "name": "after",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Create a draft version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:manage:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "policy_id",
+                        "name": "policy_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/policymanagementuc.VersionInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policies/{policy_id}/versions/{version_id}": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Get a version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "policy_id",
+                        "name": "policy_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "version_id",
+                        "name": "version_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Edit a draft version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:manage:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "policy_id",
+                        "name": "policy_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "version_id",
+                        "name": "version_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/policymanagementuc.VersionInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policies/{policy_id}/versions/{version_id}/publish": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:publish:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Approve and publish a version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:publish:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "policy_id",
+                        "name": "policy_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "version_id",
+                        "name": "version_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/policymanagementuc.PublishInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policy/assignments": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "List effective assignment history",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 1 to 100",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exclusive keyset cursor",
+                        "name": "after",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:activate:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Activate or schedule a published version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:activate:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/policymanagementuc.AssignmentInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policy/assignments/reorder": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:activate:any. Every item must belong to the request family, scope and subject_id (scope defaults to global and subject_id to *); cross-subject reorders are rejected with 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Atomically reorder effective assignments",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:activate:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/policymanagementuc.ReorderInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policy/assignments/{assignment_id}/expiration": {
+            "put": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:activate:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Shorten an assignment interval",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:activate:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "assignment_id",
+                        "name": "assignment_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/policymanagementuc.ExpireInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policy/decisions/{decision_id}/reasons": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:decisions:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Read structured decision evidence",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:decisions:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Decision UUID",
+                        "name": "decision_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policy/families": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Read supported policy schemas",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policy/families/{family}/simulate": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Simulate a hypothetical policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:manage:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "family",
+                        "name": "family",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/policymanagementuc.SimulationInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policy/families/{family}/validate": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:policies:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Policy Maker"
+                ],
+                "summary": "Validate a hypothetical policy document",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID issued by Identity Service",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated auth-context UUID issued by Identity Service",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:policies:manage:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation header",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "family",
+                        "name": "family",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/policymanagementuc.ValidateInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.SuccessResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/checkout-decisions": {
             "post": {
                 "security": [
@@ -13991,6 +17914,131 @@ const docTemplate = `{
                 "MerchantFundedSettlementModel"
             ]
         },
+        "policymanagementuc.AssignmentInput": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
+                },
+                "subject_id": {
+                    "type": "string"
+                },
+                "valid_from": {
+                    "type": "string"
+                },
+                "valid_until": {
+                    "type": "string"
+                },
+                "version_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementuc.DefinitionInput": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "family": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementuc.ExpireInput": {
+            "type": "object",
+            "properties": {
+                "command_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "valid_until": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementuc.PublishInput": {
+            "type": "object",
+            "properties": {
+                "command_id": {
+                    "type": "string"
+                },
+                "expected_revision": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementuc.ReorderInput": {
+            "type": "object",
+            "properties": {
+                "command_id": {
+                    "type": "string"
+                },
+                "family": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.ReorderItem"
+                    }
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "scope": {
+                    "description": "Scope defaults to \"global\" when empty.",
+                    "type": "string"
+                },
+                "subject_id": {
+                    "description": "SubjectID defaults to \"*\" for the global scope.",
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementuc.ReorderItem": {
+            "type": "object",
+            "properties": {
+                "assignment_id": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "replacement_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "policymanagementuc.SimulationInput": {
+            "type": "object"
+        },
+        "policymanagementuc.ValidateInput": {
+            "type": "object"
+        },
+        "policymanagementuc.VersionInput": {
+            "type": "object"
+        },
         "repaymentbatchrs.BatchStatusSchema": {
             "type": "object",
             "properties": {
@@ -14377,6 +18425,15 @@ const docTemplate = `{
                 "trace_id": {
                     "type": "string",
                     "example": "4bf92f3577b34da6a3ce929d0e0e4736"
+                }
+            }
+        },
+        "serdser.SuccessResponse": {
+            "type": "object",
+            "properties": {
+                "data": {},
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMeta"
                 }
             }
         }

@@ -2,16 +2,15 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/calendar/jalali"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout/businessrule"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -54,13 +53,12 @@ func (uc *UseCase) buildCreditKindsPreview(
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		merchantQ := uc.merchantProfile.Conn(conn)
 		customerQ := uc.customerProfile.Conn(conn)
-		assignmentQ := uc.policyAssignment.Conn(conn)
 		installmentQ := uc.installment.Conn(conn)
 
 		var (
-			externalCustomerID model.ExternalCustomerID
-			hasCustomer        bool
-			customerBlocked    *CreditKindPreviewReason
+			ownerID         model.CreditOwnerID
+			hasCustomer     bool
+			customerBlocked *CreditKindPreviewReason
 		)
 
 		if session.CustomerID != nil && !session.CustomerID.IsZero() {
@@ -69,7 +67,7 @@ func (uc *UseCase) buildCreditKindsPreview(
 				return fmt.Errorf("%s: load customer profile: %w", op, profileErr)
 			}
 
-			externalCustomerID = profile.ExternalCustomerID
+			ownerID = profile.CreditOwnerID
 			hasCustomer = true
 
 			if !profile.IsActive() {
@@ -164,13 +162,34 @@ func (uc *UseCase) buildCreditKindsPreview(
 				continue
 			}
 
-			selected, policyErr := uc.resolvePreviewCheckoutPolicy(
-				ctx,
-				assignmentQ,
-				externalCustomerID,
-				kind,
-				now,
-			)
+			var selected checkout.Policy
+
+			policyErr := conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				fenceErr := uc.managedRuntime.FenceMembership(ctx, tx)
+				if fenceErr != nil {
+					return fenceErr
+				}
+
+				var currentErr error
+
+				selected, currentErr = uc.managedRuntime.CurrentCheckout(
+					ctx,
+					tx,
+					kind,
+					session.Currency,
+					session.RequestedAmountMinor,
+					ownerID,
+					session.MerchantProfileID,
+				)
+
+				return currentErr
+			})
+
+			if errors.Is(policyErr, dynamicpolicy.ErrNotConfigured) {
+				preview.Reason = &CreditKindPreviewReason{Code: "POLICY_NOT_CONFIGURED", MessageKey: "error.credit_kind_not_enabled"}
+				previews = append(previews, preview)
+				continue
+			}
 			if policyErr != nil {
 				return fmt.Errorf("%s: resolve policy for %s: %w", op, kind, policyErr)
 			}
@@ -270,43 +289,4 @@ func (uc *UseCase) buildCreditKindsPreview(
 	}
 
 	return previews, nil
-}
-
-func (uc *UseCase) resolvePreviewCheckoutPolicy(
-	ctx context.Context,
-	assignmentQ repo.PolicyAssignmentQueryer,
-	externalCustomerID model.ExternalCustomerID,
-	kind model.CreditKind,
-	now time.Time,
-) (checkout.Policy, error) {
-	const op = "checkoutsessionuc.UseCase.resolvePreviewCheckoutPolicy"
-
-	if model.EffectiveCreditKind(kind) == model.PayNextMonthCreditKind {
-		selected, err := uc.checkoutPolicies.ForCreditKind(model.PayNextMonthCreditKind)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", op, err)
-		}
-
-		return selected, nil
-	}
-
-	ref := checkoutcatalog.DefaultRef()
-	assignment, err := assignmentQ.GetActiveForCustomerOrOwner(
-		ctx,
-		externalCustomerID,
-		model.CheckoutPolicyFamily,
-		now,
-	)
-	if err == nil {
-		ref = policy.Ref{ID: assignment.PolicyID, Version: assignment.PolicyVersion}
-	} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return nil, fmt.Errorf("%s: load active assignment: %w", op, err)
-	}
-
-	selected, err := uc.checkoutPolicies.Resolve(ref)
-	if err != nil {
-		return nil, fmt.Errorf("%s: resolve policy %s: %w", op, ref, err)
-	}
-
-	return selected, nil
 }

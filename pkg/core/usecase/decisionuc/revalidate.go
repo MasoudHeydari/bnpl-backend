@@ -7,7 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout/businessrule"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -95,7 +95,7 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				return fmt.Errorf("%s: load allocation: %w", op, err)
 			}
 
-			selectedPolicy, err := uc.resolveCheckoutPolicyRef(policy.Ref{
+			selectedPolicy, err := uc.resolveCheckoutPolicyRef(ctx, tx, policy.Ref{
 				ID:      decision.PolicyID,
 				Version: decision.PolicyVersion,
 			})

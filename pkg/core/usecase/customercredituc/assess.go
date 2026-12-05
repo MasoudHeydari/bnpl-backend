@@ -5,24 +5,31 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// AssessInitialLimit is a legacy policy preview, not a grant or a risk-based
+// AssessInitialLimit is a managed-policy preview, not a grant or a risk-based
 // assessment. CreditRequest processing never calls it; actual risk scoring
 // must consume and validate provider signals before it can be enabled.
 func (uc *UseCase) AssessInitialLimit(
 	ctx context.Context,
 	input InitialLimitAssessmentInput,
 ) (InitialLimitAssessmentResult, error) {
-	now := input.RequestedAt.UTC()
 	var selected initialcreditlimit.Policy
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		var err error
-		policyAssignmentQ := uc.policyAssignment.Conn(conn)
-		selected, err = uc.resolveInitialLimitPolicy(ctx, policyAssignmentQ, input.ExternalCustomerID, now)
-		return err
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			var e error
+			selected, e = uc.initialCredit.CurrentInitialCredit(
+				ctx,
+				tx,
+				model.PayInInstallmentsCreditKind,
+				model.IRRCurrency,
+				model.DefaultCreditAllocationScope,
+				model.CreditOwnerID{},
+			)
+			return e
+		})
 	})
 	if err != nil {
 		return InitialLimitAssessmentResult{}, err

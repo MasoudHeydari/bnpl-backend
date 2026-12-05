@@ -1,9 +1,10 @@
 package customercredituc
 
 import (
+	"context"
 	"fmt"
 
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	extcreditassessment "github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
@@ -11,14 +12,33 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
+
+// InitialCreditSource selects the initial-credit terms for fresh origination.
+// Production wiring uses the managed policymanagementuc.Runtime; any other
+// implementation is an explicit, test-only dependency installed with
+// WithInitialCreditSource.
+type InitialCreditSource interface {
+	CurrentInitialCredit(
+		ctx context.Context,
+		tx repo.Tx,
+		kind model.CreditKind,
+		currency model.Currency,
+		scope model.CreditAllocationScope,
+		owner model.CreditOwnerID,
+	) (initialcreditlimit.Policy, error)
+}
 
 // UseCase orchestrates customer credit summary reads and governed limit assignments.
 type UseCase struct {
 	collectionsPolicy      collections.Policy
+	managedRuntime         *policymanagementuc.Runtime
+	initialCredit          InitialCreditSource
 	pool                   repo.Pool
 	customerProfile        repo.CustomerProfile
 	creditAccount          repo.CreditAccount
@@ -195,4 +215,28 @@ func New(
 		idGenerator:            idGenerator,
 		observer:               observer,
 	}, nil
+}
+
+// WithManagedPolicies wires business-owned terms for new credit allocations.
+// The runtime is mandatory for production origination and must be installed
+// during bootstrap before the use case serves requests. Existing account and
+// Decision snapshots are unaffected.
+func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
+	const op = "customercredituc.UseCase.WithManagedPolicies"
+
+	if runtime == nil {
+		return fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	uc.managedRuntime = runtime
+	uc.initialCredit = runtime
+
+	return nil
+}
+
+// WithInitialCreditSource replaces only the current-origination term source.
+// It exists so tests can supply deterministic terms without a database-backed
+// managed runtime; production wiring must use WithManagedPolicies.
+func (uc *UseCase) WithInitialCreditSource(source InitialCreditSource) {
+	uc.initialCredit = source
 }

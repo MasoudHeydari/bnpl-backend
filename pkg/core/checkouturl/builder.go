@@ -2,7 +2,7 @@ package checkouturl
 
 import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutorigin"
+	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutorigin"
 )
 
 const checkoutPathPrefix = "/checkout/"

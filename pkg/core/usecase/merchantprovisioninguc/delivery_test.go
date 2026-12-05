@@ -17,9 +17,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/merchantprovisioning/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantprovisioninguc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
 type fakeMerchantClient struct {
@@ -109,10 +109,10 @@ func TestDeliverDue_StaleFinishIsExpectedConcurrency(t *testing.T) {
 		adapterclock.NewFixed(time.Now().UTC(), time.UTC),
 		uuidgen.New(),
 		lognoop.New(),
-		merchantprovisioningv1.New(),
 		metricsnoop.New(),
 	)
 	require.NoError(t, err)
+	wireManagedPolicies(t, uc)
 	require.NoError(t, uc.DeliverDue(context.Background()))
 	require.Equal(t, 1, finishCalls)
 	require.Len(t, client.reports, 1)
@@ -175,10 +175,10 @@ func TestDeliverDue_RetryExhaustionBlocks(t *testing.T) {
 		adapterclock.NewFixed(time.Now().UTC(), time.UTC),
 		uuidgen.New(),
 		lognoop.New(),
-		merchantprovisioningv1.New(),
 		metricsnoop.New(),
 	)
 	require.NoError(t, err)
+	wireManagedPolicies(t, uc)
 	require.NoError(t, uc.DeliverDue(context.Background()))
 }
 
@@ -219,9 +219,41 @@ func TestRequeueBlockedDelivery_PreservesIdentity(t *testing.T) {
 		adapterclock.NewFixed(time.Now().UTC(), time.UTC),
 		uuidgen.New(),
 		lognoop.New(),
-		merchantprovisioningv1.New(),
 		metricsnoop.New(),
 	)
 	require.NoError(t, err)
+	wireManagedPolicies(t, uc)
 	require.NoError(t, uc.RequeueBlockedDelivery(context.Background(), requestID, ownerVersion))
+}
+
+// wireManagedPolicies satisfies the mandatory Runtime requirement with an
+// explicit fixture seeded with the compiled onboarding terms. Delivery paths do
+// not resolve policy, but the use case must still be fully wired.
+func wireManagedPolicies(t *testing.T, uc *merchantprovisioninguc.UseCase) {
+	t.Helper()
+
+	runtime := managedpolicyfixture.NewRuntime(
+		t,
+		adapterclock.NewFixed(time.Now().UTC(), time.UTC),
+		managedpolicyfixture.WithMerchantProvisioning(),
+	)
+	require.NoError(t, uc.WithManagedPolicies(runtime))
+}
+
+func TestWithManagedPolicies_RequiresRuntime(t *testing.T) {
+	t.Parallel()
+
+	uc, err := merchantprovisioninguc.New(
+		mock.NewPool(t),
+		mock.NewInbox(t),
+		mock.NewMerchantParticipation(t),
+		mock.NewMerchantProfile(t),
+		&fakeMerchantClient{},
+		adapterclock.NewFixed(time.Now().UTC(), time.UTC),
+		uuidgen.New(),
+		lognoop.New(),
+		metricsnoop.New(),
+	)
+	require.NoError(t, err)
+	require.Error(t, uc.WithManagedPolicies(nil))
 }

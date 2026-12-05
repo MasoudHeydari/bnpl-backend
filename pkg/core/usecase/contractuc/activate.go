@@ -212,7 +212,7 @@ func (uc *UseCase) activateFromFinancialCorePaymentResultInTx(
 		return ActivateOutput{}, err
 	}
 
-	selected, err := uc.checkoutPolicies.Resolve(policy.Ref{
+	selected, err := uc.managedRuntime.HistoricalCheckout(ctx, tx, uc.checkoutPolicies, policy.Ref{
 		ID:      decision.PolicyID,
 		Version: decision.PolicyVersion,
 	})

@@ -64,7 +64,7 @@ func getActiveForOwner[Q postgres.Queryer](
         pa.reason, pa.source, pa.valid_from, pa.valid_until, pa.created_by, pa.created_at, pa.updated_at
     FROM customer_profiles cp
     JOIN policy_assignments pa ON pa.subject_type='credit_owner' AND pa.subject_id=cp.credit_owner_id::text
-    WHERE cp.external_customer_id=$1 AND pa.policy_family=$2 AND pa.valid_from<=$3
+    WHERE cp.external_customer_id=$1 AND pa.managed_version_id IS NULL AND pa.policy_family=$2 AND pa.valid_from<=$3
       AND (pa.valid_until IS NULL OR pa.valid_until>$3)
     ORDER BY pa.valid_from DESC, pa.created_at DESC LIMIT 1`
 	return postgres.QueryOne[model.PolicyAssignment](

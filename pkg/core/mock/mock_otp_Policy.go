@@ -5,7 +5,7 @@
 package mock
 
 import (
-	"github.com/parstis/bnpl-backend/pkg/core/policy/otp"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
 	mock "github.com/stretchr/testify/mock"
 )
 

@@ -18,11 +18,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/defaultnotification/v1"
-	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/repaymentreminder/v1"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
+	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
+	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/defaultnotification/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
 )
 
@@ -47,7 +50,7 @@ type UseCase struct {
 	clock                clock.Clock
 	idGenerator          identifier.Generator
 	businessMetrics      metrics.BusinessMetrics
-	policy               reminderv1.Policy
+	managedRuntime       *policymanagementuc.Runtime
 	notificationTopic    string
 	publicHost           string
 	repaymentDestination string
@@ -157,7 +160,6 @@ func New(
 		clock:                clk,
 		idGenerator:          idGenerator,
 		businessMetrics:      businessMetrics,
-		policy:               reminderv1.New(),
 		notificationTopic:    strings.TrimSpace(notificationTopic),
 		publicHost:           strings.TrimSpace(strings.TrimSuffix(publicHost, "/")),
 		repaymentDestination: strings.TrimSpace(repaymentDestination),
@@ -434,7 +436,7 @@ func (uc *UseCase) loadEligibleNotifications(
 				rows = append(rows, candidate.Installment)
 			}
 
-			leadByDecision, leadErr := uc.reminderLeadDaysByDecision(ctx, decisionQ, rows)
+			leadByDecision, leadErr := uc.reminderLeadDaysByDecision(ctx, tx, decisionQ, rows)
 			if leadErr != nil {
 				return leadErr
 			}
@@ -456,7 +458,13 @@ func (uc *UseCase) loadEligibleNotifications(
 				})
 			}
 
-			decisions = uc.policy.EvaluateAll(nowLocal, businessDate, facts)
+			selected, configured, e := uc.reminderPolicy(ctx, tx)
+			if e != nil {
+				return e
+			}
+			if configured {
+				decisions = selected.EvaluateAll(nowLocal, businessDate, facts)
+			}
 
 			if uc.defaultNotice == nil {
 				return nil
@@ -644,7 +652,7 @@ func (uc *UseCase) notificationStillEligible(
 	}
 
 	decisionQ := uc.decision.Tx(tx)
-	leadByDecision, leadErr := uc.reminderLeadDaysByDecision(ctx, decisionQ, []model.Installment{locked})
+	leadByDecision, leadErr := uc.reminderLeadDaysByDecision(ctx, tx, decisionQ, []model.Installment{locked})
 	if leadErr != nil {
 		return false, leadErr
 	}
@@ -657,10 +665,17 @@ func (uc *UseCase) notificationStillEligible(
 		Status:               locked.Status,
 		HasUnresolvedPayment: pending,
 	}}
-	for _, next := range uc.policy.EvaluateAll(nowLocal, businessDate, facts) {
+	selected, configured, e := uc.reminderPolicy(ctx, tx)
+	if e != nil {
+		return false, e
+	}
+	if !configured {
+		return false, nil
+	}
+	for _, next := range selected.EvaluateAll(nowLocal, businessDate, facts) {
 		if next.InstallmentID == decision.InstallmentID &&
 			next.ReminderType == decision.ReminderType &&
-			next.BusinessDate.Equal(decision.BusinessDate) {
+			next.BusinessDate.Equal(decision.BusinessDate) && next.PolicyVersion == decision.PolicyVersion {
 			return true, nil
 		}
 	}
@@ -845,7 +860,7 @@ func (uc *UseCase) buildNotificationPayload(
 }
 
 func (uc *UseCase) reminderLeadDaysByDecision(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	decisionQ repo.DecisionTxQueryer,
 	rows []model.Installment,
 ) (map[model.DecisionID]uint, error) {
@@ -862,7 +877,7 @@ func (uc *UseCase) reminderLeadDaysByDecision(
 			return nil, fmt.Errorf("%s: load decision %s: %w", op, row.DecisionID, err)
 		}
 
-		selected, err := uc.checkoutPolicies.Resolve(policy.Ref{
+		selected, err := uc.managedRuntime.HistoricalCheckout(ctx, tx, uc.checkoutPolicies, policy.Ref{
 			ID:      decision.PolicyID,
 			Version: decision.PolicyVersion,
 		})
@@ -906,4 +921,36 @@ func parseReminderID(raw string) (model.RepaymentReminderID, error) {
 func (uc *UseCase) WithDefaultNotifications(e DefaultNoticeEvaluator) *UseCase {
 	uc.defaultNotice = e
 	return uc
+}
+
+// WithManagedPolicies is called during bootstrap, before the task is started.
+// The runtime is mandatory; a nil runtime is a wiring error.
+func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
+	const op = "repaymentreminderuc.UseCase.WithManagedPolicies"
+
+	if runtime == nil {
+		return fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	uc.managedRuntime = runtime
+
+	if uc.maxReminderLeadDays < configuredcheckout.MaxReminderLeadDays {
+		uc.maxReminderLeadDays = configuredcheckout.MaxReminderLeadDays
+	}
+
+	return nil
+}
+
+func (uc *UseCase) reminderPolicy(ctx context.Context, tx repo.Tx) (reminderv1.Policy, bool, error) {
+	c, err := uc.managedRuntime.Resolve(ctx, tx, reminderv1.FamilyCode, nil)
+	// Missing ordinary reminder policy disables only optional ordinary SMS;
+	// default notifications and debt processing remain independent.
+	if errors.Is(err, dynamicpolicy.ErrNotConfigured) {
+		return reminderv1.Policy{}, false, nil
+	}
+	if err != nil {
+		return reminderv1.Policy{}, false, err
+	}
+	p, err := reminderv1.NewConfigured(policy.Ref{ID: c.PolicyID, Version: c.Version}, c.Configuration)
+	return p, err == nil, err
 }

@@ -364,3 +364,6 @@ error.credit_request_identity_mismatch: "Your identity information has changed. 
 
 error.credit_allocation_currency_not_supported: "This currency is not supported for credit allocation."
 error.default.unsupported_media_type: "Unsupported request content type."
+
+success.policy_retrieved: "Policy information retrieved."
+success.policy_configured: "Policy configuration saved."

@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	v1 "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/v1"
-	v3 "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/v3"
+	v1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
+	v3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v3"
 )
 
 func TestAllocationRuleGuardrails(t *testing.T) {

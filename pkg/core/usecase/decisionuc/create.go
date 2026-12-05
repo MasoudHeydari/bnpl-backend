@@ -10,8 +10,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout/businessrule"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -131,12 +131,11 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		installmentQ := uc.installment.Tx(tx)
 		installmentChargeQ := uc.installmentCharge.Tx(tx)
 		outboxQ := uc.outbox.Tx(tx)
-		policyAssignmentQ := uc.policyAssignment.Tx(tx)
 
 		// Idempotent replay must preserve the policy snapshot of the original
 		// Decision even when the customer assignment changed afterwards.
 		if existing, existingErr := decisionQ.GetByIdempotencyKey(ctx, input.CheckoutKey); existingErr == nil {
-			existingPolicy, policyErr := uc.resolveCheckoutPolicyRef(policy.Ref{ID: existing.PolicyID, Version: existing.PolicyVersion})
+			existingPolicy, policyErr := uc.resolveCheckoutPolicyRef(ctx, tx, policy.Ref{ID: existing.PolicyID, Version: existing.PolicyVersion})
 			if policyErr != nil {
 				return policyErr
 			}
@@ -161,7 +160,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			}
 
 			if resolvedOutput, resolved, resolveErr := uc.resolveIdempotentDecision(
-				ctx,
+				ctx, tx,
 				decisionQ,
 				allocationQ,
 				installmentQ,
@@ -182,25 +181,43 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			return existingErr
 		}
 
+		err := uc.managedRuntime.FenceMembership(ctx, tx)
+		if err != nil {
+			return err
+		}
+
 		customerProfile, err := customerProfileQ.LockByExternalSubjectID(ctx, input.ExternalSubjectID)
+		if err != nil {
+			return err
+		}
+
+		// The purchase source is the only merchant-resolution input. Missing or
+		// disabled source mappings cannot yield trustworthy merchant context, so
+		// propagate not-found rather than accepting merchant identity from clients.
+		outletProfile, err := input.PurchaseContext.resolveMerchantOutlet(ctx, merchantOutletQ)
+		if err != nil {
+			return err
+		}
+
+		merchantProfile, err := merchantProfileQ.LockByMerchantID(
+			ctx,
+			outletProfile.ExternalMerchantID,
+		)
 		if err != nil {
 			return err
 		}
 
 		// Trusted checkout policy assignments key off the CRS customer id, not
 		// the Identity subject used to locate the profile.
-		selectedPolicy, err := uc.resolveCheckoutPolicy(
+		selectedPolicy, err := uc.managedRuntime.CurrentCheckout(
 			ctx,
-			policyAssignmentQ,
-			customerProfile.ExternalCustomerID,
-			now,
+			tx,
+			input.CreditKind,
+			input.Currency,
+			input.RequestedAmountMinor,
+			customerProfile.CreditOwnerID,
+			merchantProfile.ID,
 		)
-		// The monthly product uses a separate compiled policy and account;
-		// a trusted-customer installment assignment cannot turn it into v2.
-		if err == nil && model.EffectiveCreditKind(input.CreditKind) == model.PayNextMonthCreditKind {
-			selectedPolicy, err = uc.checkoutPolicies.ForCreditKind(model.PayNextMonthCreditKind)
-		}
-
 		if err != nil {
 			return err
 		}
@@ -219,22 +236,6 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		}
 
 		installmentCount := selectedPolicy.Terms().InstallmentCount
-
-		// The purchase source is the only merchant-resolution input. Missing or
-		// disabled source mappings cannot yield trustworthy merchant context, so
-		// propagate not-found rather than accepting merchant identity from clients.
-		outletProfile, err := input.PurchaseContext.resolveMerchantOutlet(ctx, merchantOutletQ)
-		if err != nil {
-			return err
-		}
-
-		merchantProfile, err := merchantProfileQ.LockByMerchantID(
-			ctx,
-			outletProfile.ExternalMerchantID,
-		)
-		if err != nil {
-			return err
-		}
 
 		// New Decision evaluation is origination. Idempotent replay of an
 		// already-persisted Decision returned above and must remain possible
@@ -287,7 +288,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			outletID := outletProfile.ID
 
 			return uc.persistCheckoutDecision(
-				ctx,
+				ctx, tx,
 				decisionQ,
 				allocationQ,
 				outboxQ,
@@ -354,7 +355,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			}
 
 			return uc.persistCheckoutDecision(
-				ctx,
+				ctx, tx,
 				decisionQ,
 				allocationQ,
 				outboxQ,
@@ -402,7 +403,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 					Jurisdiction: customerProfile.Jurisdiction,
 				}
 				return uc.persistCheckoutDecision(
-					ctx, decisionQ, allocationQ, outboxQ, input, customerID,
+					ctx, tx, decisionQ, allocationQ, outboxQ, input, customerID,
 					merchantProfileID, &merchantOutletID, fingerprint,
 					selectedPolicy, monthlyDenial, 0, installmentCount,
 					checkoutDecisionAuditFacts{
@@ -440,7 +441,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		// decisions so an idempotent replay returns the original response.
 		if prerequisiteEvaluation.Outcome == model.DeniedDecisionOutcome {
 			return uc.persistCheckoutDecision(
-				ctx,
+				ctx, tx,
 				decisionQ,
 				allocationQ,
 				outboxQ,
@@ -470,7 +471,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		}
 
 		return uc.persistCheckoutDecisionWithAllocation(
-			ctx,
+			ctx, tx,
 			decisionQ,
 			allocationQ,
 			installmentQ,
@@ -658,7 +659,7 @@ func loadCurrentCreditAccount(
 }
 
 func (uc *UseCase) outputFromExistingDecision(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	allocationQ repo.CheckoutDecisionAllocationTxQueryer,
 	installmentQ repo.InstallmentTxQueryer,
 	installmentChargeQ repo.InstallmentChargeTxQueryer,
@@ -696,7 +697,7 @@ func (uc *UseCase) outputFromExistingDecision(
 	}
 
 	offer, action, err := uc.loadPersistedInstallmentOffer(
-		ctx,
+		ctx, tx,
 		installmentQ,
 		installmentChargeQ,
 		allocation,
@@ -713,7 +714,7 @@ func (uc *UseCase) outputFromExistingDecision(
 }
 
 func (uc *UseCase) persistCheckoutDecision(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	decisionQ repo.DecisionTxQueryer,
 	allocationQ repo.CheckoutDecisionAllocationTxQueryer,
 	outboxQ repo.OutboxTxQueryer,
@@ -754,6 +755,10 @@ func (uc *UseCase) persistCheckoutDecision(
 		fingerprint,
 	)
 	if err != nil {
+		return err
+	}
+
+	if err := uc.managedRuntime.RecordEvidence(ctx, tx, decision, "checkout", map[string]any{"requested_amount_minor": input.RequestedAmountMinor, "available_credit_minor": availableCreditMinor, "credit_kind": input.CreditKind, "merchant_profile_id": merchantProfileID}, now); err != nil {
 		return err
 	}
 
@@ -799,7 +804,7 @@ func (uc *UseCase) persistCheckoutDecision(
 }
 
 func (uc *UseCase) persistCheckoutDecisionWithAllocation(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	decisionQ repo.DecisionTxQueryer,
 	allocationQ repo.CheckoutDecisionAllocationTxQueryer,
 	installmentQ repo.InstallmentTxQueryer,
@@ -846,6 +851,10 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 
 	// AvailableCreditMinor is the evaluation-time snapshot before purchase commitment.
 	// Approval does not reserve or reduce capacity.
+	if err := uc.managedRuntime.RecordEvidence(ctx, tx, decision, "checkout", map[string]any{"requested_amount_minor": input.RequestedAmountMinor, "available_credit_minor": evaluation.AvailableCreditMinor, "credit_kind": input.CreditKind, "merchant_profile_id": merchantProfileID}, now); err != nil {
+		return err
+	}
+
 	allocation, err := allocationQ.Create(
 		ctx,
 		decision.ID,
@@ -881,7 +890,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	if outcomeCreatesInstallmentOffer(decision.Outcome) &&
 		allocation.ApprovedFinancedAmountMinor > 0 {
 		offer, action, offerErr := uc.createApprovedDecisionInstallments(
-			ctx,
+			ctx, tx,
 			selectedPolicy,
 			installmentQ,
 			installmentChargeQ,

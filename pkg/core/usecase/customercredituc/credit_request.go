@@ -8,7 +8,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -362,18 +361,18 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 		if rule.Strategy != model.FixedLimitCreditAllocationStrategy || rule.Scope == model.DefaultCreditAllocationScope {
 			return finish(model.PendingCreditRequestStatus, "ASSESSOR_NOT_AVAILABLE", nil, ruleReference(rule), nil)
 		}
-		var selected initialcreditlimit.Policy
-		if r.CreditKind == model.PayNextMonthCreditKind {
-			selected, err = uc.initialLimitPolicies.Resolve(uc.monthlyLimitRef)
-		} else if trusted {
-			selected, err = uc.trustedInstallmentPolicy()
-		} else {
-			policyAssignmentQ := uc.policyAssignment.Tx(tx)
-			selected, err = uc.resolveInitialLimitPolicy(ctx, policyAssignmentQ, profile.ExternalCustomerID, now)
-		}
+		selected, err := uc.initialCredit.CurrentInitialCredit(
+			ctx,
+			tx,
+			r.CreditKind,
+			r.Currency,
+			rule.Scope,
+			profile.CreditOwnerID,
+		)
 		if err != nil {
 			return err
 		}
+
 		assessment, err := uc.fixedLimitAssessment(rule, selected, now)
 		if err != nil {
 			return err
@@ -422,6 +421,9 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 			fingerprint.String(),
 		)
 		if err != nil {
+			return err
+		}
+		if err := uc.managedRuntime.RecordEvidence(ctx, tx, decision, "initial_credit_limit", map[string]any{"allocation_rule_id": rule.ID, "credit_kind": r.CreditKind, "approved_amount_minor": assessment.AmountMinor}, now); err != nil {
 			return err
 		}
 		expires := now.Add(assessment.ValidFor)

@@ -22,9 +22,9 @@ import (
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/merchantprovisioning/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantprovisioninguc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/stretchr/testify/require"
 )
 
@@ -158,10 +158,14 @@ func TestProvisionReplayAndDurableCallback(t *testing.T) {
 			&clk,
 			uuidgen.New(),
 			lognoop.New(),
-			merchantprovisioningv1.New(),
 			metricsnoop.New(),
 		)
 		require.NoError(t, e)
+		require.NoError(t, uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(
+			t,
+			&clk,
+			managedpolicyfixture.WithMerchantProvisioning(),
+		)))
 		return uc
 	}
 	input := merchantprovisioninguc.Input{
@@ -341,10 +345,14 @@ func TestDeclarationRevisionConflictAndBlockedRecovery(t *testing.T) {
 		&clk,
 		uuidgen.New(),
 		lognoop.New(),
-		merchantprovisioningv1.New(),
 		metricsnoop.New(),
 	)
 	require.NoError(t, err)
+	require.NoError(t, uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(
+		t,
+		&clk,
+		managedpolicyfixture.WithMerchantProvisioning(),
+	)))
 
 	input := merchantprovisioninguc.Input{
 		MerchantID:          mid,
