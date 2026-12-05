@@ -206,12 +206,17 @@ func (s MerchantTerminalStatus) IsActive() bool {
 	return s == ActiveMerchantTerminalStatus
 }
 
-// MerchantTerminal binds an external partner terminal identity to a merchant.
+// MerchantTerminal binds an external partner terminal identity to an outlet.
+//
+// One effective terminal exists per outlet (merchant_outlet_id unique).
 type MerchantTerminal struct {
 	// ID uniquely identifies this terminal record.
 	ID MerchantTerminalID `db:"id" json:"id,omitempty"`
 
-	// ExternalMerchantID is the merchant that owns the terminal.
+	// MerchantOutletID is the outlet that owns the terminal.
+	MerchantOutletID MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id,omitempty"`
+
+	// ExternalMerchantID is the merchant that owns the outlet/terminal.
 	ExternalMerchantID ExternalMerchantID `db:"external_merchant_id" json:"external_merchant_id,omitempty"`
 
 	// TerminalID is the public numeric identifier presented by the partner.

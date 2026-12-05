@@ -38,6 +38,7 @@ func TestGetPartnerStatus_VerifiedIncludesCommercialFields(t *testing.T) {
 	output, err := h.uc.GetPartnerStatus(h.ctx, GetPartnerStatusInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 	})
 	require.NoError(t, err)
 	require.Equal(t, h.publicToken, output.CheckoutSessionToken)
@@ -75,6 +76,7 @@ func TestGetPartnerStatus_OpenPastExpiryProjectsExpiredWithoutWrite(t *testing.T
 	output, err := h.uc.GetPartnerStatus(h.ctx, GetPartnerStatusInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 	})
 	require.NoError(t, err)
 	require.Equal(t, model.ExpiredCheckoutSessionStatus, output.Status)
@@ -101,6 +103,7 @@ func TestGetPartnerStatus_ForeignMerchantNotFound(t *testing.T) {
 	_, err := h.uc.GetPartnerStatus(h.ctx, GetPartnerStatusInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 	})
 	requireCerr(t, err, cerr.CodeResourceNotFound, "error.checkout_session_not_found")
 }

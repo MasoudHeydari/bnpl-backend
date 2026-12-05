@@ -12,8 +12,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func testCheckoutRegistry(t *testing.T) *checkout.Registry {
@@ -34,7 +35,7 @@ func TestNew_ConstructsWithValidDependencies(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -49,6 +50,8 @@ func TestNew_ConstructsWithValidDependencies(t *testing.T) {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
 	)
 	require.NoError(t, err)
@@ -64,7 +67,7 @@ func TestNew_RequiresCreditAccount(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		nil,
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -79,6 +82,8 @@ func TestNew_RequiresCreditAccount(t *testing.T) {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
 	)
 	require.Error(t, err)
@@ -94,7 +99,7 @@ func TestNew_RequiresCheckoutPolicy(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -109,6 +114,8 @@ func TestNew_RequiresCheckoutPolicy(t *testing.T) {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
 	)
 	require.Error(t, err)
@@ -124,7 +131,7 @@ func TestNew_RequiresJurisdictionCapability(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -139,6 +146,8 @@ func TestNew_RequiresJurisdictionCapability(t *testing.T) {
 		nil,
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
 	)
 	require.Error(t, err)
@@ -175,4 +184,39 @@ func newInternalTestObserver(t *testing.T) *mock.DecisionObserver {
 	observer.EXPECT().OfferInvalidated(testifymock.Anything, testifymock.Anything, testifymock.Anything).Maybe()
 
 	return observer
+}
+
+func TestWithManagedPolicies_RequiresRuntime(t *testing.T) {
+	t.Parallel()
+
+	uc, err := New(
+		mock.NewPool(t),
+		mock.NewDecision(t),
+		mock.NewCustomerProfile(t),
+		mock.NewCreditAccount(t),
+		mock.NewMerchantProfile(t),
+		mock.NewMerchantOutlet(t),
+		mock.NewCheckoutDecisionAllocation(t),
+		mock.NewPolicyAssignment(t),
+		mock.NewInstallment(t),
+		mock.NewInstallmentCharge(t),
+		mock.NewOutbox(t),
+		mock.NewClock(t),
+		sha256fingerprint.New(),
+		testCheckoutRegistry(t),
+		checkoutcatalog.DefaultRef(),
+		"bnpl.audit.events.v1",
+		mock.NewIdentifierGenerator(t),
+		mustTestJurisdictions(t),
+		metricsnoop.New(),
+		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
+		newInternalTestObserver(t),
+	)
+	require.NoError(t, err)
+
+	err = uc.WithManagedPolicies(nil)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "decisionuc.UseCase.WithManagedPolicies")
 }

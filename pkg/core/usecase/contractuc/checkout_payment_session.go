@@ -173,7 +173,7 @@ func (uc *UseCase) buildCheckoutPaymentInputFromAttempt(
 
 	if strings.TrimSpace(externalCustomerID.String()) == "" {
 		return extcheckoutpayment.CreateCheckoutPaymentInput{}, cerr.InternalError(
-			fmt.Errorf("%s: trusted customer reference id is required", op),
+			fmt.Errorf("%s: customer reference id is required", op),
 		)
 	}
 

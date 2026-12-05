@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 
 	corephonenumber "github.com/parstis/bnpl-backend/pkg/core/canonicalizer/phonenumber"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -13,6 +13,7 @@ import (
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	extcreditassessment "github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	corehealth "github.com/parstis/bnpl-backend/pkg/core/health"
@@ -22,10 +23,11 @@ import (
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
-	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/otp"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
@@ -47,6 +49,8 @@ import (
 // Usecases groups configuration sections used to build application-layer
 // use cases.
 type Usecases struct {
+	// CreditAllocation bounds administrative eligibility imports.
+	CreditAllocation CreditAllocation `yaml:"credit_allocation"`
 
 	// OutboxPublisher configures outbox publishing use case settings.
 	OutboxPublisher OutboxPublisher `yaml:"outbox_publisher"`
@@ -80,9 +84,6 @@ type Usecases struct {
 
 	// MerchantTerminal configures external partner terminal authentication.
 	MerchantTerminal MerchantTerminal `yaml:"merchant_terminal"`
-
-	// PolicyAssignment configures operational trusted-customer import hashing.
-	PolicyAssignment PolicyAssignment `yaml:"policy_assignment"`
 
 	// Sagas centralizes durable Saga executor and domain-saga behavioral settings.
 	Sagas Sagas `yaml:"sagas"`
@@ -196,7 +197,7 @@ func (Decision) newUseCase(
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	policyAssignment repo.PolicyAssignment,
 	installment repo.Installment,
@@ -211,6 +212,8 @@ func (Decision) newUseCase(
 	jurisdictions domaincapability.OriginationJurisdictions,
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard decisionuc.NewCreditUsageGuard,
+	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	observer decisionuc.Observer,
 ) (*decisionuc.UseCase, error) {
 	return decisionuc.New(
@@ -219,7 +222,7 @@ func (Decision) newUseCase(
 		customerProfile,
 		creditAccount,
 		merchantProfile,
-		merchantBranchProfile,
+		merchantOutlet,
 		checkoutDecisionAllocation,
 		policyAssignment,
 		installment,
@@ -234,6 +237,8 @@ func (Decision) newUseCase(
 		jurisdictions,
 		businessMetrics,
 		newCreditUsageGuard,
+		reference,
+		versions,
 		observer,
 	)
 }
@@ -328,7 +333,7 @@ func (c CheckoutSession) newUseCase(
 	pool repo.Pool,
 	checkoutSession repo.CheckoutSession,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	contract repo.Contract,
@@ -351,9 +356,12 @@ func (c CheckoutSession) newUseCase(
 	phoneCanonicalizer corephonenumber.Canonicalizer,
 	env model.RuntimeEnvironment,
 	otpUC *otpusecase.UseCase,
+	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
+	purchaseGate purchasegate.Decider,
 	observer checkoutsessionuc.Observer,
 ) (*checkoutsessionuc.UseCase, error) {
 	const op = "config.CheckoutSession.newUseCase"
@@ -372,7 +380,7 @@ func (c CheckoutSession) newUseCase(
 		pool,
 		checkoutSession,
 		merchantProfile,
-		merchantBranchProfile,
+		merchantOutlet,
 		customerProfile,
 		creditAccount,
 		contract,
@@ -400,9 +408,12 @@ func (c CheckoutSession) newUseCase(
 		phoneCanonicalizer,
 		otpUC,
 		c.EffectiveOTPTemplateID(),
+		reference,
+		versions,
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,
+		purchaseGate,
 		observer,
 	)
 }
@@ -694,6 +705,11 @@ func (CustomerCredit) newUseCase(
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,
 	observer customercredituc.Observer,
+	sharedCredit repo.SharedCredit,
+	creditAllocation repo.CreditAllocation,
+	monthlyLimitRef policy.Ref,
+	logger log.Logger,
+	purchaseGate purchasegate.Decider,
 ) (*customercredituc.UseCase, error) {
 	return customercredituc.New(
 		pool,
@@ -715,6 +731,11 @@ func (CustomerCredit) newUseCase(
 		idGenerator,
 		collectionsPolicy,
 		observer,
+		sharedCredit,
+		creditAllocation,
+		monthlyLimitRef,
+		logger,
+		purchaseGate,
 	)
 }
 
@@ -877,4 +898,23 @@ func (FinancialCorePaymentReconciliation) newUseCase(
 		logger,
 		observer,
 	)
+}
+
+// CreditAllocation configures bounded administrative JSON imports. Zero uses the default.
+type CreditAllocation struct {
+	ImportMaxItems     int   `yaml:"import_max_items"`
+	ImportMaxBodyBytes int64 `yaml:"import_max_body_bytes"`
+}
+
+func (c CreditAllocation) EffectiveMaxItems() int {
+	if c.ImportMaxItems == 0 {
+		return 1000
+	}
+	return c.ImportMaxItems
+}
+func (c CreditAllocation) EffectiveMaxBodyBytes() int64 {
+	if c.ImportMaxBodyBytes == 0 {
+		return 2 << 20
+	}
+	return c.ImportMaxBodyBytes
 }

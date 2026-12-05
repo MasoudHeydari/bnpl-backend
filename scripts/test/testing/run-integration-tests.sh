@@ -46,7 +46,7 @@ docker | podman) ;;
 esac
 command -v "$engine" >/dev/null 2>&1 || die "${engine} is not installed"
 
-image="${INTEGRATION_POSTGRES_IMAGE:-postgres:18-alpine}"
+image="${INTEGRATION_POSTGRES_IMAGE:-docker.arvancloud.ir/postgres:18.7-alpine}"
 container="bnpl-integration-${UID:-0}-$$"
 database="bnpl_integration"
 admin_user="admin"

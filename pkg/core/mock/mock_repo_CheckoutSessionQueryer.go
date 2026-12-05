@@ -381,8 +381,8 @@ func (_c *CheckoutSessionQueryer_GetByPublicToken_Call) RunAndReturn(run func(ct
 }
 
 // GetReturnDestination provides a mock function for the type CheckoutSessionQueryer
-func (_mock *CheckoutSessionQueryer) GetReturnDestination(ctx context.Context, merchantID model.ExternalMerchantID, destinationName string) (model.MerchantReturnDestination, error) {
-	ret := _mock.Called(ctx, merchantID, destinationName)
+func (_mock *CheckoutSessionQueryer) GetReturnDestination(ctx context.Context, outletID model.MerchantOutletID, destinationName string) (model.MerchantReturnDestination, error) {
+	ret := _mock.Called(ctx, outletID, destinationName)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetReturnDestination")
@@ -390,16 +390,16 @@ func (_mock *CheckoutSessionQueryer) GetReturnDestination(ctx context.Context, m
 
 	var r0 model.MerchantReturnDestination
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string) (model.MerchantReturnDestination, error)); ok {
-		return returnFunc(ctx, merchantID, destinationName)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, string) (model.MerchantReturnDestination, error)); ok {
+		return returnFunc(ctx, outletID, destinationName)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string) model.MerchantReturnDestination); ok {
-		r0 = returnFunc(ctx, merchantID, destinationName)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, string) model.MerchantReturnDestination); ok {
+		r0 = returnFunc(ctx, outletID, destinationName)
 	} else {
 		r0 = ret.Get(0).(model.MerchantReturnDestination)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, string) error); ok {
-		r1 = returnFunc(ctx, merchantID, destinationName)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOutletID, string) error); ok {
+		r1 = returnFunc(ctx, outletID, destinationName)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -413,21 +413,21 @@ type CheckoutSessionQueryer_GetReturnDestination_Call struct {
 
 // GetReturnDestination is a helper method to define mock.On call
 //   - ctx context.Context
-//   - merchantID model.ExternalMerchantID
+//   - outletID model.MerchantOutletID
 //   - destinationName string
-func (_e *CheckoutSessionQueryer_Expecter) GetReturnDestination(ctx any, merchantID any, destinationName any) *CheckoutSessionQueryer_GetReturnDestination_Call {
-	return &CheckoutSessionQueryer_GetReturnDestination_Call{Call: _e.mock.On("GetReturnDestination", ctx, merchantID, destinationName)}
+func (_e *CheckoutSessionQueryer_Expecter) GetReturnDestination(ctx any, outletID any, destinationName any) *CheckoutSessionQueryer_GetReturnDestination_Call {
+	return &CheckoutSessionQueryer_GetReturnDestination_Call{Call: _e.mock.On("GetReturnDestination", ctx, outletID, destinationName)}
 }
 
-func (_c *CheckoutSessionQueryer_GetReturnDestination_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, destinationName string)) *CheckoutSessionQueryer_GetReturnDestination_Call {
+func (_c *CheckoutSessionQueryer_GetReturnDestination_Call) Run(run func(ctx context.Context, outletID model.MerchantOutletID, destinationName string)) *CheckoutSessionQueryer_GetReturnDestination_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 model.ExternalMerchantID
+		var arg1 model.MerchantOutletID
 		if args[1] != nil {
-			arg1 = args[1].(model.ExternalMerchantID)
+			arg1 = args[1].(model.MerchantOutletID)
 		}
 		var arg2 string
 		if args[2] != nil {
@@ -447,7 +447,7 @@ func (_c *CheckoutSessionQueryer_GetReturnDestination_Call) Return(merchantRetur
 	return _c
 }
 
-func (_c *CheckoutSessionQueryer_GetReturnDestination_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, destinationName string) (model.MerchantReturnDestination, error)) *CheckoutSessionQueryer_GetReturnDestination_Call {
+func (_c *CheckoutSessionQueryer_GetReturnDestination_Call) RunAndReturn(run func(ctx context.Context, outletID model.MerchantOutletID, destinationName string) (model.MerchantReturnDestination, error)) *CheckoutSessionQueryer_GetReturnDestination_Call {
 	_c.Call.Return(run)
 	return _c
 }

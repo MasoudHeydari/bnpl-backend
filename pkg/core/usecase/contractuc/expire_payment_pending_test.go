@@ -126,6 +126,8 @@ func (d expirePaymentPendingDeps) newUseCase(t *testing.T, grace time.Duration, 
 		panic(err)
 	}
 
+	wireManagedPolicies(t, uc, d.clock)
+
 	return uc
 }
 

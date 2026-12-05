@@ -31,6 +31,7 @@ func (uc *UseCase) generateFingerprint(canonicalData []byte) (string, error) {
 func (uc *UseCase) openDecisionFingerprint(
 	customerID model.CustomerID,
 	triggerInstallmentIDs []model.InstallmentID,
+	governing ...string,
 ) (string, error) {
 	ids := make([]string, 0, len(triggerInstallmentIDs))
 	for _, id := range triggerInstallmentIDs {
@@ -39,9 +40,12 @@ func (uc *UseCase) openDecisionFingerprint(
 
 	sort.Strings(ids)
 
+	id, version := uc.policies.Current.ID(), uc.policies.Current.Version()
+	if len(governing) == 2 {
+		id, version = governing[0], governing[1]
+	}
 	raw := strings.Join([]string{
-		uc.policies.Current.ID(),
-		uc.policies.Current.Version(),
+		id, version,
 		customerID.String(),
 		strings.Join(ids, ","),
 	}, "|")

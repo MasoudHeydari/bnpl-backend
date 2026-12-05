@@ -79,7 +79,7 @@ func TestCreditKindScanAndValue(t *testing.T) {
 func TestRepaymentPlanKindIsValid(t *testing.T) {
 	t.Parallel()
 
-	for _, kind := range []RepaymentPlanKind{PayIn3RepaymentPlan, PayIn4RepaymentPlan} {
+	for _, kind := range []RepaymentPlanKind{PayIn3RepaymentPlan, PayIn4RepaymentPlan, PayIn5RepaymentPlan} {
 		if !kind.IsValid() {
 			t.Fatalf("%q should be valid", kind)
 		}
@@ -103,8 +103,17 @@ func TestRepaymentPlanFromInstallmentCount(t *testing.T) {
 		t.Fatalf("count 4 = %q (%v), want %q", got, err, PayIn4RepaymentPlan)
 	}
 
+	got, err = RepaymentPlanFromInstallmentCount(5)
+	if err != nil || got != PayIn5RepaymentPlan {
+		t.Fatalf("count 5 = %q (%v), want %q", got, err, PayIn5RepaymentPlan)
+	}
+
 	if _, err := RepaymentPlanFromInstallmentCount(1); err == nil {
 		t.Fatal("count 1 must not map to a repayment plan")
+	}
+
+	if _, err := RepaymentPlanFromInstallmentCount(6); err == nil {
+		t.Fatal("count 6 must not map to a repayment plan")
 	}
 }
 
@@ -119,6 +128,11 @@ func TestFinancingIdentityFromInstallmentCount(t *testing.T) {
 	kind, plan, err = FinancingIdentityFromInstallmentCount(4)
 	if err != nil || kind != PayInInstallmentsCreditKind || plan != PayIn4RepaymentPlan {
 		t.Fatalf("count 4 = %q/%q (%v)", kind, plan, err)
+	}
+
+	kind, plan, err = FinancingIdentityFromInstallmentCount(5)
+	if err != nil || kind != PayInInstallmentsCreditKind || plan != PayIn5RepaymentPlan {
+		t.Fatalf("count 5 = %q/%q (%v)", kind, plan, err)
 	}
 
 	kind, plan, err = FinancingIdentityFromInstallmentCount(1)

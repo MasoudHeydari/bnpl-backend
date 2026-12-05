@@ -24,7 +24,7 @@ import (
 
 const customerCreditLimitsPath = "/api/v1/customer-credit/initiate"
 
-// Confirmed from pkg/core/policy/initialcreditlimit/v1 and the external credit
+// Confirmed from pkg/core/policy/dynamicpolicy/initialcreditlimit/v1 and the external credit
 // assessment noop provider used in test/e2e: assignment fetches external
 // signals then applies the code-owned initial credit-limit policy.
 const (
@@ -741,7 +741,7 @@ func TestE2E_CustomerCreditLimit_ExpiredLimit_IsRefreshed(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------------
-// 6. Authorization: permission bnpl:credit-limits:create:self required
+// 6. Authorization: permission bnpl:creditlimits:create:self required
 // -----------------------------------------------------------------------------
 
 func TestE2E_CustomerCreditLimit_RequiresCreditCreatePermission(t *testing.T) {

@@ -14,9 +14,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // CancellationSagaSettings contains business-specific retry timing for the
@@ -31,6 +32,7 @@ type CancellationSagaSettings struct {
 
 // UseCase orchestrates checkout contract creation and activation.
 type UseCase struct {
+	managedRuntime             *policymanagementuc.Runtime
 	pool                       repo.Pool
 	customerProfile            repo.CustomerProfile
 	merchantProfile            repo.MerchantProfile
@@ -285,38 +287,52 @@ func New(
 	}
 
 	return &UseCase{
-		pool:                                 pool,
-		customerProfile:                      customerProfile,
-		merchantProfile:                      merchantProfile,
-		creditAccount:                        creditAccount,
-		decision:                             decision,
-		contract:                             contractRepo,
-		checkoutDecisionAllocation:           checkoutDecisionAllocation,
-		checkoutPolicies:                     checkoutPolicies,
-		installment:                          installment,
-		installmentCharge:                    installmentCharge,
-		paymentAttempt:                       paymentAttempt,
-		checkoutPaymentClient:                checkoutPaymentClient,
-		contractCancellationClient:           contractCancellationClient,
-		outbox:                               outbox,
-		checkoutSession:                      checkoutSession,
-		clock:                                clk,
-		logger:                               logger,
-		observer:                             observer,
-		auditDestination:                     auditDestination,
-		notificationCommandsTopic:            strings.TrimSpace(notificationCommandsTopic),
-		idGenerator:                          idGenerator,
-		paymentReturnURL:                     strings.TrimSpace(paymentReturnURL),
-		jurisdictions:                        jurisdictions,
-		cancellationSagaRepo:                 cancellationSagaRepo,
-		cancellationSagaExecutor:             cancellationSagaExecutor,
-		cancellationSagaDefinition:           cancellationSagaDefinition,
-		PaymentResultProcessingGracePeriod:   paymentResultProcessingGracePeriod,
-		ExpiryBatchSize:                      expiryBatchSize,
-		CancellationSaga:                     cancellationSaga,
-		businessMetrics:                      businessMetrics,
-		creditDebitedNotificationEnabled:     creditDebitedNotificationEnabled,
-		newCreditUsageGuard:                  newCreditUsageGuard,
-		hostedCheckoutSync:                   noopHostedCheckoutSync{},
+		pool:                               pool,
+		customerProfile:                    customerProfile,
+		merchantProfile:                    merchantProfile,
+		creditAccount:                      creditAccount,
+		decision:                           decision,
+		contract:                           contractRepo,
+		checkoutDecisionAllocation:         checkoutDecisionAllocation,
+		checkoutPolicies:                   checkoutPolicies,
+		installment:                        installment,
+		installmentCharge:                  installmentCharge,
+		paymentAttempt:                     paymentAttempt,
+		checkoutPaymentClient:              checkoutPaymentClient,
+		contractCancellationClient:         contractCancellationClient,
+		outbox:                             outbox,
+		checkoutSession:                    checkoutSession,
+		clock:                              clk,
+		logger:                             logger,
+		observer:                           observer,
+		auditDestination:                   auditDestination,
+		notificationCommandsTopic:          strings.TrimSpace(notificationCommandsTopic),
+		idGenerator:                        idGenerator,
+		paymentReturnURL:                   strings.TrimSpace(paymentReturnURL),
+		jurisdictions:                      jurisdictions,
+		cancellationSagaRepo:               cancellationSagaRepo,
+		cancellationSagaExecutor:           cancellationSagaExecutor,
+		cancellationSagaDefinition:         cancellationSagaDefinition,
+		PaymentResultProcessingGracePeriod: paymentResultProcessingGracePeriod,
+		ExpiryBatchSize:                    expiryBatchSize,
+		CancellationSaga:                   cancellationSaga,
+		businessMetrics:                    businessMetrics,
+		creditDebitedNotificationEnabled:   creditDebitedNotificationEnabled,
+		newCreditUsageGuard:                newCreditUsageGuard,
+		hostedCheckoutSync:                 noopHostedCheckoutSync{},
 	}, nil
+}
+
+// WithManagedPolicies wires the mandatory shared policy runtime before serving
+// requests. A nil runtime is a wiring error; methods never re-check it.
+func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
+	const op = "contractuc.UseCase.WithManagedPolicies"
+
+	if runtime == nil {
+		return fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	uc.managedRuntime = runtime
+
+	return nil
 }

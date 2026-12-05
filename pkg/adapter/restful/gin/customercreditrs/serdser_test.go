@@ -27,7 +27,7 @@ func TestToCreditSummaryResponse_NotAssigned_StatusOnly(t *testing.T) {
 
 	raw, err := json.Marshal(got)
 	require.NoError(t, err)
-	require.JSONEq(t, `{"status":"not_assigned","credit_usage":{"status":"unavailable"}}`, string(raw))
+	require.JSONEq(t, `{"status":"not_assigned","credit_usage":{"status":"unavailable"},"purchase_allowed":false}`, string(raw))
 }
 
 func TestToCreditSummaryResponse_Expired_StatusAndExpiresAtOnly(t *testing.T) {
@@ -78,10 +78,14 @@ func TestToCreditSummaryResponse_Active_IncludesLimitAndAvailableAmount(t *testi
 	t.Parallel()
 
 	got := toCreditSummaryResponse(customercredituc.Output{
-		LimitAmountMinor:     90_000_000,
-		AvailableAmountMinor: 4_000_000,
-		Currency:             model.IRRCurrency,
-		Status:               customercredituc.SummaryStatusActive,
+		LimitAmountMinor:       90_000_000,
+		OutstandingAmountMinor: 86_000_000,
+		RemainingAmountMinor:   4_000_000,
+		AvailableAmountMinor:   4_000_000,
+		SpendableAmountMinor:   4_000_000,
+		PurchaseAllowed:        true,
+		Currency:               model.IRRCurrency,
+		Status:                 customercredituc.SummaryStatusActive,
 	})
 
 	require.Equal(t, customercredituc.SummaryStatusActive, got.Status)
@@ -97,17 +101,25 @@ func TestToCreditSummaryResponse_Active_IncludesLimitAndAvailableAmount(t *testi
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(raw, &decoded))
 	require.Equal(t, float64(90_000_000), decoded["limit_amount_minor"])
+	require.Equal(t, float64(86_000_000), decoded["outstanding_amount_minor"])
+	require.Equal(t, float64(4_000_000), decoded["remaining_amount_minor"])
 	require.Equal(t, float64(4_000_000), decoded["available_amount_minor"])
+	require.Equal(t, float64(4_000_000), decoded["spendable_amount_minor"])
+	require.Equal(t, true, decoded["purchase_allowed"])
 	require.NotContains(t, decoded, "valid_from")
 	require.NotContains(t, decoded, "used_amount_minor")
 }
 
 func TestRestrictedCreditUsageHasSeparatePublicRepresentation(t *testing.T) {
 	got := toCreditSummaryResponse(customercredituc.Output{
-		Status:               customercredituc.SummaryStatusActive,
-		LimitAmountMinor:     90_000_000,
-		AvailableAmountMinor: 0,
-		Currency:             model.IRRCurrency,
+		Status:                 customercredituc.SummaryStatusActive,
+		LimitAmountMinor:       90_000_000,
+		OutstandingAmountMinor: 90_000_000,
+		RemainingAmountMinor:   0,
+		AvailableAmountMinor:   0,
+		SpendableAmountMinor:   0,
+		PurchaseAllowed:        false,
+		Currency:               model.IRRCurrency,
 		CreditUsage: customercredituc.CreditUsage{
 			Status: "restricted",
 			Reason: "collections_default",
@@ -117,7 +129,7 @@ func TestRestrictedCreditUsageHasSeparatePublicRepresentation(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(
 		t,
-		`{"status":"active","limit_amount_minor":90000000,"available_amount_minor":0,"currency":"IRR","credit_usage":{"status":"restricted","reason":"collections_default"}}`,
+		`{"status":"active","limit_amount_minor":90000000,"outstanding_amount_minor":90000000,"remaining_amount_minor":0,"available_amount_minor":0,"spendable_amount_minor":0,"purchase_allowed":false,"currency":"IRR","credit_usage":{"status":"restricted","reason":"collections_default"}}`,
 		string(raw),
 	)
 }

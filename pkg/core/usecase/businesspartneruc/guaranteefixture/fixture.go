@@ -1,0 +1,17 @@
+package guaranteefixture
+
+import (
+	"context"
+
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+)
+
+// AlwaysValidGuarantee treats every business partner as having an active
+// guarantee. It satisfies businesspartneruc.GuaranteeValidator structurally and
+// is a test fixture that must never be wired in production.
+type AlwaysValidGuarantee struct{}
+
+// EnsureActiveGuarantee always succeeds.
+func (AlwaysValidGuarantee) EnsureActiveGuarantee(context.Context, model.BusinessPartnerID) error {
+	return nil
+}

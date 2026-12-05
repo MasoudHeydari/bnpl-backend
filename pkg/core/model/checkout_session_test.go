@@ -95,11 +95,11 @@ func TestCheckoutSession_IsExpiredAt(t *testing.T) {
 func TestCheckoutSession_MatchesCreateRequest(t *testing.T) {
 	t.Parallel()
 
-	storeID, err := ParseExternalOnlineStoreID("8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c")
+	storeID, err := ParseExternalOutletID("8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c")
 	require.NoError(t, err)
 
 	session := CheckoutSession{
-		ExternalOnlineStoreID: storeID,
+		MerchantOutletID: MerchantOutletID(storeID),
 		MerchantOrderID:       "order-1",
 		CustomerReference:     "cust-1",
 		ReturnDestination:     "storefront",
@@ -109,7 +109,7 @@ func TestCheckoutSession_MatchesCreateRequest(t *testing.T) {
 	}
 
 	require.True(t, session.MatchesCreateRequest(
-		storeID,
+		MerchantOutletID(storeID),
 		"order-1",
 		"cust-1",
 		"storefront",
@@ -118,7 +118,7 @@ func TestCheckoutSession_MatchesCreateRequest(t *testing.T) {
 		IRRCurrency,
 	))
 	require.False(t, session.MatchesCreateRequest(
-		storeID,
+		MerchantOutletID(storeID),
 		"order-2",
 		"cust-1",
 		"storefront",

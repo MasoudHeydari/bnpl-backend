@@ -3,6 +3,11 @@ package routes
 import (
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/businesspartnerrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/financingplanrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/policymanagementrs"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
@@ -42,7 +47,7 @@ import (
 // /api/v1 is split into three authentication surfaces:
 //   - /api/v1/partner authenticates Merchant identity with PartnerTerminalAuth
 //     (X-Terminal-Id and X-API-Key). OfferPreparationMode is owned by the
-//     MerchantBranchProfile and snapshotted onto the CheckoutSession at create.
+//     MerchantOutlet and snapshotted onto the CheckoutSession at create.
 //     Gateway-provided SubjectID/Permissions never control Partner Merchant
 //     identity or permissions. The full AuthContext.Attach chain is not applied.
 //   - /api/v1/checkout-sessions/:token is the unauthenticated customer checkout
@@ -101,6 +106,10 @@ func Register(
 
 	customerrs.Register(v1, customerAccountUseCase, opts.Customer)
 	customercreditrs.Register(v1, customerCreditUseCase, opts.CustomerCredit)
+	creditallocationrs.Register(v1, opts.CreditAllocation, opts.CreditAllocationOptions)
+	policymanagementrs.Register(v1, opts.PolicyManagement)
+	financingplanrs.Register(v1, opts.FinancingPlan)
+	businesspartnerrs.Register(v1, opts.BusinessPartnerMembership, opts.BusinessPartner)
 
 	return nil
 }

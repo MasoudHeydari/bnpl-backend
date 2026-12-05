@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	coreclock "github.com/parstis/bnpl-backend/pkg/core/clock"
 	corehttpclient "github.com/parstis/bnpl-backend/pkg/core/httpclient"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
@@ -31,6 +32,11 @@ var (
 // keeps configuration simple while the runtime types remain reusable when
 // named client profiles are introduced later.
 type Config struct {
+	// WrapTransport optionally decorates the existing transport after security
+	// and connection settings have been applied. Both default and secure
+	// profiles use the same process-owned instrumentation.
+	WrapTransport func(http.RoundTripper) http.RoundTripper
+
 	// MaxInFlight is the maximum number of requests allowed to occupy an
 	// outbound execution slot concurrently. A slot remains occupied until the
 	// response body reaches EOF or is closed.
@@ -82,7 +88,8 @@ type Config struct {
 // This preserves net/http connection reuse and propagates context cancellation
 // naturally.
 type Client struct {
-	client *http.Client
+	client        *http.Client
+	wrapTransport func(http.RoundTripper) http.RoundTripper
 
 	slots chan struct{}
 	queue chan struct{}
@@ -129,9 +136,15 @@ func New(
 	transport.MaxConnsPerHost = cfg.MaxConnsPerHost
 	transport.ForceAttemptHTTP2 = true
 
+	wrap := cfg.WrapTransport
+	var rt http.RoundTripper = transport
+	if wrap != nil {
+		rt = wrap(rt)
+	}
 	c := &Client{
+		wrapTransport: wrap,
 		client: &http.Client{
-			Transport: transport,
+			Transport: rt,
 			Timeout:   cfg.Timeout,
 		},
 		slots:            make(chan struct{}, cfg.MaxInFlight),
@@ -320,6 +333,10 @@ func (c *Client) requestLogger(ctx context.Context, req *http.Request) corelog.L
 	// deliberately excluded because they may contain PII or secrets.
 	if value := coretrace.ID(ctx); value != "" {
 		args = append(args, "trace_id", value)
+	}
+
+	if value := adaptertrace.SpanID(ctx); value != "" {
+		args = append(args, "span_id", value)
 	}
 
 	if value := coretrace.RequestID(ctx); value != "" {

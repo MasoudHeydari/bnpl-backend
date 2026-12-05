@@ -193,14 +193,17 @@ type Contract struct {
 	// CustomerID is the internal customer profile primary key for this contract.
 	CustomerID CustomerID `db:"customer_id" json:"customer_id"`
 
+	// CreditOwnerID identifies the immutable legal person behind this account.
+	CreditOwnerID CreditOwnerID `db:"credit_owner_id" json:"credit_owner_id"`
+
 	// CreditAccountID identifies the credit-capacity account whose exposure this contract consumes.
 	CreditAccountID CreditAccountID `db:"credit_account_id" json:"credit_account_id"`
 
 	// MerchantProfileID identifies the merchant BNPL profile for this contract.
 	MerchantProfileID MerchantProfileID `db:"merchant_profile_id" json:"merchant_profile_id"`
 
-	// MerchantBranchProfileID optionally identifies the branch profile used for checkout.
-	MerchantBranchProfileID *MerchantBranchProfileID `db:"merchant_branch_profile_id" json:"merchant_branch_profile_id,omitempty"`
+	// MerchantOutletID optionally identifies the branch profile used for checkout.
+	MerchantOutletID *MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id,omitempty"`
 
 	// Currency is the currency of all monetary fields on this contract.
 	Currency Currency `db:"currency" json:"currency"`

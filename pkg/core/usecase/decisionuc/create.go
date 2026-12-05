@@ -2,6 +2,7 @@ package decisionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -9,8 +10,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout/businessrule"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -23,12 +25,12 @@ import (
 // PurchaseContext explicitly identifies whether checkout originated from a
 // physical POS terminal or an online storefront. The use case resolves the
 // corresponding selling point from BNPL-owned source mappings, then derives
-// the parent merchant from branchProfile.ExternalMerchantID. Callers never supply a
-// merchant identity or branch identity directly.
+// the parent merchant from outletProfile.ExternalMerchantID. Callers never supply a
+// merchant identity or outlet identity directly.
 //
 // Persisted allocation, installment, and exposure rows use the corresponding
 // BNPL profile primary keys (customer_profiles.id / merchant_profiles.id /
-// merchant_branch_profiles.id).
+// merchant_outlets.id).
 type CreateInput struct {
 	// CreditKind chooses one credit product for the whole purchase. Omission
 	// preserves the pay-in-four contract for legacy checkout clients.
@@ -107,22 +109,34 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 	var output CreateOutput
 	var fingerprint string
 
+	// Merchant Reference admission for NEW origination runs outside the write
+	// transaction. The peek may be stale, so the transaction below re-classifies
+	// under locks and refuses to persist a new Decision for an outlet that was
+	// not admitted for this call (see errNewDecisionAdmissionRequired).
+	admission, err := uc.admitCreateIfOrigination(ctx, input)
+	if err != nil {
+		return CreateOutput{}, err
+	}
+
+	// required names the outlet resolved under lock when the transaction found
+	// a new origination without matching admission.
+	var required outletAdmission
+
 	i := func(ctx context.Context, tx repo.Tx) error {
 		decisionQ := uc.decision.Tx(tx)
 		allocationQ := uc.checkoutDecisionAllocation.Tx(tx)
 		customerProfileQ := uc.customerProfile.Tx(tx)
 		creditAccountQ := uc.creditAccount.Tx(tx)
 		merchantProfileQ := uc.merchantProfile.Tx(tx)
-		merchantBranchProfileQ := uc.merchantBranchProfile.Tx(tx)
+		merchantOutletQ := uc.merchantOutlet.Tx(tx)
 		installmentQ := uc.installment.Tx(tx)
 		installmentChargeQ := uc.installmentCharge.Tx(tx)
 		outboxQ := uc.outbox.Tx(tx)
-		policyAssignmentQ := uc.policyAssignment.Tx(tx)
 
 		// Idempotent replay must preserve the policy snapshot of the original
 		// Decision even when the customer assignment changed afterwards.
 		if existing, existingErr := decisionQ.GetByIdempotencyKey(ctx, input.CheckoutKey); existingErr == nil {
-			existingPolicy, policyErr := uc.resolveCheckoutPolicyRef(policy.Ref{ID: existing.PolicyID, Version: existing.PolicyVersion})
+			existingPolicy, policyErr := uc.resolveCheckoutPolicyRef(ctx, tx, policy.Ref{ID: existing.PolicyID, Version: existing.PolicyVersion})
 			if policyErr != nil {
 				return policyErr
 			}
@@ -147,7 +161,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			}
 
 			if resolvedOutput, resolved, resolveErr := uc.resolveIdempotentDecision(
-				ctx,
+				ctx, tx,
 				decisionQ,
 				allocationQ,
 				installmentQ,
@@ -168,25 +182,51 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			return existingErr
 		}
 
+		err := uc.managedRuntime.FenceMembership(ctx, tx)
+		if err != nil {
+			return err
+		}
+
+		if err := uc.newCreditUsageGuard.LockCreditOwnerForCheckout(
+			ctx,
+			tx,
+			input.ExternalSubjectID,
+		); err != nil {
+			return fmt.Errorf("%s: lock legal person: %w", op, err)
+		}
+
 		customerProfile, err := customerProfileQ.LockByExternalSubjectID(ctx, input.ExternalSubjectID)
 		if err != nil {
 			return err
 		}
 
-		// Trusted checkout policy assignments key off the CRS customer id, not
-		// the Identity subject used to locate the profile.
-		selectedPolicy, err := uc.resolveCheckoutPolicy(
-			ctx,
-			policyAssignmentQ,
-			customerProfile.ExternalCustomerID,
-			now,
-		)
-		// The monthly product uses a separate compiled policy and account;
-		// a trusted-customer installment assignment cannot turn it into v2.
-		if err == nil && model.EffectiveCreditKind(input.CreditKind) == model.PayNextMonthCreditKind {
-			selectedPolicy, err = uc.checkoutPolicies.ForCreditKind(model.PayNextMonthCreditKind)
+		// The purchase source is the only merchant-resolution input. Missing or
+		// disabled source mappings cannot yield trustworthy merchant context, so
+		// propagate not-found rather than accepting merchant identity from clients.
+		outletProfile, err := input.PurchaseContext.resolveMerchantOutlet(ctx, merchantOutletQ)
+		if err != nil {
+			return err
 		}
 
+		merchantProfile, err := merchantProfileQ.LockByMerchantID(
+			ctx,
+			outletProfile.ExternalMerchantID,
+		)
+		if err != nil {
+			return err
+		}
+
+		// Checkout policy assignments key off the CRS customer id, not
+		// the Identity subject used to locate the profile.
+		selectedPolicy, err := uc.managedRuntime.CurrentCheckout(
+			ctx,
+			tx,
+			input.CreditKind,
+			input.Currency,
+			input.RequestedAmountMinor,
+			customerProfile.CreditOwnerID,
+			merchantProfile.ID,
+		)
 		if err != nil {
 			return err
 		}
@@ -206,22 +246,6 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 
 		installmentCount := selectedPolicy.Terms().InstallmentCount
 
-		// The purchase source is the only merchant-resolution input. Missing or
-		// disabled source mappings cannot yield trustworthy merchant context, so
-		// propagate not-found rather than accepting merchant identity from clients.
-		branchProfile, err := input.PurchaseContext.resolveMerchantBranch(ctx, merchantBranchProfileQ)
-		if err != nil {
-			return err
-		}
-
-		merchantProfile, err := merchantProfileQ.LockByMerchantID(
-			ctx,
-			branchProfile.ExternalMerchantID,
-		)
-		if err != nil {
-			return err
-		}
-
 		// New Decision evaluation is origination. Idempotent replay of an
 		// already-persisted Decision returned above and must remain possible
 		// after origination is later disabled for this jurisdiction.
@@ -231,6 +255,24 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				op,
 				err,
 			))
+		}
+
+		// Merchant Reference admission must have been performed for THIS
+		// outlet before any new Decision (including denials, which persist a
+		// governed record) is written. A stale pre-Tx peek cannot authorize it.
+		// Roll back so Create can admit outside the Tx and retry; never call the
+		// network from inside this transaction.
+		if !admission.covers(merchantProfile.ExternalMerchantID, outletProfile.ExternalOutletID) {
+			required = outletAdmission{
+				merchantID: merchantProfile.ExternalMerchantID,
+				outletID:   outletProfile.ExternalOutletID,
+			}
+
+			return errNewDecisionAdmissionRequired
+		}
+
+		if err := admission.evidence.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+			return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
 		}
 
 		// Merchant eligibility is a separate policy from customer capacity.
@@ -252,32 +294,32 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				ReasonCodes:  []string{model.MerchantCreditKindNotEnabledDecisionReason},
 				Jurisdiction: customerProfile.Jurisdiction,
 			}
-			branchID := branchProfile.ID
+			outletID := outletProfile.ID
 
 			return uc.persistCheckoutDecision(
-				ctx,
+				ctx, tx,
 				decisionQ,
 				allocationQ,
 				outboxQ,
 				input,
 				customerProfile.ID,
 				merchantProfile.ID,
-				&branchID,
+				&outletID,
 				fingerprint,
 				selectedPolicy,
 				merchantDenial,
 				0,
 				installmentCount,
 				checkoutDecisionAuditFacts{
-					ExternalSubjectID:       input.ExternalSubjectID,
-					CustomerID:              customerProfile.ID,
-					MerchantProfileID:       merchantProfile.ID,
-					ExternalMerchantID:      merchantProfile.ExternalMerchantID,
-					MerchantBranchProfileID: branchProfile.ID,
-					ExternalBranchID:        branchProfile.ExternalBranchID,
-					PurchaseChannel:         input.PurchaseContext.Channel,
-					PurchaseSourceID:        input.PurchaseContext.sourceID(),
-					MerchantOrderID:         input.PurchaseContext.merchantOrderIDPointer(),
+					ExternalSubjectID:  input.ExternalSubjectID,
+					CustomerID:         customerProfile.ID,
+					MerchantProfileID:  merchantProfile.ID,
+					ExternalMerchantID: merchantProfile.ExternalMerchantID,
+					MerchantOutletID:   outletProfile.ID,
+					ExternalOutletID:   outletProfile.ExternalOutletID,
+					PurchaseChannel:    input.PurchaseContext.Channel,
+					PurchaseSourceID:   input.PurchaseContext.sourceID(),
+					MerchantOrderID:    input.PurchaseContext.merchantOrderIDPointer(),
 				},
 				now,
 				&output,
@@ -297,10 +339,10 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		}
 
 		// Persistence FKs reference customer_profiles.id /
-		// merchant_profiles.id / merchant_branch_profiles.id.
+		// merchant_profiles.id / merchant_outlets.id.
 		customerID := customerProfile.ID
 		merchantProfileID := merchantProfile.ID
-		merchantBranchProfileID := branchProfile.ID
+		merchantOutletID := outletProfile.ID
 
 		// Fail-closed against collections default (materialized or live) after
 		// the customer row is locked and before a new financing Decision can
@@ -315,36 +357,43 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				return guardErr
 			}
 
+			denialReason := model.CollectionsDefaultBlocksNewCreditDecisionReason
+			if _, scopeBlocked := errors.AsType[*purchasegate.BlockedError](guardErr); scopeBlocked {
+				// The credit scope gate blocked the purchase (suspended,
+				// pending, or terminating membership).
+				denialReason = model.CreditScopePurchaseBlockedDecisionReason
+			}
+
 			collectionsDenial := checkout.EligibilityResult{
 				Outcome:      model.DeniedDecisionOutcome,
-				ReasonCodes:  []string{model.CollectionsDefaultBlocksNewCreditDecisionReason},
+				ReasonCodes:  []string{denialReason},
 				Jurisdiction: customerProfile.Jurisdiction,
 			}
 
 			return uc.persistCheckoutDecision(
-				ctx,
+				ctx, tx,
 				decisionQ,
 				allocationQ,
 				outboxQ,
 				input,
 				customerID,
 				merchantProfileID,
-				&merchantBranchProfileID,
+				&merchantOutletID,
 				fingerprint,
 				selectedPolicy,
 				collectionsDenial,
 				0,
 				installmentCount,
 				checkoutDecisionAuditFacts{
-					ExternalSubjectID:       input.ExternalSubjectID,
-					CustomerID:              customerProfile.ID,
-					MerchantProfileID:       merchantProfile.ID,
-					ExternalMerchantID:      merchantProfile.ExternalMerchantID,
-					MerchantBranchProfileID: branchProfile.ID,
-					ExternalBranchID:        branchProfile.ExternalBranchID,
-					PurchaseChannel:         input.PurchaseContext.Channel,
-					PurchaseSourceID:        input.PurchaseContext.sourceID(),
-					MerchantOrderID:         input.PurchaseContext.merchantOrderIDPointer(),
+					ExternalSubjectID:  input.ExternalSubjectID,
+					CustomerID:         customerProfile.ID,
+					MerchantProfileID:  merchantProfile.ID,
+					ExternalMerchantID: merchantProfile.ExternalMerchantID,
+					MerchantOutletID:   outletProfile.ID,
+					ExternalOutletID:   outletProfile.ExternalOutletID,
+					PurchaseChannel:    input.PurchaseContext.Channel,
+					PurchaseSourceID:   input.PurchaseContext.sourceID(),
+					MerchantOrderID:    input.PurchaseContext.merchantOrderIDPointer(),
 				},
 				now,
 				&output,
@@ -370,19 +419,19 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 					Jurisdiction: customerProfile.Jurisdiction,
 				}
 				return uc.persistCheckoutDecision(
-					ctx, decisionQ, allocationQ, outboxQ, input, customerID,
-					merchantProfileID, &merchantBranchProfileID, fingerprint,
+					ctx, tx, decisionQ, allocationQ, outboxQ, input, customerID,
+					merchantProfileID, &merchantOutletID, fingerprint,
 					selectedPolicy, monthlyDenial, 0, installmentCount,
 					checkoutDecisionAuditFacts{
-						ExternalSubjectID:       input.ExternalSubjectID,
-						CustomerID:              customerProfile.ID,
-						MerchantProfileID:       merchantProfile.ID,
-						ExternalMerchantID:      merchantProfile.ExternalMerchantID,
-						MerchantBranchProfileID: branchProfile.ID,
-						ExternalBranchID:        branchProfile.ExternalBranchID,
-						PurchaseChannel:         input.PurchaseContext.Channel,
-						PurchaseSourceID:        input.PurchaseContext.sourceID(),
-						MerchantOrderID:         input.PurchaseContext.merchantOrderIDPointer(),
+						ExternalSubjectID:  input.ExternalSubjectID,
+						CustomerID:         customerProfile.ID,
+						MerchantProfileID:  merchantProfile.ID,
+						ExternalMerchantID: merchantProfile.ExternalMerchantID,
+						MerchantOutletID:   outletProfile.ID,
+						ExternalOutletID:   outletProfile.ExternalOutletID,
+						PurchaseChannel:    input.PurchaseContext.Channel,
+						PurchaseSourceID:   input.PurchaseContext.sourceID(),
+						MerchantOrderID:    input.PurchaseContext.merchantOrderIDPointer(),
 					},
 					now, &output,
 				)
@@ -396,7 +445,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			input.Currency,
 			customerProfile,
 			merchantProfile,
-			&branchProfile,
+			&outletProfile,
 			creditAccount,
 			hasCreditAccount,
 		)
@@ -408,29 +457,29 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		// decisions so an idempotent replay returns the original response.
 		if prerequisiteEvaluation.Outcome == model.DeniedDecisionOutcome {
 			return uc.persistCheckoutDecision(
-				ctx,
+				ctx, tx,
 				decisionQ,
 				allocationQ,
 				outboxQ,
 				input,
 				customerID,
 				merchantProfileID,
-				&merchantBranchProfileID,
+				&merchantOutletID,
 				fingerprint,
 				selectedPolicy,
 				prerequisiteEvaluation,
 				evaluation.AvailableCreditMinor,
 				installmentCount,
 				checkoutDecisionAuditFacts{
-					ExternalSubjectID:       input.ExternalSubjectID,
-					CustomerID:              customerProfile.ID,
-					MerchantProfileID:       merchantProfile.ID,
-					ExternalMerchantID:      merchantProfile.ExternalMerchantID,
-					MerchantBranchProfileID: branchProfile.ID,
-					ExternalBranchID:        branchProfile.ExternalBranchID,
-					PurchaseChannel:         input.PurchaseContext.Channel,
-					PurchaseSourceID:        input.PurchaseContext.sourceID(),
-					MerchantOrderID:         input.PurchaseContext.merchantOrderIDPointer(),
+					ExternalSubjectID:  input.ExternalSubjectID,
+					CustomerID:         customerProfile.ID,
+					MerchantProfileID:  merchantProfile.ID,
+					ExternalMerchantID: merchantProfile.ExternalMerchantID,
+					MerchantOutletID:   outletProfile.ID,
+					ExternalOutletID:   outletProfile.ExternalOutletID,
+					PurchaseChannel:    input.PurchaseContext.Channel,
+					PurchaseSourceID:   input.PurchaseContext.sourceID(),
+					MerchantOrderID:    input.PurchaseContext.merchantOrderIDPointer(),
 				},
 				now,
 				&output,
@@ -438,7 +487,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		}
 
 		return uc.persistCheckoutDecisionWithAllocation(
-			ctx,
+			ctx, tx,
 			decisionQ,
 			allocationQ,
 			installmentQ,
@@ -447,38 +496,59 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			input,
 			customerID,
 			merchantProfileID,
-			&merchantBranchProfileID,
+			&merchantOutletID,
 			fingerprint,
 			selectedPolicy,
 			evaluation,
 			installmentCount,
 			checkoutDecisionAuditFacts{
-				ExternalSubjectID:       input.ExternalSubjectID,
-				CustomerID:              customerID,
-				MerchantProfileID:       merchantProfileID,
-				ExternalMerchantID:      merchantProfile.ExternalMerchantID,
-				MerchantBranchProfileID: merchantBranchProfileID,
-				ExternalBranchID:        branchProfile.ExternalBranchID,
-				PurchaseChannel:         input.PurchaseContext.Channel,
-				PurchaseSourceID:        input.PurchaseContext.sourceID(),
-				MerchantOrderID:         input.PurchaseContext.merchantOrderIDPointer(),
+				ExternalSubjectID:  input.ExternalSubjectID,
+				CustomerID:         customerID,
+				MerchantProfileID:  merchantProfileID,
+				ExternalMerchantID: merchantProfile.ExternalMerchantID,
+				MerchantOutletID:   merchantOutletID,
+				ExternalOutletID:   outletProfile.ExternalOutletID,
+				PurchaseChannel:    input.PurchaseContext.Channel,
+				PurchaseSourceID:   input.PurchaseContext.sourceID(),
+				MerchantOrderID:    input.PurchaseContext.merchantOrderIDPointer(),
 			},
 			now,
 			&output,
 		)
 	}
 
-	err = uc.pool.Conn(
-		ctx,
-		func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(
-				ctx,
-				func(ctx context.Context, tx repo.Tx) error {
-					return i(ctx, tx)
-				},
-			)
-		},
-	)
+	runTx := func() error {
+		return uc.pool.Conn(
+			ctx,
+			func(ctx context.Context, conn repo.Conn) error {
+				return conn.Tx(
+					ctx,
+					func(ctx context.Context, tx repo.Tx) error {
+						return i(ctx, tx)
+					},
+				)
+			},
+		)
+	}
+
+	err = runTx()
+	if errors.Is(err, errNewDecisionAdmissionRequired) {
+		// Stale or missing peek: admit outside the Tx, then retry exactly once.
+		admission, err = uc.admitNewCheckout(ctx, required.merchantID, required.outletID, input.PurchaseContext.Channel)
+		if err != nil {
+			return CreateOutput{}, err
+		}
+
+		err = runTx()
+		if errors.Is(err, errNewDecisionAdmissionRequired) {
+			return CreateOutput{}, cerr.ServiceUnavailable(fmt.Errorf(
+				"%s: purchase source changed during merchant admission: %w",
+				op,
+				err,
+			))
+		}
+	}
+
 	if err != nil {
 		if isPlausibleIdempotencyCreateConflict(err) {
 			replayed, resolveErr := uc.resolveCheckoutDecisionAfterConflict(ctx, input, fingerprint)
@@ -568,7 +638,7 @@ func validateCreateInput(input CreateInput) error {
 
 func loadCurrentCreditAccount(
 	ctx context.Context,
-	accountQ repo.CreditAccountQueryer,
+	accountQ repo.CreditAccountConnQueryer,
 	customerID model.CustomerID,
 	currency model.Currency,
 	at time.Time,
@@ -584,12 +654,8 @@ func loadCurrentCreditAccount(
 		account, err = accountQ.GetByCustomerIDAndCurrency(ctx, customerID, currency)
 
 	case model.PayNextMonthCreditKind:
-		productQ, ok := accountQ.(repo.CreditAccountProductQueryer)
-		if !ok {
-			return model.CreditAccount{}, false, cerr.InternalError(fmt.Errorf("%s: credit account repository does not support monthly products", op))
-		}
+		account, err = accountQ.GetByCustomerIDCurrencyAndKind(ctx, customerID, currency, kind)
 
-		account, err = productQ.GetByCustomerIDCurrencyAndKind(ctx, customerID, currency, kind)
 	default:
 		return model.CreditAccount{}, false, cerr.InvalidArgument(fmt.Errorf("%s: unsupported credit kind %q", op, kind))
 	}
@@ -609,7 +675,7 @@ func loadCurrentCreditAccount(
 }
 
 func (uc *UseCase) outputFromExistingDecision(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	allocationQ repo.CheckoutDecisionAllocationTxQueryer,
 	installmentQ repo.InstallmentTxQueryer,
 	installmentChargeQ repo.InstallmentChargeTxQueryer,
@@ -647,7 +713,7 @@ func (uc *UseCase) outputFromExistingDecision(
 	}
 
 	offer, action, err := uc.loadPersistedInstallmentOffer(
-		ctx,
+		ctx, tx,
 		installmentQ,
 		installmentChargeQ,
 		allocation,
@@ -664,14 +730,14 @@ func (uc *UseCase) outputFromExistingDecision(
 }
 
 func (uc *UseCase) persistCheckoutDecision(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	decisionQ repo.DecisionTxQueryer,
 	allocationQ repo.CheckoutDecisionAllocationTxQueryer,
 	outboxQ repo.OutboxTxQueryer,
 	input CreateInput,
 	customerID model.CustomerID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
 	fingerprint string,
 	selectedPolicy checkout.Policy,
 	evaluation checkout.EligibilityResult,
@@ -708,13 +774,17 @@ func (uc *UseCase) persistCheckoutDecision(
 		return err
 	}
 
+	if err := uc.managedRuntime.RecordEvidence(ctx, tx, decision, "checkout", map[string]any{"requested_amount_minor": input.RequestedAmountMinor, "available_credit_minor": availableCreditMinor, "credit_kind": input.CreditKind, "merchant_profile_id": merchantProfileID}, now); err != nil {
+		return err
+	}
+
 	allocation, err := allocationQ.Create(
 		ctx,
 		decision.ID,
 		input.CheckoutKey,
 		customerID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
 		input.PurchaseContext.Channel,
 		input.PurchaseContext.sourceID(),
 		input.PurchaseContext.merchantOrderIDPointer(),
@@ -750,7 +820,7 @@ func (uc *UseCase) persistCheckoutDecision(
 }
 
 func (uc *UseCase) persistCheckoutDecisionWithAllocation(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	decisionQ repo.DecisionTxQueryer,
 	allocationQ repo.CheckoutDecisionAllocationTxQueryer,
 	installmentQ repo.InstallmentTxQueryer,
@@ -759,7 +829,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	input CreateInput,
 	customerID model.CustomerID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
 	fingerprint string,
 	selectedPolicy checkout.Policy,
 	evaluation checkout.FinancingResult,
@@ -797,13 +867,17 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 
 	// AvailableCreditMinor is the evaluation-time snapshot before purchase commitment.
 	// Approval does not reserve or reduce capacity.
+	if err := uc.managedRuntime.RecordEvidence(ctx, tx, decision, "checkout", map[string]any{"requested_amount_minor": input.RequestedAmountMinor, "available_credit_minor": evaluation.AvailableCreditMinor, "credit_kind": input.CreditKind, "merchant_profile_id": merchantProfileID}, now); err != nil {
+		return err
+	}
+
 	allocation, err := allocationQ.Create(
 		ctx,
 		decision.ID,
 		input.CheckoutKey,
 		customerID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
 		input.PurchaseContext.Channel,
 		input.PurchaseContext.sourceID(),
 		input.PurchaseContext.merchantOrderIDPointer(),
@@ -832,7 +906,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	if outcomeCreatesInstallmentOffer(decision.Outcome) &&
 		allocation.ApprovedFinancedAmountMinor > 0 {
 		offer, action, offerErr := uc.createApprovedDecisionInstallments(
-			ctx,
+			ctx, tx,
 			selectedPolicy,
 			installmentQ,
 			installmentChargeQ,

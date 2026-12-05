@@ -14,7 +14,7 @@ import (
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -186,7 +186,7 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 	installmentCQ := mock.NewInstallmentConnQueryer(t)
 	checkoutClient := mock.NewCheckoutPaymentClient(t)
 	checkoutPolicies := mustTestCheckoutRegistry(t)
-	policyRef := checkoutcatalog.TrustedRef()
+	policyRef := checkoutcatalog.ThreeInstallmentRef()
 
 	contractID := model.ContractID(uuid.New())
 	decisionID := model.DecisionID(uuid.New())

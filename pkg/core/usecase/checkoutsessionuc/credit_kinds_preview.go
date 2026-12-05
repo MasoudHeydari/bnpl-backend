@@ -2,16 +2,15 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/calendar/jalali"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout/businessrule"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -54,13 +53,12 @@ func (uc *UseCase) buildCreditKindsPreview(
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		merchantQ := uc.merchantProfile.Conn(conn)
 		customerQ := uc.customerProfile.Conn(conn)
-		assignmentQ := uc.policyAssignment.Conn(conn)
 		installmentQ := uc.installment.Conn(conn)
 
 		var (
-			externalCustomerID model.ExternalCustomerID
-			hasCustomer        bool
-			customerBlocked    *CreditKindPreviewReason
+			ownerID         model.CreditOwnerID
+			hasCustomer     bool
+			customerBlocked *CreditKindPreviewReason
 		)
 
 		if session.CustomerID != nil && !session.CustomerID.IsZero() {
@@ -69,7 +67,7 @@ func (uc *UseCase) buildCreditKindsPreview(
 				return fmt.Errorf("%s: load customer profile: %w", op, profileErr)
 			}
 
-			externalCustomerID = profile.ExternalCustomerID
+			ownerID = profile.CreditOwnerID
 			hasCustomer = true
 
 			if !profile.IsActive() {
@@ -85,14 +83,18 @@ func (uc *UseCase) buildCreditKindsPreview(
 		// Customer-wide due/overdue obligations block every credit kind, matching
 		// Decision's AssertNewCreditAllowed due predicate (now >= DueAt).
 		if hasCustomer && customerBlocked == nil {
-			dueUnpaid, dueErr := installmentQ.ListDueUnpaidByCustomerID(
-				ctx, *session.CustomerID, now,
-			)
+			dueUnpaid, dueErr := installmentQ.ListDueUnpaidByCustomerID(ctx, *session.CustomerID, now)
 			if dueErr != nil {
 				return fmt.Errorf("%s: list due unpaid installments: %w", op, dueErr)
 			}
 
-			if len(dueUnpaid) > 0 {
+			personBlocked, err := installmentQ.HasDueUnpaidForCreditOwner(ctx, *session.CustomerID, now)
+			if err != nil {
+				return fmt.Errorf("%s: check due installments for legal person: %w", op, err)
+			}
+
+			blocked := len(dueUnpaid) > 0 || personBlocked
+			if blocked {
 				customerBlocked = &CreditKindPreviewReason{
 					Code:       "NEW_CREDIT_USAGE_RESTRICTED",
 					MessageKey: "error.collections_new_credit_usage_restricted",
@@ -100,18 +102,34 @@ func (uc *UseCase) buildCreditKindsPreview(
 			}
 		}
 
-		var branchBlocked *CreditKindPreviewReason
-		if !session.MerchantBranchProfileID.IsZero() {
-			branchQ := uc.merchantBranchProfile.Conn(conn)
-			branch, branchErr := branchQ.GetByID(ctx, session.MerchantBranchProfileID)
-			if branchErr != nil {
-				return fmt.Errorf("%s: load merchant branch: %w", op, branchErr)
+		// The credit scope gate blocks every credit kind (suspended, pending,
+		// or terminating membership). Checked on the same connection read.
+		if hasCustomer && customerBlocked == nil {
+			allowed, _, gateErr := uc.purchaseGate.PurchaseAllowedOnConn(ctx, conn, ownerID)
+			if gateErr != nil {
+				return fmt.Errorf("%s: purchase gate: %w", op, gateErr)
 			}
 
-			if branch.Status != model.ActiveMerchantBranchStatus {
-				branchBlocked = &CreditKindPreviewReason{
-					Code:       "MERCHANT_BRANCH_NOT_ACTIVE",
-					MessageKey: "error.merchant_branch_not_active",
+			if !allowed {
+				customerBlocked = &CreditKindPreviewReason{
+					Code:       "CREDIT_PURCHASE_NOT_ALLOWED",
+					MessageKey: "error.credit_purchase_not_allowed",
+				}
+			}
+		}
+
+		var outletBlocked *CreditKindPreviewReason
+		if !session.MerchantOutletID.IsZero() {
+			outletQ := uc.merchantOutlet.Conn(conn)
+			outlet, outletErr := outletQ.GetByID(ctx, session.MerchantOutletID)
+			if outletErr != nil {
+				return fmt.Errorf("%s: load merchant outlet: %w", op, outletErr)
+			}
+
+			if outlet.Status != model.ActiveOutletStatus {
+				outletBlocked = &CreditKindPreviewReason{
+					Code:       "MERCHANT_OUTLET_NOT_ACTIVE",
+					MessageKey: "error.merchant_outlet_not_active",
 				}
 			}
 		}
@@ -144,8 +162,8 @@ func (uc *UseCase) buildCreditKindsPreview(
 				continue
 			}
 
-			if branchBlocked != nil {
-				reason := *branchBlocked
+			if outletBlocked != nil {
+				reason := *outletBlocked
 				preview.Reason = &reason
 				previews = append(previews, preview)
 
@@ -160,13 +178,34 @@ func (uc *UseCase) buildCreditKindsPreview(
 				continue
 			}
 
-			selected, policyErr := uc.resolvePreviewCheckoutPolicy(
-				ctx,
-				assignmentQ,
-				externalCustomerID,
-				kind,
-				now,
-			)
+			var selected checkout.Policy
+
+			policyErr := conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				fenceErr := uc.managedRuntime.FenceMembership(ctx, tx)
+				if fenceErr != nil {
+					return fenceErr
+				}
+
+				var currentErr error
+
+				selected, currentErr = uc.managedRuntime.CurrentCheckout(
+					ctx,
+					tx,
+					kind,
+					session.Currency,
+					session.RequestedAmountMinor,
+					ownerID,
+					session.MerchantProfileID,
+				)
+
+				return currentErr
+			})
+
+			if errors.Is(policyErr, dynamicpolicy.ErrNotConfigured) {
+				preview.Reason = &CreditKindPreviewReason{Code: "POLICY_NOT_CONFIGURED", MessageKey: "error.credit_kind_not_enabled"}
+				previews = append(previews, preview)
+				continue
+			}
 			if policyErr != nil {
 				return fmt.Errorf("%s: resolve policy for %s: %w", op, kind, policyErr)
 			}
@@ -193,20 +232,14 @@ func (uc *UseCase) buildCreditKindsPreview(
 				continue
 			}
 
-			products, ok := uc.creditAccount.Conn(conn).(repo.CreditAccountProductQueryer)
-			if !ok {
-				return cerr.InternalError(fmt.Errorf(
-					"%s: product-aware credit account repository unavailable", op,
-				))
-			}
-
+			creditAccountQ := uc.creditAccount.Conn(conn)
 			if model.EffectiveCreditKind(kind) == model.PayNextMonthCreditKind {
 				cutoff, cutoffErr := jalali.StartOfFollowingTehranMonth(now)
 				if cutoffErr != nil {
 					return fmt.Errorf("%s: monthly cycle cutoff: %w", op, cutoffErr)
 				}
 
-				blocked, cycleErr := products.HasUnpaidMonthlyCycleBefore(
+				blocked, cycleErr := creditAccountQ.HasUnpaidMonthlyCycleBefore(
 					ctx, *session.CustomerID, session.Currency, cutoff,
 				)
 				if cycleErr != nil {
@@ -224,7 +257,7 @@ func (uc *UseCase) buildCreditKindsPreview(
 				}
 			}
 
-			account, err := products.GetByCustomerIDCurrencyAndKind(
+			account, err := creditAccountQ.GetByCustomerIDCurrencyAndKind(
 				ctx, *session.CustomerID, session.Currency, kind,
 			)
 			if err != nil {
@@ -272,44 +305,4 @@ func (uc *UseCase) buildCreditKindsPreview(
 	}
 
 	return previews, nil
-}
-
-func (uc *UseCase) resolvePreviewCheckoutPolicy(
-	ctx context.Context,
-	assignmentQ repo.PolicyAssignmentQueryer,
-	externalCustomerID model.ExternalCustomerID,
-	kind model.CreditKind,
-	now time.Time,
-) (checkout.Policy, error) {
-	const op = "checkoutsessionuc.UseCase.resolvePreviewCheckoutPolicy"
-
-	if model.EffectiveCreditKind(kind) == model.PayNextMonthCreditKind {
-		selected, err := uc.checkoutPolicies.ForCreditKind(model.PayNextMonthCreditKind)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", op, err)
-		}
-
-		return selected, nil
-	}
-
-	ref := checkoutcatalog.DefaultRef()
-	assignment, err := assignmentQ.GetActive(
-		ctx,
-		model.CustomerPolicySubjectType,
-		externalCustomerID.String(),
-		model.CheckoutPolicyFamily,
-		now,
-	)
-	if err == nil {
-		ref = policy.Ref{ID: assignment.PolicyID, Version: assignment.PolicyVersion}
-	} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return nil, fmt.Errorf("%s: load active assignment: %w", op, err)
-	}
-
-	selected, err := uc.checkoutPolicies.Resolve(ref)
-	if err != nil {
-		return nil, fmt.Errorf("%s: resolve policy %s: %w", op, ref, err)
-	}
-
-	return selected, nil
 }

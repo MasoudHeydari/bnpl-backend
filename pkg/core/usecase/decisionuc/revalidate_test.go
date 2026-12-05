@@ -14,11 +14,13 @@ import (
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout/businessrule"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v2"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func TestRevalidateCheckoutOffer_StillHonorableWhenAvailableCreditDropsButTermsMatch(t *testing.T) {
@@ -88,17 +90,17 @@ type revalidateHarness struct {
 	customerTQ   *mock.CustomerProfileTxQueryer
 	merchant     *mock.MerchantProfile
 	merchantTQ   *mock.MerchantProfileTxQueryer
-	branch       *mock.MerchantBranchProfile
-	branchTQ     *mock.MerchantBranchProfileTxQueryer
+	branch       *mock.MerchantOutlet
+	branchTQ     *mock.MerchantOutletTxQueryer
 	credit       *mock.CreditAccount
-	creditTQ     *mock.CreditAccountTxQueryer
+	creditTQ     *mock.CreditAccountProductTxQueryer
 	assignment   *mock.PolicyAssignment
 	decisionID   model.DecisionID
 	customerID   model.CustomerID
 	profileID    model.ExternalCustomerID
 	merchantPID  model.MerchantProfileID
 	merchantID   model.ExternalMerchantID
-	branchPID    model.MerchantBranchProfileID
+	branchPID    model.MerchantOutletID
 	expires      time.Time
 }
 
@@ -130,17 +132,17 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		customerTQ:   mock.NewCustomerProfileTxQueryer(t),
 		merchant:     mock.NewMerchantProfile(t),
 		merchantTQ:   mock.NewMerchantProfileTxQueryer(t),
-		branch:       mock.NewMerchantBranchProfile(t),
-		branchTQ:     mock.NewMerchantBranchProfileTxQueryer(t),
+		branch:       mock.NewMerchantOutlet(t),
+		branchTQ:     mock.NewMerchantOutletTxQueryer(t),
 		credit:       mock.NewCreditAccount(t),
-		creditTQ:     mock.NewCreditAccountTxQueryer(t),
+		creditTQ:     mock.NewCreditAccountProductTxQueryer(t),
 		assignment:   mock.NewPolicyAssignment(t),
 		decisionID:   model.DecisionID(uuid.New()),
 		customerID:   model.CustomerID(uuid.New()),
 		profileID:    model.ExternalCustomerID(uuid.New()),
 		merchantPID:  model.MerchantProfileID(uuid.New()),
 		merchantID:   model.ExternalMerchantID(uuid.New()),
-		branchPID:    model.MerchantBranchProfileID(uuid.New()),
+		branchPID:    model.MerchantOutletID(uuid.New()),
 		expires:      now.Add(15 * time.Minute),
 	}
 
@@ -173,9 +175,12 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		decisionuc.AllowAllNewCreditUsage{},
+		decisionuc.AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newTestObserver(t),
 	)
 	require.NoError(t, err)
+	require.NoError(t, uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, adapterclock.NewFixed(now, time.UTC))))
 	h.uc = uc
 
 	return h
@@ -201,7 +206,7 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 	h.branch.EXPECT().Tx(h.tx).Return(h.branchTQ).Once()
 	h.credit.EXPECT().Tx(h.tx).Return(h.creditTQ).Once()
 
-	// Persisted Decision uses trusted v2 (full financing) under the launch
+	// Persisted Decision uses checkout v2 (three installments, full financing) under the launch
 	// reject business rule — matching Active() for new decisions.
 	v2 := checkoutv2.New()
 	activeRule := businessrule.Active()
@@ -216,7 +221,7 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		DecisionID:                  h.decisionID,
 		CustomerID:                  h.customerID,
 		MerchantProfileID:           h.merchantPID,
-		MerchantBranchProfileID:     &h.branchPID,
+		MerchantOutletID:            &h.branchPID,
 		RequestedAmountMinor:        100_000,
 		ApprovedFinancedAmountMinor: 100_000,
 		UpfrontAmountMinor:          0,
@@ -240,13 +245,13 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		Jurisdiction:       model.IRJurisdiction,
 		Currencies:         []model.Currency{model.IRRCurrency},
 		MaxAmountMinor:     2_000_000_000,
-		MaxAmountCurrency:  model.IRRCurrency,
+		Currency:           model.IRRCurrency,
 		MaxTenureMonths:    12,
 	}
-	branch := model.MerchantBranchProfile{
+	branch := model.MerchantOutlet{
 		ID:                 h.branchPID,
 		ExternalMerchantID: h.merchantID,
-		Status:             model.ActiveMerchantBranchStatus,
+		Status:             model.ActiveOutletStatus,
 	}
 	account := model.CreditAccount{
 		CustomerID:          h.customerID,

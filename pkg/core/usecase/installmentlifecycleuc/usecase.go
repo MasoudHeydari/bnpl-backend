@@ -7,10 +7,12 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // UseCase orchestrates installment lifecycle batch maintenance.
 type UseCase struct {
+	managedRuntime    *policymanagementuc.Runtime
 	pool              repo.Pool
 	installment       repo.Installment
 	installmentCharge repo.InstallmentCharge
@@ -87,4 +89,18 @@ func New(
 		MarkOverdueBatchSize:   markOverdueBatchSize,
 		AssessLateFeeBatchSize: assessLateFeeBatchSize,
 	}, nil
+}
+
+// WithManagedPolicies wires the mandatory shared policy runtime before serving
+// requests. A nil runtime is a wiring error; methods never re-check it.
+func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
+	const op = "installmentlifecycleuc.UseCase.WithManagedPolicies"
+
+	if runtime == nil {
+		return fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	uc.managedRuntime = runtime
+
+	return nil
 }

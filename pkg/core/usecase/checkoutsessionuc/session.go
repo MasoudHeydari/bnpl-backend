@@ -8,6 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/canonicalizer/phonenumber"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -25,12 +26,13 @@ import (
 // replay comparison.
 //
 // Partner Create always persists an external session with a snapshotted
-// offer_preparation_mode from the trusted merchant profile.
+// offer_preparation_mode from the trusted merchant outlet.
 func (uc *UseCase) createOrReplaySession(
 	ctx context.Context,
 	request CheckoutSessionRequest,
 	customerID *model.CustomerID,
 	customerPhone string,
+	partnerAdmission extmerchant.AdmissionEvidence,
 ) (model.CheckoutSession, CreateResult, error) {
 	var (
 		session model.CheckoutSession
@@ -50,6 +52,7 @@ func (uc *UseCase) createOrReplaySession(
 						request,
 						customerID,
 						customerPhone,
+						partnerAdmission,
 					)
 
 					return txErr
@@ -58,6 +61,11 @@ func (uc *UseCase) createOrReplaySession(
 		},
 	)
 	if err != nil {
+		// Preserve admission-required so CreatePartner can admit outside Tx.
+		if errors.Is(err, errPartnerOriginationAdmissionRequired) {
+			return model.CheckoutSession{}, "", err
+		}
+
 		// A concurrent create for the same merchant order reference loses the
 		// unique index race. The winner's row is the authoritative session, so
 		// resolve against it instead of surfacing a storage conflict.
@@ -77,11 +85,12 @@ func (uc *UseCase) createOrReplaySessionTx(
 	request CheckoutSessionRequest,
 	customerID *model.CustomerID,
 	customerPhone string,
+	partnerAdmission extmerchant.AdmissionEvidence,
 ) (model.CheckoutSession, CreateResult, error) {
 	const op = "checkoutsessionuc.UseCase.createOrReplaySessionTx"
 
 	merchantProfileQ := uc.merchantProfile.Tx(tx)
-	merchantBranchProfileQ := uc.merchantBranchProfile.Tx(tx)
+	merchantOutletQ := uc.merchantOutlet.Tx(tx)
 	sessionQ := uc.checkoutSession.Tx(tx)
 
 	profile, err := merchantProfileQ.GetByMerchantID(ctx, request.ExternalMerchantID)
@@ -95,11 +104,19 @@ func (uc *UseCase) createOrReplaySessionTx(
 		)
 	}
 
+	outletChecked := false
 	existing, err := sessionQ.LockByMerchantIdempotencyKey(ctx, profile.ID, request.EffectiveIdempotencyKey())
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		// No attempt under this key; an active attempt for the same order
 		// (created under a legacy key) is still the current attempt.
 		existing, err = sessionQ.LockByMerchantOrderID(ctx, profile.ID, request.MerchantOrderID)
+		if err == nil {
+			if err := requireOrderOutlet(ctx, merchantOutletQ, existing, request.ExternalOutletID); err != nil {
+				return model.CheckoutSession{}, "", err
+			}
+			outletChecked = true
+		}
+
 		if err == nil && !existing.Status.IsActiveCheckoutAttempt() {
 			// A financially successful checkout already produced the order's
 			// contract. A new idempotency key must not start a second paid attempt.
@@ -115,12 +132,18 @@ func (uc *UseCase) createOrReplaySessionTx(
 
 	switch {
 	case err == nil:
+		if !outletChecked {
+			if err := requireOrderOutlet(ctx, merchantOutletQ, existing, request.ExternalOutletID); err != nil {
+				return model.CheckoutSession{}, "", err
+			}
+		}
+
 		// Pure idempotent replay of an already-created session. Do not require
 		// origination admission: disabling a jurisdiction must not make prior
 		// checkouts unreplayable.
 		//
 		// The snapshotted OfferPreparationMode on the session is authoritative.
-		// A later change to the branch's current mode must not fail or rewrite
+		// A later change to the outlet's current mode must not fail or rewrite
 		// this replay.
 		canonicalCustomerPhone, canErr := uc.canonicalizeCustomerPhoneForCreate(
 			customerID,
@@ -137,7 +160,7 @@ func (uc *UseCase) createOrReplaySessionTx(
 		}
 
 		if !existing.MatchesCreateRequest(
-			request.ExternalOnlineStoreID,
+			existing.MerchantOutletID,
 			request.MerchantOrderID,
 			request.CustomerReference,
 			request.ReturnDestination,
@@ -161,6 +184,13 @@ func (uc *UseCase) createOrReplaySessionTx(
 	}
 
 	// New checkout attempt / new origination.
+	//
+	// Partner creates must have completed Merchant Reference admission for this
+	// attempt. A stale pre-Tx peek that skipped admission cannot authorize insert.
+	if customerID == nil && !partnerAdmission.Covers(request.ExternalMerchantID, request.ExternalOutletID) {
+		return model.CheckoutSession{}, "", errPartnerOriginationAdmissionRequired
+	}
+
 	if err := uc.requireOriginationEnabledJurisdiction(op, profile.Jurisdiction); err != nil {
 		return model.CheckoutSession{}, "", err
 	}
@@ -174,24 +204,38 @@ func (uc *UseCase) createOrReplaySessionTx(
 		return model.CheckoutSession{}, "", err
 	}
 
-	// The storefront mapping is the only merchant-resolution input. Merchants
-	// never supply a merchant or branch identifier directly.
-	branchProfile, err := merchantBranchProfileQ.LockByOnlineStoreID(ctx, request.ExternalOnlineStoreID)
+	// Resolve the Merchant-owned outlet within the transaction and verify its ownership.
+	outletProfile, err := merchantOutletQ.LockByOutletID(ctx, request.ExternalOutletID)
 	if err != nil {
 		return model.CheckoutSession{}, "", err
 	}
 
-	if branchProfile.ExternalMerchantID != profile.ExternalMerchantID {
-		return model.CheckoutSession{}, "", onlineStoreNotOwnedError(
-			fmt.Errorf("%s: online store resolves to another merchant", op),
+	if outletProfile.ExternalMerchantID != profile.ExternalMerchantID {
+		return model.CheckoutSession{}, "", outletNotOwnedError(
+			fmt.Errorf("%s: outlet resolves to another merchant", op),
 		)
 	}
 
-	// Offer preparation mode is owned by the trusted MerchantBranchProfile for
-	// this online store — never by terminal credentials or request body.
-	offerPreparationMode := branchProfile.EffectiveOfferPreparationMode()
+	if customerID == nil {
+		lockedProfile, err := merchantProfileQ.LockByID(ctx, profile.ID)
+		if err != nil {
+			return model.CheckoutSession{}, "", fmt.Errorf("%s: lock merchant account: %w", op, err)
+		}
 
-	destination, err := sessionQ.GetReturnDestination(ctx, profile.ExternalMerchantID, request.ReturnDestination)
+		if !lockedProfile.Status.IsActive() {
+			return model.CheckoutSession{}, "", merchantNotActiveError(fmt.Errorf("%s: merchant account is not active", op))
+		}
+
+		if err := partnerAdmission.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+			return model.CheckoutSession{}, "", cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
+		}
+	}
+
+	// Offer preparation mode is owned by the trusted MerchantOutlet for
+	// this outlet — never by terminal credentials or request body.
+	offerPreparationMode := outletProfile.EffectiveOfferPreparationMode()
+
+	destination, err := sessionQ.GetReturnDestination(ctx, outletProfile.ID, request.ReturnDestination)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return model.CheckoutSession{}, "", returnDestinationNotRegisteredError(err)
@@ -220,8 +264,7 @@ func (uc *UseCase) createOrReplaySessionTx(
 	created, err := sessionQ.Create(
 		ctx,
 		profile.ID,
-		branchProfile.ID,
-		request.ExternalOnlineStoreID,
+		outletProfile.ID,
 		request.MerchantOrderID,
 		request.EffectiveIdempotencyKey(),
 		publicToken,
@@ -263,6 +306,7 @@ func (uc *UseCase) resolveSessionAfterConflict(
 		ctx,
 		func(ctx context.Context, conn repo.Conn) error {
 			merchantProfileQ := uc.merchantProfile.Conn(conn)
+			merchantOutletQ := uc.merchantOutlet.Conn(conn)
 			sessionQ := uc.checkoutSession.Conn(conn)
 
 			profile, profileErr := merchantProfileQ.GetByMerchantID(ctx, request.ExternalMerchantID)
@@ -273,7 +317,7 @@ func (uc *UseCase) resolveSessionAfterConflict(
 			// Conflict recovery resolves an already-created winner. It is not
 			// new origination, so do not require origination admission here.
 			// The session's snapshotted OfferPreparationMode remains authoritative
-			// even if the branch policy changed after the original create.
+			// even if the outlet policy changed after the original create.
 			canonicalCustomerPhone, canErr := uc.canonicalizeCustomerPhoneForCreate(
 				nil,
 				profile.Jurisdiction,
@@ -283,11 +327,19 @@ func (uc *UseCase) resolveSessionAfterConflict(
 				return canErr
 			}
 
+			outletChecked := false
 			existing, existingErr := sessionQ.GetByMerchantIdempotencyKey(
 				ctx, profile.ID, request.EffectiveIdempotencyKey(),
 			)
 			if cerr.IsCode(existingErr, cerr.CodeResourceNotFound) {
 				existing, existingErr = sessionQ.GetByMerchantOrderID(ctx, profile.ID, request.MerchantOrderID)
+				if existingErr == nil {
+					if err := requireOrderOutlet(ctx, merchantOutletQ, existing, request.ExternalOutletID); err != nil {
+						return err
+					}
+					outletChecked = true
+				}
+
 				if existingErr == nil && !existing.Status.IsActiveCheckoutAttempt() {
 					existingErr = cerr.ResourceNotFound(fmt.Errorf("%s: no active checkout attempt for merchant order", op))
 				}
@@ -301,13 +353,19 @@ func (uc *UseCase) resolveSessionAfterConflict(
 				return existingErr
 			}
 
+			if !outletChecked {
+				if err := requireOrderOutlet(ctx, merchantOutletQ, existing, request.ExternalOutletID); err != nil {
+					return err
+				}
+			}
+
 			if request.CreditKind != "" &&
 				model.EffectiveCreditKind(existing.CreditKind) != model.EffectiveCreditKind(request.CreditKind) {
 				return merchantOrderConflictError(fmt.Errorf("%s: credit product changed on conflict replay", op))
 			}
 
 			if !existing.MatchesCreateRequest(
-				request.ExternalOnlineStoreID,
+				existing.MerchantOutletID,
 				request.MerchantOrderID,
 				request.CustomerReference,
 				request.ReturnDestination,
@@ -532,4 +590,20 @@ func (uc *UseCase) decryptCustomerPhone(session model.CheckoutSession) (string, 
 	}
 
 	return plaintext, nil
+}
+
+// requireOrderOutlet protects merchant-wide order uniqueness without exposing
+// the existing attempt's status, amount or other details to another outlet.
+func requireOrderOutlet(ctx context.Context, outlets repo.MerchantOutletQueryer, existing model.CheckoutSession, outletID model.ExternalOutletID) error {
+	const op = "checkoutsessionuc.requireOrderOutlet"
+	outlet, err := outlets.GetByID(ctx, existing.MerchantOutletID)
+	if err != nil {
+		return fmt.Errorf("%s: resolve order outlet: %w", op, err)
+	}
+
+	if outlet.ExternalOutletID != outletID {
+		return merchantOrderConflictError(fmt.Errorf("%s: merchant order conflict", op))
+	}
+
+	return nil
 }

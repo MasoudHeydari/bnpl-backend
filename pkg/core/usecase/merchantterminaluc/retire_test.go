@@ -23,7 +23,7 @@ func TestRetireMovesRetiringToRetiredAndRejectsOldKey(t *testing.T) {
 	_, err = h.uc.Authenticate(h.ctx, first.TerminalID, first.APIKey)
 	require.NoError(t, err)
 
-	out, err := h.uc.Retire(h.ctx, RetireInput{ExternalMerchantID: h.merchantID, CredentialID: first.CredentialID})
+	out, err := h.uc.Retire(h.ctx, RetireInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, CredentialID: first.CredentialID})
 	require.NoError(t, err)
 	require.Equal(t, first.CredentialID, out.CredentialID)
 	require.EqualValues(t, 1, out.Version)
@@ -42,7 +42,7 @@ func TestRetireIsIdempotentForRetiredCredential(t *testing.T) {
 	_, err := h.uc.Rotate(h.ctx, rotateInput(h, "rotate-1", nil))
 	require.NoError(t, err)
 
-	input := RetireInput{ExternalMerchantID: h.merchantID, CredentialID: first.CredentialID}
+	input := RetireInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, CredentialID: first.CredentialID}
 
 	firstOut, err := h.uc.Retire(h.ctx, input)
 	require.NoError(t, err)
@@ -63,7 +63,7 @@ func TestRetireRejectsActiveCredential(t *testing.T) {
 	h := newHarness(t)
 	first := h.provision()
 
-	_, err := h.uc.Retire(h.ctx, RetireInput{ExternalMerchantID: h.merchantID, CredentialID: first.CredentialID})
+	_, err := h.uc.Retire(h.ctx, RetireInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, CredentialID: first.CredentialID})
 	requireCode(t, err, cerr.CodeConflict)
 
 	active, err := h.terminals.GetCredentialByID(h.ctx, first.CredentialID)
@@ -78,15 +78,31 @@ func TestRetireRejectsCredentialOfAnotherTerminal(t *testing.T) {
 	h.provision()
 
 	otherMerchant := model.ExternalMerchantID(uuid.New())
+	otherOutlet := model.ExternalOutletID(uuid.New())
+	otherProfileID := model.MerchantProfileID(uuid.New())
 	h.profiles.profiles[otherMerchant] = model.MerchantProfile{
+		ID:                 otherProfileID,
 		ExternalMerchantID: otherMerchant,
 		Status:             model.ActiveMerchantStatus,
 	}
+	h.outlets.byExternal[otherOutlet] = model.MerchantOutlet{
+		ID:                 model.MerchantOutletID(uuid.New()),
+		MerchantProfileID:  otherProfileID,
+		ExternalMerchantID: otherMerchant,
+		ExternalOutletID:   otherOutlet,
+		Status:             model.ActiveOutletStatus,
+		Presences:          []model.OutletPresence{model.OutletPresencePhysical},
+		Jurisdiction:       model.IRJurisdiction,
+	}
 
-	other, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: otherMerchant, IdempotencyKey: "other"})
+	other, err := h.uc.Provision(h.ctx, ProvisionInput{
+		ExternalMerchantID: otherMerchant,
+		ExternalOutletID:   otherOutlet,
+		IdempotencyKey:     "other",
+	})
 	require.NoError(t, err)
 
-	_, err = h.uc.Retire(h.ctx, RetireInput{ExternalMerchantID: h.merchantID, CredentialID: other.CredentialID})
+	_, err = h.uc.Retire(h.ctx, RetireInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, CredentialID: other.CredentialID})
 	requireCode(t, err, cerr.CodeResourceNotFound)
 }
 
@@ -98,11 +114,12 @@ func TestRetireValidationAndMissing(t *testing.T) {
 	_, err := h.uc.Retire(h.ctx, RetireInput{CredentialID: model.MerchantTerminalCredentialID(uuid.New())})
 	requireCode(t, err, cerr.CodeInvalidArgument)
 
-	_, err = h.uc.Retire(h.ctx, RetireInput{ExternalMerchantID: h.merchantID})
+	_, err = h.uc.Retire(h.ctx, RetireInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID})
 	requireCode(t, err, cerr.CodeInvalidArgument)
 
 	_, err = h.uc.Retire(h.ctx, RetireInput{
 		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
 		CredentialID:       model.MerchantTerminalCredentialID(uuid.New()),
 	})
 	requireCode(t, err, cerr.CodeResourceNotFound)
@@ -111,6 +128,7 @@ func TestRetireValidationAndMissing(t *testing.T) {
 
 	_, err = h.uc.Retire(h.ctx, RetireInput{
 		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
 		CredentialID:       model.MerchantTerminalCredentialID(uuid.New()),
 	})
 	requireCode(t, err, cerr.CodeResourceNotFound)

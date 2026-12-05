@@ -20,7 +20,7 @@ Config (env, optional repo .env):
   BNPL_API_BASE                 default http://127.0.0.1:7080
   BNPL_ADMIN_SUBJECT_ID         optional admin subject UUID (random if unset)
   BNPL_ADMIN_READ_PERM          default bnpl:merchants:read:any
-  BNPL_ADMIN_UPDATE_PERM        default bnpl:merchants:credit-kinds:update:any
+  BNPL_ADMIN_UPDATE_PERM        default bnpl:merchants:creditkinds:update:any
   BNPL_CA_CERT / BNPL_SSL_INSECURE  same TLS helpers as other smoke scripts
 """
 
@@ -99,7 +99,7 @@ def candidate_ca_files() -> list[Path]:
 
     mkcert_root = Path.home() / ".local/share/mkcert/rootCA.pem"
     candidates.append(mkcert_root)
-    candidates.append(REPO_ROOT / "assets/local-development/certs/ca.crt")
+    candidates.append(REPO_ROOT / "deploy/bnpl/local/certs/ca.crt")
     return candidates
 
 
@@ -244,7 +244,7 @@ def main() -> None:
     read_perm = optional_env("BNPL_ADMIN_READ_PERM", "bnpl:merchants:read:any")
     update_perm = optional_env(
         "BNPL_ADMIN_UPDATE_PERM",
-        "bnpl:merchants:credit-kinds:update:any",
+        "bnpl:merchants:creditkinds:update:any",
     )
     permissions = ",".join(
         perm for perm in (read_perm, update_perm) if perm

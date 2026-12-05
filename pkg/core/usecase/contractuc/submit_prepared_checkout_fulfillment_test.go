@@ -18,7 +18,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -102,6 +102,8 @@ func (d submitPreparedFulfillmentDeps) useCase(t *testing.T) *UseCase {
 		newTestObserver(t),
 	)
 	require.NoError(t, err)
+
+	wireManagedPolicies(t, uc, d.clock)
 
 	return uc
 }
@@ -250,7 +252,7 @@ func TestSubmitPreparedCheckoutFulfillment_V2PolicyMerchantFundingWithoutPayment
 		FinancialReceivableID:          &receivableID,
 	}
 
-	deps.expectDecisionPolicy(ctx, decisionID, checkoutcatalog.TrustedRef())
+	deps.expectDecisionPolicy(ctx, decisionID, checkoutcatalog.ThreeInstallmentRef())
 
 	deps.expectConn(ctx)
 	deps.contract.EXPECT().Conn(deps.conn).Return(deps.contractCQ).Once()
@@ -322,7 +324,7 @@ func TestSubmitPreparedCheckoutFulfillment_V2PolicyRejectsPaymentRequiredTrue(t 
 		DecisionID: decisionID,
 		Status:     model.PaymentPendingContractStatus,
 	}
-	deps.expectDecisionPolicy(ctx, decisionID, checkoutcatalog.TrustedRef())
+	deps.expectDecisionPolicy(ctx, decisionID, checkoutcatalog.ThreeInstallmentRef())
 
 	_, err := uc.SubmitPreparedCheckoutFulfillment(ctx, CreateContractOutput{
 		Result:          CreateContractResultCreated,

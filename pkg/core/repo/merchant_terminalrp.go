@@ -14,7 +14,7 @@ var (
 	// freshly generated id.
 	ErrMerchantTerminalIDTaken = errors.New("merchant terminal id already taken")
 
-	// ErrMerchantTerminalExists indicates that the merchant already owns a
+	// ErrMerchantTerminalExists indicates that the outlet already owns a
 	// terminal. Callers may load it to determine whether the request is an
 	// idempotent replay.
 	ErrMerchantTerminalExists = errors.New("merchant terminal already exists")
@@ -30,10 +30,17 @@ type MerchantTerminalQueryer interface {
 		terminalID model.TerminalID,
 	) (model.MerchantTerminal, error)
 
-	// GetByMerchantID returns the terminal owned by merchantID.
+	// GetByMerchantID returns one terminal owned by merchantID.
+	// Prefer GetByOutletID for outlet-scoped lookups.
 	GetByMerchantID(
 		ctx context.Context,
 		merchantID model.ExternalMerchantID,
+	) (model.MerchantTerminal, error)
+
+	// GetByOutletID returns the terminal owned by outletID.
+	GetByOutletID(
+		ctx context.Context,
+		outletID model.MerchantOutletID,
 	) (model.MerchantTerminal, error)
 
 	// GetActiveCredential returns the active credential of a terminal.
@@ -94,16 +101,24 @@ type MerchantTerminalTxQueryer interface {
 		terminalID model.TerminalID,
 	) (model.MerchantTerminal, error)
 
-	// LockByMerchantID returns the terminal owned by merchantID and locks it
-	// for state changes.
+	// LockByMerchantID returns one terminal owned by merchantID and locks it
+	// for state changes. Prefer LockByOutletID.
 	LockByMerchantID(
 		ctx context.Context,
 		merchantID model.ExternalMerchantID,
 	) (model.MerchantTerminal, error)
 
-	// CreateTerminal stores a new terminal inside the current transaction.
+	// LockByOutletID returns the terminal owned by outletID and locks it for
+	// state changes.
+	LockByOutletID(
+		ctx context.Context,
+		outletID model.MerchantOutletID,
+	) (model.MerchantTerminal, error)
+
+	// CreateTerminal stores a new outlet-owned terminal inside the current transaction.
 	CreateTerminal(
 		ctx context.Context,
+		outletID model.MerchantOutletID,
 		merchantID model.ExternalMerchantID,
 		terminalID model.TerminalID,
 		status model.MerchantTerminalStatus,

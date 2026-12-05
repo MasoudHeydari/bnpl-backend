@@ -65,7 +65,8 @@ func AggregateCreditStatus(credits []Output) AllCreditStatus {
 // inherits exposure, policy, or availability from the other.
 func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummariesOutput, error) {
 	const op = "customercredituc.UseCase.GetAllSummaries"
-	externalCustomerID, err := uc.resolveActiveExternalCustomerID(ctx, input.MobileE164)
+	identity, err := uc.resolveActiveExternalCustomerIdentity(ctx, input.MobileE164)
+	externalCustomerID := identity.ExternalCustomerID
 	if err != nil {
 		return AllSummariesOutput{}, err
 	}
@@ -76,7 +77,6 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			customerProfileQ := uc.customerProfile.Tx(tx)
-			policyAssignmentQ := uc.policyAssignment.Tx(tx)
 			creditAccountQ := uc.creditAccount.Tx(tx)
 			customerRestrictionQ := uc.customerRestriction.Tx(tx)
 			installmentQ := uc.installment.Tx(tx)
@@ -84,7 +84,7 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 
 			profile, err := uc.ensureActiveCustomerProfile(
 				ctx, customerProfileQ, input.SubjectID.AsExternalSubjectID(),
-				externalCustomerID, now,
+				externalCustomerID, identity.NationalCode, now,
 			)
 			if err != nil {
 				return err
@@ -96,20 +96,21 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 
 			output.CustomerID = profile.ID
 
-			// Currency is determined by the customer's existing governed limit
-			// policy, not by a caller-supplied amount or HTTP query.
-			selectedPolicy, err := uc.resolveInitialLimitPolicy(
-				ctx, policyAssignmentQ, externalCustomerID, now,
+			// Currency is determined by the managed initial-credit policy for
+			// this owner, not by a caller-supplied amount or HTTP query.
+			selectedPolicy, err := uc.initialCredit.CurrentInitialCredit(
+				ctx,
+				tx,
+				model.PayInInstallmentsCreditKind,
+				model.IRRCurrency,
+				model.DefaultCreditAllocationScope,
+				profile.CreditOwnerID,
 			)
 			if err != nil {
 				return err
 			}
 
 			currency := selectedPolicy.Terms().Currency
-			products, ok := creditAccountQ.(repo.CreditAccountProductTxQueryer)
-			if !ok {
-				return cerr.InternalError(fmt.Errorf("%s: product-aware account repository unavailable", op))
-			}
 
 			// Read restrictions once for one consistent response. Restriction
 			// truth is independent of assignment state.
@@ -121,30 +122,36 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 				return err
 			}
 
+			assessment, err := uc.purchaseGate.Assess(ctx, tx, profile.CreditOwnerID)
+			if err != nil {
+				return err
+			}
+
 			for _, kind := range supportedCreditKinds {
 				monthlyBlocked := false
 				if kind == model.PayNextMonthCreditKind {
 					monthlyBlocked, err = monthlyPreviousCycleBlocked(
-						ctx, products, profile.ID, currency, now,
+						ctx, creditAccountQ, profile.ID, currency, now,
 					)
 					if err != nil {
 						return err
 					}
 				}
 
-				if err := products.ExpireDueByCustomerIDCurrencyAndKind(
+				if err := creditAccountQ.ExpireDueByCustomerIDCurrencyAndKind(
 					ctx, profile.ID, currency, kind, now,
 				); err != nil {
 					return err
 				}
 
-				account, err := products.GetByCustomerIDCurrencyAndKind(
+				account, err := creditAccountQ.GetByCustomerIDCurrencyAndKind(
 					ctx, profile.ID, currency, kind,
 				)
 				var item Output
 				switch {
 				case err == nil:
 					item = summaryFromAccount(account, blocked || monthlyBlocked)
+					item.CustomerID = profile.ID
 					if blocked {
 						item.CreditUsage.Reason = reason
 					} else if monthlyBlocked {
@@ -156,7 +163,13 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 				default:
 					return err
 				}
+
 				item.CreditKind = kind
+				item = applyScopeGate(item, assessment, currency)
+				item.CreditRequest, err = uc.latestCreditRequest(ctx, tx, profile.ID, kind)
+				if err != nil {
+					return err
+				}
 				output.Credits = append(output.Credits, item)
 			}
 			output.Status = AggregateCreditStatus(output.Credits)

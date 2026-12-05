@@ -60,7 +60,7 @@ func (rs *resource) GetPartnerStatus(c *gin.Context) {
 		return
 	}
 
-	merchantID, ok := authenticatedMerchantID(c)
+	principal, ok := authenticatedPartnerPrincipal(c)
 	if !ok {
 		return
 	}
@@ -69,7 +69,8 @@ func (rs *resource) GetPartnerStatus(c *gin.Context) {
 		c.Request.Context(),
 		checkoutsessionuc.GetPartnerStatusInput{
 			CheckoutSessionToken: token,
-			ExternalMerchantID:   merchantID,
+			ExternalMerchantID:   principal.ExternalMerchantID,
+			MerchantOutletID:     principal.MerchantOutletID,
 		},
 	)
 	if err != nil {

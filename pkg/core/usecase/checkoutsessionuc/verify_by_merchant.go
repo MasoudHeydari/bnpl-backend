@@ -9,7 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutverification/v1"
+	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutverification/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -17,8 +17,11 @@ import (
 type VerifyByMerchantInput struct {
 	CheckoutSessionToken model.CheckoutSessionToken
 	ExternalMerchantID   model.ExternalMerchantID
-	MerchantOrderID      string
-	TerminalID           model.MerchantTerminalID
+	// MerchantOutletID is the authenticated terminal's outlet. Required so a
+	// credential for Outlet A cannot verify Outlet B checkouts.
+	MerchantOutletID model.MerchantOutletID
+	MerchantOrderID  string
+	TerminalID       model.MerchantTerminalID
 }
 
 // VerifyByMerchantOutput returns the durable merchant verification receipt.
@@ -52,6 +55,10 @@ func (uc *UseCase) VerifyByMerchant(
 		return VerifyByMerchantOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: merchant id is required", op))
 	}
 
+	if input.MerchantOutletID.IsZero() {
+		return VerifyByMerchantOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: outlet id is required", op))
+	}
+
 	now := uc.clock.Now().UTC()
 	var output VerifyByMerchantOutput
 
@@ -75,9 +82,10 @@ func (uc *UseCase) VerifyByMerchant(
 				return err
 			}
 
-			if profile.ExternalMerchantID != input.ExternalMerchantID {
+			if profile.ExternalMerchantID != input.ExternalMerchantID ||
+				!session.OwnedByOutlet(input.MerchantOutletID) {
 				return checkoutSessionNotFoundError(
-					fmt.Errorf("%s: checkout session is owned by another merchant", op),
+					fmt.Errorf("%s: checkout session is owned by another merchant or outlet", op),
 				)
 			}
 

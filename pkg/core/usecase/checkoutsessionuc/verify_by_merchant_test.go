@@ -44,6 +44,7 @@ func TestVerifyByMerchant_Success(t *testing.T) {
 	out, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      pending.MerchantOrderID,
 		TerminalID:           terminalID,
 	})
@@ -81,6 +82,7 @@ func TestVerifyByMerchant_IdempotentReplay(t *testing.T) {
 	out, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      session.MerchantOrderID,
 		TerminalID:           terminalID,
 	})
@@ -122,6 +124,7 @@ func TestVerifyByMerchant_RejectsAfterDeadline(t *testing.T) {
 	_, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      pending.MerchantOrderID,
 		TerminalID:           terminalID,
 	})
@@ -146,6 +149,7 @@ func TestVerifyByMerchant_RejectsWrongOrderID(t *testing.T) {
 	_, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      "other-order",
 		TerminalID:           terminalID,
 	})
@@ -170,6 +174,7 @@ func TestVerifyByMerchant_ForeignMerchantNotFound(t *testing.T) {
 	_, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      pending.MerchantOrderID,
 		TerminalID:           terminalID,
 	})
@@ -197,6 +202,7 @@ func TestVerifyByMerchant_RejectsProcessing(t *testing.T) {
 	_, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      processing.MerchantOrderID,
 		TerminalID:           terminalID,
 	})

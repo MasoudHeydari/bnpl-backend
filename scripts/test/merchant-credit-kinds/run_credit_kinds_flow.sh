@@ -9,7 +9,7 @@ cd "$ROOT"
 export BNPL_API_BASE="${BNPL_API_BASE:-http://127.0.0.1:7080/}"
 
 export BNPL_ADMIN_READ_PERM="${BNPL_ADMIN_READ_PERM:-bnpl:merchants:read:any}"
-export BNPL_ADMIN_UPDATE_PERM="${BNPL_ADMIN_UPDATE_PERM:-bnpl:merchants:credit-kinds:update:any}"
+export BNPL_ADMIN_UPDATE_PERM="${BNPL_ADMIN_UPDATE_PERM:-bnpl:merchants:creditkinds:update:any}"
 
 # Prefer mkcert CA when calling HTTPS locally.
 if [[ -z "${BNPL_CA_CERT:-}" && -f "${HOME}/.local/share/mkcert/rootCA.pem" ]]; then

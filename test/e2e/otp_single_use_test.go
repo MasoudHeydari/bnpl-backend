@@ -181,13 +181,13 @@ func TestE2E_OTP_OnStartStatusIsNotReconfirm(t *testing.T) {
 	insertCheckoutPolicyV2Assignment(t, externalCustomerID)
 
 	merchantID := model.ExternalMerchantID(uuid.New())
-	onlineStoreID := model.ExternalOnlineStoreID(uuid.New())
-	insertMerchantOnlineStackOnStart(t, merchantID, onlineStoreID, confirmSagaReturnDest)
+	outletID := model.ExternalOutletID(uuid.New())
+	insertMerchantOutletStackOnStart(t, merchantID, outletID, confirmSagaReturnDest)
 
 	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
 		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
 			ExternalMerchantID:    merchantID,
-			ExternalOnlineStoreID: onlineStoreID,
+			ExternalOutletID: outletID,
 			MerchantOrderID:       "order-" + uuid.NewString(),
 			IdempotencyKey:        "idem-" + uuid.NewString(),
 			CustomerReference:     "cust-ref",

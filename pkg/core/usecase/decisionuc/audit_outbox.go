@@ -21,15 +21,15 @@ const (
 // checkoutDecisionAuditFacts carries in-transaction identifiers already loaded
 // for the audited Decision. Do not query repositories to populate this struct.
 type checkoutDecisionAuditFacts struct {
-	ExternalSubjectID       model.ExternalSubjectID
-	CustomerID              model.CustomerID
-	MerchantProfileID       model.MerchantProfileID
-	ExternalMerchantID      model.ExternalMerchantID
-	MerchantBranchProfileID model.MerchantBranchProfileID
-	ExternalBranchID        model.ExternalBranchID
-	PurchaseChannel         model.PurchaseChannel
-	PurchaseSourceID        uuid.UUID
-	MerchantOrderID         *string
+	ExternalSubjectID  model.ExternalSubjectID
+	CustomerID         model.CustomerID
+	MerchantProfileID  model.MerchantProfileID
+	ExternalMerchantID model.ExternalMerchantID
+	MerchantOutletID   model.MerchantOutletID
+	ExternalOutletID   model.ExternalOutletID
+	PurchaseChannel    model.PurchaseChannel
+	PurchaseSourceID   uuid.UUID
+	MerchantOrderID    *string
 }
 
 // insertCheckoutDecisionAuditOutbox records the concluded checkout decision in
@@ -101,24 +101,24 @@ func buildCheckoutDecisionAuditEvent(
 	reasonCodes := decision.ReasonCodes
 
 	metadata := map[string]any{
-		"decision_id":                decision.ID.String(),
-		"checkout_key":               decision.IdempotencyKey,
-		"customer_id":                facts.CustomerID.String(),
-		"identity_subject_id":        facts.ExternalSubjectID.String(),
-		"merchant_profile_id":        facts.MerchantProfileID.String(),
-		"external_merchant_id":       facts.ExternalMerchantID.String(),
-		"merchant_branch_profile_id": facts.MerchantBranchProfileID.String(),
-		"external_branch_id":         facts.ExternalBranchID.String(),
-		"purchase_channel":           facts.PurchaseChannel,
-		"purchase_source_id":         facts.PurchaseSourceID.String(),
-		"decision_type":              decision.Type,
-		"decision_outcome":           decision.Outcome,
-		"decision_actor_type":        decision.ActorType,
-		"reason_codes":               append([]string(nil), reasonCodes...),
-		"policy_id":                  decision.PolicyID,
-		"policy_version":             decision.PolicyVersion,
-		"requested_amount_minor":     output.RequestedAmountMinor,
-		"currency":                   output.Currency,
+		"decision_id":            decision.ID.String(),
+		"checkout_key":           decision.IdempotencyKey,
+		"customer_id":            facts.CustomerID.String(),
+		"identity_subject_id":    facts.ExternalSubjectID.String(),
+		"merchant_profile_id":    facts.MerchantProfileID.String(),
+		"external_merchant_id":   facts.ExternalMerchantID.String(),
+		"merchant_outlet_id":     facts.MerchantOutletID.String(),
+		"external_outlet_id":     facts.ExternalOutletID.String(),
+		"purchase_channel":       facts.PurchaseChannel,
+		"purchase_source_id":     facts.PurchaseSourceID.String(),
+		"decision_type":          decision.Type,
+		"decision_outcome":       decision.Outcome,
+		"decision_actor_type":    decision.ActorType,
+		"reason_codes":           append([]string(nil), reasonCodes...),
+		"policy_id":              decision.PolicyID,
+		"policy_version":         decision.PolicyVersion,
+		"requested_amount_minor": output.RequestedAmountMinor,
+		"currency":               output.Currency,
 	}
 
 	if facts.MerchantOrderID != nil {

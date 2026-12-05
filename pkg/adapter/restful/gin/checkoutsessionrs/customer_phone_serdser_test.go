@@ -66,17 +66,18 @@ func partnerCreateInputWithPhone(t *testing.T, customerPhone string) (checkoutse
 	t.Helper()
 
 	merchantID := model.ExternalMerchantID(uuid.New())
+	outletID := model.ExternalOutletID(uuid.New())
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 
 	payload, err := json.Marshal(map[string]any{
-		"external_online_store_id": uuid.New().String(),
-		"merchant_order_id":        "order-1",
-		"idempotency_key":          "attempt-1",
-		"customer_phone":           customerPhone,
-		"return_destination":       "storefront",
-		"requested_amount_minor":   150000,
-		"currency":                 "IRR",
+		"outlet_id":     outletID.String(),
+		"merchant_order_id":      "order-1",
+		"idempotency_key":        "attempt-1",
+		"customer_phone":         customerPhone,
+		"return_destination":     "storefront",
+		"requested_amount_minor": 150000,
+		"currency":               "IRR",
 	})
 	require.NoError(t, err)
 
@@ -89,6 +90,8 @@ func partnerCreateInputWithPhone(t *testing.T, customerPhone string) (checkoutse
 
 	principal := merchantterminal.MerchantPrincipal{
 		ExternalMerchantID: merchantID,
+		ExternalOutletID:   outletID,
+		MerchantOutletID:   model.MerchantOutletID(uuid.New()),
 		TerminalID:         4242,
 		Permissions:        []string{permission.CheckoutSessionsCreateMerchant.Code},
 	}

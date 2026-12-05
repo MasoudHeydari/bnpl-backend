@@ -2,6 +2,7 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -37,12 +38,41 @@ func (uc *UseCase) CreatePartner(
 
 	uc.observer.SessionCreateRequested(ctx, input.ExternalMerchantID)
 
+	// Sales admission is outside the write Tx. Peek without a row lock; only
+	// expected new origination calls Merchant Reference GetOutlet up front.
+	// If the write path later discovers it must originate after a stale peek,
+	// it rolls back with errPartnerOriginationAdmissionRequired and we admit
+	// then retry once. Cross-service TOCTOU after admission remains.
+	admitted, err := uc.admitPartnerCreateIfOrigination(ctx, input.CheckoutSessionRequest)
+	if err != nil {
+		return CreatePartnerOutput{}, err
+	}
+
 	session, result, err := uc.createOrReplaySession(
 		ctx,
 		input.CheckoutSessionRequest,
 		nil,
 		input.CustomerPhone,
+		admitted,
 	)
+	if errors.Is(err, errPartnerOriginationAdmissionRequired) {
+		admitted, err = uc.admitPartnerNewCheckout(
+			ctx,
+			input.ExternalMerchantID,
+			input.ExternalOutletID,
+		)
+		if err != nil {
+			return CreatePartnerOutput{}, err
+		}
+
+		session, result, err = uc.createOrReplaySession(
+			ctx,
+			input.CheckoutSessionRequest,
+			nil,
+			input.CustomerPhone,
+			admitted,
+		)
+	}
 	if err != nil {
 		return CreatePartnerOutput{}, err
 	}
@@ -62,9 +92,16 @@ func (uc *UseCase) CreatePartner(
 		return CreatePartnerOutput{}, bindErr
 	}
 
-	previews, previewErr := uc.buildCreditKindsPreview(ctx, bound)
-	if previewErr != nil {
-		return CreatePartnerOutput{}, previewErr
+	// A replay of a closed or financially in-flight session must not disclose
+	// fresh account-level eligibility. The merchant may still observe the
+	// durable checkout status and use the existing status endpoint.
+	var previews []CreditKindPreview
+	if bound.Status.AllowsCustomerContinuation() && !bound.IsExpiredAt(uc.clock.Now().UTC()) {
+		var previewErr error
+		previews, previewErr = uc.buildCreditKindsPreview(ctx, bound)
+		if previewErr != nil {
+			return CreatePartnerOutput{}, previewErr
+		}
 	}
 
 	return CreatePartnerOutput{
@@ -101,6 +138,21 @@ func (uc *UseCase) ensureExternalCustomerBoundForPreview(
 	}
 
 	if session.CustomerID != nil && !session.CustomerID.IsZero() {
+		// Partner Create can replay a bound Checkout after the merchant's
+		// phone is reassigned. Do not return a person-specific eligibility
+		// preview without verifying the current CRS binding.
+		if err := uc.ensureBoundSessionMobileOwnership(ctx, session); err != nil {
+			if terminateErr := uc.terminateReassignedCheckoutIfSafe(ctx, session, err); terminateErr != nil {
+				return model.CheckoutSession{}, terminateErr
+			}
+
+			if isOpaqueMobileOwnershipFailure(err) {
+				return model.CheckoutSession{}, checkoutCreditPurchaseUnavailableForPhoneError(err)
+			}
+
+			return model.CheckoutSession{}, err
+		}
+
 		return session, nil
 	}
 
@@ -135,7 +187,7 @@ func (uc *UseCase) ensureExternalCustomerBoundForPreview(
 		)
 	}
 
-	bound, err := uc.bindExternalCustomer(ctx, session.PublicToken, externalCustomerID)
+	bound, err := uc.bindExternalCustomer(ctx, session.PublicToken, externalCustomerID, phone)
 	if err != nil {
 		if isCreditPurchaseUnavailableForPhone(err) {
 			unavailable, unavailableErr := uc.persistExternalUnavailable(ctx, session.PublicToken)

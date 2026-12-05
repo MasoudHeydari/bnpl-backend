@@ -4,20 +4,22 @@ import (
 	"testing"
 	"time"
 
-	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v2"
-
-	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
-	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditallocationrp"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
+	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
+	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
+	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
@@ -252,6 +254,11 @@ func TestCustomerCredit_newUseCase(t *testing.T) {
 		mock.NewIdentifierGenerator(t),
 		collectionsv2.New(time.UTC),
 		newTestCustomerCreditObserver(t),
+		creditaccountrp.NewSharedCredit(),
+		creditallocationrp.New(),
+		initialcreditcatalog.MonthlyRef(),
+		mock.NewLogger(t),
+		purchasegate.AllowAll{},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, uc)
@@ -315,7 +322,7 @@ func TestDecision_newUseCase_WiresCheckoutPolicy(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
 		mock.NewCheckoutDecisionAllocation(t),
 		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
@@ -330,6 +337,8 @@ func TestDecision_newUseCase_WiresCheckoutPolicy(t *testing.T) {
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		decisionuc.AllowAllNewCreditUsage{},
+		merchantnoop.NewReferenceClient(),
+		mock.NewMerchantReferenceVersions(t),
 		newTestDecisionObserver(t),
 	)
 	require.NoError(t, err)

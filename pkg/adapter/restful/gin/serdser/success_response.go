@@ -19,6 +19,26 @@ import (
 type SuccessCode string
 
 const (
+	SuccessCodePolicyRetrieved            SuccessCode = "POLICY_RETRIEVED"
+	SuccessCodePolicyConfigured           SuccessCode = "POLICY_CONFIGURED"
+	SuccessCodeCreditRequestReceived      SuccessCode = "CREDIT_REQUEST_RECEIVED"
+	SuccessCodeCreditRequestRejected      SuccessCode = "CREDIT_REQUEST_REJECTED"
+	SuccessCodeCreditAllocationConfigured SuccessCode = "CREDIT_ALLOCATION_CONFIGURED"
+	SuccessCodeCreditAllocationRetrieved  SuccessCode = "CREDIT_ALLOCATION_RETRIEVED"
+	// SuccessCodeFinancingPlanConfigured indicates a financing plan write succeeded.
+	SuccessCodeFinancingPlanConfigured SuccessCode = "FINANCING_PLAN_CONFIGURED"
+	// SuccessCodeFinancingPlanRetrieved indicates a financing plan read succeeded.
+	SuccessCodeFinancingPlanRetrieved SuccessCode = "FINANCING_PLAN_RETRIEVED"
+	// SuccessCodeBusinessPartnerMembershipUpdated indicates a membership command succeeded.
+	SuccessCodeBusinessPartnerMembershipUpdated SuccessCode = "BUSINESS_PARTNER_MEMBERSHIP_UPDATED"
+	// SuccessCodeBusinessPartnerMembershipRetrieved indicates a membership read succeeded.
+	SuccessCodeBusinessPartnerMembershipRetrieved SuccessCode = "BUSINESS_PARTNER_MEMBERSHIP_RETRIEVED"
+	// SuccessCodeBusinessPartnerCreated indicates a business partner was onboarded.
+	SuccessCodeBusinessPartnerCreated SuccessCode = "BUSINESS_PARTNER_CREATED"
+	// SuccessCodeBusinessPartnerRetrieved indicates a business partner read succeeded.
+	SuccessCodeBusinessPartnerRetrieved SuccessCode = "BUSINESS_PARTNER_RETRIEVED"
+	// SuccessCodeBusinessPartnerUpdated indicates an idempotent business partner create replay.
+	SuccessCodeBusinessPartnerUpdated SuccessCode = "BUSINESS_PARTNER_UPDATED"
 	// SuccessCodeDecisionCreated indicates that a decision was created.
 	SuccessCodeDecisionCreated SuccessCode = "DECISION_CREATED"
 
@@ -52,8 +72,8 @@ const (
 	// SuccessCodeMerchantSalesListed indicates that merchant active sales were listed.
 	SuccessCodeMerchantSalesListed SuccessCode = "MERCHANT_SALES_LISTED"
 
-	// SuccessCodeMerchantBranchesListed indicates that merchant branches were listed.
-	SuccessCodeMerchantBranchesListed SuccessCode = "MERCHANT_BRANCHES_LISTED"
+	// SuccessCodeMerchantOutletsListed indicates that merchant outlets were listed.
+	SuccessCodeMerchantOutletsListed SuccessCode = "MERCHANT_OUTLETS_LISTED"
 
 	// SuccessCodeMerchantProfileRetrieved indicates that the merchant profile was returned.
 	SuccessCodeMerchantProfileRetrieved SuccessCode = "MERCHANT_PROFILE_RETRIEVED"
@@ -221,8 +241,8 @@ var (
 	SuccessMessageInstallmentPaymentAttemptQueued = SuccessMessageKey{value: "success.installment_payment_attempt_queued"}
 	// SuccessMessageInstallmentPaymentHistoryListed reports a successful payment-history listing.
 	SuccessMessageInstallmentPaymentHistoryListed = SuccessMessageKey{value: "success.installment_payment_history_listed"}
-	// SuccessMessageMerchantBranchesListed reports a successful merchant-branch listing.
-	SuccessMessageMerchantBranchesListed = SuccessMessageKey{value: "success.merchant_branches_listed"}
+	// SuccessMessageMerchantOutletsListed reports a successful merchant-outlet listing.
+	SuccessMessageMerchantOutletsListed = SuccessMessageKey{value: "success.merchant_outlets_listed"}
 	// SuccessMessageMerchantProfileReturned reports a successful merchant-profile lookup.
 	SuccessMessageMerchantProfileReturned = SuccessMessageKey{value: "success.merchant_profile_returned"}
 	// SuccessMessageMerchantCreditKindsListed reports a successful merchant credit kind eligibility listing.
@@ -290,7 +310,7 @@ type SuccessMeta struct {
 	Message       string          `json:"message" example:"Merchant sales listed." i18n:"localized"`
 	StatusCode    int             `json:"status_code" example:"200"`
 	Timestamp     string          `json:"timestamp" example:"2026-08-09T12:00:00Z"`
-	TraceID       string          `json:"trace_id" example:"a1b2c3d4-e5f6-7890-abcd-ef1234567890" format:"uuid"`
+	TraceID       string          `json:"trace_id" example:"4bf92f3577b34da6a3ce929d0e0e4736"`
 	RequestID     string          `json:"request_id" example:"b2c3d4e5-f6a7-8901-bcde-f12345678901" format:"uuid"`
 	CorrelationID *string         `json:"correlation_id,omitempty" example:"c3d4e5f6-a7b8-9012-cdef-123456789012" format:"uuid"`
 	Pagination    *PaginationMeta `json:"pagination,omitempty"`
@@ -511,3 +531,22 @@ func SerKeysetData(
 		),
 	})
 }
+
+// Credit request messages remain localizable through the embedded catalog.
+var (
+	SuccessMessageCreditRequestReceived         = SuccessMessageKey{value: "success.credit_request_received"}
+	SuccessMessageCreditRequestRejected         = SuccessMessageKey{value: "success.credit_request_rejected"}
+	SuccessMessageCreditRequestIdentityMismatch = SuccessMessageKey{value: "success.credit_request_identity_mismatch"}
+	SuccessMessagePolicyRetrieved               = SuccessMessageKey{value: "success.policy_retrieved"}
+	SuccessMessagePolicyConfigured              = SuccessMessageKey{value: "success.policy_configured"}
+	SuccessMessageCreditAllocationConfigured    = SuccessMessageKey{value: "success.credit_allocation_configured"}
+	SuccessMessageCreditAllocationRetrieved     = SuccessMessageKey{value: "success.credit_allocation_retrieved"}
+	SuccessMessageFinancingPlanConfigured       = SuccessMessageKey{value: "success.financing_plan_configured"}
+	SuccessMessageFinancingPlanRetrieved        = SuccessMessageKey{value: "success.financing_plan_retrieved"}
+
+	SuccessMessageBusinessPartnerMembershipUpdated   = SuccessMessageKey{value: "success.business_partner_membership_updated"}
+	SuccessMessageBusinessPartnerMembershipRetrieved = SuccessMessageKey{value: "success.business_partner_membership_retrieved"}
+	SuccessMessageBusinessPartnerCreated             = SuccessMessageKey{value: "success.business_partner_created"}
+	SuccessMessageBusinessPartnerRetrieved           = SuccessMessageKey{value: "success.business_partner_retrieved"}
+	SuccessMessageBusinessPartnerUpdated             = SuccessMessageKey{value: "success.business_partner_updated"}
+)

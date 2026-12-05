@@ -1,21 +1,29 @@
 package bootstrap
 
 import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnermembershiprp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnerrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/collectionscaserp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditallocationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditownerrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerrestrictionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/defaultepisoderp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/healthrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/inboxrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
-	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantbranchprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/managedpolicyrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantparticipationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantterminalrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/otprp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/outboxrp"
@@ -62,11 +70,31 @@ type Repos struct {
 	// CreditAccount stores current BNPL credit capacity and exposure.
 	CreditAccount repo.CreditAccount
 
+	// CreditAllocation persists eligibility, requests, and rollout configuration.
+	CreditAllocation repo.CreditAllocation
+
+	// CreditOwner persists the credit scope state of legal persons.
+	CreditOwner repo.CreditOwner
+
+	// MerchantParticipation persists revision evaluations and reports.
+	MerchantParticipation repo.MerchantParticipation
+
 	// MerchantProfile stores merchant identities.
 	MerchantProfile repo.MerchantProfile
 
-	// MerchantBranchProfile stores merchant branch identities.
-	MerchantBranchProfile repo.MerchantBranchProfile
+	// BusinessPartner stores legal-entity organizations that sponsor
+	// organizational credit.
+	BusinessPartner repo.BusinessPartner
+
+	// BusinessPartnerMembership stores credit-owner memberships in business
+	// partners.
+	BusinessPartnerMembership repo.BusinessPartnerMembership
+
+	// MerchantReferenceVersions stores durable aggregate version floors.
+	MerchantReferenceVersions repo.MerchantReferenceVersions
+
+	// MerchantOutlet stores merchant outlet identities.
+	MerchantOutlet repo.MerchantOutlet
 
 	// MerchantTerminal stores external partner terminals, credentials, and
 	// held issuance deliveries.
@@ -86,9 +114,13 @@ type Repos struct {
 
 	// PolicyAssignment stores runtime subject-to-policy assignment history.
 	PolicyAssignment repo.PolicyAssignment
+	ManagedPolicy    repo.ManagedPolicy
 
 	// PolicyAssignmentImport stores durable bulk-import execution evidence.
 	PolicyAssignmentImport repo.PolicyAssignmentImport
+
+	// FinancingPlan stores Financing Plans and their immutable versions.
+	FinancingPlan repo.FinancingPlan
 
 	// Saga persists durable Saga instances and step completions.
 	Saga repo.Saga
@@ -124,15 +156,23 @@ func NewRepos() Repos {
 		Contract:                   contractrp.New(),
 		CustomerProfile:            customerprofilerp.New(),
 		CreditAccount:              creditaccountrp.New(),
+		CreditAllocation:           creditallocationrp.New(),
+		CreditOwner:                creditownerrp.New(),
 		MerchantProfile:            merchantprofilerp.New(),
-		MerchantBranchProfile:      merchantbranchprofilerp.New(),
+		BusinessPartner:            businesspartnerrp.New(),
+		BusinessPartnerMembership:  businesspartnermembershiprp.New(),
+		MerchantReferenceVersions:  merchantreferenceversionrp.New(),
+		MerchantParticipation:      merchantparticipationrp.New(),
+		MerchantOutlet:             merchantoutletrp.New(),
 		MerchantTerminal:           merchantterminalrp.New(),
 		Installment:                installmentrp.New(),
 		InstallmentCharge:          installmentchargerp.New(),
 		PaymentAttempt:             paymentattemptrp.New(),
 		RepaymentBatch:             repaymentbatchrp.New(),
 		PolicyAssignment:           policyassignmentrp.New(),
+		ManagedPolicy:              managedpolicyrp.New(),
 		PolicyAssignmentImport:     policyassignmentimportrp.New(),
+		FinancingPlan:              financingplanrp.New(),
 		Saga:                       sagarp.New(),
 		Inbox:                      inboxrp.New(),
 		ShortLink:                  shortlinkrp.New(),

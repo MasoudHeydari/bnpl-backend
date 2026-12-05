@@ -7,7 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	repaymentpriorityv1 "github.com/parstis/bnpl-backend/pkg/core/policy/repaymentpriority/v1"
+	repaymentpriorityv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentpriority/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -36,6 +36,10 @@ type CreatePaymentAttemptInput struct {
 	Channel model.PaymentChannel
 	// ProviderCode optionally selects the Financial Core checkout payment provider.
 	ProviderCode string
+
+	// Payer optionally identifies who funds the payment session. Nil means the
+	// contract customer (debtor) pays for themselves.
+	Payer *model.PayerRef
 }
 
 // CreatePaymentAttemptOutput reports installment repayment initiation results.
@@ -89,6 +93,10 @@ func (uc *UseCase) CreatePaymentAttempt(
 					}
 
 					customerID := profile.ID
+
+					if _, payerErr := resolveAndValidateRepaymentPayer(input, customerID); payerErr != nil {
+						return payerErr
+					}
 
 					// Exact idempotent replay takes precedence over dynamic
 					// priority eligibility so a previously accepted attempt is
@@ -368,6 +376,12 @@ func validateCreatePaymentAttemptInput(input CreatePaymentAttemptInput) error {
 
 	if len(strings.TrimSpace(input.ProviderCode)) > 128 {
 		return providerCodeTooLongError()
+	}
+
+	if input.Payer != nil {
+		if err := input.Payer.Validate(); err != nil {
+			return payerRefInvalidError()
+		}
 	}
 
 	return nil

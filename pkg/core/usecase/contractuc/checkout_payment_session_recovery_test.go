@@ -113,6 +113,8 @@ func (d checkoutSessionDeps) newUseCase(t *testing.T) *UseCase {
 		panic(err)
 	}
 
+	wireManagedPolicies(t, uc, d.clock)
+
 	return uc
 }
 

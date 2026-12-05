@@ -60,7 +60,7 @@ func (rs *resource) SelectCreditKind(c *gin.Context) {
 		return
 	}
 
-	merchantID, ok := authenticatedMerchantID(c)
+	principal, ok := authenticatedPartnerPrincipal(c)
 	if !ok {
 		return
 	}
@@ -74,7 +74,8 @@ func (rs *resource) SelectCreditKind(c *gin.Context) {
 		c.Request.Context(),
 		checkoutsessionuc.SelectCreditKindInput{
 			Token:                        token,
-			ExternalMerchantID:           merchantID,
+			ExternalMerchantID:           principal.ExternalMerchantID,
+			MerchantOutletID:             principal.MerchantOutletID,
 			CreditKind:                   req.CreditKind,
 			ExpectedEvaluationGeneration: req.ExpectedEvaluationGeneration,
 		},

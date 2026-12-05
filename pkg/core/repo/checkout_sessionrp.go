@@ -44,7 +44,7 @@ type CheckoutSessionQueryer interface {
 	// GetReturnDestination returns the enabled return destination registered under destinationName.
 	GetReturnDestination(
 		ctx context.Context,
-		merchantID model.ExternalMerchantID,
+		outletID model.MerchantOutletID,
 		destinationName string,
 	) (model.MerchantReturnDestination, error)
 }
@@ -97,8 +97,7 @@ type CheckoutSessionTxQueryer interface {
 	Create(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
-		merchantBranchProfileID model.MerchantBranchProfileID,
-		onlineStoreID model.ExternalOnlineStoreID,
+		merchantOutletID model.MerchantOutletID,
 		merchantOrderID string,
 		idempotencyKey string,
 		publicToken model.CheckoutSessionToken,
@@ -265,11 +264,12 @@ type CheckoutSessionTxQueryer interface {
 		updatedAt time.Time,
 	) (model.CheckoutSession, error)
 
-	// UpsertReturnDestination registers or updates a merchant return destination.
+	// UpsertReturnDestination registers or updates an outlet return destination.
 	// A nil enabled preserves the stored value on update and defaults to true on
 	// insert, so omission never silently disables a destination.
 	UpsertReturnDestination(
 		ctx context.Context,
+		outletID model.MerchantOutletID,
 		merchantID model.ExternalMerchantID,
 		destinationName string,
 		returnURL string,
@@ -277,7 +277,7 @@ type CheckoutSessionTxQueryer interface {
 		now time.Time,
 	) (model.MerchantReturnDestination, error)
 
-	// BindCustomer attaches the trusted customer identity to a checkout session
+	// BindCustomer attaches the resolved customer identity to a checkout session
 	// without allowing a conflicting overwrite.
 	BindCustomer(
 		ctx context.Context,

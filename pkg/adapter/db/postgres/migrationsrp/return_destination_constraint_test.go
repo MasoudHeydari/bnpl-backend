@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 )
 
 // TestSchema_ReturnDestinationConstraintsDocumentsGrammar is a schema-source

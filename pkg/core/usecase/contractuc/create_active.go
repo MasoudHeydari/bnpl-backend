@@ -8,7 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -117,7 +117,7 @@ func (uc *UseCase) submitPreparedMerchantFunding(
 		externalSubjectID = profile.ExternalSubjectID
 
 		var resolveErr error
-		selected, resolveErr = uc.checkoutPolicies.Resolve(policy.Ref{
+		selected, resolveErr = uc.managedRuntime.HistoricalCheckout(ctx, conn, uc.checkoutPolicies, policy.Ref{
 			ID:      decision.PolicyID,
 			Version: decision.PolicyVersion,
 		})
@@ -189,6 +189,16 @@ func (uc *UseCase) prepareMerchantFunding(
 			creditAccountQ := uc.creditAccount.Tx(tx)
 			installmentQ := uc.installment.Tx(tx)
 
+			// Collections and new merchant-funded commitments serialize on
+			// the same legal person before locking the account profile.
+			if err := uc.newCreditUsageGuard.LockCreditOwnerForCheckout(
+				ctx,
+				tx,
+				input.ExternalSubjectID,
+			); err != nil {
+				return fmt.Errorf("%s: lock legal person: %w", op, err)
+			}
+
 			profile, err := profileQ.LockByExternalSubjectID(ctx, input.ExternalSubjectID)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -252,7 +262,7 @@ func (uc *UseCase) prepareMerchantFunding(
 				return err
 			}
 
-			persistedPolicy, err := uc.checkoutPolicies.Resolve(policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
+			persistedPolicy, err := uc.managedRuntime.HistoricalCheckout(ctx, tx, uc.checkoutPolicies, policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
 			if err != nil {
 				return fmt.Errorf("%s: resolve persisted policy: %w", op, err)
 			}
@@ -347,7 +357,7 @@ func (uc *UseCase) prepareMerchantFunding(
 				allocation.CustomerID,
 				account.ID,
 				allocation.MerchantProfileID,
-				allocation.MerchantBranchProfileID,
+				allocation.MerchantOutletID,
 				allocation.Currency,
 				allocation.RequestedAmountMinor,
 				allocation.ApprovedFinancedAmountMinor,
@@ -378,6 +388,17 @@ func (uc *UseCase) prepareMerchantFunding(
 					return nil
 				} else if !cerr.IsCode(reloadErr, cerr.CodeResourceNotFound) {
 					return reloadErr
+				}
+
+				if !profile.CreditOwnerID.IsZero() {
+					pending, pendingErr := contractQ.GetPaymentPendingByCreditOwnerID(ctx, profile.CreditOwnerID)
+					if pendingErr == nil {
+						return personCreditPurchaseInProgressError(pending.ID)
+					}
+
+					if !cerr.IsCode(pendingErr, cerr.CodeResourceNotFound) {
+						return pendingErr
+					}
 				}
 
 				return cerr.Conflict(fmt.Errorf("%s: another pre-activation contract already occupies the credit account", op))
@@ -520,12 +541,12 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				return err
 			}
 
-			if account.CustomerID != contractRow.CustomerID || account.Currency != contractRow.Currency {
+			if !model.CreditBelongsToContract(account, contractRow) {
 				return cerr.InternalError(fmt.Errorf("%s: contract credit account ownership changed before activation", op))
 			}
 
-			// Trusted-customer activation has no customer checkout payment. Recurring
-			// dues still use the business-timezone civil date of this instant.
+			// Activation without a customer checkout payment has no payment step.
+			// Recurring dues still use the business-timezone civil date of this instant.
 			activationAt := now.In(uc.clock.BusinessLocation())
 			installments, err = finalizeOfferedInstallmentDueDatesAtActivation(
 				ctx,

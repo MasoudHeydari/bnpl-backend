@@ -64,9 +64,9 @@ Permissions         ← فقط از DB (FilterKnown)؛ نه از header و نه 
 
 Permissionهای اولیه در [Provision](provision.md) seed می‌شوند، مثلاً:
 
-- `bnpl:checkout-sessions:create:merchant`
-- `bnpl:checkout-sessions:read:merchant`
-- `bnpl:checkout-return-destinations:manage:merchant`
+- `bnpl:checkoutsessions:create:merchant`
+- `bnpl:checkoutsessions:read:merchant`
+- `bnpl:checkoutreturndestinations:manage:merchant`
 
 مدیریت Terminal (provision/rotate/retire) هرگز در این مجموعه نیست.
 

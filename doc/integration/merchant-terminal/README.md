@@ -32,7 +32,7 @@
 - **Show-once:** plaintext `api_key` فقط در پاسخ Provision/Rotate (و Replay همان درخواست در TTL) برمی‌گردد؛ `GET` هرگز کلید را نمی‌دهد.
 - **ذخیره:** فقط HMAC verifier (pepper شده) + ciphertext رمزشده برای Replay کوتاه‌مدت.
 - **وضعیت Credential:** `active` → `retiring` → `retired` (یا مستقیم `retired` وقتی grace=0).
-- **Permission پنل:** `bnpl:merchant-terminals:manage:merchant`.
+- **Permission پنل:** `bnpl:merchantterminals:manage:merchant`.
 - **Permission پارتنر (seed در Provision):** create/read checkout (شامل Verify)، manage return destination.
 
 ## تنظیمات پیش‌فرض (local / `.env.example`)

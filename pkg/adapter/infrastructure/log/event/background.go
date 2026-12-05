@@ -82,9 +82,9 @@ var (
 		"merchant.profile.mutated",
 		"merchant profile mutated",
 	)
-	MerchantBranchMutated = define(
-		"merchant.branch.mutated",
-		"merchant branch mutated",
+	MerchantOutletMutated = define(
+		"merchant.outlet.mutated",
+		"merchant outlet mutated",
 	)
 	MerchantTerminalMutated = define(
 		"merchant.terminal.mutated",

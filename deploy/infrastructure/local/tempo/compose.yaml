@@ -1,0 +1,33 @@
+# Local development; image is built explicitly by this service Makefile.
+services:
+  tempo:
+    image: ${TEMPO_LOCAL_IMAGE:?set TEMPO_LOCAL_IMAGE}
+    pull_policy: never
+    container_name: bnpl-tempo
+    restart: unless-stopped
+
+    command:
+      - -config.expand-env=true
+
+    environment:
+      TEMPO_BLOCK_RETENTION: ${TEMPO_BLOCK_RETENTION:-168h}
+
+    volumes:
+      - tempo_data:/var/tempo
+
+    ports:
+      - "${COMPOSE_PUBLISH_HOST}:${TEMPO_PORT:-3200}:3200"
+
+    # The Alpine image has BusyBox wget; check actual Tempo readiness.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3200/ready >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    networks:
+      - bnpl-net
+
+volumes:
+  tempo_data:

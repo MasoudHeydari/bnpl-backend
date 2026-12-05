@@ -9,12 +9,15 @@ import (
 	checkoutgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment/grpc"
 	collectiongrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/collectionpayment/grpc"
 	collectionnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/collectionpayment/noop"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	extidentityorg "github.com/parstis/bnpl-backend/pkg/core/external/identityorg"
 	extinstallmentpayment "github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 )
 
@@ -41,6 +44,18 @@ type External struct {
 	// CustomerResolver maps a merchant-asserted mobile to a Customer Reference
 	// Service customer_id (stored as customer_profiles.external_customer_id).
 	CustomerResolver extcustomer.Resolver
+
+	// IdentityOrganizationClient reads Identity Service organization
+	// references for business partner validation. Its noop mode knows no
+	// organization and fails closed.
+	IdentityOrganizationClient extidentityorg.OrganizationClient
+
+	// MerchantClient resolves participation and delivers progress reports.
+	MerchantClient extmerchant.Client
+
+	// MerchantReferenceClient reads Merchant/Outlet reference projections for
+	// admission and lifecycle materialization.
+	MerchantReferenceClient extmerchant.ReferenceClient
 
 	// NotificationSubmitter durably submits checkout OTP notifications.
 	NotificationSubmitter extnotification.Submitter
@@ -77,6 +92,7 @@ func (e External) Close() error {
 // release them on partial failure or process shutdown.
 func (a *App) NewExternal() (_ External, err error) {
 	const op = "bootstrap.App.NewExternal"
+	traceOptions := adaptertrace.GRPCDialOptions(a.Infrastructure.Trace)
 
 	external := External{}
 
@@ -108,6 +124,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.CheckoutPaymentClient, checkoutPaymentCloser, err = a.Config.NewExternalCheckoutPaymentClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external checkout payment client: %w", op, err)
@@ -136,6 +153,7 @@ func (a *App) NewExternal() (_ External, err error) {
 				KeyFile:    financialConfig.TLS.KeyFile,
 				ServerName: financialConfig.TLS.ServerName,
 			},
+			traceOptions...,
 		)
 		if dialErr != nil {
 			return External{}, fmt.Errorf("%s: dial collection payment service: %w", op, dialErr)
@@ -158,6 +176,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.CustomerResolver, customerCloser, err = a.Config.NewExternalCustomerClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external customer client: %w", op, err)
@@ -167,10 +186,42 @@ func (a *App) NewExternal() (_ External, err error) {
 		external.closers = append(external.closers, customerCloser)
 	}
 
+	var identityOrgCloser io.Closer
+	external.IdentityOrganizationClient, identityOrgCloser, err = a.Config.NewExternalIdentityOrganizationClient(
+		a.Infrastructure.CircuitBreaker,
+		a.Infrastructure.Logger,
+		traceOptions...,
+	)
+	if err != nil {
+		return External{}, fmt.Errorf("%s: initialize external identity organization client: %w", op, err)
+	}
+
+	if identityOrgCloser != nil {
+		external.closers = append(external.closers, identityOrgCloser)
+	}
+
+	var merchantCloser io.Closer
+	merchantClients, merchantCloser, err := a.Config.NewExternalMerchantClients(
+		a.Infrastructure.CircuitBreaker,
+		a.Infrastructure.Logger,
+		traceOptions...,
+	)
+	if err != nil {
+		return External{}, fmt.Errorf("%s: initialize external merchant clients: %w", op, err)
+	}
+
+	external.MerchantClient = merchantClients.Participation
+	external.MerchantReferenceClient = merchantClients.Reference
+
+	if merchantCloser != nil {
+		external.closers = append(external.closers, merchantCloser)
+	}
+
 	var notificationCloser io.Closer
 	external.NotificationSubmitter, notificationCloser, err = a.Config.NewExternalNotificationClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external notification client: %w", op, err)

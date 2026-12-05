@@ -13,16 +13,20 @@ import "fmt"
 type RepaymentPlanKind string
 
 const (
-	// PayIn3RepaymentPlan is the trusted three-installment arrangement (Checkout Policy v2).
+	// PayIn3RepaymentPlan is the three-installment arrangement (Checkout Policy v2).
 	PayIn3RepaymentPlan RepaymentPlanKind = "pay_in_3"
 	// PayIn4RepaymentPlan is the ordinary four-installment arrangement (Checkout Policy v1).
 	PayIn4RepaymentPlan RepaymentPlanKind = "pay_in_4"
+	// PayIn5RepaymentPlan is the five-installment arrangement. Whether the first
+	// installment is due at purchase is a Financing Plan property, not part of
+	// the label.
+	PayIn5RepaymentPlan RepaymentPlanKind = "pay_in_5"
 )
 
 // IsValid reports whether the repayment-plan identifier is supported.
 func (k RepaymentPlanKind) IsValid() bool {
 	switch k {
-	case PayIn3RepaymentPlan, PayIn4RepaymentPlan:
+	case PayIn3RepaymentPlan, PayIn4RepaymentPlan, PayIn5RepaymentPlan:
 		return true
 
 	default:
@@ -42,6 +46,9 @@ func RepaymentPlanFromInstallmentCount(installmentCount int) (RepaymentPlanKind,
 
 	case 4:
 		return PayIn4RepaymentPlan, nil
+
+	case 5:
+		return PayIn5RepaymentPlan, nil
 
 	default:
 		return "", fmt.Errorf(
@@ -64,7 +71,7 @@ func FinancingIdentityFromInstallmentCount(
 	case 1:
 		return PayNextMonthCreditKind, "", nil
 
-	case 3, 4:
+	case 3, 4, 5:
 		plan, err := RepaymentPlanFromInstallmentCount(installmentCount)
 		if err != nil {
 			return "", "", fmt.Errorf("%s: %w", op, err)

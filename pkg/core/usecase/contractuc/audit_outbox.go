@@ -133,8 +133,8 @@ func buildCreatePaymentPendingAuditEvent(
 		"reason_codes":                     []string{reasonCode},
 	}
 
-	if facts.Contract.MerchantBranchProfileID != nil {
-		metadata["merchant_branch_profile_id"] = facts.Contract.MerchantBranchProfileID.String()
+	if facts.Contract.MerchantOutletID != nil {
+		metadata["merchant_outlet_id"] = facts.Contract.MerchantOutletID.String()
 	}
 
 	event := audit.NewEvent(
@@ -227,8 +227,8 @@ func buildExpirePaymentPendingAuditEvent(
 		"reason_codes":              []string{reasonCode},
 	}
 
-	if facts.Contract.MerchantBranchProfileID != nil {
-		metadata["merchant_branch_profile_id"] = facts.Contract.MerchantBranchProfileID.String()
+	if facts.Contract.MerchantOutletID != nil {
+		metadata["merchant_outlet_id"] = facts.Contract.MerchantOutletID.String()
 	}
 
 	changes := []audit.FieldChange{
@@ -351,8 +351,8 @@ func (uc *UseCase) insertAttachCheckoutPaymentSessionAuditOutbox(
 		"reason_codes":                   []string{reasonCode},
 	}
 
-	if facts.Contract.MerchantBranchProfileID != nil {
-		metadata["merchant_branch_profile_id"] = facts.Contract.MerchantBranchProfileID.String()
+	if facts.Contract.MerchantOutletID != nil {
+		metadata["merchant_outlet_id"] = facts.Contract.MerchantOutletID.String()
 	}
 
 	if facts.PaymentAttempt.FinancialPaymentIntentID != nil {

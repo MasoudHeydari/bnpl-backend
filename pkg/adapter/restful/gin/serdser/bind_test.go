@@ -79,7 +79,7 @@ func TestBind_ValidationErrorsUseJSONFieldNames(t *testing.T) {
 	t.Parallel()
 
 	type partnerShapeRequest struct {
-		ExternalOnlineStoreID string `json:"external_online_store_id" binding:"required"`
+		ExternalOutletID string `json:"external_outlet_id" binding:"required"`
 		MerchantOrderID       string `json:"merchant_order_id" binding:"required"`
 	}
 
@@ -94,10 +94,10 @@ func TestBind_ValidationErrorsUseJSONFieldNames(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 
 	assert.Equal(t, StatusCode(cerr.CodeValidationFailed), w.Code)
-	assert.Equal(t, []string{"external_online_store_id"}, resp.Details.Fields)
+	assert.Equal(t, []string{"external_outlet_id"}, resp.Details.Fields)
 	require.Len(t, resp.Details.Violations, 1)
 	assert.Equal(t, "required", resp.Details.Violations[0].Code)
-	assert.Equal(t, []string{"external_online_store_id"}, resp.Details.Violations[0].Fields)
+	assert.Equal(t, []string{"external_outlet_id"}, resp.Details.Violations[0].Fields)
 }
 
 func TestBind_InvalidValidationError(t *testing.T) {

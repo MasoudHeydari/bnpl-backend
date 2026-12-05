@@ -24,7 +24,7 @@ Config (env, optional repo .env):
   BNPL_AMOUNT_MINOR          default 15000000
   BNPL_CURRENCY              default IRR
   BNPL_CUSTOMER_REFERENCE    optional
-  BNPL_CA_CERT               optional PEM CA path (e.g. assets/local-development/certs/ca.crt)
+  BNPL_CA_CERT               optional PEM CA path (e.g. deploy/bnpl/local/certs/ca.crt)
   BNPL_SSL_INSECURE          set 1 to skip TLS verify (local only)
 """
 
@@ -87,7 +87,7 @@ def candidate_ca_files() -> list[Path]:
     mkcert_root = Path.home() / ".local/share/mkcert/rootCA.pem"
     candidates.append(mkcert_root)
 
-    candidates.append(REPO_ROOT / "assets/local-development/certs/ca.crt")
+    candidates.append(REPO_ROOT / "deploy/bnpl/local/certs/ca.crt")
     return candidates
 
 
@@ -178,10 +178,10 @@ def main() -> None:
     base_url = optional_env("BNPL_API_BASE", "https://api.bnpl.test:8443")
     terminal_id = env("BNPL_TERMINAL_ID")
     api_key = env("BNPL_API_KEY")
-    external_online_store_id = optional_env("BNPL_EXTERNAL_ONLINE_STORE_ID") or optional_env(
+    external_outlet_id = optional_env("BNPL_EXTERNAL_ONLINE_STORE_ID") or optional_env(
         "BNPL_ONLINE_STORE_ID"
     )
-    if not external_online_store_id:
+    if not external_outlet_id:
         raise SystemExit(
             "set BNPL_EXTERNAL_ONLINE_STORE_ID (or legacy BNPL_ONLINE_STORE_ID)"
         )
@@ -204,7 +204,7 @@ def main() -> None:
     client = APIClient(base_url, build_ssl_context())
 
     create_body: dict[str, Any] = {
-        "external_online_store_id": external_online_store_id,
+        "external_outlet_id": external_outlet_id,
         "merchant_order_id": merchant_order_id,
         "idempotency_key": idempotency_key,
         "customer_phone": customer_phone,

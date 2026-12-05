@@ -8,6 +8,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	adaptermessaging "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantlifecycle"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantoutletlifecycle"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantparticipation"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantparticipationlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/paymentreconciliation"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/paymentresult"
 )
@@ -31,6 +35,58 @@ func (a *App) RegisterConsumers() (*consumers.Registry, error) {
 	registry, err := consumers.NewRegistry(a.Infrastructure.Logger, a.Infrastructure.ErrorReporter)
 	if err != nil {
 		return nil, fmt.Errorf("%s: create consumer registry: %w", op, err)
+	}
+
+	if a.Config.External.Merchant.Provider == "grpc" {
+		topics := a.Config.Infrastructure.Messaging.Kafka.Topics
+
+		handler, err := merchantparticipation.New(
+			a.UseCases.MerchantProvisioning,
+			a.Infrastructure.FingerprintHasher,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("%s: create merchant participation handler: %w", op, err)
+		}
+
+		if err := registry.Register(topics.MerchantParticipationRequests, handler.Handle); err != nil {
+			return nil, fmt.Errorf("%s: register merchant participation handler: %w", op, err)
+		}
+
+		merchantLifecycleHandler, err := merchantlifecycle.New(
+			a.UseCases.MerchantReference,
+			a.Infrastructure.FingerprintHasher,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("%s: create merchant lifecycle handler: %w", op, err)
+		}
+
+		if err := registry.Register(topics.MerchantLifecycle, merchantLifecycleHandler.Handle); err != nil {
+			return nil, fmt.Errorf("%s: register merchant lifecycle handler: %w", op, err)
+		}
+
+		outletLifecycleHandler, err := merchantoutletlifecycle.New(
+			a.UseCases.MerchantReference,
+			a.Infrastructure.FingerprintHasher,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("%s: create merchant outlet lifecycle handler: %w", op, err)
+		}
+
+		if err := registry.Register(topics.MerchantOutletLifecycle, outletLifecycleHandler.Handle); err != nil {
+			return nil, fmt.Errorf("%s: register merchant outlet lifecycle handler: %w", op, err)
+		}
+
+		participationLifecycleHandler, err := merchantparticipationlifecycle.New(
+			a.UseCases.MerchantReference,
+			a.Infrastructure.FingerprintHasher,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("%s: create merchant participation lifecycle handler: %w", op, err)
+		}
+
+		if err := registry.Register(topics.MerchantParticipationLifecycle, participationLifecycleHandler.Handle); err != nil {
+			return nil, fmt.Errorf("%s: register merchant participation lifecycle handler: %w", op, err)
+		}
 	}
 
 	paymentResultHandler := paymentresult.New(
@@ -101,6 +157,35 @@ func validateConsumerSubscriptions(cfg *config.Config) error {
 		},
 	}
 
+	if cfg.External.Merchant.Provider == "grpc" {
+		bindings = append(bindings,
+			consumerTopicBinding{
+				name:         "merchant_participation_requests",
+				handlerEnv:   "KAFKA_TOPIC_MERCHANT_PARTICIPATION_REQUESTS",
+				consumerEnv:  "KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_REQUESTS",
+				handlerTopic: strings.TrimSpace(m.Kafka.Topics.MerchantParticipationRequests),
+			},
+			consumerTopicBinding{
+				name:         "merchant_lifecycle",
+				handlerEnv:   "KAFKA_TOPIC_MERCHANT_LIFECYCLE",
+				consumerEnv:  "KAFKA_CONSUMER_TOPIC_MERCHANT_LIFECYCLE",
+				handlerTopic: strings.TrimSpace(m.Kafka.Topics.MerchantLifecycle),
+			},
+			consumerTopicBinding{
+				name:         "merchant_outlet_lifecycle",
+				handlerEnv:   "KAFKA_TOPIC_MERCHANT_OUTLET_LIFECYCLE",
+				consumerEnv:  "KAFKA_CONSUMER_TOPIC_MERCHANT_OUTLET_LIFECYCLE",
+				handlerTopic: strings.TrimSpace(m.Kafka.Topics.MerchantOutletLifecycle),
+			},
+			consumerTopicBinding{
+				name:         "merchant_participation_lifecycle",
+				handlerEnv:   "KAFKA_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE",
+				consumerEnv:  "KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE",
+				handlerTopic: strings.TrimSpace(m.Kafka.Topics.MerchantParticipationLifecycle),
+			},
+		)
+	}
+
 	for _, b := range bindings {
 		if b.handlerTopic == "" {
 			return fmt.Errorf(
@@ -112,20 +197,20 @@ func validateConsumerSubscriptions(cfg *config.Config) error {
 		}
 	}
 
-	if bindings[0].handlerTopic == bindings[1].handlerTopic {
-		return fmt.Errorf(
-			"%s: handler topics must be distinct: %s and %s both resolve to %q",
-			op,
-			bindings[0].handlerEnv,
-			bindings[1].handlerEnv,
-			bindings[0].handlerTopic,
-		)
+	configured := make(map[string]consumerTopicBinding, len(bindings))
+	for _, b := range bindings {
+		if previous, exists := configured[b.handlerTopic]; exists {
+			return fmt.Errorf("%s: handler topics must be distinct: %s and %s both resolve to %q", op, previous.handlerEnv, b.handlerEnv, b.handlerTopic)
+		}
+
+		configured[b.handlerTopic] = b
 	}
 
-	subscribed := make([]string, 0, len(m.Kafka.Consumer.Topics))
-	seenSubscribed := make(map[string]struct{}, len(m.Kafka.Consumer.Topics))
+	activeSubscriptions := cfg.ActiveConsumerSubscriptionTopics()
+	subscribed := make([]string, 0, len(activeSubscriptions))
+	seenSubscribed := make(map[string]struct{}, len(activeSubscriptions))
 
-	for _, raw := range m.Kafka.Consumer.Topics {
+	for _, raw := range activeSubscriptions {
 		topic := strings.TrimSpace(raw)
 		if topic == "" {
 			return fmt.Errorf(

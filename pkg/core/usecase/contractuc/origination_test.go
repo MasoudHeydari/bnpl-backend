@@ -18,9 +18,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v1"
-	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v2"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
+	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -33,7 +33,7 @@ type originationDeps struct {
 	merchantProfile      *mock.MerchantProfile
 	merchantProfileTx    *mock.MerchantProfileTxQueryer
 	creditAccount        *mock.CreditAccount
-	creditAccountTx      *mock.CreditAccountTxQueryer
+	creditAccountTx      *mock.CreditAccountProductTxQueryer
 	decision             *mock.Decision
 	decisionCQ           *mock.DecisionConnQueryer
 	decisionTx           *mock.DecisionTxQueryer
@@ -68,7 +68,7 @@ func newOriginationDeps(t *testing.T, now time.Time) originationDeps {
 		merchantProfile:      mock.NewMerchantProfile(t),
 		merchantProfileTx:    mock.NewMerchantProfileTxQueryer(t),
 		creditAccount:        mock.NewCreditAccount(t),
-		creditAccountTx:      mock.NewCreditAccountTxQueryer(t),
+		creditAccountTx:      mock.NewCreditAccountProductTxQueryer(t),
 		decision:             mock.NewDecision(t),
 		decisionCQ:           mock.NewDecisionConnQueryer(t),
 		decisionTx:           mock.NewDecisionTxQueryer(t),
@@ -143,6 +143,8 @@ func (d originationDeps) newUseCase(t *testing.T) *UseCase {
 		newTestObserver(t),
 	)
 	require.NoError(t, err)
+
+	wireManagedPolicies(t, uc, d.clock)
 
 	return uc
 }
@@ -543,7 +545,7 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 			customerID,
 			creditAccountID,
 			merchantProfileID,
-			(*model.MerchantBranchProfileID)(nil),
+			(*model.MerchantOutletID)(nil),
 			model.IRRCurrency,
 			allocation.RequestedAmountMinor,
 			allocation.ApprovedFinancedAmountMinor,
@@ -749,7 +751,7 @@ func TestSubmitPreparedCheckoutFulfillment_MerchantFunding_ResumeAfterOriginatio
 		FinancialReceivableID:          &receivableID,
 	}
 
-	v2 := checkoutcatalog.TrustedRef()
+	v2 := checkoutcatalog.ThreeInstallmentRef()
 	deps.expectDecisionPolicyConn(ctx, decisionID, v2.ID, v2.Version)
 
 	deps.pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(

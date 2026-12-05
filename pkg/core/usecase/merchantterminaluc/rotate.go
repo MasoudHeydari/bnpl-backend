@@ -36,6 +36,10 @@ func (uc *UseCase) Rotate(ctx context.Context, input RotateInput) (RotateOutput,
 		return RotateOutput{}, merchantIDRequiredError()
 	}
 
+	if input.ExternalOutletID.IsZero() {
+		return RotateOutput{}, outletIDRequiredError()
+	}
+
 	err := validateIdempotencyKey(input.IdempotencyKey)
 	if err != nil {
 		return RotateOutput{}, err
@@ -56,9 +60,25 @@ func (uc *UseCase) Rotate(ctx context.Context, input RotateInput) (RotateOutput,
 			return conn.Tx(
 				ctx,
 				func(ctx context.Context, tx repo.Tx) error {
+					outletQ := uc.merchantOutlet.Tx(tx)
 					terminalQ := uc.merchantTerminal.Tx(tx)
 
-					terminal, err := terminalQ.LockByMerchantID(ctx, input.ExternalMerchantID)
+					outlet, err := outletQ.LockByOutletID(ctx, input.ExternalOutletID)
+					if err != nil {
+						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+							return outletNotFoundError(err)
+						}
+
+						return fmt.Errorf("%s: lock outlet: %w", op, err)
+					}
+
+					if outlet.ExternalMerchantID != input.ExternalMerchantID {
+						return outletOwnershipError(
+							fmt.Errorf("%s: outlet does not belong to merchant", op),
+						)
+					}
+
+					terminal, err := terminalQ.LockByOutletID(ctx, outlet.ID)
 					if err != nil {
 						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 							return terminalNotFoundError(err)

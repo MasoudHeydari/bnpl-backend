@@ -30,6 +30,8 @@ BNPL اکنون **دو محصول اعتباری مستقل** دارد. موجو
 
 **`credit_kind` ≠ `repayment_plan`.** Kind حساب اعتبار را انتخاب می‌کند؛ Plan فقط تصویر طول سیاست اقساطی است. اعتبار ماهانه `installment_count=1` دارد و `repayment_plan` را حذف می‌کند.
 
+**ظرفیت و خرج‌کردنی:** `limit_amount_minor` سقف است. `outstanding_amount_minor` exposure متعهدشده است. `remaining_amount_minor` برابر limit منهای outstanding است و هنگام مسدود بودن خرید همچنان نمایش داده می‌شود. `available_amount_minor` فیلد سازگاری قدیمی است؛ کلاینت‌های جدید `remaining_amount_minor` و `spendable_amount_minor` را ترجیح دهند. `spendable_amount_minor` مبلغ قابل خرید **هم‌اکنون** است و وقتی `purchase_allowed=false` برابر صفر است. **`CreditScope` و وضعیت عضویت سازمانی در API/UI عمومی نباید نمایش داده شوند**؛ فقط از `purchase_allowed` و `credit_usage` استفاده کنید.
+
 **قاعده تأمین مالی فعال (لانچ):** فقط تأمین کامل (`full-financing-only`). اگر موجودی همان محصول کافی نباشد، تصمیم/آفر **رد** می‌شود. قواعد catalog برای مابه‌التفاوت پیش‌پرداخت و excess-financing **غیرفعال**اند — UI مسیر پیش‌پرداخت جزئی را به‌عنوان رفتار production نسازید.
 
 **Exposure:** اعتبار قابل‌استفاده = سقف محصول − اصل معوق **فعال** همان CreditAccount. Decision/Offer و قرارداد `payment_pending` موجودی را کم نمی‌کنند. مصرف اعتبار فقط با `active` شدن قرارداد است.
@@ -134,8 +136,8 @@ Accept-Language: fa-IR
 
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/customer-credit` | `bnpl:credit-limits:read:self` | `200` |
-| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:credit-limits:create:self` | `201` اگر حداقل یک محصول جدید ساخته شود؛ وگرنه `200` |
+| `GET` | `/api/v1/customer-credit` | `bnpl:creditlimits:read:self` | `200` |
+| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:creditlimits:create:self` | `201` تخصیص جدید؛ `202` درخواست Pending جدید؛ `200` تکرار یا رد درخواست |
 | `POST` | `/api/v1/checkout-decisions` | `bnpl:decisions:create:self` | `201` جدید؛ `200` replay |
 | `POST` | `/api/v1/checkout-decisions/{decision_id}/contracts` | `bnpl:contracts:create:self` | `201` / `200` |
 | `POST` | `/api/v1/contracts/{contract_id}/cancel` | `bnpl:contracts:cancel:self` | `202` / `200` |
@@ -165,19 +167,23 @@ Accept-Language: fa-IR
         "credit_usage": { "status": "allowed" },
         "limit_amount_minor": 2000000000,
         "available_amount_minor": 500000000,
+        "spendable_amount_minor": 500000000,
+        "purchase_allowed": true,
         "currency": "IRR",
         "expires_at": "2027-11-19T10:41:34Z",
-        "application": { "status": "assigned" }
+        "credit_request": { "id": "00000000-0000-4000-8000-000000000001", "status": "approved", "requested_at": "2026-11-19T12:00:00Z" }
       },
       {
         "credit_kind": "pay_next_month",
         "status": "active",
         "credit_usage": { "status": "restricted", "reason": "previous_month_unpaid" },
         "limit_amount_minor": 30000000,
-        "available_amount_minor": 30000000,
+        "available_amount_minor": 0,
+        "spendable_amount_minor": 0,
+        "purchase_allowed": false,
         "currency": "IRR",
         "expires_at": "2027-11-19T10:41:34Z",
-        "application": { "status": "assigned" }
+        "credit_request": { "id": "00000000-0000-4000-8000-000000000002", "status": "approved", "requested_at": "2026-11-19T12:00:00Z" }
       }
     ]
   },
@@ -189,13 +195,19 @@ Accept-Language: fa-IR
 
 **وضعیت هر محصول (`credits[].status`):** `active` | `not_assigned` | `expired`.
 
-**`application.status`:** `assigned` | `not_assigned` | `reassessment_required`.
+**`credit_request.status`:** `pending` | `processing` | `approved` | `rejected` | `canceled`. پیش از ثبت درخواست این فیلد وجود ندارد و مستقل از وضعیت حساب اعتبار است.
 
-**`credit_usage.status`:** `allowed` | `restricted` | `unavailable`. برای `restricted`، `reason` عمومی می‌تواند شامل `previous_month_unpaid`، `collections_default`، `collections_due`، `credit_usage_restricted` باشد.
+**فیلدهای هر محصول:** `credit_kind`، `status`، `limit_amount_minor`، `outstanding_amount_minor`، `remaining_amount_minor`، `available_amount_minor`، `spendable_amount_minor`، `purchase_allowed`، `credit_usage`.
 
-**حضور فیلدهای پولی:** فقط در `active`؛ برای `not_assigned`/`expired` صفر جعلی نسازید. همیشه **دو کارت محصول** بسازید و موجودی‌ها را جمع نکنید.
+**`credit_usage.status`:** `allowed` | `restricted` | `unavailable`. برای `restricted`، `reason` عمومی شامل `previous_month_unpaid`، `collections_default`، `collections_due`، `credit_usage_restricted` (مسدودسازی scope/عضویت بدون افشای scope). CTA خرید را از `purchase_allowed` و `spendable_amount_minor` بگیرید.
 
-اگر تجمیعی `not_assigned` باشد، `meta.code` برابر `CUSTOMER_CREDIT_NOT_ASSIGNED` است.
+**تعلیق عضویت سازمانی:** ممکن است `limit` و `available` نمایش داده شود ولی `purchase_allowed=false` و `spendable_amount_minor=0` باشد؛ بازپرداخت اقساط همچنان مجاز است.
+
+**پایان عضویت سازمانی:** محصول مربوطه می‌تواند `status=not_assigned` شود؛ آن را اعتبار شخصی قابل مصرف نشان ندهید.
+
+**حضور فیلدهای پولی:** فقط در `active` (به‌همراه `purchase_allowed` و `spendable_amount_minor`)؛ برای `not_assigned`/`expired` صفر جعلی نسازید. همیشه **دو کارت محصول** بسازید و `available_amount_minor` / `spendable_amount_minor` را جمع نکنید.
+
+اگر تجمیعی `not_assigned` باشد، ابتدا `credit_request` را بررسی کنید. `CREDIT_REQUEST_RECEIVED` نشان‌دهنده ثبت موفق درخواست در انتظار است، نه رد اعتبار. در `CREDIT_REQUEST_REJECTED` با دلیل `CREDIT_REQUEST_IDENTITY_MISMATCH` درخواست جدید لازم است. متن `meta.message` را نمایش دهید.
 
 #### فقط یکی assign شده / هیچ‌کدام / یکی restricted
 
@@ -217,13 +229,15 @@ Authorization: Bearer <access-token>
 
 بدون body. موبایل از claim هویت (`auth_mobile_number`) و header گیت‌وی `x-auth-mobile-number` می‌آید؛ **کلاینت مرورگر نباید headerهای اعتماد را جعل کند**. CRS فقط `ACTIVE` را می‌پذیرد.
 
-**بدون `credit_kind`:** هر دو محصول را تخصیص می‌دهد (`status` + `credits[]` با `result`/`credit_limit_decision`/`credit_limit?`). `result`: `created` | `already_assigned` | `denied`. Outcome: `limit_set` | `denied`. HTTP `201` اگر هر محصولی `created` باشد؛ وگرنه `200`. موفقیت را فقط از HTTP 200 نتیجه نگیرید.
+**بدون `credit_kind`:** درخواست هر دو محصول را ثبت می‌کند. `result`: `created` | `already_assigned` | `pending` | `denied`. در وضعیت Pending به‌جای تصمیم و حساب اعتباری، `credit_request` بازگردانده می‌شود. پیش‌فرض هر دو محصول غیرفعال است؛ درخواست کاربران عمومی ثبت و نگهداری می‌شود. HTTP `201` برای تخصیص جدید، `202` برای درخواست Pending جدید و `200` برای تکرار یا رد درخواست. حساب دوم شخص ممکن است Pending بدون شناسه درخواست حساب اول دریافت کند.
 
 **با `?credit_kind=`:** پاسخ تک‌محصولی legacy.
 
 سیاست معتمد checkout **v2** (۳ قسط) و عادی **v1** (۴ قسط) و ماهانه **v3** سمت سرور انتخاب می‌شوند؛ طول طرح را hard-code نکنید.
 
 ## ۶. Checkout مستقیم مشتری: Decision → Offer → Contract
+
+مسیرهای مستقیم Decision و Contract فعلاً برای خرید فیزیکی POS لازم‌اند. Hosted Checkout در نسخهٔ فعلی فقط با کانال `online`، Decision می‌سازد؛ انتقال خرید فیزیکی به آن نیازمند قرارداد مشخص برای زمینهٔ خرید و اعتبارسنجی مالکیت دستگاه است. تا تکمیل مسیر جایگزین، این دو API حذف نمی‌شوند.
 
 مسیر مشتری احرازشده. Hosted Merchant مسیر جدا است (بخش ۱۰).
 
@@ -238,7 +252,7 @@ Content-Type: application/json
 
 **بدنهٔ عمومی `credit_kind` ندارد.** فقط `purchase_context`، `requested_amount_minor`، `currency`. Kind حذف‌شده در use case به‌معنی `pay_in_installments` است. فعلاً انتخاب عمومی `pay_next_month` روی این endpoint وجود ندارد؛ مسیر دو‌محصولی Partner Hosted است.
 
-نمونه POS / Online مانند قبل با `external_pos_gps_id` / `external_online_store_id`.
+نمونه POS / Online مانند قبل با `external_pos_gps_id` / `external_outlet_id`.
 
 نمونهٔ تأیید **تأمین کامل** (قاعده لانچ فعال — بدون مسیر پیش‌پرداخت جزئی):
 
@@ -297,7 +311,9 @@ Idempotent بر اساس Decision. اگر `payment_required=true` و `redirect_u
 
 `POST /api/v1/contracts/{contract_id}/installments/{installment_id}/pay` با `Idempotency-Key` و `{"channel":"gateway"|"bank_transfer"|"wallet"}`. ترتیب اقساط را سرور enforce می‌کند. Redirect ≠ تسویه.
 
-### Repayment Batch (چند قسط)
+### Repayment Batch (یک یا چند قسط)
+
+**محدودیت فعلی:** در Bootstrap سرویس BNPL، resolver معتبر دستورهای مالی Financial Core هنوز متصل نشده است. ایجاد Batch جدید با `503` رد می‌شود و قسطی رزرو نمی‌شود. تا تکمیل این قرارداد، مسیر فعلی پرداخت تک‌قسط را حفظ کنید. پس از آماده‌شدن زیرساخت مالی، Batch می‌تواند شامل یک یا چند قسط مجاز باشد؛ قواعد انتخاب زیر همچنان برقرارند.
 
 قوانین انتخاب سرور:
 
@@ -337,15 +353,15 @@ Idempotent بر اساس Decision. اگر `payment_required=true` و `redirect_u
 
 | Method | Path | Permission |
 | --- | --- | --- |
-| `GET` | `/api/v1/merchant` | `bnpl:merchant-profile:read:merchant` |
-| `GET` | `/api/v1/merchant/branches` | `bnpl:branches:read:merchant` |
+| `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` |
+| `GET` | `/api/v1/merchant/branches` | `bnpl:outlets:read:merchant` |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` |
-| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchant-terminals:manage:merchant` |
+| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchantterminals:manage:merchant` |
 | `POST` | `/api/v1/merchant/terminal` | همان؛ `Idempotency-Key` الزامی |
 | `POST` | `/api/v1/merchant/terminal/credentials/rotate` | همان؛ `Idempotency-Key` الزامی؛ Body اختیاری `{"grace_period_seconds":3600}` |
 | `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | همان |
 
-`GET /merchant` اطلاعات پروفایل از جمله `external_merchant_id`، `display_name`، `status`، `currencies`، `funding_models`، `settlement_models` و محدودیت‌ها را دارد. Branchها `external_branch_id`، نوع `physical` یا `online` و وضعیت مستقل دارند. Sales فقط Contractهای `active` هستند.
+`GET /merchant` اطلاعات پروفایل از جمله `external_merchant_id`، `display_name`، `status`، `currencies`، `funding_models`، `settlement_models` و محدودیت‌ها را دارد. Branchها `external_outlet_id`، نوع `physical` یا `online` و وضعیت مستقل دارند. Sales فقط Contractهای `active` هستند.
 
 هر Merchant فعلاً حداکثر یک Terminal دارد. `GET /merchant/terminal` همیشه لیست `data[]` برمی‌گرداند و می‌تواند خالی باشد؛ **کلید خام را برنمی‌گرداند**.
 

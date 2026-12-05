@@ -235,3 +235,9 @@ generic reversal/noncash semantics and funding allocation with FC, then apply
 only on authoritative confirmation. Until then the implemented safe lifecycle
 is reject new incompatible issuance, inventory/quarantine existing cases and
 explicitly reconcile; no automatic principal release or fabricated paid status.
+
+## Policy Maker publication invariant
+
+The `guard_policy_version_update` trigger protects published business policy configuration and optimistic draft revision. Published versions are therefore immutable, which is what lets historical resolution (`Runtime.Historical`) read an exact `family` + policy id + version independently of current assignments and cache the row. See [Policy Maker architecture](policy-maker.md) for composition, scope/priority resolution, revision fencing, historical resolution, runtime wiring and the remaining rollout requirements.
+
+Policy Maker also relies on two narrow technical tables that are not business policy: `policy_family_revisions` (one durable counter per family, incremented by assignment activation, expiry and reorder, read by every authoritative resolve under a shared family advisory lock; authoring takes the same lock exclusively) and `policy_command_receipts` (immutable result and request fingerprint of a successful command). The database enforces published-version immutability; the cross-assignment rules (overlapping equal priority within one family and scope/subject, one-family-one-scope reorder, composition semantics) are enforced by the application under the exclusive family lock, not by a database trigger. Measured query plans are in [performance verification](policy-maker-performance.md).

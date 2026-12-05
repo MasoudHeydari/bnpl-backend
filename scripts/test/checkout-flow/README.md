@@ -26,7 +26,7 @@ Required env:
 - `BNPL_API_KEY`
 - `BNPL_EXTERNAL_ONLINE_STORE_ID` (legacy alias: `BNPL_ONLINE_STORE_ID`)
 
-Partner Create body uses `external_online_store_id` (not `online_store_id`).
+Partner Create body uses `external_outlet_id` (not `online_store_id`).
 
 Also loads unset keys from the repo `.env` via `setdefault`.
 

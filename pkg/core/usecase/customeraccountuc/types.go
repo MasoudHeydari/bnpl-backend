@@ -25,8 +25,8 @@ type ActiveContract struct {
 	ID model.ContractID
 	// MerchantProfileID identifies the merchant profile.
 	MerchantProfileID model.MerchantProfileID
-	// MerchantBranchProfileID identifies the merchant branch profile when present.
-	MerchantBranchProfileID *model.MerchantBranchProfileID
+	// MerchantOutletID identifies the merchant branch profile when present.
+	MerchantOutletID *model.MerchantOutletID
 	// RequestedAmountMinor is the requested amount in minor currency units.
 	RequestedAmountMinor uint64
 	// Currency is the ISO currency for monetary amounts.
@@ -147,8 +147,8 @@ type UnpaidInstallment struct {
 	ContractID model.ContractID
 	// MerchantProfileID identifies the merchant profile.
 	MerchantProfileID model.MerchantProfileID
-	// MerchantBranchProfileID identifies the merchant branch profile when present.
-	MerchantBranchProfileID *model.MerchantBranchProfileID
+	// MerchantOutletID identifies the merchant branch profile when present.
+	MerchantOutletID *model.MerchantOutletID
 	// InstallmentOrder is the 1-based order of the installment in the schedule.
 	InstallmentOrder int
 	// PrincipalAmountMinor is the installment principal in minor units.

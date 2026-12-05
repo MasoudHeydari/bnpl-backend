@@ -137,20 +137,19 @@ INSERT INTO bnpl.merchant_profiles (
 RETURNING id`, merchantID).Scan(&merchantProfileID)
 	require.NoError(t, err)
 
-	var branchProfileID uuid.UUID
+	var outletProfileID uuid.UUID
 	err = tx.QueryRow(ctx, `
-INSERT INTO bnpl.merchant_branch_profiles (
-	external_merchant_id, external_branch_id, branch_type, status, jurisdiction
-) VALUES ($1, $2, 'online', 'active', 'IR')
-RETURNING id`, merchantID, uuid.New()).Scan(&branchProfileID)
+INSERT INTO bnpl.merchant_outlets (
+	merchant_profile_id, external_merchant_id, external_outlet_id, status, presences, jurisdiction
+) VALUES ($1, $2, $3, 'active', '["VIRTUAL"]', 'IR')
+RETURNING id`, merchantProfileID, merchantID, uuid.New()).Scan(&outletProfileID)
 	require.NoError(t, err)
 
 	var sessionID model.CheckoutSessionID
 	err = tx.QueryRow(ctx, `
 INSERT INTO bnpl.checkout_sessions (
 	merchant_profile_id,
-	merchant_branch_profile_id,
-	external_online_store_id,
+	merchant_outlet_id,
 	idempotency_key,
 	merchant_order_id,
 	customer_reference,
@@ -168,16 +167,15 @@ INSERT INTO bnpl.checkout_sessions (
 	created_at,
 	updated_at
 ) VALUES (
-	$1, $2, $3, $4, $5, '',
-	'cs_' || replace($6::text, '-', '') || replace($7::text, '-', ''),
+	$1, $2, $3, $4, '',
+	'cs_' || replace($5::text, '-', '') || replace($6::text, '-', ''),
 	'external_partner',
 	'default', 'https://merchant.example/return', '',
-	15000000, 'IRR', 'open', $8, 1, 'on_start', $9, $9
+	15000000, 'IRR', 'open', $7, 1, 'on_start', $8, $8
 )
 RETURNING id`,
 		merchantProfileID,
-		branchProfileID,
-		uuid.New(),
+		outletProfileID,
 		"idem-"+uuid.NewString(),
 		"order-"+uuid.NewString(),
 		uuid.New(),

@@ -22,11 +22,12 @@ import (
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -36,7 +37,57 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/sagaexecutoruc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
+
+// allowNewCheckoutReference is a Merchant Reference stub that admits new
+// checkout for every outlet so decision origination can run in e2e harnesses.
+type allowNewCheckoutReference struct{}
+
+func (allowNewCheckoutReference) GetMerchant(
+	_ context.Context,
+	merchantID model.ExternalMerchantID,
+) (extmerchant.MerchantRef, error) {
+	return extmerchant.MerchantRef{
+		MerchantID:       merchantID,
+		TradeName:        "e2e",
+		CommercialStatus: extmerchant.OperationalStatusActive,
+		AggregateVersion: 1,
+	}, nil
+}
+
+func (allowNewCheckoutReference) GetOutlet(
+	_ context.Context,
+	merchantID model.ExternalMerchantID,
+	outletID model.ExternalOutletID,
+) (extmerchant.OutletRef, error) {
+	return extmerchant.OutletRef{
+		OutletID:         outletID,
+		MerchantID:       merchantID,
+		DisplayName:      "e2e",
+		Status:           extmerchant.OperationalStatusActive,
+		AggregateVersion: 1,
+		Presences:        []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
+		Bnpl: extmerchant.BnplOutletAccess{
+			TerminalSetupAllowed: true,
+			NewCheckoutAllowed:   true,
+			Versions: extmerchant.BnplAccessVersions{
+				MerchantAggregateVersion:      1,
+				OutletAggregateVersion:        1,
+				ParticipationAggregateVersion: 1,
+			},
+		},
+	}, nil
+}
+
+func (allowNewCheckoutReference) ListMerchantOutlets(
+	context.Context,
+	model.ExternalMerchantID,
+	uint32,
+	string,
+) (extmerchant.ListOutletsResult, error) {
+	return extmerchant.ListOutletsResult{}, nil
+}
 
 // fixedCustomerResolver returns a configured ExternalCustomerID for every mobile.
 type fixedCustomerResolver struct {
@@ -134,7 +185,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		repos.CustomerProfile,
 		repos.CreditAccount,
 		repos.MerchantProfile,
-		repos.MerchantBranchProfile,
+		repos.MerchantOutlet,
 		repos.CheckoutDecisionAllocation,
 		repos.PolicyAssignment,
 		repos.Installment,
@@ -148,9 +199,21 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		jurisdictions,
 		businessMetrics,
 		decisionuc.AllowAllNewCreditUsage{},
+		allowNewCheckoutReference{},
+		repos.MerchantReferenceVersions,
 		decisionObserver,
 	)
 	require.NoError(t, err)
+
+	// Dev/test uses an explicit fixture Runtime seeded with the compiled
+	// terms; production wiring is database-backed and never falls back.
+	managedRuntime := managedpolicyfixture.NewRuntime(
+		t,
+		fixedClock,
+		managedpolicyfixture.WithCheckout(checkoutPolicies, checkoutcatalog.DefaultRef()),
+		managedpolicyfixture.WithCollections(fixedClock.BusinessLocation()),
+	)
+	require.NoError(t, decisionUC.WithManagedPolicies(managedRuntime))
 
 	cancellationClient := extcontractcancellationnoop.New()
 	cancellationSagaDefinition, err := cfg.NewContractCancellationSagaDefinition(
@@ -200,6 +263,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		contractObserver,
 	)
 	require.NoError(t, err)
+	require.NoError(t, contractUC.WithManagedPolicies(managedRuntime))
 
 	lifecycle, err := checkoutsessionuc.NewLifecycleOutbox(
 		repos.MerchantProfile,
@@ -270,7 +334,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		pool,
 		repos.CheckoutSession,
 		repos.MerchantProfile,
-		repos.MerchantBranchProfile,
+		repos.MerchantOutlet,
 		repos.CustomerProfile,
 		repos.CreditAccount,
 		repos.Contract,
@@ -290,12 +354,15 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		customerResolver,
 		jurisdictions,
 		otpUC,
+		allowNewCheckoutReference{},
+		repos.MerchantReferenceVersions,
 		repos.Saga,
 		sagaExecutor,
 		confirmationSagaDefinition,
 		checkoutSessionObserver,
 	)
 	require.NoError(t, err)
+	require.NoError(t, checkoutUC.WithManagedPolicies(managedRuntime))
 
 	contractUC.SetHostedCheckoutSync(checkoutUC)
 

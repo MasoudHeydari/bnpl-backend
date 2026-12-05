@@ -52,12 +52,12 @@ func (o *CheckoutSession) SessionInputRejected(ctx context.Context, reasonCode s
 func (o *CheckoutSession) MerchantValidated(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
-	branchID model.MerchantBranchProfileID,
+	outletID model.MerchantOutletID,
 ) {
 	o.logger.WithContext(ctx).Info(
 		event.CheckoutMerchantValidated,
 		field.MerchantProfileID(merchantProfileID),
-		field.MerchantBranchID(branchID),
+		field.MerchantOutletID(outletID),
 	)
 }
 

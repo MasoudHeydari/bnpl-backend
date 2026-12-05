@@ -1,0 +1,82 @@
+# Hamravesh Darkoob: independent infrastructure deployment; do not merge files.
+# Internal DNS (Hamravesh FAQ): <service>.parstis-technology-dpay-dev.svc
+#
+# Darkoob Docker Compose import supports ONLY these keys (Compose >= 3.0):
+#   image, command, entrypoint, ports, environment, volumes, depends_on
+# Unsupported here on purpose: name, restart, profiles, networks, env_file,
+# healthcheck, build, container_name, tmpfs, read_only, x-* anchors/merge.
+# Docs: https://docs.hamravesh.com/products/darkube/create/docker-compose/
+#
+# Each Compose service becomes a separate Darkoob app. Named volumes become
+# per-app disks (replica must stay 1). Darkoob does not share one disk across
+# apps — Edge Alloy ships logs over HTTP instead of a shared log volume.
+#
+# Put secret values in the Darkoob panel (see secrets.example); do not commit them.
+
+services:
+  # ── Loki / Central Alloy / Tempo / Grafana (observability stack) ───────────────
+  # Images bake configs (no host bind mounts). Edge Alloy inside BNPL pushes to
+  # Central Alloy; Central Alloy writes to Loki. Isolated disks prevent
+  # file scraping across Darkoob apps.
+  loki:
+    image: registry.hamdocker.ir/parstis-technology/dpay-loki:v0.1.1
+    volumes:
+      - dpay_loki_data:/loki
+    ports:
+      - "3100:3100"
+
+  # Single-binary Tempo for development only; the attached disk is not HA.
+  tempo:
+    image: registry.hamdocker.ir/parstis-technology/dpay-tempo:v0.1.2
+    volumes:
+      - dpay_tempo_data:/var/tempo
+    ports:
+      # Query API / readiness (Grafana → Tempo). Internal only.
+      - "3200:3200"
+      # OTLP/gRPC ingest (Central Alloy → Tempo). Internal only.
+      - "4317:4317"
+
+  alloy:
+    image: registry.hamdocker.ir/parstis-technology/dpay-alloy:v0.1.1
+    environment:
+      LOKI_PUSH_URL: http://loki.parstis-technology-dpay-dev.svc:3100/loki/api/v1/push
+      TEMPO_OTLP_ENDPOINT: tempo.parstis-technology-dpay-dev.svc:4317
+    volumes:
+      - dpay_alloy_data:/var/lib/alloy/data
+    ports:
+      # Loki push ingest (edges → central). Keep internal / not public.
+      - "3500:3500"
+      # Alloy management / ready. Keep internal / not public.
+      - "12345:12345"
+      # OTLP/gRPC and OTLP/HTTP ingest (instrumented services → central).
+      # These are per-app ports, not shared host ports. Keep internal only.
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - loki
+      - tempo
+
+  grafana:
+    image: registry.hamdocker.ir/parstis-technology/dpay-grafana:v0.1.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      # Required by image entrypoint — set the real value in the Darkoob panel
+      # (see secrets.example). Leaving it empty makes Grafana refuse to start.
+      GF_SECURITY_ADMIN_PASSWORD:
+      GF_SERVER_ROOT_URL: http://grafana.parstis-technology-dpay-dev.svc:3000
+      # Set the EXISTING Loki data source UID in the panel for trace-to-logs.
+      # Do not change that UID or recreate the data source.
+      LOKI_DATASOURCE_UID:
+    volumes:
+      - dpay_grafana_data:/var/lib/grafana
+    ports:
+      - "3001:3000"
+    depends_on:
+      - loki
+      - tempo
+
+volumes:
+  dpay_loki_data:
+  dpay_alloy_data:
+  dpay_grafana_data:
+  dpay_tempo_data:

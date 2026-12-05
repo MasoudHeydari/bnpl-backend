@@ -294,7 +294,7 @@ func TestGetExternalConfirmationStatus_ActiveContractWhileProcessingIsNotComplet
 		Status:     model.ActiveContractStatus,
 	}
 	h.contractCQ.EXPECT().GetByID(h.ctx, h.contractID).Return(contract, nil).Twice()
-	// Trusted / merchant-funding policy → payment not required.
+	// Merchant-funding policy → payment not required.
 	h.decisionCQ.EXPECT().GetByID(h.ctx, h.decisionID).Return(model.Decision{
 		ID:            h.decisionID,
 		PolicyID:      "checkout_contract_approval",

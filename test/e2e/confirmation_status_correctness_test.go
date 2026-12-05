@@ -102,14 +102,14 @@ func TestE2E_ConfirmationStatus_FirstTimeOnStartWithoutDecision(t *testing.T) {
 	insertCheckoutPolicyV2Assignment(t, externalCustomerID)
 
 	merchantID := model.ExternalMerchantID(uuid.New())
-	onlineStoreID := model.ExternalOnlineStoreID(uuid.New())
-	_, branchProfileID := insertMerchantOnlineStackOnStart(t, merchantID, onlineStoreID, confirmSagaReturnDest)
-	_ = branchProfileID
+	outletID := model.ExternalOutletID(uuid.New())
+	_, outletProfileID := insertMerchantOutletStackOnStart(t, merchantID, outletID, confirmSagaReturnDest)
+	_ = outletProfileID
 
 	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
 		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
 			ExternalMerchantID:    merchantID,
-			ExternalOnlineStoreID: onlineStoreID,
+			ExternalOutletID: outletID,
 			MerchantOrderID:       "order-" + uuid.NewString(),
 			IdempotencyKey:        "idem-" + uuid.NewString(),
 			CustomerReference:     "cust-ref",
@@ -285,12 +285,12 @@ func TestE2E_ConfirmSaga_RetryBudgetAllowsNineExecutions(t *testing.T) {
 	require.Equal(t, 9, h.fc.callCount(fcCallRecordMerchantEntitlement, ""))
 }
 
-func insertMerchantOnlineStackOnStart(
+func insertMerchantOutletStackOnStart(
 	t *testing.T,
 	merchantID model.ExternalMerchantID,
-	onlineStoreID model.ExternalOnlineStoreID,
+	outletID model.ExternalOutletID,
 	returnDestination string,
-) (model.MerchantProfileID, model.MerchantBranchProfileID) {
+) (model.MerchantProfileID, model.MerchantOutletID) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -300,7 +300,7 @@ func insertMerchantOnlineStackOnStart(
 	require.NoError(t, testDB.QueryRow(ctx, `
 		INSERT INTO bnpl.merchant_profiles (
 			external_merchant_id, display_name, status, risk_tier, max_tenure_months, jurisdiction,
-			funding_models, settlement_models, currencies, max_amount_minor, max_amount_currency
+			funding_models, settlement_models, currencies, max_amount_minor, currency
 		) VALUES (
 			$1, 'e2e-merchant-on-start', 'active', 'low', 12, 'IR',
 			'["platform_funded"]', '["direct"]', '["IRR"]', 2000000000, 'IRR'
@@ -308,31 +308,23 @@ func insertMerchantOnlineStackOnStart(
 	`, merchantID).Scan(&merchantProfileIDStr))
 	merchantProfileID := model.MerchantProfileID(uuid.MustParse(merchantProfileIDStr))
 
-	var branchProfileIDStr string
+	var outletProfileIDStr string
 	require.NoError(t, testDB.QueryRow(ctx, `
-		INSERT INTO bnpl.merchant_branch_profiles (
-			external_merchant_id, external_branch_id, branch_type, status, jurisdiction,
-			funding_models, settlement_models, currencies, offer_preparation_mode
+		INSERT INTO bnpl.merchant_outlets (
+			merchant_profile_id, external_merchant_id, external_outlet_id, status, presences,
+			jurisdiction, offer_preparation_mode
 		) VALUES (
-			$1, $2, 'online', 'active', 'IR',
-			'["platform_funded"]', '["direct"]', '["IRR"]', 'on_start'
+			$1, $2, $3, 'active', '["VIRTUAL"]', 'IR', 'on_start'
 		) RETURNING id
-	`, merchantID, uuid.New()).Scan(&branchProfileIDStr))
-	branchProfileID := model.MerchantBranchProfileID(uuid.MustParse(branchProfileIDStr))
+	`, merchantProfileID, merchantID, outletID).Scan(&outletProfileIDStr))
+	outletProfileID := model.MerchantOutletID(uuid.MustParse(outletProfileIDStr))
 
 	_, err := testDB.Exec(ctx, `
-		INSERT INTO bnpl.merchant_online_stores (
-			merchant_branch_profile_id, online_store_id, enabled, created_at, updated_at
-		) VALUES ($1, $2, true, now(), now())
-	`, branchProfileID, onlineStoreID)
-	require.NoError(t, err)
-
-	_, err = testDB.Exec(ctx, `
 		INSERT INTO bnpl.merchant_return_destinations (
-			external_merchant_id, destination_name, return_url, enabled, created_at, updated_at
-		) VALUES ($1, $2, 'https://merchant.example/return', true, now(), now())
-	`, merchantID, returnDestination)
+			merchant_outlet_id, external_merchant_id, destination_name, return_url, enabled, created_at, updated_at
+		) VALUES ($1, $2, $3, 'https://merchant.example/return', true, now(), now())
+	`, outletProfileID, merchantID, returnDestination)
 	require.NoError(t, err)
 
-	return merchantProfileID, branchProfileID
+	return merchantProfileID, outletProfileID
 }

@@ -16,7 +16,7 @@ func TestCatalogParity(t *testing.T) {
 
 	seenCodes := make(map[string]struct{}, len(all))
 	for _, perm := range all {
-		require.NotEmpty(t, perm.Code, "permission code must not be empty")
+		require.Regexp(t, `^bnpl(:[a-z0-9]+)+$`, perm.Code, "invalid permission code")
 		require.NotEmpty(t, perm.Name, "permission %q name must not be empty", perm.Code)
 		require.NotEmpty(t, perm.Description, "permission %q description must not be empty", perm.Code)
 		require.Equal(t, perm.Code, perm.String())
@@ -26,15 +26,21 @@ func TestCatalogParity(t *testing.T) {
 		seenCodes[perm.Code] = struct{}{}
 	}
 
-	require.Len(t, all, 59, "expected 55 FC codes + credit-limits:create:self + 1 checkout integration manage code + merchant-terminals:manage:merchant + merchants:credit-kinds:update:any")
-	require.Contains(t, seenCodes, "bnpl:credit-limits:create:self")
+	require.Len(t, all, 72, "includes four policy management, two financing plan and three business partner permissions")
+	require.Contains(t, seenCodes, "bnpl:creditlimits:create:self")
 	require.Contains(t, seenCodes, "bnpl:decisions:create:self")
 	require.Contains(t, seenCodes, "bnpl:contracts:approve")
 	require.Contains(t, seenCodes, "bnpl:contracts:reject")
-	require.Contains(t, seenCodes, "bnpl:checkout-return-destinations:manage:merchant")
-	require.Contains(t, seenCodes, "bnpl:merchant-terminals:manage:merchant")
+	require.Contains(t, seenCodes, "bnpl:checkoutreturndestinations:manage:merchant")
+	require.Contains(t, seenCodes, "bnpl:merchantterminals:read:merchant")
+	require.Contains(t, seenCodes, "bnpl:merchantterminals:manage:merchant")
 	require.Contains(t, seenCodes, "bnpl:merchants:read:any")
-	require.Contains(t, seenCodes, "bnpl:merchants:credit-kinds:update:any")
+	require.Contains(t, seenCodes, "bnpl:merchants:creditkinds:update:any")
+	require.Contains(t, seenCodes, "bnpl:credit:allocations:read:any")
+	require.Contains(t, seenCodes, "bnpl:credit:allocations:manage:any")
+	require.Contains(t, seenCodes, "bnpl:credit:requests:read:any")
+	require.Contains(t, seenCodes, "bnpl:financingplans:read:any")
+	require.Contains(t, seenCodes, "bnpl:financingplans:manage:any")
 }
 
 func TestCatalogGroupingsCoverAllWithoutDuplicates(t *testing.T) {
@@ -43,7 +49,7 @@ func TestCatalogGroupingsCoverAllWithoutDuplicates(t *testing.T) {
 	groups := [][]permission.Permission{
 		permission.CustomerApp(),
 		permission.MerchantPanel(),
-		permission.BranchPanel(),
+		permission.OutletPanel(),
 		permission.AdminPanel(),
 	}
 

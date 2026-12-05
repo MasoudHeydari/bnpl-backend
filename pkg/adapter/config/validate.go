@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
-
 	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
 	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment"
 	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
@@ -19,7 +18,7 @@ import (
 	adapterobjectstorage "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage"
 	taskadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	coretask "github.com/parstis/bnpl-backend/pkg/core/task"
 )
 
@@ -103,6 +102,10 @@ func (c *Config) Validate() error {
 	}
 
 	if err := c.External.validate(c.Runtime.Environment, c.Infrastructure.HTTPClient); err != nil {
+		return err
+	}
+
+	if err := c.validateMerchantParticipation(); err != nil {
 		return err
 	}
 
@@ -259,6 +262,9 @@ func (g Gin) validate(environment string) error {
 
 func (u *Usecases) validate(environment string) error {
 	const op = "config.Usecases.validate"
+	if u.CreditAllocation.ImportMaxItems < 0 || u.CreditAllocation.ImportMaxBodyBytes < 0 {
+		return fmt.Errorf("%s: credit allocation import limits must be nonnegative", op)
+	}
 
 	env, err := model.ParseRuntimeEnvironment(environment)
 	if err != nil {
@@ -387,10 +393,6 @@ func (u *Usecases) validate(environment string) error {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 
-	if err := u.PolicyAssignment.validate(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-
 	return nil
 }
 
@@ -400,6 +402,10 @@ func (i Infrastructure) validate(environment string) error {
 	env, err := model.ParseRuntimeEnvironment(environment)
 	if err != nil {
 		return err
+	}
+
+	if err = i.Trace.validate(environment); err != nil {
+		return fmt.Errorf("%s: invalid infrastructure.trace: %w", op, err)
 	}
 
 	if strings.TrimSpace(i.Clock.Location) == "" {
@@ -633,7 +639,7 @@ func (m Messaging) validate(env model.RuntimeEnvironment) error {
 			return fmt.Errorf("%s: invalid infrastructure.messaging.kafka.consumer.quarantine_topic: value or group_id is required", op)
 		}
 
-		for _, topic := range m.Kafka.Consumer.Topics {
+		for _, topic := range m.Kafka.Consumer.SubscriptionTopics() {
 			if strings.TrimSpace(topic) == quarantineTopic {
 				return fmt.Errorf("%s: infrastructure.messaging.kafka.consumer.quarantine_topic must not be consumed by the same consumer group", op)
 			}
@@ -876,6 +882,10 @@ func (e External) validate(environment string, httpClient HTTPClient) error {
 	}
 
 	if err := e.Customer.validate(env); err != nil {
+		return err
+	}
+
+	if err := e.IdentityOrganization.validate(); err != nil {
 		return err
 	}
 

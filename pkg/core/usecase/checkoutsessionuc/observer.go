@@ -15,7 +15,7 @@ type Observer interface {
 	MerchantValidated(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
-		branchID model.MerchantBranchProfileID,
+		branchID model.MerchantOutletID,
 	)
 	SessionCreated(ctx context.Context, sessionID model.CheckoutSessionID)
 	SessionReplayed(ctx context.Context, sessionID model.CheckoutSessionID)

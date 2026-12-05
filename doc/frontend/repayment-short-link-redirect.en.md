@@ -97,7 +97,7 @@ On page load:
    | Blocked | `payment_block_reason` present | Explain the block; do not enable payment |
    | Not authenticated | `401` from the API | Login, then come back |
 
-5. **Start the payment.** Pick exactly one path and keep it per UX (see §4.2 and §4.3):
+5. **Start the payment.** Use the currently operational single-installment flow (§4.2). The target batch flow (§4.3) requires FC provisioning before it can create new batches:
    - one-tap “pay next”: `POST …/pay` for `data.repayment.next_payable` only;
    - “settle everything overdue in one payment”: create a repayment batch with every overdue installment, then start it.
 
@@ -125,7 +125,7 @@ Response (`200`):
         "id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
         "contract_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
         "merchant_profile_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
-        "merchant_branch_profile_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "merchant_outlet_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
         "installment_order": 2,
         "principal_amount_minor": 25000000,
         "total_amount_minor": 25000000,
@@ -223,7 +223,7 @@ Rules:
 
 ### 4.3 Settle several installments at once (repayment batch)
 
-Use this path only when the product UX is “settle everything overdue in one payment”. Single-pay and batch are both supported contracts; choose per UX and never mix them for the same installment.
+This is the intended repayment flow for one or more eligible installments. **Current availability:** BNPL does not yet have the authoritative Financial Core financial-instructions resolver. A valid new batch request returns `503` without creating a batch or claiming installments. Keep single-installment payment available until that dependency is delivered. Do not retry through a different payment path after an ambiguous financial result.
 
 ~~~http
 POST /api/v1/repayment-batches HTTP/1.1
@@ -278,7 +278,7 @@ Origins already allowed (see the Envoy configs):
 - **Local dev:** `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:3000`, `http://localhost:3333`, `http://127.0.0.1:3000`, `http://localhost:8080`, `https://frontend.bnpl.test:5173`, and any `http://192.168.*` / `https://192.168.*`.
 - **Hamravesh dev:** `https://dev.dlend.ir`, `https://api.dev.dlend.ir`, plus the localhost/`192.168.*` entries above.
 
-If your page origin is not in that list, CORS will fail before your code runs. Adding an origin is an **infrastructure change** (Envoy `allow_origin_string_match` in `deploy/gateway/envoy/envoy.yaml` / the local dev config), not a frontend fix. Alternatively, use a dev server proxy so API calls are same-origin during local work.
+If your page origin is not in that list, CORS will fail before your code runs. Adding an origin is an **infrastructure change** (Envoy `allow_origin_string_match` in `deploy/gateway/hamravesh/envoy/envoy.yaml` / the local dev config), not a frontend fix. Alternatively, use a dev server proxy so API calls are same-origin during local work.
 
 Also required from deployment/ops:
 

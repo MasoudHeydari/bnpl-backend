@@ -15,8 +15,7 @@ const checkoutSessionColumns = `
 	public_token,
 	origin,
 	merchant_profile_id,
-	merchant_branch_profile_id,
-	external_online_store_id,
+	merchant_outlet_id,
 	merchant_order_id,
 	idempotency_key,
 	customer_reference,
@@ -51,6 +50,7 @@ const checkoutSessionColumns = `
 
 const merchantReturnDestinationColumns = `
 	id,
+	merchant_outlet_id,
 	external_merchant_id,
 	destination_name,
 	return_url,
@@ -64,8 +64,7 @@ func Create[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID model.MerchantBranchProfileID,
-	onlineStoreID model.ExternalOnlineStoreID,
+	merchantOutletID model.MerchantOutletID,
 	merchantOrderID string,
 	idempotencyKey string,
 	publicToken model.CheckoutSessionToken,
@@ -126,8 +125,7 @@ func Create[Q postgres.Queryer](
 	const query = `
 INSERT INTO checkout_sessions (
 	merchant_profile_id,
-	merchant_branch_profile_id,
-	external_online_store_id,
+	merchant_outlet_id,
 	merchant_order_id,
 	idempotency_key,
 	public_token,
@@ -147,7 +145,7 @@ INSERT INTO checkout_sessions (
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
 RETURNING` + checkoutSessionColumns
 
 	row, err := postgres.QueryOne[model.CheckoutSession](
@@ -156,8 +154,7 @@ RETURNING` + checkoutSessionColumns
 		"create checkout session",
 		query,
 		merchantProfileID,
-		merchantBranchProfileID,
-		onlineStoreID,
+		merchantOutletID,
 		merchantOrderID,
 		idempotencyKey,
 		publicToken,
@@ -600,7 +597,7 @@ FOR UPDATE SKIP LOCKED`
 	)
 }
 
-// BindCustomer attaches the trusted customer identity without allowing a
+// BindCustomer attaches the resolved customer identity without allowing a
 // conflicting overwrite.
 func BindCustomer[Q postgres.Queryer](
 	ctx context.Context,
@@ -749,16 +746,16 @@ RETURNING` + checkoutSessionColumns
 	return row, err
 }
 
-// GetReturnDestination returns the enabled return destination registered under destinationName.
+// GetReturnDestination returns the enabled return destination registered under destinationName for an outlet.
 func GetReturnDestination[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
-	merchantID model.ExternalMerchantID,
+	outletID model.MerchantOutletID,
 	destinationName string,
 ) (model.MerchantReturnDestination, error) {
 	const query = `SELECT` + merchantReturnDestinationColumns + `
 FROM merchant_return_destinations
-WHERE external_merchant_id = $1
+WHERE merchant_outlet_id = $1
   AND destination_name = $2
   AND enabled = true
 `
@@ -768,7 +765,7 @@ WHERE external_merchant_id = $1
 		q,
 		"get merchant return destination",
 		query,
-		merchantID,
+		outletID,
 		destinationName,
 	)
 }
@@ -1259,10 +1256,11 @@ RETURNING` + checkoutSessionColumns
 	return row, err
 }
 
-// UpsertReturnDestination registers or updates a merchant return destination.
+// UpsertReturnDestination registers or updates an outlet return destination.
 func UpsertReturnDestination[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
+	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
 	destinationName string,
 	returnURL string,
@@ -1275,6 +1273,7 @@ func UpsertReturnDestination[Q postgres.Queryer](
 
 	const query = `
 INSERT INTO merchant_return_destinations (
+	merchant_outlet_id,
 	external_merchant_id,
 	destination_name,
 	return_url,
@@ -1282,10 +1281,10 @@ INSERT INTO merchant_return_destinations (
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, COALESCE($4::boolean, true), $5, $5)
-ON CONFLICT (external_merchant_id, destination_name) DO UPDATE
+VALUES ($1, $2, $3, $4, COALESCE($5::boolean, true), $6, $6)
+ON CONFLICT (merchant_outlet_id, destination_name) DO UPDATE
 SET return_url = EXCLUDED.return_url,
-	enabled = COALESCE($4::boolean, merchant_return_destinations.enabled),
+	enabled = COALESCE($5::boolean, merchant_return_destinations.enabled),
 	updated_at = EXCLUDED.updated_at
 RETURNING` + merchantReturnDestinationColumns
 
@@ -1294,6 +1293,7 @@ RETURNING` + merchantReturnDestinationColumns
 		q,
 		"upsert merchant return destination",
 		query,
+		outletID,
 		merchantID,
 		destinationName,
 		returnURL,

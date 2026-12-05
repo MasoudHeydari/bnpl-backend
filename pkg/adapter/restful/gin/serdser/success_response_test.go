@@ -39,7 +39,7 @@ func TestSuccessMessageKeys_AreLocalizedInEnglishAndPersian(t *testing.T) {
 		SuccessMessageInstallmentPaymentAttemptAlreadyExists,
 		SuccessMessageInstallmentPaymentAttemptQueued,
 		SuccessMessageInstallmentPaymentHistoryListed,
-		SuccessMessageMerchantBranchesListed,
+		SuccessMessageMerchantOutletsListed,
 		SuccessMessageMerchantProfileReturned,
 		SuccessMessageMerchantSalesListed,
 		SuccessMessageContractAlreadyExists,

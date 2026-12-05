@@ -190,7 +190,7 @@ const (
 // resolve the Merchant-asserted verified phone through Identity during Partner
 // Create, then require OTP later as possession proof and authorization of the
 // exact offer generation. Internal sessions are created already bound to a
-// trusted customer.
+// resolved customer.
 type CheckoutSessionOrigin string
 
 const (
@@ -199,7 +199,7 @@ const (
 	ExternalPartnerCheckoutSessionOrigin CheckoutSessionOrigin = "external_partner"
 
 	// InternalCheckoutSessionOrigin indicates the session was created by a
-	// trusted first-party caller on behalf of a known customer.
+	// first-party caller on behalf of a known customer.
 	InternalCheckoutSessionOrigin CheckoutSessionOrigin = "internal"
 )
 
@@ -400,11 +400,8 @@ type CheckoutSession struct {
 	// MerchantProfileID is the owning merchant BNPL profile primary key.
 	MerchantProfileID MerchantProfileID `db:"merchant_profile_id" json:"merchant_profile_id"`
 
-	// MerchantBranchProfileID is the online selling point resolved from ExternalOnlineStoreID.
-	MerchantBranchProfileID MerchantBranchProfileID `db:"merchant_branch_profile_id" json:"merchant_branch_profile_id"`
-
-	// ExternalOnlineStoreID is the external storefront identity supplied by the merchant.
-	ExternalOnlineStoreID ExternalOnlineStoreID `db:"external_online_store_id" json:"external_online_store_id"`
+	// MerchantOutletID is the selling point resolved at Partner Create.
+	MerchantOutletID MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id"`
 
 	// MerchantOrderID is the merchant-owned business order reference. Multiple
 	// checkout attempts may share one order after prior attempts terminalize.
@@ -426,7 +423,7 @@ type CheckoutSession struct {
 	// CustomerPhoneKeyID identifies the key that encrypted CustomerPhoneCiphertext.
 	CustomerPhoneKeyID *string `db:"customer_phone_key_id" json:"-"`
 
-	// OfferPreparationMode is snapshotted from MerchantBranchProfile at create time.
+	// OfferPreparationMode is snapshotted from MerchantOutlet at create time.
 	OfferPreparationMode OfferPreparationMode `db:"offer_preparation_mode" json:"-"`
 
 	// CustomerID is the internal customer profile primary key, set once BNPL trusts the customer identity.
@@ -526,11 +523,18 @@ func (s CheckoutSession) EffectiveOfferPreparationMode() OfferPreparationMode {
 	return DefaultOfferPreparationMode
 }
 
+// OwnedByOutlet reports whether the session was originated for outletID.
+// Partner credentials must use this (with merchant ownership) so Outlet A
+// cannot observe or mutate Outlet B resources under the same merchant.
+func (s CheckoutSession) OwnedByOutlet(outletID MerchantOutletID) bool {
+	return !outletID.IsZero() && s.MerchantOutletID == outletID
+}
+
 // MatchesCreateRequest reports whether an idempotent replay carries the same
 // commercial terms as the stored session. A mismatch is an idempotency conflict
 // and must never mutate the stored session.
 func (s CheckoutSession) MatchesCreateRequest(
-	onlineStoreID ExternalOnlineStoreID,
+	outletID MerchantOutletID,
 	merchantOrderID string,
 	customerReference string,
 	returnDestination string,
@@ -538,7 +542,7 @@ func (s CheckoutSession) MatchesCreateRequest(
 	requestedAmountMinor uint64,
 	currency Currency,
 ) bool {
-	return s.ExternalOnlineStoreID == onlineStoreID &&
+	return s.MerchantOutletID == outletID &&
 		s.MerchantOrderID == merchantOrderID &&
 		s.CustomerReference == customerReference &&
 		s.ReturnDestination == returnDestination &&

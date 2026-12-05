@@ -73,7 +73,7 @@ func (uc *UseCase) ListActiveContracts(ctx context.Context, input ListActiveCont
 				contracts = append(contracts, ActiveContract{
 					ID:                      row.ID,
 					MerchantProfileID:       row.MerchantProfileID,
-					MerchantBranchProfileID: row.MerchantBranchProfileID,
+					MerchantOutletID: row.MerchantOutletID,
 					RequestedAmountMinor:    row.RequestedAmountMinor,
 					Currency:                row.Currency,
 					CreditKind:              creditKind,

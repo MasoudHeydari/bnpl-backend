@@ -82,20 +82,15 @@ func (q txQueryer) Create(
 	ctx context.Context,
 	merchantID model.ExternalMerchantID,
 	displayName string,
-	legalName string,
-	logoURL string,
-	supportPhone string,
-	supportEmail string,
-	status model.MerchantStatus,
+		status model.MerchantStatus,
 	fundingModels []model.FundingModel,
 	settlementModels []model.SettlementModel,
 	currencies []model.Currency,
 	riskTier model.RiskTier,
 	maxAmountMinor uint64,
-	maxAmountCurrency model.Currency,
+	currency model.Currency,
 	maxTenureMonths uint,
-	requiresBranchMode bool,
-	jurisdiction model.Jurisdiction,
+		jurisdiction model.Jurisdiction,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.MerchantProfile, error) {
@@ -104,19 +99,14 @@ func (q txQueryer) Create(
 		q.Tx,
 		merchantID,
 		displayName,
-		legalName,
-		logoURL,
-		supportPhone,
-		supportEmail,
 		status,
 		fundingModels,
 		settlementModels,
 		currencies,
 		riskTier,
 		maxAmountMinor,
-		maxAmountCurrency,
+		currency,
 		maxTenureMonths,
-		requiresBranchMode,
 		jurisdiction,
 		createdAt,
 		updatedAt,
@@ -137,6 +127,26 @@ func (q txQueryer) LockByMerchantID(
 	merchantID model.ExternalMerchantID,
 ) (model.MerchantProfile, error) {
 	return LockByMerchantID(ctx, q.Tx, merchantID)
+}
+
+// ApplyReferenceProjection updates projection fields when aggregateVersion is newer.
+func (q txQueryer) ApplyReferenceProjection(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	displayName string,
+	commercialStatus model.MerchantCommercialStatus,
+	aggregateVersion int64,
+	updatedAt time.Time,
+) (bool, error) {
+	return ApplyReferenceProjection(
+		ctx,
+		q.Tx,
+		merchantID,
+		displayName,
+		commercialStatus,
+		aggregateVersion,
+		updatedAt,
+	)
 }
 
 var _ repo.MerchantProductEligibilityQueryer = (*connQueryer)(nil)

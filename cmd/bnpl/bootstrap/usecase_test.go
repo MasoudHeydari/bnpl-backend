@@ -18,6 +18,7 @@ func TestNewUseCases_NoopConfig(t *testing.T) {
 	require.NotNil(t, usecases.Decision)
 	require.NotNil(t, usecases.InstallmentLifecycle)
 	require.NotNil(t, usecases.InstallmentRepayment)
+	require.NotNil(t, usecases.RepaymentBatch)
 	require.NotNil(t, usecases.FinancialCorePaymentResult)
 	require.NotNil(t, usecases.FinancialCorePaymentReconciliation)
 	require.NotNil(t, usecases.PaymentAttemptReconciliation)

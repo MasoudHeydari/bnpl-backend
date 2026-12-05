@@ -137,6 +137,10 @@ func (uc *UseCase) ensureFinancialCoreInstallmentPayment(
 		return model.PaymentAttempt{}, err
 	}
 
+	if _, err := resolveAndValidateRepaymentPayer(input, customer.ID); err != nil {
+		return model.PaymentAttempt{}, err
+	}
+
 	amountMinor, err := model.AmountMinorInt64(attempt.AmountMinor)
 	if err != nil {
 		return model.PaymentAttempt{}, cerr.InternalError(fmt.Errorf("%s: amount: %w", op, err))

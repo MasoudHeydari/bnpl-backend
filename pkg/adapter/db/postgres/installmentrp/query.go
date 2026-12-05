@@ -20,7 +20,7 @@ const installmentColumns = `
 	contract_id,
 	customer_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
 	installment_order,
 	currency,
 	principal_amount_minor,
@@ -48,7 +48,7 @@ func Create[Q postgres.Queryer](
 	contractID *model.ContractID,
 	customerID model.CustomerID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
 	installmentOrder int,
 	currency model.Currency,
 	principalAmountMinor uint64,
@@ -80,7 +80,7 @@ INSERT INTO installments (
 	contract_id,
 	customer_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
 	installment_order,
 	currency,
 	principal_amount_minor,
@@ -110,7 +110,7 @@ RETURNING` + installmentColumns
 		contractID,
 		customerID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
 		installmentOrder,
 		currency,
 		principalAmountMinor,
@@ -398,47 +398,57 @@ WHERE customer_id = $1
 }
 
 type collectionsObligationRow struct {
-	HasUnresolvedCancellation   bool                           `db:"has_unresolved_cancellation"`
-	ID                          model.InstallmentID            `db:"id"`
-	DecisionID                  model.DecisionID               `db:"decision_id"`
-	ContractID                  *model.ContractID              `db:"contract_id"`
-	CustomerID                  model.CustomerID               `db:"customer_id"`
-	MerchantProfileID           model.MerchantProfileID        `db:"merchant_profile_id"`
-	MerchantBranchProfileID     *model.MerchantBranchProfileID `db:"merchant_branch_profile_id"`
-	InstallmentOrder            int                            `db:"installment_order"`
-	Currency                    model.Currency                 `db:"currency"`
-	PrincipalAmountMinor        uint64                         `db:"principal_amount_minor"`
-	UpfrontAmountMinor          uint64                         `db:"upfront_amount_minor"`
-	BaseFeeAmountMinor          uint64                         `db:"base_fee_amount_minor"`
-	TotalAmountMinor            uint64                         `db:"total_amount_minor"`
-	DueAt                       time.Time                      `db:"due_at"`
-	GracePeriodDays             uint                           `db:"grace_period_days"`
-	CollectionsPolicyID         string                         `db:"collections_policy_id"`
-	CollectionsPolicyVersion    string                         `db:"collections_policy_version"`
-	CollectionsDefaultAfterDays uint                           `db:"collections_default_after_days"`
-	Status                      model.InstallmentStatus        `db:"status"`
-	PaidAmountMinor             uint64                         `db:"paid_amount_minor"`
-	PaidAt                      *time.Time                     `db:"paid_at"`
-	FinancialRevision           int64                          `db:"financial_revision"`
-	CreatedAt                   time.Time                      `db:"created_at"`
-	UpdatedAt                   time.Time                      `db:"updated_at"`
-	HasUnresolvedPayment        bool                           `db:"has_unresolved_payment"`
+	HasUnresolvedCancellation   bool                    `db:"has_unresolved_cancellation"`
+	ID                          model.InstallmentID     `db:"id"`
+	DecisionID                  model.DecisionID        `db:"decision_id"`
+	ContractID                  *model.ContractID       `db:"contract_id"`
+	CustomerID                  model.CustomerID        `db:"customer_id"`
+	MerchantProfileID           model.MerchantProfileID `db:"merchant_profile_id"`
+	MerchantOutletID            *model.MerchantOutletID `db:"merchant_outlet_id"`
+	InstallmentOrder            int                     `db:"installment_order"`
+	Currency                    model.Currency          `db:"currency"`
+	PrincipalAmountMinor        uint64                  `db:"principal_amount_minor"`
+	UpfrontAmountMinor          uint64                  `db:"upfront_amount_minor"`
+	BaseFeeAmountMinor          uint64                  `db:"base_fee_amount_minor"`
+	TotalAmountMinor            uint64                  `db:"total_amount_minor"`
+	DueAt                       time.Time               `db:"due_at"`
+	GracePeriodDays             uint                    `db:"grace_period_days"`
+	CollectionsPolicyID         string                  `db:"collections_policy_id"`
+	CollectionsPolicyVersion    string                  `db:"collections_policy_version"`
+	CollectionsDefaultAfterDays uint                    `db:"collections_default_after_days"`
+	Status                      model.InstallmentStatus `db:"status"`
+	PaidAmountMinor             uint64                  `db:"paid_amount_minor"`
+	PaidAt                      *time.Time              `db:"paid_at"`
+	FinancialRevision           int64                   `db:"financial_revision"`
+	CreatedAt                   time.Time               `db:"created_at"`
+	UpdatedAt                   time.Time               `db:"updated_at"`
+	HasUnresolvedPayment        bool                    `db:"has_unresolved_payment"`
 }
 
 // ListCollectionsObligationsByCustomerID returns economically outstanding debt,
 // including unresolved cancellations; inconsistent paid rows belong to the integrity audit.
 func ListCollectionsObligationsByCustomerID[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	customerID model.CustomerID,
+	ctx context.Context, q Q, customerID model.CustomerID,
 ) ([]repo.CollectionsObligation, error) {
-	const op = "installmentrp.ListCollectionsObligationsByCustomerID"
+	return listCollectionsObligations(ctx, q, customerID, false)
+}
+
+// ListCollectionsObligationsForCreditOwner is ONLY an eligibility guard: it
+// must never be exposed through customer installment history APIs.
+func ListCollectionsObligationsForCreditOwner[Q postgres.Queryer](
+	ctx context.Context, q Q, customerID model.CustomerID,
+) ([]repo.CollectionsObligation, error) {
+	return listCollectionsObligations(ctx, q, customerID, true)
+}
+
+func listCollectionsObligations[Q postgres.Queryer](ctx context.Context, q Q, customerID model.CustomerID, forOwner bool) ([]repo.CollectionsObligation, error) {
+	const op = "installmentrp.listCollectionsObligations"
 
 	if customerID.IsZero() {
 		return nil, cerr.InternalError(fmt.Errorf("%s: customer id is required", op))
 	}
 
-	const query = `
+	query := `
 SELECT
 	EXISTS(SELECT 1 FROM contracts pending_cancel WHERE pending_cancel.id=i.contract_id AND pending_cancel.status='canceling') AS has_unresolved_cancellation,
 	i.id,
@@ -446,7 +456,7 @@ SELECT
 	i.contract_id,
 	i.customer_id,
 	i.merchant_profile_id,
-	i.merchant_branch_profile_id,
+	i.merchant_outlet_id,
 	i.installment_order,
 	i.currency,
 	i.principal_amount_minor,
@@ -485,6 +495,13 @@ WHERE i.customer_id = $1
   )
 ORDER BY i.due_at ASC, i.id ASC
 `
+	if forOwner {
+		// Both alternatives are fixed SQL fragments, not request input.
+		// Only this dedicated eligibility port can read other accounts' debt.
+		query = strings.Replace(query, "i.customer_id = $1", `i.customer_id IN (
+            SELECT id FROM customer_profiles WHERE credit_owner_id=(
+                SELECT credit_owner_id FROM customer_profiles WHERE id=$1))`, 1)
+	}
 
 	rows, err := postgres.QueryAll[collectionsObligationRow](
 		ctx,
@@ -526,7 +543,7 @@ ORDER BY i.due_at ASC, i.id ASC
 				ContractID:                  row.ContractID,
 				CustomerID:                  row.CustomerID,
 				MerchantProfileID:           row.MerchantProfileID,
-				MerchantBranchProfileID:     row.MerchantBranchProfileID,
+				MerchantOutletID:            row.MerchantOutletID,
 				InstallmentOrder:            row.InstallmentOrder,
 				Currency:                    row.Currency,
 				PrincipalAmountMinor:        row.PrincipalAmountMinor,
@@ -1126,6 +1143,16 @@ WHERE status = $1
 	WHERE claim.installment_id = installments.id
 	  AND claim.released_at IS NULL
   )
+  -- A zero contractual fee is not an unassessed charge. Exclude it from
+  -- the bounded queue; unknown identities still reach the evaluator and fail closed.
+  AND NOT (collections_policy_id='collections_default' AND collections_policy_version='v3'
+           AND principal_amount_minor::numeric * 167 < 100000)
+  AND NOT EXISTS (
+    SELECT 1 FROM policy_versions v JOIN policies p ON p.id=v.policy_id
+    WHERE p.family='collections' AND v.published_at IS NOT NULL
+      AND p.id::text=installments.collections_policy_id AND v.version::text=installments.collections_policy_version
+      AND installments.principal_amount_minor::numeric * (v.configuration->>'late_fee_rate_numerator')::numeric < 100000
+  )
   AND (
 	(
 		((($2 AT TIME ZONE current_setting('TimeZone'))::date)
@@ -1247,28 +1274,28 @@ WHERE contract_id = $1
 }
 
 type reminderCandidateRow struct {
-	ID                      model.InstallmentID            `db:"id"`
-	DecisionID              model.DecisionID               `db:"decision_id"`
-	ContractID              *model.ContractID              `db:"contract_id"`
-	CustomerID              model.CustomerID               `db:"customer_id"`
-	MerchantProfileID       model.MerchantProfileID        `db:"merchant_profile_id"`
-	MerchantBranchProfileID *model.MerchantBranchProfileID `db:"merchant_branch_profile_id"`
-	InstallmentOrder        int                            `db:"installment_order"`
-	Currency                model.Currency                 `db:"currency"`
-	PrincipalAmountMinor    uint64                         `db:"principal_amount_minor"`
-	UpfrontAmountMinor      uint64                         `db:"upfront_amount_minor"`
-	BaseFeeAmountMinor      uint64                         `db:"base_fee_amount_minor"`
-	TotalAmountMinor        uint64                         `db:"total_amount_minor"`
-	DueAt                   time.Time                      `db:"due_at"`
-	GracePeriodDays         uint                           `db:"grace_period_days"`
-	Status                  model.InstallmentStatus        `db:"status"`
-	PaidAmountMinor         uint64                         `db:"paid_amount_minor"`
-	PaidAt                  *time.Time                     `db:"paid_at"`
-	FinancialRevision       int64                          `db:"financial_revision"`
-	CreatedAt               time.Time                      `db:"created_at"`
-	UpdatedAt               time.Time                      `db:"updated_at"`
-	ExternalCustomerID      model.ExternalCustomerID       `db:"external_customer_id"`
-	HasUnresolvedPayment    bool                           `db:"has_unresolved_payment"`
+	ID                   model.InstallmentID      `db:"id"`
+	DecisionID           model.DecisionID         `db:"decision_id"`
+	ContractID           *model.ContractID        `db:"contract_id"`
+	CustomerID           model.CustomerID         `db:"customer_id"`
+	MerchantProfileID    model.MerchantProfileID  `db:"merchant_profile_id"`
+	MerchantOutletID     *model.MerchantOutletID  `db:"merchant_outlet_id"`
+	InstallmentOrder     int                      `db:"installment_order"`
+	Currency             model.Currency           `db:"currency"`
+	PrincipalAmountMinor uint64                   `db:"principal_amount_minor"`
+	UpfrontAmountMinor   uint64                   `db:"upfront_amount_minor"`
+	BaseFeeAmountMinor   uint64                   `db:"base_fee_amount_minor"`
+	TotalAmountMinor     uint64                   `db:"total_amount_minor"`
+	DueAt                time.Time                `db:"due_at"`
+	GracePeriodDays      uint                     `db:"grace_period_days"`
+	Status               model.InstallmentStatus  `db:"status"`
+	PaidAmountMinor      uint64                   `db:"paid_amount_minor"`
+	PaidAt               *time.Time               `db:"paid_at"`
+	FinancialRevision    int64                    `db:"financial_revision"`
+	CreatedAt            time.Time                `db:"created_at"`
+	UpdatedAt            time.Time                `db:"updated_at"`
+	ExternalCustomerID   model.ExternalCustomerID `db:"external_customer_id"`
+	HasUnresolvedPayment bool                     `db:"has_unresolved_payment"`
 }
 
 // ListReminderCandidatePage returns all eligible reminder installments for the
@@ -1343,7 +1370,7 @@ SELECT
 	i.contract_id,
 	i.customer_id,
 	i.merchant_profile_id,
-	i.merchant_branch_profile_id,
+	i.merchant_outlet_id,
 	i.installment_order,
 	i.currency,
 	i.principal_amount_minor,
@@ -1415,26 +1442,26 @@ ORDER BY i.customer_id ASC, i.due_at ASC, i.id ASC
 	for _, row := range rows {
 		out = append(out, repo.ReminderCandidate{
 			Installment: model.Installment{
-				ID:                      row.ID,
-				DecisionID:              row.DecisionID,
-				ContractID:              row.ContractID,
-				CustomerID:              row.CustomerID,
-				MerchantProfileID:       row.MerchantProfileID,
-				MerchantBranchProfileID: row.MerchantBranchProfileID,
-				InstallmentOrder:        row.InstallmentOrder,
-				Currency:                row.Currency,
-				PrincipalAmountMinor:    row.PrincipalAmountMinor,
-				UpfrontAmountMinor:      row.UpfrontAmountMinor,
-				BaseFeeAmountMinor:      row.BaseFeeAmountMinor,
-				TotalAmountMinor:        row.TotalAmountMinor,
-				DueAt:                   row.DueAt,
-				GracePeriodDays:         row.GracePeriodDays,
-				Status:                  row.Status,
-				PaidAmountMinor:         row.PaidAmountMinor,
-				PaidAt:                  row.PaidAt,
-				FinancialRevision:       row.FinancialRevision,
-				CreatedAt:               row.CreatedAt,
-				UpdatedAt:               row.UpdatedAt,
+				ID:                   row.ID,
+				DecisionID:           row.DecisionID,
+				ContractID:           row.ContractID,
+				CustomerID:           row.CustomerID,
+				MerchantProfileID:    row.MerchantProfileID,
+				MerchantOutletID:     row.MerchantOutletID,
+				InstallmentOrder:     row.InstallmentOrder,
+				Currency:             row.Currency,
+				PrincipalAmountMinor: row.PrincipalAmountMinor,
+				UpfrontAmountMinor:   row.UpfrontAmountMinor,
+				BaseFeeAmountMinor:   row.BaseFeeAmountMinor,
+				TotalAmountMinor:     row.TotalAmountMinor,
+				DueAt:                row.DueAt,
+				GracePeriodDays:      row.GracePeriodDays,
+				Status:               row.Status,
+				PaidAmountMinor:      row.PaidAmountMinor,
+				PaidAt:               row.PaidAt,
+				FinancialRevision:    row.FinancialRevision,
+				CreatedAt:            row.CreatedAt,
+				UpdatedAt:            row.UpdatedAt,
 			},
 			ExternalCustomerID:   row.ExternalCustomerID,
 			HasUnresolvedPayment: row.HasUnresolvedPayment,

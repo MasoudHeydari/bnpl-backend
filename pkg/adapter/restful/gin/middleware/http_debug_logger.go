@@ -17,6 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -275,6 +276,10 @@ func HTTPDebugLogger(
 			"http.errors",
 			ginErrors(c.Errors),
 		)
+
+		if id := adaptertrace.SpanID(request.Context()); id != "" {
+			entry = entry.With("span_id", id)
+		}
 
 		// Release retained response capture bytes after attributes are built.
 		responseCapture.ResetCapture()

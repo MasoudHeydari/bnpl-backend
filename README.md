@@ -65,7 +65,7 @@ The intended platform will support:
 | PaymentAttempt | Payment initiation and reconciliation |
 | CreditLimit | Customer exposure management |
 | CollectionsCase / LegalCase | Delinquency and escalation workflows |
-| MerchantProfile / MerchantBranchProfile | Channel-neutral merchants and physical/online selling points |
+| MerchantProfile / MerchantOutlet | Channel-neutral merchants and physical/online selling points |
 | Restriction / Block | Risk controls |
 | Audit | Regulatory and operational traceability |
 
@@ -103,8 +103,8 @@ Details: [doc/architecture.md](doc/architecture.md) · ADRs: [doc/adr/](doc/adr/
 | `pkg/adapter/restful/gin/` | Gin wrapper, middleware, healthrs, serdser, pagination |
 | `pkg/core/mock/` | Mockery-generated test doubles |
 | `configs/runtime.yaml` | Canonical configuration shape |
-| `scripts/runtime/entrypoint.sh` | Runtime container startup; does not initialize the DB |
-| `assets/local-development/envoy/development/config.yaml` | Local Envoy snapshot (host-specific; gateway proof placeholder) |
+| `deploy/bnpl/entrypoint.sh` | Runtime container startup; does not initialize the DB |
+| `deploy/gateway/local/envoy/config.yaml` | Local Envoy snapshot (host-specific; gateway proof placeholder) |
 | `doc/` | Architecture, operations, security, and ADR documentation |
 
 ## Configuration Overview
@@ -130,29 +130,31 @@ PostgreSQL is still required for the HTTP server. Redis is only required when `C
 
 ## Local Development
 
-**Requirements:** Go 1.26.2, Docker with Compose (for local PostgreSQL; Kafka optional with noop messaging).
+**Requirements:** Go 1.26.2, Docker with Compose >= 2.20.3 and Python 3 (for the local infrastructure).
 
 ```bash
-cp .env.example .env          # adjust values for your workstation
+make -C deploy local-prepare  # creates missing per-service/shared .env files
+cp -n .env.example .env       # adjust application settings; shared settings in deploy/.env
+make -C deploy local-images   # build all local images explicitly
 make up                       # start infrastructure and bootstrap local Kafka topics
 make build                    # build build/bin/bnpl
 make init-dev                 # one-time (or reset): recreates schema bnpl
 make run                      # start app; does not re-init the database
-# or: ./build/bin/bnpl
+# make run loads both .env and deploy/.env
 ```
 
 
 Local Kafka topics are provisioned automatically by the one-shot `kafka-init`
 service in `docker-compose.local.yml`, after Kafka passes its healthcheck.
-The job uses topic names from `.env` (with local defaults), ignores duplicates,
+The job uses topic names from `deploy/.env` (with local defaults), ignores duplicates,
 and creates missing topics with **3 partitions / replication factor 1** on the
-single-broker development cluster. Existing topics are not modified. To use
+single-broker development cluster. Existing topics are not deleted; partition counts below the desired count are increased. To use
 Kafka messaging in the host-side BNPL process, set `MESSAGING_PROVIDER=kafka`
 in `.env` (the example defaults to `noop`).
 
 ```bash
-docker compose -f docker-compose.local.yml logs kafka-init
-docker compose -f docker-compose.local.yml ps -a kafka-init
+make -C deploy local-logs SERVICE=kafka-init
+make -C deploy local-ps
 docker exec bnpl-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
 ```
 
@@ -167,8 +169,6 @@ Direct CLI usage:
 ./build/bin/bnpl                                            # start HTTP server (default command)
 ./build/bin/bnpl-dbadmin-development --config configs/dbadmin.yaml db init-dev                                # reset schema and apply embedded bootstrap SQL
 ./build/bin/bnpl-dbadmin-development --config configs/dbadmin.yaml db migrate                                 # apply filesystem migrations
-./build/bin/bnpl policy-assignment import-trusted \
-  --file assets/csv/trusted-customers/trusted-customers.csv --actor ops@example          # bulk-assign the trusted policy bundle
 ```
 
 Full operational guide: [doc/operations.md](doc/operations.md)
@@ -197,11 +197,12 @@ Embedded SQL lives in `pkg/adapter/db/postgres/migrationsrp/` and is compiled in
 ## Docker Usage
 
 ```bash
-make build-image              # docker build -t bnpl-backend:v0.2.0 .
-make run-image                # runs container with default entrypoint
+make -C deploy/bnpl/local image-development
+make -C deploy/bnpl/local image-production
+# Runtime container needs explicit application configuration and network access.
 ```
 
-Container startup (`scripts/runtime/entrypoint.sh`):
+Container startup (`deploy/bnpl/entrypoint.sh`):
 
 1. Logs a short startup banner
 2. `exec bnpl` to start the HTTP server as PID 1
@@ -226,7 +227,7 @@ Database bootstrap is separate: `make init-dev`, `make init-prod`, or `bnpl db m
 | `make test-integration` | Run integration tests in an isolated temporary PostgreSQL 18 container |
 | `make test-coverage` | Generate coverage report |
 | `make lint` | Run golangci-lint |
-| `make build-image` | Build Docker image |
+| `make -C deploy/bnpl/local image-development` | Build BNPL runtime image |
 
 ## Release Preconditions and Known Limits
 
