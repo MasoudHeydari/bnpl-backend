@@ -124,7 +124,7 @@ CMD is help. Both compiled dependencies and actual image binaries/build tags wer
 inspected; separation is not merely command-name filtering.
 
 Preserved/extended targets include build-development/production, run, init-dev/
-init-prod, policy-assignment-import-trusted, test/codegen targets, build-image and
+init-prod, test/codegen targets, build-image and
 publish-image-to-hamravesh. Added DB Admin build/image/publishing variants, four DB
 lifecycle targets, offline invariant/privilege list, environment-specific verify,
 verify-entrypoint-boundaries and verify-docker-boundaries. The old invariant test
@@ -224,7 +224,7 @@ removed paths; Git may display matching old/new files as renames.
 - A `cmd/bnpl/bootstrap/database_security_integration_test.go`
 - M `cmd/bnpl/bootstrap/infrastructure_test.go`
 - D `cmd/bnpl/bootstrap/invariants.go`
-- M `cmd/bnpl/bootstrap/policy_assignment.go`
+- D `cmd/bnpl/bootstrap/policy_assignment.go`
 - M `cmd/bnpl/bootstrap/repo.go`
 - M `cmd/bnpl/bootstrap/repo_test.go`
 - M `cmd/bnpl/bootstrap/route_test.go`

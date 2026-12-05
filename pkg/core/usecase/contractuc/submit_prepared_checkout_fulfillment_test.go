@@ -252,7 +252,7 @@ func TestSubmitPreparedCheckoutFulfillment_V2PolicyMerchantFundingWithoutPayment
 		FinancialReceivableID:          &receivableID,
 	}
 
-	deps.expectDecisionPolicy(ctx, decisionID, checkoutcatalog.TrustedRef())
+	deps.expectDecisionPolicy(ctx, decisionID, checkoutcatalog.ThreeInstallmentRef())
 
 	deps.expectConn(ctx)
 	deps.contract.EXPECT().Conn(deps.conn).Return(deps.contractCQ).Once()
@@ -324,7 +324,7 @@ func TestSubmitPreparedCheckoutFulfillment_V2PolicyRejectsPaymentRequiredTrue(t 
 		DecisionID: decisionID,
 		Status:     model.PaymentPendingContractStatus,
 	}
-	deps.expectDecisionPolicy(ctx, decisionID, checkoutcatalog.TrustedRef())
+	deps.expectDecisionPolicy(ctx, decisionID, checkoutcatalog.ThreeInstallmentRef())
 
 	_, err := uc.SubmitPreparedCheckoutFulfillment(ctx, CreateContractOutput{
 		Result:          CreateContractResultCreated,

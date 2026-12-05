@@ -46,7 +46,7 @@ var privileges = []TablePrivilegePolicy{
 	{Schema: "bnpl", Table: "saga_instances", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"current_step", "finished_at", "last_error", "lease_until", "locked_by", "next_attempt_at", "phase", "status", "step_attempt_count", "updated_at", "version"}},
 	{Schema: "bnpl", Table: "saga_forward_step_completions", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"compensation_resolved_at", "compensation_state"}},
 	{Schema: "bnpl", Table: "decisions", Migration: PrivilegeMigration, Description: "Temporary table UPDATE exception for LockLiveCheckoutDecisionByID; Decisions remain immutable by business convention, not by this ACL.", Operations: []Operation{SelectOperation, InsertOperation, UpdateOperation}, UpdateColumns: []string{}},
-	{Schema: "bnpl", Table: "credit_owners", Migration: PrivilegeMigration, Description: "Immutable legal-person national-code registry; UPDATE(id) is necessary for SELECT FOR UPDATE but the trigger rejects any key change.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"id"}},
+	{Schema: "bnpl", Table: "credit_owners", Migration: PrivilegeMigration, Description: "Legal-person national-code registry; identity is immutable (UPDATE(id) is necessary for SELECT FOR UPDATE but the trigger rejects any key change). Only the internal credit scope and open-membership fence are mutable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"id", "credit_scope", "open_membership_id"}},
 	{Schema: "bnpl", Table: "customer_profiles", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"status", "updated_at"}},
 	{Schema: "bnpl", Table: "policies", Migration: PrivilegeMigration, Description: "Stable business policy definitions.", Operations: []Operation{SelectOperation, InsertOperation}},
 	{Schema: "bnpl", Table: "policy_family_revisions", Migration: PrivilegeMigration, Description: "Per-family runtime cache revision; only the revision can change.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"revision"}},
@@ -55,7 +55,6 @@ var privileges = []TablePrivilegePolicy{
 	{Schema: "bnpl", Table: "decision_reasons", Migration: PrivilegeMigration, Description: "Append-only structured business decision evidence.", Operations: []Operation{SelectOperation, InsertOperation}},
 	{Schema: "bnpl", Table: "policy_assignments", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"updated_at", "valid_until"}},
 	{Schema: "bnpl", Table: "policy_assignment_imports", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"completed_at", "failure_count", "status", "success_count"}},
-	{Schema: "bnpl", Table: "trusted_mobile_numbers", Migration: PrivilegeMigration, Description: "Immutable raw trusted mobile and national ID registry; runtime can only select and insert.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{}},
 	{Schema: "bnpl", Table: "policy_assignment_import_items", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"error_code", "error_message", "status", "updated_at"}},
 	{
 		Schema:        "bnpl",
@@ -149,10 +148,40 @@ var privileges = []TablePrivilegePolicy{
 		Operations:    []Operation{SelectOperation, InsertOperation},
 		UpdateColumns: []string{"enabled", "updated_at"},
 	},
+	{
+		Schema: "bnpl", Table: "credit_kinds", Migration: PrivilegeMigration,
+		Description:   "Registered credit kinds; read-only for Runtime, new kinds arrive through reviewed migrations.",
+		Operations:    []Operation{SelectOperation},
+		UpdateColumns: []string{},
+	},
+	{
+		Schema: "bnpl", Table: "financing_plans", Migration: PrivilegeMigration,
+		Description:   "Financing plan identity; code and credit kind stay read-only, only lifecycle status, the current version, and the update time are column-granted.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"status", "current_version", "updated_at"},
+	},
+	{
+		Schema: "bnpl", Table: "financing_plan_versions", Migration: PrivilegeMigration,
+		Description:   "Financing plan version terms are immutable; only the one-time publication evidence is column-granted and guarded by a trigger.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"published_at", "published_by"},
+	},
+	{
+		Schema: "bnpl", Table: "business_partners", Migration: PrivilegeMigration,
+		Description:   "Business partner organizations; the Identity organization id and identity stay read-only, only the display projection and BNPL status are column-granted.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"display_name", "status", "updated_at"},
+	},
+	{
+		Schema: "bnpl", Table: "business_partner_memberships", Migration: PrivilegeMigration,
+		Description:   "Business partner membership lifecycle; partner and credit-owner identity stay read-only, only status, lifecycle timestamps, and the last decision are column-granted.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"status", "suspended_at", "termination_requested_at", "terminated_at", "last_decision_id", "updated_at"},
+	},
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:586e803ecb02f73171b20e6947bad9b4bf4652883fe308a269e5ee1c9a3bcec3"
+const PrivilegeMigrationSHA256 = "sha256:eddbaa4b4a656fd954aae5e3beeaa2cefcd8cce6a99d3f18ea495bb4ff16d53a"
 
 const PermissionHistoryMigration = "000_schema.sql"
-const PermissionHistoryMigrationSHA256 = "sha256:586e803ecb02f73171b20e6947bad9b4bf4652883fe308a269e5ee1c9a3bcec3"
+const PermissionHistoryMigrationSHA256 = "sha256:eddbaa4b4a656fd954aae5e3beeaa2cefcd8cce6a99d3f18ea495bb4ff16d53a"

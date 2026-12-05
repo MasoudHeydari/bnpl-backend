@@ -7,6 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -128,6 +129,14 @@ func (uc *UseCase) GetSummary(ctx context.Context, input Input) (Output, error) 
 			} else if monthlyBlocked {
 				output.CreditUsage.Reason = "previous_month_unpaid"
 			}
+
+			assessment, err := uc.purchaseGate.Assess(ctx, tx, profile.CreditOwnerID)
+			if err != nil {
+				return err
+			}
+
+			output = applyScopeGate(output, assessment, currency)
+
 			return nil
 		})
 	})
@@ -146,16 +155,19 @@ func (uc *UseCase) GetSummary(ctx context.Context, input Input) (Output, error) 
 
 func summaryFromAccount(account model.CreditAccount, newCreditBlocked bool) Output {
 	status := SummaryStatusActive
-	available := account.AvailableAmountMinor()
+	remaining := account.AvailableAmountMinor()
+	outstanding := account.ExposureAmountMinor
 	if !account.Status.IsActive() {
 		status = SummaryStatusExpired
-		available = 0
+		remaining = 0
 	}
 
-	// Stored capacity/exposure remain authoritative on CreditAccount; usable
-	// capacity is zero while an active new-credit restriction (or live default
-	// eligibility) blocks spendable credit.
+	// Stored capacity/exposure remain authoritative on CreditAccount. Remaining
+	// stays visible while purchases are blocked; spendable capacity is zeroed.
+	spendable := remaining
+	available := remaining
 	if newCreditBlocked {
+		spendable = 0
 		available = 0
 	}
 
@@ -171,27 +183,74 @@ func summaryFromAccount(account model.CreditAccount, newCreditBlocked bool) Outp
 	}
 
 	return Output{
-		CreditUsage:          usage,
-		CustomerID:           account.CustomerID,
-		LimitAmountMinor:     account.LimitAmountMinor,
-		AvailableAmountMinor: available,
-		Currency:             account.Currency,
-		Status:               status,
-		LimitStatus:          &account.Status,
-		ExpiresAt:            account.ExpiresAt,
+		CreditUsage:            usage,
+		CustomerID:             account.CustomerID,
+		LimitAmountMinor:       account.LimitAmountMinor,
+		OutstandingAmountMinor: outstanding,
+		RemainingAmountMinor:   remaining,
+		AvailableAmountMinor:   available,
+		PurchaseAllowed:        status == SummaryStatusActive && !newCreditBlocked,
+		SpendableAmountMinor:   spendable,
+		Currency:               account.Currency,
+		Status:                 status,
+		LimitStatus:            &account.Status,
+		ExpiresAt:              account.ExpiresAt,
 	}
+}
+
+// applyScopeGate overlays the credit scope purchase gate on a summary.
+//
+// A blocked scope (pending, suspended, or terminating membership) makes the
+// summary restricted with the customer-safe reason and zero spendable credit.
+// After an organizational membership ended, credit that expired with it is
+// reported as not assigned.
+func applyScopeGate(
+	output Output,
+	assessment purchasegate.Assessment,
+	currency model.Currency,
+) Output {
+	if assessment.OrganizationalCreditEnded && output.Status != SummaryStatusActive {
+		reset := zeroSummary(output.CustomerID, currency)
+		reset.CreditKind = output.CreditKind
+		reset.CreditRequest = output.CreditRequest
+
+		return reset
+	}
+
+	if assessment.Allowed {
+		return output
+	}
+
+	// Limit, outstanding, and remaining stay visible so the frontend can render
+	// inactive organizational credit. Only spendable capacity is cleared.
+	output.AvailableAmountMinor = 0
+	output.SpendableAmountMinor = 0
+	output.PurchaseAllowed = false
+
+	if output.Status == SummaryStatusActive {
+		output.CreditUsage = CreditUsage{
+			Status: "restricted",
+			Reason: purchasegate.PublicReason,
+		}
+	}
+
+	return output
 }
 
 func zeroSummary(customerID model.CustomerID, currency model.Currency) Output {
 	return Output{
-		CreditUsage:          CreditUsage{Status: "unavailable"},
-		CustomerID:           customerID,
-		LimitAmountMinor:     0,
-		AvailableAmountMinor: 0,
-		Currency:             currency,
-		Status:               SummaryStatusNotAssigned,
-		LimitStatus:          nil,
-		ExpiresAt:            nil,
+		CreditUsage:            CreditUsage{Status: "unavailable"},
+		CustomerID:             customerID,
+		LimitAmountMinor:       0,
+		OutstandingAmountMinor: 0,
+		RemainingAmountMinor:   0,
+		AvailableAmountMinor:   0,
+		SpendableAmountMinor:   0,
+		PurchaseAllowed:        false,
+		Currency:               currency,
+		Status:                 SummaryStatusNotAssigned,
+		LimitStatus:            nil,
+		ExpiresAt:              nil,
 	}
 }
 

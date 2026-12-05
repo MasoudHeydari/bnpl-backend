@@ -280,12 +280,18 @@ func (f *policyFixture) seedOwners(t *testing.T, n int) []uuid.UUID {
 	return ids
 }
 
-// seedMembers adds count owners that belong to the pre-existing
-// trusted_customers group, in batches, and returns a sample of their owner ids.
+// seedMembers adds count owners that belong to the load_test_group credit
+// group (created here when absent), in batches, and returns a sample of their
+// owner ids.
 func (f *policyFixture) seedMembers(t *testing.T, count int) []uuid.UUID {
 	t.Helper()
 
 	const batch = 50_000
+
+	f.exec(
+		t,
+		`INSERT INTO credit_groups(code,name,enabled,updated_by,updated_at) VALUES ('load_test_group','Load test group',true,'load',now()) ON CONFLICT (code) DO NOTHING`,
+	)
 
 	for done := 0; done < count; done += batch {
 		n := min(batch, count-done)
@@ -294,7 +300,7 @@ func (f *policyFixture) seedMembers(t *testing.T, count int) []uuid.UUID {
 			t,
 			`WITH o AS (INSERT INTO credit_owners(national_code) SELECT lpad((3000000000 + $1::bigint + g)::text,10,'0') FROM generate_series(1,$2::int) g RETURNING id,national_code),
 e AS (INSERT INTO credit_eligibility_entries(national_code,credit_owner_id,created_by,created_at) SELECT national_code,id,'load',now() FROM o RETURNING id)
-INSERT INTO credit_group_memberships(eligibility_id,version,group_code,created_by,created_at) SELECT id,1,'trusted_customers','load',now() FROM e`,
+INSERT INTO credit_group_memberships(eligibility_id,version,group_code,created_by,created_at) SELECT id,1,'load_test_group','load',now() FROM e`,
 			done,
 			n,
 		)
@@ -365,7 +371,7 @@ func (f *policyFixture) seedLoadDataset(t *testing.T, cfg loadConfig) loadDatase
 	f.exec(
 		t,
 		`INSERT INTO policy_assignments(id,managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,priority,reason,source,valid_from,valid_until,created_by,created_at,updated_at)
- SELECT gen_random_uuid(),$1,$2,$3,'1','credit_group','trusted_customers',$4::int + 3 + p,'load seed','policy_maker',$5,NULL,'load',$5,$5
+ SELECT gen_random_uuid(),$1,$2,$3,'1','credit_group','load_test_group',$4::int + 3 + p,'load seed','policy_maker',$5,NULL,'load',$5,$5
  FROM generate_series(1,3) p`,
 		versionID,
 		initialcreditlimit.FamilyCode,
@@ -775,7 +781,7 @@ func (f *policyFixture) explainAll(t *testing.T, data loadDataset, tracer *state
 		"runtime_candidates_global_reminder":       f.explainAnalyze(t, runtimeCandidatesSQL, reminderv1.FamilyCode, "global", "*", now),
 		"runtime_candidates_global_initial":        f.explainAnalyze(t, runtimeCandidatesSQL, initialcreditlimit.FamilyCode, "global", "*", now),
 		"runtime_candidates_owner_scope":           f.explainAnalyze(t, runtimeCandidatesSQL, initialcreditlimit.FamilyCode, "credit_owner", data.scopedOwners[0].String(), now),
-		"runtime_candidates_credit_group_scope":    f.explainAnalyze(t, runtimeCandidatesSQL, initialcreditlimit.FamilyCode, "credit_group", "trusted_customers", now),
+		"runtime_candidates_credit_group_scope":    f.explainAnalyze(t, runtimeCandidatesSQL, initialcreditlimit.FamilyCode, "credit_group", "load_test_group", now),
 		"runtime_revision":                         f.explainAnalyze(t, `SELECT COALESCE((SELECT revision FROM policy_family_revisions WHERE family=$1),0) AS revision`, reminderv1.FamilyCode),
 		"historical_published_version_lookup":      f.explainAnalyze(t, `SELECT id FROM policy_versions WHERE policy_id=$1 AND version=$2 AND published_at IS NOT NULL AND EXISTS (SELECT 1 FROM policies WHERE id=$1 AND family=$3)`, data.reminderIDs[0], 1, reminderv1.FamilyCode),
 		"command_receipt_editor_lookup_publish":    f.explainAnalyze(t, `SELECT EXISTS(SELECT 1 FROM policy_command_receipts WHERE operation='edit_draft' AND target_id=$1 AND actor_id=$2) AS exists`, uuid.New(), uuid.New()),

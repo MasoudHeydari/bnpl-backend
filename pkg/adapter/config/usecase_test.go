@@ -9,7 +9,6 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditallocationrp"
-	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/trustedmobilerp"
 	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
@@ -20,6 +19,7 @@ import (
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
 	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
@@ -254,11 +254,11 @@ func TestCustomerCredit_newUseCase(t *testing.T) {
 		mock.NewIdentifierGenerator(t),
 		collectionsv2.New(time.UTC),
 		newTestCustomerCreditObserver(t),
-		trustedmobilerp.New(),
 		creditaccountrp.NewSharedCredit(),
 		creditallocationrp.New(),
 		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
+		purchasegate.AllowAll{},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, uc)

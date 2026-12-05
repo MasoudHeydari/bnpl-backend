@@ -8,6 +8,33 @@ var (
 	PoliciesPublishAny  = permission("bnpl:policies:publish:any", "Publish business policies", "Allows approving a draft created by another administrator.")
 	PoliciesActivateAny = permission("bnpl:policies:activate:any", "Activate business policies", "Allows managing effective policy assignment intervals.")
 
+	FinancingPlansReadAny = permission(
+		"bnpl:financingplans:read:any",
+		"Read any BNPL financing plan",
+		"Allows an administrator to read BNPL financing plans and their versions.",
+	)
+	FinancingPlansManageAny = permission(
+		"bnpl:financingplans:manage:any",
+		"Manage any BNPL financing plan",
+		"Allows an administrator to create, version, publish, activate, and retire BNPL financing plans.",
+	)
+
+	BusinessPartnersReadAny = permission(
+		"bnpl:businesspartners:read:any",
+		"Read any BNPL business partner",
+		"Allows an administrator to read business partners and their memberships.",
+	)
+	BusinessPartnersManageAny = permission(
+		"bnpl:businesspartners:manage:any",
+		"Manage any BNPL business partner",
+		"Allows an administrator to onboard and manage business partners.",
+	)
+	BusinessPartnerMembershipsManageAny = permission(
+		"bnpl:businesspartners:memberships:manage:any",
+		"Manage any BNPL business partner membership",
+		"Allows an administrator to submit, activate, suspend, reactivate, terminate, and transfer organizational credit memberships.",
+	)
+
 	CustomersReadAny = permission(
 		"bnpl:customers:read:any",
 		"Read any BNPL customer",
@@ -162,6 +189,8 @@ var (
 
 var adminPanel = []Permission{
 	PoliciesReadAny, PoliciesManageAny, PoliciesPublishAny, PoliciesActivateAny,
+	FinancingPlansReadAny, FinancingPlansManageAny,
+	BusinessPartnersReadAny, BusinessPartnersManageAny, BusinessPartnerMembershipsManageAny,
 	CustomersReadAny,
 	CustomersBlockAny,
 	CustomersUnblockAny,

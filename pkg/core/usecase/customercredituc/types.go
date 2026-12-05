@@ -55,9 +55,29 @@ type Output struct {
 	// LimitAmountMinor is the governed total credit capacity in minor units.
 	LimitAmountMinor uint64
 
+	// OutstandingAmountMinor is committed financed exposure in minor units.
+	// It remains visible while purchases are blocked (for example suspension).
+	OutstandingAmountMinor uint64
+
+	// RemainingAmountMinor is limit minus outstanding. It remains visible while
+	// purchases are blocked so frontends can show inactive capacity.
+	RemainingAmountMinor uint64
+
 	// AvailableAmountMinor is remaining usable credit in minor currency units
 	// (limit minus committed financed exposure; zero while new-credit use is blocked).
+	// Prefer RemainingAmountMinor + SpendableAmountMinor for new clients.
 	AvailableAmountMinor uint64
+
+	// PurchaseAllowed reports whether the customer may start a new purchase
+	// with this credit now. It is false while collections restrictions, an
+	// unpaid previous cycle, or the credit scope (suspended, pending, or
+	// terminating organizational membership) block new credit use.
+	PurchaseAllowed bool
+
+	// SpendableAmountMinor is the amount the customer can spend right now. It
+	// equals RemainingAmountMinor when PurchaseAllowed is true and is zero
+	// whenever PurchaseAllowed is false.
+	SpendableAmountMinor uint64
 
 	// Currency is the ISO currency for monetary amounts.
 	Currency model.Currency

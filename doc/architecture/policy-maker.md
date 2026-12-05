@@ -24,8 +24,7 @@ or `*` for global. Checkout uses the actual owner and merchant mapping; the
 current verified group is loaded from eligibility history, never from the
 client. The existing credit allocation control fence is acquired before owner
 locks for this lookup. Phase 2 owns removal of that global membership fence,
-trusted customers, existing allocation-rule admission and fixed-limit amount
-selection, new credit kinds/plans, BusinessPartner and CreditScope. The managed
+existing allocation-rule admission and fixed-limit amount selection, new credit kinds/plans, BusinessPartner and CreditScope. The managed
 initial-credit policy governs the maximum and validity of existing fixed-limit
 rules; its default is not an implemented risk assessor. No default approval is
 invented when that assessor is unavailable.
@@ -197,9 +196,7 @@ lead and Initial Credit. The family helpers (`HistoricalCheckout` /
 that one implementation, so Initial Credit has no private historical lookup.
 `HistoricalInitialCredit` is for code that already holds a connection or
 transaction; `ReadInitialCredit` acquires a connection only for a managed
-reference. (The separate Trusted-customer initial-limit assessment, which
-resolves compiled terms through CRS-keyed assignments, is Phase 2 scope and is
-not part of this runtime.)
+reference.
 
 - It looks up the exact published `family` + policy id + version, so it is
   independent of whether any assignment is currently active, expired or

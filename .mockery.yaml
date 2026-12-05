@@ -24,9 +24,6 @@ packages:
       SharedCreditTxQueryer:
       CreditAllocation:
       CreditAllocationTxQueryer:
-      TrustedMobile:
-      TrustedMobileQueryer:
-      TrustedMobileTxQueryer:
       CheckoutDecisionAllocation:
       CheckoutDecisionAllocationConnQueryer:
       CheckoutDecisionAllocationQueryer:

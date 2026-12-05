@@ -27,6 +27,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
 	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
@@ -83,9 +84,6 @@ type Usecases struct {
 
 	// MerchantTerminal configures external partner terminal authentication.
 	MerchantTerminal MerchantTerminal `yaml:"merchant_terminal"`
-
-	// PolicyAssignment configures operational trusted-customer import hashing.
-	PolicyAssignment PolicyAssignment `yaml:"policy_assignment"`
 
 	// Sagas centralizes durable Saga executor and domain-saga behavioral settings.
 	Sagas Sagas `yaml:"sagas"`
@@ -363,6 +361,7 @@ func (c CheckoutSession) newUseCase(
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
+	purchaseGate purchasegate.Decider,
 	observer checkoutsessionuc.Observer,
 ) (*checkoutsessionuc.UseCase, error) {
 	const op = "config.CheckoutSession.newUseCase"
@@ -414,6 +413,7 @@ func (c CheckoutSession) newUseCase(
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,
+		purchaseGate,
 		observer,
 	)
 }
@@ -705,11 +705,11 @@ func (CustomerCredit) newUseCase(
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,
 	observer customercredituc.Observer,
-	trustedMobile repo.TrustedMobile,
 	sharedCredit repo.SharedCredit,
 	creditAllocation repo.CreditAllocation,
 	monthlyLimitRef policy.Ref,
 	logger log.Logger,
+	purchaseGate purchasegate.Decider,
 ) (*customercredituc.UseCase, error) {
 	return customercredituc.New(
 		pool,
@@ -731,11 +731,11 @@ func (CustomerCredit) newUseCase(
 		idGenerator,
 		collectionsPolicy,
 		observer,
-		trustedMobile,
 		sharedCredit,
 		creditAllocation,
 		monthlyLimitRef,
 		logger,
+		purchaseGate,
 	)
 }
 

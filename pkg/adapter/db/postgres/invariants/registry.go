@@ -5,10 +5,12 @@ package invariants
 const Migration = "000_schema.sql"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:586e803ecb02f73171b20e6947bad9b4bf4652883fe308a269e5ee1c9a3bcec3"
+const MigrationSHA256 = "sha256:eddbaa4b4a656fd954aae5e3beeaa2cefcd8cce6a99d3f18ea495bb4ff16d53a"
 
 var managed = []Invariant{
 	{Name: "policy_version_immutable", Description: "Published business policy configuration cannot be edited.", Owner: "ManagedPolicy", Schema: "bnpl", Table: "policy_versions", Trigger: "guard_policy_version_update", Function: "guard_policy_version_update", Migration: Migration, Guidance: "Inspect the policy version guard and restore through a reviewed migration.", Code: "pkg/core/usecase/policymanagementuc", EnabledState: "O", TriggerType: 19, Deferred: false, FunctionSHA256: "6064d39a05d0929469b4f7aecb3dfaa0243c575ab5934a74832e7861486b295d"},
+	{Name: "financing_plan_version_immutable", Description: "Published financing plan versions and their terms cannot be edited.", Owner: "FinancingPlan", Schema: "bnpl", Table: "financing_plan_versions", Trigger: "guard_financing_plan_version_update", Function: "guard_financing_plan_version_update", Migration: Migration, Guidance: "Inspect the financing plan version guard and restore through a reviewed migration.", Code: "pkg/core/usecase/financingplanuc", EnabledState: "O", TriggerType: 19, Deferred: false, FunctionSHA256: "78b10a2df74689fb78672805acd6426775161ebac8dc0f6b2b3e9b1349cc3ba9"},
+	{Name: "credit_owner_open_membership_fence", Description: "credit_owners.open_membership_id may only reference a non-terminated open membership of the same owner.", Owner: "BusinessPartnerMembership", Schema: "bnpl", Table: "credit_owners", Trigger: "guard_credit_owner_open_membership", Function: "guard_credit_owner_open_membership", Migration: Migration, Guidance: "Inspect the open-membership fence guard and restore through a reviewed migration.", Code: "pkg/core/usecase/businesspartnermembershipuc", EnabledState: "O", TriggerType: 23, Deferred: false, FunctionSHA256: "1f740a0e11b5f46b6ac446f218cf4b7b0198cc207b5f32be697b9202389eb464"},
 	{
 		Name:           "installment_complete_settlement",
 		Description:    "Paid cash must match a complete successful immutable payment at commit.",

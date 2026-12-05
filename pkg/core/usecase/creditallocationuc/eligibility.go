@@ -2,7 +2,6 @@ package creditallocationuc
 
 import (
 	"context"
-	"errors"
 	"regexp"
 	"time"
 
@@ -32,11 +31,9 @@ type EligibilityOutput struct {
 }
 
 // RegisterEligibilityInTx adds an immutable identity alias and optionally
-// changes the one effective membership. Both the normal importer and legacy
-// Trusted importer call this operation under the exclusive configuration lock.
-// PreserveMembership ensures Trusted import cannot silently replace an explicit
-// group (including a previously ended membership).
-func RegisterEligibilityInTx(ctx context.Context, q repo.CreditAllocationTxQueryer, input EligibilityInput, actor string, now time.Time, preserveMembership bool) (model.CreditEligibilityEntry, error) {
+// changes the one effective membership. The importer calls this operation
+// under the exclusive configuration lock.
+func RegisterEligibilityInTx(ctx context.Context, q repo.CreditAllocationTxQueryer, input EligibilityInput, actor string, now time.Time) (model.CreditEligibilityEntry, error) {
 	if !nationalCodePattern.MatchString(input.NationalCode) {
 		return model.CreditEligibilityEntry{}, invalidInput("national_code")
 	}
@@ -78,7 +75,7 @@ func RegisterEligibilityInTx(ctx context.Context, q repo.CreditAllocationTxQuery
 	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return model.CreditEligibilityEntry{}, err
 	}
-	if err == nil && (preserveMembership || sameGroup(membership.GroupCode, input.GroupCode)) {
+	if err == nil && sameGroup(membership.GroupCode, input.GroupCode) {
 		// A newly imported alias may authorize a previously pending request.
 		if !mobileExists {
 			err = q.QueueEligibility(ctx, &entry.ID, nil, nil, nil, now)
@@ -135,17 +132,8 @@ func (uc *UseCase) ImportEligibility(ctx context.Context, rows []EligibilityInpu
 	out := make([]model.CreditEligibilityEntry, 0, len(rows))
 	err := uc.tx(ctx, true, func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) error {
 		now := uc.clock.Now().UTC()
-		trustedQ := uc.trusted.Tx(tx)
 		for _, row := range rows {
-			trusted, err := trustedQ.GetByMobile(ctx, row.MobileE164)
-			if err == nil && trusted.NationalID != row.NationalCode {
-				return identityConflict()
-			}
-
-			if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				return err
-			}
-			entry, err := RegisterEligibilityInTx(ctx, q, row, actor, now, false)
+			entry, err := RegisterEligibilityInTx(ctx, q, row, actor, now)
 			if err != nil {
 				return err
 			}
@@ -196,10 +184,4 @@ func (uc *UseCase) ListEligibility(ctx context.Context, group *string, after *uu
 		return err
 	})
 	return out, err
-}
-
-// IsIdentityConflict recognizes the semantic conflict used by the existing
-// Trusted import's per-row audit classification.
-func IsIdentityConflict(err error) bool {
-	return err != nil && (cerr.IsCode(err, cerr.CodeConflict) || errors.Is(err, repo.ErrTrustedMobileNationalIDConflict))
 }

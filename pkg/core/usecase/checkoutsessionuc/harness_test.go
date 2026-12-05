@@ -31,6 +31,7 @@ import (
 	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutverification/v1"
 	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
 	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
@@ -538,6 +539,7 @@ func newHarness(t *testing.T) *harness {
 		versions:                   merchantversions.New(),
 		idGenerator:                h.idGenerator,
 		observer:                   checkoutObserver,
+		purchaseGate:               purchasegate.AllowAll{},
 	}
 
 	// Credit-kind preview resolves current checkout terms through the managed

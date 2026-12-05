@@ -1,0 +1,248 @@
+package purchasegate_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+func stateOf(
+	scope *model.CreditScope,
+	status *model.BusinessPartnerMembershipStatus,
+) model.CreditOwnerCreditState {
+	state := model.CreditOwnerCreditState{
+		CreditOwnerID:        model.CreditOwnerID(uuid.New()),
+		ActiveScope:          scope,
+		OpenMembershipStatus: status,
+	}
+
+	if status != nil {
+		id := model.BusinessPartnerMembershipID(uuid.New())
+		state.OpenMembershipID = &id
+	}
+
+	return state
+}
+
+func scopePtr(s model.CreditScope) *model.CreditScope { return &s }
+
+func statusPtr(s model.BusinessPartnerMembershipStatus) *model.BusinessPartnerMembershipStatus {
+	return &s
+}
+
+func TestEvaluate(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		state   model.CreditOwnerCreditState
+		allowed bool
+		reason  purchasegate.Reason
+	}{
+		{
+			name:    "no membership and no scope uses personal credit",
+			state:   stateOf(nil, nil),
+			allowed: true,
+			reason:  purchasegate.ReasonNone,
+		},
+		{
+			name:    "no membership and personal scope is allowed",
+			state:   stateOf(scopePtr(model.PersonalCreditScope), nil),
+			allowed: true,
+			reason:  purchasegate.ReasonNone,
+		},
+		{
+			name: "active membership with organizational scope is allowed",
+			state: stateOf(
+				scopePtr(model.OrganizationalCreditScope),
+				statusPtr(model.ActiveBusinessPartnerMembershipStatus),
+			),
+			allowed: true,
+			reason:  purchasegate.ReasonNone,
+		},
+		{
+			name: "active membership without organizational scope fails closed",
+			state: stateOf(
+				scopePtr(model.PersonalCreditScope),
+				statusPtr(model.ActiveBusinessPartnerMembershipStatus),
+			),
+			allowed: false,
+			reason:  purchasegate.ReasonScopeInconsistent,
+		},
+		{
+			name: "pending membership blocks personal credit",
+			state: stateOf(
+				nil,
+				statusPtr(model.PendingBusinessPartnerMembershipStatus),
+			),
+			allowed: false,
+			reason:  purchasegate.ReasonMembershipPending,
+		},
+		{
+			name: "suspended membership blocks purchases",
+			state: stateOf(
+				scopePtr(model.OrganizationalCreditScope),
+				statusPtr(model.SuspendedBusinessPartnerMembershipStatus),
+			),
+			allowed: false,
+			reason:  purchasegate.ReasonMembershipSuspended,
+		},
+		{
+			name: "pending termination blocks purchases",
+			state: stateOf(
+				scopePtr(model.OrganizationalCreditScope),
+				statusPtr(model.PendingTerminationBusinessPartnerMembershipStatus),
+			),
+			allowed: false,
+			reason:  purchasegate.ReasonMembershipPendingTermination,
+		},
+		{
+			name:    "organizational scope without membership fails closed",
+			state:   stateOf(scopePtr(model.OrganizationalCreditScope), nil),
+			allowed: false,
+			reason:  purchasegate.ReasonScopeInconsistent,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			allowed, reason := purchasegate.Evaluate(tc.state)
+
+			require.Equal(t, tc.allowed, allowed)
+			require.Equal(t, tc.reason, reason)
+		})
+	}
+}
+
+func TestOrganizationalCreditEnded(t *testing.T) {
+	t.Parallel()
+
+	require.True(t, purchasegate.OrganizationalCreditEnded(
+		stateOf(scopePtr(model.PersonalCreditScope), nil),
+	))
+	require.False(t, purchasegate.OrganizationalCreditEnded(stateOf(nil, nil)))
+	require.False(t, purchasegate.OrganizationalCreditEnded(stateOf(
+		scopePtr(model.OrganizationalCreditScope),
+		statusPtr(model.ActiveBusinessPartnerMembershipStatus),
+	)))
+}
+
+func TestNewBlockedErrorHidesScope(t *testing.T) {
+	t.Parallel()
+
+	err := purchasegate.NewBlockedError(purchasegate.ReasonMembershipSuspended)
+
+	var blocked *purchasegate.BlockedError
+
+	require.True(t, errors.As(err, &blocked))
+	require.Equal(t, purchasegate.ReasonMembershipSuspended, blocked.Reason)
+}
+
+type fakeDecider struct {
+	purchasegate.AllowAll
+
+	allowed bool
+	reason  purchasegate.Reason
+}
+
+func (f fakeDecider) PurchaseAllowedForCustomer(
+	context.Context,
+	repo.Tx,
+	model.CustomerID,
+) (bool, purchasegate.Reason, error) {
+	return f.allowed, f.reason, nil
+}
+
+type fakeInner struct {
+	assertCalls int
+	assertErr   error
+}
+
+func (f *fakeInner) LockCreditOwnerForCheckout(
+	context.Context,
+	repo.Tx,
+	model.ExternalSubjectID,
+) error {
+	return nil
+}
+
+func (f *fakeInner) AssertNewCreditAllowed(
+	context.Context,
+	repo.Tx,
+	model.CustomerID,
+	time.Time,
+) error {
+	f.assertCalls++
+
+	return f.assertErr
+}
+
+func TestGuardSuspendedMembershipBlocksBeforeInnerGuard(t *testing.T) {
+	t.Parallel()
+
+	inner := &fakeInner{}
+
+	guard, err := purchasegate.NewGuard(
+		fakeDecider{allowed: false, reason: purchasegate.ReasonMembershipSuspended},
+		inner,
+	)
+	require.NoError(t, err)
+
+	err = guard.AssertNewCreditAllowed(
+		context.Background(),
+		nil,
+		model.CustomerID(uuid.New()),
+		time.Now(),
+	)
+
+	var blocked *purchasegate.BlockedError
+
+	require.ErrorAs(t, err, &blocked)
+	require.Equal(t, purchasegate.ReasonMembershipSuspended, blocked.Reason)
+	require.Zero(t, inner.assertCalls, "scope gate must run before the collections guard")
+}
+
+// A reactivated membership passes the scope gate, but an unrelated
+// collections credit_usage restriction must still block purchases.
+func TestGuardReactivatedMembershipKeepsCollectionsRestriction(t *testing.T) {
+	t.Parallel()
+
+	restricted := errors.New("collections restriction active")
+	inner := &fakeInner{assertErr: restricted}
+
+	guard, err := purchasegate.NewGuard(
+		fakeDecider{allowed: true, reason: purchasegate.ReasonNone},
+		inner,
+	)
+	require.NoError(t, err)
+
+	err = guard.AssertNewCreditAllowed(
+		context.Background(),
+		nil,
+		model.CustomerID(uuid.New()),
+		time.Now(),
+	)
+
+	require.ErrorIs(t, err, restricted)
+	require.Equal(t, 1, inner.assertCalls)
+}
+
+func TestNewGuardRequiresDependencies(t *testing.T) {
+	t.Parallel()
+
+	_, err := purchasegate.NewGuard(nil, &fakeInner{})
+	require.Error(t, err)
+
+	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, nil)
+	require.Error(t, err)
+}

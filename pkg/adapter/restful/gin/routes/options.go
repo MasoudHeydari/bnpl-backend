@@ -12,7 +12,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/creditallocationuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
@@ -21,7 +24,20 @@ import (
 // Each resource that exposes configurable registration options should add its
 // own options here and receive them during route registration.
 type RegisterOptions struct {
-	PolicyManagement           *policymanagementuc.UseCase
+	PolicyManagement *policymanagementuc.UseCase
+
+	// FinancingPlan configures administrative Financing Plan routes. A nil use
+	// case registers no routes.
+	FinancingPlan *financingplanuc.UseCase
+
+	// BusinessPartner configures administrative business partner routes. A nil
+	// use case registers no partner routes.
+	BusinessPartner *businesspartneruc.UseCase
+
+	// BusinessPartnerMembership configures administrative business partner
+	// membership routes. A nil use case registers no membership routes.
+	BusinessPartnerMembership *businesspartnermembershipuc.UseCase
+
 	RepaymentBatchProviderCode string
 	RepaymentBatchReturnURL    string
 	// Health configures registration of the health resources.

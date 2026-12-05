@@ -1,16 +1,20 @@
 package bootstrap
 
 import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnermembershiprp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnerrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/collectionscaserp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditallocationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditownerrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerrestrictionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/defaultepisoderp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/healthrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/inboxrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
@@ -30,7 +34,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/repaymentreminderrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/sagarp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/shortlinkrp"
-	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/trustedmobilerp"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -70,11 +73,22 @@ type Repos struct {
 	// CreditAllocation persists eligibility, requests, and rollout configuration.
 	CreditAllocation repo.CreditAllocation
 
+	// CreditOwner persists the credit scope state of legal persons.
+	CreditOwner repo.CreditOwner
+
 	// MerchantParticipation persists revision evaluations and reports.
 	MerchantParticipation repo.MerchantParticipation
 
 	// MerchantProfile stores merchant identities.
 	MerchantProfile repo.MerchantProfile
+
+	// BusinessPartner stores legal-entity organizations that sponsor
+	// organizational credit.
+	BusinessPartner repo.BusinessPartner
+
+	// BusinessPartnerMembership stores credit-owner memberships in business
+	// partners.
+	BusinessPartnerMembership repo.BusinessPartnerMembership
 
 	// MerchantReferenceVersions stores durable aggregate version floors.
 	MerchantReferenceVersions repo.MerchantReferenceVersions
@@ -101,11 +115,12 @@ type Repos struct {
 	// PolicyAssignment stores runtime subject-to-policy assignment history.
 	PolicyAssignment repo.PolicyAssignment
 	ManagedPolicy    repo.ManagedPolicy
-	// TrustedMobile is the raw, immutable phone/national-ID membership table.
-	TrustedMobile repo.TrustedMobile
 
 	// PolicyAssignmentImport stores durable bulk-import execution evidence.
 	PolicyAssignmentImport repo.PolicyAssignmentImport
+
+	// FinancingPlan stores Financing Plans and their immutable versions.
+	FinancingPlan repo.FinancingPlan
 
 	// Saga persists durable Saga instances and step completions.
 	Saga repo.Saga
@@ -142,7 +157,10 @@ func NewRepos() Repos {
 		CustomerProfile:            customerprofilerp.New(),
 		CreditAccount:              creditaccountrp.New(),
 		CreditAllocation:           creditallocationrp.New(),
+		CreditOwner:                creditownerrp.New(),
 		MerchantProfile:            merchantprofilerp.New(),
+		BusinessPartner:            businesspartnerrp.New(),
+		BusinessPartnerMembership:  businesspartnermembershiprp.New(),
 		MerchantReferenceVersions:  merchantreferenceversionrp.New(),
 		MerchantParticipation:      merchantparticipationrp.New(),
 		MerchantOutlet:             merchantoutletrp.New(),
@@ -153,8 +171,8 @@ func NewRepos() Repos {
 		RepaymentBatch:             repaymentbatchrp.New(),
 		PolicyAssignment:           policyassignmentrp.New(),
 		ManagedPolicy:              managedpolicyrp.New(),
-		TrustedMobile:              trustedmobilerp.New(),
 		PolicyAssignmentImport:     policyassignmentimportrp.New(),
+		FinancingPlan:              financingplanrp.New(),
 		Saga:                       sagarp.New(),
 		Inbox:                      inboxrp.New(),
 		ShortLink:                  shortlinkrp.New(),

@@ -1,3 +1,3 @@
 // Package catalog contains the compiled initial-credit policy catalog and the
-// code-owned default/trusted selections.
+// code-owned default, group, and monthly selections.
 package catalog

@@ -160,13 +160,6 @@ usecases:
     issuance_encryption_active_key_id: ${MERCHANT_TERMINAL_ISSUANCE_ENCRYPTION_ACTIVE_KEY_ID}
     issuance_encryption_keys: ${MERCHANT_TERMINAL_ISSUANCE_ENCRYPTION_KEYS}
 
-  policy_assignment:
-    # Pepper ring for HMAC-SHA256 fingerprints of imported trusted-customer
-    # mobiles (policy_assignment_import_items.mobile_hash). Raw mobiles are never
-    # persisted.
-    mobile_hash_active_pepper_key_id: ${POLICY_ASSIGNMENT_MOBILE_HASH_ACTIVE_PEPPER_KEY_ID}
-    mobile_hash_pepper_keys: ${POLICY_ASSIGNMENT_MOBILE_HASH_PEPPER_KEYS}
-
 infrastructure:
   shutdown:
     timeout: ${SHUTDOWN_TIMEOUT}

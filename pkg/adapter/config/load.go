@@ -42,6 +42,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
@@ -295,6 +296,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
+	purchaseGate purchasegate.Decider,
 	observer checkoutsessionuc.Observer,
 ) (*checkoutsessionuc.UseCase, error) {
 	env, err := c.Runtime.ParsedEnvironment()
@@ -339,6 +341,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,
+		purchaseGate,
 		observer,
 	)
 }
@@ -790,11 +793,11 @@ func (c *Config) NewCustomerCreditUseCase(
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,
 	observer customercredituc.Observer,
-	trustedMobile repo.TrustedMobile,
 	sharedCredit repo.SharedCredit,
 	creditAllocation repo.CreditAllocation,
 	monthlyLimitRef policy.Ref,
 	logger corelog.Logger,
+	purchaseGate purchasegate.Decider,
 ) (*customercredituc.UseCase, error) {
 	return c.Usecases.CustomerCredit.newUseCase(
 		pool,
@@ -816,11 +819,11 @@ func (c *Config) NewCustomerCreditUseCase(
 		idGenerator,
 		collectionsPolicy,
 		observer,
-		trustedMobile,
 		sharedCredit,
 		creditAllocation,
 		monthlyLimitRef,
 		logger,
+		purchaseGate,
 	)
 }
 

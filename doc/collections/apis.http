@@ -318,7 +318,6 @@ x-auth-permissions: bnpl:creditlimits:read:self
 # Ensures customer profile exists and assigns initial credit limit (or already_assigned).
 # Why: decisions/checkout need an active limit; empty body — subject is the customer.
 # Prerequisite: none beyond auth. Call before Decision create / Hosted Start as needed.
-# Policy assignment for this customer must exist (seed trusted customer).
 POST {{base_url}}/api/v1/customer-credit/initiate
 Accept: application/json
 x-auth-subject-id: {{customer.subject_id}}

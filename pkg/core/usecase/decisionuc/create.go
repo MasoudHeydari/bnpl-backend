@@ -12,6 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -186,6 +187,14 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			return err
 		}
 
+		if err := uc.newCreditUsageGuard.LockCreditOwnerForCheckout(
+			ctx,
+			tx,
+			input.ExternalSubjectID,
+		); err != nil {
+			return fmt.Errorf("%s: lock legal person: %w", op, err)
+		}
+
 		customerProfile, err := customerProfileQ.LockByExternalSubjectID(ctx, input.ExternalSubjectID)
 		if err != nil {
 			return err
@@ -207,7 +216,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			return err
 		}
 
-		// Trusted checkout policy assignments key off the CRS customer id, not
+		// Checkout policy assignments key off the CRS customer id, not
 		// the Identity subject used to locate the profile.
 		selectedPolicy, err := uc.managedRuntime.CurrentCheckout(
 			ctx,
@@ -348,9 +357,16 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				return guardErr
 			}
 
+			denialReason := model.CollectionsDefaultBlocksNewCreditDecisionReason
+			if _, scopeBlocked := errors.AsType[*purchasegate.BlockedError](guardErr); scopeBlocked {
+				// The credit scope gate blocked the purchase (suspended,
+				// pending, or terminating membership).
+				denialReason = model.CreditScopePurchaseBlockedDecisionReason
+			}
+
 			collectionsDenial := checkout.EligibilityResult{
 				Outcome:      model.DeniedDecisionOutcome,
-				ReasonCodes:  []string{model.CollectionsDefaultBlocksNewCreditDecisionReason},
+				ReasonCodes:  []string{denialReason},
 				Jurisdiction: customerProfile.Jurisdiction,
 			}
 

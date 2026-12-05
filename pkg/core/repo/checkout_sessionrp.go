@@ -277,7 +277,7 @@ type CheckoutSessionTxQueryer interface {
 		now time.Time,
 	) (model.MerchantReturnDestination, error)
 
-	// BindCustomer attaches the trusted customer identity to a checkout session
+	// BindCustomer attaches the resolved customer identity to a checkout session
 	// without allowing a conflicting overwrite.
 	BindCustomer(
 		ctx context.Context,

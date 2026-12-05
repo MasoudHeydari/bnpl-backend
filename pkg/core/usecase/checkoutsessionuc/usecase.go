@@ -17,6 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
@@ -99,7 +100,12 @@ type UseCase struct {
 	confirmationSagaExecutor   saga.Executor
 	confirmationSagaDefinition *ConfirmationSagaDefinition
 	idGenerator                identifier.Generator
-	observer                   Observer
+
+	// purchaseGate re-checks the credit scope gate when a customer is bound
+	// (credit kind preview) and again at Confirm, so a membership suspension
+	// that lands mid-flow blocks the purchase.
+	purchaseGate purchasegate.Decider
+	observer     Observer
 }
 
 // New constructs a checkout session use case.
@@ -155,6 +161,7 @@ func New(
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *ConfirmationSagaDefinition,
+	purchaseGate purchasegate.Decider,
 	observer Observer,
 ) (*UseCase, error) {
 	const op = "checkoutsessionuc.New"
@@ -305,6 +312,10 @@ func New(
 		return nil, fmt.Errorf("%s: merchant reference client is required", op)
 	}
 
+	if purchaseGate == nil {
+		return nil, fmt.Errorf("%s: purchase gate is required", op)
+	}
+
 	if observer == nil {
 		return nil, fmt.Errorf("%s: observer is required", op)
 	}
@@ -346,6 +357,7 @@ func New(
 		confirmationSagaExecutor:   confirmationSagaExecutor,
 		confirmationSagaDefinition: confirmationSagaDefinition,
 		idGenerator:                idGenerator,
+		purchaseGate:               purchaseGate,
 		observer:                   observer,
 	}, nil
 }

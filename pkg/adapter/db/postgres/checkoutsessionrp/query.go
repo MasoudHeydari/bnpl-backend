@@ -597,7 +597,7 @@ FOR UPDATE SKIP LOCKED`
 	)
 }
 
-// BindCustomer attaches the trusted customer identity without allowing a
+// BindCustomer attaches the resolved customer identity without allowing a
 // conflicting overwrite.
 func BindCustomer[Q postgres.Queryer](
 	ctx context.Context,

@@ -24,6 +24,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
@@ -102,6 +103,12 @@ func newCreateDeps(t *testing.T, now time.Time) createDeps {
 func (d createDeps) newUseCase(t *testing.T) *decisionuc.UseCase {
 	t.Helper()
 
+	return d.newUseCaseWithCreditGuard(t, decisionuc.AllowAllNewCreditUsage{})
+}
+
+func (d createDeps) newUseCaseWithCreditGuard(t *testing.T, guard decisionuc.NewCreditUsageGuard) *decisionuc.UseCase {
+	t.Helper()
+
 	registry, err := checkoutcatalog.NewRegistry()
 	if err != nil {
 		panic(err)
@@ -137,7 +144,7 @@ func (d createDeps) newUseCase(t *testing.T) *decisionuc.UseCase {
 		d.idGenerator,
 		jurisdictions,
 		metricsnoop.New(),
-		decisionuc.AllowAllNewCreditUsage{},
+		guard,
 		reference,
 		merchantversions.New(),
 		newTestObserver(t),
@@ -1277,6 +1284,134 @@ func TestCreate_IdempotentReplay_AfterOriginationDisabled(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, decisionuc.CreateResultAlreadyExists, output.Result)
 	require.NotNil(t, output.InstallmentOffer)
+}
+
+type orderCreditGuard struct {
+	calls   []string
+	blocked purchasegate.Reason
+}
+
+func (g *orderCreditGuard) LockCreditOwnerForCheckout(
+	context.Context,
+	repo.Tx,
+	model.ExternalSubjectID,
+) error {
+	g.calls = append(g.calls, "lock")
+
+	return nil
+}
+
+func (g *orderCreditGuard) AssertNewCreditAllowed(
+	context.Context,
+	repo.Tx,
+	model.CustomerID,
+	time.Time,
+) error {
+	g.calls = append(g.calls, "assert")
+
+	return purchasegate.NewBlockedError(g.blocked)
+}
+
+func TestCreate_LocksCreditOwnerBeforePurchaseGate(t *testing.T) {
+	t.Parallel()
+
+	ctx := testRequestContext()
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	deps := newCreateDeps(t, now)
+	guard := &orderCreditGuard{blocked: purchasegate.ReasonMembershipSuspended}
+	externalSubjectID, posGpsID, customerProfile, merchantProfile, branch, _ := eligibleFixtures(now)
+	decisionID := model.DecisionID(uuid.New())
+	expiresAt := now.Add(checkoutv1.New().Terms().DecisionTTL)
+
+	deps.expectPeekOutlet(t, ctx, posGpsID, branch, nil)
+	deps.expectConnTx(ctx)
+	deps.expectTxBindings()
+	deps.decisionTx.EXPECT().GetByIdempotencyKey(ctx, testifymock.Anything).
+		Return(model.Decision{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
+	deps.customerProfileTx.EXPECT().LockByExternalSubjectID(ctx, externalSubjectID).Return(customerProfile, nil).Once()
+	deps.merchantOutletTx.EXPECT().LockByPosGpsID(ctx, posGpsID).Return(branch, nil).Once()
+	deps.merchantProfileTx.EXPECT().LockByMerchantID(ctx, branch.ExternalMerchantID).Return(merchantProfile, nil).Once()
+	deps.expectMerchantCreditKindEnabled(ctx, merchantProfile.ID, model.PayInInstallmentsCreditKind)
+	deps.creditAccountTx.EXPECT().GetByCustomerIDAndCurrency(
+		ctx, customerProfile.ID, model.IRRCurrency,
+	).Return(model.CreditAccount{}, cerr.ResourceNotFound(errors.New("no credit account"))).Once()
+	deps.decisionTx.EXPECT().Create(
+		ctx,
+		model.ContractApprovalDecisionType,
+		model.CheckoutKeyDecisionTargetType,
+		testifymock.Anything,
+		model.DeniedDecisionOutcome,
+		[]string{model.CreditScopePurchaseBlockedDecisionReason},
+		testifymock.Anything,
+		testifymock.Anything,
+		model.IRJurisdiction,
+		model.SystemDecisionActorType,
+		(*uuid.UUID)(nil),
+		(*model.DecisionID)(nil),
+		(*time.Time)(nil),
+		testifymock.Anything,
+		now,
+		now,
+		testifymock.Anything,
+		testifymock.Anything,
+	).Return(model.Decision{
+		ID:             decisionID,
+		Type:           model.ContractApprovalDecisionType,
+		Outcome:        model.DeniedDecisionOutcome,
+		ReasonCodes:    []string{model.CreditScopePurchaseBlockedDecisionReason},
+		IdempotencyKey: "checkout-key",
+		ExpiresAt:      &expiresAt,
+	}, nil).Once()
+	deps.allocationTx.EXPECT().Create(
+		ctx,
+		decisionID,
+		"checkout-key",
+		customerProfile.ID,
+		merchantProfile.ID,
+		&branch.ID,
+		model.POSPurchaseChannel,
+		posGpsID.UUID(),
+		(*string)(nil),
+		uint64(100_000),
+		uint64(0),
+		uint64(0),
+		uint64(0),
+		model.IRRCurrency,
+		4,
+		testifymock.Anything,
+		testifymock.Anything,
+		expiresAt,
+		now,
+	).Return(model.CheckoutDecisionAllocation{
+		DecisionID:           decisionID,
+		CheckoutKey:          "checkout-key",
+		CustomerID:           customerProfile.ID,
+		MerchantProfileID:    merchantProfile.ID,
+		MerchantOutletID:     &branch.ID,
+		PurchaseChannel:      model.POSPurchaseChannel,
+		PurchaseSourceID:     posGpsID.UUID(),
+		RequestedAmountMinor: 100_000,
+		AvailableCreditMinor: 0,
+		Currency:             model.IRRCurrency,
+		InstallmentCount:     4,
+		ExpiresAt:            expiresAt,
+	}, nil).Once()
+	deps.expectAuditOutbox(t, ctx, "audit-scope-denied", decisionID, externalSubjectID, audit.DeniedOutcome)
+
+	output, err := deps.newUseCaseWithCreditGuard(t, guard).Create(ctx, decisionuc.CreateInput{
+		CheckoutKey:       "checkout-key",
+		ExternalSubjectID: externalSubjectID,
+		PurchaseContext: decisionuc.PurchaseContext{
+			Channel:          model.POSPurchaseChannel,
+			ExternalPosGpsID: posGpsID,
+		},
+		RequestedAmountMinor: 100_000,
+		Currency:             model.IRRCurrency,
+	})
+	require.NoError(t, err)
+	require.Equal(t, model.DeniedDecisionOutcome, output.Decision.Outcome)
+	require.Equal(t, []string{model.CreditScopePurchaseBlockedDecisionReason}, output.Decision.ReasonCodes)
+	require.Equal(t, []string{"lock", "assert"}, guard.calls)
 }
 
 func mustTestJurisdictions(t *testing.T) *domaincapability.Jurisdictions {

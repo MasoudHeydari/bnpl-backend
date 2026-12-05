@@ -279,8 +279,8 @@ CREATE TABLE IF NOT EXISTS decisions (
     OR idempotency_fingerprint ~ '^sha256:[0-9a-f]{64}$'),
 CONSTRAINT chk_decisions_idempotency CHECK ((idempotency_key = '' AND idempotency_fingerprint = '')
     OR (idempotency_key <> '' AND idempotency_fingerprint <> '')),
-CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override', 'policy_governance')),
-CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment')),
+CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override', 'policy_governance', 'membership', 'credit_scope')),
+CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment', 'business_partner', 'business_partner_membership', 'credit_owner')),
 CONSTRAINT chk_decisions_outcome CHECK (outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')),
 CONSTRAINT chk_decisions_actor_type CHECK (actor_type IN ('system', 'admin')),
 CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
@@ -307,7 +307,18 @@ CREATE TABLE IF NOT EXISTS credit_owners (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     national_code text NOT NULL UNIQUE,
     created_at timestamptz NOT NULL DEFAULT now(),
+    -- The one valid credit scope of this legal person. NULL means no explicit
+    -- scope was ever assigned (personal credit applies while no membership is
+    -- open). Internal-only; never exposed on customer APIs.
+    credit_scope text NULL,
+    -- Fence to the owner's open business partner membership
+    -- (pending | active | suspended | pending_termination). The foreign key
+    -- to business_partner_memberships is added after that table exists.
+    open_membership_id uuid NULL,
     CONSTRAINT chk_credit_owners_national_code CHECK (national_code ~ '^[0-9]{10}$'),
+    CONSTRAINT chk_credit_owners_credit_scope CHECK (credit_scope IS NULL OR credit_scope IN ('personal', 'organizational')),
+    -- An organizational scope is meaningful only while a membership is open.
+    CONSTRAINT chk_credit_owners_organizational_scope_membership CHECK (credit_scope IS DISTINCT FROM 'organizational' OR open_membership_id IS NOT NULL),
     CONSTRAINT uq_credit_owners_id_national_code UNIQUE (id, national_code)
 );
 
@@ -329,6 +340,98 @@ $guard_credit_owner$;
 CREATE TRIGGER credit_owners_identity_immutable
 BEFORE UPDATE OR DELETE ON credit_owners FOR EACH ROW
 EXECUTE FUNCTION bnpl.guard_credit_owner_identity ();
+
+-- -----------------------------------------------------------------------------
+-- Business partners (legal-entity organizations sponsoring organizational credit)
+-- -----------------------------------------------------------------------------
+-- A business partner is an organization validated against the Identity Service
+-- organization reference. It carries no person identity and is intentionally
+-- independent from merchant_profiles.
+CREATE TABLE IF NOT EXISTS business_partners (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    -- Identity Service organization id; never an authenticated subject id.
+    external_organization_id uuid NOT NULL,
+    display_name text NOT NULL,
+    status text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_business_partners_external_organization_id UNIQUE (external_organization_id),
+    CONSTRAINT chk_business_partners_status CHECK (status IN ('active', 'suspended', 'terminated')),
+    CONSTRAINT chk_business_partners_display_name CHECK (char_length(btrim(display_name)) BETWEEN 1 AND 256)
+);
+
+-- Membership of one credit owner in one business partner. A credit owner has
+-- at most one open membership; open memberships block membership in another
+-- organization and credit scope transfer.
+CREATE TABLE IF NOT EXISTS business_partner_memberships (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    business_partner_id uuid NOT NULL REFERENCES business_partners (id),
+    credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
+    status text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    suspended_at timestamptz NULL,
+    termination_requested_at timestamptz NULL,
+    terminated_at timestamptz NULL,
+    last_decision_id uuid NULL REFERENCES decisions (id),
+    CONSTRAINT chk_business_partner_memberships_status CHECK (status IN ('pending', 'active', 'suspended', 'pending_termination', 'terminated')),
+    CONSTRAINT chk_business_partner_memberships_suspended_at CHECK (status <> 'suspended' OR suspended_at IS NOT NULL),
+    CONSTRAINT chk_business_partner_memberships_termination_requested_at CHECK (status <> 'pending_termination' OR termination_requested_at IS NOT NULL),
+    CONSTRAINT chk_business_partner_memberships_terminated_at CHECK ((status = 'terminated') = (terminated_at IS NOT NULL)),
+    CONSTRAINT uq_business_partner_memberships_id_credit_owner UNIQUE (id, credit_owner_id)
+);
+
+-- credit_owners.open_membership_id may only reference a membership of the same
+-- credit owner. Owners and memberships reference each other, so this foreign
+-- key is added once both tables exist.
+ALTER TABLE credit_owners
+    ADD CONSTRAINT fk_credit_owners_open_membership FOREIGN KEY (open_membership_id, id) REFERENCES business_partner_memberships (id, credit_owner_id);
+
+-- Fence pointer may only reference a non-terminated open membership of the
+-- same owner. Application code clears the pointer on terminate; the trigger
+-- fails closed if a terminated membership is left as the fence.
+CREATE OR REPLACE FUNCTION bnpl.guard_credit_owner_open_membership() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    membership_status text;
+BEGIN
+    IF NEW.open_membership_id IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT m.status INTO membership_status
+    FROM business_partner_memberships m
+    WHERE m.id = NEW.open_membership_id
+      AND m.credit_owner_id = NEW.id;
+
+    IF membership_status IS NULL THEN
+        RAISE EXCEPTION 'open membership fence must reference a membership of the same credit owner'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF membership_status = 'terminated' THEN
+        RAISE EXCEPTION 'open membership fence cannot reference a terminated membership'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF membership_status NOT IN ('pending', 'active', 'suspended', 'pending_termination') THEN
+        RAISE EXCEPTION 'open membership fence status % is not open', membership_status
+            USING ERRCODE = '23514';
+    END IF;
+
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_credit_owner_open_membership ON credit_owners;
+CREATE TRIGGER guard_credit_owner_open_membership BEFORE INSERT OR UPDATE ON credit_owners
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_credit_owner_open_membership();
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_business_partner_memberships_open_credit_owner ON business_partner_memberships (credit_owner_id)
+WHERE
+    status IN ('pending', 'active', 'suspended', 'pending_termination');
+
+CREATE INDEX IF NOT EXISTS idx_business_partner_memberships_partner ON business_partner_memberships (business_partner_id, created_at, id);
 
 -- -----------------------------------------------------------------------------
 -- Customer Profiles
@@ -509,11 +612,9 @@ CREATE INDEX IF NOT EXISTS idx_managed_policy_assignment_version ON policy_assig
 
 CREATE INDEX IF NOT EXISTS idx_policy_assignments_active_lookup ON policy_assignments (subject_type, subject_id, policy_family, valid_from DESC);
 
--- Durable evidence for operational/bulk assignment imports. Each trusted
--- mobile import item is independent and does not resolve through CRS.
--- For trusted mobile imports, subject_id records the CSV national_id when valid,
--- and mobile_hash is NULL (the raw canonical mobile is in trusted_mobile_numbers).
--- The original CSV source file and row number provide the audit cross-reference.
+-- Durable evidence for operational/bulk assignment imports. Each import item
+-- is independent. The original source file and row number provide the audit
+-- cross-reference.
 CREATE TABLE IF NOT EXISTS policy_assignment_imports (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     import_type text NOT NULL,
@@ -534,11 +635,9 @@ CREATE TABLE IF NOT EXISTS policy_assignment_import_items (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     import_id uuid NOT NULL REFERENCES policy_assignment_imports (id) ON DELETE RESTRICT,
     row_number integer NOT NULL,
-    -- National ID for trusted mobile imports (NULL when invalid or unavailable).
-    -- Older import types may use another subject identifier.
+    -- Subject identifier for the imported row (NULL when invalid or unavailable).
     subject_id text NULL,
-    -- Optional legacy mobile fingerprint; trusted registry stores canonical
-    -- raw mobile_e164 in trusted_mobile_numbers instead.
+    -- Optional mobile fingerprint for the imported row.
     mobile_hash text NULL,
     status text NOT NULL,
     error_code text NULL,
@@ -558,34 +657,76 @@ CREATE TABLE IF NOT EXISTS policy_assignment_import_items (
 
 CREATE INDEX IF NOT EXISTS idx_policy_assignment_import_items_import_status ON policy_assignment_import_items (import_id, status, row_number);
 
--- -----------------------------------------------------------------------------
--- Trusted mobile registry
--- -----------------------------------------------------------------------------
--- Import is deliberately independent of Customer Reference Service. The pair
--- is checked against authoritative CRS national_code only when assigning
--- credit. The phone is a mutable lookup key, NOT the stable customer identity.
--- Neither value may be updated by the runtime role.
-CREATE TABLE IF NOT EXISTS trusted_mobile_numbers (
-    mobile_e164 text PRIMARY KEY,
-    national_id text NOT NULL,
-    created_by text NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT chk_trusted_mobile_numbers_mobile CHECK (mobile_e164 ~ '^\+989[0-9]{9}$'),
-    CONSTRAINT chk_trusted_mobile_numbers_national CHECK (national_id ~ '^[0-9]{10}$'),
-    CONSTRAINT chk_trusted_mobile_numbers_created_by CHECK (char_length(created_by) BETWEEN 1 AND 256)
+-- Registered credit kinds. Every credit_kind column references this table, so a
+-- new kind needs a reviewed migration row plus application registration
+-- (model.RegisterCreditKind). `enabled` is financial activation: a kind that
+-- requires an evaluator version must only be enabled once its Checkout Policy
+-- evaluator is registered in code.
+CREATE TABLE credit_kinds (
+    code text PRIMARY KEY CHECK (code ~ '^[a-z][a-z0-9_]{0,63}$'),
+    display_name text NOT NULL CHECK (char_length(btrim(display_name)) BETWEEN 1 AND 128),
+    enabled boolean NOT NULL,
+    requires_evaluator_version boolean NOT NULL
+);
+INSERT INTO credit_kinds (code, display_name, enabled, requires_evaluator_version)
+VALUES ('pay_in_installments', 'Pay in installments', TRUE, TRUE),
+       ('pay_next_month', 'Pay next month', TRUE, TRUE);
+
+-- Financing Plans are repayment arrangements (installment count, initial
+-- payment, schedule) with an identity independent from Policy Maker policies.
+-- Policy Maker decides who may use a plan; the plan decides what the
+-- repayment arrangement is. `current_version` selects the activated published
+-- version and is 0 until the first activation.
+CREATE TABLE financing_plans (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    code text NOT NULL CHECK (code ~ '^[a-z][a-z0-9_]{0,63}$'),
+    name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 200),
+    credit_kind text NOT NULL REFERENCES credit_kinds (code),
+    status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'retired')),
+    current_version integer NOT NULL DEFAULT 0 CHECK (current_version >= 0),
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    CONSTRAINT uq_financing_plans_code UNIQUE (code),
+    CONSTRAINT chk_financing_plans_active_version CHECK (status <> 'active' OR current_version > 0)
 );
 
--- A correction of an imported identity pairing requires an explicit future
--- operator workflow, never a normal UPDATE or DELETE (even by the owner role).
-CREATE OR REPLACE FUNCTION bnpl.guard_trusted_mobile_identity () RETURNS trigger
-LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $trusted_identity$
+-- A version is created as a draft and becomes immutable when published. Terms
+-- never change after insert; only the one-time publication transition is
+-- allowed (see guard_financing_plan_version_update).
+CREATE TABLE financing_plan_versions (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    plan_id uuid NOT NULL REFERENCES financing_plans (id),
+    version integer NOT NULL CHECK (version > 0),
+    installment_count integer NOT NULL CHECK (installment_count BETWEEN 1 AND 12),
+    initial_payment_required boolean NOT NULL,
+    schedule jsonb NOT NULL CHECK (jsonb_typeof(schedule) = 'object'),
+    created_by uuid NOT NULL,
+    created_at timestamptz NOT NULL,
+    published_at timestamptz NULL,
+    published_by uuid NULL,
+    CONSTRAINT uq_financing_plan_versions_plan_version UNIQUE (plan_id, version),
+    CONSTRAINT chk_financing_plan_versions_publication CHECK ((published_at IS NULL) = (published_by IS NULL))
+);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_financing_plan_version_update() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
-    RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'trusted_mobile_identity_immutable', MESSAGE = 'Trusted mobile/national ID pair is immutable';
-END
-$trusted_identity$;
-CREATE TRIGGER trusted_mobile_identity_immutable
-BEFORE UPDATE OR DELETE ON trusted_mobile_numbers FOR EACH ROW
-EXECUTE FUNCTION bnpl.guard_trusted_mobile_identity ();
+    IF OLD.published_at IS NOT NULL OR NEW.published_at IS NULL OR NEW.published_by IS NULL
+        OR NEW.id IS DISTINCT FROM OLD.id OR NEW.plan_id IS DISTINCT FROM OLD.plan_id
+        OR NEW.version IS DISTINCT FROM OLD.version
+        OR NEW.installment_count IS DISTINCT FROM OLD.installment_count
+        OR NEW.initial_payment_required IS DISTINCT FROM OLD.initial_payment_required
+        OR NEW.schedule IS DISTINCT FROM OLD.schedule
+        OR NEW.created_by IS DISTINCT FROM OLD.created_by
+        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'immutable financing plan version' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+DROP TRIGGER IF EXISTS guard_financing_plan_version_update ON financing_plan_versions;
+CREATE TRIGGER guard_financing_plan_version_update BEFORE UPDATE ON financing_plan_versions
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_financing_plan_version_update();
 
 -- Credit allocation configuration is independent of verified customer profiles.
 -- A shared lock fences grants against administrative changes; grants do not
@@ -640,7 +781,7 @@ CREATE TABLE credit_allocation_rules (
     scope text NOT NULL,
     group_code text REFERENCES credit_groups (code),
     eligibility_id uuid REFERENCES credit_eligibility_entries (id),
-    credit_kind text NOT NULL CHECK (credit_kind IN ('pay_in_installments', 'pay_next_month')),
+    credit_kind text NOT NULL REFERENCES credit_kinds (code),
     currency text NOT NULL CHECK (currency = 'IRR'),
     strategy text NOT NULL CHECK (strategy IN ('disabled', 'fixed_limit', 'risk_based', 'deny', 'inherit')),
     fixed_amount_minor bigint NOT NULL DEFAULT 0,
@@ -660,11 +801,6 @@ CREATE UNIQUE INDEX uq_credit_allocation_individual_version ON credit_allocation
 INSERT INTO credit_allocation_rules (scope, credit_kind, currency, strategy, version, created_by, created_at)
 VALUES ('default', 'pay_in_installments', 'IRR', 'disabled', 1, 'bnpl', now()),
        ('default', 'pay_next_month', 'IRR', 'disabled', 1, 'bnpl', now());
-INSERT INTO credit_groups (code, name, enabled, updated_by, updated_at)
-VALUES ('trusted_customers', 'Trusted customers', true, 'bnpl', now());
-INSERT INTO credit_allocation_rules (scope, group_code, credit_kind, currency, strategy, fixed_amount_minor, version, created_by, created_at)
-VALUES ('group', 'trusted_customers', 'pay_in_installments', 'IRR', 'fixed_limit', 2000000000, 1, 'bnpl', now()),
-       ('group', 'trusted_customers', 'pay_next_month', 'IRR', 'fixed_limit', 30000000, 1, 'bnpl', now());
 
 CREATE TABLE credit_requests (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
@@ -673,7 +809,7 @@ CREATE TABLE credit_requests (
     external_customer_id uuid NOT NULL,
     mobile_e164 text NOT NULL CHECK (mobile_e164 ~ '^\+[1-9][0-9]{7,14}$'),
     national_code text NOT NULL CHECK (national_code ~ '^[0-9]{10}$'),
-    credit_kind text NOT NULL CHECK (credit_kind IN ('pay_in_installments', 'pay_next_month')),
+    credit_kind text NOT NULL REFERENCES credit_kinds (code),
     currency text NOT NULL CHECK (currency = 'IRR'),
     status text NOT NULL CHECK (status IN ('pending', 'processing', 'approved', 'rejected', 'canceled')),
     reason_code text NOT NULL DEFAULT '',
@@ -946,7 +1082,7 @@ CREATE TABLE IF NOT EXISTS credit_accounts (
     CONSTRAINT uq_credit_accounts_id_owner UNIQUE (id, credit_owner_id),
     CONSTRAINT uq_credit_accounts_id_owner_currency UNIQUE (id, credit_owner_id, currency),
     CONSTRAINT fk_credit_accounts_origin_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
-    CONSTRAINT chk_credit_accounts_credit_kind CHECK (credit_kind IN ('pay_in_installments', 'pay_next_month')),
+    CONSTRAINT fk_credit_accounts_credit_kind FOREIGN KEY (credit_kind) REFERENCES credit_kinds (code),
     CONSTRAINT chk_credit_accounts_status CHECK (status IN ('active', 'expired', 'revoked')),
     CONSTRAINT chk_credit_accounts_amounts CHECK (limit_amount_minor >= 0 AND exposure_amount_minor >= 0),
     CONSTRAINT chk_credit_accounts_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
@@ -1520,7 +1656,7 @@ CREATE INDEX IF NOT EXISTS idx_merchant_return_destinations_outlet_id ON merchan
 -- Merchants and browsers address a session by the unguessable public_token
 -- (cs_<64 hex>). id is internal-only. External partner sessions carry an
 -- encrypted customer phone and prove possession via OTP on the hosted page;
--- internal sessions are created already bound to a trusted customer.
+-- internal sessions are created already bound to a resolved customer.
 --
 -- status describes the checkout conversation, not payment authority:
 --   open        customer may continue checkout
@@ -1537,7 +1673,7 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     -- shared with merchants and browsers.
     public_token text NOT NULL,
     -- Create path: external_partner (phone OTP on hosted page) or internal
-    -- (pre-bound trusted customer).
+    -- (pre-bound resolved customer).
     origin text NOT NULL,
     -- Owning merchant BNPL profile.
     merchant_profile_id uuid NOT NULL,
@@ -1628,7 +1764,7 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT chk_checkout_sessions_text_lengths CHECK (char_length(idempotency_key) BETWEEN 1 AND 256 AND char_length(merchant_order_id) BETWEEN 1 AND 256 AND char_length(customer_reference) <= 256 AND char_length(return_destination) BETWEEN 1 AND 64 AND char_length(return_url) BETWEEN 1 AND 2048 AND char_length(merchant_state) <= 256),
     CONSTRAINT chk_checkout_sessions_return_destination_format CHECK (return_destination ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
     CONSTRAINT chk_checkout_sessions_cancellation_reason CHECK (cancellation_reason IS NULL OR cancellation_reason IN ('customer_canceled', 'merchant_canceled', 'technical_failure')),
-    CONSTRAINT chk_checkout_sessions_credit_kind CHECK (credit_kind IS NULL OR credit_kind IN ('pay_in_installments', 'pay_next_month')),
+    CONSTRAINT fk_checkout_sessions_credit_kind FOREIGN KEY (credit_kind) REFERENCES credit_kinds (code),
     CONSTRAINT chk_checkout_sessions_evaluation_generation CHECK (evaluation_generation >= 1),
     CONSTRAINT chk_checkout_sessions_contract_link CHECK (
         (status NOT IN ('processing', 'verify_pending', 'verified_by_merchant', 'cancellation_pending') OR contract_id IS NOT NULL)
@@ -1670,7 +1806,7 @@ COMMENT ON COLUMN checkout_sessions.id IS 'Internal checkout session primary key
 
 COMMENT ON COLUMN checkout_sessions.public_token IS 'Unguessable public checkout handle (cs_<64 hex>); the only identifier shared with merchants and browsers.';
 
-COMMENT ON COLUMN checkout_sessions.origin IS 'Create path: external_partner (phone OTP on hosted page) or internal (pre-bound trusted customer).';
+COMMENT ON COLUMN checkout_sessions.origin IS 'Create path: external_partner (phone OTP on hosted page) or internal (pre-bound resolved customer).';
 
 COMMENT ON COLUMN checkout_sessions.offer_preparation_mode IS 'Immutable snapshot of merchant_outlets.offer_preparation_mode at Partner Create.';
 
@@ -2253,7 +2389,7 @@ CREATE TABLE IF NOT EXISTS merchant_credit_kind_eligibilities (
     enabled boolean NOT NULL,
     updated_at timestamptz NOT NULL,
     PRIMARY KEY (merchant_profile_id, credit_kind),
-    CONSTRAINT chk_merchant_credit_kind CHECK (credit_kind IN ('pay_in_installments', 'pay_next_month'))
+    CONSTRAINT fk_merchant_credit_kind FOREIGN KEY (credit_kind) REFERENCES credit_kinds (code)
 );
 
 -- -----------------------------------------------------------------------------
@@ -3166,7 +3302,7 @@ GRANT SELECT, INSERT ON bnpl.credit_owners TO bnpl;
 -- Row locks require an UPDATE privilege in PostgreSQL. The identity trigger
 -- rejects actual changes to id or national_code; only the key-preserving
 -- privilege needed by SELECT FOR UPDATE is granted to the Runtime role.
-GRANT UPDATE (id) ON bnpl.credit_owners TO bnpl;
+GRANT UPDATE (id, credit_scope, open_membership_id) ON bnpl.credit_owners TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.customer_profiles TO bnpl;
 
@@ -3199,8 +3335,6 @@ GRANT SELECT, INSERT ON bnpl.credit_group_memberships TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_allocation_rules TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_requests TO bnpl;
 GRANT UPDATE (status, reason_code, decision_id, allocation_rule_id, queue_source, next_attempt_at, lease_token, lease_until, updated_at, completed_at) ON bnpl.credit_requests TO bnpl;
-
-GRANT SELECT, INSERT ON bnpl.trusted_mobile_numbers TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.policy_assignment_import_items TO bnpl;
 
@@ -3334,5 +3468,27 @@ GRANT SELECT, INSERT ON bnpl.repayment_batch_settlement_allocations TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_credit_kind_eligibilities TO bnpl;
 
 GRANT UPDATE (enabled, updated_at) ON bnpl.merchant_credit_kind_eligibilities TO bnpl;
+
+GRANT SELECT ON bnpl.credit_kinds TO bnpl;
+
+GRANT EXECUTE ON FUNCTION bnpl.guard_financing_plan_version_update () TO bnpl;
+
+GRANT EXECUTE ON FUNCTION bnpl.guard_credit_owner_open_membership () TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.financing_plans TO bnpl;
+
+GRANT UPDATE (status, current_version, updated_at) ON bnpl.financing_plans TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.financing_plan_versions TO bnpl;
+
+GRANT UPDATE (published_at, published_by) ON bnpl.financing_plan_versions TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.business_partners TO bnpl;
+
+GRANT UPDATE (display_name, status, updated_at) ON bnpl.business_partners TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.business_partner_memberships TO bnpl;
+
+GRANT UPDATE (status, suspended_at, termination_requested_at, terminated_at, last_decision_id, updated_at) ON bnpl.business_partner_memberships TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_installment_charge (), bnpl.guard_installment_settlement (), bnpl.guard_payment_attempt_freeze (), bnpl.guard_payment_items (), bnpl.verify_payment_snapshot_commit (), bnpl.reject_claimed_installment_payment_attempt () TO bnpl;

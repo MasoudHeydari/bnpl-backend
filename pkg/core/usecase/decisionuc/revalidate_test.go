@@ -206,7 +206,7 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 	h.branch.EXPECT().Tx(h.tx).Return(h.branchTQ).Once()
 	h.credit.EXPECT().Tx(h.tx).Return(h.creditTQ).Once()
 
-	// Persisted Decision uses trusted v2 (full financing) under the launch
+	// Persisted Decision uses checkout v2 (three installments, full financing) under the launch
 	// reject business rule — matching Active() for new decisions.
 	v2 := checkoutv2.New()
 	activeRule := businessrule.Active()

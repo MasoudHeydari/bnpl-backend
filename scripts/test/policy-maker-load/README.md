@@ -50,7 +50,7 @@ git-ignored because they are machine specific.
 | --- | --- | --- |
 | `POLICY_LOAD_FULL` | unset | `1` selects the full preset (1000 policies, 30s, `max` phase, 64 workers). |
 | `POLICY_LOAD_POLICIES` | 50 (full: 1000) | Published policies per family (global scope). Hard maximum 1000, the per-scope runtime candidate cap. |
-| `POLICY_LOAD_MEMBERS` | 0 | Credit owners placed in the `trusted_customers` group. Requests then call `FenceMembership` + `OwnerScopes`. Seeded with set-based SQL in batches of 50k. |
+| `POLICY_LOAD_MEMBERS` | 0 | Credit owners placed in the `load_test_group` group. Requests then call `FenceMembership` + `OwnerScopes`. Seeded with set-based SQL in batches of 50k. |
 | `POLICY_LOAD_DURATION` | 3s (full: 30s) | Duration of each phase. |
 | `POLICY_LOAD_PHASES` | `10000,30000` (full adds `max`) | Requests/minute per phase; `max` is an unthrottled closed loop. |
 | `POLICY_LOAD_WORKERS` | 32 (full: 64) | Concurrent request goroutines (pool connections = min(workers, 48)). |

@@ -122,6 +122,11 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 				return err
 			}
 
+			assessment, err := uc.purchaseGate.Assess(ctx, tx, profile.CreditOwnerID)
+			if err != nil {
+				return err
+			}
+
 			for _, kind := range supportedCreditKinds {
 				monthlyBlocked := false
 				if kind == model.PayNextMonthCreditKind {
@@ -158,7 +163,9 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 				default:
 					return err
 				}
+
 				item.CreditKind = kind
+				item = applyScopeGate(item, assessment, currency)
 				item.CreditRequest, err = uc.latestCreditRequest(ctx, tx, profile.ID, kind)
 				if err != nil {
 					return err

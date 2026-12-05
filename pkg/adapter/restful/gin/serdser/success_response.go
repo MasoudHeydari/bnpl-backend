@@ -25,6 +25,20 @@ const (
 	SuccessCodeCreditRequestRejected      SuccessCode = "CREDIT_REQUEST_REJECTED"
 	SuccessCodeCreditAllocationConfigured SuccessCode = "CREDIT_ALLOCATION_CONFIGURED"
 	SuccessCodeCreditAllocationRetrieved  SuccessCode = "CREDIT_ALLOCATION_RETRIEVED"
+	// SuccessCodeFinancingPlanConfigured indicates a financing plan write succeeded.
+	SuccessCodeFinancingPlanConfigured SuccessCode = "FINANCING_PLAN_CONFIGURED"
+	// SuccessCodeFinancingPlanRetrieved indicates a financing plan read succeeded.
+	SuccessCodeFinancingPlanRetrieved SuccessCode = "FINANCING_PLAN_RETRIEVED"
+	// SuccessCodeBusinessPartnerMembershipUpdated indicates a membership command succeeded.
+	SuccessCodeBusinessPartnerMembershipUpdated SuccessCode = "BUSINESS_PARTNER_MEMBERSHIP_UPDATED"
+	// SuccessCodeBusinessPartnerMembershipRetrieved indicates a membership read succeeded.
+	SuccessCodeBusinessPartnerMembershipRetrieved SuccessCode = "BUSINESS_PARTNER_MEMBERSHIP_RETRIEVED"
+	// SuccessCodeBusinessPartnerCreated indicates a business partner was onboarded.
+	SuccessCodeBusinessPartnerCreated SuccessCode = "BUSINESS_PARTNER_CREATED"
+	// SuccessCodeBusinessPartnerRetrieved indicates a business partner read succeeded.
+	SuccessCodeBusinessPartnerRetrieved SuccessCode = "BUSINESS_PARTNER_RETRIEVED"
+	// SuccessCodeBusinessPartnerUpdated indicates an idempotent business partner create replay.
+	SuccessCodeBusinessPartnerUpdated SuccessCode = "BUSINESS_PARTNER_UPDATED"
 	// SuccessCodeDecisionCreated indicates that a decision was created.
 	SuccessCodeDecisionCreated SuccessCode = "DECISION_CREATED"
 
@@ -527,4 +541,12 @@ var (
 	SuccessMessagePolicyConfigured              = SuccessMessageKey{value: "success.policy_configured"}
 	SuccessMessageCreditAllocationConfigured    = SuccessMessageKey{value: "success.credit_allocation_configured"}
 	SuccessMessageCreditAllocationRetrieved     = SuccessMessageKey{value: "success.credit_allocation_retrieved"}
+	SuccessMessageFinancingPlanConfigured       = SuccessMessageKey{value: "success.financing_plan_configured"}
+	SuccessMessageFinancingPlanRetrieved        = SuccessMessageKey{value: "success.financing_plan_retrieved"}
+
+	SuccessMessageBusinessPartnerMembershipUpdated   = SuccessMessageKey{value: "success.business_partner_membership_updated"}
+	SuccessMessageBusinessPartnerMembershipRetrieved = SuccessMessageKey{value: "success.business_partner_membership_retrieved"}
+	SuccessMessageBusinessPartnerCreated             = SuccessMessageKey{value: "success.business_partner_created"}
+	SuccessMessageBusinessPartnerRetrieved           = SuccessMessageKey{value: "success.business_partner_retrieved"}
+	SuccessMessageBusinessPartnerUpdated             = SuccessMessageKey{value: "success.business_partner_updated"}
 )

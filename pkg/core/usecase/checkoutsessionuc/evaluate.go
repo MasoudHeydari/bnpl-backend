@@ -184,6 +184,7 @@ func isSessionTerminalDecisionDenial(reasonCodes []string) bool {
 
 		case model.CreditLimitMissingDecisionReason,
 			model.CollectionsDefaultBlocksNewCreditDecisionReason,
+			model.CreditScopePurchaseBlockedDecisionReason,
 			model.CollectionsGracePeriodExceededDecisionReason,
 			model.CustomerProfileNotActiveDecisionReason,
 			model.MerchantProfileNotActiveDecisionReason,

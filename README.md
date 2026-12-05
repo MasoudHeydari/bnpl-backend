@@ -169,8 +169,6 @@ Direct CLI usage:
 ./build/bin/bnpl                                            # start HTTP server (default command)
 ./build/bin/bnpl-dbadmin-development --config configs/dbadmin.yaml db init-dev                                # reset schema and apply embedded bootstrap SQL
 ./build/bin/bnpl-dbadmin-development --config configs/dbadmin.yaml db migrate                                 # apply filesystem migrations
-./build/bin/bnpl policy-assignment import-trusted \
-  --file assets/csv/trusted-customers/trusted-customers.csv --actor ops@example          # bulk-assign the trusted policy bundle
 ```
 
 Full operational guide: [doc/operations.md](doc/operations.md)

@@ -26,7 +26,7 @@ func TestCatalogParity(t *testing.T) {
 		seenCodes[perm.Code] = struct{}{}
 	}
 
-	require.Len(t, all, 67, "includes four policy management permissions")
+	require.Len(t, all, 72, "includes four policy management, two financing plan and three business partner permissions")
 	require.Contains(t, seenCodes, "bnpl:creditlimits:create:self")
 	require.Contains(t, seenCodes, "bnpl:decisions:create:self")
 	require.Contains(t, seenCodes, "bnpl:contracts:approve")
@@ -39,6 +39,8 @@ func TestCatalogParity(t *testing.T) {
 	require.Contains(t, seenCodes, "bnpl:credit:allocations:read:any")
 	require.Contains(t, seenCodes, "bnpl:credit:allocations:manage:any")
 	require.Contains(t, seenCodes, "bnpl:credit:requests:read:any")
+	require.Contains(t, seenCodes, "bnpl:financingplans:read:any")
+	require.Contains(t, seenCodes, "bnpl:financingplans:manage:any")
 }
 
 func TestCatalogGroupingsCoverAllWithoutDuplicates(t *testing.T) {

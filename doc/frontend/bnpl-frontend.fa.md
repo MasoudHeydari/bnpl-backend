@@ -30,6 +30,8 @@ BNPL اکنون **دو محصول اعتباری مستقل** دارد. موجو
 
 **`credit_kind` ≠ `repayment_plan`.** Kind حساب اعتبار را انتخاب می‌کند؛ Plan فقط تصویر طول سیاست اقساطی است. اعتبار ماهانه `installment_count=1` دارد و `repayment_plan` را حذف می‌کند.
 
+**ظرفیت و خرج‌کردنی:** `limit_amount_minor` سقف است. `outstanding_amount_minor` exposure متعهدشده است. `remaining_amount_minor` برابر limit منهای outstanding است و هنگام مسدود بودن خرید همچنان نمایش داده می‌شود. `available_amount_minor` فیلد سازگاری قدیمی است؛ کلاینت‌های جدید `remaining_amount_minor` و `spendable_amount_minor` را ترجیح دهند. `spendable_amount_minor` مبلغ قابل خرید **هم‌اکنون** است و وقتی `purchase_allowed=false` برابر صفر است. **`CreditScope` و وضعیت عضویت سازمانی در API/UI عمومی نباید نمایش داده شوند**؛ فقط از `purchase_allowed` و `credit_usage` استفاده کنید.
+
 **قاعده تأمین مالی فعال (لانچ):** فقط تأمین کامل (`full-financing-only`). اگر موجودی همان محصول کافی نباشد، تصمیم/آفر **رد** می‌شود. قواعد catalog برای مابه‌التفاوت پیش‌پرداخت و excess-financing **غیرفعال**اند — UI مسیر پیش‌پرداخت جزئی را به‌عنوان رفتار production نسازید.
 
 **Exposure:** اعتبار قابل‌استفاده = سقف محصول − اصل معوق **فعال** همان CreditAccount. Decision/Offer و قرارداد `payment_pending` موجودی را کم نمی‌کنند. مصرف اعتبار فقط با `active` شدن قرارداد است.
@@ -165,6 +167,8 @@ Accept-Language: fa-IR
         "credit_usage": { "status": "allowed" },
         "limit_amount_minor": 2000000000,
         "available_amount_minor": 500000000,
+        "spendable_amount_minor": 500000000,
+        "purchase_allowed": true,
         "currency": "IRR",
         "expires_at": "2027-11-19T10:41:34Z",
         "credit_request": { "id": "00000000-0000-4000-8000-000000000001", "status": "approved", "requested_at": "2026-11-19T12:00:00Z" }
@@ -174,7 +178,9 @@ Accept-Language: fa-IR
         "status": "active",
         "credit_usage": { "status": "restricted", "reason": "previous_month_unpaid" },
         "limit_amount_minor": 30000000,
-        "available_amount_minor": 30000000,
+        "available_amount_minor": 0,
+        "spendable_amount_minor": 0,
+        "purchase_allowed": false,
         "currency": "IRR",
         "expires_at": "2027-11-19T10:41:34Z",
         "credit_request": { "id": "00000000-0000-4000-8000-000000000002", "status": "approved", "requested_at": "2026-11-19T12:00:00Z" }
@@ -191,9 +197,15 @@ Accept-Language: fa-IR
 
 **`credit_request.status`:** `pending` | `processing` | `approved` | `rejected` | `canceled`. پیش از ثبت درخواست این فیلد وجود ندارد و مستقل از وضعیت حساب اعتبار است.
 
-**`credit_usage.status`:** `allowed` | `restricted` | `unavailable`. برای `restricted`، `reason` عمومی می‌تواند شامل `previous_month_unpaid`، `collections_default`، `collections_due`، `credit_usage_restricted` باشد.
+**فیلدهای هر محصول:** `credit_kind`، `status`، `limit_amount_minor`، `outstanding_amount_minor`، `remaining_amount_minor`، `available_amount_minor`، `spendable_amount_minor`، `purchase_allowed`، `credit_usage`.
 
-**حضور فیلدهای پولی:** فقط در `active`؛ برای `not_assigned`/`expired` صفر جعلی نسازید. همیشه **دو کارت محصول** بسازید و موجودی‌ها را جمع نکنید.
+**`credit_usage.status`:** `allowed` | `restricted` | `unavailable`. برای `restricted`، `reason` عمومی شامل `previous_month_unpaid`، `collections_default`، `collections_due`، `credit_usage_restricted` (مسدودسازی scope/عضویت بدون افشای scope). CTA خرید را از `purchase_allowed` و `spendable_amount_minor` بگیرید.
+
+**تعلیق عضویت سازمانی:** ممکن است `limit` و `available` نمایش داده شود ولی `purchase_allowed=false` و `spendable_amount_minor=0` باشد؛ بازپرداخت اقساط همچنان مجاز است.
+
+**پایان عضویت سازمانی:** محصول مربوطه می‌تواند `status=not_assigned` شود؛ آن را اعتبار شخصی قابل مصرف نشان ندهید.
+
+**حضور فیلدهای پولی:** فقط در `active` (به‌همراه `purchase_allowed` و `spendable_amount_minor`)؛ برای `not_assigned`/`expired` صفر جعلی نسازید. همیشه **دو کارت محصول** بسازید و `available_amount_minor` / `spendable_amount_minor` را جمع نکنید.
 
 اگر تجمیعی `not_assigned` باشد، ابتدا `credit_request` را بررسی کنید. `CREDIT_REQUEST_RECEIVED` نشان‌دهنده ثبت موفق درخواست در انتظار است، نه رد اعتبار. در `CREDIT_REQUEST_REJECTED` با دلیل `CREDIT_REQUEST_IDENTITY_MISMATCH` درخواست جدید لازم است. متن `meta.message` را نمایش دهید.
 

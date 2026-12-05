@@ -38,7 +38,7 @@ func normalizeCreateCheckoutPaymentInput(
 // Callers must pass already-canonical party_type values.
 //
 // BNPL party contract:
-//   - payer.party_type = customer, payer.party_id nonblank trusted customer id
+//   - payer.party_type = customer, payer.party_id nonblank CRS customer_id
 //   - payee copied from PrepareCollectionObligation payment_recipient_*
 //     (platform requires empty party_id; other recipient types require an id)
 func validateCreateCheckoutPaymentInput(input extcheckoutpayment.CreateCheckoutPaymentInput) error {
@@ -67,7 +67,7 @@ func validateCreateCheckoutPaymentInput(input extcheckoutpayment.CreateCheckoutP
 	}
 
 	if strings.TrimSpace(input.PayerID) == "" {
-		return cerr.InvalidArgument(fmt.Errorf("%s: trusted customer payer id is required", op))
+		return cerr.InvalidArgument(fmt.Errorf("%s: customer payer id is required", op))
 	}
 
 	switch input.PayeeType {

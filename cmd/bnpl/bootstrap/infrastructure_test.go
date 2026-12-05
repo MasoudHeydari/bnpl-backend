@@ -89,11 +89,6 @@ func noopTestConfig() *config.Config {
 					{ID: "m1", Secret: model.NewSecret("dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=")},
 				},
 			},
-			PolicyAssignment: config.PolicyAssignment{
-				MobileHashPepperKeys: config.KeyEntries{
-					{ID: "v1", Secret: model.NewSecret("test-policy-assignment-mobile-hash-pepper-32b")},
-				},
-			},
 		},
 		Infrastructure: config.Infrastructure{
 			Clock: config.Clock{

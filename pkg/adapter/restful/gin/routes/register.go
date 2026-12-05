@@ -3,7 +3,9 @@ package routes
 import (
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/businesspartnerrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/financingplanrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/policymanagementrs"
 
 	"github.com/gin-gonic/gin"
@@ -106,6 +108,8 @@ func Register(
 	customercreditrs.Register(v1, customerCreditUseCase, opts.CustomerCredit)
 	creditallocationrs.Register(v1, opts.CreditAllocation, opts.CreditAllocationOptions)
 	policymanagementrs.Register(v1, opts.PolicyManagement)
+	financingplanrs.Register(v1, opts.FinancingPlan)
+	businesspartnerrs.Register(v1, opts.BusinessPartnerMembership, opts.BusinessPartner)
 
 	return nil
 }

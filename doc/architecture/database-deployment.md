@@ -22,8 +22,6 @@ Each compiles the corresponding `./cmd/bnpl` or `./cmd/bnpl-dbadmin` entrypoint 
 linker settings. Runtime has no db/init/migrate commands. DB Admin has no serve,
 policy-import, payment or business worker capability. Both default help/unknown
 commands are safe; DB Admin's Docker default is `--help`, never initialization.
-The business `policy-assignment import-trusted` command remains with Runtime and
-verifies the normal connection's safety before executing.
 
 Lifecycle targets: `db-init-development`, `db-init-production`,
 `db-migrate-development`, `db-migrate-production`. `init-dev`/`init-prod` are

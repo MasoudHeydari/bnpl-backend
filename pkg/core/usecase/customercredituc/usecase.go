@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
@@ -52,7 +53,6 @@ type UseCase struct {
 	creditAssessmentClient extcreditassessment.Client
 	customerResolver       extcustomer.Resolver
 	policyAssignment       repo.PolicyAssignment
-	trustedMobile          repo.TrustedMobile
 	sharedCredit           repo.SharedCredit
 	creditAllocation       repo.CreditAllocation
 	initialLimitPolicies   *initialcreditlimit.Registry
@@ -62,6 +62,7 @@ type UseCase struct {
 	idGenerator            identifier.Generator
 	observer               Observer
 	logger                 log.Logger
+	purchaseGate           purchasegate.Decider
 }
 
 // New constructs a customer credit use case.
@@ -85,11 +86,11 @@ func New(
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,
 	observer Observer,
-	trustedMobile repo.TrustedMobile,
 	sharedCredit repo.SharedCredit,
 	creditAllocation repo.CreditAllocation,
 	monthlyLimitRef policy.Ref,
 	logger log.Logger,
+	purchaseGate purchasegate.Decider,
 ) (*UseCase, error) {
 	const op = "customercredituc.New"
 
@@ -169,10 +170,6 @@ func New(
 		return nil, fmt.Errorf("%s: observer is required", op)
 	}
 
-	if trustedMobile == nil {
-		return nil, fmt.Errorf("%s: trusted mobile repository is required", op)
-	}
-
 	if sharedCredit == nil {
 		return nil, fmt.Errorf("%s: shared credit repository is required", op)
 	}
@@ -187,6 +184,10 @@ func New(
 
 	if logger == nil {
 		return nil, fmt.Errorf("%s: logger is required", op)
+	}
+
+	if purchaseGate == nil {
+		return nil, fmt.Errorf("%s: purchase gate is required", op)
 	}
 
 	return &UseCase{
@@ -204,10 +205,10 @@ func New(
 		creditAssessmentClient: creditAssessmentClient,
 		customerResolver:       customerResolver,
 		policyAssignment:       policyAssignment,
-		trustedMobile:          trustedMobile,
 		sharedCredit:           sharedCredit,
 		creditAllocation:       creditAllocation,
 		logger:                 logger,
+		purchaseGate:           purchaseGate,
 		initialLimitPolicies:   initialLimitPolicies,
 		defaultInitialLimitRef: defaultInitialLimitRef,
 		monthlyLimitRef:        monthlyLimitRef,

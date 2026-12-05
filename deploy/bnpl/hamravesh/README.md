@@ -8,8 +8,7 @@ Independent BNPL deployment for namespace `parstis-technology-dpay-dev`.
 | --- | --- |
 | `compose.yaml` | Always-on `bnpl` app (Darkoob; Alloy logging image + BNPL-local log disk) |
 | `logging/` | Edge Alloy + supervisord + logrotate configs baked into `runtime-development-alloy` |
-| `jobs.yaml` | One-shot `bnpl-migrate` / `bnpl-init` / `bnpl-import-trusted-customers` |
-| `trusted-customers.csv` | Trusted-cohort mobiles baked into the runtime image for the import job |
+| `jobs.yaml` | One-shot `bnpl-migrate` / `bnpl-init` |
 | `certs/` | Dev outbound gRPC mTLS PEMs baked into `runtime-development` |
 | `secrets.example` | Panel checklist for secret ENV only (not an `env_file`) |
 | `Makefile` | Build/push runtime + dbadmin images to `registry.hamdocker.ir` |
@@ -17,9 +16,7 @@ Independent BNPL deployment for namespace `parstis-technology-dpay-dev`.
 Canonical BNPL runtime ENV: repo-root
 [`.env.dev.hamravesh.example`](../../../.env.dev.hamravesh.example)
 (keep in sync with `compose.yaml`). Migrate/init jobs carry placeholders from
-[`configs/dbadmin.yaml`](../../../configs/dbadmin.yaml). The trusted-customer
-import job uses the runtime image and the same runtime ENV shape as `compose.yaml`
-`bnpl` (TLS paths point at image-baked certs under `/home/bnpluser/app/certs/`).
+[`configs/dbadmin.yaml`](../../../configs/dbadmin.yaml).
 
 ### Sentry (error reporting)
 
@@ -54,18 +51,11 @@ Keep `LOG_PRETTY_PRINT=false` so Alloy tails compact JSONL (`LOG_LEVEL` may be
 - Darkoob disks are per-app. Do not rely on shared volumes between `bnpl` and
   collectors; Edge Alloy pushes to Central Alloy instead.
 - `jobs.yaml` must use **flow-form** exec arrays on one line, e.g.
-  `command: ["db", "migrate"]` /
-  `["policy-assignment", "import-trusted", "--file", "...", "--actor", "..."]`.
-  A single string or a block-style YAML list becomes one Cobra argv and fails
-  with `unknown command "policy-assignment import-trusted ..."`.
+  `command: ["db", "migrate"]`. A single string or a block-style YAML list
+  becomes one Cobra argv and fails with an unknown-command error.
 - Development runtime images bake `certs/` into
-  `/home/bnpluser/app/certs/{ca,bnpl-service}.{crt,key}` and bake
-  `trusted-customers.csv` into
-  `assets/csv/trusted-customers/trusted-customers.csv`. Do not set
+  `/home/bnpluser/app/certs/{ca,bnpl-service}.{crt,key}`. Do not set
   `BNPL_GRPC_*_PEM_BASE64` in Darkoob for this flow.
-- Run `bnpl-import-trusted-customers` once after Customer Reference and BNPL DB
-  are ready. Edit `trusted-customers.csv`, rebuild/push the runtime image, then
-  deploy the one-shot job. Import is additive/idempotent.
 
 ## Images
 

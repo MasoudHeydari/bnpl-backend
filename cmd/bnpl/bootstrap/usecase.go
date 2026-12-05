@@ -22,6 +22,9 @@ import (
 	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
 	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/collectionsuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
@@ -31,6 +34,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentreconciliationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/healthcheckuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
@@ -124,6 +128,16 @@ type UseCases struct {
 	CreditAllocation *creditallocationuc.UseCase
 	// PolicyManagement owns published business policy administration.
 	PolicyManagement *policymanagementuc.UseCase
+
+	// FinancingPlan administers Financing Plans and their immutable versions.
+	FinancingPlan *financingplanuc.UseCase
+
+	// BusinessPartner validates and reads organizational credit sponsors.
+	BusinessPartner *businesspartneruc.UseCase
+
+	// BusinessPartnerMembership runs the organizational credit membership
+	// lifecycle and credit scope transfers.
+	BusinessPartnerMembership *businesspartnermembershipuc.UseCase
 
 	// ShortLink creates and resolves modular opaque URL short links.
 	ShortLink *shortlinkuc.UseCase
@@ -223,6 +237,18 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.Logger.With("customer_id", customerID.String(), "error", err.Error()).Error(corelog.Msg("collections customer assessment failed"))
 	})
 
+	// The purchase gate enforces the credit scope (membership lifecycle) on
+	// every new-credit path; the guard layers it in front of collections.
+	purchaseGate, err := purchasegate.New(a.Repos.CreditOwner)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: initialize purchase gate: %w", op, err)
+	}
+
+	usageGuard, err := purchasegate.NewGuard(purchaseGate, collectionsUseCase)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: initialize purchase usage guard: %w", op, err)
+	}
+
 	decisionObserver, err := observer.NewDecision(a.Infrastructure.Logger)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize decision observer: %w", op, err)
@@ -252,7 +278,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.IdentifierGenerator,
 		jurisdictions,
 		a.Infrastructure.Metrics,
-		collectionsUseCase,
+		usageGuard,
 		admissionReference,
 		a.Repos.MerchantReferenceVersions,
 		decisionObserver,
@@ -372,7 +398,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		jurisdictions,
 		a.Infrastructure.Logger,
 		a.Infrastructure.Metrics,
-		collectionsUseCase,
+		usageGuard,
 		contractObserver,
 	)
 	if err != nil {
@@ -462,6 +488,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.Saga,
 		sagaExecutorUseCase,
 		confirmationSagaDefinition,
+		purchaseGate,
 		checkoutSessionObserver,
 	)
 	if err != nil {
@@ -594,11 +621,11 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.IdentifierGenerator,
 		collectionsPolicies.Current,
 		customerCreditObserver,
-		a.Repos.TrustedMobile,
 		sharedCreditRepo,
 		a.Repos.CreditAllocation,
 		initialcreditcatalog.MonthlyRef(),
 		a.Infrastructure.Logger,
+		purchaseGate,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize customer credit use case: %w", op, err)
@@ -617,7 +644,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 	creditAllocationUseCase, err := creditallocationuc.New(
 		a.Pool,
 		a.Repos.CreditAllocation,
-		a.Repos.TrustedMobile,
 		a.Infrastructure.Clock,
 		installmentLimitPolicy,
 		monthlyLimitPolicy,
@@ -819,6 +845,39 @@ func (a *App) NewUseCases() (UseCases, error) {
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct policy management: %w", op, err)
 	}
+
+	financingPlanUseCase, err := financingplanuc.New(a.Pool, a.Repos.FinancingPlan, a.Infrastructure.Clock)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct financing plan use case: %w", op, err)
+	}
+
+	// Production must replace RequireGuarantee with a real validator; until
+	// then activation and scope transfer fail closed.
+	businessPartnerUseCase, err := businesspartneruc.New(
+		a.Pool,
+		a.Repos.BusinessPartner,
+		a.External.IdentityOrganizationClient,
+		businesspartneruc.RequireGuarantee{},
+		a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct business partner use case: %w", op, err)
+	}
+
+	businessPartnerMembershipUseCase, err := businesspartnermembershipuc.New(
+		a.Pool,
+		a.Repos.BusinessPartner,
+		a.Repos.BusinessPartnerMembership,
+		a.Repos.CreditOwner,
+		a.Repos.Decision,
+		businessPartnerUseCase,
+		a.Infrastructure.FingerprintHasher,
+		a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct business partner membership use case: %w", op, err)
+	}
+
 	managedRuntime, err := policymanagementuc.NewRuntime(a.Repos.ManagedPolicy, policyRegistry, a.Infrastructure.Clock)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct managed runtime: %w", op, err)
@@ -885,6 +944,9 @@ func (a *App) NewUseCases() (UseCases, error) {
 		CustomerCredit:                     customerCreditUseCase,
 		CreditAllocation:                   creditAllocationUseCase,
 		PolicyManagement:                   policyManagement,
+		FinancingPlan:                      financingPlanUseCase,
+		BusinessPartner:                    businessPartnerUseCase,
+		BusinessPartnerMembership:          businessPartnerMembershipUseCase,
 		ShortLink:                          shortLinkUseCase,
 		RepaymentReminder:                  repaymentReminderUseCase,
 		Collections:                        collectionsUseCase,

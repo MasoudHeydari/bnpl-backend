@@ -186,7 +186,7 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 	installmentCQ := mock.NewInstallmentConnQueryer(t)
 	checkoutClient := mock.NewCheckoutPaymentClient(t)
 	checkoutPolicies := mustTestCheckoutRegistry(t)
-	policyRef := checkoutcatalog.TrustedRef()
+	policyRef := checkoutcatalog.ThreeInstallmentRef()
 
 	contractID := model.ContractID(uuid.New())
 	decisionID := model.DecisionID(uuid.New())

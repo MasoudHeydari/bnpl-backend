@@ -113,6 +113,20 @@ const (
 
 	// PolicyGovernanceDecisionType records an approved business policy publication or activation.
 	PolicyGovernanceDecisionType DecisionType = "policy_governance"
+
+	// MembershipDecisionType records a business partner membership lifecycle
+	// transition that eligibility, restriction, or credit_limit decisions do
+	// not express, such as pending_termination and terminated.
+	//
+	// Termination is recorded as ApprovedDecisionOutcome with stable reason
+	// codes describing the cause. Membership accept/reject reuses
+	// EligibilityDecisionType, suspend reuses RestrictionDecisionType, and
+	// expiry reuses CreditLimitDecisionType.
+	MembershipDecisionType DecisionType = "membership"
+
+	// CreditScopeDecisionType records a governed credit scope transfer
+	// (personal <-> organizational) for a credit owner. Internal-only.
+	CreditScopeDecisionType DecisionType = "credit_scope"
 )
 
 // IsValid reports whether the decision type is known by the domain.
@@ -122,7 +136,9 @@ func (t DecisionType) IsValid() bool {
 		CreditLimitDecisionType,
 		RestrictionDecisionType,
 		ContractApprovalDecisionType,
-		ManualOverrideDecisionType, PolicyGovernanceDecisionType:
+		ManualOverrideDecisionType, PolicyGovernanceDecisionType,
+		MembershipDecisionType,
+		CreditScopeDecisionType:
 		return true
 
 	default:
@@ -138,6 +154,16 @@ func (t DecisionType) allowsOutcome(o DecisionOutcome) bool {
 		case ApprovedDecisionOutcome,
 			DeniedDecisionOutcome,
 			ConditionalDecisionOutcome:
+			return true
+
+		default:
+			return false
+		}
+
+	case MembershipDecisionType, CreditScopeDecisionType:
+		switch o {
+		case ApprovedDecisionOutcome,
+			DeniedDecisionOutcome:
 			return true
 
 		default:
@@ -201,6 +227,18 @@ const (
 	CheckoutKeyDecisionTargetType      DecisionTargetType = "checkout_key"
 	PolicyVersionDecisionTargetType    DecisionTargetType = "policy_version"
 	PolicyAssignmentDecisionTargetType DecisionTargetType = "policy_assignment"
+
+	// BusinessPartnerDecisionTargetType indicates the decision applies to a
+	// business partner (BusinessPartnerID).
+	BusinessPartnerDecisionTargetType DecisionTargetType = "business_partner"
+
+	// BusinessPartnerMembershipDecisionTargetType indicates the decision
+	// applies to a business partner membership (BusinessPartnerMembershipID).
+	BusinessPartnerMembershipDecisionTargetType DecisionTargetType = "business_partner_membership"
+
+	// CreditOwnerDecisionTargetType indicates the decision applies to a credit
+	// owner (CreditOwnerID), for example a credit scope transfer.
+	CreditOwnerDecisionTargetType DecisionTargetType = "credit_owner"
 )
 
 // IsValid reports whether the decision target type is known by the domain.
@@ -210,7 +248,10 @@ func (t DecisionTargetType) IsValid() bool {
 		MerchantProfileDecisionTargetType,
 		MerchantOutletDecisionTargetType,
 		ContractDecisionTargetType,
-		CheckoutKeyDecisionTargetType, PolicyVersionDecisionTargetType, PolicyAssignmentDecisionTargetType:
+		CheckoutKeyDecisionTargetType, PolicyVersionDecisionTargetType, PolicyAssignmentDecisionTargetType,
+		BusinessPartnerDecisionTargetType,
+		BusinessPartnerMembershipDecisionTargetType,
+		CreditOwnerDecisionTargetType:
 		return true
 
 	default:

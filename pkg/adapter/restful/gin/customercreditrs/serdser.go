@@ -16,15 +16,24 @@ import (
 // creditSummaryResponse is the customer-facing credit inquiry payload.
 //
 // Field presence depends on status:
-//   - active: limit_amount_minor, available_amount_minor, currency, and expires_at when set
+//   - active: limit/outstanding/remaining/spendable amounts, currency, purchase_allowed,
+//     and expires_at when set (remaining stays visible while purchase_allowed is false)
 //   - not_assigned: status only (assessment has not occurred)
 //   - expired: status and expires_at only (reassessment required)
+//
+// CreditScope is an internal BNPL concept and must never appear here.
 type creditSummaryResponse struct {
-	CreditRequest        *model.CreditRequestSummary  `json:"credit_request,omitempty"`
-	CreditUsage          customercredituc.CreditUsage `json:"credit_usage"`
-	LimitAmountMinor     *uint64                      `json:"limit_amount_minor,omitempty" example:"90000000"`
-	AvailableAmountMinor *uint64                      `json:"available_amount_minor,omitempty" example:"4000000"`
-	Currency             model.Currency               `json:"currency,omitempty" example:"IRR"`
+	CreditRequest          *model.CreditRequestSummary  `json:"credit_request,omitempty"`
+	CreditUsage            customercredituc.CreditUsage `json:"credit_usage"`
+	LimitAmountMinor       *uint64                      `json:"limit_amount_minor,omitempty" example:"90000000"`
+	OutstandingAmountMinor *uint64                      `json:"outstanding_amount_minor,omitempty" example:"50000000"`
+	RemainingAmountMinor   *uint64                      `json:"remaining_amount_minor,omitempty" example:"40000000"`
+	AvailableAmountMinor   *uint64                      `json:"available_amount_minor,omitempty" example:"4000000"`
+	// SpendableAmountMinor is the amount spendable right now; zero while
+	// purchase_allowed is false.
+	SpendableAmountMinor *uint64        `json:"spendable_amount_minor,omitempty" example:"4000000"`
+	PurchaseAllowed      bool           `json:"purchase_allowed" example:"true"`
+	Currency             model.Currency `json:"currency,omitempty" example:"IRR"`
 	// Kept absent on legacy responses; supplied for monthly credit inquiries.
 	CreditKind model.CreditKind               `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
 	Status     customercredituc.SummaryStatus `json:"status" example:"active"`
@@ -36,6 +45,8 @@ func toCreditSummaryResponse(output customercredituc.Output) creditSummaryRespon
 		Status:        output.Status,
 		CreditRequest: output.CreditRequest,
 		CreditUsage:   output.CreditUsage,
+
+		PurchaseAllowed: output.PurchaseAllowed,
 	}
 	if output.CreditKind == model.PayNextMonthCreditKind {
 		resp.CreditKind = output.CreditKind
@@ -58,9 +69,15 @@ func toCreditSummaryResponse(output customercredituc.Output) creditSummaryRespon
 
 	default:
 		limit := output.LimitAmountMinor
+		outstanding := output.OutstandingAmountMinor
+		remaining := output.RemainingAmountMinor
 		available := output.AvailableAmountMinor
+		spendable := output.SpendableAmountMinor
 		resp.LimitAmountMinor = &limit
+		resp.OutstandingAmountMinor = &outstanding
+		resp.RemainingAmountMinor = &remaining
 		resp.AvailableAmountMinor = &available
+		resp.SpendableAmountMinor = &spendable
 		resp.Currency = output.Currency
 		resp.ExpiresAt = output.ExpiresAt
 		return resp

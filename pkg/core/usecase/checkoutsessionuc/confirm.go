@@ -11,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
@@ -207,6 +208,19 @@ func (uc *UseCase) beginConfirm(
 						return checkoutSessionNotContinuableError(
 							fmt.Errorf("%s: checkout session status is %q", op, locked.Status),
 						)
+					}
+
+					// Fresh confirm starts NEW financing. Re-check the credit
+					// scope gate under the transaction so a suspension or
+					// termination that landed after the offer was shown blocks
+					// it. Replays and resumes above never reach this gate.
+					allowed, blockReason, gateErr := uc.purchaseGate.PurchaseAllowed(ctx, tx, profile.CreditOwnerID)
+					if gateErr != nil {
+						return gateErr
+					}
+
+					if !allowed {
+						return purchasegate.NewBlockedError(blockReason)
 					}
 
 					if locked.EvaluationGeneration != input.EvaluationGeneration {

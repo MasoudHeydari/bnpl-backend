@@ -200,28 +200,3 @@ WHERE checkout_session_id=(SELECT id FROM checkout_sessions WHERE public_token=$
 	require.NoError(t, err)
 	require.Equal(t, 1, afterBind, "account binding must own the exclusive slot before product selection")
 }
-
-// TestTrustedMobileNationalIDCannotChange ensures that neither the original
-// imported phone/national-ID pair nor its audit history can be rewritten.
-func TestTrustedMobileNationalIDCannotChange(t *testing.T) {
-	f := newFixture(t, true)
-	ctx := f.ctx
-	const mobile = "+989121234567"
-	const nationalID = "0012345678"
-
-	f.exec(t, `INSERT INTO trusted_mobile_numbers (mobile_e164, national_id, created_by)
-VALUES ($1, $2, 'integration-test')`, mobile, nationalID)
-
-	_, err := f.pool.Pool.Exec(ctx, `UPDATE trusted_mobile_numbers
-SET national_id=$2 WHERE mobile_e164=$1`, mobile, "9876543210")
-	assertViolation(t, err, "23514")
-
-	_, err = f.pool.Pool.Exec(ctx, `DELETE FROM trusted_mobile_numbers WHERE mobile_e164=$1`, mobile)
-	assertViolation(t, err, "23514")
-
-	var persistedNationalID string
-	err = f.pool.Pool.QueryRow(ctx, `SELECT national_id
-FROM trusted_mobile_numbers WHERE mobile_e164=$1`, mobile).Scan(&persistedNationalID)
-	require.NoError(t, err)
-	require.Equal(t, nationalID, persistedNationalID)
-}

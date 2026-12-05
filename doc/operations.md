@@ -102,43 +102,7 @@ Runtime serves HTTP and business background work. Database administrative
 operations must run with separate credentials and their own deployment
 permissions.
 
-### Trusted customer policy import
-
-`policy-assignment import-trusted` imports an **immutable raw mobile/national-ID
-pair registry**. The import is intentionally offline: it does **not** call
-Customer Reference Service, assign a credit limit, create a customer account,
-or issue policy assignments.
-
-Shortcut: `make policy-assignment-import-trusted` (defaults:
-`POLICY_ASSIGNMENT_FILE=assets/csv/trusted-customers/trusted-customers.csv`,
-`POLICY_ASSIGNMENT_ACTOR` is set by the operator (defaults are in `Makefile`).
-
-The CSV contains **exactly two required columns**, in this order. Leading
-zeros in `national_id` must be retained; process this as text, not a number.
-
-```csv
-mobile_e164,national_id
-09121234567,0012345678
-+989351234567,1234567891
-```
-
-The mobile is normalized to Iranian E.164 (`+989…`). Both canonical mobile and
-national ID are stored **as plaintext** in `trusted_mobile_numbers` as agreed
-for this development version. Reimporting the same pair is idempotent; a new
-pair is added without deleting existing entries. An existing mobile with a
-different national ID is a **conflict**, never an implicit reassignment.
-Import outcomes are recorded in `policy_assignment_imports` and
-`policy_assignment_import_items`.
-
-On the **first successful credit assignment** for a legal person, BNPL calls
-Customer Reference Service outside the database transaction and verifies
-`national_code` against the imported `national_id` for the authenticated mobile.
-A mismatch must fail with **409 Conflict** and no credit is granted. If the pair
-matches, the initial **200 million toman** limit (`initial-credit-limit/v2`)
-and **three-installment, no-down-payment** Checkout policy (`checkout/v2`) are
-persisted against the person's immutable `CreditOwnerID`. They remain valid
-when the person changes phone numbers. An existing normal person credit is
-never automatically upgraded because another account is trusted.
+### Multi-account credit enrollment
 
 Every CRS customer account remains distinct. Before a second account can buy,
 its authenticated credit-initiation command must create a

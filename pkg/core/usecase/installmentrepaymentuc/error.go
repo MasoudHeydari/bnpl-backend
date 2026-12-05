@@ -414,6 +414,40 @@ func activePaymentAttemptExistsError(cause error) error {
 	)
 }
 
+// payerRefInvalidError returns a public validation error when payer identity is inconsistent.
+func payerRefInvalidError() error {
+	return cerr.NewPublic(
+		cerr.CodeInvalidArgument,
+		"error.payer_invalid",
+		nil,
+		cerr.Details{
+			Fields: []string{"payer"},
+			Violations: []cerr.Violation{{
+				Code:       "INVALID",
+				MessageKey: "error.payer_invalid",
+				Fields:     []string{"payer"},
+			}},
+		},
+	)
+}
+
+// businessPartnerPayerNotSupportedError reports Phase-2 fail-closed behavior.
+func businessPartnerPayerNotSupportedError() error {
+	return cerr.NewPublic(
+		cerr.CodeInvalidArgument,
+		"error.business_partner_payer_not_supported",
+		nil,
+		cerr.Details{
+			Fields: []string{"payer"},
+			Violations: []cerr.Violation{{
+				Code:       "UNSUPPORTED",
+				MessageKey: "error.business_partner_payer_not_supported",
+				Fields:     []string{"payer"},
+			}},
+		},
+	)
+}
+
 // providerCodeTooLongError returns a public validation error when provider_code exceeds the supported length.
 func providerCodeTooLongError() error {
 	return cerr.NewPublic(

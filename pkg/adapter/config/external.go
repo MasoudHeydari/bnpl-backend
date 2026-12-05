@@ -48,6 +48,10 @@ type External struct {
 	// Merchant configures private Merchant participation RPCs.
 	Merchant ExternalMerchant `yaml:"merchant"`
 
+	// IdentityOrganization configures the Identity Service organization
+	// reference used to validate business partners.
+	IdentityOrganization ExternalIdentityOrganization `yaml:"identity_organization"`
+
 	// Notification configures the Notification Service integration used by
 	// hosted external checkout OTP submission.
 	Notification ExternalNotification `yaml:"notification"`

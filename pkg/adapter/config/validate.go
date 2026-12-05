@@ -393,10 +393,6 @@ func (u *Usecases) validate(environment string) error {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 
-	if err := u.PolicyAssignment.validate(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
-	}
-
 	return nil
 }
 
@@ -886,6 +882,10 @@ func (e External) validate(environment string, httpClient HTTPClient) error {
 	}
 
 	if err := e.Customer.validate(env); err != nil {
+		return err
+	}
+
+	if err := e.IdentityOrganization.validate(); err != nil {
 		return err
 	}
 

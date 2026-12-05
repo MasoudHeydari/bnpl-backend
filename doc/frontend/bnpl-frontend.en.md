@@ -27,16 +27,20 @@ BNPL now maintains **two independent credit products**. Their balances, eligibil
 
 | Credit kind | Meaning | Repayment plan label | Typical schedule |
 | --- | --- | --- | --- |
-| `pay_in_installments` | Installment credit account | `pay_in_3` or `pay_in_4` (from the customer's governing Checkout Policy) | 3 (trusted policy **v2**) or 4 (ordinary policy **v1**) installments |
+| `pay_in_installments` | Installment credit account | `pay_in_3` or `pay_in_4` (from the customer's governing Checkout Policy) | 3 (Checkout Policy **v2**) or 4 (Checkout Policy **v1**) installments |
 | `pay_next_month` | Monthly / deferred credit account | **None** — no `pay_in_N` label | Single installment due at **00:00 Asia/Tehran on day 1 of the next Jalali month** after contract activation (Checkout Policy **v3**) |
 
 **`credit_kind` ≠ `repayment_plan`.** Kind selects the credit account. Plan is only a projection of installment-policy length. Monthly credit keeps `installment_count=1` and omits `repayment_plan`.
 
 **Active financing rule (launch):** full-financing-only. If available credit for the selected product cannot cover the whole purchase, the decision/offer is **denied**. Catalogued upfront-difference and excess-financing rules exist but are **inactive** — do not build UI for partial upfront top-up as a production path.
 
-**Exposure:** Available credit = product limit − **active** outstanding principal on that product's CreditAccount. Checkout decisions, offers, and `payment_pending` contracts do **not** reduce available credit. Credit is consumed only when a contract becomes `active`.
+**Exposure:** Governed capacity is `limit_amount_minor`. Committed financed principal on the product's `CreditAccount` is **not** returned as a separate wire field; derive **outstanding** as `limit_amount_minor − available_amount_minor` when both are present on an `active` row. **Remaining** capacity on the wire is `available_amount_minor` (limit minus committed exposure, before the purchase gate). Checkout decisions, offers, and `payment_pending` contracts do **not** reduce `available_amount_minor`. Credit is consumed only when a contract becomes `active`.
 
-**New-credit restrictions (server-authoritative via `credit_usage`):** due/overdue unpaid obligations can restrict **every** product; unpaid previous monthly cycle can restrict `pay_next_month` specifically (`previous_month_unpaid`).
+**Spendability (Phase 2):** `purchase_allowed` and `spendable_amount_minor` state whether the customer may start a **new** purchase with this product now. When `purchase_allowed` is `false`, set `spendable_amount_minor` to `0` even if `limit_amount_minor` / `available_amount_minor` are still present (for example organizational membership `suspended`). **Repayment** of existing installments remains allowed unless a separate collections block applies.
+
+**Internal-only:** `CreditScope` (`personal` / `organizational`) and business-partner membership status must **not** appear in customer UI or public JSON. Scope effects surface only through `purchase_allowed`, `spendable_amount_minor`, and generic `credit_usage` reasons.
+
+**New-credit restrictions (server-authoritative via `credit_usage`):** due/overdue unpaid obligations can restrict **every** product; unpaid previous monthly cycle can restrict `pay_next_month` specifically (`previous_month_unpaid`); scope/membership blocks use `credit_usage_restricted` without exposing scope.
 
 **Due date note:** Policy v3 comments historically said "end of day 1"; the implemented due instant is **start of day 1 (00:00 Asia/Tehran)** of the following Jalali month. Document and display that server `due_at`.
 
@@ -176,6 +180,8 @@ No customer ID or tenant ID is accepted from the browser for these operations. T
         "credit_usage": { "status": "allowed" },
         "limit_amount_minor": 2000000000,
         "available_amount_minor": 500000000,
+        "spendable_amount_minor": 500000000,
+        "purchase_allowed": true,
         "currency": "IRR",
         "expires_at": "2027-11-19T10:41:34Z",
         "credit_request": { "id": "00000000-0000-4000-8000-000000000001", "status": "approved", "requested_at": "2026-11-19T12:00:00Z" }
@@ -185,7 +191,9 @@ No customer ID or tenant ID is accepted from the browser for these operations. T
         "status": "active",
         "credit_usage": { "status": "restricted", "reason": "previous_month_unpaid" },
         "limit_amount_minor": 30000000,
-        "available_amount_minor": 30000000,
+        "available_amount_minor": 0,
+        "spendable_amount_minor": 0,
+        "purchase_allowed": false,
         "currency": "IRR",
         "expires_at": "2027-11-19T10:41:34Z",
         "credit_request": { "id": "00000000-0000-4000-8000-000000000002", "status": "approved", "requested_at": "2026-11-19T12:00:00Z" }
@@ -208,15 +216,33 @@ No customer ID or tenant ID is accepted from the browser for these operations. T
 
 **Per-product `credit_request.status`:** `pending` | `processing` | `approved` | `rejected` | `canceled`. The field is absent before submission; it is independent of the account status.
 
-**`credit_usage.status`:** `allowed` | `restricted` | `unavailable`. When `restricted`, optional public `reason` values include `previous_month_unpaid`, `collections_default`, `collections_due`, and `credit_usage_restricted`. An active limit with `restricted` usage must not be treated as spendable for new purchases.
+**Per-product wire fields (`credits[]` and legacy flat shape when `active`):**
+
+| Field | Meaning |
+| --- | --- |
+| `credit_kind` | `pay_in_installments` \| `pay_next_month` |
+| `status` | `active` \| `not_assigned` \| `expired` |
+| `limit_amount_minor` | Governed total capacity |
+| `outstanding_amount_minor` | Committed financed exposure |
+| `remaining_amount_minor` | Limit minus outstanding (still shown while purchases are blocked) |
+| `available_amount_minor` | Legacy usable remaining; prefer `remaining_amount_minor` + `spendable_amount_minor` |
+| `spendable_amount_minor` | Amount spendable **now**; `0` whenever `purchase_allowed` is `false` |
+| `purchase_allowed` | Whether new purchases may start for this product |
+| `credit_usage` | `allowed` \| `restricted` \| `unavailable` plus optional public `reason` |
+
+**`credit_usage.status`:** When `restricted`, optional public `reason` values include `previous_month_unpaid`, `collections_default`, `collections_due`, and `credit_usage_restricted` (membership/scope blocks — never show internal scope). Treat `purchase_allowed` / `spendable_amount_minor` as authoritative for buy CTAs; do not infer spendability from `limit_amount_minor` alone.
+
+**Suspension (organizational membership):** Server may return `status=active` with limit and remaining fields populated while `purchase_allowed=false`, `spendable_amount_minor=0`, and `credit_usage.status=restricted` with `reason=credit_usage_restricted`. Show limit/remaining for transparency; disable new purchase. Installment repayment flows stay enabled.
+
+**After organizational membership termination:** Products that no longer have active organizational credit may move to `status=not_assigned` (aggregate `not_assigned` or `partially_assigned`). Do not show expired organizational limits as usable personal credit.
 
 **Field presence:**
 
-- `active`: includes `limit_amount_minor`, `available_amount_minor`, `currency`, optional `expires_at`.
+- `active`: includes `limit_amount_minor`, `outstanding_amount_minor`, `remaining_amount_minor`, `available_amount_minor`, `spendable_amount_minor`, `purchase_allowed`, `currency`, optional `expires_at`.
 - `not_assigned`: **omit** monetary fields — never invent zeros.
 - `expired`: may include `expires_at` only; invite reassessment.
 
-Always render **two product cards**. Never sum `available_amount_minor` across kinds.
+Always render **two product cards**. Never sum `available_amount_minor` or `spendable_amount_minor` across kinds.
 
 When aggregate `status=not_assigned`, inspect `credit_request` first. `CREDIT_REQUEST_RECEIVED` is a successful pending request, not a denial. `CREDIT_REQUEST_REJECTED` carries a terminal rejection; `CREDIT_REQUEST_IDENTITY_MISMATCH` requires a new submission. Display localized `meta.message`.
 
@@ -325,7 +351,7 @@ Per-item `result`: `created` | `already_assigned` | `pending` | `denied`. A pend
 
 **With `?credit_kind=…`:** legacy single-product response (`result`, `credit_limit_decision`, optional `credit_limit`) without the aggregate `credits[]` wrapper. `201` for a new grant, `202` for a new pending request, `200` for replay or rejection.
 
-Trusted-customer Checkout Policy **v2** (three installments) may be selected server-side for eligible CRS customers; ordinary customers use **v1** (four). Monthly product uses Checkout Policy **v3**. Frontend must not hard-code plan length — read returned schedules/`repayment_plan` where exposed.
+Checkout Policy **v2** (three installments) may be selected server-side via policy assignment; customers without an assignment use **v1** (four). Monthly product uses Checkout Policy **v3**. Frontend must not hard-code plan length — read returned schedules/`repayment_plan` where exposed.
 
 ## 6. Customer direct checkout: Decision → Offer → Contract
 

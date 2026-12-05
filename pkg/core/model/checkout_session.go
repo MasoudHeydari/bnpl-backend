@@ -190,7 +190,7 @@ const (
 // resolve the Merchant-asserted verified phone through Identity during Partner
 // Create, then require OTP later as possession proof and authorization of the
 // exact offer generation. Internal sessions are created already bound to a
-// trusted customer.
+// resolved customer.
 type CheckoutSessionOrigin string
 
 const (
@@ -199,7 +199,7 @@ const (
 	ExternalPartnerCheckoutSessionOrigin CheckoutSessionOrigin = "external_partner"
 
 	// InternalCheckoutSessionOrigin indicates the session was created by a
-	// trusted first-party caller on behalf of a known customer.
+	// first-party caller on behalf of a known customer.
 	InternalCheckoutSessionOrigin CheckoutSessionOrigin = "internal"
 )
 

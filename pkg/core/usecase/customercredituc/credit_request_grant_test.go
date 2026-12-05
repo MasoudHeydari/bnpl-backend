@@ -22,6 +22,7 @@ import (
 	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
 	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
 	initialcreditlimitv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 )
@@ -441,11 +442,11 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		idGenerator,
 		collectionsv2.New(time.UTC),
 		newTestObserver(t),
-		absentTrustedMobile{},
 		noExistingSharedCredit{},
 		allocation,
 		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
+		purchasegate.AllowAll{},
 	)
 	require.NoError(t, err)
 	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: monthlyPolicy})

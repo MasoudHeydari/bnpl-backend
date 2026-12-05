@@ -80,11 +80,6 @@ deploy/gateway/hamravesh/envoy/certs/*
 graphify-out/
 AGENTS.md
 
-### Project assets (local-only) ###
-# Retain the legacy ignore rule to avoid accidentally committing local historical CSV files.
-assets/csv/trusted-subjects/*.csv
-assets/csv/trusted-customers/*.csv
-
 # Development-only TLS keys and local overrides.
 deploy/**/local/**/*.key
 deploy/**/local/**/*-key.pem

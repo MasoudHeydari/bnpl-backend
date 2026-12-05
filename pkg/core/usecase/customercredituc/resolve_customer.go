@@ -16,8 +16,7 @@ import (
 // the CRS customer_id only when status is ACTIVE.
 //
 // That stable CRS id is persisted as customer_profiles.external_customer_id.
-// The legal-person national code determines the CreditOwner policy scope;
-// trusted membership is checked against the authenticated mobile and CRS.
+// The legal-person national code determines the CreditOwner policy scope.
 type resolvedCustomerIdentity struct {
 	ExternalCustomerID model.ExternalCustomerID
 	NationalCode       string

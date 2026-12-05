@@ -24,6 +24,7 @@ import (
 	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutorigin"
 	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
 	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	coresaga "github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
@@ -236,6 +237,7 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		sagaRepo,
 		sagaExec,
 		sagaDef,
+		purchasegate.AllowAll{},
 		newAllowAllCheckoutObserver(t),
 	)
 }

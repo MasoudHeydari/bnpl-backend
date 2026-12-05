@@ -55,6 +55,8 @@ bnpl:decisions:create:self
 bnpl:decisions:override:any
 bnpl:decisions:read:any
 bnpl:decisions:read:self
+bnpl:financingplans:manage:any
+bnpl:financingplans:read:any
 bnpl:installments:read:any
 bnpl:installments:read:self
 bnpl:installments:reschedule:any
@@ -91,5 +93,24 @@ These permissions are not merchant-terminal permissions. They must be issued to 
 | `bnpl:policies:manage:any` | Create policy, create/edit draft, validate, simulate (a dry-run that writes no Decision) |
 | `bnpl:policies:publish:any` | Publish a version |
 | `bnpl:policies:activate:any` | Activate, expire and reorder assignments (reorder is limited to one family and one scope/subject) |
+
+### Business partners (platform administration only)
+
+| Code | Covers |
+| --- | --- |
+| `bnpl:businesspartners:read:any` | Read business partners and list memberships |
+| `bnpl:businesspartners:manage:any` | Onboard and manage business partners |
+| `bnpl:businesspartners:memberships:manage:any` | Approve eligibility, submit, activate, suspend, reactivate, terminate, and transfer organizational memberships |
+
+Architecture: [Business partner membership lifecycle](../../architecture/membership-lifecycle.md).
+
+### Financing Plans (platform administration only)
+
+| Code | Covers |
+| --- | --- |
+| `bnpl:financingplans:read:any` | List and read financing plans and their versions |
+| `bnpl:financingplans:manage:any` | Create plans, create/publish versions, activate and retire plans |
+
+Architecture: [Financing Plan](../../architecture/financing-plan.md).
 
 Composition (`first_match`, `collect_matches`, `deny_overrides`) is declared in code per family and has no permission: no role can change it. Reading the structured reasons of a Decision uses the separate `bnpl:decisions:read:any`. Architecture: [Policy Maker](../../architecture/policy-maker.md).

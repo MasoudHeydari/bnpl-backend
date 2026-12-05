@@ -102,6 +102,22 @@ func (uc *UseCase) buildCreditKindsPreview(
 			}
 		}
 
+		// The credit scope gate blocks every credit kind (suspended, pending,
+		// or terminating membership). Checked on the same connection read.
+		if hasCustomer && customerBlocked == nil {
+			allowed, _, gateErr := uc.purchaseGate.PurchaseAllowedOnConn(ctx, conn, ownerID)
+			if gateErr != nil {
+				return fmt.Errorf("%s: purchase gate: %w", op, gateErr)
+			}
+
+			if !allowed {
+				customerBlocked = &CreditKindPreviewReason{
+					Code:       "CREDIT_PURCHASE_NOT_ALLOWED",
+					MessageKey: "error.credit_purchase_not_allowed",
+				}
+			}
+		}
+
 		var outletBlocked *CreditKindPreviewReason
 		if !session.MerchantOutletID.IsZero() {
 			outletQ := uc.merchantOutlet.Conn(conn)

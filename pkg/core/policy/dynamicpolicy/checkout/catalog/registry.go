@@ -13,8 +13,9 @@ import (
 // DefaultRef returns the checkout policy used when a subject has no explicit assignment.
 func DefaultRef() policy.Ref { return checkoutv1.New().Ref() }
 
-// TrustedRef returns the checkout policy assigned to trusted customers.
-func TrustedRef() policy.Ref { return checkoutv2.New().Ref() }
+// ThreeInstallmentRef returns the checkout policy for the three-installment
+// product (checkout v2).
+func ThreeInstallmentRef() policy.Ref { return checkoutv2.New().Ref() }
 
 // MonthlyRef identifies the separately governed next-month-credit product.
 func MonthlyRef() policy.Ref { return checkoutv3.New().Ref() }

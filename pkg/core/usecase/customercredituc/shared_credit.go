@@ -7,6 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -50,6 +51,19 @@ func (uc *UseCase) enrollExistingSharedCredit(
 	const op = "customercredituc.UseCase.enrollExistingSharedCredit"
 	if profile.CreditOwnerID.IsZero() {
 		return nil, cerr.InternalError(fmt.Errorf("%s: legal-person identity is missing", op))
+	}
+
+	// Scope guard: shared credit may only be reused while the owner may
+	// purchase in its current credit scope. A pending, suspended, or
+	// terminating organizational membership must not grow access to credit
+	// through another customer profile of the same legal person.
+	allowed, reason, err := uc.purchaseGate.PurchaseAllowed(ctx, tx, profile.CreditOwnerID)
+	if err != nil {
+		return nil, fmt.Errorf("%s: purchase gate: %w", op, err)
+	}
+
+	if !allowed {
+		return nil, purchasegate.NewBlockedError(reason)
 	}
 
 	sharedCreditQ := uc.sharedCredit.Tx(tx)

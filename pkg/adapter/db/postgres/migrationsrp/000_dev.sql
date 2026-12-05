@@ -101,23 +101,3 @@ VALUES
     ('a1111111-1111-4111-8111-111111111211', 'a1111111-1111-4111-8111-111111111201', 'bnpl:checkoutsessions:create:merchant', '2026-07-04 16:00:28.973+00', NULL),
     ('a1111111-1111-4111-8111-111111111212', 'a1111111-1111-4111-8111-111111111201', 'bnpl:checkoutsessions:read:merchant', '2026-07-04 16:00:28.973+00', NULL),
     ('a1111111-1111-4111-8111-111111111213', 'a1111111-1111-4111-8111-111111111201', 'bnpl:checkoutreturndestinations:manage:merchant', '2026-07-04 16:00:28.973+00', NULL);
-
--- -- ============================================================
--- -- 6. policy_assignment_imports (1 record)
--- -- ============================================================
--- INSERT INTO bnpl.policy_assignment_imports (id, import_type, source_file, status, total_count, success_count, failure_count, created_by, created_at, completed_at)
---     VALUES ('a3dbcc4e-defe-47f2-91a8-ef6a77e8381c', 'trusted_customers', 'trusted-subjects.csv', 'completed', 1, 1, 0, 'dev.masoud1997@gmail.com', '2026-09-22 15:53:26.77377+00', '2026-09-22 15:53:26.804507+00');
---
--- -- ============================================================
--- -- 7. policy_assignment_import_items (1 record)
--- -- ============================================================
--- INSERT INTO bnpl.policy_assignment_import_items (id, import_id, row_number, subject_id, mobile_hash, status, error_code, error_message, created_at, updated_at)
---     VALUES ('4473bef2-e3bd-42b7-83a8-19f5aa93805c', 'a3dbcc4e-defe-47f2-91a8-ef6a77e8381c', 2, '3ee847e6-2654-4537-931b-99ece376a35e', 'hmac-sha256:v1:0000000000000000000000000000000000000000000000000000000000000000', 'succeeded', NULL, NULL, '2026-09-22 15:53:26.77377+00', '2026-09-22 15:53:26.794102+00');
---
--- -- ============================================================
--- -- 8. policy_assignments (2 records)
--- -- ============================================================
--- INSERT INTO bnpl.policy_assignments (id, subject_type, subject_id, policy_family, policy_id, policy_version, reason, source, valid_from, valid_until, created_by, created_at, updated_at)
--- VALUES
---     ('6a12f533-23ef-4fa6-ae4e-30d58489ce89', 'customer', '3ee847e6-2654-4537-931b-99ece376a35e', 'checkout', 'checkout_contract_approval', 'v2', 'trusted_customer', 'csv_import', '2026-09-22 15:53:26.794102+00', NULL, 'dev.masoud1997@gmail.com', '2026-09-22 15:53:26.794102+00', '2026-09-22 15:53:26.794102+00'),
---     ('829a7f54-dfd6-4177-8d9a-110e2c9b83f6', 'customer', '3ee847e6-2654-4537-931b-99ece376a35e', 'initial_credit_limit', 'customer_default_initial_limit', 'v2', 'trusted_customer', 'csv_import', '2026-09-22 15:53:26.794102+00', NULL, 'dev.masoud1997@gmail.com', '2026-09-22 15:53:26.794102+00', '2026-09-22 15:53:26.794102+00');

@@ -15,14 +15,14 @@ const (
 	defaultAmountMinor = uint64(2_000_000_000)
 	maxAmountMinor     = uint64(2_000_000_000)
 	validFor           = 365 * 24 * time.Hour
-	reasonCode         = "TRUSTED_CUSTOMER_INITIAL_CREDIT_LIMIT_POLICY_APPROVED"
+	reasonCode         = "GROUP_INITIAL_CREDIT_LIMIT_POLICY_APPROVED"
 
 	currency = model.IRRCurrency
 )
 
 type policyV2 struct{}
 
-// New constructs the immutable trusted-customer v2 credit-limit policy.
+// New constructs the immutable group-tier v2 credit-limit policy.
 func New() initialcreditlimit.Policy { return policyV2{} }
 
 // Ref returns the v2 policy identity.

@@ -545,8 +545,8 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				return cerr.InternalError(fmt.Errorf("%s: contract credit account ownership changed before activation", op))
 			}
 
-			// Trusted-customer activation has no customer checkout payment. Recurring
-			// dues still use the business-timezone civil date of this instant.
+			// Activation without a customer checkout payment has no payment step.
+			// Recurring dues still use the business-timezone civil date of this instant.
 			activationAt := now.In(uc.clock.BusinessLocation())
 			installments, err = finalizeOfferedInstallmentDueDatesAtActivation(
 				ctx,

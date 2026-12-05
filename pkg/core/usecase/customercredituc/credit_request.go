@@ -80,10 +80,7 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 			return cerr.Conflict(fmt.Errorf("customer profile is not active"))
 		}
 
-		if _, err := uc.eligibleTrustedOwner(ctx, tx, profile, mobile, identity.NationalCode); err != nil {
-			return err
-		}
-		// Imported phone/national-code conflicts also fail closed before enrollment.
+		// Imported phone/national-code conflicts fail closed before enrollment.
 		rule, err := uc.resolveAllocation(ctx, q, profile, mobile, identity.NationalCode, kind, model.IRRCurrency)
 		if err != nil {
 			return err
@@ -325,13 +322,6 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 			retry := now.Add(creditRequestRetry)
 			return finish(model.PendingCreditRequestStatus, "CUSTOMER_NOT_ACTIVE", nil, nil, &retry)
 		}
-		trusted, err := uc.eligibleTrustedOwner(ctx, tx, profile, r.MobileE164, r.NationalCode)
-		if cerr.IsCode(err, cerr.CodeConflict) {
-			return finish(model.RejectedCreditRequestStatus, model.CreditRequestIdentityMismatchReason, nil, nil, nil)
-		}
-		if err != nil {
-			return err
-		}
 		rule, err := uc.resolveAllocation(ctx, q, profile, r.MobileE164, r.NationalCode, r.CreditKind, r.Currency)
 		if cerr.IsCode(err, cerr.CodeConflict) {
 			return finish(model.RejectedCreditRequestStatus, model.CreditRequestIdentityMismatchReason, nil, nil, nil)
@@ -440,15 +430,6 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 		if _, err = accountQ.AppendTransaction(ctx, account.ID, journalType, journalAmount, r.Currency, model.CreditAssessmentCreditTransactionReason, model.DecisionCreditTransactionReferenceType, decision.ID.UUID(), now, now); err != nil {
 			return err
 		}
-		// Keep Trusted checkout behavior independent of group membership. An
-		// ordinary manager/VIP group must never grant the Trusted checkout bundle.
-		if trusted && r.CreditKind == model.PayInInstallmentsCreditKind {
-			policyAssignmentQ := uc.policyAssignment.Tx(tx)
-			if err := grantTrustedOwnerPolicies(ctx, policyAssignmentQ, owner, now); err != nil {
-				return err
-			}
-		}
-
 		output = AssignInitialLimitOutput{Result: AssignInitialLimitResultCreated, Decision: decision, CreditLimit: &account}
 		if err := finish(model.ApprovedCreditRequestStatus, "", &decision.ID, ruleReference(rule), nil); err != nil {
 			return err

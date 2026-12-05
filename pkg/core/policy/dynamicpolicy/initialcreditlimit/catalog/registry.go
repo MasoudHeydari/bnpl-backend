@@ -13,8 +13,10 @@ import (
 // DefaultRef returns the policy for customers without an explicit assignment.
 func DefaultRef() policy.Ref { return initialcreditlimitv1.New().Ref() }
 
-// TrustedRef returns the initial-credit policy assigned to trusted customers.
-func TrustedRef() policy.Ref { return initialcreditlimitv2.New().Ref() }
+// GroupInitialLimitRef returns the initial-credit policy for the higher
+// fixed-limit tier (initial-credit-limit v2) that credit allocation rules may
+// reference for a group.
+func GroupInitialLimitRef() policy.Ref { return initialcreditlimitv2.New().Ref() }
 
 // MonthlyRef governs the separate pay-next-month credit capacity.
 func MonthlyRef() policy.Ref { return initialcreditlimitv3.New().Ref() }

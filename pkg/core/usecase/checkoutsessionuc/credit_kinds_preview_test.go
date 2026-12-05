@@ -11,7 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
-func TestCreatePartner_TrustedAssignment_SurfacesPayIn3Preview(t *testing.T) {
+func TestCreatePartner_ThreeInstallmentAssignment_SurfacesPayIn3Preview(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
@@ -33,7 +33,7 @@ func TestCreatePartner_TrustedAssignment_SurfacesPayIn3Preview(t *testing.T) {
 	bound.CustomerID = &h.customerID
 	h.expectPartnerCreateCustomerBind(unbound, bound)
 
-	// Replace the harness default (compiled v1 terms) with trusted v2 terms
+	// Replace the harness default (compiled v1 terms) with checkout v2 (three-installment) terms
 	// as the explicitly seeded current policy.
 	v2 := checkoutv2.New()
 	registry, err := checkoutcatalog.NewRegistry()

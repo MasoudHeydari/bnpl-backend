@@ -44,7 +44,7 @@ func (uc *UseCase) peekExternalSession(
 //
 // Internal checkouts are reported as missing: the hosted external routes carry
 // no authentication, so they must never act on a session that is bound to a
-// trusted customer by the privileged on-behalf API.
+// resolved customer by the privileged on-behalf API.
 func (uc *UseCase) lockExternalSession(
 	ctx context.Context,
 	tx repo.Tx,

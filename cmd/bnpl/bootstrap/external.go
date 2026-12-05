@@ -15,6 +15,7 @@ import (
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	extidentityorg "github.com/parstis/bnpl-backend/pkg/core/external/identityorg"
 	extinstallmentpayment "github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
@@ -43,6 +44,11 @@ type External struct {
 	// CustomerResolver maps a merchant-asserted mobile to a Customer Reference
 	// Service customer_id (stored as customer_profiles.external_customer_id).
 	CustomerResolver extcustomer.Resolver
+
+	// IdentityOrganizationClient reads Identity Service organization
+	// references for business partner validation. Its noop mode knows no
+	// organization and fails closed.
+	IdentityOrganizationClient extidentityorg.OrganizationClient
 
 	// MerchantClient resolves participation and delivers progress reports.
 	MerchantClient extmerchant.Client
@@ -178,6 +184,20 @@ func (a *App) NewExternal() (_ External, err error) {
 
 	if customerCloser != nil {
 		external.closers = append(external.closers, customerCloser)
+	}
+
+	var identityOrgCloser io.Closer
+	external.IdentityOrganizationClient, identityOrgCloser, err = a.Config.NewExternalIdentityOrganizationClient(
+		a.Infrastructure.CircuitBreaker,
+		a.Infrastructure.Logger,
+		traceOptions...,
+	)
+	if err != nil {
+		return External{}, fmt.Errorf("%s: initialize external identity organization client: %w", op, err)
+	}
+
+	if identityOrgCloser != nil {
+		external.closers = append(external.closers, identityOrgCloser)
 	}
 
 	var merchantCloser io.Closer

@@ -183,11 +183,6 @@ func validConfig() *Config {
 					{ID: "m1", Secret: model.NewSecret("dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=")},
 				},
 			},
-			PolicyAssignment: PolicyAssignment{
-				MobileHashPepperKeys: KeyEntries{
-					{ID: "v1", Secret: model.NewSecret("test-policy-assignment-mobile-hash-pepper-32b")},
-				},
-			},
 		},
 		Infrastructure: Infrastructure{
 			Clock: Clock{

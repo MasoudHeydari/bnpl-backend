@@ -751,7 +751,7 @@ func TestSubmitPreparedCheckoutFulfillment_MerchantFunding_ResumeAfterOriginatio
 		FinancialReceivableID:          &receivableID,
 	}
 
-	v2 := checkoutcatalog.TrustedRef()
+	v2 := checkoutcatalog.ThreeInstallmentRef()
 	deps.expectDecisionPolicyConn(ctx, decisionID, v2.ID, v2.Version)
 
 	deps.pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(

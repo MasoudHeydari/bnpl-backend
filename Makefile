@@ -45,10 +45,6 @@ DOCKER_HOST_PODMAN ?= unix://$(XDG_RUNTIME_DIR)/podman/podman.sock
 INTEGRATION_CONTAINER_ENGINE ?= docker
 INTEGRATION_POSTGRES_IMAGE ?= docker.arvancloud.ir/postgres:18.7-alpine
 
-# Trusted customer policy-assignment import defaults
-POLICY_ASSIGNMENT_FILE ?= assets/csv/trusted-customers/trusted-customers.csv
-POLICY_ASSIGNMENT_ACTOR ?= dev.masoud1997@gmail.com
-
 .PHONY: all
 all: build
 
@@ -94,13 +90,6 @@ run: build-development up
 .PHONY: init-prod init-dev
 init-prod: db-init-production
 init-dev: db-init-development
-
-.PHONY: policy-assignment-import-trusted
-# Import immutable trusted mobile/national-ID pairs offline; policies are granted at credit initiation.
-policy-assignment-import-trusted: build
-	@./build/bin/$(APP_NAME) --config "$(RUNTIME_CONFIG)" policy-assignment import-trusted \
-		--file $(POLICY_ASSIGNMENT_FILE) \
-		--actor $(POLICY_ASSIGNMENT_ACTOR)
 
 # -----------------------------------------------------------------------------
 # Test / Quality

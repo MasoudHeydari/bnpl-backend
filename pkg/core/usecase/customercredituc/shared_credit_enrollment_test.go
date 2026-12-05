@@ -12,6 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -92,7 +93,11 @@ func TestSharedCreditEnrollmentReturnsExistingGrantForOtherAccount(t *testing.T)
 		ID:          decisionID,
 		ReasonCodes: []string{"originating_account_private_reason"},
 	}, nil).Once()
-	uc := &UseCase{sharedCredit: coordinator, decision: decisionRepo}
+	uc := &UseCase{
+		sharedCredit: coordinator,
+		decision:     decisionRepo,
+		purchaseGate: purchasegate.AllowAll{},
+	}
 
 	output, err := uc.enrollExistingSharedCredit(
 		ctx,
@@ -111,6 +116,64 @@ func TestSharedCreditEnrollmentReturnsExistingGrantForOtherAccount(t *testing.T)
 	require.Equal(t, originID, coordinator.account.CustomerID, "original grant must not change owner account")
 	require.Equal(t, 1, coordinator.enrolled)
 	require.Equal(t, otherID, coordinator.customerID)
+}
+
+func TestEnrollExistingSharedCredit_BlockedWhenPurchaseGateDenied(t *testing.T) {
+	ctx := context.Background()
+	ownerID := model.CreditOwnerID(uuid.New())
+	profile := model.CustomerProfile{ID: model.CustomerID(uuid.New()), CreditOwnerID: ownerID}
+	uc := &UseCase{
+		sharedCredit: &enrollmentSharedCredit{},
+		purchaseGate: denyPurchaseGate{reason: purchasegate.ReasonMembershipSuspended},
+	}
+
+	output, err := uc.enrollExistingSharedCredit(
+		ctx,
+		mock.NewTx(t),
+		profile,
+		model.IRRCurrency,
+		model.PayInInstallmentsCreditKind,
+		time.Now().UTC(),
+	)
+	require.Nil(t, output)
+	require.Error(t, err)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
+}
+
+type denyPurchaseGate struct {
+	reason purchasegate.Reason
+}
+
+func (g denyPurchaseGate) Assess(
+	context.Context,
+	repo.Tx,
+	model.CreditOwnerID,
+) (purchasegate.Assessment, error) {
+	return purchasegate.Assessment{}, nil
+}
+
+func (g denyPurchaseGate) PurchaseAllowed(
+	context.Context,
+	repo.Tx,
+	model.CreditOwnerID,
+) (bool, purchasegate.Reason, error) {
+	return false, g.reason, nil
+}
+
+func (g denyPurchaseGate) PurchaseAllowedOnConn(
+	context.Context,
+	repo.Conn,
+	model.CreditOwnerID,
+) (bool, purchasegate.Reason, error) {
+	return false, g.reason, nil
+}
+
+func (g denyPurchaseGate) PurchaseAllowedForCustomer(
+	context.Context,
+	repo.Tx,
+	model.CustomerID,
+) (bool, purchasegate.Reason, error) {
+	return false, g.reason, nil
 }
 
 func TestOtherAccountCannotRenewExpiredSharedCredit(t *testing.T) {
@@ -136,7 +199,10 @@ func TestOtherAccountCannotRenewExpiredSharedCredit(t *testing.T) {
 		CreditKind:    model.PayInInstallmentsCreditKind,
 		Status:        model.ExpiredCreditAccountStatus,
 	}}
-	uc := &UseCase{sharedCredit: coordinator}
+	uc := &UseCase{
+		sharedCredit: coordinator,
+		purchaseGate: purchasegate.AllowAll{},
+	}
 
 	output, err := uc.enrollExistingSharedCredit(
 		ctx,

@@ -108,3 +108,66 @@ func (_c *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call) RunAndReturn(
 	_c.Call.Return(run)
 	return _c
 }
+
+// LockCreditOwnerForCheckout provides a mock function for the type DecisionNewCreditUsageGuard
+func (_mock *DecisionNewCreditUsageGuard) LockCreditOwnerForCheckout(ctx context.Context, tx repo.Tx, externalSubjectID model.ExternalSubjectID) error {
+	ret := _mock.Called(ctx, tx, externalSubjectID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockCreditOwnerForCheckout")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.ExternalSubjectID) error); ok {
+		r0 = returnFunc(ctx, tx, externalSubjectID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockCreditOwnerForCheckout'
+type DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call struct {
+	*mock.Call
+}
+
+// LockCreditOwnerForCheckout is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tx repo.Tx
+//   - externalSubjectID model.ExternalSubjectID
+func (_e *DecisionNewCreditUsageGuard_Expecter) LockCreditOwnerForCheckout(ctx any, tx any, externalSubjectID any) *DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call {
+	return &DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call{Call: _e.mock.On("LockCreditOwnerForCheckout", ctx, tx, externalSubjectID)}
+}
+
+func (_c *DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call) Run(run func(ctx context.Context, tx repo.Tx, externalSubjectID model.ExternalSubjectID)) *DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.Tx
+		if args[1] != nil {
+			arg1 = args[1].(repo.Tx)
+		}
+		var arg2 model.ExternalSubjectID
+		if args[2] != nil {
+			arg2 = args[2].(model.ExternalSubjectID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call) Return(err error) *DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call) RunAndReturn(run func(ctx context.Context, tx repo.Tx, externalSubjectID model.ExternalSubjectID) error) *DecisionNewCreditUsageGuard_LockCreditOwnerForCheckout_Call {
+	_c.Call.Return(run)
+	return _c
+}

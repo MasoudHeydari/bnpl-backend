@@ -68,8 +68,6 @@ usecases:
       max_grace_period: 168h
     issuance_delivery_ttl: 24h
     issuance_encryption_keys: m1:dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=
-  policy_assignment:
-    mobile_hash_pepper_keys: v1:test-policy-assignment-mobile-hash-pepper-32b
 infrastructure:
   clock:
     location: UTC

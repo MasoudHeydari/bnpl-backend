@@ -24,6 +24,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
 	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
@@ -131,11 +132,11 @@ func (d assignInitialLimitDeps) newUseCase() *customercredituc.UseCase {
 		d.idGenerator,
 		collectionsv2.New(time.UTC),
 		newTestObserver(d.t),
-		absentTrustedMobile{},
 		noExistingSharedCredit{},
 		disabledCreditAllocation{},
 		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(d.t),
+		purchasegate.AllowAll{},
 	)
 	if err != nil {
 		panic(err)
