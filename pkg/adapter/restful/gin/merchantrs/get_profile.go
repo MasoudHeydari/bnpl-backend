@@ -11,13 +11,12 @@ import (
 // Get handles GET /api/v1/merchant.
 //
 //	@Summary		Get merchant profile
-//	@Description	Returns display attributes and BNPL participation settings for the authenticated merchant.
-//	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
-//	@Description	Display fields (name, logo, contacts) are stored in BNPL for now and will later move to Merchant Service.
+//	@Description	Returns the BNPL-owned view of the merchant resolved by the gateway workspace: status, funding and settlement models, currencies, limits, and jurisdiction.
+//	@Description	The merchant itself (legal identity, logo, contacts) is owned by Merchant Service. display_name is only a cached projection of the Merchant Service name and is not a source of truth; it can be stale until the next reference refresh.
 //	@Description	Risk tier is omitted from this merchant-facing response.
 //	@Tags			Merchant Profile
 //	@Produce		json
-//	@Param			x-auth-subject-id	header		string				true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
+//	@Param			x-auth-subject-id	header		string				true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string				true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string				true	"Authenticated business-context UUID"																			format(uuid)
 //	@Param			x-auth-permissions	header		string				true	"Comma-separated gateway permissions"																			example(bnpl:merchantprofile:read:merchant)

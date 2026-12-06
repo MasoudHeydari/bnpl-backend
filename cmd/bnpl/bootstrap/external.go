@@ -50,9 +50,6 @@ type External struct {
 	// organization and fails closed.
 	IdentityOrganizationClient extidentityorg.OrganizationClient
 
-	// MerchantClient resolves participation and delivers progress reports.
-	MerchantClient extmerchant.Client
-
 	// MerchantReferenceClient reads Merchant/Outlet reference projections for
 	// admission and lifecycle materialization.
 	MerchantReferenceClient extmerchant.ReferenceClient
@@ -210,7 +207,6 @@ func (a *App) NewExternal() (_ External, err error) {
 		return External{}, fmt.Errorf("%s: initialize external merchant clients: %w", op, err)
 	}
 
-	external.MerchantClient = merchantClients.Participation
 	external.MerchantReferenceClient = merchantClients.Reference
 
 	if merchantCloser != nil {

@@ -1182,14 +1182,9 @@ func (allowCheckoutReference) GetOutlet(
 		Status:           extmerchant.OperationalStatusActive,
 		AggregateVersion: 1,
 		Presences:        []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
-		Bnpl: extmerchant.BnplOutletAccess{
-			TerminalSetupAllowed: true,
-			NewCheckoutAllowed:   true,
-			Versions: extmerchant.BnplAccessVersions{
-				MerchantAggregateVersion:      1,
-				OutletAggregateVersion:        1,
-				ParticipationAggregateVersion: 1,
-			},
+		Versions: extmerchant.ReferenceVersions{
+			MerchantAggregateVersion: 1,
+			OutletAggregateVersion:   1,
 		},
 	}, nil
 }

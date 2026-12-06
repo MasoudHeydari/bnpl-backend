@@ -67,6 +67,46 @@ var (
 		"Manage merchant partner terminals",
 		"Allows a merchant operator to provision, rotate, and retire the partner terminal and API-key credentials of an outlet within the granted outlet scope.",
 	)
+	MerchantParticipationsSubmitMerchant = permission(
+		"bnpl:merchant:participations:submit:merchant",
+		"Submit merchant BNPL participation request",
+		"Allows a merchant operator to submit a BNPL participation request for the authenticated merchant.",
+	)
+	MerchantParticipationsReadMerchant = permission(
+		"bnpl:merchant:participations:read:merchant",
+		"Read merchant BNPL participation requests",
+		"Allows a merchant operator to read the BNPL participation requests of the authenticated merchant.",
+	)
+	MerchantFinancingEligibilitiesRequestMerchant = permission(
+		"bnpl:merchant:financingeligibilities:request:merchant",
+		"Request merchant BNPL financing eligibility",
+		"Allows a merchant operator to request eligibility for a requestable BNPL financing plan.",
+	)
+	MerchantFinancingEligibilitiesReadMerchant = permission(
+		"bnpl:merchant:financingeligibilities:read:merchant",
+		"Read merchant BNPL financing eligibilities",
+		"Allows a merchant operator to read the BNPL financing catalog and eligibilities of the authenticated merchant.",
+	)
+	MerchantPurchaseChannelEligibilitiesRequestMerchant = permission(
+		"bnpl:merchant:purchasechanneleligibilities:request:merchant",
+		"Request merchant BNPL channel eligibility",
+		"Allows a merchant operator to request eligibility for a BNPL purchase channel.",
+	)
+	MerchantPurchaseChannelEligibilitiesReadMerchant = permission(
+		"bnpl:merchant:purchasechanneleligibilities:read:merchant",
+		"Read merchant BNPL channel eligibilities",
+		"Allows a merchant operator to read the BNPL purchase channel eligibilities of the authenticated merchant.",
+	)
+	AgreementsReadMerchant = permission(
+		"bnpl:agreements:read:merchant",
+		"Read merchant BNPL agreements",
+		"Allows a merchant operator to read the BNPL cooperation agreements of the authenticated merchant.",
+	)
+	AgreementsAcceptMerchant = permission(
+		"bnpl:agreements:accept:merchant",
+		"Accept merchant BNPL agreement",
+		"Allows an authorized signatory of the authenticated merchant to accept a BNPL cooperation agreement.",
+	)
 )
 
 var merchantPanel = []Permission{
@@ -82,6 +122,14 @@ var merchantPanel = []Permission{
 	ReportsReadMerchant,
 	MerchantTerminalsReadMerchant,
 	MerchantTerminalsManageMerchant,
+	MerchantParticipationsSubmitMerchant,
+	MerchantParticipationsReadMerchant,
+	MerchantFinancingEligibilitiesRequestMerchant,
+	MerchantFinancingEligibilitiesReadMerchant,
+	MerchantPurchaseChannelEligibilitiesRequestMerchant,
+	MerchantPurchaseChannelEligibilitiesReadMerchant,
+	AgreementsReadMerchant,
+	AgreementsAcceptMerchant,
 }
 
 // MerchantPanel returns a defensive copy of merchant-panel catalog permissions.

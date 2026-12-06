@@ -1,5 +1,12 @@
 # Kafka: درخواست‌های BNPL و چرخهٔ عمر Merchant
 
+> **BNPL Phase 3:** مصرف‌کنندهٔ تاپیک `participation.requests` و callbackهای
+> `ReportProgress` از Runtime حذف شده‌اند. درخواست مشارکت از پنل/ادمین HTTP
+> (`/api/v1/merchant/participations`, `/api/v1/admin/merchant/participations`)
+> مدیریت می‌شود. BNPL همچنان lifecycle Reference مرچنت/شعبه را برای projection
+> تجاری مصرف می‌کند. جزئیات معماری:
+> [`architecture/merchant-participation-agreements.fa.md`](../../../architecture/merchant-participation-agreements.fa.md).
+
 | مقصد Dev | انواع پیام | Kafka key |
 |---|---|---|
 | `merchant.business.line.participation.requests.v1` | `merchant_business_line_participation_requested` | UUID مرچنت، UTF-8 |

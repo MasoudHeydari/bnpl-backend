@@ -1,2 +1,3 @@
-// Package merchantparticipationrp persists Merchant participation commands and callback leases in PostgreSQL.
+// Package merchantparticipationrp persists BNPL-owned merchant participation
+// requests in PostgreSQL.
 package merchantparticipationrp

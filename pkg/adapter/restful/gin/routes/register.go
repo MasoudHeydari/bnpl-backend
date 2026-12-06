@@ -3,6 +3,7 @@ package routes
 import (
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/agreementrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/businesspartnerrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/financingplanrs"
@@ -17,6 +18,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/decisionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/installmentpaymentrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchanteligibilityrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
@@ -110,6 +113,9 @@ func Register(
 	policymanagementrs.Register(v1, opts.PolicyManagement)
 	financingplanrs.Register(v1, opts.FinancingPlan)
 	businesspartnerrs.Register(v1, opts.BusinessPartnerMembership, opts.BusinessPartner)
+	merchantparticipationrs.Register(v1, opts.MerchantParticipation)
+	merchanteligibilityrs.Register(v1, opts.MerchantEligibility)
+	agreementrs.Register(v1, opts.Agreement, opts.MerchantAgreement)
 
 	return nil
 }

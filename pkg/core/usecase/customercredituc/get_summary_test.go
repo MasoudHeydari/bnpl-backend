@@ -91,6 +91,7 @@ func newSummaryUseCase(
 		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
+		purchasegate.AllowOrganizationalGuarantee{},
 	)
 	require.NoError(t, err)
 	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: policy})

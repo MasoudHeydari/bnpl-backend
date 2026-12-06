@@ -3,7 +3,6 @@ package grpc
 import (
 	"fmt"
 
-	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -31,16 +30,6 @@ func mapError(op string, err error) error {
 	s, ok := status.FromError(err)
 	if !ok {
 		return fmt.Errorf("%s: merchant dependency failed: %w", op, err)
-	}
-
-	if s.Code() == codes.FailedPrecondition {
-		for _, detail := range s.Details() {
-			info, ok := detail.(*errdetails.ErrorInfo)
-			if ok && info.GetDomain() == "parstis.merchant.participation.v1" &&
-				info.GetReason() == "business_line.declaration_revision_conflict" {
-				return fmt.Errorf("%s: %w", op, merchant.ErrDeclarationRevisionConflict)
-			}
-		}
 	}
 
 	if s.Code() == codes.NotFound {

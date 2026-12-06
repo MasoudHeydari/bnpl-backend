@@ -34,62 +34,20 @@ func Register(router *gin.RouterGroup, uc *financingplanuc.UseCase) {
 	read := auth.RequireAny(permission.FinancingPlansReadAny)
 	manage := auth.RequireAny(permission.FinancingPlansManageAny)
 
-	router.GET("/admin/financing-plans", read, rs.list)
-	router.POST("/admin/financing-plans", manage, rs.create)
-	router.GET("/admin/financing-plans/:plan_id", read, rs.get)
-	router.POST("/admin/financing-plans/:plan_id/versions", manage, rs.createVersion)
-	router.GET("/admin/financing-plans/:plan_id/versions/:version_id", read, rs.getVersion)
-	router.POST("/admin/financing-plans/:plan_id/versions/:version_id/publish", manage, rs.publish)
-	router.POST("/admin/financing-plans/:plan_id/versions/:version_id/activate", manage, rs.activate)
-	router.POST("/admin/financing-plans/:plan_id/retire", manage, rs.retire)
+	router.GET("/admin/financing/plans", read, rs.list)
+	router.POST("/admin/financing/plans", manage, rs.create)
+	router.GET("/admin/financing/plans/:plan_id", read, rs.get)
+	router.POST("/admin/financing/plans/:plan_id/versions", manage, rs.createVersion)
+	router.GET("/admin/financing/plans/:plan_id/versions/:version_id", read, rs.getVersion)
+	router.POST("/admin/financing/plans/:plan_id/versions/:version_id/publish", manage, rs.publish)
+	router.POST("/admin/financing/plans/:plan_id/versions/:version_id/activate", manage, rs.activate)
+	router.POST("/admin/financing/plans/:plan_id/retire", manage, rs.retire)
 }
 
-// list handles GET /api/v1/admin/financing-plans.
+// list handles GET /api/v1/admin/financing/plans.
 //
 //	@Summary		List financing plans
-//	@Description	A
-//	@Description	n
-//	@Description
-//	@Description	e
-//	@Description	m
-//	@Description	p
-//	@Description	t
-//	@Description	y
-//	@Description
-//	@Description	l
-//	@Description	i
-//	@Description	s
-//	@Description	t
-//	@Description
-//	@Description	i
-//	@Description	s
-//	@Description
-//	@Description	a
-//	@Description
-//	@Description	s
-//	@Description	u
-//	@Description	c
-//	@Description	c
-//	@Description	e
-//	@Description	s
-//	@Description	s
-//	@Description	f
-//	@Description	u
-//	@Description	l
-//	@Description
-//	@Description	2
-//	@Description	0
-//	@Description	0
-//	@Description
-//	@Description	r
-//	@Description	e
-//	@Description	s
-//	@Description	p
-//	@Description	o
-//	@Description	n
-//	@Description	s
-//	@Description	e
-//	@Description	.
+//	@Description	An empty list is a successful 200 response.
 //	@Description	Requires bnpl:financingplans:read:any.
 //	@Tags			Financing Plans Admin
 //	@Produce		json
@@ -137,7 +95,7 @@ func Register(router *gin.RouterGroup, uc *financingplanuc.UseCase) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing-plans [get]
+//	@Router			/api/v1/admin/financing/plans [get]
 func (rs *resource) list(c *gin.Context) {
 	limit := 0
 
@@ -167,88 +125,10 @@ func (rs *resource) list(c *gin.Context) {
 	respondRead(c, http.StatusOK, toListResponse(output))
 }
 
-// create handles POST /api/v1/admin/financing-plans.
+// create handles POST /api/v1/admin/financing/plans.
 //
 //	@Summary		Create a draft financing plan
-//	@Description	A
-//	@Description
-//	@Description	p
-//	@Description	l
-//	@Description	a
-//	@Description	n
-//	@Description
-//	@Description	s
-//	@Description	t
-//	@Description	a
-//	@Description	r
-//	@Description	t
-//	@Description	s
-//	@Description
-//	@Description	a
-//	@Description	s
-//	@Description
-//	@Description	a
-//	@Description
-//	@Description	d
-//	@Description	r
-//	@Description	a
-//	@Description	f
-//	@Description	t
-//	@Description
-//	@Description	w
-//	@Description	i
-//	@Description	t
-//	@Description	h
-//	@Description	o
-//	@Description	u
-//	@Description	t
-//	@Description
-//	@Description	v
-//	@Description	e
-//	@Description	r
-//	@Description	s
-//	@Description	i
-//	@Description	o
-//	@Description	n
-//	@Description	s
-//	@Description	.
-//	@Description
-//	@Description	A
-//	@Description
-//	@Description	d
-//	@Description	u
-//	@Description	p
-//	@Description	l
-//	@Description	i
-//	@Description	c
-//	@Description	a
-//	@Description	t
-//	@Description	e
-//	@Description
-//	@Description	c
-//	@Description	o
-//	@Description	d
-//	@Description	e
-//	@Description
-//	@Description	i
-//	@Description	s
-//	@Description
-//	@Description	r
-//	@Description	e
-//	@Description	p
-//	@Description	o
-//	@Description	r
-//	@Description	t
-//	@Description	e
-//	@Description	d
-//	@Description
-//	@Description	a
-//	@Description	s
-//	@Description
-//	@Description	4
-//	@Description	0
-//	@Description	9
-//	@Description	.
+//	@Description	A plan starts as a draft without versions. A duplicate code is reported as 409.
 //	@Description	Requires bnpl:financingplans:manage:any.
 //	@Tags			Financing Plans Admin
 //	@Accept			json
@@ -294,7 +174,7 @@ func (rs *resource) list(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing-plans [post]
+//	@Router			/api/v1/admin/financing/plans [post]
 func (rs *resource) create(c *gin.Context) {
 	var req createPlanRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
@@ -315,7 +195,7 @@ func (rs *resource) create(c *gin.Context) {
 	respondWrite(c, http.StatusCreated, toPlanResponse(plan))
 }
 
-// get handles GET /api/v1/admin/financing-plans/{plan_id}.
+// get handles GET /api/v1/admin/financing/plans/{plan_id}.
 //
 //	@Summary		Get a financing plan with its versions
 //	@Description	Requires bnpl:financingplans:read:any.
@@ -362,7 +242,7 @@ func (rs *resource) create(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing-plans/{plan_id} [get]
+//	@Router			/api/v1/admin/financing/plans/{plan_id} [get]
 func (rs *resource) get(c *gin.Context) {
 	planID, ok := planIDParam(c)
 	if !ok {
@@ -379,143 +259,10 @@ func (rs *resource) get(c *gin.Context) {
 	respondRead(c, http.StatusOK, toDetailResponse(detail))
 }
 
-// createVersion handles POST /api/v1/admin/financing-plans/{plan_id}/versions.
+// createVersion handles POST /api/v1/admin/financing/plans/{plan_id}/versions.
 //
 //	@Summary		Create the next draft version of a plan
-//	@Description	T
-//	@Description	h
-//	@Description	e
-//	@Description
-//	@Description	s
-//	@Description	c
-//	@Description	h
-//	@Description	e
-//	@Description	d
-//	@Description	u
-//	@Description	l
-//	@Description	e
-//	@Description
-//	@Description	i
-//	@Description	s
-//	@Description
-//	@Description	o
-//	@Description	p
-//	@Description	t
-//	@Description	i
-//	@Description	o
-//	@Description	n
-//	@Description	a
-//	@Description	l
-//	@Description	;
-//	@Description
-//	@Description	w
-//	@Description	h
-//	@Description	e
-//	@Description	n
-//	@Description
-//	@Description	o
-//	@Description	m
-//	@Description	i
-//	@Description	t
-//	@Description	t
-//	@Description	e
-//	@Description	d
-//	@Description
-//	@Description	t
-//	@Description	h
-//	@Description	e
-//	@Description
-//	@Description	c
-//	@Description	a
-//	@Description	n
-//	@Description	o
-//	@Description	n
-//	@Description	i
-//	@Description	c
-//	@Description	a
-//	@Description	l
-//	@Description
-//	@Description	m
-//	@Description	o
-//	@Description	n
-//	@Description	t
-//	@Description	h
-//	@Description	l
-//	@Description	y
-//	@Description
-//	@Description	s
-//	@Description	c
-//	@Description	h
-//	@Description	e
-//	@Description	d
-//	@Description	u
-//	@Description	l
-//	@Description	e
-//	@Description
-//	@Description	i
-//	@Description	s
-//	@Description
-//	@Description	d
-//	@Description	e
-//	@Description	r
-//	@Description	i
-//	@Description	v
-//	@Description	e
-//	@Description	d
-//	@Description	.
-//	@Description
-//	@Description	D
-//	@Description	r
-//	@Description	a
-//	@Description	f
-//	@Description	t
-//	@Description	s
-//	@Description
-//	@Description	a
-//	@Description	r
-//	@Description	e
-//	@Description
-//	@Description	n
-//	@Description	o
-//	@Description	t
-//	@Description
-//	@Description	u
-//	@Description	s
-//	@Description	a
-//	@Description	b
-//	@Description	l
-//	@Description	e
-//	@Description
-//	@Description	u
-//	@Description	n
-//	@Description	t
-//	@Description	i
-//	@Description	l
-//	@Description
-//	@Description	p
-//	@Description	u
-//	@Description	b
-//	@Description	l
-//	@Description	i
-//	@Description	s
-//	@Description	h
-//	@Description	e
-//	@Description	d
-//	@Description
-//	@Description	a
-//	@Description	n
-//	@Description	d
-//	@Description
-//	@Description	a
-//	@Description	c
-//	@Description	t
-//	@Description	i
-//	@Description	v
-//	@Description	a
-//	@Description	t
-//	@Description	e
-//	@Description	d
-//	@Description	.
+//	@Description	The schedule is optional; when omitted the canonical monthly schedule is derived. Drafts are not usable until published and activated.
 //	@Description	Requires bnpl:financingplans:manage:any.
 //	@Tags			Financing Plans Admin
 //	@Accept			json
@@ -562,7 +309,7 @@ func (rs *resource) get(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing-plans/{plan_id}/versions [post]
+//	@Router			/api/v1/admin/financing/plans/{plan_id}/versions [post]
 func (rs *resource) createVersion(c *gin.Context) {
 	planID, ok := planIDParam(c)
 	if !ok {
@@ -595,7 +342,7 @@ func (rs *resource) createVersion(c *gin.Context) {
 	respondWrite(c, http.StatusCreated, toVersionResponse(version))
 }
 
-// getVersion handles GET /api/v1/admin/financing-plans/{plan_id}/versions/{version_id}.
+// getVersion handles GET /api/v1/admin/financing/plans/{plan_id}/versions/{version_id}.
 //
 //	@Summary		Get one financing plan version
 //	@Description	Requires bnpl:financingplans:read:any.
@@ -643,7 +390,7 @@ func (rs *resource) createVersion(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing-plans/{plan_id}/versions/{version_id} [get]
+//	@Router			/api/v1/admin/financing/plans/{plan_id}/versions/{version_id} [get]
 func (rs *resource) getVersion(c *gin.Context) {
 	planID, ok := planIDParam(c)
 	if !ok {
@@ -665,112 +412,10 @@ func (rs *resource) getVersion(c *gin.Context) {
 	respondRead(c, http.StatusOK, toVersionResponse(version))
 }
 
-// publish handles POST /api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/publish.
+// publish handles POST /api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/publish.
 //
 //	@Summary		Publish a version, making it immutable
-//	@Description	P
-//	@Description	u
-//	@Description	b
-//	@Description	l
-//	@Description	i
-//	@Description	c
-//	@Description	a
-//	@Description	t
-//	@Description	i
-//	@Description	o
-//	@Description	n
-//	@Description
-//	@Description	i
-//	@Description	s
-//	@Description
-//	@Description	o
-//	@Description	n
-//	@Description	e
-//	@Description	-
-//	@Description	t
-//	@Description	i
-//	@Description	m
-//	@Description	e
-//	@Description	;
-//	@Description
-//	@Description	p
-//	@Description	u
-//	@Description	b
-//	@Description	l
-//	@Description	i
-//	@Description	s
-//	@Description	h
-//	@Description	i
-//	@Description	n
-//	@Description	g
-//	@Description
-//	@Description	a
-//	@Description	g
-//	@Description	a
-//	@Description	i
-//	@Description	n
-//	@Description
-//	@Description	r
-//	@Description	e
-//	@Description	t
-//	@Description	u
-//	@Description	r
-//	@Description	n
-//	@Description	s
-//	@Description
-//	@Description	4
-//	@Description	0
-//	@Description	9
-//	@Description	.
-//	@Description
-//	@Description	I
-//	@Description	t
-//	@Description
-//	@Description	d
-//	@Description	o
-//	@Description	e
-//	@Description	s
-//	@Description
-//	@Description	n
-//	@Description	o
-//	@Description	t
-//	@Description
-//	@Description	c
-//	@Description	h
-//	@Description	a
-//	@Description	n
-//	@Description	g
-//	@Description	e
-//	@Description
-//	@Description	w
-//	@Description	h
-//	@Description	i
-//	@Description	c
-//	@Description	h
-//	@Description
-//	@Description	v
-//	@Description	e
-//	@Description	r
-//	@Description	s
-//	@Description	i
-//	@Description	o
-//	@Description	n
-//	@Description
-//	@Description	f
-//	@Description	i
-//	@Description	n
-//	@Description	a
-//	@Description	n
-//	@Description	c
-//	@Description	i
-//	@Description	n
-//	@Description	g
-//	@Description
-//	@Description	u
-//	@Description	s
-//	@Description	e
-//	@Description	s
-//	@Description	.
+//	@Description	Publication is one-time; publishing again returns 409. It does not change which version financing uses.
 //	@Description	Requires bnpl:financingplans:manage:any.
 //	@Tags			Financing Plans Admin
 //	@Produce		json
@@ -816,7 +461,7 @@ func (rs *resource) getVersion(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/publish [post]
+//	@Router			/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/publish [post]
 func (rs *resource) publish(c *gin.Context) {
 	planID, ok := planIDParam(c)
 	if !ok {
@@ -847,183 +492,10 @@ func (rs *resource) publish(c *gin.Context) {
 	respondWrite(c, http.StatusOK, toVersionResponse(version))
 }
 
-// activate handles POST /api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/activate.
+// activate handles POST /api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/activate.
 //
 //	@Summary		Activate a plan on a published version
-//	@Description	S
-//	@Description	e
-//	@Description	t
-//	@Description	s
-//	@Description
-//	@Description	t
-//	@Description	h
-//	@Description	e
-//	@Description
-//	@Description	p
-//	@Description	l
-//	@Description	a
-//	@Description	n
-//	@Description
-//	@Description	c
-//	@Description	u
-//	@Description	r
-//	@Description	r
-//	@Description	e
-//	@Description	n
-//	@Description	t
-//	@Description
-//	@Description	v
-//	@Description	e
-//	@Description	r
-//	@Description	s
-//	@Description	i
-//	@Description	o
-//	@Description	n
-//	@Description
-//	@Description	a
-//	@Description	n
-//	@Description	d
-//	@Description
-//	@Description	m
-//	@Description	a
-//	@Description	r
-//	@Description	k
-//	@Description	s
-//	@Description
-//	@Description	t
-//	@Description	h
-//	@Description	e
-//	@Description
-//	@Description	p
-//	@Description	l
-//	@Description	a
-//	@Description	n
-//	@Description
-//	@Description	a
-//	@Description	c
-//	@Description	t
-//	@Description	i
-//	@Description	v
-//	@Description	e
-//	@Description	.
-//	@Description
-//	@Description	R
-//	@Description	e
-//	@Description	p
-//	@Description	e
-//	@Description	a
-//	@Description	t
-//	@Description
-//	@Description	w
-//	@Description	i
-//	@Description	t
-//	@Description	h
-//	@Description
-//	@Description	a
-//	@Description
-//	@Description	n
-//	@Description	e
-//	@Description	w
-//	@Description	e
-//	@Description	r
-//	@Description
-//	@Description	p
-//	@Description	u
-//	@Description	b
-//	@Description	l
-//	@Description	i
-//	@Description	s
-//	@Description	h
-//	@Description	e
-//	@Description	d
-//	@Description
-//	@Description	v
-//	@Description	e
-//	@Description	r
-//	@Description	s
-//	@Description	i
-//	@Description	o
-//	@Description	n
-//	@Description
-//	@Description	t
-//	@Description	o
-//	@Description
-//	@Description	m
-//	@Description	o
-//	@Description	v
-//	@Description	e
-//	@Description
-//	@Description	a
-//	@Description	n
-//	@Description
-//	@Description	a
-//	@Description	c
-//	@Description	t
-//	@Description	i
-//	@Description	v
-//	@Description	e
-//	@Description
-//	@Description	p
-//	@Description	l
-//	@Description	a
-//	@Description	n
-//	@Description	.
-//	@Description
-//	@Description	D
-//	@Description	r
-//	@Description	a
-//	@Description	f
-//	@Description	t
-//	@Description
-//	@Description	v
-//	@Description	e
-//	@Description	r
-//	@Description	s
-//	@Description	i
-//	@Description	o
-//	@Description	n
-//	@Description	s
-//	@Description
-//	@Description	a
-//	@Description	n
-//	@Description	d
-//	@Description
-//	@Description	r
-//	@Description	e
-//	@Description	t
-//	@Description	i
-//	@Description	r
-//	@Description	e
-//	@Description	d
-//	@Description
-//	@Description	p
-//	@Description	l
-//	@Description	a
-//	@Description	n
-//	@Description	s
-//	@Description
-//	@Description	a
-//	@Description	r
-//	@Description	e
-//	@Description
-//	@Description	r
-//	@Description	e
-//	@Description	j
-//	@Description	e
-//	@Description	c
-//	@Description	t
-//	@Description	e
-//	@Description	d
-//	@Description
-//	@Description	w
-//	@Description	i
-//	@Description	t
-//	@Description	h
-//	@Description
-//	@Description	4
-//	@Description	0
-//	@Description	9
-//	@Description	.
+//	@Description	Sets the plan current version and marks the plan active. Repeat with a newer published version to move an active plan. Draft versions and retired plans are rejected with 409.
 //	@Description	Requires bnpl:financingplans:manage:any.
 //	@Tags			Financing Plans Admin
 //	@Produce		json
@@ -1069,7 +541,7 @@ func (rs *resource) publish(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing-plans/{plan_id}/versions/{version_id}/activate [post]
+//	@Router			/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/activate [post]
 func (rs *resource) activate(c *gin.Context) {
 	planID, ok := planIDParam(c)
 	if !ok {
@@ -1094,83 +566,10 @@ func (rs *resource) activate(c *gin.Context) {
 	respondWrite(c, http.StatusOK, toPlanResponse(plan))
 }
 
-// retire handles POST /api/v1/admin/financing-plans/{plan_id}/retire.
+// retire handles POST /api/v1/admin/financing/plans/{plan_id}/retire.
 //
 //	@Summary		Retire a financing plan
-//	@Description	R
-//	@Description	e
-//	@Description	t
-//	@Description	i
-//	@Description	r
-//	@Description	e
-//	@Description	m
-//	@Description	e
-//	@Description	n
-//	@Description	t
-//	@Description
-//	@Description	i
-//	@Description	s
-//	@Description
-//	@Description	t
-//	@Description	e
-//	@Description	r
-//	@Description	m
-//	@Description	i
-//	@Description	n
-//	@Description	a
-//	@Description	l
-//	@Description
-//	@Description	a
-//	@Description	n
-//	@Description	d
-//	@Description
-//	@Description	i
-//	@Description	d
-//	@Description	e
-//	@Description	m
-//	@Description	p
-//	@Description	o
-//	@Description	t
-//	@Description	e
-//	@Description	n
-//	@Description	t
-//	@Description	.
-//	@Description
-//	@Description	V
-//	@Description	e
-//	@Description	r
-//	@Description	s
-//	@Description	i
-//	@Description	o
-//	@Description	n
-//	@Description	s
-//	@Description
-//	@Description	s
-//	@Description	t
-//	@Description	a
-//	@Description	y
-//	@Description
-//	@Description	r
-//	@Description	e
-//	@Description	a
-//	@Description	d
-//	@Description	a
-//	@Description	b
-//	@Description	l
-//	@Description	e
-//	@Description
-//	@Description	f
-//	@Description	o
-//	@Description	r
-//	@Description
-//	@Description	h
-//	@Description	i
-//	@Description	s
-//	@Description	t
-//	@Description	o
-//	@Description	r
-//	@Description	y
-//	@Description	.
+//	@Description	Retirement is terminal and idempotent. Versions stay readable for history.
 //	@Description	Requires bnpl:financingplans:manage:any.
 //	@Tags			Financing Plans Admin
 //	@Produce		json
@@ -1215,7 +614,7 @@ func (rs *resource) activate(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/financing-plans/{plan_id}/retire [post]
+//	@Router			/api/v1/admin/financing/plans/{plan_id}/retire [post]
 func (rs *resource) retire(c *gin.Context) {
 	planID, ok := planIDParam(c)
 	if !ok {

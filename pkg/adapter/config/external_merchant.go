@@ -20,17 +20,16 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 )
 
-// ExternalMerchant configures the private Merchant participation and reference integrations.
+// ExternalMerchant configures the private Merchant reference integration.
 type ExternalMerchant struct {
 	Provider string               `yaml:"provider"`
 	Noop     ExternalMerchantNoop `yaml:"noop"`
 	GRPC     ExternalMerchantGRPC `yaml:"grpc"`
 }
 
-// MerchantClients is the paired participation + reference surface over one dial.
+// MerchantClients is the Merchant reference surface constructed from one dial.
 type MerchantClients struct {
-	Participation merchant.Client
-	Reference     merchant.ReferenceClient
+	Reference merchant.ReferenceClient
 }
 
 type ExternalMerchantNoop struct{}
@@ -50,18 +49,7 @@ type ExternalMerchantGRPCTLS struct {
 	ServerName string `yaml:"server_name"`
 }
 
-// NewExternalMerchantClient uses the same lifecycle and TLS infrastructure as other external services.
-// Deprecated path for callers that only need participation; prefer NewExternalMerchantClients.
-func (c *Config) NewExternalMerchantClient(breaker circuitbreaker.CircuitBreaker, logger log.Logger) (merchant.Client, io.Closer, error) {
-	clients, closer, err := c.NewExternalMerchantClients(breaker, logger)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return clients.Participation, closer, nil
-}
-
-// NewExternalMerchantClients constructs participation and reference clients sharing one dial.
+// NewExternalMerchantClients constructs the Merchant reference client.
 func (c *Config) NewExternalMerchantClients(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
@@ -73,8 +61,7 @@ func (c *Config) NewExternalMerchantClients(
 	switch merchantext.Provider(e.Provider) {
 	case "", merchantext.NoopProvider:
 		return MerchantClients{
-			Participation: merchantnoop.New(),
-			Reference:     merchantnoop.NewReferenceClient(),
+			Reference: merchantnoop.NewReferenceClient(),
 		}, nil, nil
 
 	case merchantext.GRPCProvider:
@@ -95,19 +82,13 @@ func (c *Config) NewExternalMerchantClients(
 			logger.With("address", e.GRPC.Address).Warn(log.Msg("merchant grpc service not ready at startup; continuing"))
 		}
 
-		participation, err := merchantgrpc.New(conn, e.GRPC.Timeout, breaker)
-		if err != nil {
-			return MerchantClients{}, nil, errors.Join(fmt.Errorf("%s: construct merchant client: %w", op, err), conn.Close())
-		}
-
 		reference, err := merchantgrpc.NewReferenceClient(conn, e.GRPC.Timeout, breaker)
 		if err != nil {
 			return MerchantClients{}, nil, errors.Join(fmt.Errorf("%s: construct merchant reference client: %w", op, err), conn.Close())
 		}
 
 		return MerchantClients{
-			Participation: participation,
-			Reference:     reference,
+			Reference: reference,
 		}, conn, nil
 
 	default:
@@ -133,7 +114,6 @@ func (c *Config) ActiveConsumerSubscriptionTopics() []string {
 	}
 
 	for _, topic := range []string{
-		consumer.MerchantParticipationTopic,
 		consumer.MerchantLifecycleTopic,
 		consumer.MerchantOutletLifecycleTopic,
 		consumer.MerchantParticipationLifecycleTopic,
@@ -151,15 +131,10 @@ func (c *Config) validateMerchantParticipation() error {
 
 	e := c.External.Merchant
 	k := c.Infrastructure.Messaging.Kafka
-	task := c.Infrastructure.Task.Scheduled.MerchantProgressDelivery
 	active := c.ActiveConsumerSubscriptionTopics()
 
 	switch merchantext.Provider(e.Provider) {
 	case "", merchantext.NoopProvider:
-		if task.Enabled {
-			return fmt.Errorf("%s: participation delivery requires external.merchant.provider=grpc", op)
-		}
-
 		return nil
 
 	case merchantext.GRPCProvider:
@@ -169,16 +144,10 @@ func (c *Config) validateMerchantParticipation() error {
 			return fmt.Errorf("%s: Merchant address, timeouts and all mTLS fields are required", op)
 		}
 
-		participationTopic := strings.TrimSpace(k.Topics.MerchantParticipationRequests)
-		if participationTopic == "" {
-			return fmt.Errorf("%s: KAFKA_TOPIC_MERCHANT_PARTICIPATION_REQUESTS must be set", op)
-		}
-
 		requiredTopics := []struct {
 			env   string
 			topic string
 		}{
-			{"KAFKA_TOPIC_MERCHANT_PARTICIPATION_REQUESTS", participationTopic},
 			{"KAFKA_TOPIC_MERCHANT_LIFECYCLE", strings.TrimSpace(k.Topics.MerchantLifecycle)},
 			{"KAFKA_TOPIC_MERCHANT_OUTLET_LIFECYCLE", strings.TrimSpace(k.Topics.MerchantOutletLifecycle)},
 			{"KAFKA_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE", strings.TrimSpace(k.Topics.MerchantParticipationLifecycle)},
@@ -193,12 +162,8 @@ func (c *Config) validateMerchantParticipation() error {
 			}
 		}
 
-		if c.Infrastructure.Messaging.Provider != adaptermessaging.KafkaProvider || !task.Enabled {
-			return fmt.Errorf("%s: Merchant gRPC requires Kafka and scheduled progress delivery", op)
-		}
-
-		if c.Infrastructure.Task.Provider == "noop" || task.Handler != "merchant_progress_delivery" {
-			return fmt.Errorf("%s: Merchant gRPC requires an active progress delivery handler", op)
+		if c.Infrastructure.Messaging.Provider != adaptermessaging.KafkaProvider {
+			return fmt.Errorf("%s: Merchant gRPC requires Kafka", op)
 		}
 
 		if c.Infrastructure.CircuitBreaker.Provider != "gobreaker" {

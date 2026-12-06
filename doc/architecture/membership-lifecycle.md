@@ -46,7 +46,7 @@ encoded in `CanTransitionTo`.
 
 ## Admin commands
 
-Base path: `/api/v1/admin/business-partners/{business_partner_id}/memberships`
+Base path: `/api/v1/admin/business/partners/{business_partner_id}/memberships`
 
 (`pkg/adapter/restful/gin/businesspartnerrs/resource.go`)
 

@@ -10,7 +10,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantoutletlifecycle"
-	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantparticipation"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantparticipationlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/paymentreconciliation"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/paymentresult"
@@ -39,18 +38,6 @@ func (a *App) RegisterConsumers() (*consumers.Registry, error) {
 
 	if a.Config.External.Merchant.Provider == "grpc" {
 		topics := a.Config.Infrastructure.Messaging.Kafka.Topics
-
-		handler, err := merchantparticipation.New(
-			a.UseCases.MerchantProvisioning,
-			a.Infrastructure.FingerprintHasher,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("%s: create merchant participation handler: %w", op, err)
-		}
-
-		if err := registry.Register(topics.MerchantParticipationRequests, handler.Handle); err != nil {
-			return nil, fmt.Errorf("%s: register merchant participation handler: %w", op, err)
-		}
 
 		merchantLifecycleHandler, err := merchantlifecycle.New(
 			a.UseCases.MerchantReference,
@@ -159,12 +146,6 @@ func validateConsumerSubscriptions(cfg *config.Config) error {
 
 	if cfg.External.Merchant.Provider == "grpc" {
 		bindings = append(bindings,
-			consumerTopicBinding{
-				name:         "merchant_participation_requests",
-				handlerEnv:   "KAFKA_TOPIC_MERCHANT_PARTICIPATION_REQUESTS",
-				consumerEnv:  "KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_REQUESTS",
-				handlerTopic: strings.TrimSpace(m.Kafka.Topics.MerchantParticipationRequests),
-			},
 			consumerTopicBinding{
 				name:         "merchant_lifecycle",
 				handlerEnv:   "KAFKA_TOPIC_MERCHANT_LIFECYCLE",

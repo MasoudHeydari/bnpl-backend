@@ -133,13 +133,17 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 
 	requiredHeaders := []string{header.TraceID, header.RequestID, header.CorrelationID}
 	pathsWith503 := map[string]struct{}{
-		"/healthz/live":                   {},
-		"/healthz/ready":                  {},
-		"/api/v1/admin/business-partners": {},
-		"/api/v1/checkout-decisions/{decision_id}/contracts": {},
-		"/api/v1/repayment-batches":                          {},
-		"/api/v1/contracts/{contract_id}/cancel":             {},
-		"/api/v1/customer-credit/initiate":                   {},
+		"/healthz/live":                                    {},
+		"/healthz/ready":                                   {},
+		"/api/v1/admin/business/partners":                  {},
+		"/api/v1/admin/agreements/generate":                {},
+		"/api/v1/admin/agreements/{agreement_id}/document": {},
+		"/api/v1/merchant/agreements/{id}/document":        {},
+		"/api/v1/admin/business/partners/{id}/agreements/{agreement_id}/document": {},
+		"/api/v1/checkout-decisions/{decision_id}/contracts":                      {},
+		"/api/v1/repayment-batches":                                               {},
+		"/api/v1/contracts/{contract_id}/cancel":                                  {},
+		"/api/v1/customer-credit/initiate":                                        {},
 	}
 
 	for path, item := range spec.Paths {

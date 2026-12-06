@@ -14,11 +14,12 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
 
-// scriptedCheckoutReference counts GetOutlet calls and can deny or fail them.
+// scriptedCheckoutReference counts GetOutlet calls and can deny or fail them
+// via Merchant commercial facts (status / order-preparation-only).
 type scriptedCheckoutReference struct {
-	calls              atomic.Int32
-	newCheckoutAllowed bool
-	err                error
+	calls                atomic.Int32
+	orderPreparationOnly bool
+	err                  error
 }
 
 func (r *scriptedCheckoutReference) GetMerchant(
@@ -45,10 +46,10 @@ func (r *scriptedCheckoutReference) GetOutlet(
 		OutletID:         outletID,
 		MerchantID:       merchantID,
 		Status:           extmerchant.OperationalStatusActive,
-		Bnpl: extmerchant.BnplOutletAccess{
-			Versions:             extmerchant.BnplAccessVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1, ParticipationAggregateVersion: 1},
-			NewCheckoutAllowed:   r.newCheckoutAllowed,
-			TerminalSetupAllowed: true,
+		OrderPreparationOnly: r.orderPreparationOnly,
+		Versions: extmerchant.ReferenceVersions{
+			MerchantAggregateVersion: 1,
+			OutletAggregateVersion:   1,
 		},
 	}, nil
 }
@@ -71,7 +72,7 @@ func TestConfirm_FreshClaimRequiresMerchantAdmission(t *testing.T) {
 	h.expectPool(0, 1)
 
 	open := h.session()
-	ref := &scriptedCheckoutReference{newCheckoutAllowed: false}
+	ref := &scriptedCheckoutReference{orderPreparationOnly: true}
 	h.uc.reference = ref
 	h.decisions.revalidateOutput = decisionuc.RevalidateCheckoutOfferOutput{StillHonorable: true}
 
@@ -146,7 +147,7 @@ func TestCreatePartner_StalePeekWithDeniedAdmissionCreatesNothing(t *testing.T) 
 	h := newHarness(t)
 	h.expectPool(0, 1)
 
-	ref := &scriptedCheckoutReference{newCheckoutAllowed: false}
+	ref := &scriptedCheckoutReference{orderPreparationOnly: true}
 	h.uc.reference = ref
 
 	profile := model.MerchantProfile{

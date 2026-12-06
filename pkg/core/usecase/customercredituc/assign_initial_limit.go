@@ -97,3 +97,21 @@ func limitChangeJournal(
 		return model.LimitSetCreditTransactionType, newAmountMinor
 	}
 }
+
+// organizationalLimitIncrease is the additional guarantee capacity a new or
+// raised limit would reserve. Decreases and same-amount refreshes reserve nothing.
+func organizationalLimitIncrease(
+	existing model.CreditAccount,
+	hasExistingAccount bool,
+	newAmountMinor uint64,
+) uint64 {
+	if !hasExistingAccount {
+		return newAmountMinor
+	}
+
+	if newAmountMinor <= existing.LimitAmountMinor {
+		return 0
+	}
+
+	return newAmountMinor - existing.LimitAmountMinor
+}

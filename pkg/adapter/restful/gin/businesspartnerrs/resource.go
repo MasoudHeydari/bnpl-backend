@@ -39,27 +39,27 @@ func Register(
 	managePartner := auth.RequireAny(permission.BusinessPartnersManageAny)
 
 	if partnerUC != nil {
-		router.POST("/admin/business-partners", managePartner, rs.createPartner)
-		router.GET("/admin/business-partners/:id", read, rs.getPartner)
+		router.POST("/admin/business/partners", managePartner, rs.createPartner)
+		router.GET("/admin/business/partners/:id", read, rs.getPartner)
 	}
 
 	if membershipUC == nil {
 		return
 	}
 
-	router.GET("/admin/business-partners/:id/memberships", read, rs.list)
-	router.POST("/admin/business-partners/:id/memberships/eligibility", manage, rs.approveEligibility)
-	router.POST("/admin/business-partners/:id/memberships", manage, rs.submit)
-	router.POST("/admin/business-partners/:id/memberships/transfer-to-organizational", manage, rs.transfer)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/activate", manage, rs.activate)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/suspend", manage, rs.suspend)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/reactivate", manage, rs.reactivate)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/request-termination", manage, rs.requestTermination)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/cancel-termination", manage, rs.cancelTermination)
-	router.POST("/admin/business-partners/:id/memberships/:membership_id/terminate", manage, rs.terminate)
+	router.GET("/admin/business/partners/:id/memberships", read, rs.list)
+	router.POST("/admin/business/partners/:id/memberships/eligibility", manage, rs.approveEligibility)
+	router.POST("/admin/business/partners/:id/memberships", manage, rs.submit)
+	router.POST("/admin/business/partners/:id/memberships/transfer-to-organizational", manage, rs.transfer)
+	router.POST("/admin/business/partners/:id/memberships/:membership_id/activate", manage, rs.activate)
+	router.POST("/admin/business/partners/:id/memberships/:membership_id/suspend", manage, rs.suspend)
+	router.POST("/admin/business/partners/:id/memberships/:membership_id/reactivate", manage, rs.reactivate)
+	router.POST("/admin/business/partners/:id/memberships/:membership_id/request-termination", manage, rs.requestTermination)
+	router.POST("/admin/business/partners/:id/memberships/:membership_id/cancel-termination", manage, rs.cancelTermination)
+	router.POST("/admin/business/partners/:id/memberships/:membership_id/terminate", manage, rs.terminate)
 }
 
-// list handles GET /api/v1/admin/business-partners/{id}/memberships.
+// list handles GET /api/v1/admin/business/partners/{id}/memberships.
 //
 //	@Summary		List business partner memberships
 //	@Description	Returns the memberships of a business partner. An empty list is a successful empty state. Requires bnpl:businesspartners:read:any.
@@ -99,7 +99,7 @@ func Register(
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships [get]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships [get]
 func (rs *resource) list(c *gin.Context) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {
@@ -124,7 +124,7 @@ func (rs *resource) list(c *gin.Context) {
 	respondRead(c, toListResponse(memberships))
 }
 
-// approveEligibility handles POST /api/v1/admin/business-partners/{id}/memberships/eligibility.
+// approveEligibility handles POST /api/v1/admin/business/partners/{id}/memberships/eligibility.
 //
 //	@Summary		Approve membership eligibility
 //	@Description	Records an approved eligibility decision for a credit owner before submit or scope transfer. Requires bnpl:businesspartners:memberships:manage:any.
@@ -173,7 +173,7 @@ func (rs *resource) list(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/eligibility [post]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships/eligibility [post]
 func (rs *resource) approveEligibility(c *gin.Context) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {
@@ -205,7 +205,7 @@ func (rs *resource) approveEligibility(c *gin.Context) {
 	respondWrite(c, toEligibilityResponse(output))
 }
 
-// submit handles POST /api/v1/admin/business-partners/{id}/memberships.
+// submit handles POST /api/v1/admin/business/partners/{id}/memberships.
 //
 //	@Summary		Submit a pending membership
 //	@Description	Creates a pending membership for a credit owner after an approved eligibility decision. A pending membership blocks purchases and other memberships. Requires bnpl:businesspartners:memberships:manage:any.
@@ -254,7 +254,7 @@ func (rs *resource) approveEligibility(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships [post]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships [post]
 func (rs *resource) submit(c *gin.Context) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {
@@ -280,7 +280,7 @@ func (rs *resource) submit(c *gin.Context) {
 	respondWrite(c, toCommandResponse(output))
 }
 
-// transfer handles POST /api/v1/admin/business-partners/{id}/memberships/transfer-to-organizational.
+// transfer handles POST /api/v1/admin/business/partners/{id}/memberships/transfer-to-organizational.
 //
 //	@Summary		Transfer a credit owner to organizational credit scope
 //	@Description	Atomically creates an active membership, expires the personal credit accounts, and sets the organizational scope. Open personal obligations (contracts, unpaid installments including future ones, open payment attempts, unreleased checkout claims, or credit exposure) deny the transfer: a denial decision is recorded and 409 is returned. Requires bnpl:businesspartners:memberships:manage:any.
@@ -329,7 +329,7 @@ func (rs *resource) submit(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/transfer-to-organizational [post]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships/transfer-to-organizational [post]
 func (rs *resource) transfer(c *gin.Context) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {
@@ -362,7 +362,7 @@ func (rs *resource) transfer(c *gin.Context) {
 	respondWrite(c, toCommandResponse(output))
 }
 
-// activate handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/activate.
+// activate handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/activate.
 //
 //	@Summary		Activate a membership
 //	@Description	Moves a pending membership to active after partner, Identity organization and guarantee validation, and sets the organizational credit scope. Open obligations (contracts, unpaid installments including future ones, open payment attempts, unreleased checkout claims, or credit exposure) deny activation: a denial decision is recorded and 409 is returned. Requires bnpl:businesspartners:memberships:manage:any.
@@ -412,12 +412,12 @@ func (rs *resource) transfer(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/activate [post]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/activate [post]
 func (rs *resource) activate(c *gin.Context) {
 	rs.command(c, rs.membershipUC.Activate)
 }
 
-// suspend handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/suspend.
+// suspend handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/suspend.
 //
 //	@Summary		Suspend a membership
 //	@Description	Blocks organizational purchases of an active membership and records a restriction decision. Requires bnpl:businesspartners:memberships:manage:any.
@@ -467,12 +467,12 @@ func (rs *resource) activate(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/suspend [post]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/suspend [post]
 func (rs *resource) suspend(c *gin.Context) {
 	rs.command(c, rs.membershipUC.Suspend)
 }
 
-// reactivate handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/reactivate.
+// reactivate handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/reactivate.
 //
 //	@Summary		Reactivate a suspended membership
 //	@Description	Clears the membership suspension only. Collections and other credit usage restrictions stay in force. Requires bnpl:businesspartners:memberships:manage:any.
@@ -522,12 +522,12 @@ func (rs *resource) suspend(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/reactivate [post]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/reactivate [post]
 func (rs *resource) reactivate(c *gin.Context) {
 	rs.command(c, rs.membershipUC.Reactivate)
 }
 
-// requestTermination handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/request-termination.
+// requestTermination handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/request-termination.
 //
 //	@Summary		Request membership termination
 //	@Description	Moves an active or suspended membership to pending_termination; purchases stay blocked. Requires bnpl:businesspartners:memberships:manage:any.
@@ -577,12 +577,12 @@ func (rs *resource) reactivate(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/request-termination [post]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/request-termination [post]
 func (rs *resource) requestTermination(c *gin.Context) {
 	rs.command(c, rs.membershipUC.RequestTermination)
 }
 
-// cancelTermination handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/cancel-termination.
+// cancelTermination handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/cancel-termination.
 //
 //	@Summary		Cancel a termination request
 //	@Description	Restores a pending_termination membership to the explicit prior status (active or suspended). Requires bnpl:businesspartners:memberships:manage:any.
@@ -632,7 +632,7 @@ func (rs *resource) requestTermination(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/cancel-termination [post]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/cancel-termination [post]
 func (rs *resource) cancelTermination(c *gin.Context) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {
@@ -672,7 +672,7 @@ func (rs *resource) cancelTermination(c *gin.Context) {
 	respondWrite(c, toCommandResponse(output))
 }
 
-// terminate handles POST /api/v1/admin/business-partners/{id}/memberships/{membership_id}/terminate.
+// terminate handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/terminate.
 //
 //	@Summary		Terminate a membership
 //	@Description	Terminates the membership only when the owner has no open obligations (contracts, unpaid installments including future ones, open payment attempts, unreleased checkout claims, or credit exposure). Otherwise a denial decision is recorded and 409 is returned. Expires organizational credit accounts and clears the organizational scope. Requires bnpl:businesspartners:memberships:manage:any.
@@ -722,7 +722,7 @@ func (rs *resource) cancelTermination(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id}/memberships/{membership_id}/terminate [post]
+//	@Router			/api/v1/admin/business/partners/{id}/memberships/{membership_id}/terminate [post]
 func (rs *resource) terminate(c *gin.Context) {
 	rs.command(c, rs.membershipUC.Terminate)
 }

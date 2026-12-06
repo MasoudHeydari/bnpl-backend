@@ -37,29 +37,28 @@ type MerchantRef struct {
 	AggregateVersion int64
 }
 
-// BnplAccessVersions carries coherent aggregate versions for BNPL admission.
-type BnplAccessVersions struct {
-	MerchantAggregateVersion      int64
-	OutletAggregateVersion        int64
-	ParticipationAggregateVersion int64
-}
-
-// BnplOutletAccess holds Merchant-owned BNPL admission predicates for an outlet.
-// Absent or contradictory values must fail closed — never treat missing as allow.
-type BnplOutletAccess struct {
-	TerminalSetupAllowed bool
-	NewCheckoutAllowed   bool
-	Blockers             []string
-	Versions             BnplAccessVersions
+// ReferenceVersions carries the Merchant-owned aggregate versions read together
+// with one reference response. Merchant participation versions are not part of
+// the contract: BNPL owns participation locally.
+//
+// MerchantAggregateVersion is zero when the Merchant response did not carry a
+// merchant dimension; such evidence still covers the outlet dimension.
+type ReferenceVersions struct {
+	MerchantAggregateVersion int64
+	OutletAggregateVersion   int64
 }
 
 // OutletRef is the Merchant Reference projection for an outlet aggregate.
+//
+// It carries commercial facts only (status, presences, order-preparation-only
+// flag and versions). Merchant allow predicates and blockers are ignored:
+// BNPL-local gates decide whether credit may originate.
 type OutletRef struct {
 	OutletID             model.ExternalOutletID
 	MerchantID           model.ExternalMerchantID
 	DisplayName          string
 	Status               OperationalStatus
-	Bnpl                 BnplOutletAccess
+	Versions             ReferenceVersions
 	AggregateVersion     int64
 	Presences            []model.OutletPresence
 	OrderPreparationOnly bool
@@ -75,7 +74,7 @@ type ListOutletsResult struct {
 // admission, terminal setup, and lifecycle materialization.
 //
 // Transport failures are retryable unless ErrBlocked or ErrReferenceNotFound
-// is returned. Callers must fail closed on incomplete access predicates.
+// is returned. Callers must fail closed on incomplete commercial facts.
 type ReferenceClient interface {
 	GetMerchant(ctx context.Context, merchantID model.ExternalMerchantID) (MerchantRef, error)
 	GetOutlet(
@@ -93,10 +92,8 @@ type ReferenceClient interface {
 
 // ValidVersions checks the coherent version tuple independently of admission.
 func (r OutletRef) ValidVersions() bool {
-	v := r.Bnpl.Versions
-	return r.AggregateVersion > 0 && v.OutletAggregateVersion == r.AggregateVersion &&
-		v.MerchantAggregateVersion > 0 && v.ParticipationAggregateVersion >= 0 &&
-		(v.ParticipationAggregateVersion > 0 || (!r.Bnpl.NewCheckoutAllowed && !r.Bnpl.TerminalSetupAllowed))
+	return r.AggregateVersion > 0 && r.Versions.OutletAggregateVersion == r.AggregateVersion &&
+		r.Versions.MerchantAggregateVersion >= 0
 }
 
 // SupportsChannel checks the sales surface from the current Reference.
@@ -104,8 +101,10 @@ func (r OutletRef) SupportsChannel(channel model.PurchaseChannel) bool {
 	switch channel {
 	case model.POSPurchaseChannel:
 		return slices.Contains(r.Presences, model.OutletPresencePhysical)
-	case model.OnlinePurchaseChannel:
+
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
 		return slices.Contains(r.Presences, model.OutletPresenceVirtual)
+
 	default:
 		return false
 	}

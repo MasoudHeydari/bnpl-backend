@@ -17,13 +17,12 @@ func TestAdmissionEvidenceRejectsEachStaleAggregate(t *testing.T) {
 	ctx := context.Background()
 	merchantID := model.ExternalMerchantID(uuid.New())
 	outletID := model.ExternalOutletID(uuid.New())
-	evidence := merchant.AdmissionEvidence{MerchantID: merchantID, OutletID: outletID, Versions: merchant.BnplAccessVersions{
-		MerchantAggregateVersion: 10, OutletAggregateVersion: 20, ParticipationAggregateVersion: 30,
+	evidence := merchant.AdmissionEvidence{MerchantID: merchantID, OutletID: outletID, Versions: merchant.ReferenceVersions{
+		MerchantAggregateVersion: 10, OutletAggregateVersion: 20,
 	}}
 	for _, observation := range []repo.MerchantReferenceVersion{
 		{MerchantID: merchantID, Version: 11},
 		{MerchantID: merchantID, OutletID: outletID, Version: 21},
-		{MerchantID: merchantID, Participation: true, Version: 31},
 	} {
 		q := merchantversions.New().Tx(nil)
 		require.NoError(t, evidence.RequireCurrent(ctx, q))
@@ -31,4 +30,21 @@ func TestAdmissionEvidenceRejectsEachStaleAggregate(t *testing.T) {
 		require.NoError(t, err)
 		require.ErrorIs(t, evidence.RequireCurrent(ctx, q), repo.ErrStaleMerchantReference)
 	}
+}
+
+func TestAdmissionEvidenceWithoutMerchantDimensionObservesOutletOnly(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	merchantID := model.ExternalMerchantID(uuid.New())
+	outletID := model.ExternalOutletID(uuid.New())
+	evidence := merchant.AdmissionEvidence{MerchantID: merchantID, OutletID: outletID, Versions: merchant.ReferenceVersions{
+		OutletAggregateVersion: 20,
+	}}
+	require.True(t, evidence.Covers(merchantID, outletID))
+
+	q := merchantversions.New().Tx(nil)
+	require.NoError(t, evidence.RequireCurrent(ctx, q))
+	_, err := q.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: merchantID, OutletID: outletID, Version: 21})
+	require.NoError(t, err)
+	require.ErrorIs(t, evidence.RequireCurrent(ctx, q), repo.ErrStaleMerchantReference)
 }

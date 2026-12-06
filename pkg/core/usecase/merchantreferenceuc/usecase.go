@@ -10,14 +10,13 @@ import (
 
 // UseCase refreshes local Merchant/Outlet projections from Reference.
 type UseCase struct {
-	pool          repo.Pool
-	inbox         repo.Inbox
-	profiles      repo.MerchantProfile
-	outlets       repo.MerchantOutlet
-	reference     merchant.ReferenceClient
-	participation merchant.Client
-	versions      repo.MerchantReferenceVersions
-	clock         clock.Clock
+	pool      repo.Pool
+	inbox     repo.Inbox
+	profiles  repo.MerchantProfile
+	outlets   repo.MerchantOutlet
+	reference merchant.ReferenceClient
+	versions  repo.MerchantReferenceVersions
+	clock     clock.Clock
 }
 
 // New constructs the reference projection use case.
@@ -27,7 +26,6 @@ func New(
 	profiles repo.MerchantProfile,
 	outlets repo.MerchantOutlet,
 	reference merchant.ReferenceClient,
-	participation merchant.Client,
 	versions repo.MerchantReferenceVersions,
 	clk clock.Clock,
 ) (*UseCase, error) {
@@ -53,10 +51,6 @@ func New(
 		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
 	}
 
-	if participation == nil {
-		return nil, fmt.Errorf("%s: participation client is required", op)
-	}
-
 	if reference == nil {
 		return nil, fmt.Errorf("%s: reference client is required", op)
 	}
@@ -66,13 +60,12 @@ func New(
 	}
 
 	return &UseCase{
-		pool:          pool,
-		inbox:         inbox,
-		profiles:      profiles,
-		outlets:       outlets,
-		reference:     reference,
-		participation: participation,
-		versions:      versions,
-		clock:         clk,
+		pool:      pool,
+		inbox:     inbox,
+		profiles:  profiles,
+		outlets:   outlets,
+		reference: reference,
+		versions:  versions,
+		clock:     clk,
 	}, nil
 }

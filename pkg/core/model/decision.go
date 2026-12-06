@@ -239,6 +239,25 @@ const (
 	// CreditOwnerDecisionTargetType indicates the decision applies to a credit
 	// owner (CreditOwnerID), for example a credit scope transfer.
 	CreditOwnerDecisionTargetType DecisionTargetType = "credit_owner"
+
+	// MerchantParticipationRequestDecisionTargetType indicates the decision
+	// applies to a merchant participation request
+	// (MerchantParticipationRequestID).
+	MerchantParticipationRequestDecisionTargetType DecisionTargetType = "merchant_participation_request"
+
+	// MerchantFinancingEligibilityDecisionTargetType indicates the decision
+	// applies to a merchant financing plan eligibility
+	// (MerchantFinancingEligibilityID).
+	MerchantFinancingEligibilityDecisionTargetType DecisionTargetType = "merchant_financing_eligibility"
+
+	// MerchantPurchaseChannelEligibilityDecisionTargetType indicates the
+	// decision applies to a merchant purchase channel eligibility
+	// (MerchantPurchaseChannelEligibilityID).
+	MerchantPurchaseChannelEligibilityDecisionTargetType DecisionTargetType = "merchant_purchase_channel_eligibility"
+
+	// AgreementDecisionTargetType indicates the decision applies to an
+	// agreement (AgreementID): generation, activation, expiry, or termination.
+	AgreementDecisionTargetType DecisionTargetType = "agreement"
 )
 
 // IsValid reports whether the decision target type is known by the domain.
@@ -251,7 +270,11 @@ func (t DecisionTargetType) IsValid() bool {
 		CheckoutKeyDecisionTargetType, PolicyVersionDecisionTargetType, PolicyAssignmentDecisionTargetType,
 		BusinessPartnerDecisionTargetType,
 		BusinessPartnerMembershipDecisionTargetType,
-		CreditOwnerDecisionTargetType:
+		CreditOwnerDecisionTargetType,
+		MerchantParticipationRequestDecisionTargetType,
+		MerchantFinancingEligibilityDecisionTargetType,
+		MerchantPurchaseChannelEligibilityDecisionTargetType,
+		AgreementDecisionTargetType:
 		return true
 
 	default:

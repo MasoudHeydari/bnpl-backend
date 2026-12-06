@@ -34,17 +34,18 @@ func toGetInput(c *gin.Context) (merchantuc.GetProfileInput, bool) {
 
 type profileResponse struct {
 	ExternalMerchantID model.ExternalMerchantID `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	DisplayName        string                   `json:"display_name" example:"Sample Merchant"`
-	Status             model.MerchantStatus     `json:"status" example:"active"`
-	FundingModels      []model.FundingModel     `json:"funding_models"`
-	SettlementModels   []model.SettlementModel  `json:"settlement_models"`
-	Currencies         []model.Currency         `json:"currencies"`
-	MaxAmountMinor     uint64                   `json:"max_amount_minor" example:"500000000"`
-	Currency           model.Currency           `json:"currency" example:"IRR"`
-	MaxTenureMonths    uint                     `json:"max_tenure_months" example:"12"`
-	Jurisdiction       model.Jurisdiction       `json:"jurisdiction" example:"IR"`
-	CreatedAt          time.Time                `json:"created_at" example:"2026-01-01T00:00:00Z"`
-	UpdatedAt          time.Time                `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+	// DisplayName is a cached projection of the Merchant Service name, not a source of truth.
+	DisplayName      string                  `json:"display_name" example:"Sample Merchant"`
+	Status           model.MerchantStatus    `json:"status" example:"active"`
+	FundingModels    []model.FundingModel    `json:"funding_models"`
+	SettlementModels []model.SettlementModel `json:"settlement_models"`
+	Currencies       []model.Currency        `json:"currencies"`
+	MaxAmountMinor   uint64                  `json:"max_amount_minor" example:"500000000"`
+	Currency         model.Currency          `json:"currency" example:"IRR"`
+	MaxTenureMonths  uint                    `json:"max_tenure_months" example:"12"`
+	Jurisdiction     model.Jurisdiction      `json:"jurisdiction" example:"IR"`
+	CreatedAt        time.Time               `json:"created_at" example:"2026-01-01T00:00:00Z"`
+	UpdatedAt        time.Time               `json:"updated_at" example:"2026-08-09T12:00:00Z"`
 }
 
 func toProfileResponse(output merchantuc.GetProfileOutput) profileResponse {
@@ -125,8 +126,9 @@ func parsePaginationMode(c *gin.Context) (merchantuc.PaginationMode, bool) {
 }
 
 type outletResponse struct {
-	ID                   uuid.UUID                  `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
-	OutletID             model.ExternalOutletID     `json:"outlet_id" example:"6ba7b811-9dad-11d1-80b4-00c04fd430c8" format:"uuid"`
+	ID       uuid.UUID              `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
+	OutletID model.ExternalOutletID `json:"outlet_id" example:"6ba7b811-9dad-11d1-80b4-00c04fd430c8" format:"uuid"`
+	// DisplayName is a cached projection of the Merchant Service outlet name, not a source of truth.
 	DisplayName          string                     `json:"display_name" example:"Tehran Main Store"`
 	Presences            []model.OutletPresence     `json:"presences"`
 	OrderPreparationOnly bool                       `json:"order_preparation_only"`

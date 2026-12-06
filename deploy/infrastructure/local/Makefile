@@ -22,6 +22,7 @@ SERVICES := \
 	alloy \
 	tempo \
 	grafana \
+	gotenberg \
 	../../gateway/local/envoy
 
 GRAFANA_PASSWORD_FILE := grafana/secrets/bnpl_loki_grafana_password

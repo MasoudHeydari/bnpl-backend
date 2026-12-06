@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnermembershiprp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnerrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
@@ -20,9 +21,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/managedpolicyrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantfinancingeligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantparticipationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpurchasechanneleligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantterminalrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/otprp"
@@ -34,6 +37,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/repaymentreminderrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/sagarp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/shortlinkrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/signingauthorityrp"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -76,8 +80,26 @@ type Repos struct {
 	// CreditOwner persists the credit scope state of legal persons.
 	CreditOwner repo.CreditOwner
 
-	// MerchantParticipation persists revision evaluations and reports.
-	MerchantParticipation repo.MerchantParticipation
+	// MerchantParticipationRequest persists BNPL-owned merchant participation requests.
+	MerchantParticipationRequest repo.MerchantParticipationRequest
+
+	// MerchantFinancingEligibility stores BNPL-owned per-plan merchant
+	// financing eligibility.
+	MerchantFinancingEligibility repo.MerchantFinancingEligibility
+
+	// MerchantPurchaseChannelEligibility stores BNPL-owned per-channel merchant
+	// purchase channel eligibility.
+	MerchantPurchaseChannelEligibility repo.MerchantPurchaseChannelEligibility
+
+	// Agreement stores agreement templates, agreements, and acceptances.
+	Agreement repo.Agreement
+
+	// SigningAuthority stores who may sign agreements for a party.
+	SigningAuthority repo.SigningAuthority
+
+	// GuaranteeCreditAccount reads the organizational credit account view used
+	// to compute guarantee capacity.
+	GuaranteeCreditAccount repo.GuaranteeCreditAccount
 
 	// MerchantProfile stores merchant identities.
 	MerchantProfile repo.MerchantProfile
@@ -147,38 +169,43 @@ type Repos struct {
 // NewRepos constructs the Postgres repository adapter set used by App.
 func NewRepos() Repos {
 	return Repos{
-		Outbox:                     outboxrp.New(),
-		Health:                     healthrp.New(),
-		Decision:                   decisionrp.New(),
-		CheckoutDecisionAllocation: checkoutdecisionallocationrp.New(),
-		CheckoutSession:            checkoutsessionrp.New(),
-		OTP:                        otprp.New(),
-		Contract:                   contractrp.New(),
-		CustomerProfile:            customerprofilerp.New(),
-		CreditAccount:              creditaccountrp.New(),
-		CreditAllocation:           creditallocationrp.New(),
-		CreditOwner:                creditownerrp.New(),
-		MerchantProfile:            merchantprofilerp.New(),
-		BusinessPartner:            businesspartnerrp.New(),
-		BusinessPartnerMembership:  businesspartnermembershiprp.New(),
-		MerchantReferenceVersions:  merchantreferenceversionrp.New(),
-		MerchantParticipation:      merchantparticipationrp.New(),
-		MerchantOutlet:             merchantoutletrp.New(),
-		MerchantTerminal:           merchantterminalrp.New(),
-		Installment:                installmentrp.New(),
-		InstallmentCharge:          installmentchargerp.New(),
-		PaymentAttempt:             paymentattemptrp.New(),
-		RepaymentBatch:             repaymentbatchrp.New(),
-		PolicyAssignment:           policyassignmentrp.New(),
-		ManagedPolicy:              managedpolicyrp.New(),
-		PolicyAssignmentImport:     policyassignmentimportrp.New(),
-		FinancingPlan:              financingplanrp.New(),
-		Saga:                       sagarp.New(),
-		Inbox:                      inboxrp.New(),
-		ShortLink:                  shortlinkrp.New(),
-		RepaymentReminder:          repaymentreminderrp.New(),
-		DefaultEpisode:             defaultepisoderp.New(),
-		CustomerRestriction:        customerrestrictionrp.New(),
-		CollectionsCase:            collectionscaserp.New(),
+		Outbox:                             outboxrp.New(),
+		Health:                             healthrp.New(),
+		Decision:                           decisionrp.New(),
+		CheckoutDecisionAllocation:         checkoutdecisionallocationrp.New(),
+		CheckoutSession:                    checkoutsessionrp.New(),
+		OTP:                                otprp.New(),
+		Contract:                           contractrp.New(),
+		CustomerProfile:                    customerprofilerp.New(),
+		CreditAccount:                      creditaccountrp.New(),
+		CreditAllocation:                   creditallocationrp.New(),
+		CreditOwner:                        creditownerrp.New(),
+		MerchantProfile:                    merchantprofilerp.New(),
+		MerchantFinancingEligibility:       merchantfinancingeligibilityrp.New(),
+		Agreement:                          agreementrp.New(),
+		SigningAuthority:                   signingauthorityrp.New(),
+		GuaranteeCreditAccount:             creditaccountrp.NewGuaranteeRepo(),
+		MerchantPurchaseChannelEligibility: merchantpurchasechanneleligibilityrp.New(),
+		BusinessPartner:                    businesspartnerrp.New(),
+		BusinessPartnerMembership:          businesspartnermembershiprp.New(),
+		MerchantReferenceVersions:          merchantreferenceversionrp.New(),
+		MerchantParticipationRequest:       merchantparticipationrp.NewRequestRepo(),
+		MerchantOutlet:                     merchantoutletrp.New(),
+		MerchantTerminal:                   merchantterminalrp.New(),
+		Installment:                        installmentrp.New(),
+		InstallmentCharge:                  installmentchargerp.New(),
+		PaymentAttempt:                     paymentattemptrp.New(),
+		RepaymentBatch:                     repaymentbatchrp.New(),
+		PolicyAssignment:                   policyassignmentrp.New(),
+		ManagedPolicy:                      managedpolicyrp.New(),
+		PolicyAssignmentImport:             policyassignmentimportrp.New(),
+		FinancingPlan:                      financingplanrp.New(),
+		Saga:                               sagarp.New(),
+		Inbox:                              inboxrp.New(),
+		ShortLink:                          shortlinkrp.New(),
+		RepaymentReminder:                  repaymentreminderrp.New(),
+		DefaultEpisode:                     defaultepisoderp.New(),
+		CustomerRestriction:                customerrestrictionrp.New(),
+		CollectionsCase:                    collectionscaserp.New(),
 	}
 }

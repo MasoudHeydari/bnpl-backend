@@ -187,6 +187,48 @@ func (f *fakeInner) AssertNewCreditAllowed(
 	return f.assertErr
 }
 
+// personalCreditOwners returns personal-scope state so Guard skips guarantee checks.
+type personalCreditOwners struct{}
+
+func (personalCreditOwners) Conn(repo.Conn) repo.CreditOwnerConnQueryer { return personalCreditOwnersQ{} }
+
+func (personalCreditOwners) Tx(repo.Tx) repo.CreditOwnerTxQueryer { return personalCreditOwnersQ{} }
+
+type personalCreditOwnersQ struct{}
+
+func (personalCreditOwnersQ) GetCreditState(context.Context, model.CreditOwnerID) (model.CreditOwnerCreditState, error) {
+	return model.CreditOwnerCreditState{}, errors.New("unexpected GetCreditState")
+}
+
+func (personalCreditOwnersQ) GetCreditStateByCustomer(
+	_ context.Context,
+	_ model.CustomerID,
+) (model.CreditOwnerCreditState, error) {
+	return model.CreditOwnerCreditState{
+		CreditOwnerID: model.CreditOwnerID(uuid.New()),
+	}, nil
+}
+
+func (personalCreditOwnersQ) CountOpenObligations(context.Context, model.CreditOwnerID) (model.CreditOwnerObligations, error) {
+	return model.CreditOwnerObligations{}, errors.New("unexpected CountOpenObligations")
+}
+
+func (personalCreditOwnersQ) LockCreditState(context.Context, model.CreditOwnerID) (model.CreditOwnerCreditState, error) {
+	return model.CreditOwnerCreditState{}, errors.New("unexpected LockCreditState")
+}
+
+func (personalCreditOwnersQ) LockCreditStateByCustomer(context.Context, model.CustomerID) (model.CreditOwnerCreditState, error) {
+	return model.CreditOwnerCreditState{}, errors.New("unexpected LockCreditStateByCustomer")
+}
+
+func (personalCreditOwnersQ) SetCreditScope(context.Context, model.CreditOwnerID, *model.CreditScope, *model.BusinessPartnerMembershipID) error {
+	return errors.New("unexpected SetCreditScope")
+}
+
+func (personalCreditOwnersQ) ExpireCreditAccounts(context.Context, model.CreditOwnerID, time.Time) ([]model.CreditAccount, error) {
+	return nil, errors.New("unexpected ExpireCreditAccounts")
+}
+
 func TestGuardSuspendedMembershipBlocksBeforeInnerGuard(t *testing.T) {
 	t.Parallel()
 
@@ -195,6 +237,8 @@ func TestGuardSuspendedMembershipBlocksBeforeInnerGuard(t *testing.T) {
 	guard, err := purchasegate.NewGuard(
 		fakeDecider{allowed: false, reason: purchasegate.ReasonMembershipSuspended},
 		inner,
+		personalCreditOwners{},
+		purchasegate.AllowOrganizationalGuarantee{},
 	)
 	require.NoError(t, err)
 
@@ -223,6 +267,8 @@ func TestGuardReactivatedMembershipKeepsCollectionsRestriction(t *testing.T) {
 	guard, err := purchasegate.NewGuard(
 		fakeDecider{allowed: true, reason: purchasegate.ReasonNone},
 		inner,
+		personalCreditOwners{},
+		purchasegate.AllowOrganizationalGuarantee{},
 	)
 	require.NoError(t, err)
 
@@ -240,9 +286,15 @@ func TestGuardReactivatedMembershipKeepsCollectionsRestriction(t *testing.T) {
 func TestNewGuardRequiresDependencies(t *testing.T) {
 	t.Parallel()
 
-	_, err := purchasegate.NewGuard(nil, &fakeInner{})
+	_, err := purchasegate.NewGuard(nil, &fakeInner{}, personalCreditOwners{}, purchasegate.AllowOrganizationalGuarantee{})
 	require.Error(t, err)
 
-	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, nil)
+	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, nil, personalCreditOwners{}, purchasegate.AllowOrganizationalGuarantee{})
+	require.Error(t, err)
+
+	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, &fakeInner{}, nil, purchasegate.AllowOrganizationalGuarantee{})
+	require.Error(t, err)
+
+	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, &fakeInner{}, personalCreditOwners{}, nil)
 	require.Error(t, err)
 }

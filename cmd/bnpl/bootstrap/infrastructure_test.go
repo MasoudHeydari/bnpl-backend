@@ -121,6 +121,9 @@ func noopTestConfig() *config.Config {
 			CircuitBreaker: config.CircuitBreaker{
 				Provider: circuitbreaker.NoopProvider,
 			},
+			Gotenberg: config.Gotenberg{
+				BaseURL: "http://gotenberg:3000",
+			},
 			Task: config.Task{
 				Provider: taskadapter.NoopProvider,
 				Scheduled: config.ScheduledTasks{

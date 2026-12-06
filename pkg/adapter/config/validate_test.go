@@ -195,6 +195,9 @@ func validConfig() *Config {
 			Messaging:      Messaging{Provider: messaging.NoopProvider},
 			Task:           enabledSagaExecutorTask(taskadapter.InProcessProvider),
 			CircuitBreaker: CircuitBreaker{Provider: circuitbreaker.NoopProvider},
+			Gotenberg: Gotenberg{
+				BaseURL: "http://gotenberg:3000",
+			},
 		},
 		External: External{
 			CreditAssessment: ExternalCreditAssessment{

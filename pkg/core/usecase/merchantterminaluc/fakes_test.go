@@ -543,9 +543,9 @@ func (allowReference) GetOutlet(_ context.Context, merchantID model.ExternalMerc
 		OutletID: outletID, MerchantID: merchantID, DisplayName: "test",
 		Status: extmerchant.OperationalStatusActive, AggregateVersion: 1,
 		Presences: []model.OutletPresence{model.OutletPresencePhysical},
-		Bnpl: extmerchant.BnplOutletAccess{
-			TerminalSetupAllowed: true, NewCheckoutAllowed: true,
-			Versions: extmerchant.BnplAccessVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1, ParticipationAggregateVersion: 1},
+		Versions: extmerchant.ReferenceVersions{
+			MerchantAggregateVersion: 1,
+			OutletAggregateVersion:   1,
 		},
 	}, nil
 }

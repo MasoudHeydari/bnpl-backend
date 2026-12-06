@@ -40,6 +40,7 @@ import (
 	prometheusmetrics "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/prometheus"
 	adapterobjectstorage "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage"
 	objectstoragefilesystem "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/filesystem"
+	objectstorages3 "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/s3"
 	objectstoragenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/noop"
 	taskadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/composite"
@@ -105,6 +106,11 @@ type Infrastructure struct {
 
 	// CircuitBreaker configures the circuit breaker infrastructure.
 	CircuitBreaker CircuitBreaker `yaml:"circuit_breaker"`
+
+	// Gotenberg configures the dedicated HTML-to-PDF infrastructure service
+	// used by agreement document rendering. Chromium never runs inside the
+	// BNPL process.
+	Gotenberg Gotenberg `yaml:"gotenberg"`
 }
 
 // Clock defines runtime clock configuration.
@@ -739,6 +745,28 @@ type ObjectStorage struct {
 	// Filesystem stores immutable-style objects below one local directory and is
 	// intended for local development/integration testing.
 	Filesystem ObjectStorageFilesystem `yaml:"filesystem"`
+
+	// S3 configures the S3-compatible object store (production archival).
+	S3 ObjectStorageS3 `yaml:"s3"`
+}
+
+// ObjectStorageS3 configures the S3-compatible object store.
+type ObjectStorageS3 struct {
+	// Endpoint is the service base URL for S3-compatible providers. Empty
+	// selects Amazon S3.
+	Endpoint string `yaml:"endpoint"`
+
+	Region          string `yaml:"region"`
+	Bucket          string `yaml:"bucket"`
+	AccessKeyID     string `yaml:"access_key_id"`
+	SecretAccessKey string `yaml:"secret_access_key"`
+
+	// KeyPrefix is prepended to every object key.
+	KeyPrefix string `yaml:"key_prefix"`
+
+	// UsePathStyle selects path-style addressing (MinIO and most self-hosted
+	// providers).
+	UsePathStyle bool `yaml:"use_path_style"`
 }
 
 // ObjectStorageFilesystem configures the local filesystem object store.
@@ -757,6 +785,22 @@ func (o ObjectStorage) newObjectStorageInfrastructure() (coreobjectstorage.Store
 		store, err := objectstoragefilesystem.New(o.Filesystem.RootDir)
 		if err != nil {
 			return nil, fmt.Errorf("%s: initialize filesystem provider: %w", op, err)
+		}
+
+		return store, nil
+
+	case adapterobjectstorage.S3Provider:
+		store, err := objectstorages3.New(objectstorages3.Config{
+			Endpoint:        o.S3.Endpoint,
+			Region:          o.S3.Region,
+			Bucket:          o.S3.Bucket,
+			AccessKeyID:     o.S3.AccessKeyID,
+			SecretAccessKey: o.S3.SecretAccessKey,
+			KeyPrefix:       o.S3.KeyPrefix,
+			UsePathStyle:    o.S3.UsePathStyle,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("%s: initialize s3 provider: %w", op, err)
 		}
 
 		return store, nil
@@ -812,9 +856,6 @@ type Kafka struct {
 // Topic names are centralized here so use cases and adapters do not depend on
 // hard-coded Kafka topic strings.
 type Topics struct {
-	// MerchantParticipationRequests receives Merchant participation commands.
-	MerchantParticipationRequests string `yaml:"merchant_participation_requests"`
-
 	// MerchantLifecycle receives Merchant aggregate lifecycle wake-ups.
 	MerchantLifecycle string `yaml:"merchant_lifecycle"`
 
@@ -883,9 +924,6 @@ type Consumer struct {
 	// Topics contains physical Kafka topics consumed by this service.
 	Topics []string `yaml:"topics"`
 
-	// MerchantParticipationTopic is an optional additional subscription.
-	MerchantParticipationTopic string `yaml:"merchant_participation_topic"`
-
 	// MerchantLifecycleTopic is an optional Merchant aggregate lifecycle subscription.
 	MerchantLifecycleTopic string `yaml:"merchant_lifecycle_topic"`
 
@@ -922,7 +960,6 @@ type Consumer struct {
 func (c Consumer) SubscriptionTopics() []string {
 	topics := append([]string(nil), c.Topics...)
 	for _, topic := range []string{
-		c.MerchantParticipationTopic,
 		c.MerchantLifecycleTopic,
 		c.MerchantOutletLifecycleTopic,
 		c.MerchantParticipationLifecycleTopic,
@@ -1156,8 +1193,8 @@ type Composite struct{}
 // Runtime-created or user-triggered work should be executed through Dispatch,
 // not registered here.
 type ScheduledTasks struct {
-	// MerchantProgressDelivery delivers durable participation reports.
-	MerchantProgressDelivery TaskDefinition `yaml:"merchant_progress_delivery"`
+	// MerchantReferenceReconciliation reconciles Merchant reference projections.
+	MerchantReferenceReconciliation TaskDefinition `yaml:"merchant_reference_reconciliation"`
 
 	// RuntimeGoroutineMetrics periodically records runtime goroutine metrics.
 	RuntimeGoroutineMetrics TaskDefinition `yaml:"runtime_goroutine_metrics"`
@@ -1454,18 +1491,10 @@ func (t Task) getTaskDefinitions() ([]TaskDefinitionEntry, error) {
 		},
 	}
 
-	if t.Scheduled.MerchantProgressDelivery.Enabled || t.Scheduled.MerchantProgressDelivery.Handler != "" {
+	if t.Scheduled.MerchantReferenceReconciliation.Enabled || t.Scheduled.MerchantReferenceReconciliation.Handler != "" {
 		definitions = append(definitions, TaskDefinitionEntry{
-			Name:           "merchant_progress_delivery",
-			TaskDefinition: t.Scheduled.MerchantProgressDelivery,
-		}, TaskDefinitionEntry{
-			Name: "merchant_reference_reconciliation",
-			TaskDefinition: TaskDefinition{
-				Enabled:   t.Scheduled.MerchantProgressDelivery.Enabled,
-				Execution: t.Scheduled.MerchantProgressDelivery.Execution,
-				Handler:   "merchant_reference_reconciliation",
-				Trigger:   TaskTrigger{Type: task.TriggerInterval, Interval: "1m", RunOnStart: true},
-			},
+			Name:           "merchant_reference_reconciliation",
+			TaskDefinition: t.Scheduled.MerchantReferenceReconciliation,
 		})
 	}
 
@@ -1484,6 +1513,27 @@ func (t Task) getTaskDefinitions() ([]TaskDefinitionEntry, error) {
 	}
 
 	return definitions, nil
+}
+
+// Gotenberg configures the dedicated HTML-to-PDF infrastructure service.
+//
+// BNPL never embeds Chromium; agreement rendering posts self-contained HTML
+// and offline Vazirmatn fonts to Gotenberg's convert endpoint.
+type Gotenberg struct {
+	// BaseURL is the Gotenberg origin, for example http://gotenberg:3000.
+	// It must be an absolute http(s) URL without a path.
+	BaseURL string `yaml:"base_url"`
+
+	// Timeout bounds one convert request, including upload and download.
+	// Zero means the adapter default (30s).
+	Timeout time.Duration `yaml:"timeout"`
+
+	// MaxConcurrent bounds simultaneous convert requests. Zero means 2.
+	MaxConcurrent int `yaml:"max_concurrent"`
+
+	// MaxBodyBytes rejects oversized HTML before contacting Gotenberg.
+	// Zero means the adapter default (8 MiB).
+	MaxBodyBytes int64 `yaml:"max_body_bytes"`
 }
 
 // CircuitBreaker contains configuration for the runtime circuit breaker

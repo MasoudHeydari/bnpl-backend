@@ -185,6 +185,61 @@ var (
 		"Read any BNPL audit",
 		"Allows an administrator to read BNPL audit records.",
 	)
+	MerchantParticipationsReadAny = permission(
+		"bnpl:merchant:participations:read:any",
+		"Read any merchant BNPL participation request",
+		"Allows an administrator to read merchant BNPL participation requests.",
+	)
+	MerchantParticipationsManageAny = permission(
+		"bnpl:merchant:participations:manage:any",
+		"Manage any merchant BNPL participation request",
+		"Allows an administrator to start review of, approve, and reject merchant BNPL participation requests. Approval does not activate credit sales.",
+	)
+	MerchantParticipationsSubmitAny = permission(
+		"bnpl:merchant:participations:submit:any",
+		"Submit merchant BNPL participation request on behalf",
+		"Allows an administrator to submit a BNPL participation request on behalf of a merchant (admin proxy submit).",
+	)
+	MerchantFinancingEligibilitiesReadAny = permission(
+		"bnpl:merchant:financingeligibilities:read:any",
+		"Read any merchant BNPL financing eligibility",
+		"Allows an administrator to read merchant BNPL financing plan eligibilities.",
+	)
+	MerchantFinancingEligibilitiesManageAny = permission(
+		"bnpl:merchant:financingeligibilities:manage:any",
+		"Manage any merchant BNPL financing eligibility",
+		"Allows an administrator to approve, reject, suspend, and revoke merchant BNPL financing plan eligibilities.",
+	)
+	MerchantPurchaseChannelEligibilitiesReadAny = permission(
+		"bnpl:merchant:purchasechanneleligibilities:read:any",
+		"Read any merchant BNPL purchase channel eligibility",
+		"Allows an administrator to read merchant BNPL purchase channel eligibilities.",
+	)
+	MerchantPurchaseChannelEligibilitiesManageAny = permission(
+		"bnpl:merchant:purchasechanneleligibilities:manage:any",
+		"Manage any merchant BNPL purchase channel eligibility",
+		"Allows an administrator to approve, reject, suspend, and revoke merchant BNPL purchase channel eligibilities.",
+	)
+	AgreementsReadAny = permission(
+		"bnpl:agreements:read:any",
+		"Read any BNPL agreement",
+		"Allows an administrator to read BNPL cooperation and guarantee agreements.",
+	)
+	AgreementsManageAny = permission(
+		"bnpl:agreements:manage:any",
+		"Manage any BNPL agreement",
+		"Allows an administrator to draft, publish, activate, suspend, and terminate BNPL cooperation and guarantee agreements.",
+	)
+	SigningAuthoritiesReadAny = permission(
+		"bnpl:signingauthorities:read:any",
+		"Read any BNPL signing authority",
+		"Allows an administrator to read the signing authorities of merchants and business partners.",
+	)
+	SigningAuthoritiesManageAny = permission(
+		"bnpl:signingauthorities:manage:any",
+		"Manage any BNPL signing authority",
+		"Allows an administrator to register, approve, reject, and revoke signing authorities of merchants and business partners.",
+	)
 )
 
 var adminPanel = []Permission{
@@ -221,6 +276,17 @@ var adminPanel = []Permission{
 	ReportsReadAny,
 	ReportsExportAny,
 	AuditsReadAny,
+	MerchantParticipationsReadAny,
+	MerchantParticipationsManageAny,
+	MerchantParticipationsSubmitAny,
+	MerchantFinancingEligibilitiesReadAny,
+	MerchantFinancingEligibilitiesManageAny,
+	MerchantPurchaseChannelEligibilitiesReadAny,
+	MerchantPurchaseChannelEligibilitiesManageAny,
+	AgreementsReadAny,
+	AgreementsManageAny,
+	SigningAuthoritiesReadAny,
+	SigningAuthoritiesManageAny,
 }
 
 // AdminPanel returns a defensive copy of admin-panel catalog permissions.

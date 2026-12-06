@@ -1,0 +1,78 @@
+package merchanteligibilityuc
+
+import (
+	"fmt"
+
+	"github.com/parstis/bnpl-backend/pkg/core/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+// UseCase manages merchant financing and channel eligibility.
+type UseCase struct {
+	pool              repo.Pool
+	merchantProfile   repo.MerchantProfile
+	financingPlan     repo.FinancingPlan
+	financingEligible repo.MerchantFinancingEligibility
+	channelEligible   repo.MerchantPurchaseChannelEligibility
+	decisions         repo.Decision
+	fingerprintHasher fingerprint.Hasher
+	clock             clock.Clock
+}
+
+// New constructs the eligibility use case.
+func New(
+	pool repo.Pool,
+	merchantProfile repo.MerchantProfile,
+	financingPlan repo.FinancingPlan,
+	financingEligibility repo.MerchantFinancingEligibility,
+	channelEligibility repo.MerchantPurchaseChannelEligibility,
+	decisions repo.Decision,
+	fingerprintHasher fingerprint.Hasher,
+	clk clock.Clock,
+) (*UseCase, error) {
+	const op = "merchanteligibilityuc.New"
+
+	if pool == nil {
+		return nil, fmt.Errorf("%s: pool is required", op)
+	}
+
+	if merchantProfile == nil {
+		return nil, fmt.Errorf("%s: merchant profile repository is required", op)
+	}
+
+	if financingPlan == nil {
+		return nil, fmt.Errorf("%s: financing plan repository is required", op)
+	}
+
+	if financingEligibility == nil {
+		return nil, fmt.Errorf("%s: financing eligibility repository is required", op)
+	}
+
+	if channelEligibility == nil {
+		return nil, fmt.Errorf("%s: channel eligibility repository is required", op)
+	}
+
+	if decisions == nil {
+		return nil, fmt.Errorf("%s: decision repository is required", op)
+	}
+
+	if fingerprintHasher == nil {
+		return nil, fmt.Errorf("%s: fingerprint hasher is required", op)
+	}
+
+	if clk == nil {
+		return nil, fmt.Errorf("%s: clock is required", op)
+	}
+
+	return &UseCase{
+		pool:              pool,
+		merchantProfile:   merchantProfile,
+		financingPlan:     financingPlan,
+		financingEligible: financingEligibility,
+		channelEligible:   channelEligibility,
+		decisions:         decisions,
+		fingerprintHasher: fingerprintHasher,
+		clock:             clk,
+	}, nil
+}

@@ -9,6 +9,7 @@
 #   make alloy-image / alloy-push-to-hamravesh
 #   make grafana-image / grafana-push-to-hamravesh
 #   make tempo-image / tempo-push-to-hamravesh
+#   make gotenberg-image / gotenberg-push-to-hamravesh
 
 .PHONY: help \
 	postgres-image postgres-tag postgres-push postgres-push-to-hamravesh \
@@ -16,11 +17,12 @@
 	loki-image loki-tag loki-push loki-push-to-hamravesh \
 	alloy-image alloy-tag alloy-push alloy-push-to-hamravesh \
 	grafana-image grafana-tag grafana-push grafana-push-to-hamravesh \
-	tempo-image tempo-tag tempo-push tempo-push-to-hamravesh
+	tempo-image tempo-tag tempo-push tempo-push-to-hamravesh \
+	gotenberg-image gotenberg-tag gotenberg-push gotenberg-push-to-hamravesh
 
 help:
 	@printf '%s\n' \
-		'postgres-*, kafka-init-*, loki-*, alloy-*, grafana-*, tempo-* delegate to subdirectory Makefiles.' \
+		'postgres-*, kafka-init-*, loki-*, alloy-*, grafana-*, tempo-*, gotenberg-* delegate to subdirectory Makefiles.' \
 		'Pass TAG=... IMAGE_NAME=... through as needed.' \
 		'' \
 		'  make postgres-image && make postgres-push-to-hamravesh' \
@@ -28,7 +30,8 @@ help:
 		'  make loki-image && make loki-push-to-hamravesh' \
 		'  make alloy-image && make alloy-push-to-hamravesh' \
 		'  make grafana-image && make grafana-push-to-hamravesh' \
-		'  make tempo-image && make tempo-push-to-hamravesh'
+		'  make tempo-image && make tempo-push-to-hamravesh' \
+		'  make gotenberg-image && make gotenberg-push-to-hamravesh'
 
 postgres-image:
 	$(MAKE) -C postgres image
@@ -101,3 +104,15 @@ tempo-push:
 
 tempo-push-to-hamravesh:
 	$(MAKE) -C tempo push-to-hamravesh
+
+gotenberg-image:
+	$(MAKE) -C gotenberg image
+
+gotenberg-tag:
+	$(MAKE) -C gotenberg tag
+
+gotenberg-push:
+	$(MAKE) -C gotenberg push
+
+gotenberg-push-to-hamravesh:
+	$(MAKE) -C gotenberg push-to-hamravesh

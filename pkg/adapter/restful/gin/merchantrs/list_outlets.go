@@ -13,8 +13,8 @@ import (
 //
 //	@Summary		List merchant outlets
 //	@Description	Returns BNPL merchant selling points (merchant_outlets) for the authenticated merchant within the granted outlet scope (ALL_OUTLETS or SELECTED_OUTLETS). A selling point may be physical or online.
-//	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
-//	@Description	Each item exposes outlet_id (the external Merchant Service outlet UUID), display_name, status, presences, and jurisdiction. id is the internal keyset cursor identifier.
+//	@Description	Outlets are owned by Merchant Service; BNPL keeps a reference projection per outlet. Each item exposes outlet_id (the external Merchant Service outlet UUID), status, presences, jurisdiction, and the BNPL-owned offer_preparation_mode. id is the internal keyset cursor identifier.
+//	@Description	display_name is only a cached projection of the Merchant Service outlet name and is not a source of truth.
 //	@Description	Presences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals. order_preparation_only is a projected Merchant restriction, not a current admission grant.
 //	@Description	All outlet statuses are returned. Newest outlets first (created_at DESC, id DESC). Empty list is 200, not 404.
 //	@Description	Supports both keyset and page-number pagination via pagination=keyset|page (default keyset).
@@ -22,7 +22,7 @@ import (
 //	@Description	Page mode uses page and limit and returns total counts in meta.pagination.
 //	@Tags			Merchant Outlets
 //	@Produce		json
-//	@Param			x-auth-subject-id	header		string						true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
+//	@Param			x-auth-subject-id	header		string						true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string						true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string						true	"Authenticated business-context UUID"																			format(uuid)
 //	@Param			x-auth-permissions	header		string						true	"Comma-separated gateway permissions"																			example(bnpl:outlets:read:merchant)

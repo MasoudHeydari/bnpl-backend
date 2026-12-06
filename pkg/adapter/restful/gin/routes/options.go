@@ -12,10 +12,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/creditallocationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
@@ -37,6 +40,22 @@ type RegisterOptions struct {
 	// BusinessPartnerMembership configures administrative business partner
 	// membership routes. A nil use case registers no membership routes.
 	BusinessPartnerMembership *businesspartnermembershipuc.UseCase
+
+	// MerchantParticipation configures merchant participation request routes.
+	// A nil use case registers no routes.
+	MerchantParticipation *merchantparticipationuc.UseCase
+
+	// MerchantEligibility configures merchant financing and purchase channel
+	// eligibility routes. A nil use case registers no routes.
+	MerchantEligibility *merchanteligibilityuc.UseCase
+
+	// Agreement configures administrator, business partner, and agreement
+	// template routes. A nil use case registers no agreement routes.
+	Agreement *agreementuc.UseCase
+
+	// MerchantAgreement configures the merchant-scoped agreement routes. A nil
+	// value registers no merchant agreement routes.
+	MerchantAgreement *agreementuc.MerchantAccess
 
 	RepaymentBatchProviderCode string
 	RepaymentBatchReturnURL    string

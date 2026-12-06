@@ -23,6 +23,7 @@ import (
 	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
@@ -38,7 +39,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/healthcheckuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantprovisioninguc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantreferenceuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantuc"
@@ -102,9 +104,6 @@ type UseCases struct {
 	// Contract creates, activates, and cancels BNPL contracts.
 	Contract *contractuc.UseCase
 
-	// MerchantProvisioning evaluates declarations and persists progress.
-	MerchantProvisioning *merchantprovisioninguc.UseCase
-
 	// MerchantReference materializes Merchant/Outlet projections from lifecycle.
 	MerchantReference *merchantreferenceuc.UseCase
 
@@ -138,6 +137,20 @@ type UseCases struct {
 	// BusinessPartnerMembership runs the organizational credit membership
 	// lifecycle and credit scope transfers.
 	BusinessPartnerMembership *businesspartnermembershipuc.UseCase
+
+	// MerchantParticipation runs the merchant participation request lifecycle.
+	MerchantParticipation *merchantparticipationuc.UseCase
+
+	// MerchantEligibility administers per-plan financing and per-channel
+	// purchase channel eligibility of merchants.
+	MerchantEligibility *merchanteligibilityuc.UseCase
+
+	// Agreement manages agreement templates, generation, documents, and
+	// signer acceptance.
+	Agreement *agreementuc.UseCase
+
+	// MerchantAgreement is the merchant-scoped view of Agreement.
+	MerchantAgreement *agreementuc.MerchantAccess
 
 	// ShortLink creates and resolves modular opaque URL short links.
 	ShortLink *shortlinkuc.UseCase
@@ -237,14 +250,42 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.Logger.With("customer_id", customerID.String(), "error", err.Error()).Error(corelog.Msg("collections customer assessment failed"))
 	})
 
+	// Agreement-backed guarantee capacity is required before organizational
+	// checkout and limit grants. Construct it before the purchase usage guard.
+	guaranteeValidator, err := agreementuc.NewGuaranteeValidator(
+		a.Pool,
+		a.Repos.Agreement,
+		a.Repos.GuaranteeCreditAccount,
+		a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct guarantee validator: %w", op, err)
+	}
+
+	ownerCapacityChecker, err := agreementuc.NewOwnerCapacityChecker(
+		a.Pool,
+		a.Repos.CreditOwner,
+		a.Repos.BusinessPartnerMembership,
+		guaranteeValidator,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct owner capacity checker: %w", op, err)
+	}
+
 	// The purchase gate enforces the credit scope (membership lifecycle) on
-	// every new-credit path; the guard layers it in front of collections.
+	// every new-credit path; the guard layers it in front of collections and
+	// organizational guarantee capacity.
 	purchaseGate, err := purchasegate.New(a.Repos.CreditOwner)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize purchase gate: %w", op, err)
 	}
 
-	usageGuard, err := purchasegate.NewGuard(purchaseGate, collectionsUseCase)
+	usageGuard, err := purchasegate.NewGuard(
+		purchaseGate,
+		collectionsUseCase,
+		a.Repos.CreditOwner,
+		ownerCapacityChecker,
+	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize purchase usage guard: %w", op, err)
 	}
@@ -626,6 +667,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		initialcreditcatalog.MonthlyRef(),
 		a.Infrastructure.Logger,
 		purchaseGate,
+		ownerCapacityChecker,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize customer credit use case: %w", op, err)
@@ -822,21 +864,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 	// authoritative BNPL-facing provisioning contract that returns those
 	// fields for an existing entitlement.
 
-	merchantProvisioningUseCase, err := a.Config.NewMerchantProvisioningUseCase(
-		a.Pool,
-		a.Repos.Inbox,
-		a.Repos.MerchantParticipation,
-		a.Repos.MerchantProfile,
-		a.External.MerchantClient,
-		a.Infrastructure.Clock,
-		a.Infrastructure.DomainUUIDGenerator,
-		a.Infrastructure.Logger,
-		a.Infrastructure.Metrics,
-	)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: construct merchant provisioning use case: %w", op, err)
-	}
-
 	policyRegistry, err := dynamicpolicy.NewRegistry(merchantprovisioningv1.Family(), initialcreditlimit.Family(), reminderv1.Family(), configuredcheckout.Family(), collectionsv3.Family())
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: build managed policy registry: %w", op, err)
@@ -851,13 +878,54 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct financing plan use case: %w", op, err)
 	}
 
-	// Production must replace RequireGuarantee with a real validator; until
-	// then activation and scope transfer fail closed.
+	runtimeEnvironment, err := a.Config.Runtime.ParsedEnvironment()
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: parse runtime environment: %w", op, err)
+	}
+
+	agreementPDFRenderer, err := newAgreementPDFRenderer(
+		a.Config.Infrastructure.Gotenberg,
+		a.Infrastructure.CircuitBreaker,
+		a.Infrastructure.Logger,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: initialize agreement pdf renderer: %w", op, err)
+	}
+
+	// agreementuc.New rejects a disabled object store in production, so
+	// agreement documents can never be generated without durable storage.
+	agreementUseCase, err := agreementuc.New(
+		a.Pool,
+		a.Repos.Agreement,
+		a.Repos.SigningAuthority,
+		a.Repos.Decision,
+		a.Infrastructure.ObjectStorage,
+		agreementPDFRenderer,
+		a.Infrastructure.DomainUUIDGenerator,
+		a.Infrastructure.FingerprintHasher,
+		a.Infrastructure.Clock,
+		runtimeEnvironment,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct agreement use case: %w", op, err)
+	}
+
+	merchantAgreementAccess, err := agreementuc.NewMerchantAccess(
+		agreementUseCase,
+		a.Pool,
+		a.Repos.MerchantProfile,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct merchant agreement access: %w", op, err)
+	}
+
+	// Activation and credit scope transfer require an effective, fully
+	// accepted guarantee Agreement with remaining capacity.
 	businessPartnerUseCase, err := businesspartneruc.New(
 		a.Pool,
 		a.Repos.BusinessPartner,
 		a.External.IdentityOrganizationClient,
-		businesspartneruc.RequireGuarantee{},
+		guaranteeValidator,
 		a.Infrastructure.Clock,
 	)
 	if err != nil {
@@ -896,7 +964,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 		{name: "contract", with: contractUseCase.WithManagedPolicies},
 		{name: "checkout session", with: checkoutSessionUseCase.WithManagedPolicies},
 		{name: "repayment reminder", with: repaymentReminderUseCase.WithManagedPolicies},
-		{name: "merchant provisioning", with: merchantProvisioningUseCase.WithManagedPolicies},
 	} {
 		err = wire.with(managedRuntime)
 		if err != nil {
@@ -912,12 +979,41 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.MerchantProfile,
 		a.Repos.MerchantOutlet,
 		a.External.MerchantReferenceClient,
-		a.External.MerchantClient,
 		a.Repos.MerchantReferenceVersions,
 		a.Infrastructure.Clock,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct merchant reference use case: %w", op, err)
+	}
+
+	merchantParticipationUseCase, err := merchantparticipationuc.New(
+		a.Pool,
+		a.Repos.MerchantParticipationRequest,
+		a.Repos.MerchantProfile,
+		a.Repos.Decision,
+		a.Repos.Outbox,
+		a.External.MerchantReferenceClient,
+		a.Infrastructure.FingerprintHasher,
+		a.Infrastructure.DomainUUIDGenerator,
+		a.Infrastructure.Clock,
+		"",
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct merchant participation use case: %w", op, err)
+	}
+
+	merchantEligibilityUseCase, err := merchanteligibilityuc.New(
+		a.Pool,
+		a.Repos.MerchantProfile,
+		a.Repos.FinancingPlan,
+		a.Repos.MerchantFinancingEligibility,
+		a.Repos.MerchantPurchaseChannelEligibility,
+		a.Repos.Decision,
+		a.Infrastructure.FingerprintHasher,
+		a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct merchant eligibility use case: %w", op, err)
 	}
 
 	return UseCases{
@@ -936,7 +1032,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 		SagaExecutor:                       sagaExecutorUseCase,
 		Contract:                           contractUseCase,
 		Merchant:                           merchantUseCase,
-		MerchantProvisioning:               merchantProvisioningUseCase,
 		MerchantReference:                  merchantReferenceUseCase,
 		MerchantCreditKind:                 merchantCreditKindUseCase,
 		MerchantTerminal:                   merchantTerminalUseCase,
@@ -947,6 +1042,10 @@ func (a *App) NewUseCases() (UseCases, error) {
 		FinancingPlan:                      financingPlanUseCase,
 		BusinessPartner:                    businessPartnerUseCase,
 		BusinessPartnerMembership:          businessPartnerMembershipUseCase,
+		MerchantParticipation:              merchantParticipationUseCase,
+		MerchantEligibility:                merchantEligibilityUseCase,
+		Agreement:                          agreementUseCase,
+		MerchantAgreement:                  merchantAgreementAccess,
 		ShortLink:                          shortLinkUseCase,
 		RepaymentReminder:                  repaymentReminderUseCase,
 		Collections:                        collectionsUseCase,

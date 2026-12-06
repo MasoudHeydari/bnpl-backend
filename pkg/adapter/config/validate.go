@@ -452,6 +452,50 @@ func (i Infrastructure) validate(environment string) error {
 		return err
 	}
 
+	if err = i.Gotenberg.validate(); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (g Gotenberg) validate() error {
+	const op = "config.Gotenberg.validate"
+
+	baseURL := strings.TrimSpace(g.BaseURL)
+	if baseURL == "" {
+		return fmt.Errorf("%s: infrastructure.gotenberg.base_url is required", op)
+	}
+
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return fmt.Errorf("%s: infrastructure.gotenberg.base_url: %w", op, err)
+	}
+
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return fmt.Errorf("%s: infrastructure.gotenberg.base_url scheme must be http or https", op)
+	}
+
+	if parsed.Host == "" || parsed.Opaque != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("%s: infrastructure.gotenberg.base_url must be an absolute origin", op)
+	}
+
+	if parsed.Path != "" && parsed.Path != "/" {
+		return fmt.Errorf("%s: infrastructure.gotenberg.base_url must not include a path", op)
+	}
+
+	if g.Timeout < 0 {
+		return fmt.Errorf("%s: infrastructure.gotenberg.timeout must not be negative", op)
+	}
+
+	if g.MaxConcurrent < 0 {
+		return fmt.Errorf("%s: infrastructure.gotenberg.max_concurrent must not be negative", op)
+	}
+
+	if g.MaxBodyBytes < 0 {
+		return fmt.Errorf("%s: infrastructure.gotenberg.max_body_bytes must not be negative", op)
+	}
+
 	return nil
 }
 
@@ -599,9 +643,34 @@ func (o ObjectStorage) validate(env model.RuntimeEnvironment) error {
 
 		return nil
 
+	case adapterobjectstorage.S3Provider:
+		return o.S3.validate()
+
 	default:
 		return fmt.Errorf("%s: unsupported object storage provider %q", op, o.Provider)
 	}
+}
+
+func (s ObjectStorageS3) validate() error {
+	const op = "config.ObjectStorageS3.validate"
+
+	if strings.TrimSpace(s.Region) == "" {
+		return fmt.Errorf("%s: infrastructure.object_storage.s3.region is required", op)
+	}
+
+	if strings.TrimSpace(s.Bucket) == "" {
+		return fmt.Errorf("%s: infrastructure.object_storage.s3.bucket is required", op)
+	}
+
+	if strings.TrimSpace(s.AccessKeyID) == "" {
+		return fmt.Errorf("%s: infrastructure.object_storage.s3.access_key_id is required", op)
+	}
+
+	if strings.TrimSpace(s.SecretAccessKey) == "" {
+		return fmt.Errorf("%s: infrastructure.object_storage.s3.secret_access_key is required", op)
+	}
+
+	return nil
 }
 
 func (m Messaging) validate(env model.RuntimeEnvironment) error {

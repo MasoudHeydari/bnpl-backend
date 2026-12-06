@@ -15,3 +15,12 @@ type AlwaysValidGuarantee struct{}
 func (AlwaysValidGuarantee) EnsureActiveGuarantee(context.Context, model.BusinessPartnerID) error {
 	return nil
 }
+
+// AssertCapacity always succeeds with an empty capacity view.
+func (AlwaysValidGuarantee) AssertCapacity(
+	context.Context,
+	model.BusinessPartnerID,
+	uint64,
+) (model.GuaranteeCapacity, error) {
+	return model.GuaranteeCapacity{}, nil
+}

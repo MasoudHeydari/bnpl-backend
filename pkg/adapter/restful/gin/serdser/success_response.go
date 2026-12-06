@@ -29,6 +29,24 @@ const (
 	SuccessCodeFinancingPlanConfigured SuccessCode = "FINANCING_PLAN_CONFIGURED"
 	// SuccessCodeFinancingPlanRetrieved indicates a financing plan read succeeded.
 	SuccessCodeFinancingPlanRetrieved SuccessCode = "FINANCING_PLAN_RETRIEVED"
+	// SuccessCodeMerchantParticipationSubmitted indicates a participation request was submitted.
+	SuccessCodeMerchantParticipationSubmitted SuccessCode = "MERCHANT_PARTICIPATION_SUBMITTED"
+	// SuccessCodeMerchantParticipationRetrieved indicates a participation read succeeded.
+	SuccessCodeMerchantParticipationRetrieved SuccessCode = "MERCHANT_PARTICIPATION_RETRIEVED"
+	// SuccessCodeMerchantParticipationReviewed indicates a participation review command succeeded.
+	SuccessCodeMerchantParticipationReviewed SuccessCode = "MERCHANT_PARTICIPATION_REVIEWED"
+	// SuccessCodeMerchantEligibilityRequested indicates a merchant eligibility request was recorded.
+	SuccessCodeMerchantEligibilityRequested SuccessCode = "MERCHANT_ELIGIBILITY_REQUESTED"
+	// SuccessCodeMerchantEligibilityRetrieved indicates a merchant eligibility read succeeded.
+	SuccessCodeMerchantEligibilityRetrieved SuccessCode = "MERCHANT_ELIGIBILITY_RETRIEVED"
+	// SuccessCodeMerchantEligibilityDecided indicates an administrator eligibility decision succeeded.
+	SuccessCodeMerchantEligibilityDecided SuccessCode = "MERCHANT_ELIGIBILITY_DECIDED"
+	// SuccessCodeAgreementRetrieved indicates an agreement or template read succeeded.
+	SuccessCodeAgreementRetrieved SuccessCode = "AGREEMENT_RETRIEVED"
+	// SuccessCodeAgreementConfigured indicates an agreement or template write succeeded.
+	SuccessCodeAgreementConfigured SuccessCode = "AGREEMENT_CONFIGURED"
+	// SuccessCodeAgreementAccepted indicates a signer accepted an agreement.
+	SuccessCodeAgreementAccepted SuccessCode = "AGREEMENT_ACCEPTED"
 	// SuccessCodeBusinessPartnerMembershipUpdated indicates a membership command succeeded.
 	SuccessCodeBusinessPartnerMembershipUpdated SuccessCode = "BUSINESS_PARTNER_MEMBERSHIP_UPDATED"
 	// SuccessCodeBusinessPartnerMembershipRetrieved indicates a membership read succeeded.
@@ -543,6 +561,16 @@ var (
 	SuccessMessageCreditAllocationRetrieved     = SuccessMessageKey{value: "success.credit_allocation_retrieved"}
 	SuccessMessageFinancingPlanConfigured       = SuccessMessageKey{value: "success.financing_plan_configured"}
 	SuccessMessageFinancingPlanRetrieved        = SuccessMessageKey{value: "success.financing_plan_retrieved"}
+
+	SuccessMessageMerchantParticipationSubmitted = SuccessMessageKey{value: "success.merchant_participation_submitted"}
+	SuccessMessageMerchantParticipationRetrieved = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
+	SuccessMessageMerchantParticipationReviewed  = SuccessMessageKey{value: "success.merchant_participation_reviewed"}
+	SuccessMessageMerchantEligibilityRequested   = SuccessMessageKey{value: "success.merchant_eligibility_requested"}
+	SuccessMessageMerchantEligibilityRetrieved   = SuccessMessageKey{value: "success.merchant_eligibility_retrieved"}
+	SuccessMessageMerchantEligibilityDecided     = SuccessMessageKey{value: "success.merchant_eligibility_decided"}
+	SuccessMessageAgreementRetrieved             = SuccessMessageKey{value: "success.agreement_retrieved"}
+	SuccessMessageAgreementConfigured            = SuccessMessageKey{value: "success.agreement_configured"}
+	SuccessMessageAgreementAccepted              = SuccessMessageKey{value: "success.agreement_accepted"}
 
 	SuccessMessageBusinessPartnerMembershipUpdated   = SuccessMessageKey{value: "success.business_partner_membership_updated"}
 	SuccessMessageBusinessPartnerMembershipRetrieved = SuccessMessageKey{value: "success.business_partner_membership_retrieved"}

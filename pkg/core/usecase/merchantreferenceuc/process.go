@@ -28,8 +28,10 @@ func (uc *UseCase) ProcessOutletLifecycle(ctx context.Context, input LifecycleIn
 	return uc.process(ctx, input)
 }
 
-// ProcessParticipationLifecycle refreshes merchant + outlet projections after
-// participation snapshot changes. Does not create BNPL accounts.
+// ProcessParticipationLifecycle refreshes merchant + outlet projections after a
+// Merchant participation wake-up. Participation itself is BNPL-owned: the event
+// is only a refresh trigger, no participation snapshot is read or fenced, and no
+// BNPL accounts are created.
 func (uc *UseCase) ProcessParticipationLifecycle(ctx context.Context, input LifecycleInput) error {
 	if input.RequestID.IsZero() {
 		return fmt.Errorf("merchantreferenceuc.ProcessParticipationLifecycle: missing request ID: %w", merchant.ErrBlocked)
@@ -122,26 +124,6 @@ func (uc *UseCase) process(ctx context.Context, input LifecycleInput) error {
 		return fmt.Errorf("%s: merchant reference behind event: %w", op, repo.ErrStaleMerchantReference)
 	}
 
-	// Participation versions belong to the request, not to owner_version.
-	// Reading the request also covers merchants that have no outlets yet.
-	var participationVersion int64
-	if !input.RequestID.IsZero() {
-		ref, err := uc.participation.GetParticipation(ctx, input.RequestID)
-		if err != nil {
-			return fmt.Errorf("%s: get participation reference: %w", op, err)
-		}
-
-		if ref.RequestID != input.RequestID || ref.MerchantID != input.MerchantID || ref.BusinessLine != "bnpl" {
-			return fmt.Errorf("%s: participation identity mismatch: %w", op, merchant.ErrBlocked)
-		}
-
-		if ref.AggregateVersion < input.AggregateVersion {
-			return fmt.Errorf("%s: participation reference behind event: %w", op, repo.ErrStaleMerchantReference)
-		}
-
-		participationVersion = ref.AggregateVersion
-	}
-
 	var outletRefs []merchant.OutletRef
 	if input.SingleOutletOnly {
 		outletRef, err := uc.reference.GetOutlet(ctx, input.MerchantID, input.OutletID)
@@ -169,7 +151,7 @@ func (uc *UseCase) process(ctx context.Context, input LifecycleInput) error {
 		}
 	}
 
-	if err := uc.recordReferenceKnowledge(ctx, input, merchantRef, participationVersion, outletRefs); err != nil {
+	if err := uc.recordReferenceKnowledge(ctx, input, merchantRef, outletRefs); err != nil {
 		return err
 	}
 
@@ -197,7 +179,7 @@ func (uc *UseCase) process(ctx context.Context, input LifecycleInput) error {
 				return fmt.Errorf("%s: inbox acquire conflict", op)
 			}
 
-			if err := uc.applyProjections(ctx, tx, input, merchantRef, participationVersion, outletRefs, now); err != nil {
+			if err := uc.applyProjections(ctx, tx, input, merchantRef, outletRefs, now); err != nil {
 				return err
 			}
 
@@ -222,7 +204,6 @@ func (uc *UseCase) applyProjections(
 	tx repo.Tx,
 	input LifecycleInput,
 	merchantRef merchant.MerchantRef,
-	participationVersion int64,
 	outletRefs []merchant.OutletRef,
 	now time.Time,
 ) error {
@@ -253,7 +234,7 @@ func (uc *UseCase) applyProjections(
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			// No account yet. Preserve all observed floors for future provisioning.
-			if err := uc.requireCurrentReferences(ctx, tx, input, merchantRef, participationVersion, outletRefs); err != nil {
+			if err := uc.requireCurrentReferences(ctx, tx, input, merchantRef, outletRefs); err != nil {
 				return err
 			}
 
@@ -318,7 +299,7 @@ func (uc *UseCase) applyProjections(
 		}
 	}
 
-	if err := uc.requireCurrentReferences(ctx, tx, input, merchantRef, participationVersion, outletRefs); err != nil {
+	if err := uc.requireCurrentReferences(ctx, tx, input, merchantRef, outletRefs); err != nil {
 		return err
 	}
 	return nil
@@ -389,7 +370,6 @@ func (uc *UseCase) requireCurrentReferences(
 	tx repo.Tx,
 	input LifecycleInput,
 	merchantRef merchant.MerchantRef,
-	participationVersion int64,
 	outlets []merchant.OutletRef,
 ) error {
 	const op = "merchantreferenceuc.requireCurrentReferences"
@@ -401,19 +381,6 @@ func (uc *UseCase) requireCurrentReferences(
 
 	if floor > merchantRef.AggregateVersion {
 		return fmt.Errorf("%s: merchant reference behind floor: %w", op, repo.ErrStaleMerchantReference)
-	}
-
-	if !input.RequestID.IsZero() {
-		floor, err := q.Observe(ctx, repo.MerchantReferenceVersion{
-			MerchantID: input.MerchantID, RequestID: input.RequestID, Participation: true, Version: participationVersion,
-		})
-		if err != nil {
-			return fmt.Errorf("%s: %w", op, err)
-		}
-
-		if floor > participationVersion {
-			return fmt.Errorf("%s: participation reference behind floor: %w", op, repo.ErrStaleMerchantReference)
-		}
 	}
 
 	for _, outlet := range outlets {
@@ -431,7 +398,6 @@ func (uc *UseCase) recordReferenceKnowledge(
 	ctx context.Context,
 	input LifecycleInput,
 	merchantRef merchant.MerchantRef,
-	participationVersion int64,
 	outlets []merchant.OutletRef,
 ) error {
 	const op = "merchantreferenceuc.recordReferenceKnowledge"
@@ -444,13 +410,6 @@ func (uc *UseCase) recordReferenceKnowledge(
 				return err
 			}
 			stale = floor > merchantRef.AggregateVersion
-			if !input.RequestID.IsZero() {
-				floor, err := q.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: input.MerchantID, RequestID: input.RequestID, Participation: true, Version: participationVersion})
-				if err != nil {
-					return err
-				}
-				stale = stale || floor > participationVersion
-			}
 			for _, outlet := range outlets {
 				fresh, err := outlet.Evidence().ObserveVersions(ctx, q)
 				if err != nil {

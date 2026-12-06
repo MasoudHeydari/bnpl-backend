@@ -73,7 +73,7 @@ whether new credit use is permitted; see [`bnpl-frontend.en.md`](../frontend/bnp
 
 Moving a credit owner from personal to organizational scope is an admin command:
 
-- `POST /api/v1/admin/business-partners/{id}/memberships/transfer-to-organizational`
+- `POST /api/v1/admin/business/partners/{id}/memberships/transfer-to-organizational`
 - Requires an approved **eligibility** decision for the credit owner.
 - Blocked while `CreditOwnerObligations` reports open contracts, unpaid
   installments, in-flight payment attempts, or non-zero financed exposure

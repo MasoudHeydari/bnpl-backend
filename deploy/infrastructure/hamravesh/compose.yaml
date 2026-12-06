@@ -75,6 +75,20 @@ services:
       - loki
       - tempo
 
+  # Agreement HTML→PDF. Internal only — never expose through Envoy/public DNS.
+  # Reachable from BNPL as gotenberg.parstis-technology-dpay-dev.svc:3000.
+  gotenberg:
+    image: registry.hamdocker.ir/parstis-technology/dpay-gotenberg:v0.1.0
+    environment:
+      CHROMIUM_DENY_PRIVATE_IPS: "true"
+      CHROMIUM_DENY_PUBLIC_IPS: "true"
+      CHROMIUM_DISABLE_JAVASCRIPT: "true"
+      LIBREOFFICE_DISABLE_ROUTES: "true"
+      API_BODY_LIMIT: "15MB"
+    ports:
+      # Keep internal / not public. Darkoob still requires a ports entry.
+      - "3000:3000"
+
 volumes:
   dpay_loki_data:
   dpay_alloy_data:

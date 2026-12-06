@@ -244,6 +244,50 @@ func (s OutletStatus) IsActive() bool {
 	return s == ActiveOutletStatus
 }
 
+// OutletCommercialStatus is the Merchant-owned commercial/operational status of
+// an outlet projected from Merchant Reference. It is independent of the
+// BNPL-owned OutletStatus and must never be used to derive or overwrite it.
+//
+// The empty value means no commercial status has been projected yet.
+type OutletCommercialStatus string
+
+const (
+	// UnspecifiedOutletCommercialStatus means no commercial status has been
+	// projected from Merchant Reference yet.
+	UnspecifiedOutletCommercialStatus OutletCommercialStatus = ""
+
+	// ActiveOutletCommercialStatus indicates Merchant reports the outlet as
+	// commercially active.
+	ActiveOutletCommercialStatus OutletCommercialStatus = "ACTIVE"
+
+	// InactiveOutletCommercialStatus indicates Merchant reports the outlet as
+	// commercially inactive.
+	InactiveOutletCommercialStatus OutletCommercialStatus = "INACTIVE"
+
+	// SuspendedOutletCommercialStatus indicates Merchant reports the outlet as
+	// commercially suspended.
+	SuspendedOutletCommercialStatus OutletCommercialStatus = "SUSPENDED"
+
+	// ClosedOutletCommercialStatus indicates Merchant reports the outlet as
+	// closed.
+	ClosedOutletCommercialStatus OutletCommercialStatus = "CLOSED"
+)
+
+// IsValid reports whether the commercial status is a known value or unspecified.
+func (s OutletCommercialStatus) IsValid() bool {
+	switch s {
+	case UnspecifiedOutletCommercialStatus,
+		ActiveOutletCommercialStatus,
+		InactiveOutletCommercialStatus,
+		SuspendedOutletCommercialStatus,
+		ClosedOutletCommercialStatus:
+		return true
+
+	default:
+		return false
+	}
+}
+
 // MerchantOutlet represents a merchant selling point (physical and/or virtual).
 //
 // Financing configuration is inherited from the parent MerchantProfile; outlets
@@ -267,6 +311,10 @@ type MerchantOutlet struct {
 
 	// Status is the current lifecycle state of the outlet's BNPL participation.
 	Status OutletStatus `db:"status" json:"status,omitempty"`
+
+	// CommercialStatus is the Merchant-owned commercial status last projected
+	// from Merchant Reference. It never changes Status.
+	CommercialStatus OutletCommercialStatus `db:"commercial_status" json:"commercial_status,omitempty"`
 
 	// Presences lists the sales-surface capabilities of this outlet
 	// (PHYSICAL and/or VIRTUAL). At least one presence is required.

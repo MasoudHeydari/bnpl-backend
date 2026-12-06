@@ -31,14 +31,22 @@ type UsageGuard interface {
 
 // Guard composes the purchase gate with the collections new-credit guard. The
 // scope gate runs first so a blocked scope is reported with its own reason.
+// Organizational owners then fail closed without an effective guarantee.
 // Replays of already-created decisions and contracts never reach the guard.
 type Guard struct {
-	gate  Decider
-	inner UsageGuard
+	gate       Decider
+	inner      UsageGuard
+	owners     repo.CreditOwner
+	guarantees OrganizationalGuarantee
 }
 
 // NewGuard constructs a Guard.
-func NewGuard(gate Decider, inner UsageGuard) (*Guard, error) {
+func NewGuard(
+	gate Decider,
+	inner UsageGuard,
+	owners repo.CreditOwner,
+	guarantees OrganizationalGuarantee,
+) (*Guard, error) {
 	const op = "purchasegate.NewGuard"
 
 	if gate == nil {
@@ -49,7 +57,20 @@ func NewGuard(gate Decider, inner UsageGuard) (*Guard, error) {
 		return nil, fmt.Errorf("%s: inner usage guard is required", op)
 	}
 
-	return &Guard{gate: gate, inner: inner}, nil
+	if owners == nil {
+		return nil, fmt.Errorf("%s: credit owner repository is required", op)
+	}
+
+	if guarantees == nil {
+		return nil, fmt.Errorf("%s: organizational guarantee is required", op)
+	}
+
+	return &Guard{
+		gate:       gate,
+		inner:      inner,
+		owners:     owners,
+		guarantees: guarantees,
+	}, nil
 }
 
 // LockCreditOwnerForCheckout delegates to the wrapped guard.
@@ -62,7 +83,9 @@ func (g *Guard) LockCreditOwnerForCheckout(
 }
 
 // AssertNewCreditAllowed fails with a purchase-blocked conflict when the
-// owner's scope does not allow purchases, then applies the wrapped guard.
+// owner's scope does not allow purchases, then requires an effective
+// organizational guarantee when the owner draws org credit, then applies the
+// wrapped guard.
 func (g *Guard) AssertNewCreditAllowed(
 	ctx context.Context,
 	tx repo.Tx,
@@ -78,6 +101,19 @@ func (g *Guard) AssertNewCreditAllowed(
 
 	if !allowed {
 		return NewBlockedError(reason)
+	}
+
+	ownerQ := g.owners.Tx(tx)
+	state, err := ownerQ.GetCreditStateByCustomer(ctx, customerID)
+	if err != nil {
+		return fmt.Errorf("%s: load credit owner state: %w", op, err)
+	}
+
+	if state.IsOrganizational() {
+		err = g.guarantees.AssertForOwner(ctx, state.CreditOwnerID, 0)
+		if err != nil {
+			return fmt.Errorf("%s: organizational guarantee: %w", op, err)
+		}
 	}
 
 	return g.inner.AssertNewCreditAllowed(ctx, tx, customerID, now)

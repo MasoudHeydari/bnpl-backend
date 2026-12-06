@@ -379,6 +379,23 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 		if getErr == nil && account.Status == model.RevokedCreditAccountStatus {
 			return finish(model.RejectedCreditRequestStatus, "CREDIT_ACCOUNT_REVOKED", nil, ruleReference(rule), nil)
 		}
+
+		previous := account
+		additional := organizationalLimitIncrease(previous, getErr == nil, assessment.AmountMinor)
+		if additional > 0 {
+			assertErr := uc.orgGuarantee.AssertForOwner(ctx, profile.CreditOwnerID, additional)
+			if assertErr != nil {
+				// Fail closed: any guarantee lookup/capacity failure denies the grant.
+				return finish(
+					model.RejectedCreditRequestStatus,
+					"GUARANTEE_CAPACITY_EXCEEDED",
+					nil,
+					ruleReference(rule),
+					nil,
+				)
+			}
+		}
+
 		// The request ID, not a mutable policy or account cycle, identifies the
 		// immutable Decision. Completion and Decision are in the same transaction.
 		key := "credit-request:" + r.ID.String()
@@ -417,7 +434,7 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 			return err
 		}
 		expires := now.Add(assessment.ValidFor)
-		previous := account
+
 		if getErr == nil {
 			account, err = accountQ.SetLimit(ctx, account.ID, assessment.AmountMinor, decision.ID, now, &expires, now)
 		} else {

@@ -16,11 +16,11 @@ import (
 )
 
 // recordingReference is a Merchant Reference double that counts GetOutlet calls
-// and can deny, fail, or run a hook (to simulate concurrent state changes).
+// and can deny, fail, or run a hook (to simulate concurrent state changes)
+// via Merchant commercial facts.
 type recordingReference struct {
 	calls atomic.Int32
 
-	terminalSetupAllowed bool
 	orderPreparationOnly bool
 	mismatchedOutlet     bool
 	err                  error
@@ -60,10 +60,9 @@ func (r *recordingReference) GetOutlet(
 		MerchantID:           merchantID,
 		Status:               extmerchant.OperationalStatusActive,
 		OrderPreparationOnly: r.orderPreparationOnly,
-		Bnpl: extmerchant.BnplOutletAccess{
-			Versions:             extmerchant.BnplAccessVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1, ParticipationAggregateVersion: 1},
-			TerminalSetupAllowed: r.terminalSetupAllowed,
-			NewCheckoutAllowed:   true,
+		Versions: extmerchant.ReferenceVersions{
+			MerchantAggregateVersion: 1,
+			OutletAggregateVersion:   1,
 		},
 	}, nil
 }
@@ -89,7 +88,7 @@ func TestProvisionNewTerminalRequiresMerchantReferenceAdmission(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	ref := &recordingReference{terminalSetupAllowed: false}
+	ref := &recordingReference{orderPreparationOnly: true}
 	h.uc.reference = ref
 
 	_, err := h.uc.Provision(h.ctx, provisionInputFor(h, "provision-1"))
@@ -113,12 +112,12 @@ func TestProvisionNewTerminalFailsClosedOnReferenceDenialsAndErrors(t *testing.T
 	}{
 		{
 			name:     "order preparation only",
-			ref:      &recordingReference{terminalSetupAllowed: true, orderPreparationOnly: true},
+			ref:      &recordingReference{orderPreparationOnly: true},
 			wantCode: cerr.CodeForbidden,
 		},
 		{
 			name:     "reference identity mismatch",
-			ref:      &recordingReference{terminalSetupAllowed: true, mismatchedOutlet: true},
+			ref:      &recordingReference{mismatchedOutlet: true},
 			wantCode: cerr.CodeForbidden,
 		},
 		{
@@ -155,7 +154,7 @@ func TestProvisionAdmitsExactlyOnceBeforeAnyWrite(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	ref := &recordingReference{terminalSetupAllowed: true}
+	ref := &recordingReference{}
 
 	var writesAtAdmission int
 
@@ -178,7 +177,7 @@ func TestProvisionConcurrentTerminalAfterAdmissionDoesNotCreateSecondTerminal(t 
 	t.Parallel()
 
 	h := newHarness(t)
-	ref := &recordingReference{terminalSetupAllowed: true}
+	ref := &recordingReference{}
 	h.uc.reference = ref
 
 	ref.onCall = func() {
@@ -225,7 +224,7 @@ func TestProvisionExactReplayIgnoresRevokedTerminalSetup(t *testing.T) {
 	h := newHarness(t)
 	first := h.provision()
 
-	ref := &recordingReference{terminalSetupAllowed: false}
+	ref := &recordingReference{orderPreparationOnly: true}
 	h.uc.reference = ref
 
 	again, err := h.uc.Provision(h.ctx, provisionInputFor(h, "provision-1"))
@@ -295,7 +294,7 @@ func TestProvisionLocalValidationRunsBeforeMerchantReference(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	ref := &recordingReference{terminalSetupAllowed: true}
+	ref := &recordingReference{}
 	h.uc.reference = ref
 
 	_, err := h.uc.Provision(h.ctx, provisionInputFor(h, ""))

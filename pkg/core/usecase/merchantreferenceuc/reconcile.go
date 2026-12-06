@@ -68,14 +68,14 @@ func (uc *UseCase) reconcileMerchant(ctx context.Context, merchantID model.Exter
 	}
 
 	input := LifecycleInput{MerchantID: merchantID, InvalidateOutlets: true}
-	if err := uc.recordReferenceKnowledge(ctx, input, ref, 0, outlets); err != nil {
+	if err := uc.recordReferenceKnowledge(ctx, input, ref, outlets); err != nil {
 		return err
 	}
 
 	now := uc.clock.Now()
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			return uc.applyProjections(ctx, tx, input, ref, 0, outlets, now)
+			return uc.applyProjections(ctx, tx, input, ref, outlets, now)
 		})
 	})
 }

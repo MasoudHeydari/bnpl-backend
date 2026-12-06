@@ -798,6 +798,7 @@ func (c *Config) NewCustomerCreditUseCase(
 	monthlyLimitRef policy.Ref,
 	logger corelog.Logger,
 	purchaseGate purchasegate.Decider,
+	orgGuarantee purchasegate.OrganizationalGuarantee,
 ) (*customercredituc.UseCase, error) {
 	return c.Usecases.CustomerCredit.newUseCase(
 		pool,
@@ -824,6 +825,7 @@ func (c *Config) NewCustomerCreditUseCase(
 		monthlyLimitRef,
 		logger,
 		purchaseGate,
+		orgGuarantee,
 	)
 }
 

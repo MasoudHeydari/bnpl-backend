@@ -63,6 +63,7 @@ type UseCase struct {
 	observer               Observer
 	logger                 log.Logger
 	purchaseGate           purchasegate.Decider
+	orgGuarantee           purchasegate.OrganizationalGuarantee
 }
 
 // New constructs a customer credit use case.
@@ -91,6 +92,7 @@ func New(
 	monthlyLimitRef policy.Ref,
 	logger log.Logger,
 	purchaseGate purchasegate.Decider,
+	orgGuarantee purchasegate.OrganizationalGuarantee,
 ) (*UseCase, error) {
 	const op = "customercredituc.New"
 
@@ -190,6 +192,10 @@ func New(
 		return nil, fmt.Errorf("%s: purchase gate is required", op)
 	}
 
+	if orgGuarantee == nil {
+		return nil, fmt.Errorf("%s: organizational guarantee is required", op)
+	}
+
 	return &UseCase{
 		pool:                   pool,
 		collectionsPolicy:      collectionsPolicy,
@@ -209,6 +215,7 @@ func New(
 		creditAllocation:       creditAllocation,
 		logger:                 logger,
 		purchaseGate:           purchaseGate,
+		orgGuarantee:           orgGuarantee,
 		initialLimitPolicies:   initialLimitPolicies,
 		defaultInitialLimitRef: defaultInitialLimitRef,
 		monthlyLimitRef:        monthlyLimitRef,

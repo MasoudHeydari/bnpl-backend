@@ -137,6 +137,7 @@ func (d assignInitialLimitDeps) newUseCase() *customercredituc.UseCase {
 		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(d.t),
 		purchasegate.AllowAll{},
+		purchasegate.AllowOrganizationalGuarantee{},
 	)
 	if err != nil {
 		panic(err)

@@ -12,6 +12,7 @@ include:
   - deploy/infrastructure/local/tempo/compose.yaml
   - deploy/infrastructure/local/alloy/compose.yaml
   - deploy/infrastructure/local/grafana/compose.yaml
+  - deploy/infrastructure/local/gotenberg/compose.yaml
 
 networks:
   bnpl-net:

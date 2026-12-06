@@ -1,9 +1,12 @@
 # Merchant participation and workspace access
 
-The authoritative participation contract is [Merchant BNPL v1 final](contract/README.fa.md).
-The ordinary BNPL runtime consumes Merchant requests alongside its existing
-consumers and jobs. Merchant is an external provider (`grpc` or `noop`); there
-is no provisioning-only runtime and no Sandbox-specific domain policy.
+The authoritative Merchant wire contract remains under [contract/](contract/README.fa.md).
+**BNPL Phase 3** owns participation requests over HTTP (merchant panel + admin),
+not via Kafka request consumption or `ReportProgress` delivery. See
+[architecture/merchant-participation-agreements.md](../../architecture/merchant-participation-agreements.md).
+
+Merchant is still an external Reference/lifecycle provider (`grpc` or `noop`).
+There is no provisioning-only runtime and no Sandbox-specific domain policy.
 
 ## Development deployment
 
@@ -35,18 +38,18 @@ EXTERNAL_MERCHANT_GRPC_TLS_CERT_FILE=<bnpl-client-cert-file>
 EXTERNAL_MERCHANT_GRPC_TLS_KEY_FILE=<bnpl-client-key-file>
 EXTERNAL_MERCHANT_GRPC_TLS_SERVER_NAME=<merchant-certificate-dns-name>
 CIRCUIT_BREAKER_PROVIDER=gobreaker
-KAFKA_TOPIC_MERCHANT_PARTICIPATION_REQUESTS=merchant.business.line.participation.requests.v1
-KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_REQUESTS=merchant.business.line.participation.requests.v1
-TASK_MERCHANT_PROGRESS_DELIVERY_ENABLED=true
-TASK_MERCHANT_PROGRESS_DELIVERY_HANDLER=merchant_progress_delivery
+KAFKA_TOPIC_MERCHANT_LIFECYCLE=merchant.lifecycle.events.v1
+KAFKA_TOPIC_MERCHANT_OUTLET_LIFECYCLE=merchant.outlet.lifecycle.events.v1
+KAFKA_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE=merchant.business.line.participation.events.v1
+KAFKA_CONSUMER_TOPIC_MERCHANT_LIFECYCLE=merchant.lifecycle.events.v1
+KAFKA_CONSUMER_TOPIC_MERCHANT_OUTLET_LIFECYCLE=merchant.outlet.lifecycle.events.v1
+KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE=merchant.business.line.participation.events.v1
 ```
 
-Keep the other configured consumer subscriptions and scheduled tasks. The
-optional participation subscription is appended at consumer construction without
-mutating configuration. Set an appropriate isolated Kafka group and quarantine
-configuration. The default example uses the noop provider, no participation
-subscription and disabled delivery. The participation contract does not have an
-operational environment field or a development-only build restriction.
+Keep the other configured consumer subscriptions and scheduled tasks. Merchant
+lifecycle topics are appended only when `EXTERNAL_MERCHANT_PROVIDER=grpc`. Set an
+appropriate isolated Kafka group and quarantine configuration. The default
+example uses the noop provider (no Merchant Kafka subscriptions).
 
 **Implementation scope:** the participation and permission-code refactoring is
 not a complete implementation of the final integration. Do not enable commercial

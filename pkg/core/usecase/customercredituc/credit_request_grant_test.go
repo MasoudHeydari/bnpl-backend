@@ -447,6 +447,7 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
+		purchasegate.AllowOrganizationalGuarantee{},
 	)
 	require.NoError(t, err)
 	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: monthlyPolicy})

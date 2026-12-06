@@ -59,18 +59,17 @@ businesspartneruc.GuaranteeValidator.EnsureActiveGuarantee(ctx, businessPartnerI
 ```
 
 - Port: `pkg/core/usecase/businesspartneruc/guarantee.go`
-- Production default: `RequireGuarantee` fails closed for every partner until a
-  real validator is wired.
+- Production: `agreementuc.NewGuaranteeValidator` (effective accepted guarantee +
+  spare capacity via `AssertCapacity`; see
+  [`merchant-participation-agreements.md`](merchant-participation-agreements.md)).
+- Fail-closed placeholder: `RequireGuarantee`.
 - Tests: `guaranteefixture.AlwaysValidGuarantee`.
-
-Phase 2 defines the port and fail-closed wiring only; agreement storage and
-admin APIs belong to Phase 3.
 
 ## Membership and HTTP surface (admin)
 
 Membership commands live under:
 
-`/api/v1/admin/business-partners/{id}/memberships/...`
+`/api/v1/admin/business/partners/{id}/memberships/...`
 
 (`pkg/adapter/restful/gin/businesspartnerrs`). Permissions:
 

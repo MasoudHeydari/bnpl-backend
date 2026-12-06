@@ -10,7 +10,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
 )
 
-// createPartner handles POST /api/v1/admin/business-partners.
+// createPartner handles POST /api/v1/admin/business/partners.
 //
 //	@Summary		Onboard a business partner
 //	@Description	Validates the Identity organization and persists a business partner. Creating an organization that is already onboarded is idempotent. Requires bnpl:businesspartners:manage:any.
@@ -62,7 +62,7 @@ import (
 //	@Header		503	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		503	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners [post]
+//	@Router			/api/v1/admin/business/partners [post]
 func (rs *resource) createPartner(c *gin.Context) {
 	var req createPartnerRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
@@ -86,7 +86,7 @@ func (rs *resource) createPartner(c *gin.Context) {
 	respondPartnerWrite(c, status, toCreatePartnerResponse(output))
 }
 
-// getPartner handles GET /api/v1/admin/business-partners/{id}.
+// getPartner handles GET /api/v1/admin/business/partners/{id}.
 //
 //	@Summary		Get a business partner
 //	@Description	Returns a business partner by internal BNPL id. Requires bnpl:businesspartners:read:any.
@@ -125,7 +125,7 @@ func (rs *resource) createPartner(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
-//	@Router			/api/v1/admin/business-partners/{id} [get]
+//	@Router			/api/v1/admin/business/partners/{id} [get]
 func (rs *resource) getPartner(c *gin.Context) {
 	partnerID, ok := partnerIDParam(c)
 	if !ok {

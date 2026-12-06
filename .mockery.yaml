@@ -79,9 +79,6 @@ packages:
       MerchantProfileTxQueryer:
       MerchantProductEligibilityQueryer:
       MerchantProductEligibilityTxQueryer:
-      MerchantParticipation:
-      MerchantParticipationQueryer:
-      MerchantParticipationTxQueryer:
       MerchantTerminal:
       MerchantTerminalConnQueryer:
       MerchantTerminalQueryer:
@@ -337,9 +334,6 @@ packages:
 
   github.com/parstis/bnpl-backend/pkg/core/external/merchant:
     interfaces:
-      Client:
-        config:
-          structname: MerchantClient
       ReferenceClient:
         config:
           structname: MerchantReferenceClient

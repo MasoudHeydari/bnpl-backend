@@ -13,29 +13,38 @@ import (
 type AdmissionEvidence struct {
 	MerchantID model.ExternalMerchantID
 	OutletID   model.ExternalOutletID
-	Versions   BnplAccessVersions
+	Versions   ReferenceVersions
 }
 
 // Covers prevents reuse of a Reference response for a different selling point.
 func (e AdmissionEvidence) Covers(merchantID model.ExternalMerchantID, outletID model.ExternalOutletID) bool {
 	return !e.MerchantID.IsZero() && !e.OutletID.IsZero() && e.MerchantID == merchantID && e.OutletID == outletID &&
-		e.Versions.MerchantAggregateVersion > 0 && e.Versions.OutletAggregateVersion > 0 && e.Versions.ParticipationAggregateVersion > 0
+		e.Versions.MerchantAggregateVersion >= 0 && e.Versions.OutletAggregateVersion > 0
 }
 
 // Evidence returns the aggregate identities and versions from one coherent read.
 func (r OutletRef) Evidence() AdmissionEvidence {
-	return AdmissionEvidence{MerchantID: r.MerchantID, OutletID: r.OutletID, Versions: r.Bnpl.Versions}
+	return AdmissionEvidence{MerchantID: r.MerchantID, OutletID: r.OutletID, Versions: r.Versions}
 }
 
 // ObserveVersions records all dimensions in a consistent lock order. It returns
 // false for stale data, but still records newer dimensions of that observation.
 func (e AdmissionEvidence) ObserveVersions(ctx context.Context, q repo.MerchantReferenceVersionTxQueryer) (bool, error) {
 	const op = "merchant.AdmissionEvidence.ObserveVersions"
-	observations := []repo.MerchantReferenceVersion{
-		{MerchantID: e.MerchantID, Version: e.Versions.MerchantAggregateVersion},
-		{MerchantID: e.MerchantID, Participation: true, Version: e.Versions.ParticipationAggregateVersion},
-		{MerchantID: e.MerchantID, OutletID: e.OutletID, Version: e.Versions.OutletAggregateVersion},
+	observations := make([]repo.MerchantReferenceVersion, 0, 2)
+	if e.Versions.MerchantAggregateVersion > 0 {
+		observations = append(observations, repo.MerchantReferenceVersion{
+			MerchantID: e.MerchantID,
+			Version:    e.Versions.MerchantAggregateVersion,
+		})
 	}
+
+	observations = append(observations, repo.MerchantReferenceVersion{
+		MerchantID: e.MerchantID,
+		OutletID:   e.OutletID,
+		Version:    e.Versions.OutletAggregateVersion,
+	})
+
 	fresh := true
 	for _, observation := range observations {
 		floor, err := q.Observe(ctx, observation)

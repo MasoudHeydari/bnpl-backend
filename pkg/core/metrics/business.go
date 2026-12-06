@@ -81,19 +81,4 @@ type BusinessMetrics interface {
 
 	// CollectionsAssessmentSkipped records assessments with no state transition.
 	CollectionsAssessmentSkipped(ctx context.Context, count int)
-
-	// MerchantProgressDeliveryCompleted records one durable progress-delivery
-	// outcome (delivered, superseded, pending_retry, blocked, stale_claim).
-	MerchantProgressDeliveryCompleted(ctx context.Context, outcome string)
-
-	// MerchantProgressBlocked records a blocked progress delivery by bounded reason.
-	MerchantProgressBlocked(ctx context.Context, reason string)
-
-	// MerchantProgressStalledByBlocked records how many blocked predecessors are
-	// currently stalling later pending reports.
-	MerchantProgressStalledByBlocked(ctx context.Context, count int)
-
-	// MerchantProgressDeliveryRequeued records a controlled operator requeue of
-	// one blocked progress delivery.
-	MerchantProgressDeliveryRequeued(ctx context.Context)
 }

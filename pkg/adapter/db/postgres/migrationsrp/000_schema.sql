@@ -280,7 +280,7 @@ CREATE TABLE IF NOT EXISTS decisions (
 CONSTRAINT chk_decisions_idempotency CHECK ((idempotency_key = '' AND idempotency_fingerprint = '')
     OR (idempotency_key <> '' AND idempotency_fingerprint <> '')),
 CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override', 'policy_governance', 'membership', 'credit_scope')),
-CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment', 'business_partner', 'business_partner_membership', 'credit_owner')),
+CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment', 'business_partner', 'business_partner_membership', 'credit_owner', 'merchant_participation_request', 'merchant_financing_eligibility', 'merchant_purchase_channel_eligibility', 'agreement')),
 CONSTRAINT chk_decisions_outcome CHECK (outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')),
 CONSTRAINT chk_decisions_actor_type CHECK (actor_type IN ('system', 'admin')),
 CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
@@ -916,61 +916,263 @@ CREATE INDEX idx_merchant_profiles_reference_sync ON merchant_profiles (referenc
 COMMENT ON COLUMN merchant_profiles.aggregate_version IS 'Merchant Reference aggregate_version applied to this local projection; never apply an older version over a newer one.';
 
 -- -----------------------------------------------------------------------------
--- Merchant participation identity, immutable declaration evaluations and durable reports
+-- Merchant Participation (BNPL-owned HTTP lifecycle)
 -- -----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS merchant_participation_requests (
-    request_id uuid PRIMARY KEY,
-    application_id uuid NOT NULL,
-    external_merchant_id uuid NOT NULL,
-    created_at timestamptz NOT NULL,
-    UNIQUE (request_id, external_merchant_id)
-);
-
-CREATE TABLE IF NOT EXISTS merchant_participation_evaluations (
-    request_id uuid NOT NULL,
-    declaration_revision bigint NOT NULL CHECK (declaration_revision >= 0),
+-- Approve ≠ activate credit sales. Activation requires a valid cooperation
+-- agreement, financing/channel eligibility, and local BNPL status gates.
+CREATE TABLE merchant_participation_requests (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     external_merchant_id uuid NOT NULL,
     merchant_profile_id uuid,
-    policy_id text NOT NULL,
-    policy_version text NOT NULL,
-    progress_status text NOT NULL CHECK (progress_status IN ('READY', 'CHANGES_REQUESTED')),
-    issues jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(issues) = 'array'),
-    created_at timestamptz NOT NULL,
-    PRIMARY KEY (request_id, declaration_revision),
-    FOREIGN KEY (request_id, external_merchant_id) REFERENCES merchant_participation_requests (request_id, external_merchant_id),
-    FOREIGN KEY (merchant_profile_id, external_merchant_id) REFERENCES merchant_profiles (id, external_merchant_id),
-    CHECK (
-        (progress_status = 'READY' AND merchant_profile_id IS NOT NULL AND declaration_revision > 0 AND issues = '[]'::jsonb)
-        OR (progress_status = 'CHANGES_REQUESTED' AND merchant_profile_id IS NULL AND jsonb_array_length(issues) BETWEEN 1 AND 32)
+    status text NOT NULL,
+    -- Merchant panel subject or admin actor who submitted the request.
+    submitted_by uuid NOT NULL,
+    -- When an admin submits on behalf of a merchant, actor_kind = 'admin'.
+    actor_kind text NOT NULL,
+    command_id uuid NOT NULL,
+    idempotency_key text NOT NULL,
+    idempotency_fingerprint text NOT NULL,
+    -- Reference snapshot at submit time (Merchant Service facts; not editable SoT).
+    merchant_reference_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+    requested_financing_plan_codes jsonb NOT NULL DEFAULT '[]'::jsonb,
+    requested_purchase_channels jsonb NOT NULL DEFAULT '[]'::jsonb,
+    requested_external_outlet_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+    applicant_notes text NOT NULL DEFAULT '',
+    review_notes text NOT NULL DEFAULT '',
+    last_decision_id uuid REFERENCES decisions (id),
+    reviewed_at timestamptz,
+    reviewed_by uuid,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_merchant_participation_requests_command UNIQUE (command_id),
+    CONSTRAINT uq_merchant_participation_requests_idempotency UNIQUE (idempotency_key),
+    CONSTRAINT fk_merchant_participation_requests_profile FOREIGN KEY (merchant_profile_id, external_merchant_id)
+        REFERENCES merchant_profiles (id, external_merchant_id),
+    CONSTRAINT chk_merchant_participation_requests_status CHECK (
+        status IN ('submitted', 'under_review', 'approved', 'rejected', 'withdrawn')
+    ),
+    CONSTRAINT chk_merchant_participation_requests_actor_kind CHECK (actor_kind IN ('merchant', 'admin')),
+    CONSTRAINT chk_merchant_participation_requests_plans CHECK (jsonb_typeof(requested_financing_plan_codes) = 'array'),
+    CONSTRAINT chk_merchant_participation_requests_channels CHECK (
+        jsonb_typeof(requested_purchase_channels) = 'array'
+        AND requested_purchase_channels <@ '["online", "pos", "payment_link"]'::jsonb
+    ),
+    CONSTRAINT chk_merchant_participation_requests_outlets CHECK (jsonb_typeof(requested_external_outlet_ids) = 'array')
+);
+
+CREATE INDEX idx_merchant_participation_requests_merchant ON merchant_participation_requests (external_merchant_id, created_at DESC);
+
+CREATE INDEX idx_merchant_participation_requests_status ON merchant_participation_requests (status, created_at DESC);
+
+-- At most one open (submitted or under_review) request per merchant.
+CREATE UNIQUE INDEX uq_merchant_participation_requests_open_merchant ON merchant_participation_requests (external_merchant_id)
+WHERE
+    status IN ('submitted', 'under_review');
+
+COMMENT ON TABLE merchant_participation_requests IS 'BNPL-owned participation lifecycle. Kafka request ingestion and Merchant ReportProgress are retired.';
+
+-- -----------------------------------------------------------------------------
+-- Merchant Financing Eligibility (relational; not Policy Maker duplication)
+-- -----------------------------------------------------------------------------
+CREATE TABLE merchant_financing_eligibilities (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
+    financing_plan_id uuid NOT NULL REFERENCES financing_plans (id),
+    status text NOT NULL,
+    last_decision_id uuid REFERENCES decisions (id),
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    decided_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_merchant_financing_eligibilities_merchant_plan UNIQUE (merchant_profile_id, financing_plan_id),
+    CONSTRAINT chk_merchant_financing_eligibilities_status CHECK (
+        status IN ('requested', 'approved', 'suspended', 'revoked', 'rejected')
     )
 );
 
-CREATE TABLE IF NOT EXISTS merchant_participation_progress_deliveries (
-    progress_event_id uuid PRIMARY KEY,
-    request_id uuid NOT NULL,
-    declaration_revision bigint NOT NULL,
-    owner_version bigint NOT NULL CHECK (owner_version > 0),
-    progress_status text NOT NULL CHECK (progress_status IN ('PROVISIONING', 'READY', 'CHANGES_REQUESTED')),
-    delivery_status text NOT NULL CHECK (delivery_status IN ('pending', 'delivered', 'blocked', 'superseded')),
-    attempt_count bigint NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
-    lock_version bigint NOT NULL DEFAULT 0 CHECK (lock_version >= 0),
-    next_attempt_at timestamptz NOT NULL,
-    last_error text NOT NULL DEFAULT '',
-    created_at timestamptz NOT NULL,
-    updated_at timestamptz NOT NULL,
-    UNIQUE (request_id, owner_version),
-    CHECK (progress_status = 'CHANGES_REQUESTED' OR declaration_revision > 0),
-    CHECK (delivery_status <> 'superseded' OR (declaration_revision = 0 AND progress_status = 'CHANGES_REQUESTED')),
-    FOREIGN KEY (request_id, declaration_revision) REFERENCES merchant_participation_evaluations (request_id, declaration_revision)
+CREATE INDEX idx_merchant_financing_eligibilities_merchant ON merchant_financing_eligibilities (merchant_profile_id, status);
+
+-- -----------------------------------------------------------------------------
+-- Merchant Purchase Channel Eligibility
+-- -----------------------------------------------------------------------------
+CREATE TABLE merchant_purchase_channel_eligibilities (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
+    channel text NOT NULL,
+    status text NOT NULL,
+    last_decision_id uuid REFERENCES decisions (id),
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    decided_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_merchant_purchase_channel_eligibilities UNIQUE (merchant_profile_id, channel),
+    CONSTRAINT chk_merchant_purchase_channel_eligibilities_channel CHECK (channel IN ('online', 'pos', 'payment_link')),
+    CONSTRAINT chk_merchant_purchase_channel_eligibilities_status CHECK (
+        status IN ('requested', 'approved', 'suspended', 'revoked', 'rejected')
+    )
 );
 
-CREATE INDEX IF NOT EXISTS idx_merchant_participation_due ON merchant_participation_progress_deliveries (next_attempt_at, request_id) WHERE delivery_status = 'pending';
+-- -----------------------------------------------------------------------------
+-- Signing Authority evidence (Authentication ≠ Authorization ≠ Signing Authority)
+-- -----------------------------------------------------------------------------
+CREATE TABLE signing_authorities (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    -- Identity subject of the prospective signer.
+    subject_id uuid NOT NULL,
+    party_type text NOT NULL,
+    -- merchant_profiles.id or business_partners.id depending on party_type.
+    party_id uuid NOT NULL,
+    title text NOT NULL DEFAULT '',
+    authority_scope text NOT NULL DEFAULT '',
+    valid_from timestamptz NOT NULL,
+    valid_to timestamptz,
+    evidence_reference text NOT NULL DEFAULT '',
+    evidence_storage_key text NOT NULL DEFAULT '',
+    status text NOT NULL,
+    reviewed_by uuid,
+    reviewed_at timestamptz,
+    last_decision_id uuid REFERENCES decisions (id),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT chk_signing_authorities_party_type CHECK (party_type IN ('merchant', 'business_partner')),
+    CONSTRAINT chk_signing_authorities_status CHECK (
+        status IN ('pending_review', 'approved', 'rejected', 'expired', 'revoked')
+    ),
+    CONSTRAINT chk_signing_authorities_validity CHECK (valid_to IS NULL OR valid_to > valid_from)
+);
+
+CREATE INDEX idx_signing_authorities_party ON signing_authorities (party_type, party_id, status);
+
+CREATE INDEX idx_signing_authorities_subject ON signing_authorities (subject_id, status);
+
+-- -----------------------------------------------------------------------------
+-- Agreement templates and instances (distinct from customer purchase contracts)
+-- -----------------------------------------------------------------------------
+CREATE TABLE agreement_templates (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    code text NOT NULL,
+    agreement_type text NOT NULL,
+    name text NOT NULL,
+    status text NOT NULL,
+    current_version integer NOT NULL DEFAULT 0,
+    created_by uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_agreement_templates_code UNIQUE (code),
+    CONSTRAINT chk_agreement_templates_type CHECK (
+        agreement_type IN ('merchant_cooperation', 'organizational_credit_guarantee')
+    ),
+    CONSTRAINT chk_agreement_templates_status CHECK (status IN ('draft', 'active', 'retired')),
+    CONSTRAINT chk_agreement_templates_active_version CHECK (status <> 'active' OR current_version > 0)
+);
+
+CREATE TABLE agreement_template_versions (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    template_id uuid NOT NULL REFERENCES agreement_templates (id),
+    version integer NOT NULL,
+    -- Versioned HTML body used by the PDF renderer (immutable after publish).
+    html_body text NOT NULL,
+    published_at timestamptz,
+    published_by uuid,
+    created_by uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_agreement_template_versions UNIQUE (template_id, version),
+    CONSTRAINT chk_agreement_template_versions_version CHECK (version > 0),
+    CONSTRAINT chk_agreement_template_versions_publication CHECK ((published_at IS NULL) = (published_by IS NULL))
+);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_agreement_template_version_update() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF OLD.published_at IS NOT NULL OR NEW.published_at IS NULL OR NEW.published_by IS NULL
+        OR NEW.id IS DISTINCT FROM OLD.id OR NEW.template_id IS DISTINCT FROM OLD.template_id
+        OR NEW.version IS DISTINCT FROM OLD.version
+        OR NEW.html_body IS DISTINCT FROM OLD.html_body
+        OR NEW.created_by IS DISTINCT FROM OLD.created_by
+        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'immutable agreement template version' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_agreement_template_version_update ON agreement_template_versions;
+CREATE TRIGGER guard_agreement_template_version_update BEFORE UPDATE ON agreement_template_versions
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_agreement_template_version_update();
+
+CREATE TABLE agreements (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    agreement_type text NOT NULL,
+    template_id uuid NOT NULL REFERENCES agreement_templates (id),
+    template_version integer NOT NULL,
+    party_type text NOT NULL,
+    merchant_profile_id uuid REFERENCES merchant_profiles (id),
+    business_partner_id uuid REFERENCES business_partners (id),
+    status text NOT NULL,
+    -- Snapshots freeze accepted commercial/legal facts; Policy changes must not mutate them.
+    party_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+    terms_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+    -- Guarantee ceiling for organizational_credit_guarantee (minor units). Zero when N/A.
+    guaranteed_limit_minor bigint NOT NULL DEFAULT 0,
+    guaranteed_limit_currency text NOT NULL DEFAULT 'IRR',
+    document_storage_key text NOT NULL DEFAULT '',
+    document_sha256 text NOT NULL DEFAULT '',
+    document_content_type text NOT NULL DEFAULT 'application/pdf',
+    valid_from timestamptz,
+    valid_to timestamptz,
+    required_acceptance_count integer NOT NULL DEFAULT 1,
+    last_decision_id uuid REFERENCES decisions (id),
+    created_by uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT chk_agreements_type CHECK (
+        agreement_type IN ('merchant_cooperation', 'organizational_credit_guarantee')
+    ),
+    CONSTRAINT chk_agreements_party_type CHECK (party_type IN ('merchant', 'business_partner')),
+    CONSTRAINT chk_agreements_party_fk CHECK (
+        (party_type = 'merchant' AND merchant_profile_id IS NOT NULL AND business_partner_id IS NULL)
+        OR (party_type = 'business_partner' AND business_partner_id IS NOT NULL AND merchant_profile_id IS NULL)
+    ),
+    CONSTRAINT chk_agreements_status CHECK (
+        status IN ('draft', 'pending_acceptance', 'active', 'suspended', 'expired', 'terminated')
+    ),
+    CONSTRAINT chk_agreements_guaranteed_limit CHECK (guaranteed_limit_minor >= 0),
+    CONSTRAINT chk_agreements_guaranteed_currency CHECK (guaranteed_limit_currency IN ('IRR', 'EUR', 'USD')),
+    CONSTRAINT chk_agreements_required_acceptances CHECK (required_acceptance_count >= 1),
+    CONSTRAINT chk_agreements_validity CHECK (valid_to IS NULL OR valid_from IS NULL OR valid_to > valid_from),
+    CONSTRAINT chk_agreements_document_sha CHECK (
+        document_sha256 = '' OR document_sha256 ~ '^[0-9a-f]{64}$'
+    )
+);
+
+CREATE INDEX idx_agreements_merchant ON agreements (merchant_profile_id) WHERE merchant_profile_id IS NOT NULL;
+
+CREATE INDEX idx_agreements_business_partner ON agreements (business_partner_id) WHERE business_partner_id IS NOT NULL;
+
+CREATE INDEX idx_agreements_status_type ON agreements (agreement_type, status);
+
+-- Multi-signer acceptances: one row per authorized signer on an agreement.
+CREATE TABLE agreement_acceptances (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    agreement_id uuid NOT NULL REFERENCES agreements (id),
+    signer_subject_id uuid NOT NULL,
+    signing_authority_id uuid NOT NULL REFERENCES signing_authorities (id),
+    document_sha256 text NOT NULL,
+    template_version integer NOT NULL,
+    accepted_at timestamptz NOT NULL DEFAULT now(),
+    evidence jsonb NOT NULL DEFAULT '{}'::jsonb,
+    CONSTRAINT uq_agreement_acceptances_signer UNIQUE (agreement_id, signer_subject_id),
+    CONSTRAINT chk_agreement_acceptances_sha CHECK (document_sha256 ~ '^[0-9a-f]{64}$')
+);
+
+CREATE INDEX idx_agreement_acceptances_agreement ON agreement_acceptances (agreement_id);
 
 -- -----------------------------------------------------------------------------
 -- Merchant Outlets
 -- -----------------------------------------------------------------------------
 -- Merchant selling points that may be physical, virtual, or both (presence model).
 -- Financing is inherited from merchant_profiles; outlets do not carry financial overrides.
+-- BNPL status is independent from Merchant Service commercial/operational status.
 CREATE TABLE IF NOT EXISTS merchant_outlets (
     -- Unique outlet identifier assigned by the database.
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
@@ -982,8 +1184,10 @@ CREATE TABLE IF NOT EXISTS merchant_outlets (
     external_outlet_id uuid NOT NULL UNIQUE,
     -- Merchant-owned display name projection for panel/ops (from Reference).
     display_name text NOT NULL DEFAULT '',
-    -- Current lifecycle state of the outlet's BNPL participation.
+    -- Current lifecycle state of the outlet's BNPL participation (BNPL-owned).
     status text NOT NULL,
+    -- Merchant-owned commercial/operational status projected from Reference.
+    commercial_status text NOT NULL DEFAULT '',
     -- Sales-surface capabilities: PHYSICAL and/or VIRTUAL (jsonb string array).
     presences jsonb NOT NULL DEFAULT '[]'::jsonb,
     -- Merchant-owned projection; never use this as a positive admission decision.
@@ -1006,6 +1210,9 @@ CREATE TABLE IF NOT EXISTS merchant_outlets (
     CONSTRAINT uq_merchant_outlets_id_merchant_profile UNIQUE (id, merchant_profile_id),
     CONSTRAINT uq_merchant_outlets_id_external_merchant UNIQUE (id, external_merchant_id),
     CONSTRAINT chk_merchant_outlets_status CHECK (status IN ('pending_review', 'active', 'deactivated', 'suspended', 'terminated')),
+    CONSTRAINT chk_merchant_outlets_commercial_status CHECK (
+        commercial_status IN ('', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'CLOSED')
+    ),
     CONSTRAINT chk_merchant_outlets_offer_preparation_mode CHECK (offer_preparation_mode IN ('on_create', 'on_start')),
     CONSTRAINT chk_merchant_outlets_jurisdiction CHECK (jurisdiction IN ('IR')),
     CONSTRAINT chk_merchant_outlets_aggregate_version CHECK (aggregate_version >= 0),
@@ -3342,11 +3549,68 @@ GRANT UPDATE (error_code, error_message, status, updated_at) ON bnpl.policy_assi
 
 GRANT SELECT, INSERT ON bnpl.merchant_participation_requests TO bnpl;
 
-GRANT SELECT, INSERT ON bnpl.merchant_participation_evaluations TO bnpl;
+GRANT UPDATE (
+    status,
+    merchant_profile_id,
+    review_notes,
+    last_decision_id,
+    reviewed_at,
+    reviewed_by,
+    updated_at
+) ON bnpl.merchant_participation_requests TO bnpl;
 
-GRANT SELECT, INSERT ON bnpl.merchant_participation_progress_deliveries TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_financing_eligibilities TO bnpl;
 
-GRANT UPDATE (attempt_count, delivery_status, last_error, lock_version, next_attempt_at, updated_at) ON bnpl.merchant_participation_progress_deliveries TO bnpl;
+GRANT UPDATE (status, last_decision_id, decided_at, updated_at) ON bnpl.merchant_financing_eligibilities TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.merchant_purchase_channel_eligibilities TO bnpl;
+
+GRANT UPDATE (status, last_decision_id, decided_at, updated_at) ON bnpl.merchant_purchase_channel_eligibilities TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.signing_authorities TO bnpl;
+
+GRANT UPDATE (
+    title,
+    authority_scope,
+    valid_to,
+    evidence_reference,
+    evidence_storage_key,
+    status,
+    reviewed_by,
+    reviewed_at,
+    last_decision_id,
+    updated_at
+) ON bnpl.signing_authorities TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.agreement_templates TO bnpl;
+
+GRANT UPDATE (name, status, current_version, updated_at) ON bnpl.agreement_templates TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.agreement_template_versions TO bnpl;
+
+GRANT UPDATE (published_at, published_by) ON bnpl.agreement_template_versions TO bnpl;
+
+GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_template_version_update () TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.agreements TO bnpl;
+
+GRANT UPDATE (
+    status,
+    party_snapshot,
+    terms_snapshot,
+    guaranteed_limit_minor,
+    guaranteed_limit_currency,
+    document_storage_key,
+    document_sha256,
+    document_content_type,
+    valid_from,
+    valid_to,
+    required_acceptance_count,
+    last_decision_id,
+    updated_at
+) ON bnpl.agreements TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.agreement_acceptances TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_reference_versions TO bnpl;
 GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;
@@ -3357,7 +3621,16 @@ GRANT UPDATE (display_name, status, commercial_status, aggregate_version, refere
 
 GRANT SELECT, INSERT ON bnpl.merchant_outlets TO bnpl;
 
-GRANT UPDATE (display_name, status, presences, order_preparation_only, offer_preparation_mode, aggregate_version, updated_at) ON bnpl.merchant_outlets TO bnpl;
+GRANT UPDATE (
+    display_name,
+    status,
+    commercial_status,
+    presences,
+    order_preparation_only,
+    offer_preparation_mode,
+    aggregate_version,
+    updated_at
+) ON bnpl.merchant_outlets TO bnpl;
 
 GRANT SELECT ON bnpl.merchant_pos_terminals TO bnpl;
 

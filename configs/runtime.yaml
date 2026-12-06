@@ -271,6 +271,22 @@ infrastructure:
     filesystem:
       root_dir: ${OBJECT_STORAGE_FILESYSTEM_ROOT_DIR}
 
+    s3:
+      endpoint: ${OBJECT_STORAGE_S3_ENDPOINT}
+      region: ${OBJECT_STORAGE_S3_REGION}
+      bucket: ${OBJECT_STORAGE_S3_BUCKET}
+      access_key_id: ${OBJECT_STORAGE_S3_ACCESS_KEY_ID}
+      secret_access_key: ${OBJECT_STORAGE_S3_SECRET_ACCESS_KEY}
+      key_prefix: ${OBJECT_STORAGE_S3_KEY_PREFIX}
+      use_path_style: ${OBJECT_STORAGE_S3_USE_PATH_STYLE}
+
+  # Dedicated HTML→PDF service. Chromium never runs inside the BNPL process.
+  gotenberg:
+    base_url: ${PDF_GOTENBERG_BASE_URL}
+    timeout: ${PDF_GOTENBERG_TIMEOUT}
+    max_concurrent: ${PDF_GOTENBERG_MAX_CONCURRENT}
+    max_body_bytes: ${PDF_GOTENBERG_MAX_BODY_BYTES}
+
   messaging:
     provider: ${MESSAGING_PROVIDER}
 
@@ -282,7 +298,6 @@ infrastructure:
       client_id: ${KAFKA_CLIENT_ID}
       group_id: ${KAFKA_GROUP_ID}
       topics:
-        merchant_participation_requests: ${KAFKA_TOPIC_MERCHANT_PARTICIPATION_REQUESTS}
         merchant_lifecycle: ${KAFKA_TOPIC_MERCHANT_LIFECYCLE}
         merchant_outlet_lifecycle: ${KAFKA_TOPIC_MERCHANT_OUTLET_LIFECYCLE}
         merchant_participation_lifecycle: ${KAFKA_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE}
@@ -305,7 +320,6 @@ infrastructure:
         topics:
           - ${KAFKA_CONSUMER_TOPIC_PAYMENT_RESULTS}
           - ${KAFKA_CONSUMER_TOPIC_INSTALLMENT_PAYMENT_RECONCILIATION_RESULTS}
-        merchant_participation_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_REQUESTS}
         merchant_lifecycle_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_LIFECYCLE}
         merchant_outlet_lifecycle_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_OUTLET_LIFECYCLE}
         merchant_participation_lifecycle_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE}
@@ -429,16 +443,16 @@ infrastructure:
           interval: ${TASK_CHECKOUT_VERIFICATION_EXPIRY_INTERVAL}
           run_on_start: ${TASK_CHECKOUT_VERIFICATION_EXPIRY_RUN_ON_START}
 
-      merchant_progress_delivery:
-        enabled: ${TASK_MERCHANT_PROGRESS_DELIVERY_ENABLED}
-        execution: ${TASK_MERCHANT_PROGRESS_DELIVERY_EXECUTION}
-        handler: ${TASK_MERCHANT_PROGRESS_DELIVERY_HANDLER}
+      merchant_reference_reconciliation:
+        enabled: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_ENABLED}
+        execution: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_EXECUTION}
+        handler: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_HANDLER}
         trigger:
-          type: ${TASK_MERCHANT_PROGRESS_DELIVERY_TRIGGER_TYPE}
-          cron: ${TASK_MERCHANT_PROGRESS_DELIVERY_CRON}
-          timezone: ${TASK_MERCHANT_PROGRESS_DELIVERY_TIMEZONE}
-          interval: ${TASK_MERCHANT_PROGRESS_DELIVERY_INTERVAL}
-          run_on_start: ${TASK_MERCHANT_PROGRESS_DELIVERY_RUN_ON_START}
+          type: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_TRIGGER_TYPE}
+          cron: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_CRON}
+          timezone: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_TIMEZONE}
+          interval: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_INTERVAL}
+          run_on_start: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_RUN_ON_START}
 
       merchant_terminal_issuance_scrub:
         enabled: ${TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_ENABLED}

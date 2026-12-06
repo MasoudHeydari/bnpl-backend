@@ -38,7 +38,7 @@ Compose interpolation; remove stale exported values when switching environments.
 ## Build and run separately
 
 ```sh
-make -C deploy local-images             # build all 11 local images explicitly
+make -C deploy local-images             # build all local images explicitly (incl. Gotenberg)
 make -C deploy local-config             # validates Compose; does not run it
 make up                                # no build or pull
 make -C deploy local-ps

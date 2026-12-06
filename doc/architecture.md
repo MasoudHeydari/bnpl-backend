@@ -33,9 +33,13 @@ See [API](api.md), [security](security.md), and
 
 Implemented business areas include Decision, installments and offers,
 CheckoutSession, Contract, PaymentAttempt, credit accounts and exposure,
-merchant and partner terminal context, reconciliation, collections and
-repayment reminders. Future legal-case processing and additional financial
-integrations are not implied by those implementations.
+merchant and partner terminal context, merchant participation / eligibility /
+agreements (Phase 3 — see
+[merchant-participation-agreements.md](architecture/merchant-participation-agreements.md);
+HTML→PDF via dedicated Gotenberg, not in-process Chromium),
+reconciliation, collections and repayment reminders. Future legal-case
+processing and additional financial integrations are not implied by those
+implementations.
 
 The Runtime binary `bnpl` serves APIs and scheduled work. The separate DB
 Admin binary `bnpl-dbadmin` owns `db init-dev`, `db init-prod`, and `db

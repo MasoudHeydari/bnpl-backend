@@ -47,3 +47,28 @@ func TestLimitChangeJournal(t *testing.T) {
 		require.Equal(t, uint64(100), amount)
 	})
 }
+
+func TestOrganizationalLimitIncrease(t *testing.T) {
+	t.Parallel()
+
+	t.Run("create reserves the full new limit", func(t *testing.T) {
+		t.Parallel()
+
+		require.Equal(t, uint64(250), organizationalLimitIncrease(model.CreditAccount{}, false, 250))
+	})
+
+	t.Run("increase reserves only the delta", func(t *testing.T) {
+		t.Parallel()
+
+		existing := model.CreditAccount{LimitAmountMinor: 100}
+		require.Equal(t, uint64(50), organizationalLimitIncrease(existing, true, 150))
+	})
+
+	t.Run("decrease and same amount reserve nothing", func(t *testing.T) {
+		t.Parallel()
+
+		existing := model.CreditAccount{LimitAmountMinor: 100}
+		require.Zero(t, organizationalLimitIncrease(existing, true, 60))
+		require.Zero(t, organizationalLimitIncrease(existing, true, 100))
+	})
+}

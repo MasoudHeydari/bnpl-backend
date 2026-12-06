@@ -363,3 +363,33 @@ func TestEnsureActiveGuarantee(t *testing.T) {
 	require.NoError(t, fixture.EnsureActiveGuarantee(context.Background(), partnerID))
 	require.Error(t, fixture.EnsureActiveGuarantee(context.Background(), model.BusinessPartnerID{}))
 }
+
+func TestAssertCapacity(t *testing.T) {
+	t.Parallel()
+
+	state := &txState{}
+	clk := adapterclock.NewFixed(time.Now(), time.UTC)
+	partnerID := model.BusinessPartnerID(uuid.New())
+
+	failClosed, err := New(fakePool{state: state}, newFakePartners(), &fakeIdentity{state: state}, RequireGuarantee{}, clk)
+	require.NoError(t, err)
+
+	_, err = failClosed.AssertCapacity(context.Background(), partnerID, 1)
+	require.ErrorIs(t, err, ErrGuaranteeRequired)
+
+	fixture, err := New(
+		fakePool{state: state},
+		newFakePartners(),
+		&fakeIdentity{state: state},
+		guaranteefixture.AlwaysValidGuarantee{},
+		clk,
+	)
+	require.NoError(t, err)
+
+	capacity, err := fixture.AssertCapacity(context.Background(), partnerID, 100)
+	require.NoError(t, err)
+	require.Equal(t, model.GuaranteeCapacity{}, capacity)
+
+	_, err = fixture.AssertCapacity(context.Background(), model.BusinessPartnerID{}, 1)
+	require.Error(t, err)
+}

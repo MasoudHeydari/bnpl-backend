@@ -259,6 +259,7 @@ func TestCustomerCredit_newUseCase(t *testing.T) {
 		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
+		purchasegate.AllowOrganizationalGuarantee{},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, uc)

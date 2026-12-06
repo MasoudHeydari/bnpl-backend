@@ -52,11 +52,6 @@ type Metrics struct {
 	collectionsRecovered             uint64
 	collectionsAssessmentSkipped     uint64
 
-	merchantProgressDeliveries map[string]uint64
-	merchantProgressBlocked    map[string]uint64
-	merchantProgressStalled    uint64
-	merchantProgressRequeued   uint64
-
 	outboundHTTPInFlight   int64
 	outboundHTTPQueueDepth int64
 	outboundHTTPQueueWait  durationSummary
@@ -95,20 +90,18 @@ type durationSummary struct {
 // http.Handler for Prometheus text exposition.
 func New() *Metrics {
 	return &Metrics{
-		checkoutDecisions:          make(map[string]uint64),
-		contracts:                  make(map[string]uint64),
-		paymentAttempts:            make(map[paymentAttemptLabels]uint64),
-		installmentStates:          make(map[installmentStateLabels]uint64),
-		shortLinksCreated:          make(map[string]uint64),
-		shortLinksResolved:         make(map[string]uint64),
-		repaymentReminderJobs:      make(map[string]uint64),
-		repaymentRemindersCreated:  make(map[string]uint64),
-		repaymentRemindersSkipped:  make(map[string]uint64),
-		collectionsAssessmentJobs:  make(map[string]uint64),
-		merchantProgressDeliveries: make(map[string]uint64),
-		merchantProgressBlocked:    make(map[string]uint64),
-		outboundHTTPRequests:       make(map[outboundHTTPLabels]uint64),
-		outboundHTTPDuration:       make(map[outboundHTTPLabels]durationSummary),
+		checkoutDecisions:         make(map[string]uint64),
+		contracts:                 make(map[string]uint64),
+		paymentAttempts:           make(map[paymentAttemptLabels]uint64),
+		installmentStates:         make(map[installmentStateLabels]uint64),
+		shortLinksCreated:         make(map[string]uint64),
+		shortLinksResolved:        make(map[string]uint64),
+		repaymentReminderJobs:     make(map[string]uint64),
+		repaymentRemindersCreated: make(map[string]uint64),
+		repaymentRemindersSkipped: make(map[string]uint64),
+		collectionsAssessmentJobs: make(map[string]uint64),
+		outboundHTTPRequests:      make(map[outboundHTTPLabels]uint64),
+		outboundHTTPDuration:      make(map[outboundHTTPLabels]durationSummary),
 	}
 }
 
@@ -319,42 +312,6 @@ func (m *Metrics) CollectionsAssessmentSkipped(_ context.Context, count int) {
 	defer m.mu.Unlock()
 
 	m.collectionsAssessmentSkipped += uint64(count)
-}
-
-// MerchantProgressDeliveryCompleted increments bnpl_business_merchant_progress_deliveries_total.
-func (m *Metrics) MerchantProgressDeliveryCompleted(_ context.Context, outcome string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	m.merchantProgressDeliveries[normalizeLabel(outcome)]++
-}
-
-// MerchantProgressBlocked increments bnpl_business_merchant_progress_blocked_total.
-func (m *Metrics) MerchantProgressBlocked(_ context.Context, reason string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	m.merchantProgressBlocked[normalizeLabel(reason)]++
-}
-
-// MerchantProgressStalledByBlocked sets the stalled-blocked-predecessor gauge sample.
-func (m *Metrics) MerchantProgressStalledByBlocked(_ context.Context, count int) {
-	if count < 0 {
-		return
-	}
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	m.merchantProgressStalled = uint64(count)
-}
-
-// MerchantProgressDeliveryRequeued increments bnpl_business_merchant_progress_requeued_total.
-func (m *Metrics) MerchantProgressDeliveryRequeued(_ context.Context) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	m.merchantProgressRequeued++
 }
 
 // OutboundHTTPInFlightChanged updates the current in-flight outbound request gauge.
@@ -606,29 +563,6 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	_, _ = io.WriteString(w, "# HELP bnpl_business_collections_assessment_skipped_total Total assessments with no state transition.\n")
 	_, _ = io.WriteString(w, "# TYPE bnpl_business_collections_assessment_skipped_total counter\n")
 	_, _ = fmt.Fprintf(w, "bnpl_business_collections_assessment_skipped_total %d\n", m.collectionsAssessmentSkipped)
-
-	writeSingleLabelCounter(
-		w,
-		"bnpl_business_merchant_progress_deliveries_total",
-		"Total merchant progress delivery outcomes.",
-		"outcome",
-		m.merchantProgressDeliveries,
-	)
-	writeSingleLabelCounter(
-		w,
-		"bnpl_business_merchant_progress_blocked_total",
-		"Total blocked merchant progress deliveries by reason.",
-		"reason",
-		m.merchantProgressBlocked,
-	)
-
-	_, _ = io.WriteString(w, "# HELP bnpl_business_merchant_progress_stalled_by_blocked Blocked predecessors currently stalling later pending reports.\n")
-	_, _ = io.WriteString(w, "# TYPE bnpl_business_merchant_progress_stalled_by_blocked gauge\n")
-	_, _ = fmt.Fprintf(w, "bnpl_business_merchant_progress_stalled_by_blocked %d\n", m.merchantProgressStalled)
-
-	_, _ = io.WriteString(w, "# HELP bnpl_business_merchant_progress_requeued_total Total controlled requeues of blocked merchant progress deliveries.\n")
-	_, _ = io.WriteString(w, "# TYPE bnpl_business_merchant_progress_requeued_total counter\n")
-	_, _ = fmt.Fprintf(w, "bnpl_business_merchant_progress_requeued_total %d\n", m.merchantProgressRequeued)
 
 	_, _ = io.WriteString(w, "# HELP bnpl_infrastructure_outbound_http_in_flight Current outbound HTTP requests holding an execution slot.\n")
 	_, _ = io.WriteString(w, "# TYPE bnpl_infrastructure_outbound_http_in_flight gauge\n")

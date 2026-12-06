@@ -162,7 +162,6 @@ func newProjectionHarness(t *testing.T, status model.MerchantStatus) *projection
 		profiles,
 		outlets,
 		reference,
-		mock.NewMerchantClient(t),
 		merchantversions.New(),
 		adapterclock.NewFixed(now, time.UTC),
 	)

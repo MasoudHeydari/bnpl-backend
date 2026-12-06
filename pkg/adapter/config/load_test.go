@@ -93,6 +93,8 @@ infrastructure:
           interval: 10s
   circuit_breaker:
     provider: noop
+  gotenberg:
+    base_url: http://gotenberg:3000
 external:
   credit_assessment:
     provider: noop

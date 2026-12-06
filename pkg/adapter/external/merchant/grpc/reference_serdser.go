@@ -90,21 +90,9 @@ func toOutletRef(
 		return merchant.OutletRef{}, fmt.Errorf("%s: %w", op, err)
 	}
 
-	bnpl, err := mapBnplOutletAccess(response.GetBnpl(), response.GetOrderPreparationOnly(), response.GetAggregateVersion())
+	versions, err := mapReferenceVersions(response.GetBnpl().GetVersions(), response.GetAggregateVersion())
 	if err != nil {
 		return merchant.OutletRef{}, fmt.Errorf("%s: %w", op, err)
-	}
-
-	// Contradictory combinations fail closed: a non-active outlet must not
-	// authorize new checkout or terminal setup.
-	if status != merchant.OperationalStatusActive &&
-		(bnpl.NewCheckoutAllowed || bnpl.TerminalSetupAllowed) {
-		return merchant.OutletRef{}, fmt.Errorf(
-			"%s: allow predicates with non-active outlet status %q: %w",
-			op,
-			status,
-			merchant.ErrBlocked,
-		)
 	}
 
 	return merchant.OutletRef{
@@ -112,7 +100,7 @@ func toOutletRef(
 		MerchantID:           merchantID,
 		DisplayName:          displayName,
 		Status:               status,
-		Bnpl:                 bnpl,
+		Versions:             versions,
 		AggregateVersion:     response.GetAggregateVersion(),
 		Presences:            presences,
 		OrderPreparationOnly: response.GetOrderPreparationOnly(),
@@ -205,64 +193,33 @@ func mapOutletPresences(values []referencev1.OutletPresence) ([]model.OutletPres
 	return presences, nil
 }
 
-func mapBnplOutletAccess(
-	access *referencev1.BnplOutletAccess,
-	orderPreparationOnly bool,
+// mapReferenceVersions maps commercial version facts only. Merchant allow
+// predicates, blockers and participation versions carried by the wire message
+// are intentionally ignored: BNPL-local gates decide admission.
+//
+// The outlet dimension always comes from the outlet aggregate version. The
+// merchant dimension is taken from the wire version tuple when present; a
+// present tuple that contradicts the outlet aggregate version fails closed.
+func mapReferenceVersions(
+	versions *referencev1.BnplAccessVersions,
 	outletAggregateVersion int64,
-) (merchant.BnplOutletAccess, error) {
-	const op = "grpc.mapBnplOutletAccess"
+) (merchant.ReferenceVersions, error) {
+	const op = "grpc.mapReferenceVersions"
 
-	// Fail closed: missing bnpl message never grants admission.
-	if access == nil {
-		return merchant.BnplOutletAccess{}, fmt.Errorf("%s: bnpl access required: %w", op, merchant.ErrBlocked)
-	}
-
-	versions := access.GetVersions()
 	if versions == nil {
-		return merchant.BnplOutletAccess{}, fmt.Errorf("%s: bnpl versions required: %w", op, merchant.ErrBlocked)
+		return merchant.ReferenceVersions{OutletAggregateVersion: outletAggregateVersion}, nil
 	}
 
-	if versions.GetMerchantAggregateVersion() <= 0 ||
-		versions.GetOutletAggregateVersion() <= 0 {
-		return merchant.BnplOutletAccess{}, fmt.Errorf("%s: merchant and outlet versions required: %w", op, merchant.ErrBlocked)
+	if versions.GetMerchantAggregateVersion() < 0 {
+		return merchant.ReferenceVersions{}, fmt.Errorf("%s: invalid merchant version: %w", op, merchant.ErrBlocked)
 	}
 
-	if versions.GetOutletAggregateVersion() != outletAggregateVersion {
-		return merchant.BnplOutletAccess{}, fmt.Errorf("%s: outlet version mismatch: %w", op, merchant.ErrBlocked)
+	if versions.GetOutletAggregateVersion() != 0 && versions.GetOutletAggregateVersion() != outletAggregateVersion {
+		return merchant.ReferenceVersions{}, fmt.Errorf("%s: outlet version mismatch: %w", op, merchant.ErrBlocked)
 	}
 
-	// Zero participation version means no BNPL participation — both predicates must be false.
-	participationVersion := versions.GetParticipationAggregateVersion()
-	if participationVersion < 0 {
-		return merchant.BnplOutletAccess{}, fmt.Errorf("%s: invalid participation version: %w", op, merchant.ErrBlocked)
-	}
-
-	terminalSetup := access.GetTerminalSetupAllowed()
-	newCheckout := access.GetNewCheckoutAllowed()
-
-	if participationVersion == 0 && (terminalSetup || newCheckout) {
-		return merchant.BnplOutletAccess{}, fmt.Errorf("%s: allow without participation: %w", op, merchant.ErrBlocked)
-	}
-
-	if orderPreparationOnly && (terminalSetup || newCheckout) {
-		return merchant.BnplOutletAccess{}, fmt.Errorf("%s: allow with order_preparation_only: %w", op, merchant.ErrBlocked)
-	}
-
-	blockers := append([]string(nil), access.GetBlockers()...)
-	for _, blocker := range blockers {
-		if blocker == "" {
-			return merchant.BnplOutletAccess{}, fmt.Errorf("%s: empty blocker: %w", op, merchant.ErrBlocked)
-		}
-	}
-
-	return merchant.BnplOutletAccess{
-		TerminalSetupAllowed: terminalSetup,
-		NewCheckoutAllowed:   newCheckout,
-		Blockers:             blockers,
-		Versions: merchant.BnplAccessVersions{
-			MerchantAggregateVersion:      versions.GetMerchantAggregateVersion(),
-			OutletAggregateVersion:        versions.GetOutletAggregateVersion(),
-			ParticipationAggregateVersion: participationVersion,
-		},
+	return merchant.ReferenceVersions{
+		MerchantAggregateVersion: versions.GetMerchantAggregateVersion(),
+		OutletAggregateVersion:   outletAggregateVersion,
 	}, nil
 }
