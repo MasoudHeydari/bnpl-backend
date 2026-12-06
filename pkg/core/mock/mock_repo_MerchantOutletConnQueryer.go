@@ -309,6 +309,74 @@ func (_c *MerchantOutletConnQueryer_GetByPosGpsID_Call) RunAndReturn(run func(ct
 	return _c
 }
 
+// GetEnabledPosGpsIDByOutletID provides a mock function for the type MerchantOutletConnQueryer
+func (_mock *MerchantOutletConnQueryer) GetEnabledPosGpsIDByOutletID(ctx context.Context, outletID model.MerchantOutletID) (model.ExternalPosGpsID, error) {
+	ret := _mock.Called(ctx, outletID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetEnabledPosGpsIDByOutletID")
+	}
+
+	var r0 model.ExternalPosGpsID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID) (model.ExternalPosGpsID, error)); ok {
+		return returnFunc(ctx, outletID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID) model.ExternalPosGpsID); ok {
+		r0 = returnFunc(ctx, outletID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(model.ExternalPosGpsID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOutletID) error); ok {
+		r1 = returnFunc(ctx, outletID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetEnabledPosGpsIDByOutletID'
+type MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call struct {
+	*mock.Call
+}
+
+// GetEnabledPosGpsIDByOutletID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - outletID model.MerchantOutletID
+func (_e *MerchantOutletConnQueryer_Expecter) GetEnabledPosGpsIDByOutletID(ctx any, outletID any) *MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call {
+	return &MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call{Call: _e.mock.On("GetEnabledPosGpsIDByOutletID", ctx, outletID)}
+}
+
+func (_c *MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call) Run(run func(ctx context.Context, outletID model.MerchantOutletID)) *MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantOutletID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantOutletID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call) Return(externalPosGpsID model.ExternalPosGpsID, err error) *MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call {
+	_c.Call.Return(externalPosGpsID, err)
+	return _c
+}
+
+func (_c *MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call) RunAndReturn(run func(ctx context.Context, outletID model.MerchantOutletID) (model.ExternalPosGpsID, error)) *MerchantOutletConnQueryer_GetEnabledPosGpsIDByOutletID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListByMerchantID provides a mock function for the type MerchantOutletConnQueryer
 func (_mock *MerchantOutletConnQueryer) ListByMerchantID(ctx context.Context, merchantID model.ExternalMerchantID) ([]model.MerchantOutlet, error) {
 	ret := _mock.Called(ctx, merchantID)

@@ -48,7 +48,7 @@ func TestProvisionReplaysSameKeyForSameIdempotencyKey(t *testing.T) {
 
 	h.advance(time.Minute)
 
-	again, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "provision-1"})
+	again, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: "provision-1"})
 	require.NoError(t, err)
 
 	require.True(t, again.Replayed)
@@ -63,7 +63,7 @@ func TestProvisionWithDifferentKeyIsConflict(t *testing.T) {
 	h := newHarness(t)
 	h.provision()
 
-	_, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "another"})
+	_, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: "another"})
 	requireCode(t, err, cerr.CodeConflict)
 }
 
@@ -75,7 +75,7 @@ func TestProvisionReplayUnavailableAfterExpiry(t *testing.T) {
 
 	h.advance(testDeliveryTTL)
 
-	_, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "provision-1"})
+	_, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: "provision-1"})
 	requireCode(t, err, cerr.CodeIdempotencyConflict)
 }
 
@@ -87,6 +87,7 @@ func TestProvisionRequiresActiveExistingMerchant(t *testing.T) {
 	_, err := h.uc.Provision(h.ctx, ProvisionInput{
 		ExternalMerchantID: model.ExternalMerchantID(uuid.New()),
 		ExternalOutletID:   h.outletID,
+		Channel:            model.OnlinePurchaseChannel,
 		IdempotencyKey:     "k",
 	})
 	requireCode(t, err, cerr.CodeResourceNotFound)
@@ -96,7 +97,7 @@ func TestProvisionRequiresActiveExistingMerchant(t *testing.T) {
 		Status:             model.SuspendedMerchantStatus,
 	}
 
-	_, err = h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "k"})
+	_, err = h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: "k"})
 	requireCode(t, err, cerr.CodeConflict)
 	require.Empty(t, h.terminals.terminals)
 }
@@ -119,7 +120,7 @@ func TestProvisionGivesUpAfterRepeatedCollisions(t *testing.T) {
 	h := newHarness(t)
 	h.terminals.terminalIDTakenFailures = provisionMaxAttempts
 
-	_, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "k"})
+	_, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: "k"})
 	requireCode(t, err, cerr.CodeConflict)
 	require.Equal(t, provisionMaxAttempts, h.terminals.createTerminalCalls)
 	require.Empty(t, h.terminals.terminals)
@@ -141,7 +142,7 @@ func TestProvisionValidation(t *testing.T) {
 		long[i] = 'a'
 	}
 
-	_, err = h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: string(long)})
+	_, err = h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: string(long)})
 	requireCode(t, err, cerr.CodeInvalidArgument)
 }
 
@@ -308,7 +309,11 @@ func TestProvisionMarksDeliveryConsumedAndStoresFingerprint(t *testing.T) {
 	require.Len(t, h.terminals.deliveries, 1)
 
 	delivery := h.terminals.deliveries[0]
-	require.Equal(t, provisionFingerprint(h.merchantID, h.outletID), delivery.RequestFingerprint)
+	require.Equal(
+		t,
+		provisionFingerprint(h.merchantID, h.outletID, model.OnlinePurchaseChannel),
+		delivery.RequestFingerprint,
+	)
 	require.NotNil(t, delivery.ConsumedAt)
 	require.Equal(t, h.now, *delivery.ConsumedAt)
 }
@@ -321,7 +326,7 @@ func TestProvisionConsumedDeliveryStillReplays(t *testing.T) {
 
 	h.advance(time.Minute)
 
-	again, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "provision-1"})
+	again, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: "provision-1"})
 	require.NoError(t, err)
 	require.True(t, again.Replayed)
 	require.Equal(t, first.APIKey, again.APIKey)
@@ -338,7 +343,7 @@ func TestProvisionFingerprintMismatchIsIdempotencyConflict(t *testing.T) {
 
 	h.terminals.deliveries[0].RequestFingerprint = "v1|provision|someone-else"
 
-	_, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "provision-1"})
+	_, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: "provision-1"})
 	requireCode(t, err, cerr.CodeIdempotencyConflict)
 }
 
@@ -351,7 +356,7 @@ func TestProvisionReplayRejectedAfterRotationSupersedesCredential(t *testing.T) 
 	_, err := h.uc.Rotate(h.ctx, rotateInput(h, "rotate-1", nil))
 	require.NoError(t, err)
 
-	_, err = h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "provision-1"})
+	_, err = h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: "provision-1"})
 	requireCode(t, err, cerr.CodeIdempotencyConflict)
 }
 
@@ -367,7 +372,7 @@ func TestProvisionReplayRejectedAfterPurge(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, scrubbed)
 
-	_, err = h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "provision-1"})
+	_, err = h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, Channel: model.OnlinePurchaseChannel, IdempotencyKey: "provision-1"})
 	requireCode(t, err, cerr.CodeIdempotencyConflict)
 	require.Len(t, h.terminals.terminals, 1)
 }
@@ -409,8 +414,8 @@ func TestFingerprintsAreDeterministic(t *testing.T) {
 
 	require.Equal(
 		t,
-		"v1|provision|11111111-1111-1111-1111-111111111111|22222222-2222-2222-2222-222222222222",
-		provisionFingerprint(id, outletID),
+		"v1|provision|11111111-1111-1111-1111-111111111111|22222222-2222-2222-2222-222222222222|online",
+		provisionFingerprint(id, outletID, model.OnlinePurchaseChannel),
 	)
 	require.Equal(
 		t,

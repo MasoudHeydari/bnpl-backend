@@ -155,6 +155,7 @@ func (f *fakeTerminals) CreateTerminal(
 	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
 	terminalID model.TerminalID,
+	channel model.PurchaseChannel,
 	status model.MerchantTerminalStatus,
 	createdAt time.Time,
 	updatedAt time.Time,
@@ -180,6 +181,7 @@ func (f *fakeTerminals) CreateTerminal(
 		MerchantOutletID:   outletID,
 		ExternalMerchantID: merchantID,
 		TerminalID:         terminalID,
+		Channel:            channel,
 		Status:             status,
 		CreatedAt:          createdAt,
 		UpdatedAt:          updatedAt,
@@ -502,6 +504,13 @@ func (f *fakeOutlets) GetByOutletID(_ context.Context, outletID model.ExternalOu
 func (f *fakeOutlets) GetByPosGpsID(context.Context, model.ExternalPosGpsID) (model.MerchantOutlet, error) {
 	return model.MerchantOutlet{}, notFound()
 }
+
+func (f *fakeOutlets) GetEnabledPosGpsIDByOutletID(
+	context.Context,
+	model.MerchantOutletID,
+) (model.ExternalPosGpsID, error) {
+	return model.ExternalPosGpsID{}, notFound()
+}
 func (f *fakeOutlets) ListByMerchantID(context.Context, model.ExternalMerchantID) ([]model.MerchantOutlet, error) {
 	return nil, nil
 }
@@ -514,10 +523,7 @@ func (f *fakeOutlets) ListByMerchantIDOffset(context.Context, model.ExternalMerc
 func (f *fakeOutlets) CountByMerchantID(context.Context, model.ExternalMerchantID, model.MerchantOutletScope) (int64, error) {
 	return 0, nil
 }
-func (f *fakeOutlets) Create(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, model.OfferPreparationMode, time.Time, time.Time) (model.MerchantOutlet, error) {
-	panic("unused")
-}
-func (f *fakeOutlets) UpdateOfferPreparationMode(context.Context, model.MerchantOutletID, model.OfferPreparationMode, time.Time) (model.MerchantOutlet, error) {
+func (f *fakeOutlets) Create(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, time.Time, time.Time) (model.MerchantOutlet, error) {
 	panic("unused")
 }
 func (f *fakeOutlets) LockByID(ctx context.Context, id model.MerchantOutletID) (model.MerchantOutlet, error) {
@@ -695,7 +701,12 @@ func (h *harness) advance(d time.Duration) {
 func (h *harness) provision() ProvisionOutput {
 	h.t.Helper()
 
-	out, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, IdempotencyKey: "provision-1"})
+	out, err := h.uc.Provision(h.ctx, ProvisionInput{
+		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
+		Channel:            model.OnlinePurchaseChannel,
+		IdempotencyKey:     "provision-1",
+	})
 	require.NoError(h.t, err)
 
 	return out

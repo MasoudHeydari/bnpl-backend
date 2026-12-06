@@ -22,14 +22,16 @@ type CreditKindPreviewReason struct {
 	MessageKey string
 }
 
-// CreditKindPreview describes one credit kind for Partner Create without
-// creating a Decision or reserving exposure.
+// CreditKindPreview describes one credit kind without creating a Decision or
+// reserving exposure. Used by Hosted GET credit_options.
 type CreditKindPreview struct {
-	Kind             model.CreditKind
-	Available        bool
-	Reason           *CreditKindPreviewReason
-	RepaymentPlan    model.RepaymentPlanKind
-	InstallmentCount int
+	Kind                   model.CreditKind
+	Available              bool
+	Reason                 *CreditKindPreviewReason
+	RepaymentPlan          model.RepaymentPlanKind
+	InstallmentCount       int
+	RemainingAmountMinor   uint64
+	SpendableAmountMinor   uint64
 }
 
 var previewCreditKinds = []model.CreditKind{
@@ -134,23 +136,10 @@ func (uc *UseCase) buildCreditKindsPreview(
 			}
 		}
 
+		_ = merchantQ
+
 		for _, kind := range previewCreditKinds {
 			preview := CreditKindPreview{Kind: kind}
-
-			enabled, err := merchantQ.IsCreditKindEnabled(ctx, session.MerchantProfileID, kind)
-			if err != nil {
-				return fmt.Errorf("%s: merchant eligibility for %s: %w", op, kind, err)
-			}
-
-			if !enabled {
-				preview.Reason = &CreditKindPreviewReason{
-					Code:       "MERCHANT_CREDIT_KIND_DISABLED",
-					MessageKey: "error.credit_kind_not_enabled",
-				}
-				previews = append(previews, preview)
-
-				continue
-			}
 
 			if !hasCustomer {
 				preview.Reason = &CreditKindPreviewReason{
@@ -178,17 +167,13 @@ func (uc *UseCase) buildCreditKindsPreview(
 				continue
 			}
 
-			var selected checkout.Policy
-
 			policyErr := conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				fenceErr := uc.managedRuntime.FenceMembership(ctx, tx)
 				if fenceErr != nil {
 					return fenceErr
 				}
 
-				var currentErr error
-
-				selected, currentErr = uc.managedRuntime.CurrentCheckout(
+				_, _, currentErr := uc.managedRuntime.CurrentCheckout(
 					ctx,
 					tx,
 					kind,
@@ -208,6 +193,21 @@ func (uc *UseCase) buildCreditKindsPreview(
 			}
 			if policyErr != nil {
 				return fmt.Errorf("%s: resolve policy for %s: %w", op, kind, policyErr)
+			}
+
+			// Managed checkout config lists financing_plan_codes only. Until this
+			// preview path wires CurrentCheckoutWithPlan, installment labels come
+			// from the compiled registry for the kind (same codes the fixture
+			// seeds). Decision origination already freezes the resolved plan.
+			selected, selectedErr := uc.checkoutPolicies.ForCreditKind(kind)
+			if selectedErr != nil {
+				preview.Reason = &CreditKindPreviewReason{
+					Code:       "POLICY_NOT_CONFIGURED",
+					MessageKey: "error.credit_kind_not_enabled",
+				}
+				previews = append(previews, preview)
+
+				continue
 			}
 
 			terms := selected.Terms()
@@ -284,7 +284,11 @@ func (uc *UseCase) buildCreditKindsPreview(
 				continue
 			}
 
-			if account.AvailableAmountMinor() < session.RequestedAmountMinor {
+			remaining := account.AvailableAmountMinor()
+			preview.RemainingAmountMinor = remaining
+			preview.SpendableAmountMinor = remaining
+
+			if remaining < session.RequestedAmountMinor {
 				preview.Reason = &CreditKindPreviewReason{
 					Code:       "INSUFFICIENT_AVAILABLE_CREDIT",
 					MessageKey: "error.insufficient_available_credit",

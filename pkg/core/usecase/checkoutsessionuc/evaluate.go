@@ -20,6 +20,55 @@ import (
 // generation is a new immutable Decision keyed separately.
 const checkoutSessionDecisionKeyPrefix = "checkout-session:"
 
+// purchaseContextForSession builds the Decision purchase context from the
+// frozen session channel and outlet mapping. POS resolves an enabled POS/GPS
+// identity for the session outlet; online uses ExternalOutletID.
+func (uc *UseCase) purchaseContextForSession(
+	ctx context.Context,
+	conn repo.Conn,
+	session model.CheckoutSession,
+	outlet model.MerchantOutlet,
+	channel model.PurchaseChannel,
+) (decisionuc.PurchaseContext, error) {
+	const op = "checkoutsessionuc.UseCase.purchaseContextForSession"
+
+	switch channel {
+	case model.OnlinePurchaseChannel:
+		return decisionuc.PurchaseContext{
+			Channel:          model.OnlinePurchaseChannel,
+			ExternalOutletID: outlet.ExternalOutletID,
+			MerchantOrderID:  session.MerchantOrderID,
+		}, nil
+
+	case model.POSPurchaseChannel:
+		outletQ := uc.merchantOutlet.Conn(conn)
+		posGpsID, err := outletQ.GetEnabledPosGpsIDByOutletID(ctx, session.MerchantOutletID)
+		if err != nil {
+			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				return decisionuc.PurchaseContext{}, validationError(
+					"REQUIRED",
+					"external_pos_gps_id",
+					"error.pos_gps_id_required",
+				)
+			}
+
+			return decisionuc.PurchaseContext{}, fmt.Errorf("%s: resolve pos gps: %w", op, err)
+		}
+
+		return decisionuc.PurchaseContext{
+			Channel:          model.POSPurchaseChannel,
+			ExternalPosGpsID: posGpsID,
+		}, nil
+
+	default:
+		return decisionuc.PurchaseContext{}, validationError(
+			"INVALID",
+			"purchase_channel",
+			"error.purchase_channel_invalid",
+		)
+	}
+}
+
 // evaluateSession creates or replays the personalized Decision for a checkout
 // session and records the result on the session.
 //
@@ -48,9 +97,22 @@ func (uc *UseCase) evaluateSession(
 		))
 	}
 
+	if session.SelectedCreditKind == "" || !session.SelectedCreditKind.IsValid() {
+		return model.CheckoutSession{}, Offer{}, validationError(
+			"REQUIRED",
+			"credit_kind",
+			"error.credit_kind_required",
+		)
+	}
+
+	channel := session.PurchaseChannel
+	if channel == "" {
+		channel = model.OnlinePurchaseChannel
+	}
+
 	var (
 		externalSubjectID model.ExternalSubjectID
-		externalOutletID  model.ExternalOutletID
+		purchaseContext   decisionuc.PurchaseContext
 	)
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		customerProfileQ := uc.customerProfile.Conn(conn)
@@ -67,8 +129,12 @@ func (uc *UseCase) evaluateSession(
 			return outletErr
 		}
 
-		externalOutletID = outlet.ExternalOutletID
+		built, buildErr := uc.purchaseContextForSession(ctx, conn, session, outlet, channel)
+		if buildErr != nil {
+			return buildErr
+		}
 
+		purchaseContext = built
 		return nil
 	})
 	if err != nil {
@@ -87,15 +153,11 @@ func (uc *UseCase) evaluateSession(
 			session.ID,
 			generation,
 		),
-		ExternalSubjectID: externalSubjectID,
-		PurchaseContext: decisionuc.PurchaseContext{
-			Channel:          model.OnlinePurchaseChannel,
-			ExternalOutletID: externalOutletID,
-			MerchantOrderID:  session.MerchantOrderID,
-		},
+		ExternalSubjectID:    externalSubjectID,
+		PurchaseContext:      purchaseContext,
 		RequestedAmountMinor: session.RequestedAmountMinor,
 		Currency:             session.Currency,
-		CreditKind:           model.EffectiveCreditKind(session.CreditKind),
+		CreditKind:           session.SelectedCreditKind,
 	})
 	if err != nil {
 		return model.CheckoutSession{}, Offer{}, err

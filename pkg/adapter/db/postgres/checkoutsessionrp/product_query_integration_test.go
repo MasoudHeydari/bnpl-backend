@@ -21,7 +21,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-func TestReplaceCreditKindAndInvalidateEvaluation_FirstThenReplace(t *testing.T) {
+func TestReplaceSelectedCreditKindAndInvalidateEvaluation_FirstThenReplace(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -37,7 +37,7 @@ func TestReplaceCreditKindAndInvalidateEvaluation_FirstThenReplace(t *testing.T)
 	sessionID := seedOpenCheckoutWithoutCreditKind(t, ctx, pgxTx)
 	now := time.Now().UTC().Truncate(time.Millisecond)
 
-	first, err := checkoutsessionrp.ReplaceCreditKindAndInvalidateEvaluation(
+	first, err := checkoutsessionrp.ReplaceSelectedCreditKindAndInvalidateEvaluation(
 		ctx,
 		tx,
 		sessionID,
@@ -47,11 +47,11 @@ func TestReplaceCreditKindAndInvalidateEvaluation_FirstThenReplace(t *testing.T)
 		now,
 	)
 	require.NoError(t, err)
-	require.Equal(t, model.PayInInstallmentsCreditKind, first.CreditKind)
+	require.Equal(t, model.PayInInstallmentsCreditKind, first.SelectedCreditKind)
 	require.Equal(t, 1, first.EvaluationGeneration)
 	require.Nil(t, first.DecisionID)
 
-	replaced, err := checkoutsessionrp.ReplaceCreditKindAndInvalidateEvaluation(
+	replaced, err := checkoutsessionrp.ReplaceSelectedCreditKindAndInvalidateEvaluation(
 		ctx,
 		tx,
 		sessionID,
@@ -61,11 +61,11 @@ func TestReplaceCreditKindAndInvalidateEvaluation_FirstThenReplace(t *testing.T)
 		now.Add(time.Second),
 	)
 	require.NoError(t, err)
-	require.Equal(t, model.PayNextMonthCreditKind, replaced.CreditKind)
+	require.Equal(t, model.PayNextMonthCreditKind, replaced.SelectedCreditKind)
 	require.Equal(t, 2, replaced.EvaluationGeneration)
 	require.Nil(t, replaced.DecisionID)
 
-	_, err = checkoutsessionrp.ReplaceCreditKindAndInvalidateEvaluation(
+	_, err = checkoutsessionrp.ReplaceSelectedCreditKindAndInvalidateEvaluation(
 		ctx,
 		tx,
 		sessionID,
@@ -150,6 +150,7 @@ RETURNING id`, merchantProfileID, merchantID, uuid.New()).Scan(&outletProfileID)
 INSERT INTO bnpl.checkout_sessions (
 	merchant_profile_id,
 	merchant_outlet_id,
+	purchase_channel,
 	idempotency_key,
 	merchant_order_id,
 	customer_reference,
@@ -163,15 +164,14 @@ INSERT INTO bnpl.checkout_sessions (
 	status,
 	expires_at,
 	evaluation_generation,
-	offer_preparation_mode,
 	created_at,
 	updated_at
 ) VALUES (
-	$1, $2, $3, $4, '',
+	$1, $2, 'online', $3, $4, '',
 	'cs_' || replace($5::text, '-', '') || replace($6::text, '-', ''),
 	'external_partner',
 	'default', 'https://merchant.example/return', '',
-	15000000, 'IRR', 'open', $7, 1, 'on_start', $8, $8
+	15000000, 'IRR', 'open', $7, 1, $8, $8
 )
 RETURNING id`,
 		merchantProfileID,

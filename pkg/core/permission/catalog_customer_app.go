@@ -14,11 +14,6 @@ var (
 		"Start own BNPL checkout session",
 		"Allows a customer to start their own BNPL checkout session.",
 	)
-	DecisionsCreateSelf = permission(
-		"bnpl:decisions:create:self",
-		"Create own BNPL decision",
-		"Allows a customer to create their own BNPL checkout decision.",
-	)
 	DecisionsReadSelf = permission(
 		"bnpl:decisions:read:self",
 		"Read own BNPL decisions",
@@ -43,11 +38,6 @@ var (
 		"bnpl:consents:read:self",
 		"Read own BNPL consents",
 		"Allows a customer to read their own BNPL consents.",
-	)
-	ContractsCreateSelf = permission(
-		"bnpl:contracts:create:self",
-		"Create own BNPL contract",
-		"Allows a customer to create their own BNPL contract from an approved decision.",
 	)
 	ContractsReadSelf = permission(
 		"bnpl:contracts:read:self",
@@ -89,13 +79,11 @@ var (
 var customerApp = []Permission{
 	CheckoutSessionsReadSelf,
 	CheckoutSessionsStartSelf,
-	DecisionsCreateSelf,
 	DecisionsReadSelf,
 	CreditLimitsReadSelf,
 	CreditLimitsCreateSelf,
 	ConsentsCreateSelf,
 	ConsentsReadSelf,
-	ContractsCreateSelf,
 	ContractsReadSelf,
 	ContractsSubmitSelf,
 	ContractsCancelSelf,

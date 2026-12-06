@@ -93,10 +93,10 @@ SELECT credit_account_id FROM customer_credit_enrollments WHERE customer_id=$1`,
 			ctx,
 			`
 INSERT INTO checkout_sessions (
- public_token,origin,merchant_profile_id,merchant_outlet_id,
+ public_token,origin,merchant_profile_id,merchant_outlet_id,purchase_channel,
  idempotency_key,merchant_order_id,customer_id,
- return_destination,return_url,requested_amount_minor,currency,status,expires_at,credit_kind
-) VALUES($1,'external_partner',$2,$3,$4,$5,$6,'merchant','https://example.test/return',
+ return_destination,return_url,requested_amount_minor,currency,status,expires_at,selected_credit_kind
+) VALUES($1,'external_partner',$2,$3,'online',$4,$5,$6,'merchant','https://example.test/return',
  1000000,'IRR','open',now()+interval '30 minutes',$7)`,
 			publicToken,
 			merchantID,
@@ -156,14 +156,14 @@ WHERE credit_owner_id=$1 AND released_at IS NOT NULL`, ownerID).Scan(&releasedCo
 
 	// Reproduce the actual Partner Create path: INSERT first persists an
 	// unbound checkout, then CRS resolution binds the customer with UPDATE.
-	// NULL credit_kind must not postpone person-wide checkout locking.
+	// NULL selected_credit_kind must not postpone person-wide checkout locking.
 	unboundToken := "cs_" + strings.Repeat("d", 64)
 	f.exec(t, `
 INSERT INTO checkout_sessions (
- public_token,origin,merchant_profile_id,merchant_outlet_id,
+ public_token,origin,merchant_profile_id,merchant_outlet_id,purchase_channel,
  idempotency_key,merchant_order_id,
  return_destination,return_url,requested_amount_minor,currency,status,expires_at
-) VALUES($1,'external_partner',$2,$3,'checkout-d','order-d',
+) VALUES($1,'external_partner',$2,$3,'online','checkout-d','order-d',
  'merchant','https://example.test/return',1000000,'IRR','open',now()+interval '30 minutes')`,
 		unboundToken, merchantID, outletID,
 	)

@@ -90,6 +90,7 @@ func TestCreate_Approved_CustomerFinancingFeeIncludesFirstInstallment(t *testing
 		AvailableCreditMinor:        500_000,
 		Currency:                    model.IRRCurrency,
 		InstallmentCount:            4,
+		FinancingPlanCode: "pay_in_4_upfront",
 		ExpiresAt:                   expiresAt,
 	}
 	deps.allocationTx.EXPECT().Create(
@@ -108,6 +109,7 @@ func TestCreate_Approved_CustomerFinancingFeeIncludesFirstInstallment(t *testing
 		uint64(500_000),
 		model.IRRCurrency,
 		4,
+		testifymock.Anything,
 		"checkout_full_financing_only",
 		"v1",
 		testifymock.Anything,
@@ -260,6 +262,7 @@ func TestCreate_Approved_CustomerFinancingFeeIncludesFirstInstallment(t *testing
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})

@@ -160,12 +160,14 @@ const (
 	ProcessingCheckoutSessionStatus CheckoutSessionStatus = "processing"
 
 	// VerifyPendingCheckoutSessionStatus indicates Financial Core success is durable
-	// and BNPL awaits explicit merchant Verify. It is not merchant-verified success.
+	// and BNPL awaits explicit merchant Verify. Used for online/pos only — never
+	// for payment_link, which auto-completes. It is not successful terminal status.
 	VerifyPendingCheckoutSessionStatus CheckoutSessionStatus = "verify_pending"
 
-	// VerifiedByMerchantCheckoutSessionStatus is the successful terminal checkout
-	// state after the merchant Idempotently verified the purchase.
-	VerifiedByMerchantCheckoutSessionStatus CheckoutSessionStatus = "verified_by_merchant"
+	// CompletedCheckoutSessionStatus is the successful terminal checkout state.
+	// completion_method distinguishes merchant_verified (online/pos Verify) from
+	// automatic (payment_link after durable FC success).
+	CompletedCheckoutSessionStatus CheckoutSessionStatus = "completed"
 
 	// CancellationPendingCheckoutSessionStatus indicates the merchant missed the
 	// verify deadline. Financial compensation is not yet authoritative; contract
@@ -403,6 +405,15 @@ type CheckoutSession struct {
 	// MerchantOutletID is the selling point resolved at Partner Create.
 	MerchantOutletID MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id"`
 
+	// PurchaseChannel is the trusted sales channel. Partner Create derives it
+	// from the authenticated MerchantTerminal; payment_link is set only by
+	// payment-link issuance. It is never taken from the request body.
+	PurchaseChannel PurchaseChannel `db:"purchase_channel" json:"purchase_channel"`
+
+	// MerchantTerminalID is the authenticated partner terminal that created the
+	// session. Nil for payment_link and internal sessions; required for pos.
+	MerchantTerminalID *MerchantTerminalID `db:"merchant_terminal_id" json:"merchant_terminal_id,omitempty"`
+
 	// MerchantOrderID is the merchant-owned business order reference. Multiple
 	// checkout attempts may share one order after prior attempts terminalize.
 	MerchantOrderID string `db:"merchant_order_id" json:"merchant_order_id"`
@@ -423,9 +434,6 @@ type CheckoutSession struct {
 	// CustomerPhoneKeyID identifies the key that encrypted CustomerPhoneCiphertext.
 	CustomerPhoneKeyID *string `db:"customer_phone_key_id" json:"-"`
 
-	// OfferPreparationMode is snapshotted from MerchantOutlet at create time.
-	OfferPreparationMode OfferPreparationMode `db:"offer_preparation_mode" json:"-"`
-
 	// CustomerID is the internal customer profile primary key, set once BNPL trusts the customer identity.
 	CustomerID *CustomerID `db:"customer_id" json:"customer_id,omitempty"`
 
@@ -444,9 +452,15 @@ type CheckoutSession struct {
 	// Currency is the currency of RequestedAmountMinor.
 	Currency Currency `db:"currency" json:"currency"`
 
-	// CreditKind snapshots the credit product selected for this purchase.
+	// PreferredCreditKind is the merchant-communicated preference. It is
+	// advisory only: it may pre-highlight an option but never selects,
+	// evaluates, or prices a credit kind. Empty when not communicated.
+	PreferredCreditKind CreditKind `db:"preferred_credit_kind" json:"preferred_credit_kind,omitempty"`
+
+	// SelectedCreditKind is the customer-selected credit product. Empty until
+	// the customer chooses; no Decision or Offer exists before selection.
 	// One checkout may use only one credit account and policy.
-	CreditKind CreditKind `db:"credit_kind" json:"credit_kind"`
+	SelectedCreditKind CreditKind `db:"selected_credit_kind" json:"selected_credit_kind,omitempty"`
 
 	// Status is the current checkout session lifecycle state.
 	Status CheckoutSessionStatus `db:"status" json:"status"`
@@ -512,15 +526,6 @@ type CheckoutSession struct {
 // IsExpiredAt reports whether the handoff lifetime has elapsed at now.
 func (s CheckoutSession) IsExpiredAt(now time.Time) bool {
 	return !now.Before(s.ExpiresAt)
-}
-
-// EffectiveOfferPreparationMode returns the snapshotted preparation mode.
-func (s CheckoutSession) EffectiveOfferPreparationMode() OfferPreparationMode {
-	if s.OfferPreparationMode.IsValid() {
-		return s.OfferPreparationMode
-	}
-
-	return DefaultOfferPreparationMode
 }
 
 // OwnedByOutlet reports whether the session was originated for outletID.

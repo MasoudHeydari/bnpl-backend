@@ -30,18 +30,33 @@ type hostedExternalVerificationResponse struct {
 // It includes the prepared offer so the customer can review terms before
 // Continue → START. It carries no customer ids, available_credit_minor,
 // customer_reference, internal UUID, or full phone.
+type hostedExternalCreditOptionSchema struct {
+	CreditKind           model.CreditKind               `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
+	Available            bool                           `json:"available" example:"true"`
+	Reason               *creditKindPreviewReasonSchema `json:"reason,omitempty"`
+	RemainingAmountMinor uint64                         `json:"remaining_amount_minor,omitempty" example:"500000000"`
+	SpendableAmountMinor uint64                         `json:"spendable_amount_minor,omitempty" example:"500000000"`
+	PurchaseAllowed      bool                           `json:"purchase_allowed" example:"true"`
+	FinancingPlan        *FinancingPlanSchema           `json:"financing_plan,omitempty"`
+	InstallmentCount     int                            `json:"installment_count,omitempty" example:"4"`
+}
+
+type creditKindPreviewReasonSchema struct {
+	Code    string `json:"code" example:"CREDIT_KIND_DISABLED"`
+	Message string `json:"message" example:"This merchant does not offer the selected credit kind." i18n:"localized"`
+}
+
 type hostedExternalGetResponse struct {
-	CheckoutSessionID    string                         `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	Status               model.CheckoutSessionStatus    `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
-	Merchant             hostedExternalMerchantResponse `json:"merchant"`
-	AmountMinor          uint64                         `json:"amount_minor" example:"120000000"`
-	Currency             model.Currency                 `json:"currency" example:"IRR"`
-	EvaluationGeneration int                            `json:"evaluation_generation" example:"1"`
-	// CreditKind is the Partner-selected financing kind when set. Omitted before
-	// Partner SelectCreditKind. Hosted GET is read-only and never accepts a
-	// browser override of this value.
-	CreditKind           model.CreditKind                   `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
-	SupportedCreditKinds []model.CreditKind                 `json:"supported_credit_kinds" enums:"pay_in_installments,pay_next_month"`
+	CheckoutSessionID    string                             `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	Status               model.CheckoutSessionStatus        `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
+	Merchant             hostedExternalMerchantResponse     `json:"merchant"`
+	AmountMinor          uint64                             `json:"amount_minor" example:"120000000"`
+	Currency             model.Currency                     `json:"currency" example:"IRR"`
+	EvaluationGeneration int                                `json:"evaluation_generation" example:"1"`
+	PreferredCreditKind  model.CreditKind                   `json:"preferred_credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
+	DefaultCreditKind    model.CreditKind                   `json:"default_credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
+	SelectedCreditKind   model.CreditKind                   `json:"selected_credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
+	CreditOptions        []hostedExternalCreditOptionSchema `json:"credit_options,omitempty"`
 	Offer                *hostedExternalOfferSchema         `json:"offer,omitempty"`
 	Verification         hostedExternalVerificationResponse `json:"verification"`
 	ExpiresAt            time.Time                          `json:"expires_at"`
@@ -53,7 +68,7 @@ type hostedExternalGetResponse struct {
 type hostedExternalOfferSchema struct {
 	Outcome                        checkoutsessionuc.OfferOutcome `json:"outcome" enums:"approved,denied"`
 	CreditKind                     model.CreditKind               `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
-	RepaymentPlan                  *model.RepaymentPlanKind       `json:"repayment_plan,omitempty" enums:"pay_in_3,pay_in_4"`
+	FinancingPlan                  *FinancingPlanSchema           `json:"financing_plan,omitempty"`
 	RequestedAmountMinor           *uint64                        `json:"requested_amount_minor,omitempty"`
 	ApprovedFinancedAmountMinor    *uint64                        `json:"approved_financed_amount_minor,omitempty"`
 	RequiredDownPaymentAmountMinor *uint64                        `json:"required_down_payment_amount_minor,omitempty"`
@@ -66,35 +81,11 @@ type hostedExternalOfferSchema struct {
 	CheckoutAction                 *CheckoutActionSchema          `json:"checkout_action,omitempty"`
 }
 
-// hostedExternalStartResponse is the prepared-offer projection after START.
-// Offer and evaluation_generation are always returned so deferred (on_start)
-// preparation can surface terms before the customer requests OTP.
-type hostedExternalStartResponse struct {
-	CheckoutSessionID string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	Status            model.CheckoutSessionStatus `json:"status" enums:"open,unavailable"`
-	// EvaluationGeneration versions the offer. Send it back unchanged on OTP and Confirm.
-	EvaluationGeneration int `json:"evaluation_generation" example:"1"`
-	// ReconfirmRequired is true when the client presented a stale generation for
-	// the same product; offer and evaluation_generation are authoritative.
-	ReconfirmRequired bool `json:"reconfirm_required" example:"false"`
-	// Offer is the financing terms bound to evaluation_generation.
-	Offer *hostedExternalOfferSchema `json:"offer,omitempty"`
-}
-
-// hostedExternalStartRequest carries the offer version the customer saw on GET.
-// Omit or send 0 when the offer has not been prepared yet (on_start first START).
-// Credit kind must already be selected by Partner SelectCreditKind; this body
-// never accepts a browser override.
-type hostedExternalStartRequest struct {
-	// EvaluationGeneration is the offer version returned by GET, when known.
-	EvaluationGeneration int `json:"evaluation_generation" binding:"omitempty,min=1" example:"1"`
-}
-
 // hostedExternalConfirmRequest carries the verification code and the offer
 // version the customer saw. The customer, tenant and context are never accepted
 // from the client.
 type hostedExternalConfirmRequest struct {
-	// EvaluationGeneration is the offer version returned by GET / authorized by START.
+	// EvaluationGeneration is the offer version returned by GET / selection.
 	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1" example:"1"`
 
 	// OTP is the six-digit code delivered by SMS. Format is enforced by the use case.
@@ -124,8 +115,9 @@ func toHostedExternalGetResponse(output checkoutsessionuc.GetExternalOutput) hos
 		AmountMinor:          output.AmountMinor,
 		Currency:             output.Currency,
 		EvaluationGeneration: output.EvaluationGeneration,
-		CreditKind:           output.CreditKind,
-		SupportedCreditKinds: append([]model.CreditKind(nil), output.SupportedCreditKinds...),
+		PreferredCreditKind:  output.PreferredCreditKind,
+		DefaultCreditKind:    output.DefaultCreditKind,
+		SelectedCreditKind:   output.SelectedCreditKind,
 		Verification: hostedExternalVerificationResponse{
 			Type:        output.Verification.Type,
 			Destination: output.Verification.Destination,
@@ -133,24 +125,37 @@ func toHostedExternalGetResponse(output checkoutsessionuc.GetExternalOutput) hos
 		ExpiresAt: output.ExpiresAt,
 	}
 
+	if len(output.CreditOptions) > 0 {
+		options := make([]hostedExternalCreditOptionSchema, 0, len(output.CreditOptions))
+		for _, option := range output.CreditOptions {
+			item := hostedExternalCreditOptionSchema{
+				CreditKind:           option.CreditKind,
+				Available:            option.Available,
+				RemainingAmountMinor: option.RemainingAmountMinor,
+				SpendableAmountMinor: option.SpendableAmountMinor,
+				PurchaseAllowed:      option.PurchaseAllowed,
+				FinancingPlan: financingPlanFromCreditOption(
+					option.CreditKind,
+					option.RepaymentPlan,
+					option.InstallmentCount,
+				),
+				InstallmentCount: option.InstallmentCount,
+			}
+			if option.Reason != nil {
+				item.Reason = &creditKindPreviewReasonSchema{
+					Code:    option.Reason.Code,
+					Message: option.Reason.MessageKey,
+				}
+			}
+
+			options = append(options, item)
+		}
+
+		resp.CreditOptions = options
+	}
+
 	if output.Offer != nil {
 		safe := toHostedExternalOfferResponse(*output.Offer)
-		resp.Offer = &safe
-	}
-
-	return resp
-}
-
-func toHostedExternalStartResponse(output checkoutsessionuc.StartExternalOutput) hostedExternalStartResponse {
-	resp := hostedExternalStartResponse{
-		CheckoutSessionID:    output.Session.PublicToken.String(),
-		Status:               output.Session.Status,
-		EvaluationGeneration: output.EvaluationGeneration,
-		ReconfirmRequired:    output.ReconfirmRequired,
-	}
-
-	if output.Offer.Outcome != "" {
-		safe := toHostedExternalOfferResponse(output.Offer)
 		resp.Offer = &safe
 	}
 
@@ -163,7 +168,7 @@ func toHostedExternalOfferResponse(offer checkoutsessionuc.Offer) hostedExternal
 	return hostedExternalOfferSchema{
 		Outcome:                        full.Outcome,
 		CreditKind:                     full.CreditKind,
-		RepaymentPlan:                  full.RepaymentPlan,
+		FinancingPlan:                  full.FinancingPlan,
 		RequestedAmountMinor:           full.RequestedAmountMinor,
 		ApprovedFinancedAmountMinor:    full.ApprovedFinancedAmountMinor,
 		RequiredDownPaymentAmountMinor: full.RequiredDownPaymentAmountMinor,
@@ -245,91 +250,6 @@ func (rs *resource) GetHostedExternal(c *gin.Context) {
 		serdser.SuccessMessageCheckoutSessionRetrieved,
 		toHostedExternalGetResponse(output),
 	)
-}
-
-// StartHostedExternal handles POST /api/v1/checkout-sessions/{token}/start.
-//
-//	@Summary		Start customer checkout (prepare offer if needed)
-//	@Description	Unauthenticated token API. Prepares a deferred offer when needed (on_start) or reuses an existing prepared offer. evaluation_generation may be omitted on the first START before an offer exists; the response returns Offer and the authoritative evaluation_generation. Never issues or sends OTP.
-//	@Tags			Checkout Sessions
-//	@Accept			json
-//	@Produce		json
-//	@Param			token	path		string								true	"Public checkout session token (cs_<64 hex>)"
-//	@Param			body	body		HostedExternalStartRequestSchema	false	"Optional. Omit or send {} on first START before an offer exists; send evaluation_generation when GET already returned one"
-//	@Success		200		{object}	HostedExternalStartSuccessSchema	"Success"
-//	@Failure		400		{object}	serdser.ErrorResponse
-//	@Failure		403		{object}	serdser.ErrorResponse
-//	@Failure		404		{object}	serdser.ErrorResponse
-//	@Failure		409		{object}	serdser.ErrorResponse
-//	@Failure		500		{object}	serdser.ErrorResponse
-//	@Header			200		{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			200		{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			200		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Header			400		{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			400		{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			400		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Header			403		{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			403		{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			403		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Header			404		{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			404		{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			404		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Header			409		{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			409		{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			409		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Header			500		{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
-//	@Header			500		{string}	X-Request-Id		"Always set: reuse inbound value or generate"
-//	@Header			500		{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
-//	@Router			/api/v1/checkout-sessions/{token}/start [post]
-func (rs *resource) StartHostedExternal(c *gin.Context) {
-	token, ok := checkoutTokenParam(c)
-	if !ok {
-		return
-	}
-
-	req, ok := bindHostedExternalStartRequest(c)
-	if !ok {
-		return
-	}
-
-	output, err := rs.checkoutSession.StartExternal(
-		c.Request.Context(),
-		checkoutsessionuc.StartExternalInput{
-			Token:                token,
-			EvaluationGeneration: req.EvaluationGeneration,
-		},
-	)
-	if err != nil {
-		serdser.SerErr(c, err)
-		return
-	}
-
-	serdser.Ser(
-		c,
-		http.StatusOK,
-		serdser.SuccessCodeCheckoutSessionStarted,
-		serdser.SuccessMessageCheckoutSessionStarted,
-		toHostedExternalStartResponse(output),
-	)
-}
-
-// bindHostedExternalStartRequest reads an optional JSON body.
-//
-// An empty body (Content-Length 0) is valid for the first START of a deferred
-// (on_start) offer. A non-empty body is bound as JSON; {} leaves generation at 0.
-func bindHostedExternalStartRequest(c *gin.Context) (hostedExternalStartRequest, bool) {
-	var req hostedExternalStartRequest
-
-	// Empty body selects generation 0 (offer not yet prepared / unknown).
-	if c.Request.ContentLength == 0 {
-		return req, true
-	}
-
-	if !serdser.Bind(c, &req, binding.JSON) {
-		return hostedExternalStartRequest{}, false
-	}
-
-	return req, true
 }
 
 // ConfirmHostedExternal handles POST /api/v1/checkout-sessions/{token}/confirm.

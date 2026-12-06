@@ -129,6 +129,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		creditAccountQ := uc.creditAccount.Tx(tx)
 		merchantProfileQ := uc.merchantProfile.Tx(tx)
 		merchantOutletQ := uc.merchantOutlet.Tx(tx)
+		merchantFinancingQ := uc.merchantFinancingEligibility.Tx(tx)
+		financingPlanQ := uc.financingPlan.Tx(tx)
 		installmentQ := uc.installment.Tx(tx)
 		installmentChargeQ := uc.installmentCharge.Tx(tx)
 		outboxQ := uc.outbox.Tx(tx)
@@ -217,8 +219,9 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		}
 
 		// Checkout policy assignments key off the CRS customer id, not
-		// the Identity subject used to locate the profile.
-		selectedPolicy, err := uc.managedRuntime.CurrentCheckout(
+		// the Identity subject used to locate the profile. Plan selection
+		// walks ordered financing_plan_codes after the assignment matches.
+		selectedPolicy, planResolution, err := uc.resolveCheckoutFinancingPlan(
 			ctx,
 			tx,
 			input.CreditKind,
@@ -226,10 +229,13 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			input.RequestedAmountMinor,
 			customerProfile.CreditOwnerID,
 			merchantProfile.ID,
+			input.PurchaseContext.Channel,
 		)
 		if err != nil {
 			return err
 		}
+
+		financingPlanFreeze := planResolution.Freeze
 
 		fingerprint, err = uc.checkoutFingerprint(
 			input.CheckoutKey,
@@ -280,7 +286,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		// accept the revolving monthly product.
 		merchantEnabled, lookupErr := merchantAllowsCreditKind(
 			ctx,
-			merchantProfileQ,
+			merchantFinancingQ,
+			financingPlanQ,
 			merchantProfile.ID,
 			model.EffectiveCreditKind(input.CreditKind),
 		)
@@ -310,6 +317,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				merchantDenial,
 				0,
 				installmentCount,
+				financingPlanFreeze,
 				checkoutDecisionAuditFacts{
 					ExternalSubjectID:  input.ExternalSubjectID,
 					CustomerID:         customerProfile.ID,
@@ -384,6 +392,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				collectionsDenial,
 				0,
 				installmentCount,
+				financingPlanFreeze,
 				checkoutDecisionAuditFacts{
 					ExternalSubjectID:  input.ExternalSubjectID,
 					CustomerID:         customerProfile.ID,
@@ -422,6 +431,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 					ctx, tx, decisionQ, allocationQ, outboxQ, input, customerID,
 					merchantProfileID, &merchantOutletID, fingerprint,
 					selectedPolicy, monthlyDenial, 0, installmentCount,
+					financingPlanFreeze,
 					checkoutDecisionAuditFacts{
 						ExternalSubjectID:  input.ExternalSubjectID,
 						CustomerID:         customerProfile.ID,
@@ -470,6 +480,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				prerequisiteEvaluation,
 				evaluation.AvailableCreditMinor,
 				installmentCount,
+				financingPlanFreeze,
 				checkoutDecisionAuditFacts{
 					ExternalSubjectID:  input.ExternalSubjectID,
 					CustomerID:         customerProfile.ID,
@@ -502,6 +513,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			selectedPolicy,
 			evaluation,
 			installmentCount,
+			financingPlanFreeze,
 			checkoutDecisionAuditFacts{
 				ExternalSubjectID:  input.ExternalSubjectID,
 				CustomerID:         customerID,
@@ -744,6 +756,7 @@ func (uc *UseCase) persistCheckoutDecision(
 	evaluation checkout.EligibilityResult,
 	availableCreditMinor uint64,
 	installmentCount int,
+	freeze model.CheckoutFinancingPlanFreeze,
 	facts checkoutDecisionAuditFacts,
 	now time.Time,
 	output *CreateOutput,
@@ -795,6 +808,7 @@ func (uc *UseCase) persistCheckoutDecision(
 		availableCreditMinor,
 		input.Currency,
 		installmentCount,
+		freeze,
 		businessRule.ID(),
 		businessRule.Version(),
 		expiresAt,
@@ -836,6 +850,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	selectedPolicy checkout.Policy,
 	evaluation checkout.FinancingResult,
 	installmentCount int,
+	freeze model.CheckoutFinancingPlanFreeze,
 	facts checkoutDecisionAuditFacts,
 	now time.Time,
 	output *CreateOutput,
@@ -889,6 +904,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 		evaluation.AvailableCreditMinor,
 		input.Currency,
 		installmentCount,
+		freeze,
 		businessRule.ID(),
 		businessRule.Version(),
 		expiresAt,

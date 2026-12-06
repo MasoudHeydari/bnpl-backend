@@ -129,14 +129,13 @@ type outletResponse struct {
 	ID       uuid.UUID              `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
 	OutletID model.ExternalOutletID `json:"outlet_id" example:"6ba7b811-9dad-11d1-80b4-00c04fd430c8" format:"uuid"`
 	// DisplayName is a cached projection of the Merchant Service outlet name, not a source of truth.
-	DisplayName          string                     `json:"display_name" example:"Tehran Main Store"`
-	Presences            []model.OutletPresence     `json:"presences"`
-	OrderPreparationOnly bool                       `json:"order_preparation_only"`
-	Status               model.OutletStatus         `json:"status" example:"active"`
-	Jurisdiction         model.Jurisdiction         `json:"jurisdiction" example:"IR"`
-	OfferPreparationMode model.OfferPreparationMode `json:"offer_preparation_mode,omitempty"`
-	CreatedAt            time.Time                  `json:"created_at" example:"2026-01-01T00:00:00Z"`
-	UpdatedAt            time.Time                  `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+	DisplayName          string                 `json:"display_name" example:"Tehran Main Store"`
+	Presences            []model.OutletPresence `json:"presences"`
+	OrderPreparationOnly bool                   `json:"order_preparation_only"`
+	Status               model.OutletStatus     `json:"status" example:"active"`
+	Jurisdiction         model.Jurisdiction     `json:"jurisdiction" example:"IR"`
+	CreatedAt            time.Time              `json:"created_at" example:"2026-01-01T00:00:00Z"`
+	UpdatedAt            time.Time              `json:"updated_at" example:"2026-08-09T12:00:00Z"`
 }
 
 func toOutletResponses(output merchantuc.ListOutletsOutput) []outletResponse {
@@ -150,7 +149,6 @@ func toOutletResponses(output merchantuc.ListOutletsOutput) []outletResponse {
 			OrderPreparationOnly: item.OrderPreparationOnly,
 			Status:               item.Status,
 			Jurisdiction:         item.Jurisdiction,
-			OfferPreparationMode: item.OfferPreparationMode,
 			CreatedAt:            item.CreatedAt,
 			UpdatedAt:            item.UpdatedAt,
 		})

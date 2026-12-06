@@ -22,9 +22,8 @@ const merchantOutletColumns = `
 	status,
 	commercial_status,
 	presences,
- order_preparation_only,
+	order_preparation_only,
 	jurisdiction,
-	offer_preparation_mode,
 	aggregate_version,
 	created_at,
 	updated_at
@@ -40,9 +39,8 @@ const merchantOutletJoinColumns = `
 	o.status,
 	o.commercial_status,
 	o.presences,
- o.order_preparation_only,
+	o.order_preparation_only,
 	o.jurisdiction,
-	o.offer_preparation_mode,
 	o.aggregate_version,
 	o.created_at,
 	o.updated_at
@@ -58,7 +56,6 @@ func Create[Q postgres.Queryer](
 	status model.OutletStatus,
 	presences []model.OutletPresence,
 	jurisdiction model.Jurisdiction,
-	offerPreparationMode model.OfferPreparationMode,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.MerchantOutlet, error) {
@@ -69,10 +66,6 @@ func Create[Q postgres.Queryer](
 		return model.MerchantOutlet{}, err
 	}
 
-	if !offerPreparationMode.IsValid() {
-		offerPreparationMode = model.DefaultOfferPreparationMode
-	}
-
 	const query = `
 INSERT INTO merchant_outlets (
 	merchant_profile_id,
@@ -81,11 +74,10 @@ INSERT INTO merchant_outlets (
 	status,
 	presences,
 	jurisdiction,
-	offer_preparation_mode,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING` + merchantOutletColumns
 
 	return postgres.QueryOne[model.MerchantOutlet](
@@ -99,44 +91,7 @@ RETURNING` + merchantOutletColumns
 		status,
 		presences,
 		jurisdiction,
-		offerPreparationMode,
 		createdAt,
-		updatedAt,
-	)
-}
-
-// UpdateOfferPreparationMode updates the trusted Offer preparation policy for an outlet.
-func UpdateOfferPreparationMode[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	id model.MerchantOutletID,
-	mode model.OfferPreparationMode,
-	updatedAt time.Time,
-) (model.MerchantOutlet, error) {
-	const op = "merchantoutletrp.UpdateOfferPreparationMode"
-
-	if !mode.IsValid() {
-		return model.MerchantOutlet{}, fmt.Errorf("%s: invalid offer preparation mode %q", op, mode)
-	}
-
-	if err := postgres.RequiredTimes(map[string]time.Time{"updated_at": updatedAt}); err != nil {
-		return model.MerchantOutlet{}, err
-	}
-
-	const query = `
-UPDATE merchant_outlets
-SET offer_preparation_mode = $2,
-	updated_at = $3
-WHERE id = $1
-RETURNING` + merchantOutletColumns
-
-	return postgres.QueryOne[model.MerchantOutlet](
-		ctx,
-		q,
-		"update merchant outlet offer preparation mode",
-		query,
-		id,
-		mode,
 		updatedAt,
 	)
 }
@@ -195,6 +150,32 @@ WHERE t.external_pos_gps_id = $1
 		"get merchant outlet by pos gps id",
 		query,
 		posGpsID,
+	)
+}
+
+// GetEnabledPosGpsIDByOutletID returns one enabled POS/GPS identity for outletID.
+func GetEnabledPosGpsIDByOutletID[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	outletID model.MerchantOutletID,
+) (model.ExternalPosGpsID, error) {
+	const query = `
+SELECT t.external_pos_gps_id
+FROM merchant_pos_terminals t
+JOIN merchant_outlets o ON o.id = t.merchant_outlet_id
+WHERE t.merchant_outlet_id = $1
+  AND t.enabled = true
+  AND o.presences @> '["PHYSICAL"]'::jsonb
+ORDER BY t.created_at ASC, t.external_pos_gps_id ASC
+LIMIT 1
+`
+
+	return postgres.QueryOne[model.ExternalPosGpsID](
+		ctx,
+		q,
+		"get enabled pos gps id by outlet id",
+		query,
+		outletID,
 	)
 }
 
@@ -456,20 +437,19 @@ INSERT INTO merchant_outlets (
 	display_name,
 	status,
 	presences,
- order_preparation_only,
+	order_preparation_only,
 	jurisdiction,
-	offer_preparation_mode,
 	aggregate_version,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
 ON CONFLICT (external_outlet_id) DO UPDATE
 SET
 	display_name = EXCLUDED.display_name,
 	status = EXCLUDED.status,
 	presences = EXCLUDED.presences,
- order_preparation_only = EXCLUDED.order_preparation_only,
+	order_preparation_only = EXCLUDED.order_preparation_only,
 	aggregate_version = EXCLUDED.aggregate_version,
 	updated_at = EXCLUDED.updated_at
 WHERE merchant_outlets.aggregate_version < EXCLUDED.aggregate_version
@@ -490,7 +470,6 @@ RETURNING` + merchantOutletColumns
 		presences,
 		orderPreparationOnly,
 		jurisdiction,
-		model.DefaultOfferPreparationMode,
 		aggregateVersion,
 		updatedAt,
 	)

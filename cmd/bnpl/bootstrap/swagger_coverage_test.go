@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"encoding/json"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -140,7 +139,6 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 		"/api/v1/admin/agreements/{agreement_id}/document": {},
 		"/api/v1/merchant/agreements/{id}/document":        {},
 		"/api/v1/admin/business/partners/{id}/agreements/{agreement_id}/document":                  {},
-		"/api/v1/checkout-decisions/{decision_id}/contracts":                                       {},
 		"/api/v1/repayment-batches":                                                                {},
 		"/api/v1/contracts/{contract_id}/cancel":                                                   {},
 		"/api/v1/customer-credit/initiate":                                                         {},
@@ -293,20 +291,6 @@ func TestSwaggerAuthContractAndInitialCreditHasNoBody(t *testing.T) {
 					"%s must not declare gateway or terminal authentication",
 					operationKey,
 				)
-
-				if path == customerTokenCheckoutPathPrefix+"/start" &&
-					strings.EqualFold(method, http.MethodPost) {
-					for _, param := range op.Parameters {
-						if param.In == "body" {
-							require.Falsef(
-								t,
-								param.Required,
-								"%s body must be optional (empty/{} valid on first START)",
-								operationKey,
-							)
-						}
-					}
-				}
 
 				continue
 			}

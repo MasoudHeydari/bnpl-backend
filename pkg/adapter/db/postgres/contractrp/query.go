@@ -21,6 +21,10 @@ const contractColumns = `
 	credit_owner_id,
 	merchant_profile_id,
 	merchant_outlet_id,
+	purchase_channel,
+	credit_kind,
+	financing_plan_version_id,
+	financing_plan_code,
 	currency,
 	requested_amount_minor,
 	approved_financed_amount_minor,
@@ -67,6 +71,10 @@ func Create[Q postgres.Queryer](
 	creditAccountID model.CreditAccountID,
 	merchantProfileID model.MerchantProfileID,
 	merchantOutletID *model.MerchantOutletID,
+	purchaseChannel model.PurchaseChannel,
+	creditKind model.CreditKind,
+	financingPlanVersionID model.FinancingPlanVersionID,
+	financingPlanCode string,
 	currency model.Currency,
 	requestedAmountMinor uint64,
 	approvedFinancedAmountMinor uint64,
@@ -79,12 +87,42 @@ func Create[Q postgres.Queryer](
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.Contract, bool, error) {
+	const op = "contractrp.Create"
+
 	if err := postgres.RequiredTimes(map[string]time.Time{
 		"expires_at": expiresAt,
 		"created_at": createdAt,
 		"updated_at": updatedAt,
 	}); err != nil {
 		return model.Contract{}, false, err
+	}
+
+	if !purchaseChannel.IsValid() {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: unsupported purchase channel %q", op, purchaseChannel),
+			map[string]any{"purchase_channel": purchaseChannel},
+		)
+	}
+
+	if !creditKind.IsValid() {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: unsupported credit kind %q", op, creditKind),
+			map[string]any{"credit_kind": creditKind},
+		)
+	}
+
+	if financingPlanVersionID.IsZero() {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: financing plan version id is required", op),
+			nil,
+		)
+	}
+
+	if err := model.ValidateFinancingPlanCode(financingPlanCode); err != nil {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: financing plan code: %w", op, err),
+			nil,
+		)
 	}
 
 	const query = `
@@ -95,6 +133,10 @@ INSERT INTO contracts (
 	credit_account_id,
 	merchant_profile_id,
 	merchant_outlet_id,
+	purchase_channel,
+	credit_kind,
+	financing_plan_version_id,
+	financing_plan_code,
 	currency,
 	requested_amount_minor,
 	approved_financed_amount_minor,
@@ -107,7 +149,7 @@ INSERT INTO contracts (
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
 ON CONFLICT DO NOTHING
 RETURNING` + contractColumns
 
@@ -122,6 +164,10 @@ RETURNING` + contractColumns
 		creditAccountID,
 		merchantProfileID,
 		merchantOutletID,
+		purchaseChannel,
+		creditKind,
+		financingPlanVersionID,
+		financingPlanCode,
 		currency,
 		requestedAmountMinor,
 		approvedFinancedAmountMinor,

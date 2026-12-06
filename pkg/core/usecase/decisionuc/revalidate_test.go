@@ -161,6 +161,10 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		h.credit,
 		h.merchant,
 		h.branch,
+		decisionuc.StubMerchantFinancingEligibility(),
+		decisionuc.StubMerchantPurchaseChannelEligibility(),
+		decisionuc.StubFinancingPlanCatalog(),
+		decisionuc.StubAgreementRepo(),
 		h.allocation,
 		h.assignment,
 		installment,
@@ -217,11 +221,15 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		PolicyVersion: v2.Ref().Version,
 		ExpiresAt:     &h.expires,
 	}
+	planID := model.FinancingPlanID(uuid.MustParse("b2222222-2222-4222-8222-222222222201"))
 	allocation := model.CheckoutDecisionAllocation{
 		DecisionID:                  h.decisionID,
 		CustomerID:                  h.customerID,
 		MerchantProfileID:           h.merchantPID,
 		MerchantOutletID:            &h.branchPID,
+		PurchaseChannel:             model.OnlinePurchaseChannel,
+		FinancingPlanID:             planID,
+		FinancingPlanCode:           "pay_in_3",
 		RequestedAmountMinor:        100_000,
 		ApprovedFinancedAmountMinor: 100_000,
 		UpfrontAmountMinor:          0,
@@ -265,10 +273,6 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 	h.allocationTQ.EXPECT().GetByDecisionID(h.ctx, h.decisionID).Return(allocation, nil).Once()
 	h.customerTQ.EXPECT().LockByID(h.ctx, h.customerID).Return(customer, nil).Once()
 	h.merchantTQ.EXPECT().GetByID(h.ctx, h.merchantPID).Return(merchant, nil).Once()
-	h.merchantTQ.EXPECT().
-		IsCreditKindEnabled(h.ctx, h.merchantPID, testifymock.Anything).
-		Return(true, nil).
-		Once()
 	h.branchTQ.EXPECT().GetByID(h.ctx, h.branchPID).Return(branch, nil).Once()
 	h.creditTQ.EXPECT().GetByCustomerIDAndCurrency(h.ctx, h.customerID, model.IRRCurrency).Return(account, nil).Once()
 }

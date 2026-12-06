@@ -1,5 +1,3 @@
-// Package configured binds validated business terms to the reviewed checkout
-// evaluators. It does not introduce new financial algorithms or products.
 package configured
 
 import (
@@ -24,10 +22,12 @@ const FamilyCode = "checkout"
 // is not loaded in memory. All managed schedules obey this limit.
 const MaxReminderLeadDays uint = 27
 
+// Configuration is the schema-v2 checkout policy document. Installment terms
+// come from a resolved FinancingPlanVersion (see TermsFromPlan / NewFromPlan);
+// this document only lists candidate plan codes and the shared windows / caps.
 type Configuration struct {
 	CreditKind                  model.CreditKind `json:"credit_kind"`
-	InstallmentCount            int              `json:"installment_count"`
-	InitialPaymentRequired      bool             `json:"initial_payment_required"`
+	FinancingPlanCodes          []string         `json:"financing_plan_codes"`
 	DecisionTTLSeconds          uint             `json:"decision_ttl_seconds"`
 	InitialPaymentWindowSeconds uint             `json:"initial_payment_window_seconds"`
 	MaxFinancedAmountMinor      uint64           `json:"max_financed_amount_minor"`
@@ -35,83 +35,203 @@ type Configuration struct {
 	ReminderLeadDays            uint             `json:"reminder_lead_days"`
 }
 
-// DecodeConfiguration keeps the launch full-financing-only rule and current
-// product identity constraints. New kinds, plans and partial financing are
-// deliberately not enabled by changing a JSON field in phase 1.
-func DecodeConfiguration(raw json.RawMessage) (Configuration, checkout.Terms, error) {
+// DecodeConfiguration validates a schema-v2 checkout configuration. It does
+// not build checkout.Terms: installment count and initial-payment flags live
+// on the resolved FinancingPlanVersion.
+func DecodeConfiguration(raw json.RawMessage) (Configuration, error) {
+	const op = "configured.DecodeConfiguration"
+
 	var c Configuration
-	var t checkout.Terms
-	if err := dynamicpolicy.DecodeObject(raw, &c, "credit_kind", "installment_count", "initial_payment_required", "decision_ttl_seconds", "initial_payment_window_seconds", "max_financed_amount_minor", "grace_period_days", "reminder_lead_days"); err != nil {
-		return c, t, err
+	if err := dynamicpolicy.DecodeObject(
+		raw,
+		&c,
+		"credit_kind",
+		"financing_plan_codes",
+		"decision_ttl_seconds",
+		"initial_payment_window_seconds",
+		"max_financed_amount_minor",
+		"grace_period_days",
+		"reminder_lead_days",
+	); err != nil {
+		return c, fmt.Errorf("%s: %w", op, err)
 	}
-	if c.DecisionTTLSeconds < 1 || c.DecisionTTLSeconds > 3600 || c.InitialPaymentWindowSeconds > 3600 || c.MaxFinancedAmountMinor > math.MaxInt64 || c.ReminderLeadDays > MaxReminderLeadDays {
-		return c, t, fmt.Errorf("checkout configuration exceeds supported bounds")
+
+	if c.DecisionTTLSeconds < 1 ||
+		c.DecisionTTLSeconds > 3600 ||
+		c.InitialPaymentWindowSeconds > 3600 ||
+		c.MaxFinancedAmountMinor == 0 ||
+		c.MaxFinancedAmountMinor > math.MaxInt64 ||
+		c.ReminderLeadDays < 1 ||
+		c.ReminderLeadDays > MaxReminderLeadDays {
+		return c, fmt.Errorf("%s: checkout configuration exceeds supported bounds", op)
 	}
+
 	switch c.CreditKind {
-	case model.PayInInstallmentsCreditKind:
-		if c.InstallmentCount != 3 && c.InstallmentCount != 4 {
-			return c, t, fmt.Errorf("unsupported installment count")
+	case model.PayInInstallmentsCreditKind, model.PayNextMonthCreditKind:
+		// credit_kind remains for assignment matching via ImplicitConditions.
+	default:
+		return c, fmt.Errorf("%s: unsupported credit kind", op)
+	}
+
+	if len(c.FinancingPlanCodes) < 1 {
+		return c, fmt.Errorf("%s: financing_plan_codes must contain at least one code", op)
+	}
+
+	seen := make(map[string]struct{}, len(c.FinancingPlanCodes))
+	for i, code := range c.FinancingPlanCodes {
+		if err := model.ValidateFinancingPlanCode(code); err != nil {
+			return c, fmt.Errorf("%s: financing_plan_codes[%d]: %w", op, i, err)
 		}
-		if c.InitialPaymentRequired {
+
+		if _, ok := seen[code]; ok {
+			return c, fmt.Errorf("%s: financing_plan_codes contains duplicate %q", op, code)
+		}
+
+		seen[code] = struct{}{}
+	}
+
+	return c, nil
+}
+
+// TermsFromPlan builds checkout.Terms from a resolved plan version and the
+// shared windows/caps on the policy configuration.
+//
+// Interim mapping: InitialPaymentRequired + InstallmentCount select the
+// existing v1/v2/v3 evaluator shape (activation mode, due-date rule, cadence).
+// The frozen FinancingPlanCode/version on the decision is already the source of
+// truth for plan identity; driving schedules from FinancingSchedule /
+// FinancingPlanVersion.Schedule() is the next step.
+func TermsFromPlan(cfg Configuration, version model.FinancingPlanVersion) (checkout.Terms, error) {
+	const op = "configured.TermsFromPlan"
+
+	if version.InstallmentCount < 1 {
+		return checkout.Terms{}, fmt.Errorf("%s: plan version installment count must be positive", op)
+	}
+
+	var t checkout.Terms
+
+	switch cfg.CreditKind {
+	case model.PayNextMonthCreditKind:
+		if version.InstallmentCount != 1 || version.InitialPaymentRequired {
+			return checkout.Terms{}, fmt.Errorf(
+				"%s: pay_next_month requires one deferred installment without an initial payment",
+				op,
+			)
+		}
+
+		t = v3.New().Terms()
+
+	case model.PayInInstallmentsCreditKind:
+		if version.InitialPaymentRequired {
 			t = v1.New().Terms()
 		} else {
 			t = v2.New().Terms()
 		}
-	case model.PayNextMonthCreditKind:
-		if c.InstallmentCount != 1 || c.InitialPaymentRequired {
-			return c, t, fmt.Errorf("monthly credit requires one deferred payment")
-		}
-		t = v3.New().Terms()
+
 	default:
-		return c, t, fmt.Errorf("unsupported credit kind")
+		return checkout.Terms{}, fmt.Errorf("%s: unsupported credit kind", op)
 	}
-	t.InstallmentCount = c.InstallmentCount
-	t.DecisionTTL = time.Duration(c.DecisionTTLSeconds) * time.Second
-	t.FirstInstallmentPaymentWindow = time.Duration(c.InitialPaymentWindowSeconds) * time.Second
-	t.MaxFinancedAmountMinor = c.MaxFinancedAmountMinor
+
+	t.CreditKind = cfg.CreditKind
+	t.InstallmentCount = version.InstallmentCount
+	t.DecisionTTL = time.Duration(cfg.DecisionTTLSeconds) * time.Second
+	t.FirstInstallmentPaymentWindow = time.Duration(cfg.InitialPaymentWindowSeconds) * time.Second
+	t.MaxFinancedAmountMinor = cfg.MaxFinancedAmountMinor
 	t.FinancingMode = checkout.FullFinancingOnly
-	t.Repayment.GracePeriodDays = c.GracePeriodDays
-	t.Repayment.Reminder.LeadDays = c.ReminderLeadDays
-	if err := checkout.ValidateTerms(t); err != nil {
-		return c, t, err
+	t.Repayment.GracePeriodDays = cfg.GracePeriodDays
+	t.Repayment.Reminder.LeadDays = cfg.ReminderLeadDays
+
+	if version.InitialPaymentRequired {
+		t.ActivationMode = checkout.ActivationAfterInitialPayment
+		if t.FirstInstallmentPaymentWindow == 0 {
+			return checkout.Terms{}, fmt.Errorf(
+				"%s: initial payment plans require a positive initial_payment_window_seconds",
+				op,
+			)
+		}
+	} else {
+		t.ActivationMode = checkout.ActivationAfterMerchantFunding
+		t.FirstInstallmentPaymentWindow = 0
 	}
-	return c, t, nil
+
+	if err := checkout.ValidateTerms(t); err != nil {
+		return checkout.Terms{}, fmt.Errorf("%s: %w", op, err)
+	}
+
+	return t, nil
+}
+
+// NewFromPlan binds a policy reference to terms derived from cfg + the resolved
+// FinancingPlanVersion.
+func NewFromPlan(
+	ref policy.Ref,
+	cfg Configuration,
+	version model.FinancingPlanVersion,
+) (checkout.Policy, error) {
+	const op = "configured.NewFromPlan"
+
+	if ref.ID == "" || ref.Version == "" {
+		return nil, fmt.Errorf("%s: policy reference required", op)
+	}
+
+	t, err := TermsFromPlan(cfg, version)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+
+	if cfg.CreditKind == model.PayNextMonthCreditKind {
+		return v3.NewConfigured(ref, t), nil
+	}
+
+	if version.InitialPaymentRequired {
+		return v1.NewConfigured(ref, t), nil
+	}
+
+	return v2.NewConfigured(ref, t), nil
 }
 
 func Family() dynamicpolicy.Family {
-	return dynamicpolicy.Family{Scopes: []string{"global", "credit_owner", "credit_group", "merchant_profile"}, Code: FamilyCode, SchemaVersion: 1, Composition: dynamicpolicy.CompositionFirstMatch, EvaluatorVersion: "v1", Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["credit_kind","installment_count","initial_payment_required","decision_ttl_seconds","initial_payment_window_seconds","max_financed_amount_minor","grace_period_days","reminder_lead_days"],"properties":{"credit_kind":{"enum":["pay_in_installments","pay_next_month"]},"installment_count":{"enum":[1,3,4]},"initial_payment_required":{"type":"boolean"},"decision_ttl_seconds":{"type":"integer","minimum":1,"maximum":3600},"initial_payment_window_seconds":{"type":"integer","minimum":0,"maximum":3600},"max_financed_amount_minor":{"type":"integer","minimum":1,"maximum":9223372036854775807},"grace_period_days":{"type":"integer","minimum":0,"maximum":31},"reminder_lead_days":{"type":"integer","minimum":1,"maximum":27}}}`), Fields: map[string]condition.Kind{"credit_kind": condition.String, "currency": condition.String, "requested_amount_minor": condition.Integer}, ImplicitConditions: func(raw json.RawMessage) (*condition.Expression, error) {
-		c, _, err := DecodeConfiguration(raw)
-		if err != nil {
-			return nil, err
-		}
-		kind, err := json.Marshal(c.CreditKind)
-		if err != nil {
-			return nil, err
-		}
-		return &condition.Expression{Field: "credit_kind", Operator: "eq", Value: kind}, nil
-	}, Validate: func(raw json.RawMessage) error { _, _, err := DecodeConfiguration(raw); return err }}
+	return dynamicpolicy.Family{
+		Scopes:           []string{"global", "credit_owner", "credit_group", "merchant_profile"},
+		Code:             FamilyCode,
+		SchemaVersion:    2,
+		Composition:      dynamicpolicy.CompositionFirstMatch,
+		EvaluatorVersion: "v1",
+		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["credit_kind","financing_plan_codes","decision_ttl_seconds","initial_payment_window_seconds","max_financed_amount_minor","grace_period_days","reminder_lead_days"],"properties":{"credit_kind":{"enum":["pay_in_installments","pay_next_month"]},"financing_plan_codes":{"type":"array","minItems":1,"items":{"type":"string","pattern":"^[a-z][a-z0-9_]{0,63}$"}},"decision_ttl_seconds":{"type":"integer","minimum":1,"maximum":3600},"initial_payment_window_seconds":{"type":"integer","minimum":0,"maximum":3600},"max_financed_amount_minor":{"type":"integer","minimum":1,"maximum":9223372036854775807},"grace_period_days":{"type":"integer","minimum":0,"maximum":31},"reminder_lead_days":{"type":"integer","minimum":1,"maximum":27}}}`),
+		Fields: map[string]condition.Kind{
+			"credit_kind":            condition.String,
+			"currency":               condition.String,
+			"requested_amount_minor": condition.Integer,
+		},
+		ImplicitConditions: func(raw json.RawMessage) (*condition.Expression, error) {
+			c, err := DecodeConfiguration(raw)
+			if err != nil {
+				return nil, err
+			}
+
+			kind, err := json.Marshal(c.CreditKind)
+			if err != nil {
+				return nil, err
+			}
+
+			return &condition.Expression{Field: "credit_kind", Operator: "eq", Value: kind}, nil
+		},
+		Validate: func(raw json.RawMessage) error {
+			_, err := DecodeConfiguration(raw)
+
+			return err
+		},
+	}
 }
 
 func Facts(kind model.CreditKind, currency model.Currency, amount uint64) map[string]condition.Value {
 	if amount > math.MaxInt64 {
 		amount = math.MaxInt64
 	}
-	return map[string]condition.Value{"credit_kind": condition.StringValue(string(model.EffectiveCreditKind(kind))), "currency": condition.StringValue(string(currency)), "requested_amount_minor": condition.IntegerValue(int64(amount))}
-}
 
-func New(ref policy.Ref, raw json.RawMessage) (checkout.Policy, error) {
-	c, t, err := DecodeConfiguration(raw)
-	if err != nil {
-		return nil, err
+	return map[string]condition.Value{
+		"credit_kind":            condition.StringValue(string(model.EffectiveCreditKind(kind))),
+		"currency":               condition.StringValue(string(currency)),
+		"requested_amount_minor": condition.IntegerValue(int64(amount)),
 	}
-	if ref.ID == "" || ref.Version == "" {
-		return nil, fmt.Errorf("policy reference required")
-	}
-	if c.CreditKind == model.PayNextMonthCreditKind {
-		return v3.NewConfigured(ref, t), nil
-	}
-	if c.InitialPaymentRequired {
-		return v1.NewConfigured(ref, t), nil
-	}
-	return v2.NewConfigured(ref, t), nil
 }

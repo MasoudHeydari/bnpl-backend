@@ -177,8 +177,7 @@ func addCheckout(s *Store, p checkout.Policy) error {
 
 	raw, err := json.Marshal(configuredcheckout.Configuration{
 		CreditKind:                  model.EffectiveCreditKind(terms.CreditKind),
-		InstallmentCount:            terms.InstallmentCount,
-		InitialPaymentRequired:      terms.ActivationMode == checkout.ActivationAfterInitialPayment,
+		FinancingPlanCodes:          []string{checkoutFinancingPlanCode(terms)},
 		DecisionTTLSeconds:          uint(terms.DecisionTTL / time.Second),
 		InitialPaymentWindowSeconds: uint(terms.FirstInstallmentPaymentWindow / time.Second),
 		MaxFinancedAmountMinor:      terms.MaxFinancedAmountMinor,
@@ -195,6 +194,34 @@ func addCheckout(s *Store, p checkout.Policy) error {
 		Version:       p.Ref().Version,
 		Configuration: raw,
 	})
+}
+
+// checkoutFinancingPlanCode maps compiled fixture terms onto the stable plan
+// codes seeded in 000_dev.sql so ResolveCheckoutFinancingPlan can resolve them
+// in integration environments.
+func checkoutFinancingPlanCode(terms checkout.Terms) string {
+	kind := model.EffectiveCreditKind(terms.CreditKind)
+	if kind == model.PayNextMonthCreditKind {
+		return "pay_next_month"
+	}
+
+	if terms.ActivationMode == checkout.ActivationAfterInitialPayment {
+		return "pay_in_4_upfront"
+	}
+
+	switch terms.InstallmentCount {
+	case 3:
+		return "pay_in_3"
+
+	case 4:
+		return "pay_in_4"
+
+	case 5:
+		return "pay_in_5"
+
+	default:
+		return "pay_in_4_upfront"
+	}
 }
 
 // WithCollections seeds the compiled Collections v3 terms as the global

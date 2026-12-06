@@ -8,13 +8,7 @@ import (
 )
 
 // MerchantProfileQueryer defines read-only merchant profile operations.
-//
-// MerchantProductEligibilityQueryer is embedded because production adapters
-// expose credit-product eligibility on the same merchant-profile queryer.
-// Callers that need product authorization type-assert through this surface.
 type MerchantProfileQueryer interface {
-	MerchantProductEligibilityQueryer
-
 	// GetByID returns the merchant profile identified by id.
 	GetByID(
 		ctx context.Context,
@@ -38,10 +32,6 @@ type MerchantProfileConnQueryer interface {
 type MerchantProfileTxQueryer interface {
 	// MerchantProfileQueryer provides shared merchant profile query operations.
 	MerchantProfileQueryer
-
-	// MerchantProductEligibilityTxQueryer provides the authorization-scoped
-	// credit product eligibility write used by merchant administration.
-	MerchantProductEligibilityTxQueryer
 
 	// Create stores a new merchant profile inside the current transaction.
 	Create(

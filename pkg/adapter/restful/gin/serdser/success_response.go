@@ -104,13 +104,6 @@ const (
 	// SuccessCodeMerchantProfileRetrieved indicates that the merchant profile was returned.
 	SuccessCodeMerchantProfileRetrieved SuccessCode = "MERCHANT_PROFILE_RETRIEVED"
 
-	// SuccessCodeMerchantCreditKindsListed indicates that a merchant's credit kind eligibility was listed.
-	SuccessCodeMerchantCreditKindsListed SuccessCode = "MERCHANT_CREDIT_KINDS_LISTED"
-
-	// SuccessCodeMerchantCreditKindUpdated indicates that a merchant credit kind was enabled or disabled
-	// (or already had the requested state).
-	SuccessCodeMerchantCreditKindUpdated SuccessCode = "MERCHANT_CREDIT_KIND_UPDATED"
-
 	// SuccessCodeInstallmentPaymentsListed indicates that installment payment history was listed.
 	SuccessCodeInstallmentPaymentsListed SuccessCode = "INSTALLMENT_PAYMENTS_LISTED"
 
@@ -271,10 +264,6 @@ var (
 	SuccessMessageMerchantOutletsListed = SuccessMessageKey{value: "success.merchant_outlets_listed"}
 	// SuccessMessageMerchantProfileReturned reports a successful merchant-profile lookup.
 	SuccessMessageMerchantProfileReturned = SuccessMessageKey{value: "success.merchant_profile_returned"}
-	// SuccessMessageMerchantCreditKindsListed reports a successful merchant credit kind eligibility listing.
-	SuccessMessageMerchantCreditKindsListed = SuccessMessageKey{value: "success.merchant_credit_kinds_listed"}
-	// SuccessMessageMerchantCreditKindUpdated reports a successful merchant credit kind eligibility update.
-	SuccessMessageMerchantCreditKindUpdated = SuccessMessageKey{value: "success.merchant_credit_kind_updated"}
 	// SuccessMessageMerchantSalesListed reports a successful merchant-sales listing.
 	SuccessMessageMerchantSalesListed = SuccessMessageKey{value: "success.merchant_sales_listed"}
 	// SuccessMessageMerchantCommissionReturned reports a successful merchant commission lookup.

@@ -44,6 +44,8 @@ func (h *harness) partnerRequest(mods ...func(*CheckoutSessionRequest)) CreatePa
 	return CreatePartnerInput{
 		CheckoutSessionRequest: request,
 		CustomerPhone:          "+989121234567",
+		PurchaseChannel:        model.OnlinePurchaseChannel,
+		MerchantTerminalID:     model.MerchantTerminalID(uuid.MustParse("11111111-1111-1111-1111-111111111111")),
 	}
 }
 
@@ -105,8 +107,7 @@ func (h *harness) expectNewAttemptCreated() model.CheckoutSession {
 			ID:                   branchID,
 			ExternalMerchantID:   h.merchantID,
 			Status:               model.ActiveOutletStatus,
-			OfferPreparationMode: h.branchOfferMode,
-		}, nil).Once()
+					}, nil).Once()
 	h.sessionTx.EXPECT().
 		GetReturnDestination(h.ctx, branchID, testReturnDestination).
 		Return(model.MerchantReturnDestination{
@@ -131,13 +132,14 @@ func (h *harness) expectNewAttemptCreated() model.CheckoutSession {
 	created.Origin = model.ExternalPartnerCheckoutSessionOrigin
 	created.CustomerPhoneCiphertext = &phoneCiphertext
 	created.CustomerPhoneKeyID = &phoneKeyID
-	created.OfferPreparationMode = h.branchOfferMode
-
+	
 	h.sessionTx.EXPECT().
 		Create(
 			h.ctx,
 			h.merchantPID,
 			branchID,
+			model.OnlinePurchaseChannel,
+			testifymock.AnythingOfType("*model.MerchantTerminalID"),
 			testMerchantOrderID,
 			testAttemptKey,
 			testifymock.AnythingOfType("model.CheckoutSessionToken"),
@@ -145,7 +147,7 @@ func (h *harness) expectNewAttemptCreated() model.CheckoutSession {
 			testCustomerReference,
 			testifymock.AnythingOfType("*string"),
 			testifymock.AnythingOfType("*string"),
-			h.branchOfferMode,
+			model.CreditKind(""),
 			(*model.CustomerID)(nil),
 			testReturnDestination,
 			"https://shop.example/return",
@@ -357,38 +359,15 @@ func TestCreatePartner_IdempotentReplayIgnoresLaterBranchPolicyChange(t *testing
 	// Session was created under on_create. The branch may now be on_start;
 	// replay must preserve the snapshotted mode and must not conflict.
 	existing := h.session(func(s *model.CheckoutSession) {
-		s.OfferPreparationMode = model.OfferPreparationOnCreate
 		s.CustomerID = &h.customerID
 		s.DecisionID = &h.decisionID
 	})
-	h.branchOfferMode = model.OfferPreparationOnStart
 	h.expectPartnerReplayByKey(existing)
 
 	output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
 	require.NoError(t, err)
 	require.Equal(t, CreateResultAlreadyExists, output.Result)
-	require.Equal(t, model.OfferPreparationOnCreate, output.Session.EffectiveOfferPreparationMode())
-	require.Nil(t, output.Offer)
-	require.Len(t, output.CreditKinds, 2)
-}
-
-func TestCreatePartner_SnapshotsOfferPreparationModeOntoSession(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	h.expectPool(0, 3)
-	h.expectActiveMerchant()
-	h.expectNoExistingSession()
-	created := h.expectNewAttemptCreated()
-	unbound := created
-	bound := created
-	bound.CustomerID = &h.customerID
-	h.expectPartnerCreateCustomerBind(unbound, bound)
-
-	output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
-	require.NoError(t, err)
-	require.Equal(t, CreateResultCreated, output.Result)
-	require.Equal(t, model.OfferPreparationOnCreate, output.Session.EffectiveOfferPreparationMode())
+	require.Equal(t, existing.ID, output.Session.ID)
 }
 
 func TestCreatePartner_IdentityNotFound_ReturnsPhoneUnavailableError(t *testing.T) {
@@ -494,49 +473,7 @@ func TestCreatePartner_BNPLProfileMissing_ReturnsPhoneUnavailableError(t *testin
 }
 
 func TestCreatePartner_CreditLimitMissing_SurfacesInCreditKindsPreview(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	h.expectPool(0, 3)
-	h.expectActiveMerchant()
-	h.expectKeyNotFound()
-
-	previous := h.session(
-		withStatus(model.ExpiredCheckoutSessionStatus),
-		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
-	)
-	h.expectPartnerOrderLookup(previous)
-
-	created := h.expectNewAttemptCreated()
-	unbound := created
-	bound := created
-	bound.CustomerID = &h.customerID
-	h.expectPartnerCreateCustomerBind(unbound, bound)
-
-	output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
-	require.NoError(t, err)
-	require.Equal(t, CreateResultCreated, output.Result)
-	require.Nil(t, output.Offer)
-	require.Empty(t, h.decisions.calls)
-	require.Len(t, output.CreditKinds, 2)
-
-	byKind := map[model.CreditKind]CreditKindPreview{}
-	for _, preview := range output.CreditKinds {
-		byKind[preview.Kind] = preview
-	}
-
-	installments := byKind[model.PayInInstallmentsCreditKind]
-	require.False(t, installments.Available)
-	require.NotNil(t, installments.Reason)
-	// The managed Runtime selects the seeded pay_in_4 terms, which always use
-	// full financing, so availability is decided by the missing credit account.
-	require.Equal(t, "CREDIT_NOT_ASSIGNED", installments.Reason.Code)
-	require.Equal(t, model.PayIn4RepaymentPlan, installments.RepaymentPlan)
-	require.Equal(t, 4, installments.InstallmentCount)
-	require.False(t, byKind[model.PayNextMonthCreditKind].Available)
-	require.NotNil(t, byKind[model.PayNextMonthCreditKind].Reason)
-	require.Equal(t, "MERCHANT_CREDIT_KIND_DISABLED", byKind[model.PayNextMonthCreditKind].Reason.Code)
-	require.Empty(t, h.notificationCalls)
+	t.Skip("Phase 5: partner Create no longer returns credit_kinds")
 }
 
 func TestCreatePartner_UnsupportedCustomerStatusFailsClosed(t *testing.T) {
@@ -568,6 +505,7 @@ func TestCreatePartner_UnsupportedCustomerStatusFailsClosed(t *testing.T) {
 }
 
 func TestCreatePartner_BindsCustomerAndReturnsCreditKindsWithoutOffer(t *testing.T) {
+	// Phase 5: partner Create binds customer but returns no credit_kinds.
 	t.Parallel()
 
 	h := newHarness(t)
@@ -592,40 +530,9 @@ func TestCreatePartner_BindsCustomerAndReturnsCreditKindsWithoutOffer(t *testing
 	require.Equal(t, CreateResultCreated, output.Result)
 	require.NotNil(t, output.Session.CustomerID)
 	require.Nil(t, output.Session.DecisionID)
-	require.Nil(t, output.Offer)
-	require.Len(t, output.CreditKinds, 2)
 	require.Len(t, h.identityCalls, 1)
 	require.Empty(t, h.decisions.calls)
 	require.Empty(t, h.notificationCalls)
-}
-
-func TestCreatePartner_BranchOfferPreparationModeIsAuthoritative(t *testing.T) {
-	t.Parallel()
-
-	t.Run("on_start binds customer but defers offer", func(t *testing.T) {
-		t.Parallel()
-
-		h := newHarness(t)
-		h.branchOfferMode = model.OfferPreparationOnStart
-		h.expectPool(0, 2)
-		h.expectActiveMerchant()
-		h.expectNoExistingSession()
-		created := h.expectNewAttemptCreated()
-		unbound := created
-		bound := created
-		bound.CustomerID = &h.customerID
-		h.expectPartnerCreateCustomerBind(unbound, bound)
-
-		output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
-		require.NoError(t, err)
-		require.Equal(t, CreateResultCreated, output.Result)
-		require.Equal(t, model.OfferPreparationOnStart, output.Session.EffectiveOfferPreparationMode())
-		require.Nil(t, output.Offer)
-		require.Equal(t, bound.ID, output.Session.ID)
-		require.NotNil(t, output.Session.CustomerID)
-		require.Len(t, h.identityCalls, 1)
-		require.Empty(t, h.decisions.calls)
-	})
 }
 
 // A replay after the original checkout was canceled must not disclose fresh
@@ -641,6 +548,5 @@ func TestCreatePartner_CanceledReplayDoesNotPreviewCredit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, CreateResultAlreadyExists, output.Result)
 	require.Equal(t, model.CanceledCheckoutSessionStatus, output.Session.Status)
-	require.Empty(t, output.CreditKinds)
 	require.Empty(t, h.identityCalls)
 }

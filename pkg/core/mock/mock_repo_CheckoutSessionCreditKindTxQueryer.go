@@ -39,12 +39,12 @@ func (_m *CheckoutSessionCreditKindTxQueryer) EXPECT() *CheckoutSessionCreditKin
 	return &CheckoutSessionCreditKindTxQueryer_Expecter{mock: &_m.Mock}
 }
 
-// ReplaceCreditKindAndInvalidateEvaluation provides a mock function for the type CheckoutSessionCreditKindTxQueryer
-func (_mock *CheckoutSessionCreditKindTxQueryer) ReplaceCreditKindAndInvalidateEvaluation(context1 context.Context, checkoutSessionID model.CheckoutSessionID, creditKind model.CreditKind, n int, decisionID *model.DecisionID, time1 time.Time) (model.CheckoutSession, error) {
+// ReplaceSelectedCreditKindAndInvalidateEvaluation provides a mock function for the type CheckoutSessionCreditKindTxQueryer
+func (_mock *CheckoutSessionCreditKindTxQueryer) ReplaceSelectedCreditKindAndInvalidateEvaluation(context1 context.Context, checkoutSessionID model.CheckoutSessionID, creditKind model.CreditKind, n int, decisionID *model.DecisionID, time1 time.Time) (model.CheckoutSession, error) {
 	ret := _mock.Called(context1, checkoutSessionID, creditKind, n, decisionID, time1)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ReplaceCreditKindAndInvalidateEvaluation")
+		panic("no return value specified for ReplaceSelectedCreditKindAndInvalidateEvaluation")
 	}
 
 	var r0 model.CheckoutSession
@@ -65,23 +65,23 @@ func (_mock *CheckoutSessionCreditKindTxQueryer) ReplaceCreditKindAndInvalidateE
 	return r0, r1
 }
 
-// CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReplaceCreditKindAndInvalidateEvaluation'
-type CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call struct {
+// CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReplaceSelectedCreditKindAndInvalidateEvaluation'
+type CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call struct {
 	*mock.Call
 }
 
-// ReplaceCreditKindAndInvalidateEvaluation is a helper method to define mock.On call
+// ReplaceSelectedCreditKindAndInvalidateEvaluation is a helper method to define mock.On call
 //   - context1 context.Context
 //   - checkoutSessionID model.CheckoutSessionID
 //   - creditKind model.CreditKind
 //   - n int
 //   - decisionID *model.DecisionID
 //   - time1 time.Time
-func (_e *CheckoutSessionCreditKindTxQueryer_Expecter) ReplaceCreditKindAndInvalidateEvaluation(context1 any, checkoutSessionID any, creditKind any, n any, decisionID any, time1 any) *CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call {
-	return &CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call{Call: _e.mock.On("ReplaceCreditKindAndInvalidateEvaluation", context1, checkoutSessionID, creditKind, n, decisionID, time1)}
+func (_e *CheckoutSessionCreditKindTxQueryer_Expecter) ReplaceSelectedCreditKindAndInvalidateEvaluation(context1 any, checkoutSessionID any, creditKind any, n any, decisionID any, time1 any) *CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call {
+	return &CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call{Call: _e.mock.On("ReplaceSelectedCreditKindAndInvalidateEvaluation", context1, checkoutSessionID, creditKind, n, decisionID, time1)}
 }
 
-func (_c *CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call) Run(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, creditKind model.CreditKind, n int, decisionID *model.DecisionID, time1 time.Time)) *CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call {
+func (_c *CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call) Run(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, creditKind model.CreditKind, n int, decisionID *model.DecisionID, time1 time.Time)) *CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -119,12 +119,90 @@ func (_c *CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvalu
 	return _c
 }
 
-func (_c *CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call) Return(checkoutSession model.CheckoutSession, err error) *CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call {
+func (_c *CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call) Return(checkoutSession model.CheckoutSession, err error) *CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call {
 	_c.Call.Return(checkoutSession, err)
 	return _c
 }
 
-func (_c *CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call) RunAndReturn(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, creditKind model.CreditKind, n int, decisionID *model.DecisionID, time1 time.Time) (model.CheckoutSession, error)) *CheckoutSessionCreditKindTxQueryer_ReplaceCreditKindAndInvalidateEvaluation_Call {
+func (_c *CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call) RunAndReturn(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, creditKind model.CreditKind, n int, decisionID *model.DecisionID, time1 time.Time) (model.CheckoutSession, error)) *CheckoutSessionCreditKindTxQueryer_ReplaceSelectedCreditKindAndInvalidateEvaluation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetPreferredCreditKind provides a mock function for the type CheckoutSessionCreditKindTxQueryer
+func (_mock *CheckoutSessionCreditKindTxQueryer) SetPreferredCreditKind(context1 context.Context, checkoutSessionID model.CheckoutSessionID, creditKind model.CreditKind, time1 time.Time) (model.CheckoutSession, error) {
+	ret := _mock.Called(context1, checkoutSessionID, creditKind, time1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetPreferredCreditKind")
+	}
+
+	var r0 model.CheckoutSession
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CheckoutSessionID, model.CreditKind, time.Time) (model.CheckoutSession, error)); ok {
+		return returnFunc(context1, checkoutSessionID, creditKind, time1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CheckoutSessionID, model.CreditKind, time.Time) model.CheckoutSession); ok {
+		r0 = returnFunc(context1, checkoutSessionID, creditKind, time1)
+	} else {
+		r0 = ret.Get(0).(model.CheckoutSession)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.CheckoutSessionID, model.CreditKind, time.Time) error); ok {
+		r1 = returnFunc(context1, checkoutSessionID, creditKind, time1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetPreferredCreditKind'
+type CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call struct {
+	*mock.Call
+}
+
+// SetPreferredCreditKind is a helper method to define mock.On call
+//   - context1 context.Context
+//   - checkoutSessionID model.CheckoutSessionID
+//   - creditKind model.CreditKind
+//   - time1 time.Time
+func (_e *CheckoutSessionCreditKindTxQueryer_Expecter) SetPreferredCreditKind(context1 any, checkoutSessionID any, creditKind any, time1 any) *CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call {
+	return &CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call{Call: _e.mock.On("SetPreferredCreditKind", context1, checkoutSessionID, creditKind, time1)}
+}
+
+func (_c *CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call) Run(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, creditKind model.CreditKind, time1 time.Time)) *CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.CheckoutSessionID
+		if args[1] != nil {
+			arg1 = args[1].(model.CheckoutSessionID)
+		}
+		var arg2 model.CreditKind
+		if args[2] != nil {
+			arg2 = args[2].(model.CreditKind)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call) Return(checkoutSession model.CheckoutSession, err error) *CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call {
+	_c.Call.Return(checkoutSession, err)
+	return _c
+}
+
+func (_c *CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call) RunAndReturn(run func(context1 context.Context, checkoutSessionID model.CheckoutSessionID, creditKind model.CreditKind, time1 time.Time) (model.CheckoutSession, error)) *CheckoutSessionCreditKindTxQueryer_SetPreferredCreditKind_Call {
 	_c.Call.Return(run)
 	return _c
 }

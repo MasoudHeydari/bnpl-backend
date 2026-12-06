@@ -14,6 +14,10 @@ type ProvisionInput struct {
 	// ExternalOutletID is the outlet that will own the terminal.
 	ExternalOutletID model.ExternalOutletID
 
+	// Channel is the trusted sales channel this terminal will mint for Partner
+	// Create (online or pos only; payment_link is never a terminal channel).
+	Channel model.PurchaseChannel
+
 	// IdempotencyKey makes retries return the same terminal and API key.
 	IdempotencyKey string
 }

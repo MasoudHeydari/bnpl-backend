@@ -2,18 +2,19 @@
 
 > **Audience:** Partner backend, frontend, QA and operations teams (Damz, Digikala and every other merchant).  
 > **Language:** English · [فارسی](partner-checkout.md)  
-> **Wire update (2026-11-23):** After durable Financial Core success the session enters `verify_pending`. Merchants fulfill only after Partner `POST .../verify` (or Inquiry `status=verified_by_merchant`). Lifecycle merchant webhooks are removed. Dual credit + Partner `PUT .../credit-kind` remain as of 2026-11-20. External-ID rename delta: [changelog](../frontend/bnpl-frontend-external-ids-changelog.en.md).  
+> **Wire update (2026-12-07):** Phase 5 complete — Partner Checkout Session for online and POS; Hosted customer selection + OTP; direct `POST /checkout-decisions` **deleted**. After durable FC success the session enters `verify_pending`; fulfill only after Partner `POST .../verify`. Dual credit + Partner preference `PUT .../credit-kind` remain. External-ID delta: [changelog](../frontend/bnpl-frontend-external-ids-changelog.en.md).  
 > **API base path:** `/api/v1`. Ask BNPL for actual Sandbox/Production origins, terminal credentials and Hosted Checkout URL.  
-> **Related BNPL-owned UI guide:** [Frontend (EN)](../frontend/bnpl-frontend.en.md) / [فارسی](../frontend/bnpl-frontend.fa.md).
+> **Related BNPL-owned UI guide:** [Frontend (EN)](../frontend/bnpl-frontend.en.md) / [فارسی](../frontend/bnpl-frontend.fa.md).  
+> **Architecture / delivery:** [checkout-architecture.md](../architecture/checkout-architecture.md), [phase-5-checkout.md](../delivery/phase-5-checkout.md). `payment_link` issuance is Phase 6 (not started).
 
-This is the **single partner integration contract**. Merchant origin ("internal" Damz vs "external" Digikala) does **not** select different APIs. All partner backends use terminal authentication and the same route family. What differs is **server-side Merchant/Branch configuration**, including `offer_preparation_mode`.
+This is the **single partner integration contract**. Merchant origin ("internal" Damz vs "external" Digikala) does **not** select different APIs. All partner backends use terminal authentication and the same route family. What differs is **server-side Merchant/Outlet configuration** (including terminal `channel` for online vs POS). `offer_preparation_mode` is removed in Phase 5 — Decision/Offer are created only after the customer selects a credit kind on Hosted Checkout. Direct `POST /api/v1/checkout-decisions` is **deleted**; use Partner Checkout Session for online and POS.
 
 ## 1. Principles and responsibilities
 
 1. **Merchant backend** makes `/api/v1/partner/**` calls with `X-Terminal-Id` and `X-API-Key`. It never exposes either secret in JavaScript/browser code.
-2. **Merchant storefront** presents BNPL `credit_kinds[]` eligibility and collects the customer's product choice; the **merchant backend** records it with Partner `PUT .../credit-kind` before redirect.
-3. **Merchant frontend** navigates the user to the exact opaque `checkout_url` returned by BNPL; it must not construct an alternative URL or choose the credit product inside Hosted Checkout.
-4. **BNPL Hosted Checkout frontend** calls public-token routes `/api/v1/checkout-sessions/{token}/**`, uses SMS OTP for confirmation, and interacts with the payment provider only through redirect. It cannot override Partner-selected `credit_kind`.
+2. **Merchant backend** may optionally record a **preferred** credit kind with Partner `PUT .../credit-kind` (Hosted UI default only). It does not restrict Hosted options and does not create an Offer.
+3. **Merchant frontend** navigates the user to the exact opaque `checkout_url` returned by BNPL; it must not construct an alternative URL.
+4. **BNPL Hosted Checkout frontend** calls public-token routes `/api/v1/checkout-sessions/{token}/**`, lets the customer `PUT .../selection`, uses SMS OTP for confirmation, and interacts with the payment provider only through redirect.
 5. **Merchant backend** records acceptance with Partner `POST .../verify` while Inquiry shows `verify_pending`, then treats Inquiry `status=verified_by_merchant` as the fulfillable outcome. Neither browser return nor PSP redirects prove payment or authorize fulfillment.
 6. Applying an order fulfillment transition on the merchant side must be **idempotent**.
 
@@ -25,19 +26,17 @@ The existing code's `InternalCheckoutSessionOrigin` is an internal domain distin
 Merchant Backend -- X-Terminal-Id / X-API-Key --> BNPL /api/v1/partner/
           |
           +-- POST /partner/checkout-sessions
-          |    <-- cs_ token, checkout_url, evaluation_generation, credit_kinds[] preview
+          |    <-- cs_ token, checkout_url, evaluation_generation, purchase_channel
           |        (Create does NOT select a product and does NOT prepare offers)
           |
-Merchant storefront -- show eligible credit_kinds --> customer chooses product
-          |
-          +-- PUT /partner/checkout-sessions/{id}/credit-kind
-          |    body: {credit_kind, expected_evaluation_generation}
-          |    <-- selected kind; offer only if branch mode on_create
+          +-- PUT /partner/checkout-sessions/{id}/credit-kind   (optional preference only)
+          |    body: {credit_kind}
+          |    <-- preferred_credit_kind; never bumps generation; never returns offer
           |
 Merchant Frontend -- navigate to checkout_url --> BNPL Hosted Checkout
                                                    |
-                                                   | GET  /checkout-sessions/{token}
-                                                   | POST .../start   (prepare/read offer for Partner-selected kind)
+                                                   | GET  /checkout-sessions/{token}   (credit_options)
+                                                   | PUT  .../selection                (Decision/Offer)
                                                    | POST .../otp
                                                    | POST .../confirm
                                                    | GET  .../confirmation-status
@@ -117,7 +116,7 @@ The symbolic `destination_name` must match `^[a-z0-9]+(-[a-z0-9]+)*$`, length 1�
 
 Every Partner Create refers to a registered `external_outlet_id` belonging to the authenticated merchant. BNPL resolves the online merchant branch, its policies, and eligibility. Do **not** send free-form `external_merchant_id` or `external_outlet_id` (BNPL resolves them from the store mapping).
 
-`merchant_outlets.offer_preparation_mode` belongs to server-side branch configuration and is snapshotted onto the session when created. It cannot be selected by the Merchant via a Checkout Create field.
+`offer_preparation_mode` is **removed** in Phase 5. Do not send it on Create.
 
 ## 4. Partner backend endpoint index
 
@@ -286,6 +285,9 @@ Race/retry scenario: two parallel PUTs with the same kind and generation — bot
 
 After selection, the merchant frontend navigates to the existing `checkout_url`. Hosted Checkout must not re-choose the product.
 
+
+
+> **Phase 5 supersession:** `offer_preparation_mode` / `on_create` / `on_start` / Hosted `POST .../start` are **removed**. Customer selection is Hosted `PUT .../selection`. Partner `PUT .../credit-kind` is preference-only. See [checkout-architecture.md](../architecture/checkout-architecture.md) and [bnpl-frontend.en.md](../frontend/bnpl-frontend.en.md) §10 for the current Hosted contract. Sections below that still mention START or offer modes are historical and must not be implemented.
 ## 6. Offer preparation modes after dual-credit selection: `on_create` / `on_start`
 
 Both modes are **branch** configuration. Product selection always happens via Partner PUT **before** Hosted START.

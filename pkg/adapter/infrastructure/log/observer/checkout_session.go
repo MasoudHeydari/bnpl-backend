@@ -113,17 +113,6 @@ func (o *CheckoutSession) CustomerResolutionFailed(
 	)
 }
 
-// OfferPreparationStarted implements the corresponding Observer checkpoint.
-func (o *CheckoutSession) OfferPreparationStarted(
-	ctx context.Context,
-	sessionID model.CheckoutSessionID,
-) {
-	o.logger.WithContext(ctx).Info(
-		event.CheckoutOfferPreparationStarted,
-		field.SessionID(sessionID),
-	)
-}
-
 // OfferPrepared implements the corresponding Observer checkpoint.
 func (o *CheckoutSession) OfferPrepared(
 	ctx context.Context,
@@ -136,19 +125,6 @@ func (o *CheckoutSession) OfferPrepared(
 	}
 
 	o.logger.WithContext(ctx).Info(event.CheckoutOfferPrepared, fields...)
-}
-
-// OfferPreparationFailed implements the corresponding Observer checkpoint.
-func (o *CheckoutSession) OfferPreparationFailed(
-	ctx context.Context,
-	sessionID model.CheckoutSessionID,
-	reasonCode string,
-) {
-	o.logger.WithContext(ctx).Warn(
-		event.CheckoutOfferPreparationFailed,
-		field.SessionID(sessionID),
-		field.ReasonCode(reasonCode),
-	)
 }
 
 // SessionStarted implements the corresponding Observer checkpoint.

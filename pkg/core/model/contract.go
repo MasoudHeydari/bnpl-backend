@@ -205,6 +205,27 @@ type Contract struct {
 	// MerchantOutletID optionally identifies the branch profile used for checkout.
 	MerchantOutletID *MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id,omitempty"`
 
+	// PurchaseChannel is the trusted sales channel frozen from the checkout decision allocation.
+	PurchaseChannel PurchaseChannel `db:"purchase_channel" json:"purchase_channel"`
+
+	// CreditKind is the credit product of the consumed credit account.
+	CreditKind CreditKind `db:"credit_kind" json:"credit_kind"`
+
+	// FinancingPlanVersionID identifies the published plan version this contract was sold under.
+	FinancingPlanVersionID FinancingPlanVersionID `db:"financing_plan_version_id" json:"financing_plan_version_id"`
+
+	// FinancingPlanCode is the stable plan code snapshot used as the financing_plan_code policy fact.
+	FinancingPlanCode string `db:"financing_plan_code" json:"financing_plan_code"`
+
+	// AgreementID freezes the merchant_cooperation Agreement copied from the
+	// checkout decision allocation at contract creation.
+	AgreementID AgreementID `db:"agreement_id" json:"agreement_id"`
+
+	// AgreementTemplateID and AgreementTemplateVersion denormalize template
+	// evidence from the frozen allocation agreement.
+	AgreementTemplateID      AgreementTemplateID `db:"agreement_template_id" json:"agreement_template_id"`
+	AgreementTemplateVersion int                 `db:"agreement_template_version" json:"agreement_template_version"`
+
 	// Currency is the currency of all monetary fields on this contract.
 	Currency Currency `db:"currency" json:"currency"`
 

@@ -191,7 +191,6 @@ func mapOutlets(rows []model.MerchantOutlet) []Outlet {
 			OrderPreparationOnly: row.OrderPreparationOnly,
 			Status:               row.Status,
 			Jurisdiction:         row.Jurisdiction,
-			OfferPreparationMode: row.OfferPreparationMode,
 			CreatedAt:            row.CreatedAt,
 			UpdatedAt:            row.UpdatedAt,
 		})

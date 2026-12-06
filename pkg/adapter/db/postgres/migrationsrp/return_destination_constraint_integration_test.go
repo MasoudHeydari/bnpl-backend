@@ -57,6 +57,7 @@ INSERT INTO bnpl.merchant_return_destinations (
 INSERT INTO bnpl.checkout_sessions (
 	merchant_profile_id,
 	merchant_outlet_id,
+	purchase_channel,
 	idempotency_key,
 	merchant_order_id,
 	customer_reference,
@@ -69,12 +70,11 @@ INSERT INTO bnpl.checkout_sessions (
 	currency,
 	status,
 	expires_at,
-	evaluation_generation,
-	offer_preparation_mode
+	evaluation_generation
 ) VALUES (
-	$1, $2, $3, $4, '',
+	$1, $2, 'online', $3, $4, '',
 	'cs_' || md5(random()::text) || md5(random()::text), 'external_partner',
-	$5, $6, '', 1, 'IRR', 'open', now() + interval '1 hour', 1, 'on_start'
+	$5, $6, '', 1, 'IRR', 'open', now() + interval '1 hour', 1
 )`,
 		merchantProfileID,
 		outletProfileID,
@@ -120,6 +120,7 @@ INSERT INTO bnpl.merchant_return_destinations (
 INSERT INTO bnpl.checkout_sessions (
 	merchant_profile_id,
 	merchant_outlet_id,
+	purchase_channel,
 	idempotency_key,
 	merchant_order_id,
 	customer_reference,
@@ -132,12 +133,11 @@ INSERT INTO bnpl.checkout_sessions (
 	currency,
 	status,
 	expires_at,
-	evaluation_generation,
-	offer_preparation_mode
+	evaluation_generation
 ) VALUES (
-	$1, $2, $3, $4, '',
+	$1, $2, 'online', $3, $4, '',
 	'cs_' || md5(random()::text) || md5(random()::text), 'external_partner',
-	$5, $6, '', 1, 'IRR', 'open', now() + interval '1 hour', 1, 'on_start'
+	$5, $6, '', 1, 'IRR', 'open', now() + interval '1 hour', 1
 )`,
 				merchantProfileID,
 				outletProfileID,

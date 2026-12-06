@@ -17,24 +17,28 @@ import (
 
 // UseCase orchestrates governed BNPL decisions.
 type UseCase struct {
-	managedRuntime             *policymanagementuc.Runtime
-	pool                       repo.Pool
-	decision                   repo.Decision
-	customerProfile            repo.CustomerProfile
-	creditAccount              repo.CreditAccount
-	merchantProfile            repo.MerchantProfile
-	merchantOutlet             repo.MerchantOutlet
-	checkoutDecisionAllocation repo.CheckoutDecisionAllocation
-	policyAssignment           repo.PolicyAssignment
-	installment                repo.Installment
-	installmentCharge          repo.InstallmentCharge
-	outbox                     repo.Outbox
-	clock                      clock.Clock
-	fingerprintHasher          fingerprint.Hasher
-	checkoutPolicies           *checkout.Registry
-	defaultCheckoutPolicyRef   policy.Ref
-	auditDestination           string
-	idGenerator                identifier.Generator
+	managedRuntime               *policymanagementuc.Runtime
+	pool                         repo.Pool
+	decision                     repo.Decision
+	customerProfile              repo.CustomerProfile
+	creditAccount                repo.CreditAccount
+	merchantProfile                    repo.MerchantProfile
+	merchantOutlet                     repo.MerchantOutlet
+	merchantFinancingEligibility       repo.MerchantFinancingEligibility
+	merchantPurchaseChannelEligibility repo.MerchantPurchaseChannelEligibility
+	financingPlan                      repo.FinancingPlan
+	agreement                          repo.Agreement
+	checkoutDecisionAllocation         repo.CheckoutDecisionAllocation
+	policyAssignment                   repo.PolicyAssignment
+	installment                        repo.Installment
+	installmentCharge                  repo.InstallmentCharge
+	outbox                             repo.Outbox
+	clock                        clock.Clock
+	fingerprintHasher            fingerprint.Hasher
+	checkoutPolicies             *checkout.Registry
+	defaultCheckoutPolicyRef     policy.Ref
+	auditDestination             string
+	idGenerator                  identifier.Generator
 	// jurisdictions gates NEW Decision creation only. Idempotent replay of an
 	// existing Decision must not consult this capability.
 	jurisdictions   domaincapability.OriginationJurisdictions
@@ -62,6 +66,10 @@ func New(
 	creditAccount repo.CreditAccount,
 	merchantProfile repo.MerchantProfile,
 	merchantOutlet repo.MerchantOutlet,
+	merchantFinancingEligibility repo.MerchantFinancingEligibility,
+	merchantPurchaseChannelEligibility repo.MerchantPurchaseChannelEligibility,
+	financingPlan repo.FinancingPlan,
+	agreement repo.Agreement,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	policyAssignment repo.PolicyAssignment,
 	installment repo.Installment,
@@ -85,6 +93,10 @@ func New(
 	if pool == nil || decision == nil || customerProfile == nil ||
 		creditAccount == nil ||
 		merchantProfile == nil || merchantOutlet == nil ||
+		merchantFinancingEligibility == nil ||
+		merchantPurchaseChannelEligibility == nil ||
+		financingPlan == nil ||
+		agreement == nil ||
 		checkoutDecisionAllocation == nil || policyAssignment == nil ||
 		installment == nil || installmentCharge == nil ||
 		outbox == nil || clk == nil || fingerprintHasher == nil ||
@@ -117,29 +129,33 @@ func New(
 	}
 
 	return &UseCase{
-		pool:                       pool,
-		decision:                   decision,
-		customerProfile:            customerProfile,
-		creditAccount:              creditAccount,
-		merchantProfile:            merchantProfile,
-		merchantOutlet:             merchantOutlet,
-		checkoutDecisionAllocation: checkoutDecisionAllocation,
-		policyAssignment:           policyAssignment,
-		installment:                installment,
-		installmentCharge:          installmentCharge,
-		outbox:                     outbox,
-		clock:                      clk,
-		fingerprintHasher:          fingerprintHasher,
-		checkoutPolicies:           checkoutPolicies,
-		defaultCheckoutPolicyRef:   defaultCheckoutPolicyRef,
-		auditDestination:           auditDestination,
-		idGenerator:                idGenerator,
-		jurisdictions:              jurisdictions,
-		businessMetrics:            businessMetrics,
-		newCreditUsageGuard:        newCreditUsageGuard,
-		reference:                  reference,
-		versions:                   versions,
-		observer:                   observer,
+		pool:                               pool,
+		decision:                           decision,
+		customerProfile:                    customerProfile,
+		creditAccount:                      creditAccount,
+		merchantProfile:                    merchantProfile,
+		merchantOutlet:                     merchantOutlet,
+		merchantFinancingEligibility:       merchantFinancingEligibility,
+		merchantPurchaseChannelEligibility: merchantPurchaseChannelEligibility,
+		financingPlan:                      financingPlan,
+		agreement:                          agreement,
+		checkoutDecisionAllocation:         checkoutDecisionAllocation,
+		policyAssignment:                   policyAssignment,
+		installment:                        installment,
+		installmentCharge:                  installmentCharge,
+		outbox:                             outbox,
+		clock:                              clk,
+		fingerprintHasher:                  fingerprintHasher,
+		checkoutPolicies:                   checkoutPolicies,
+		defaultCheckoutPolicyRef:           defaultCheckoutPolicyRef,
+		auditDestination:                   auditDestination,
+		idGenerator:                        idGenerator,
+		jurisdictions:                      jurisdictions,
+		businessMetrics:                    businessMetrics,
+		newCreditUsageGuard:                newCreditUsageGuard,
+		reference:                          reference,
+		versions:                           versions,
+		observer:                           observer,
 	}, nil
 }
 

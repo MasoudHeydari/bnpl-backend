@@ -80,7 +80,7 @@ func TestSimulateCheckoutReturnsTerms(t *testing.T) {
 			"currency":               "IRR",
 			"requested_amount_minor": 1000,
 		}),
-		Configuration: json.RawMessage(`{"credit_kind":"pay_in_installments","installment_count":4,"initial_payment_required":true,"decision_ttl_seconds":600,"initial_payment_window_seconds":300,"max_financed_amount_minor":5000000,"grace_period_days":3,"reminder_lead_days":2}`),
+		Configuration: json.RawMessage(`{"credit_kind":"pay_in_installments","financing_plan_codes":["pay_in_4_upfront"],"decision_ttl_seconds":600,"initial_payment_window_seconds":300,"max_financed_amount_minor":5000000,"grace_period_days":3,"reminder_lead_days":2}`),
 	})
 	require.NoError(t, err)
 	require.Equal(t, configuredcheckout.FamilyCode, result.Family)
@@ -92,7 +92,7 @@ func TestSimulateCheckoutReturnsTerms(t *testing.T) {
 	var out checkoutSimulationOutput
 
 	require.NoError(t, json.Unmarshal(result.Output, &out))
-	require.Equal(t, 4, out.InstallmentCount)
+	require.Equal(t, []string{"pay_in_4_upfront"}, out.FinancingPlanCodes)
 	require.EqualValues(t, 600, out.DecisionTTLSeconds)
 	require.EqualValues(t, 5000000, out.MaxFinancedAmountMinor)
 }
@@ -106,7 +106,7 @@ func TestSimulateCheckoutImplicitKindMismatchDoesNotMatch(t *testing.T) {
 			"currency":               "IRR",
 			"requested_amount_minor": 1000,
 		}),
-		Configuration: json.RawMessage(`{"credit_kind":"pay_in_installments","installment_count":4,"initial_payment_required":true,"decision_ttl_seconds":600,"initial_payment_window_seconds":300,"max_financed_amount_minor":5000000,"grace_period_days":3,"reminder_lead_days":2}`),
+		Configuration: json.RawMessage(`{"credit_kind":"pay_in_installments","financing_plan_codes":["pay_in_4_upfront"],"decision_ttl_seconds":600,"initial_payment_window_seconds":300,"max_financed_amount_minor":5000000,"grace_period_days":3,"reminder_lead_days":2}`),
 	})
 	require.NoError(t, err)
 	require.False(t, result.Matched)

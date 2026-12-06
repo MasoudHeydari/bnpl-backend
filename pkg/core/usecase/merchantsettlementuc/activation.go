@@ -153,12 +153,21 @@ func (uc *UseCase) assessCurrentQuote(
 		return ActivationQuote{}, fmt.Errorf("%s: load checkout allocation: %w", op, err)
 	}
 
+	financingPlanCode := contract.FinancingPlanCode
+	if financingPlanCode == "" {
+		financingPlanCode = allocation.FinancingPlanCode
+	}
+
+	if err := model.ValidateFinancingPlanCode(financingPlanCode); err != nil {
+		return ActivationQuote{}, fmt.Errorf("%s: frozen financing_plan_code: %w", op, err)
+	}
+
 	quote := ActivationQuote{
 		assessed:          true,
 		ContractID:        contract.ID,
 		MerchantProfileID: contract.MerchantProfileID,
 		PurchaseChannel:   allocation.PurchaseChannel,
-		FinancingPlanCode: model.FinancingPlanCodeForInstallmentCount(allocation.InstallmentCount),
+		FinancingPlanCode: financingPlanCode,
 		GrossAmountMinor:  contract.RequestedAmountMinor,
 		Currency:          contract.Currency,
 	}

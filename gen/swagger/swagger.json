@@ -15416,487 +15416,6 @@
                 }
             }
         },
-        "/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds": {
-            "get": {
-                "security": [
-                    {
-                        "PermissionAuth": []
-                    }
-                ],
-                "description": "Returns the effective eligibility of pay_in_installments and pay_next_month for a merchant.\npay_in_installments is enabled unless explicitly disabled (legacy compatibility); pay_next_month is disabled unless explicitly enabled.\nRequires bnpl:merchants:read:any. merchant_profile_id is the internal BNPL merchant profile id (merchant_profiles.id).",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Merchant Credit Products Admin"
-                ],
-                "summary": "List merchant credit kind eligibility (admin)",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Internal merchant profile UUID",
-                        "name": "merchant_profile_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated administrator subject UUID issued by Identity Service",
-                        "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated tenant UUID",
-                        "name": "x-auth-tenant-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated business-context UUID",
-                        "name": "x-auth-context-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "example": "bnpl:merchants:read:any",
-                        "description": "Comma-separated gateway permissions",
-                        "name": "x-auth-permissions",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Trace-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Request-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Correlation-Id",
-                        "in": "header"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Credit kind eligibility returned",
-                        "schema": {
-                            "$ref": "#/definitions/merchantrs.ListCreditKindsSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Unprocessable Entity",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds/{credit_kind}": {
-            "put": {
-                "security": [
-                    {
-                        "PermissionAuth": []
-                    }
-                ],
-                "description": "Sets whether a merchant may offer pay_in_installments or pay_next_month. pay_next_month stays disabled until explicitly enabled here.\nIdempotent: repeating the same desired state returns 200 with changed=false and records no audit event.\nOnly ACTIVE merchants can be changed (409 otherwise). Existing contracts are not affected.\nRequires bnpl:merchants:creditkinds:update:any. A real change writes audit action merchant_credit_kind.set_enabled.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Merchant Credit Products Admin"
-                ],
-                "summary": "Enable or disable a merchant credit kind (admin)",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Internal merchant profile UUID",
-                        "name": "merchant_profile_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "enum": [
-                            "pay_in_installments",
-                            "pay_next_month"
-                        ],
-                        "type": "string",
-                        "description": "Credit kind",
-                        "name": "credit_kind",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated administrator subject UUID issued by Identity Service",
-                        "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated tenant UUID",
-                        "name": "x-auth-tenant-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated business-context UUID",
-                        "name": "x-auth-context-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "example": "bnpl:merchants:creditkinds:update:any",
-                        "description": "Comma-separated gateway permissions",
-                        "name": "x-auth-permissions",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Trace-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Request-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Correlation-Id",
-                        "in": "header"
-                    },
-                    {
-                        "description": "Desired eligibility",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/merchantrs.SetCreditKindRequestSchema"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Eligibility set (changed=false when already in the requested state)",
-                        "schema": {
-                            "$ref": "#/definitions/merchantrs.SetCreditKindSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Unprocessable Entity",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/admin/policies": {
             "get": {
                 "security": [
@@ -20354,546 +19873,6 @@
                 }
             }
         },
-        "/api/v1/checkout-decisions": {
-            "post": {
-                "security": [
-                    {
-                        "PermissionAuth": []
-                    }
-                ],
-                "description": "Evaluates checkout feasibility for a customer/merchant pair and persists a decision.\nx-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id in the body.\npurchase_context.type must be \"pos\" or \"online\"; the channel is explicit and is never inferred from optional fields.\nFor type=pos, purchase_context.external_pos_gps_id is required; external_outlet_id and merchant_order_id are forbidden.\nFor type=online, purchase_context.external_outlet_id is required; external_pos_gps_id is forbidden; merchant_order_id is optional (max 256 characters).\nMalformed purchase_context combinations are rejected with HTTP 400 before the use case runs.\nBNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id; provide the source identifier required by the purchase channel.\nRequires an authenticated customer subject, an eligible customer profile, and an active credit limit.\nAn approved (including domain conditional / partial financing) checkout Decision atomically creates and returns the persisted installment offer\n(installment IDs, status, order, due date, principal, upfront, fees, totals, payable-now, and total payable).\nFor policies anchored to contract_activation, offered due dates are provisional; installment economics stay fixed and due dates are finalized from the successful activation instant.\ncheckout_action tells the client how to confirm the offer: confirm_and_pay requires the returned initial payment; confirm_purchase creates the contract without an initial payment.\nFrontend clients should drive the checkout button from checkout_action, not from policy version or purchase channel.\nThe HTTP response outcome is always \"approved\" or \"denied\"; persisted conditional outcomes are mapped to \"approved\".\nDenied decisions return reason codes and omit installment_offer; no installment records are created.\nApproval means the customer had enough available credit at evaluation time (limit minus active exposure).\nDoes not reserve or reduce available credit; final capacity is checked again at contract activation.\nIdempotent via Idempotency-Key (checkout_intent_id / checkout key). Returns 201 on create and 200 on idempotent replay\nwith the same Decision and persisted installments (no duplicates).",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Decisions"
-                ],
-                "summary": "Create checkout decision",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Stable authenticated subject identifier issued by Identity Service (customer_profiles.external_subject_id)",
-                        "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated tenant UUID",
-                        "name": "x-auth-tenant-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated business-context UUID",
-                        "name": "x-auth-context-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "example": "bnpl:decisions:create:self",
-                        "description": "Comma-separated gateway permissions",
-                        "name": "x-auth-permissions",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Client idempotency token used as the checkout key (max 256 characters)",
-                        "name": "Idempotency-Key",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Trace-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Request-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Correlation-Id",
-                        "in": "header"
-                    },
-                    {
-                        "description": "Checkout decision request",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/decisionrs.CreateRequestSchema"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Idempotent replay of an existing decision",
-                        "schema": {
-                            "$ref": "#/definitions/decisionrs.CreateSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "201": {
-                        "description": "Decision created",
-                        "schema": {
-                            "$ref": "#/definitions/decisionrs.CreateSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Unprocessable Entity",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/checkout-decisions/{decision_id}/contracts": {
-            "post": {
-                "security": [
-                    {
-                        "PermissionAuth": []
-                    }
-                ],
-                "description": "Creates a checkout contract according to the policy snapshot stored on the Decision. When customer action is required, returns redirect_url and expires_at; merchant-funding policies return payment_required=false.\nx-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id or payment provider selection in the body.\nInstallment schedule details are not returned from this endpoint; use contract installment read APIs when needed.\nFor initial-payment policies activation occurs only after an authoritative payment result. Merchant-funding policies create no PaymentAttempt and activate only after authoritative Financial Core merchant funding.\nMerchant funding records MerchantEntitlement synchronously before the contract becomes active. On recognition failure BNPL does not retry in the background; the caller may retry the same contract request.\nIdempotent on decision: returns 201 on create and 200 when a contract already exists.\nPublic response never includes Financial Core payment identifiers.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Contracts"
-                ],
-                "summary": "Create checkout contract",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Stable authenticated subject identifier issued by Identity Service (customer_profiles.external_subject_id)",
-                        "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated tenant UUID",
-                        "name": "x-auth-tenant-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Authenticated business-context UUID",
-                        "name": "x-auth-context-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "example": "bnpl:contracts:create:self",
-                        "description": "Comma-separated gateway permissions",
-                        "name": "x-auth-permissions",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Trace-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Request-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Optional; reused when present otherwise generated. Always returned.",
-                        "name": "X-Correlation-Id",
-                        "in": "header"
-                    },
-                    {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "Checkout decision ID",
-                        "name": "decision_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Empty body; payment provider selection is not accepted",
-                        "name": "body",
-                        "in": "body",
-                        "schema": {
-                            "$ref": "#/definitions/contractrs.CreateContractRequestSchema"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Contract already exists for the decision",
-                        "schema": {
-                            "$ref": "#/definitions/contractrs.CreateContractSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "201": {
-                        "description": "Contract created",
-                        "schema": {
-                            "$ref": "#/definitions/contractrs.CreateContractSuccessSchema"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Unprocessable Entity",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/serdser.ErrorResponse"
-                        },
-                        "headers": {
-                            "X-Correlation-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Request-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            },
-                            "X-Trace-Id": {
-                                "type": "string",
-                                "description": "Always set: reuse inbound value or generate"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/checkout-sessions/{token}": {
             "get": {
                 "description": "Unauthenticated read-only hosted page projection. Returns merchant display name, amount, evaluation_generation, the prepared privacy-safe offer (when available), and the masked verification destination. Never creates a Decision, binds a customer, sends OTP, or calls Financial Core.",
@@ -21654,9 +20633,9 @@
                 }
             }
         },
-        "/api/v1/checkout-sessions/{token}/start": {
-            "post": {
-                "description": "Unauthenticated token API. Prepares a deferred offer when needed (on_start) or reuses an existing prepared offer. evaluation_generation may be omitted on the first START before an offer exists; the response returns Offer and the authoritative evaluation_generation. Never issues or sends OTP.",
+        "/api/v1/checkout-sessions/{token}/selection": {
+            "put": {
+                "description": "Customer selection that resolves the financing plan, creates the Decision/Offer, and sets SelectedCreditKind. Same-kind PUT is idempotent; a different kind bumps evaluation_generation once.",
                 "consumes": [
                     "application/json"
                 ],
@@ -21666,7 +20645,7 @@
                 "tags": [
                     "Checkout Sessions"
                 ],
-                "summary": "Start customer checkout (prepare offer if needed)",
+                "summary": "Select hosted checkout credit kind",
                 "parameters": [
                     {
                         "type": "string",
@@ -21676,19 +20655,20 @@
                         "required": true
                     },
                     {
-                        "description": "Optional. Omit or send {} on first START before an offer exists; send evaluation_generation when GET already returned one",
+                        "description": "Selected credit kind and expected evaluation generation",
                         "name": "body",
                         "in": "body",
+                        "required": true,
                         "schema": {
-                            "$ref": "#/definitions/checkoutsessionrs.HostedExternalStartRequestSchema"
+                            "$ref": "#/definitions/checkoutsessionrs.selectSelectionRequest"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Success",
+                        "description": "Credit kind selected and offer prepared",
                         "schema": {
-                            "$ref": "#/definitions/checkoutsessionrs.HostedExternalStartSuccessSchema"
+                            "$ref": "#/definitions/checkoutsessionrs.selectSelectionResponse"
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -25388,7 +24368,7 @@
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns BNPL merchant selling points (merchant_outlets) for the authenticated merchant within the granted outlet scope (ALL_OUTLETS or SELECTED_OUTLETS). A selling point may be physical or online.\nOutlets are owned by Merchant Service; BNPL keeps a reference projection per outlet. Each item exposes outlet_id (the external Merchant Service outlet UUID), status, presences, jurisdiction, and the BNPL-owned offer_preparation_mode. id is the internal keyset cursor identifier.\ndisplay_name is only a cached projection of the Merchant Service outlet name and is not a source of truth.\nPresences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals. order_preparation_only is a projected Merchant restriction, not a current admission grant.\nAll outlet statuses are returned. Newest outlets first (created_at DESC, id DESC). Empty list is 200, not 404.\nSupports both keyset and page-number pagination via pagination=keyset|page (default keyset).\nKeyset mode uses limit, after_id, and after_created_at.\nPage mode uses page and limit and returns total counts in meta.pagination.",
+                "description": "Returns BNPL merchant selling points (merchant_outlets) for the authenticated merchant within the granted outlet scope (ALL_OUTLETS or SELECTED_OUTLETS). A selling point may be physical or online.\nOutlets are owned by Merchant Service; BNPL keeps a reference projection per outlet. Each item exposes outlet_id (the external Merchant Service outlet UUID), status, presences, and jurisdiction. id is the internal keyset cursor identifier.\ndisplay_name is only a cached projection of the Merchant Service outlet name and is not a source of truth.\nPresences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals. order_preparation_only is a projected Merchant restriction, not a current admission grant.\nAll outlet statuses are returned. Newest outlets first (created_at DESC, id DESC). Empty list is 200, not 404.\nSupports both keyset and page-number pagination via pagination=keyset|page (default keyset).\nKeyset mode uses limit, after_id, and after_created_at.\nPage mode uses page and limit and returns total counts in meta.pagination.",
                 "produces": [
                     "application/json"
                 ],
@@ -27863,7 +26843,7 @@
                         "TerminalID": []
                     }
                 ],
-                "description": "Creates an idempotent merchant checkout handoff authenticated by terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone. JWT and gateway Subject/Tenant/Context headers are not required.\nReturns a dual credit_kinds eligibility preview and evaluation_generation. The merchant website selects a kind via PUT .../credit-kind (with expected_evaluation_generation) before Hosted START. Create itself does not prepare financing offers.",
+                "description": "Creates an idempotent merchant checkout handoff authenticated by terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone. purchase_channel is derived from the authenticated terminal (online|pos) and frozen on the session. Never returns Offer or customer credit facts. Merchant may PUT .../credit-kind as an advisory preference; the customer selects and prices a kind on the hosted surface.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28471,7 +27451,7 @@
                         "TerminalID": []
                     }
                 ],
-                "description": "Records or replaces the merchant-site credit-kind selection for an open Partner checkout. Same-kind PUT is idempotent. A different kind on an still-editable open session clears the current Decision linkage and advances evaluation_generation exactly once; prior Decisions remain immutable history. Hosted START cannot override this selection. expected_evaluation_generation is mandatory and must match Partner Create (or the previous Select response) for genuine mutations; same-kind replays may return the current state without advancing generation.",
+                "description": "Stores PreferredCreditKind only. Never bumps evaluation_generation, clears a Decision, or prepares an Offer. Path kept for Partner API stability; customer selection is PUT /api/v1/checkout-sessions/{token}/selection.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28481,7 +27461,7 @@
                 "tags": [
                     "Checkout Sessions"
                 ],
-                "summary": "Select or replace partner checkout credit kind",
+                "summary": "Set partner preferred checkout credit kind",
                 "parameters": [
                     {
                         "type": "string",
@@ -28523,7 +27503,7 @@
                         "required": true
                     },
                     {
-                        "description": "Selected credit kind and expected evaluation generation",
+                        "description": "Preferred credit kind",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -28534,7 +27514,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Credit kind selected",
+                        "description": "Preferred credit kind stored",
                         "schema": {
                             "$ref": "#/definitions/checkoutsessionrs.SelectCreditKindSuccessSchema"
                         },
@@ -31402,6 +30382,27 @@
                 }
             }
         },
+        "checkoutsessionrs.FinancingPlanSchema": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "pay_in_4_upfront"
+                },
+                "initial_payment_required": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "installment_count": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Pay in 4 (upfront)"
+                }
+            }
+        },
         "checkoutsessionrs.HostedConfirmationStatusResponseSchema": {
             "type": "object",
             "properties": {
@@ -31493,7 +30494,7 @@
             ],
             "properties": {
                 "evaluation_generation": {
-                    "description": "EvaluationGeneration is the offer version returned by GET / authorized by START.",
+                    "description": "EvaluationGeneration is the offer version returned by GET / selection.",
                     "type": "integer",
                     "minimum": 1,
                     "example": 1
@@ -31578,8 +30579,21 @@
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
-                "credit_kind": {
-                    "description": "CreditKind is the Partner-selected financing kind when set. Omitted before\nPartner SelectCreditKind. Hosted GET is read-only and never accepts a\nbrowser override of this value.",
+                "credit_options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkoutsessionrs.hostedExternalCreditOptionSchema"
+                    }
+                },
+                "currency": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Currency"
+                        }
+                    ],
+                    "example": "IRR"
+                },
+                "default_credit_kind": {
                     "enum": [
                         "pay_in_installments",
                         "pay_next_month"
@@ -31589,14 +30603,6 @@
                             "$ref": "#/definitions/model.CreditKind"
                         }
                     ]
-                },
-                "currency": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.Currency"
-                        }
-                    ],
-                    "example": "IRR"
                 },
                 "evaluation_generation": {
                     "type": "integer",
@@ -31610,6 +30616,28 @@
                 },
                 "offer": {
                     "$ref": "#/definitions/checkoutsessionrs.hostedExternalOfferSchema"
+                },
+                "preferred_credit_kind": {
+                    "enum": [
+                        "pay_in_installments",
+                        "pay_next_month"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditKind"
+                        }
+                    ]
+                },
+                "selected_credit_kind": {
+                    "enum": [
+                        "pay_in_installments",
+                        "pay_next_month"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditKind"
+                        }
+                    ]
                 },
                 "status": {
                     "enum": [
@@ -31626,16 +30654,6 @@
                             "$ref": "#/definitions/model.CheckoutSessionStatus"
                         }
                     ]
-                },
-                "supported_credit_kinds": {
-                    "type": "array",
-                    "items": {
-                        "enum": [
-                            "pay_in_installments",
-                            "pay_next_month"
-                        ],
-                        "$ref": "#/definitions/model.CreditKind"
-                    }
                 },
                 "verification": {
                     "$ref": "#/definitions/checkoutsessionrs.hostedExternalVerificationResponse"
@@ -31725,66 +30743,6 @@
                 }
             }
         },
-        "checkoutsessionrs.HostedExternalStartRequestSchema": {
-            "type": "object",
-            "properties": {
-                "evaluation_generation": {
-                    "description": "EvaluationGeneration is the offer version returned by GET, when known.",
-                    "type": "integer",
-                    "minimum": 1,
-                    "example": 1
-                }
-            }
-        },
-        "checkoutsessionrs.HostedExternalStartResponseSchema": {
-            "type": "object",
-            "properties": {
-                "checkout_session_id": {
-                    "type": "string",
-                    "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-                },
-                "evaluation_generation": {
-                    "description": "EvaluationGeneration versions the offer. Send it back unchanged on OTP and Confirm.",
-                    "type": "integer",
-                    "example": 1
-                },
-                "offer": {
-                    "description": "Offer is the financing terms bound to evaluation_generation.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/checkoutsessionrs.hostedExternalOfferSchema"
-                        }
-                    ]
-                },
-                "reconfirm_required": {
-                    "description": "ReconfirmRequired is true when the client presented a stale generation for\nthe same product; offer and evaluation_generation are authoritative.",
-                    "type": "boolean",
-                    "example": false
-                },
-                "status": {
-                    "enum": [
-                        "open",
-                        "unavailable"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.CheckoutSessionStatus"
-                        }
-                    ]
-                }
-            }
-        },
-        "checkoutsessionrs.HostedExternalStartSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/checkoutsessionrs.HostedExternalStartResponseSchema"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
         "checkoutsessionrs.OfferInstallmentSchema": {
             "type": "object",
             "properties": {
@@ -31795,80 +30753,6 @@
                     "type": "integer"
                 },
                 "total_amount_minor": {
-                    "type": "integer"
-                }
-            }
-        },
-        "checkoutsessionrs.OfferSchema": {
-            "type": "object",
-            "properties": {
-                "approved_financed_amount_minor": {
-                    "type": "integer"
-                },
-                "available_credit_minor": {
-                    "type": "integer"
-                },
-                "checkout_action": {
-                    "$ref": "#/definitions/checkoutsessionrs.CheckoutActionSchema"
-                },
-                "credit_kind": {
-                    "enum": [
-                        "pay_in_installments",
-                        "pay_next_month"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.CreditKind"
-                        }
-                    ]
-                },
-                "currency": {
-                    "$ref": "#/definitions/model.Currency"
-                },
-                "installment_count": {
-                    "type": "integer"
-                },
-                "installments": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/checkoutsessionrs.OfferInstallmentSchema"
-                    }
-                },
-                "offer_expires_at": {
-                    "type": "string"
-                },
-                "outcome": {
-                    "enum": [
-                        "approved",
-                        "denied"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/checkoutsessionuc.OfferOutcome"
-                        }
-                    ]
-                },
-                "payable_now_amount_minor": {
-                    "type": "integer"
-                },
-                "repayment_plan": {
-                    "enum": [
-                        "pay_in_3",
-                        "pay_in_4"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.RepaymentPlanKind"
-                        }
-                    ]
-                },
-                "requested_amount_minor": {
-                    "type": "integer"
-                },
-                "required_down_payment_amount_minor": {
-                    "type": "integer"
-                },
-                "total_payable_amount_minor": {
                     "type": "integer"
                 }
             }
@@ -31884,26 +30768,22 @@
                 "checkout_url": {
                     "type": "string"
                 },
-                "credit_kinds": {
-                    "description": "CreditKinds is the dual-kind eligibility preview for the merchant UI.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/checkoutsessionrs.creditKindPreviewSchema"
-                    }
-                },
                 "evaluation_generation": {
-                    "description": "EvaluationGeneration is the optimistic-concurrency token Partner must\necho on SelectCreditKind (PUT .../credit-kind), including the first\nselection. Create starts at 1 and does not prepare offers.",
+                    "description": "EvaluationGeneration starts at 1. Customer selection (not Partner\npreference) fences mutations with this value.",
                     "type": "integer",
                     "example": 1
                 },
                 "expires_at": {
                     "type": "string"
                 },
-                "offer": {
-                    "description": "Offer is present only after Partner SelectCreditKind when preparation\nmode is on_create (Create itself does not prepare offers).",
+                "purchase_channel": {
+                    "enum": [
+                        "online",
+                        "pos"
+                    ],
                     "allOf": [
                         {
-                            "$ref": "#/definitions/checkoutsessionrs.OfferSchema"
+                            "$ref": "#/definitions/model.PurchaseChannel"
                         }
                     ]
                 },
@@ -31964,11 +30844,11 @@
         "checkoutsessionrs.SelectCreditKindRequestSchema": {
             "type": "object",
             "required": [
-                "credit_kind",
-                "expected_evaluation_generation"
+                "credit_kind"
             ],
             "properties": {
                 "credit_kind": {
+                    "description": "CreditKind is the advisory merchant preference only.",
                     "enum": [
                         "pay_in_installments",
                         "pay_next_month"
@@ -31978,12 +30858,6 @@
                             "$ref": "#/definitions/model.CreditKind"
                         }
                     ]
-                },
-                "expected_evaluation_generation": {
-                    "description": "ExpectedEvaluationGeneration fences concurrent / delayed PUT retries.\nRequired for every selection mutation, including the first selection\n(echo evaluation_generation from Partner Create).",
-                    "type": "integer",
-                    "minimum": 1,
-                    "example": 1
                 }
             }
         },
@@ -31994,7 +30868,14 @@
                     "type": "string",
                     "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                 },
-                "credit_kind": {
+                "evaluation_generation": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "preferred_credit_kind": {
                     "enum": [
                         "pay_in_installments",
                         "pay_next_month"
@@ -32004,17 +30885,6 @@
                             "$ref": "#/definitions/model.CreditKind"
                         }
                     ]
-                },
-                "evaluation_generation": {
-                    "description": "EvaluationGeneration is the authoritative generation after selection.\nEcho it on a subsequent replacement PUT as expected_evaluation_generation.",
-                    "type": "integer",
-                    "example": 1
-                },
-                "expires_at": {
-                    "type": "string"
-                },
-                "offer": {
-                    "$ref": "#/definitions/checkoutsessionrs.OfferSchema"
                 },
                 "status": {
                     "enum": [
@@ -32199,18 +31069,14 @@
                 }
             }
         },
-        "checkoutsessionrs.creditKindPreviewSchema": {
+        "checkoutsessionrs.hostedExternalCreditOptionSchema": {
             "type": "object",
             "properties": {
                 "available": {
                     "type": "boolean",
                     "example": true
                 },
-                "installment_count": {
-                    "type": "integer",
-                    "example": 3
-                },
-                "kind": {
+                "credit_kind": {
                     "enum": [
                         "pay_in_installments",
                         "pay_next_month"
@@ -32221,19 +31087,27 @@
                         }
                     ]
                 },
+                "financing_plan": {
+                    "$ref": "#/definitions/checkoutsessionrs.FinancingPlanSchema"
+                },
+                "installment_count": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "purchase_allowed": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "reason": {
                     "$ref": "#/definitions/checkoutsessionrs.creditKindPreviewReasonSchema"
                 },
-                "repayment_plan": {
-                    "enum": [
-                        "pay_in_3",
-                        "pay_in_4"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.RepaymentPlanKind"
-                        }
-                    ]
+                "remaining_amount_minor": {
+                    "type": "integer",
+                    "example": 500000000
+                },
+                "spendable_amount_minor": {
+                    "type": "integer",
+                    "example": 500000000
                 }
             }
         },
@@ -32269,6 +31143,9 @@
                 "currency": {
                     "$ref": "#/definitions/model.Currency"
                 },
+                "financing_plan": {
+                    "$ref": "#/definitions/checkoutsessionrs.FinancingPlanSchema"
+                },
                 "installment_count": {
                     "type": "integer"
                 },
@@ -32295,17 +31172,6 @@
                 "payable_now_amount_minor": {
                     "type": "integer"
                 },
-                "repayment_plan": {
-                    "enum": [
-                        "pay_in_3",
-                        "pay_in_4"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.RepaymentPlanKind"
-                        }
-                    ]
-                },
                 "requested_amount_minor": {
                     "type": "integer"
                 },
@@ -32330,6 +31196,77 @@
                         "sms_otp"
                     ],
                     "example": "sms_otp"
+                }
+            }
+        },
+        "checkoutsessionrs.selectSelectionRequest": {
+            "type": "object",
+            "required": [
+                "credit_kind",
+                "expected_evaluation_generation"
+            ],
+            "properties": {
+                "credit_kind": {
+                    "enum": [
+                        "pay_in_installments",
+                        "pay_next_month"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditKind"
+                        }
+                    ]
+                },
+                "expected_evaluation_generation": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 1
+                }
+            }
+        },
+        "checkoutsessionrs.selectSelectionResponse": {
+            "type": "object",
+            "properties": {
+                "checkout_session_id": {
+                    "type": "string",
+                    "example": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                },
+                "evaluation_generation": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "offer": {
+                    "$ref": "#/definitions/checkoutsessionrs.hostedExternalOfferSchema"
+                },
+                "selected_credit_kind": {
+                    "enum": [
+                        "pay_in_installments",
+                        "pay_next_month"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CreditKind"
+                        }
+                    ]
+                },
+                "status": {
+                    "enum": [
+                        "open",
+                        "confirming",
+                        "processing",
+                        "completed",
+                        "canceled",
+                        "expired",
+                        "unavailable"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.CheckoutSessionStatus"
+                        }
+                    ]
                 }
             }
         },
@@ -32381,77 +31318,6 @@
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
                 }
             }
-        },
-        "contractrs.CreateContractRequestSchema": {
-            "type": "object"
-        },
-        "contractrs.CreateContractResponseSchema": {
-            "type": "object",
-            "properties": {
-                "contract": {
-                    "$ref": "#/definitions/contractrs.contractResponse"
-                },
-                "expires_at": {
-                    "type": "string",
-                    "example": "2026-08-09T12:30:00Z"
-                },
-                "payment_required": {
-                    "type": "boolean",
-                    "example": true
-                },
-                "redirect_url": {
-                    "type": "string",
-                    "example": "https://pay.example/session/abc"
-                },
-                "result": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/contractuc.CreateContractResult"
-                        }
-                    ],
-                    "example": "created"
-                }
-            }
-        },
-        "contractrs.CreateContractSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/contractrs.CreateContractResponseSchema"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "contractrs.contractResponse": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-                },
-                "status": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.ContractStatus"
-                        }
-                    ],
-                    "example": "payment_pending"
-                }
-            }
-        },
-        "contractuc.CreateContractResult": {
-            "type": "string",
-            "enum": [
-                "created",
-                "already_exists"
-            ],
-            "x-enum-varnames": [
-                "CreateContractResultCreated",
-                "CreateContractResultAlreadyExists"
-            ]
         },
         "creditallocationrs.GetEligibilitySuccessSchema": {
             "type": "object",
@@ -33052,6 +31918,9 @@
                     ],
                     "example": "IRR"
                 },
+                "financing_plan": {
+                    "$ref": "#/definitions/customerrs.financingPlanResponse"
+                },
                 "id": {
                     "type": "string",
                     "format": "uuid",
@@ -33069,17 +31938,6 @@
                     "type": "string",
                     "format": "uuid",
                     "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
-                },
-                "repayment_plan": {
-                    "enum": [
-                        "pay_in_3",
-                        "pay_in_4"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.RepaymentPlanKind"
-                        }
-                    ]
                 },
                 "requested_amount_minor": {
                     "type": "integer",
@@ -33130,6 +31988,9 @@
                     ],
                     "example": "IRR"
                 },
+                "financing_plan": {
+                    "$ref": "#/definitions/customerrs.financingPlanResponse"
+                },
                 "installment_count": {
                     "type": "integer",
                     "example": 4
@@ -33142,17 +32003,6 @@
                 },
                 "next_payable_installment": {
                     "$ref": "#/definitions/customerrs.nextPayableInstallmentResponse"
-                },
-                "repayment_plan": {
-                    "enum": [
-                        "pay_in_3",
-                        "pay_in_4"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.RepaymentPlanKind"
-                        }
-                    ]
                 },
                 "requested_amount_minor": {
                     "type": "integer",
@@ -33326,6 +32176,19 @@
                 "total_amount_minor": {
                     "type": "integer",
                     "example": 75000000
+                }
+            }
+        },
+        "customerrs.financingPlanResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "pay_in_4_upfront"
+                },
+                "installment_count": {
+                    "type": "integer",
+                    "example": 4
                 }
             }
         },
@@ -33565,290 +32428,6 @@
                 }
             }
         },
-        "decisionrs.CreateRequestSchema": {
-            "type": "object",
-            "required": [
-                "currency",
-                "purchase_context",
-                "requested_amount_minor"
-            ],
-            "properties": {
-                "currency": {
-                    "type": "string",
-                    "enum": [
-                        "IRR",
-                        "EUR",
-                        "USD"
-                    ],
-                    "example": "IRR"
-                },
-                "purchase_context": {
-                    "$ref": "#/definitions/decisionrs.purchaseContextRequest"
-                },
-                "requested_amount_minor": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "example": 150000000
-                }
-            }
-        },
-        "decisionrs.CreateResponseSchema": {
-            "type": "object",
-            "properties": {
-                "approved_financed_amount_minor": {
-                    "type": "integer",
-                    "example": 100000000
-                },
-                "available_credit_minor": {
-                    "type": "integer",
-                    "example": 250000000
-                },
-                "checkout_action": {
-                    "$ref": "#/definitions/decisionrs.checkoutActionResponse"
-                },
-                "currency": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.Currency"
-                        }
-                    ],
-                    "example": "IRR"
-                },
-                "decision": {
-                    "$ref": "#/definitions/decisionrs.decisionResponse"
-                },
-                "expires_at": {
-                    "type": "string",
-                    "example": "2026-08-09T12:30:00Z"
-                },
-                "installment_offer": {
-                    "$ref": "#/definitions/decisionrs.installmentOfferResponse"
-                },
-                "purchase_context": {
-                    "$ref": "#/definitions/decisionrs.purchaseContextResponse"
-                },
-                "requested_amount_minor": {
-                    "type": "integer",
-                    "example": 150000000
-                },
-                "result": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/decisionuc.CreateResult"
-                        }
-                    ],
-                    "example": "created"
-                },
-                "upfront_amount_minor": {
-                    "type": "integer",
-                    "example": 50000000
-                }
-            }
-        },
-        "decisionrs.CreateSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/decisionrs.CreateResponseSchema"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "decisionrs.checkoutActionResponse": {
-            "type": "object",
-            "properties": {
-                "payment_amount_minor": {
-                    "type": "integer",
-                    "example": 75000000
-                },
-                "payment_required": {
-                    "type": "boolean",
-                    "example": true
-                },
-                "type": {
-                    "enum": [
-                        "confirm_and_pay",
-                        "confirm_purchase"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/decisionuc.CheckoutActionType"
-                        }
-                    ],
-                    "example": "confirm_and_pay"
-                }
-            }
-        },
-        "decisionrs.decisionResponse": {
-            "type": "object",
-            "properties": {
-                "checkout_key": {
-                    "type": "string",
-                    "example": "checkout-idempotency-key-001"
-                },
-                "id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
-                },
-                "outcome": {
-                    "description": "Outcome is the client-facing checkout decision result.\nOnly \"approved\" or \"denied\" are returned; persisted \"conditional\"\noutcomes are mapped to \"approved\" for API readability.",
-                    "type": "string",
-                    "enum": [
-                        "approved",
-                        "denied"
-                    ],
-                    "example": "approved"
-                },
-                "reason_codes": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
-        "decisionrs.installmentOfferInstallmentResponse": {
-            "type": "object",
-            "properties": {
-                "base_fee_amount_minor": {
-                    "type": "integer",
-                    "example": 0
-                },
-                "due_at": {
-                    "type": "string",
-                    "example": "2026-08-09T12:00:00Z"
-                },
-                "id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
-                },
-                "installment_order": {
-                    "type": "integer",
-                    "example": 1
-                },
-                "principal_amount_minor": {
-                    "type": "integer",
-                    "example": 25000000
-                },
-                "status": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.InstallmentStatus"
-                        }
-                    ],
-                    "example": "offered"
-                },
-                "total_amount_minor": {
-                    "type": "integer",
-                    "example": 75000000
-                },
-                "upfront_amount_minor": {
-                    "type": "integer",
-                    "example": 50000000
-                }
-            }
-        },
-        "decisionrs.installmentOfferResponse": {
-            "type": "object",
-            "properties": {
-                "currency": {
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.Currency"
-                        }
-                    ],
-                    "example": "IRR"
-                },
-                "expires_at": {
-                    "type": "string",
-                    "example": "2026-08-09T12:30:00Z"
-                },
-                "installment_count": {
-                    "type": "integer",
-                    "example": 4
-                },
-                "installments": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/decisionrs.installmentOfferInstallmentResponse"
-                    }
-                },
-                "payable_now_amount_minor": {
-                    "type": "integer",
-                    "example": 75000000
-                },
-                "total_payable_amount_minor": {
-                    "type": "integer",
-                    "example": 150000000
-                }
-            }
-        },
-        "decisionrs.purchaseContextRequest": {
-            "type": "object",
-            "required": [
-                "type"
-            ],
-            "properties": {
-                "external_outlet_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "external_pos_gps_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
-                },
-                "merchant_order_id": {
-                    "type": "string",
-                    "maxLength": 256
-                },
-                "type": {
-                    "enum": [
-                        "pos",
-                        "online"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.PurchaseChannel"
-                        }
-                    ],
-                    "example": "pos"
-                }
-            }
-        },
-        "decisionrs.purchaseContextResponse": {
-            "type": "object",
-            "properties": {
-                "external_outlet_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "external_pos_gps_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
-                },
-                "merchant_order_id": {
-                    "type": "string"
-                },
-                "type": {
-                    "enum": [
-                        "pos",
-                        "online"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.PurchaseChannel"
-                        }
-                    ],
-                    "example": "pos"
-                }
-            }
-        },
         "decisionuc.CheckoutActionType": {
             "type": "string",
             "enum": [
@@ -33858,17 +32437,6 @@
             "x-enum-varnames": [
                 "CheckoutActionConfirmAndPay",
                 "CheckoutActionConfirmPurchase"
-            ]
-        },
-        "decisionuc.CreateResult": {
-            "type": "string",
-            "enum": [
-                "created",
-                "already_exists"
-            ],
-            "x-enum-varnames": [
-                "CreateResultCreated",
-                "CreateResultAlreadyExists"
             ]
         },
         "financingplanrs.DetailSuccessSchema": {
@@ -34981,33 +33549,6 @@
                 }
             }
         },
-        "merchantrs.ListCreditKindsSchema": {
-            "type": "object",
-            "properties": {
-                "credit_kinds": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/merchantrs.creditKindResponse"
-                    }
-                },
-                "merchant_profile_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
-                }
-            }
-        },
-        "merchantrs.ListCreditKindsSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/merchantrs.ListCreditKindsSchema"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
         "merchantrs.OutletSchema": {
             "type": "object",
             "properties": {
@@ -35032,9 +33573,6 @@
                         }
                     ],
                     "example": "IR"
-                },
-                "offer_preparation_mode": {
-                    "$ref": "#/definitions/model.OfferPreparationMode"
                 },
                 "order_preparation_only": {
                     "type": "boolean"
@@ -35220,77 +33758,6 @@
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMeta"
-                }
-            }
-        },
-        "merchantrs.SetCreditKindRequestSchema": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean",
-                    "example": true
-                }
-            }
-        },
-        "merchantrs.SetCreditKindSchema": {
-            "type": "object",
-            "properties": {
-                "changed": {
-                    "type": "boolean",
-                    "example": true
-                },
-                "credit_kind": {
-                    "enum": [
-                        "pay_in_installments",
-                        "pay_next_month"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.CreditKind"
-                        }
-                    ],
-                    "example": "pay_next_month"
-                },
-                "enabled": {
-                    "type": "boolean",
-                    "example": true
-                },
-                "merchant_profile_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
-                }
-            }
-        },
-        "merchantrs.SetCreditKindSuccessSchema": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/merchantrs.SetCreditKindSchema"
-                },
-                "meta": {
-                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
-                }
-            }
-        },
-        "merchantrs.creditKindResponse": {
-            "type": "object",
-            "properties": {
-                "credit_kind": {
-                    "enum": [
-                        "pay_in_installments",
-                        "pay_next_month"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.CreditKind"
-                        }
-                    ],
-                    "example": "pay_next_month"
-                },
-                "enabled": {
-                    "type": "boolean",
-                    "example": true
                 }
             }
         },
@@ -36439,19 +34906,6 @@
                 "RevokedMerchantTerminalStatus"
             ]
         },
-        "model.OfferPreparationMode": {
-            "type": "string",
-            "enum": [
-                "on_create",
-                "on_start",
-                "on_start"
-            ],
-            "x-enum-varnames": [
-                "OfferPreparationOnCreate",
-                "OfferPreparationOnStart",
-                "DefaultOfferPreparationMode"
-            ]
-        },
         "model.OutletPresence": {
             "type": "string",
             "enum": [
@@ -36527,19 +34981,6 @@
                 "POSPurchaseChannel",
                 "OnlinePurchaseChannel",
                 "PaymentLinkPurchaseChannel"
-            ]
-        },
-        "model.RepaymentPlanKind": {
-            "type": "string",
-            "enum": [
-                "pay_in_3",
-                "pay_in_4",
-                "pay_in_5"
-            ],
-            "x-enum-varnames": [
-                "PayIn3RepaymentPlan",
-                "PayIn4RepaymentPlan",
-                "PayIn5RepaymentPlan"
             ]
         },
         "model.SettlementModel": {

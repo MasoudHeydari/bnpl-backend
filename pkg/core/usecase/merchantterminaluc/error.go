@@ -44,6 +44,10 @@ func outletIDRequiredError() error {
 	return validationError("REQUIRED", "external_outlet_id", "error.outlet_id_required")
 }
 
+func terminalChannelInvalidError() error {
+	return validationError("INVALID", "channel", "error.terminal_channel_invalid")
+}
+
 func outletNotFoundError(cause error) error {
 	return publicError(cerr.CodeResourceNotFound, "error.merchant_outlet_not_found", cause)
 }

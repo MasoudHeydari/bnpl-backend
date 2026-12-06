@@ -85,7 +85,6 @@ func TestSelectCreditKind_CrossOutletNotFound(t *testing.T) {
 		ExternalMerchantID:           h.merchantID,
 		MerchantOutletID:             otherOutlet,
 		CreditKind:                   model.PayInInstallmentsCreditKind,
-		ExpectedEvaluationGeneration: 1,
 	})
 	requireCerr(t, err, cerr.CodeResourceNotFound, "error.checkout_session_not_found")
 }

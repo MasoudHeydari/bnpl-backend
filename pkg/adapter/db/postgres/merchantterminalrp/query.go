@@ -22,6 +22,7 @@ const merchantTerminalColumns = `
 	merchant_outlet_id,
 	external_merchant_id,
 	terminal_id,
+	channel,
 	status,
 	created_at,
 	updated_at
@@ -171,6 +172,7 @@ func CreateTerminal[Q postgres.Queryer](
 	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
 	terminalID model.TerminalID,
+	channel model.PurchaseChannel,
 	status model.MerchantTerminalStatus,
 	createdAt time.Time,
 	updatedAt time.Time,
@@ -187,16 +189,24 @@ func CreateTerminal[Q postgres.Queryer](
 		return model.MerchantTerminal{}, err
 	}
 
+	if err := model.ValidateMerchantTerminalChannel(channel); err != nil {
+		return model.MerchantTerminal{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: %w", op, err),
+			map[string]any{"channel": channel},
+		)
+	}
+
 	const query = `
 INSERT INTO merchant_terminals (
 	merchant_outlet_id,
 	external_merchant_id,
 	terminal_id,
+	channel,
 	status,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING` + merchantTerminalColumns
 
 	terminal, err := postgres.QueryOne[model.MerchantTerminal](
@@ -207,6 +217,7 @@ RETURNING` + merchantTerminalColumns
 		outletID,
 		merchantID,
 		terminalID,
+		channel,
 		status,
 		createdAt,
 		updatedAt,

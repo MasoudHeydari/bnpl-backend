@@ -14,15 +14,21 @@ aliases. Regenerate API documentation after changing source annotations.
 ## Catalog in this phase
 
 ```text
+bnpl:agreements:accept:businesspartner
+bnpl:agreements:accept:merchant
+bnpl:agreements:manage:any
+bnpl:agreements:read:any
+bnpl:agreements:read:businesspartner
+bnpl:agreements:read:merchant
 bnpl:audits:read:any
-bnpl:outlets:read:any
-bnpl:outlets:read:merchant
-bnpl:outlets:read:outlet
+bnpl:businesspartners:manage:any
+bnpl:businesspartners:memberships:manage:any
+bnpl:businesspartners:read:any
 bnpl:checkoutreturndestinations:manage:merchant
-bnpl:checkoutsessions:create:outlet
 bnpl:checkoutsessions:create:merchant
-bnpl:checkoutsessions:read:outlet
+bnpl:checkoutsessions:create:outlet
 bnpl:checkoutsessions:read:merchant
+bnpl:checkoutsessions:read:outlet
 bnpl:checkoutsessions:read:self
 bnpl:checkoutsessions:start:self
 bnpl:consents:create:self
@@ -31,11 +37,10 @@ bnpl:contracts:approve
 bnpl:contracts:cancel:any
 bnpl:contracts:cancel:self
 bnpl:contracts:create:onbehalf
-bnpl:contracts:create:self
 bnpl:contracts:override:any
 bnpl:contracts:read:any
-bnpl:contracts:read:outlet
 bnpl:contracts:read:merchant
+bnpl:contracts:read:outlet
 bnpl:contracts:read:self
 bnpl:contracts:reject
 bnpl:contracts:submit:onbehalf
@@ -51,7 +56,6 @@ bnpl:customers:block:any
 bnpl:customers:read:any
 bnpl:customers:unblock:any
 bnpl:decisions:create:onbehalf
-bnpl:decisions:create:self
 bnpl:decisions:override:any
 bnpl:decisions:read:any
 bnpl:decisions:read:self
@@ -60,32 +64,65 @@ bnpl:financingplans:read:any
 bnpl:installments:read:any
 bnpl:installments:read:self
 bnpl:installments:reschedule:any
+bnpl:merchant:financingeligibilities:manage:any
+bnpl:merchant:financingeligibilities:read:any
+bnpl:merchant:financingeligibilities:read:merchant
+bnpl:merchant:financingeligibilities:request:merchant
+bnpl:merchant:participations:manage:any
+bnpl:merchant:participations:read:any
+bnpl:merchant:participations:read:merchant
+bnpl:merchant:participations:submit:any
+bnpl:merchant:participations:submit:merchant
+bnpl:merchant:purchasechanneleligibilities:manage:any
+bnpl:merchant:purchasechanneleligibilities:read:any
+bnpl:merchant:purchasechanneleligibilities:read:merchant
+bnpl:merchant:purchasechanneleligibilities:request:merchant
 bnpl:merchantcommissions:read:any
 bnpl:merchantcommissions:read:merchant
 bnpl:merchantprofile:read:merchant
+bnpl:merchants:read:any
 bnpl:merchantsettlements:read:any
 bnpl:merchantsettlements:read:merchant
-bnpl:merchants:creditkinds:update:any
-bnpl:merchants:read:any
 bnpl:merchantterminals:manage:merchant
 bnpl:merchantterminals:read:merchant
+bnpl:obligations:read:businesspartner
+bnpl:outlets:read:any
+bnpl:outlets:read:merchant
+bnpl:outlets:read:outlet
 bnpl:payments:read:any
-bnpl:payments:read:outlet
 bnpl:payments:read:merchant
+bnpl:payments:read:outlet
 bnpl:payments:read:self
 bnpl:payments:refund:any
+bnpl:payments:start:businesspartner
 bnpl:payments:start:self
+bnpl:policies:activate:any
+bnpl:policies:manage:any
+bnpl:policies:publish:any
+bnpl:policies:read:any
 bnpl:repaymentplans:read:any
 bnpl:repaymentplans:read:self
 bnpl:reports:export:any
 bnpl:reports:read:any
 bnpl:reports:read:merchant
 bnpl:settlements:read:merchant
+bnpl:signingauthorities:manage:any
+bnpl:signingauthorities:read:any
 bnpl:stores:read:any
 bnpl:stores:read:merchant
 ```
 
 Outlet-specific route and permission changes belong to the Outlet/Terminal refactoring; the list above reflects the current code, not the final Gateway route matrix.
+
+### Phase 5 checkout notes
+
+- Removed POS-direct codes: `bnpl:decisions:create:self`, `bnpl:contracts:create:self`,
+  and `bnpl:merchants:creditkinds:update:any`. Online and POS origination use Partner
+  Checkout Session (`bnpl:checkoutsessions:create:*`); do not call
+  `POST /api/v1/checkout-decisions`.
+- Hosted customer selection is `PUT /api/v1/checkout-sessions/{token}/selection`
+  (token route; no merchant permission). Gateway already allowlists
+  `/api/v1/checkout-sessions` via `path_separated_prefix`.
 
 ### Business Policy Maker (platform administration only)
 

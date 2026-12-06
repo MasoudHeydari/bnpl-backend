@@ -19,10 +19,11 @@ import (
 // OTP, creates a Contract, creates a PaymentAttempt, or calls Financial Core for
 // money movement.
 //
-// Network Customer Reference resolution runs outside any DB transaction. An
-// idempotent CreatePartner retry resumes preparation when the session exists but
-// the Decision is still missing, and replays a durable prepared offer without
-// duplicating Decision rows.
+// Phase 5 callers are customer selection (SelectSelection) and Confirm
+// reconfirm refresh paths. Partner Create binds the customer without preparing
+// an Offer. Network Customer Reference resolution runs outside any DB
+// transaction. Idempotent same-kind selection replays a durable prepared offer
+// without duplicating Decision rows.
 //
 // Binding a customer here is Customer Reference resolution
 // (phone P → external customer_id → BNPL CustomerID), not OTP verification or

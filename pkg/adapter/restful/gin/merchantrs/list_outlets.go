@@ -13,7 +13,7 @@ import (
 //
 //	@Summary		List merchant outlets
 //	@Description	Returns BNPL merchant selling points (merchant_outlets) for the authenticated merchant within the granted outlet scope (ALL_OUTLETS or SELECTED_OUTLETS). A selling point may be physical or online.
-//	@Description	Outlets are owned by Merchant Service; BNPL keeps a reference projection per outlet. Each item exposes outlet_id (the external Merchant Service outlet UUID), status, presences, jurisdiction, and the BNPL-owned offer_preparation_mode. id is the internal keyset cursor identifier.
+//	@Description	Outlets are owned by Merchant Service; BNPL keeps a reference projection per outlet. Each item exposes outlet_id (the external Merchant Service outlet UUID), status, presences, and jurisdiction. id is the internal keyset cursor identifier.
 //	@Description	display_name is only a cached projection of the Merchant Service outlet name and is not a source of truth.
 //	@Description	Presences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals. order_preparation_only is a projected Merchant restriction, not a current admission grant.
 //	@Description	All outlet statuses are returned. Newest outlets first (created_at DESC, id DESC). Empty list is 200, not 404.

@@ -897,6 +897,21 @@ definitions:
     - requested_amount_minor
     - return_destination
     type: object
+  checkoutsessionrs.FinancingPlanSchema:
+    properties:
+      code:
+        example: pay_in_4_upfront
+        type: string
+      initial_payment_required:
+        example: true
+        type: boolean
+      installment_count:
+        example: 4
+        type: integer
+      name:
+        example: Pay in 4 (upfront)
+        type: string
+    type: object
   checkoutsessionrs.HostedConfirmationStatusResponseSchema:
     properties:
       checkout_session_id:
@@ -967,8 +982,7 @@ definitions:
   checkoutsessionrs.HostedExternalConfirmRequestSchema:
     properties:
       evaluation_generation:
-        description: EvaluationGeneration is the offer version returned by GET / authorized
-          by START.
+        description: EvaluationGeneration is the offer version returned by GET / selection.
         example: 1
         minimum: 1
         type: integer
@@ -1032,20 +1046,20 @@ definitions:
       checkout_session_id:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
-      credit_kind:
-        allOf:
-        - $ref: '#/definitions/model.CreditKind'
-        description: |-
-          CreditKind is the Partner-selected financing kind when set. Omitted before
-          Partner SelectCreditKind. Hosted GET is read-only and never accepts a
-          browser override of this value.
-        enum:
-        - pay_in_installments
-        - pay_next_month
+      credit_options:
+        items:
+          $ref: '#/definitions/checkoutsessionrs.hostedExternalCreditOptionSchema'
+        type: array
       currency:
         allOf:
         - $ref: '#/definitions/model.Currency'
         example: IRR
+      default_credit_kind:
+        allOf:
+        - $ref: '#/definitions/model.CreditKind'
+        enum:
+        - pay_in_installments
+        - pay_next_month
       evaluation_generation:
         example: 1
         type: integer
@@ -1055,6 +1069,18 @@ definitions:
         $ref: '#/definitions/checkoutsessionrs.hostedExternalMerchantResponse'
       offer:
         $ref: '#/definitions/checkoutsessionrs.hostedExternalOfferSchema'
+      preferred_credit_kind:
+        allOf:
+        - $ref: '#/definitions/model.CreditKind'
+        enum:
+        - pay_in_installments
+        - pay_next_month
+      selected_credit_kind:
+        allOf:
+        - $ref: '#/definitions/model.CreditKind'
+        enum:
+        - pay_in_installments
+        - pay_next_month
       status:
         allOf:
         - $ref: '#/definitions/model.CheckoutSessionStatus'
@@ -1066,13 +1092,6 @@ definitions:
         - canceled
         - expired
         - unavailable
-      supported_credit_kinds:
-        items:
-          $ref: '#/definitions/model.CreditKind'
-          enum:
-          - pay_in_installments
-          - pay_next_month
-        type: array
       verification:
         $ref: '#/definitions/checkoutsessionrs.hostedExternalVerificationResponse'
     type: object
@@ -1133,49 +1152,6 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
-  checkoutsessionrs.HostedExternalStartRequestSchema:
-    properties:
-      evaluation_generation:
-        description: EvaluationGeneration is the offer version returned by GET, when
-          known.
-        example: 1
-        minimum: 1
-        type: integer
-    type: object
-  checkoutsessionrs.HostedExternalStartResponseSchema:
-    properties:
-      checkout_session_id:
-        example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-        type: string
-      evaluation_generation:
-        description: EvaluationGeneration versions the offer. Send it back unchanged
-          on OTP and Confirm.
-        example: 1
-        type: integer
-      offer:
-        allOf:
-        - $ref: '#/definitions/checkoutsessionrs.hostedExternalOfferSchema'
-        description: Offer is the financing terms bound to evaluation_generation.
-      reconfirm_required:
-        description: |-
-          ReconfirmRequired is true when the client presented a stale generation for
-          the same product; offer and evaluation_generation are authoritative.
-        example: false
-        type: boolean
-      status:
-        allOf:
-        - $ref: '#/definitions/model.CheckoutSessionStatus'
-        enum:
-        - open
-        - unavailable
-    type: object
-  checkoutsessionrs.HostedExternalStartSuccessSchema:
-    properties:
-      data:
-        $ref: '#/definitions/checkoutsessionrs.HostedExternalStartResponseSchema'
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
   checkoutsessionrs.OfferInstallmentSchema:
     properties:
       due_at:
@@ -1183,51 +1159,6 @@ definitions:
       installment_order:
         type: integer
       total_amount_minor:
-        type: integer
-    type: object
-  checkoutsessionrs.OfferSchema:
-    properties:
-      approved_financed_amount_minor:
-        type: integer
-      available_credit_minor:
-        type: integer
-      checkout_action:
-        $ref: '#/definitions/checkoutsessionrs.CheckoutActionSchema'
-      credit_kind:
-        allOf:
-        - $ref: '#/definitions/model.CreditKind'
-        enum:
-        - pay_in_installments
-        - pay_next_month
-      currency:
-        $ref: '#/definitions/model.Currency'
-      installment_count:
-        type: integer
-      installments:
-        items:
-          $ref: '#/definitions/checkoutsessionrs.OfferInstallmentSchema'
-        type: array
-      offer_expires_at:
-        type: string
-      outcome:
-        allOf:
-        - $ref: '#/definitions/checkoutsessionuc.OfferOutcome'
-        enum:
-        - approved
-        - denied
-      payable_now_amount_minor:
-        type: integer
-      repayment_plan:
-        allOf:
-        - $ref: '#/definitions/model.RepaymentPlanKind'
-        enum:
-        - pay_in_3
-        - pay_in_4
-      requested_amount_minor:
-        type: integer
-      required_down_payment_amount_minor:
-        type: integer
-      total_payable_amount_minor:
         type: integer
     type: object
   checkoutsessionrs.PartnerCreateResponseSchema:
@@ -1240,27 +1171,20 @@ definitions:
         type: string
       checkout_url:
         type: string
-      credit_kinds:
-        description: CreditKinds is the dual-kind eligibility preview for the merchant
-          UI.
-        items:
-          $ref: '#/definitions/checkoutsessionrs.creditKindPreviewSchema'
-        type: array
       evaluation_generation:
         description: |-
-          EvaluationGeneration is the optimistic-concurrency token Partner must
-          echo on SelectCreditKind (PUT .../credit-kind), including the first
-          selection. Create starts at 1 and does not prepare offers.
+          EvaluationGeneration starts at 1. Customer selection (not Partner
+          preference) fences mutations with this value.
         example: 1
         type: integer
       expires_at:
         type: string
-      offer:
+      purchase_channel:
         allOf:
-        - $ref: '#/definitions/checkoutsessionrs.OfferSchema'
-        description: |-
-          Offer is present only after Partner SelectCreditKind when preparation
-          mode is on_create (Create itself does not prepare offers).
+        - $ref: '#/definitions/model.PurchaseChannel'
+        enum:
+        - online
+        - pos
       status:
         allOf:
         - $ref: '#/definitions/model.CheckoutSessionStatus'
@@ -1301,42 +1225,29 @@ definitions:
       credit_kind:
         allOf:
         - $ref: '#/definitions/model.CreditKind'
+        description: CreditKind is the advisory merchant preference only.
         enum:
         - pay_in_installments
         - pay_next_month
-      expected_evaluation_generation:
-        description: |-
-          ExpectedEvaluationGeneration fences concurrent / delayed PUT retries.
-          Required for every selection mutation, including the first selection
-          (echo evaluation_generation from Partner Create).
-        example: 1
-        minimum: 1
-        type: integer
     required:
     - credit_kind
-    - expected_evaluation_generation
     type: object
   checkoutsessionrs.SelectCreditKindResponseSchema:
     properties:
       checkout_session_id:
         example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         type: string
-      credit_kind:
+      evaluation_generation:
+        example: 1
+        type: integer
+      expires_at:
+        type: string
+      preferred_credit_kind:
         allOf:
         - $ref: '#/definitions/model.CreditKind'
         enum:
         - pay_in_installments
         - pay_next_month
-      evaluation_generation:
-        description: |-
-          EvaluationGeneration is the authoritative generation after selection.
-          Echo it on a subsequent replacement PUT as expected_evaluation_generation.
-        example: 1
-        type: integer
-      expires_at:
-        type: string
-      offer:
-        $ref: '#/definitions/checkoutsessionrs.OfferSchema'
       status:
         allOf:
         - $ref: '#/definitions/model.CheckoutSessionStatus'
@@ -1457,28 +1368,33 @@ definitions:
         example: This merchant does not offer the selected credit kind.
         type: string
     type: object
-  checkoutsessionrs.creditKindPreviewSchema:
+  checkoutsessionrs.hostedExternalCreditOptionSchema:
     properties:
       available:
         example: true
         type: boolean
-      installment_count:
-        example: 3
-        type: integer
-      kind:
+      credit_kind:
         allOf:
         - $ref: '#/definitions/model.CreditKind'
         enum:
         - pay_in_installments
         - pay_next_month
+      financing_plan:
+        $ref: '#/definitions/checkoutsessionrs.FinancingPlanSchema'
+      installment_count:
+        example: 4
+        type: integer
+      purchase_allowed:
+        example: true
+        type: boolean
       reason:
         $ref: '#/definitions/checkoutsessionrs.creditKindPreviewReasonSchema'
-      repayment_plan:
-        allOf:
-        - $ref: '#/definitions/model.RepaymentPlanKind'
-        enum:
-        - pay_in_3
-        - pay_in_4
+      remaining_amount_minor:
+        example: 500000000
+        type: integer
+      spendable_amount_minor:
+        example: 500000000
+        type: integer
     type: object
   checkoutsessionrs.hostedExternalMerchantResponse:
     properties:
@@ -1500,6 +1416,8 @@ definitions:
         - pay_next_month
       currency:
         $ref: '#/definitions/model.Currency'
+      financing_plan:
+        $ref: '#/definitions/checkoutsessionrs.FinancingPlanSchema'
       installment_count:
         type: integer
       installments:
@@ -1516,12 +1434,6 @@ definitions:
         - denied
       payable_now_amount_minor:
         type: integer
-      repayment_plan:
-        allOf:
-        - $ref: '#/definitions/model.RepaymentPlanKind'
-        enum:
-        - pay_in_3
-        - pay_in_4
       requested_amount_minor:
         type: integer
       required_down_payment_amount_minor:
@@ -1539,6 +1451,52 @@ definitions:
         - sms_otp
         example: sms_otp
         type: string
+    type: object
+  checkoutsessionrs.selectSelectionRequest:
+    properties:
+      credit_kind:
+        allOf:
+        - $ref: '#/definitions/model.CreditKind'
+        enum:
+        - pay_in_installments
+        - pay_next_month
+      expected_evaluation_generation:
+        example: 1
+        minimum: 1
+        type: integer
+    required:
+    - credit_kind
+    - expected_evaluation_generation
+    type: object
+  checkoutsessionrs.selectSelectionResponse:
+    properties:
+      checkout_session_id:
+        example: cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        type: string
+      evaluation_generation:
+        example: 1
+        type: integer
+      expires_at:
+        type: string
+      offer:
+        $ref: '#/definitions/checkoutsessionrs.hostedExternalOfferSchema'
+      selected_credit_kind:
+        allOf:
+        - $ref: '#/definitions/model.CreditKind'
+        enum:
+        - pay_in_installments
+        - pay_next_month
+      status:
+        allOf:
+        - $ref: '#/definitions/model.CheckoutSessionStatus'
+        enum:
+        - open
+        - confirming
+        - processing
+        - completed
+        - canceled
+        - expired
+        - unavailable
     type: object
   checkoutsessionuc.OfferOutcome:
     enum:
@@ -1572,52 +1530,6 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
-  contractrs.CreateContractRequestSchema:
-    type: object
-  contractrs.CreateContractResponseSchema:
-    properties:
-      contract:
-        $ref: '#/definitions/contractrs.contractResponse'
-      expires_at:
-        example: "2026-08-09T12:30:00Z"
-        type: string
-      payment_required:
-        example: true
-        type: boolean
-      redirect_url:
-        example: https://pay.example/session/abc
-        type: string
-      result:
-        allOf:
-        - $ref: '#/definitions/contractuc.CreateContractResult'
-        example: created
-    type: object
-  contractrs.CreateContractSuccessSchema:
-    properties:
-      data:
-        $ref: '#/definitions/contractrs.CreateContractResponseSchema'
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
-  contractrs.contractResponse:
-    properties:
-      id:
-        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
-        format: uuid
-        type: string
-      status:
-        allOf:
-        - $ref: '#/definitions/model.ContractStatus'
-        example: payment_pending
-    type: object
-  contractuc.CreateContractResult:
-    enum:
-    - created
-    - already_exists
-    type: string
-    x-enum-varnames:
-    - CreateContractResultCreated
-    - CreateContractResultAlreadyExists
   creditallocationrs.GetEligibilitySuccessSchema:
     properties:
       data:
@@ -2002,6 +1914,8 @@ definitions:
         allOf:
         - $ref: '#/definitions/model.Currency'
         example: IRR
+      financing_plan:
+        $ref: '#/definitions/customerrs.financingPlanResponse'
       id:
         example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
         format: uuid
@@ -2016,12 +1930,6 @@ definitions:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
         format: uuid
         type: string
-      repayment_plan:
-        allOf:
-        - $ref: '#/definitions/model.RepaymentPlanKind'
-        enum:
-        - pay_in_3
-        - pay_in_4
       requested_amount_minor:
         example: 150000000
         type: integer
@@ -2052,6 +1960,8 @@ definitions:
         allOf:
         - $ref: '#/definitions/model.Currency'
         example: IRR
+      financing_plan:
+        $ref: '#/definitions/customerrs.financingPlanResponse'
       installment_count:
         example: 4
         type: integer
@@ -2061,12 +1971,6 @@ definitions:
         type: array
       next_payable_installment:
         $ref: '#/definitions/customerrs.nextPayableInstallmentResponse'
-      repayment_plan:
-        allOf:
-        - $ref: '#/definitions/model.RepaymentPlanKind'
-        enum:
-        - pay_in_3
-        - pay_in_4
       requested_amount_minor:
         example: 150000000
         type: integer
@@ -2178,6 +2082,15 @@ definitions:
         example: paid
       total_amount_minor:
         example: 75000000
+        type: integer
+    type: object
+  customerrs.financingPlanResponse:
+    properties:
+      code:
+        example: pay_in_4_upfront
+        type: string
+      installment_count:
+        example: 4
         type: integer
     type: object
   customerrs.nextPayableInstallmentResponse:
@@ -2341,200 +2254,6 @@ definitions:
         example: 25000000
         type: integer
     type: object
-  decisionrs.CreateRequestSchema:
-    properties:
-      currency:
-        enum:
-        - IRR
-        - EUR
-        - USD
-        example: IRR
-        type: string
-      purchase_context:
-        $ref: '#/definitions/decisionrs.purchaseContextRequest'
-      requested_amount_minor:
-        example: 150000000
-        minimum: 1
-        type: integer
-    required:
-    - currency
-    - purchase_context
-    - requested_amount_minor
-    type: object
-  decisionrs.CreateResponseSchema:
-    properties:
-      approved_financed_amount_minor:
-        example: 100000000
-        type: integer
-      available_credit_minor:
-        example: 250000000
-        type: integer
-      checkout_action:
-        $ref: '#/definitions/decisionrs.checkoutActionResponse'
-      currency:
-        allOf:
-        - $ref: '#/definitions/model.Currency'
-        example: IRR
-      decision:
-        $ref: '#/definitions/decisionrs.decisionResponse'
-      expires_at:
-        example: "2026-08-09T12:30:00Z"
-        type: string
-      installment_offer:
-        $ref: '#/definitions/decisionrs.installmentOfferResponse'
-      purchase_context:
-        $ref: '#/definitions/decisionrs.purchaseContextResponse'
-      requested_amount_minor:
-        example: 150000000
-        type: integer
-      result:
-        allOf:
-        - $ref: '#/definitions/decisionuc.CreateResult'
-        example: created
-      upfront_amount_minor:
-        example: 50000000
-        type: integer
-    type: object
-  decisionrs.CreateSuccessSchema:
-    properties:
-      data:
-        $ref: '#/definitions/decisionrs.CreateResponseSchema'
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
-  decisionrs.checkoutActionResponse:
-    properties:
-      payment_amount_minor:
-        example: 75000000
-        type: integer
-      payment_required:
-        example: true
-        type: boolean
-      type:
-        allOf:
-        - $ref: '#/definitions/decisionuc.CheckoutActionType'
-        enum:
-        - confirm_and_pay
-        - confirm_purchase
-        example: confirm_and_pay
-    type: object
-  decisionrs.decisionResponse:
-    properties:
-      checkout_key:
-        example: checkout-idempotency-key-001
-        type: string
-      id:
-        example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
-        format: uuid
-        type: string
-      outcome:
-        description: |-
-          Outcome is the client-facing checkout decision result.
-          Only "approved" or "denied" are returned; persisted "conditional"
-          outcomes are mapped to "approved" for API readability.
-        enum:
-        - approved
-        - denied
-        example: approved
-        type: string
-      reason_codes:
-        items:
-          type: string
-        type: array
-    type: object
-  decisionrs.installmentOfferInstallmentResponse:
-    properties:
-      base_fee_amount_minor:
-        example: 0
-        type: integer
-      due_at:
-        example: "2026-08-09T12:00:00Z"
-        type: string
-      id:
-        example: 0a1b2c3d-4e5f-6789-abcd-ef0123456789
-        format: uuid
-        type: string
-      installment_order:
-        example: 1
-        type: integer
-      principal_amount_minor:
-        example: 25000000
-        type: integer
-      status:
-        allOf:
-        - $ref: '#/definitions/model.InstallmentStatus'
-        example: offered
-      total_amount_minor:
-        example: 75000000
-        type: integer
-      upfront_amount_minor:
-        example: 50000000
-        type: integer
-    type: object
-  decisionrs.installmentOfferResponse:
-    properties:
-      currency:
-        allOf:
-        - $ref: '#/definitions/model.Currency'
-        example: IRR
-      expires_at:
-        example: "2026-08-09T12:30:00Z"
-        type: string
-      installment_count:
-        example: 4
-        type: integer
-      installments:
-        items:
-          $ref: '#/definitions/decisionrs.installmentOfferInstallmentResponse'
-        type: array
-      payable_now_amount_minor:
-        example: 75000000
-        type: integer
-      total_payable_amount_minor:
-        example: 150000000
-        type: integer
-    type: object
-  decisionrs.purchaseContextRequest:
-    properties:
-      external_outlet_id:
-        format: uuid
-        type: string
-      external_pos_gps_id:
-        example: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
-        format: uuid
-        type: string
-      merchant_order_id:
-        maxLength: 256
-        type: string
-      type:
-        allOf:
-        - $ref: '#/definitions/model.PurchaseChannel'
-        enum:
-        - pos
-        - online
-        example: pos
-    required:
-    - type
-    type: object
-  decisionrs.purchaseContextResponse:
-    properties:
-      external_outlet_id:
-        format: uuid
-        type: string
-      external_pos_gps_id:
-        example: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
-        format: uuid
-        type: string
-      merchant_order_id:
-        type: string
-      type:
-        allOf:
-        - $ref: '#/definitions/model.PurchaseChannel'
-        enum:
-        - pos
-        - online
-        example: pos
-    type: object
   decisionuc.CheckoutActionType:
     enum:
     - confirm_and_pay
@@ -2543,14 +2262,6 @@ definitions:
     x-enum-varnames:
     - CheckoutActionConfirmAndPay
     - CheckoutActionConfirmPurchase
-  decisionuc.CreateResult:
-    enum:
-    - created
-    - already_exists
-    type: string
-    x-enum-varnames:
-    - CreateResultCreated
-    - CreateResultAlreadyExists
   financingplanrs.DetailSuccessSchema:
     properties:
       data:
@@ -3343,24 +3054,6 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
-  merchantrs.ListCreditKindsSchema:
-    properties:
-      credit_kinds:
-        items:
-          $ref: '#/definitions/merchantrs.creditKindResponse'
-        type: array
-      merchant_profile_id:
-        example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
-        format: uuid
-        type: string
-    type: object
-  merchantrs.ListCreditKindsSuccessSchema:
-    properties:
-      data:
-        $ref: '#/definitions/merchantrs.ListCreditKindsSchema'
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
   merchantrs.OutletSchema:
     properties:
       created_at:
@@ -3379,8 +3072,6 @@ definitions:
         allOf:
         - $ref: '#/definitions/model.Jurisdiction'
         example: IR
-      offer_preparation_mode:
-        $ref: '#/definitions/model.OfferPreparationMode'
       order_preparation_only:
         type: boolean
       outlet_id:
@@ -3503,52 +3194,6 @@ definitions:
         type: array
       meta:
         $ref: '#/definitions/serdser.SuccessMeta'
-    type: object
-  merchantrs.SetCreditKindRequestSchema:
-    properties:
-      enabled:
-        example: true
-        type: boolean
-    type: object
-  merchantrs.SetCreditKindSchema:
-    properties:
-      changed:
-        example: true
-        type: boolean
-      credit_kind:
-        allOf:
-        - $ref: '#/definitions/model.CreditKind'
-        enum:
-        - pay_in_installments
-        - pay_next_month
-        example: pay_next_month
-      enabled:
-        example: true
-        type: boolean
-      merchant_profile_id:
-        example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
-        format: uuid
-        type: string
-    type: object
-  merchantrs.SetCreditKindSuccessSchema:
-    properties:
-      data:
-        $ref: '#/definitions/merchantrs.SetCreditKindSchema'
-      meta:
-        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
-    type: object
-  merchantrs.creditKindResponse:
-    properties:
-      credit_kind:
-        allOf:
-        - $ref: '#/definitions/model.CreditKind'
-        enum:
-        - pay_in_installments
-        - pay_next_month
-        example: pay_next_month
-      enabled:
-        example: true
-        type: boolean
     type: object
   merchantsettlementrs.AdminCommissionSchema:
     properties:
@@ -4364,16 +4009,6 @@ definitions:
     - ActiveMerchantTerminalStatus
     - SuspendedMerchantTerminalStatus
     - RevokedMerchantTerminalStatus
-  model.OfferPreparationMode:
-    enum:
-    - on_create
-    - on_start
-    - on_start
-    type: string
-    x-enum-varnames:
-    - OfferPreparationOnCreate
-    - OfferPreparationOnStart
-    - DefaultOfferPreparationMode
   model.OutletPresence:
     enum:
     - PHYSICAL
@@ -4436,16 +4071,6 @@ definitions:
     - POSPurchaseChannel
     - OnlinePurchaseChannel
     - PaymentLinkPurchaseChannel
-  model.RepaymentPlanKind:
-    enum:
-    - pay_in_3
-    - pay_in_4
-    - pay_in_5
-    type: string
-    x-enum-varnames:
-    - PayIn3RepaymentPlan
-    - PayIn4RepaymentPlan
-    - PayIn5RepaymentPlan
   model.SettlementModel:
     enum:
     - direct
@@ -15633,348 +15258,6 @@ paths:
       summary: Suspend a purchase channel eligibility
       tags:
       - Merchant Eligibilities Admin
-  /api/v1/admin/merchants/{merchant_profile_id}/credit-kinds:
-    get:
-      description: |-
-        Returns the effective eligibility of pay_in_installments and pay_next_month for a merchant.
-        pay_in_installments is enabled unless explicitly disabled (legacy compatibility); pay_next_month is disabled unless explicitly enabled.
-        Requires bnpl:merchants:read:any. merchant_profile_id is the internal BNPL merchant profile id (merchant_profiles.id).
-      parameters:
-      - description: Internal merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Authenticated administrator subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchants:read:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Credit kind eligibility returned
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchantrs.ListCreditKindsSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: List merchant credit kind eligibility (admin)
-      tags:
-      - Merchant Credit Products Admin
-  /api/v1/admin/merchants/{merchant_profile_id}/credit-kinds/{credit_kind}:
-    put:
-      consumes:
-      - application/json
-      description: |-
-        Sets whether a merchant may offer pay_in_installments or pay_next_month. pay_next_month stays disabled until explicitly enabled here.
-        Idempotent: repeating the same desired state returns 200 with changed=false and records no audit event.
-        Only ACTIVE merchants can be changed (409 otherwise). Existing contracts are not affected.
-        Requires bnpl:merchants:creditkinds:update:any. A real change writes audit action merchant_credit_kind.set_enabled.
-      parameters:
-      - description: Internal merchant profile UUID
-        format: uuid
-        in: path
-        name: merchant_profile_id
-        required: true
-        type: string
-      - description: Credit kind
-        enum:
-        - pay_in_installments
-        - pay_next_month
-        in: path
-        name: credit_kind
-        required: true
-        type: string
-      - description: Authenticated administrator subject UUID issued by Identity Service
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:merchants:creditkinds:update:any
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      - description: Desired eligibility
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/merchantrs.SetCreditKindRequestSchema'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Eligibility set (changed=false when already in the requested
-            state)
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/merchantrs.SetCreditKindSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Enable or disable a merchant credit kind (admin)
-      tags:
-      - Merchant Credit Products Admin
   /api/v1/admin/policies:
     get:
       description: Requires bnpl:policies:read:any.
@@ -19075,408 +18358,6 @@ paths:
       summary: List my business partner obligations
       tags:
       - Business Partner Panel
-  /api/v1/checkout-decisions:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Evaluates checkout feasibility for a customer/merchant pair and persists a decision.
-        x-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id in the body.
-        purchase_context.type must be "pos" or "online"; the channel is explicit and is never inferred from optional fields.
-        For type=pos, purchase_context.external_pos_gps_id is required; external_outlet_id and merchant_order_id are forbidden.
-        For type=online, purchase_context.external_outlet_id is required; external_pos_gps_id is forbidden; merchant_order_id is optional (max 256 characters).
-        Malformed purchase_context combinations are rejected with HTTP 400 before the use case runs.
-        BNPL resolves the selling point and merchant from the supplied source identifier; do not send merchant_profile_id; provide the source identifier required by the purchase channel.
-        Requires an authenticated customer subject, an eligible customer profile, and an active credit limit.
-        An approved (including domain conditional / partial financing) checkout Decision atomically creates and returns the persisted installment offer
-        (installment IDs, status, order, due date, principal, upfront, fees, totals, payable-now, and total payable).
-        For policies anchored to contract_activation, offered due dates are provisional; installment economics stay fixed and due dates are finalized from the successful activation instant.
-        checkout_action tells the client how to confirm the offer: confirm_and_pay requires the returned initial payment; confirm_purchase creates the contract without an initial payment.
-        Frontend clients should drive the checkout button from checkout_action, not from policy version or purchase channel.
-        The HTTP response outcome is always "approved" or "denied"; persisted conditional outcomes are mapped to "approved".
-        Denied decisions return reason codes and omit installment_offer; no installment records are created.
-        Approval means the customer had enough available credit at evaluation time (limit minus active exposure).
-        Does not reserve or reduce available credit; final capacity is checked again at contract activation.
-        Idempotent via Idempotency-Key (checkout_intent_id / checkout key). Returns 201 on create and 200 on idempotent replay
-        with the same Decision and persisted installments (no duplicates).
-      parameters:
-      - description: Stable authenticated subject identifier issued by Identity Service
-          (customer_profiles.external_subject_id)
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:decisions:create:self
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Client idempotency token used as the checkout key (max 256 characters)
-        in: header
-        name: Idempotency-Key
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      - description: Checkout decision request
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/decisionrs.CreateRequestSchema'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Idempotent replay of an existing decision
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/decisionrs.CreateSuccessSchema'
-        "201":
-          description: Decision created
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/decisionrs.CreateSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "404":
-          description: Not Found
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Create checkout decision
-      tags:
-      - Decisions
-  /api/v1/checkout-decisions/{decision_id}/contracts:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Creates a checkout contract according to the policy snapshot stored on the Decision. When customer action is required, returns redirect_url and expires_at; merchant-funding policies return payment_required=false.
-        x-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer_id or payment provider selection in the body.
-        Installment schedule details are not returned from this endpoint; use contract installment read APIs when needed.
-        For initial-payment policies activation occurs only after an authoritative payment result. Merchant-funding policies create no PaymentAttempt and activate only after authoritative Financial Core merchant funding.
-        Merchant funding records MerchantEntitlement synchronously before the contract becomes active. On recognition failure BNPL does not retry in the background; the caller may retry the same contract request.
-        Idempotent on decision: returns 201 on create and 200 when a contract already exists.
-        Public response never includes Financial Core payment identifiers.
-      parameters:
-      - description: Stable authenticated subject identifier issued by Identity Service
-          (customer_profiles.external_subject_id)
-        format: uuid
-        in: header
-        name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Authenticated tenant UUID
-        format: uuid
-        in: header
-        name: x-auth-tenant-id
-        required: true
-        type: string
-      - description: Authenticated business-context UUID
-        format: uuid
-        in: header
-        name: x-auth-context-id
-        required: true
-        type: string
-      - description: Comma-separated gateway permissions
-        example: bnpl:contracts:create:self
-        in: header
-        name: x-auth-permissions
-        required: true
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Trace-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Request-Id
-        type: string
-      - description: Optional; reused when present otherwise generated. Always returned.
-        in: header
-        name: X-Correlation-Id
-        type: string
-      - description: Checkout decision ID
-        format: uuid
-        in: path
-        name: decision_id
-        required: true
-        type: string
-      - description: Empty body; payment provider selection is not accepted
-        in: body
-        name: body
-        schema:
-          $ref: '#/definitions/contractrs.CreateContractRequestSchema'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Contract already exists for the decision
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/contractrs.CreateContractSuccessSchema'
-        "201":
-          description: Contract created
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/contractrs.CreateContractSuccessSchema'
-        "400":
-          description: Bad Request
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "401":
-          description: Unauthorized
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "403":
-          description: Forbidden
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "409":
-          description: Conflict
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "500":
-          description: Internal Server Error
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-        "503":
-          description: Service Unavailable
-          headers:
-            X-Correlation-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Request-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-            X-Trace-Id:
-              description: 'Always set: reuse inbound value or generate'
-              type: string
-          schema:
-            $ref: '#/definitions/serdser.ErrorResponse'
-      security:
-      - PermissionAuth: []
-      summary: Create checkout contract
-      tags:
-      - Contracts
   /api/v1/checkout-sessions/{token}:
     get:
       description: Unauthenticated read-only hosted page projection. Returns merchant
@@ -20018,31 +18899,30 @@ paths:
       summary: Return from hosted external checkout
       tags:
       - Checkout Sessions
-  /api/v1/checkout-sessions/{token}/start:
-    post:
+  /api/v1/checkout-sessions/{token}/selection:
+    put:
       consumes:
       - application/json
-      description: Unauthenticated token API. Prepares a deferred offer when needed
-        (on_start) or reuses an existing prepared offer. evaluation_generation may
-        be omitted on the first START before an offer exists; the response returns
-        Offer and the authoritative evaluation_generation. Never issues or sends OTP.
+      description: Customer selection that resolves the financing plan, creates the
+        Decision/Offer, and sets SelectedCreditKind. Same-kind PUT is idempotent;
+        a different kind bumps evaluation_generation once.
       parameters:
       - description: Public checkout session token (cs_<64 hex>)
         in: path
         name: token
         required: true
         type: string
-      - description: Optional. Omit or send {} on first START before an offer exists;
-          send evaluation_generation when GET already returned one
+      - description: Selected credit kind and expected evaluation generation
         in: body
         name: body
+        required: true
         schema:
-          $ref: '#/definitions/checkoutsessionrs.HostedExternalStartRequestSchema'
+          $ref: '#/definitions/checkoutsessionrs.selectSelectionRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: Success
+          description: Credit kind selected and offer prepared
           headers:
             X-Correlation-Id:
               description: 'Always set: reuse inbound value or generate'
@@ -20054,7 +18934,7 @@ paths:
               description: 'Always set: reuse inbound value or generate'
               type: string
           schema:
-            $ref: '#/definitions/checkoutsessionrs.HostedExternalStartSuccessSchema'
+            $ref: '#/definitions/checkoutsessionrs.selectSelectionResponse'
         "400":
           description: Bad Request
           headers:
@@ -20125,7 +19005,7 @@ paths:
               type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
-      summary: Start customer checkout (prepare offer if needed)
+      summary: Select hosted checkout credit kind
       tags:
       - Checkout Sessions
   /api/v1/contracts:
@@ -22691,7 +21571,7 @@ paths:
     get:
       description: |-
         Returns BNPL merchant selling points (merchant_outlets) for the authenticated merchant within the granted outlet scope (ALL_OUTLETS or SELECTED_OUTLETS). A selling point may be physical or online.
-        Outlets are owned by Merchant Service; BNPL keeps a reference projection per outlet. Each item exposes outlet_id (the external Merchant Service outlet UUID), status, presences, jurisdiction, and the BNPL-owned offer_preparation_mode. id is the internal keyset cursor identifier.
+        Outlets are owned by Merchant Service; BNPL keeps a reference projection per outlet. Each item exposes outlet_id (the external Merchant Service outlet UUID), status, presences, and jurisdiction. id is the internal keyset cursor identifier.
         display_name is only a cached projection of the Merchant Service outlet name and is not a source of truth.
         Presences are PHYSICAL and/or VIRTUAL. POS device mappings are separate from Partner terminals. order_preparation_only is a projected Merchant restriction, not a current admission grant.
         All outlet statuses are returned. Newest outlets first (created_at DESC, id DESC). Empty list is 200, not 404.
@@ -24476,9 +23356,12 @@ paths:
     post:
       consumes:
       - application/json
-      description: |-
-        Creates an idempotent merchant checkout handoff authenticated by terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone. JWT and gateway Subject/Tenant/Context headers are not required.
-        Returns a dual credit_kinds eligibility preview and evaluation_generation. The merchant website selects a kind via PUT .../credit-kind (with expected_evaluation_generation) before Hosted START. Create itself does not prepare financing offers.
+      description: Creates an idempotent merchant checkout handoff authenticated by
+        terminal credentials (X-Terminal-Id, X-API-Key). Requires customer_phone.
+        purchase_channel is derived from the authenticated terminal (online|pos) and
+        frozen on the session. Never returns Offer or customer credit facts. Merchant
+        may PUT .../credit-kind as an advisory preference; the customer selects and
+        prices a kind on the hosted surface.
       parameters:
       - description: Public numeric terminal identifier of the partner
         in: header
@@ -24901,14 +23784,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: Records or replaces the merchant-site credit-kind selection for
-        an open Partner checkout. Same-kind PUT is idempotent. A different kind on
-        an still-editable open session clears the current Decision linkage and advances
-        evaluation_generation exactly once; prior Decisions remain immutable history.
-        Hosted START cannot override this selection. expected_evaluation_generation
-        is mandatory and must match Partner Create (or the previous Select response)
-        for genuine mutations; same-kind replays may return the current state without
-        advancing generation.
+      description: Stores PreferredCreditKind only. Never bumps evaluation_generation,
+        clears a Decision, or prepares an Offer. Path kept for Partner API stability;
+        customer selection is PUT /api/v1/checkout-sessions/{token}/selection.
       parameters:
       - description: Public numeric terminal identifier of the partner
         in: header
@@ -24937,7 +23815,7 @@ paths:
         name: checkout_session_id
         required: true
         type: string
-      - description: Selected credit kind and expected evaluation generation
+      - description: Preferred credit kind
         in: body
         name: body
         required: true
@@ -24947,7 +23825,7 @@ paths:
       - application/json
       responses:
         "200":
-          description: Credit kind selected
+          description: Preferred credit kind stored
           headers:
             X-Correlation-Id:
               description: 'Always set: reuse inbound value or generate'
@@ -25047,7 +23925,7 @@ paths:
       security:
       - TerminalAPIKey: []
         TerminalID: []
-      summary: Select or replace partner checkout credit kind
+      summary: Set partner preferred checkout credit kind
       tags:
       - Checkout Sessions
   /api/v1/partner/checkout-sessions/{checkout_session_id}/verify:

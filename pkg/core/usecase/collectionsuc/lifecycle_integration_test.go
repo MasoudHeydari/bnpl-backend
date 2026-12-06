@@ -63,6 +63,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
 	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 )
 
 type rejectingOutbox struct{ repo.Outbox }
@@ -119,6 +121,8 @@ func newCollectionsFixture(t *testing.T, locations ...*time.Location) *collectio
 	baseline = rewriteFixtureSchemaSQL(baseline, schema)
 	_, err = pool.Pool.Exec(ctx, baseline)
 	require.NoError(t, err)
+	_, err = pool.Pool.Exec(ctx, financingplanfixture.SeedSQL)
+	require.NoError(t, err)
 
 	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 	clk := adapterclock.NewFixed(now, location)
@@ -167,7 +171,7 @@ SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, customer, uuid.New(
 		// restriction decisions are created later by AssessCustomer.
 		exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'credit_limit','customer_profile',$2,'approved',ARRAY['CHECKOUT_APPROVED'],'checkout_contract_approval','v1','IR','system',$3,$4,$5)`, decision, customer, now, uuid.NewString(), "sha256:"+fmt.Sprintf("%064x", 1))
 		exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',$3)`, account, customer, now)
-		exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'IRR',100,100,2,0,100,'active',$7,$7)`, contract, decision, uuid.NewString(), customer, account, merchant, now)
+		exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3','IRR',100,100,2,0,100,'active',$7,$7)`, contract, decision, uuid.NewString(), customer, account, merchant, now)
 		for order := 1; order <= 2; order++ {
 			id := installment
 			due := now.Add(-73 * time.Hour)

@@ -73,3 +73,21 @@ func (AllowNewCheckoutReference) ListMerchantOutlets(
 ) (extmerchant.ListOutletsResult, error) {
 	return extmerchant.ListOutletsResult{}, nil
 }
+
+// Phase 3 eligibility stubs for decisionuc_test harnesses.
+
+func StubMerchantFinancingEligibility() stubMerchantFinancingEligibility {
+	return stubMerchantFinancingEligibility{}
+}
+
+func StubMerchantPurchaseChannelEligibility() stubMerchantPurchaseChannelEligibility {
+	return stubMerchantPurchaseChannelEligibility{}
+}
+
+func StubFinancingPlanCatalog() *stubFinancingPlanCatalog {
+	return newStubFinancingPlanCatalog()
+}
+
+func StubAgreementRepo() stubAgreement {
+	return stubAgreement{}
+}

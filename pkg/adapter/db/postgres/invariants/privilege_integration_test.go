@@ -305,7 +305,7 @@ func TestRuntimeTerminalPermissionHistoryAndConcurrency(t *testing.T) {
 	require.NoError(t, e)
 	_, e = f.runtime.Exec(
 		f.ctx,
-		`INSERT INTO merchant_terminals(id,external_merchant_id,merchant_outlet_id,terminal_id,status) VALUES($1,$2,$3,999991,'active')`,
+		`INSERT INTO merchant_terminals(id,external_merchant_id,merchant_outlet_id,terminal_id,status,channel) VALUES($1,$2,$3,999991,'active','online')`,
 		terminal,
 		merchant,
 		outlet,

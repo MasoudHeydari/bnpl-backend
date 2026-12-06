@@ -47,6 +47,7 @@ Entry: `cmd/bnpl/command/root.go` → `bootstrap.Boot`.
 | `/api/v1/checkout-sessions/:token` | `GET` | `checkoutsessionuc.GetExternal` | Unauthenticated customer read-only projection; `:token` is the public `cs_…` token |
 | `/api/v1/checkout-sessions/:token/start` | `POST` | `checkoutsessionuc.StartExternal` | Prepare/reuse offer; returns authoritative `evaluation_generation` (never sends OTP) |
 | `/api/v1/checkout-sessions/:token/otp` | `POST` | `checkoutsessionuc.RequestExternalOTP` | Unified SMS OTP for initial verification or payment continuation |
+| `/api/v1/checkout-sessions/:token/selection` | `PUT` | `checkoutsessionuc.SelectSelection` | Customer credit-kind selection; creates Decision/Offer |
 | `/api/v1/checkout-sessions/:token/confirm` | `POST` | `checkoutsessionuc.ConfirmExternal` | OTP confirm without JWT tenant/context headers |
 | `/api/v1/checkout-sessions/:token/confirmation-status` | `GET` | `checkoutsessionuc.GetExternalConfirmationStatus` | Read-only confirmation poll after inconclusive Confirm; never starts a Saga or calls Financial Core |
 | `/api/v1/checkout-sessions/:token/cancel` | `POST` | `checkoutsessionuc.CancelByToken` | Customer cancellation via public token |
@@ -55,10 +56,10 @@ Entry: `cmd/bnpl/command/root.go` → `bootstrap.Boot`.
 | `/api/v1/merchant/terminal` | `POST` | `merchantterminaluc.Provision` | Issues the partner terminal and first API key (plaintext `api_key` shown once — store it immediately); requires `bnpl:merchantterminals:manage:merchant` and `Idempotency-Key` |
 | `/api/v1/merchant/terminal/credentials/rotate` | `POST` | `merchantterminaluc.Rotate` | Issues a new partner API key (plaintext shown once — store it immediately); requires `bnpl:merchantterminals:manage:merchant` and `Idempotency-Key`; previous key stays valid for the grace period |
 | `/api/v1/merchant/terminal/credentials/:credential_id/retire` | `POST` | `merchantterminaluc.Retire` | Ends the grace period of a retiring credential at once; requires `bnpl:merchantterminals:manage:merchant` |
-| `/api/v1/checkout-decisions` | `POST` | `decisionuc.Create` | Unified POS/online checkout; requires `Idempotency-Key`; approved/partial outcomes atomically persist and return the installment offer and next checkout action |
+| ~~`/api/v1/checkout-decisions`~~ | ~~`POST`~~ | — | **Removed (Phase 5)** — use Partner Checkout Session for online and POS |
 | `/api/v1/customer-credit/initiate` | `POST` | `customercredituc.AssignInitialLimit` | Submit or resume a durable credit request |
 | `/api/v1/customer-credit` | `GET` | `customercredituc.Get` | Current authenticated customer's credit summary |
-| `/api/v1/checkout-decisions/:decision_id/contracts` | `POST` | `contractuc.CreateContract` | Create contract for a checkout decision; authenticated |
+| ~~`/api/v1/checkout-decisions/:decision_id/contracts`~~ | ~~`POST`~~ | — | **Removed (Phase 5)** — confirm via Partner Checkout Session |
 | `/api/v1/contracts/:contract_id/cancel` | `POST` | `contractuc.Cancel` | Cancel eligible contract; authenticated |
 | `/api/v1/contracts` | `GET` | `customeraccountuc.ListActiveContracts` | List customer's active contracts |
 | `/api/v1/contracts/:contract_id/installments` | `GET` | `customeraccountuc.GetContractInstallments` | Customer contract schedule |
@@ -78,7 +79,7 @@ Unmatched paths receive Gin's default 404 behavior.
 
 ### Partner terminal authentication
 
-Everything under `/api/v1/partner` is authenticated by `middleware.PartnerTerminalAuth` (terminal credentials), **not** by the full gateway `AuthContext.Attach` middleware. Customer checkout under `/api/v1/checkout-sessions/:token` is a sibling of the Attach group (no JWT). Partner Create accepts `customer_phone` (not `identity_subject_id`). `OfferPreparationMode` lives on `merchant_outlets.offer_preparation_mode`, is snapshotted on the session (`on_create` \| `on_start`, default `on_start`), and controls when Decision/Offer preparation runs relative to create vs customer `start`. Gateway tenant/context headers are not used on token routes.
+Everything under `/api/v1/partner` is authenticated by `middleware.PartnerTerminalAuth` (terminal credentials), **not** by the full gateway `AuthContext.Attach` middleware. Customer checkout under `/api/v1/checkout-sessions/:token` is a sibling of the Attach group (no JWT). Partner Create accepts `customer_phone` (not `identity_subject_id`). Phase 5: `OfferPreparationMode` is removed — Decision/Offer are created only after customer credit-kind selection on Hosted Checkout. Direct `POST /api/v1/checkout-decisions` is removed; Partner Checkout Session is required for online and POS. Gateway tenant/context headers are not used on token routes.
 
 | Header | Constant | Meaning |
 | --- | --- | --- |
@@ -119,9 +120,9 @@ Partner integration contract (the **same API and authentication** for Damz, Digi
 
 BNPL-owned frontend integration (customer dashboard, merchant management UI, and Hosted Checkout): [English](frontend/bnpl-frontend.en.md) / [فارسی](frontend/bnpl-frontend.fa.md). The trusted branch `offer_preparation_mode` controls when offers are prepared (`on_create` versus `on_start`); it is not a merchant-type distinction. The Partner Create response may include an `offer` for `on_create`. Hosted `POST .../start` prepares an offer, while the separate `POST .../otp` issues SMS.
 
-**Create checkout decision** — `POST /api/v1/checkout-decisions`
+**Create checkout decision** — `POST /api/v1/checkout-decisions` (**removed in Phase 5**)
 
-The same endpoint handles physical and online purchases. The request declares the purchase channel explicitly; BNPL never infers it from missing fields and never accepts merchant/branch identifiers directly from the checkout client.
+Use Partner Checkout Session for online and POS. The historical request shape below is retained only as migration context; the route is no longer registered. The request declared the purchase channel explicitly; BNPL never inferred it from missing fields and never accepted merchant/branch identifiers directly from the checkout client.
 
 Physical POS request:
 

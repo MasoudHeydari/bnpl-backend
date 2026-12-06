@@ -104,6 +104,7 @@ func (uc *UseCase) GetContractInstallments(
 				RequestedAmountMinor: contract.RequestedAmountMinor,
 				Currency:             contract.Currency,
 				CreditKind:           creditKind,
+				FinancingPlanCode:    contract.FinancingPlanCode,
 				RepaymentPlan:        repaymentPlan,
 				InstallmentCount:     contract.InstallmentCount,
 				Status:               contract.Status,

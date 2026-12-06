@@ -312,9 +312,9 @@ func insertMerchantOutletStackOnStart(
 	require.NoError(t, testDB.QueryRow(ctx, `
 		INSERT INTO bnpl.merchant_outlets (
 			merchant_profile_id, external_merchant_id, external_outlet_id, status, presences,
-			jurisdiction, offer_preparation_mode
+			jurisdiction
 		) VALUES (
-			$1, $2, $3, 'active', '["VIRTUAL"]', 'IR', 'on_start'
+			$1, $2, $3, 'active', '["VIRTUAL"]', 'IR'
 		) RETURNING id
 	`, merchantProfileID, merchantID, outletID).Scan(&outletProfileIDStr))
 	outletProfileID := model.MerchantOutletID(uuid.MustParse(outletProfileIDStr))

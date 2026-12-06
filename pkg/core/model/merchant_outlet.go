@@ -291,8 +291,7 @@ func (s OutletCommercialStatus) IsValid() bool {
 // MerchantOutlet represents a merchant selling point (physical and/or virtual).
 //
 // Financing configuration is inherited from the parent MerchantProfile; outlets
-// do not carry per-outlet financial overrides. OfferPreparationMode remains an
-// outlet-scoped operational setting snapshotted onto checkout sessions.
+// do not carry per-outlet financial overrides.
 type MerchantOutlet struct {
 	// ID uniquely identifies this outlet record.
 	ID MerchantOutletID `db:"id" json:"id,omitempty"`
@@ -327,14 +326,6 @@ type MerchantOutlet struct {
 	// BNPL activity.
 	Jurisdiction Jurisdiction `db:"jurisdiction" json:"jurisdiction,omitempty"`
 
-	// OfferPreparationMode controls when Partner Create prepares the financing
-	// offer for checkouts at this outlet.
-	//
-	// Trusted provisioning sets this value. Merchants cannot select it through
-	// Checkout Create input or terminal credentials. CheckoutSession snapshots
-	// the effective mode at create time.
-	OfferPreparationMode OfferPreparationMode `db:"offer_preparation_mode" json:"-"`
-
 	// AggregateVersion is the Merchant Reference aggregate_version last applied
 	// to this local projection. Zero means unset; never apply an older version.
 	AggregateVersion int64 `db:"aggregate_version" json:"aggregate_version,omitempty"`
@@ -366,14 +357,4 @@ func (o MerchantOutlet) HasVirtualPresence() bool {
 	}
 
 	return false
-}
-
-// EffectiveOfferPreparationMode returns the outlet preparation mode, defaulting
-// to on_start when unset or invalid.
-func (o MerchantOutlet) EffectiveOfferPreparationMode() OfferPreparationMode {
-	if o.OfferPreparationMode.IsValid() {
-		return o.OfferPreparationMode
-	}
-
-	return DefaultOfferPreparationMode
 }

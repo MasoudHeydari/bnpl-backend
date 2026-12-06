@@ -64,8 +64,10 @@ venv/
 ### Secrets / local env ###
 dist
 *.env
+.env.*
 !*.env.example
 !.env.dev.example
+!.env.*.example
 doc/collections/http-client.env.json
 
 # Dev TLS material for Envoy image build (keep README tracked).

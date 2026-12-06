@@ -28,6 +28,7 @@ var errPartnerOriginationAdmissionRequired = errors.New(
 func (uc *UseCase) admitPartnerCreateIfOrigination(
 	ctx context.Context,
 	request CheckoutSessionRequest,
+	channel model.PurchaseChannel,
 ) (extmerchant.AdmissionEvidence, error) {
 	const op = "checkoutsessionuc.UseCase.admitPartnerCreateIfOrigination"
 
@@ -46,7 +47,12 @@ func (uc *UseCase) admitPartnerCreateIfOrigination(
 		return extmerchant.AdmissionEvidence{}, nil
 	}
 
-	return uc.admitPartnerNewCheckout(ctx, request.ExternalMerchantID, request.ExternalOutletID)
+	return uc.admitPartnerNewCheckout(
+		ctx,
+		request.ExternalMerchantID,
+		request.ExternalOutletID,
+		channel,
+	)
 }
 
 // partnerCreateWouldOriginate reports whether a Partner create would open a new
@@ -113,6 +119,7 @@ func (uc *UseCase) admitPartnerNewCheckout(
 	ctx context.Context,
 	merchantID model.ExternalMerchantID,
 	outletID model.ExternalOutletID,
+	channel model.PurchaseChannel,
 ) (extmerchant.AdmissionEvidence, error) {
 	const op = "checkoutsessionuc.UseCase.admitPartnerNewCheckout"
 
@@ -121,7 +128,7 @@ func (uc *UseCase) admitPartnerNewCheckout(
 		uc.reference,
 		merchantID,
 		outletID,
-		model.OnlinePurchaseChannel,
+		channel,
 	)
 	if err != nil {
 		if errors.Is(err, extmerchant.ErrNewCheckoutNotAllowed) || errors.Is(err, extmerchant.ErrReferenceNotFound) {
@@ -162,12 +169,17 @@ func (uc *UseCase) admitSessionOrigination(
 		return extmerchant.AdmissionEvidence{}, fmt.Errorf("%s: load session outlet: %w", op, err)
 	}
 
+	channel := session.PurchaseChannel
+	if channel == "" {
+		channel = model.OnlinePurchaseChannel
+	}
+
 	evidence, err := extmerchant.AdmitNewCheckout(
 		ctx,
 		uc.reference,
 		outlet.ExternalMerchantID,
 		outlet.ExternalOutletID,
-		model.OnlinePurchaseChannel,
+		channel,
 	)
 	if err != nil {
 		if errors.Is(err, extmerchant.ErrNewCheckoutNotAllowed) ||

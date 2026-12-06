@@ -705,6 +705,8 @@ CREATE TABLE financing_plan_versions (
     published_at timestamptz NULL,
     published_by uuid NULL,
     CONSTRAINT uq_financing_plan_versions_plan_version UNIQUE (plan_id, version),
+    -- Composite parent key so frozen snapshots cannot pair a version with another plan.
+    CONSTRAINT uq_financing_plan_versions_id_plan UNIQUE (id, plan_id),
     CONSTRAINT chk_financing_plan_versions_publication CHECK ((published_at IS NULL) = (published_by IS NULL))
 );
 
@@ -1194,9 +1196,6 @@ CREATE TABLE IF NOT EXISTS merchant_outlets (
     order_preparation_only boolean NOT NULL DEFAULT false,
     -- Regulatory jurisdiction governing this outlet's BNPL activity.
     jurisdiction text NOT NULL,
-    -- Trusted Offer preparation policy for checkouts at this outlet.
-    -- Snapshotted onto checkout_sessions at Partner Create. Default on_start.
-    offer_preparation_mode text NOT NULL DEFAULT 'on_start',
     -- Merchant Reference aggregate_version last applied to this projection (0 = unset).
     aggregate_version bigint NOT NULL DEFAULT 0,
     -- Creation and update timestamps.
@@ -1213,7 +1212,6 @@ CREATE TABLE IF NOT EXISTS merchant_outlets (
     CONSTRAINT chk_merchant_outlets_commercial_status CHECK (
         commercial_status IN ('', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'CLOSED')
     ),
-    CONSTRAINT chk_merchant_outlets_offer_preparation_mode CHECK (offer_preparation_mode IN ('on_create', 'on_start')),
     CONSTRAINT chk_merchant_outlets_jurisdiction CHECK (jurisdiction IN ('IR')),
     CONSTRAINT chk_merchant_outlets_aggregate_version CHECK (aggregate_version >= 0),
     CONSTRAINT chk_merchant_outlets_presences CHECK (
@@ -1227,8 +1225,6 @@ CREATE TABLE IF NOT EXISTS merchant_outlets (
 CREATE INDEX IF NOT EXISTS idx_merchant_outlets_merchant_id ON merchant_outlets (external_merchant_id);
 
 CREATE INDEX IF NOT EXISTS idx_merchant_outlets_merchant_profile_id ON merchant_outlets (merchant_profile_id);
-
-COMMENT ON COLUMN merchant_outlets.offer_preparation_mode IS 'Trusted BNPL setting: on_create prepares the offer at Partner Create; on_start defers to customer START. Snapshotted onto checkout_sessions.';
 
 COMMENT ON COLUMN merchant_outlets.presences IS 'Outlet sales-surface capabilities: PHYSICAL and/or VIRTUAL. Not an exclusive type.';
 
@@ -1417,6 +1413,14 @@ CREATE TABLE IF NOT EXISTS contracts (
     credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
     merchant_outlet_id uuid NULL,
+    -- Trusted sales channel frozen from the checkout decision allocation.
+    purchase_channel text NOT NULL,
+    -- Credit product of the consumed credit account, frozen at creation.
+    credit_kind text NOT NULL REFERENCES credit_kinds (code),
+    -- Published Financing Plan version whose terms this contract was sold under.
+    financing_plan_version_id uuid NOT NULL REFERENCES financing_plan_versions (id),
+    -- Stable plan code snapshot used as the financing_plan_code policy fact.
+    financing_plan_code text NOT NULL,
     currency text NOT NULL,
     requested_amount_minor bigint NOT NULL,
     approved_financed_amount_minor bigint NOT NULL,
@@ -1464,6 +1468,8 @@ CREATE TABLE IF NOT EXISTS contracts (
     CONSTRAINT chk_contracts_payment_session_metadata CHECK (financial_payment_link IS NULL OR (financial_invoice_id IS NOT NULL AND financial_payment_intent_id IS NOT NULL AND financial_payment_session_id IS NOT NULL AND financial_payment_expires_at IS NOT NULL)),
     CONSTRAINT chk_contracts_integration_text_lengths CHECK (char_length(checkout_key) BETWEEN 1 AND 256 AND (financial_invoice_id IS NULL OR char_length(financial_invoice_id) BETWEEN 1 AND 256) AND (financial_payment_intent_id IS NULL OR char_length(financial_payment_intent_id) BETWEEN 1 AND 256) AND (financial_payment_attempt_id IS NULL OR char_length(financial_payment_attempt_id) BETWEEN 1 AND 256) AND (successful_financial_payment_attempt_id IS NULL OR char_length(successful_financial_payment_attempt_id) BETWEEN 1 AND 256) AND (financial_payment_session_id IS NULL OR char_length(financial_payment_session_id) BETWEEN 1 AND 256) AND (financial_payment_link IS NULL OR char_length(financial_payment_link) BETWEEN 1 AND 2048)),
     CONSTRAINT chk_contracts_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
+    CONSTRAINT chk_contracts_purchase_channel CHECK (purchase_channel IN ('online', 'pos', 'payment_link')),
+    CONSTRAINT chk_contracts_financing_plan_code CHECK (financing_plan_code ~ '^[a-z][a-z0-9_]{0,63}$'),
     CONSTRAINT uq_contracts_id_customer UNIQUE (id, customer_id),
     CONSTRAINT fk_contracts_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
     CONSTRAINT fk_contracts_account_owner_currency FOREIGN KEY (credit_account_id, credit_owner_id, currency) REFERENCES credit_accounts (id, credit_owner_id, currency),
@@ -1804,7 +1810,7 @@ CREATE TABLE IF NOT EXISTS checkout_decision_allocations (
     customer_id uuid NOT NULL REFERENCES customer_profiles (id),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
     merchant_outlet_id uuid NULL,
-    -- Sales channel resolved when the Decision was created.
+    -- Trusted sales channel resolved when the Decision was created.
     purchase_channel text NOT NULL,
     -- External POS/GPS or online-store identity used to resolve the merchant selling point.
     purchase_source_id uuid NOT NULL,
@@ -1816,6 +1822,17 @@ CREATE TABLE IF NOT EXISTS checkout_decision_allocations (
     available_credit_minor bigint NOT NULL DEFAULT 0,
     currency text NOT NULL,
     installment_count integer NOT NULL,
+    -- Credit product the decision was evaluated for.
+    credit_kind text NOT NULL REFERENCES credit_kinds (code),
+    -- Financing Plan frozen for this decision: first ACTIVE, merchant-approved,
+    -- channel-eligible candidate from the policy's ordered financing_plan_codes.
+    financing_plan_id uuid NOT NULL REFERENCES financing_plans (id),
+    -- Exact published plan version whose terms the offer was built from.
+    financing_plan_version_id uuid NOT NULL REFERENCES financing_plan_versions (id),
+    -- Stable plan code snapshot; never re-derived from installment_count.
+    financing_plan_code text NOT NULL,
+    -- Plan version term snapshot: whether the first installment is due at purchase.
+    initial_payment_required boolean NOT NULL,
     -- Checkout Business Rule (build-time catalog) that governed this decision.
     business_rule_id text NOT NULL,
     business_rule_version text NOT NULL,
@@ -1823,12 +1840,14 @@ CREATE TABLE IF NOT EXISTS checkout_decision_allocations (
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT chk_checkout_decision_allocations_amounts CHECK (requested_amount_minor >= 0 AND approved_financed_amount_minor >= 0 AND upfront_amount_minor >= 0 AND available_credit_minor >= 0),
     CONSTRAINT chk_checkout_decision_allocations_installment_count CHECK (installment_count > 0),
-    CONSTRAINT chk_checkout_decision_allocations_purchase_channel CHECK (purchase_channel IN ('pos', 'online')),
+    CONSTRAINT chk_checkout_decision_allocations_purchase_channel CHECK (purchase_channel IN ('online', 'pos', 'payment_link')),
+    CONSTRAINT chk_checkout_decision_allocations_financing_plan_code CHECK (financing_plan_code ~ '^[a-z][a-z0-9_]{0,63}$'),
     CONSTRAINT chk_checkout_decision_allocations_merchant_order_id CHECK (merchant_order_id IS NULL OR char_length(merchant_order_id) BETWEEN 1 AND 256),
     CONSTRAINT chk_checkout_decision_allocations_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_checkout_decision_allocations_checkout_key CHECK (char_length(checkout_key) BETWEEN 1 AND 256),
     CONSTRAINT chk_checkout_decision_allocations_business_rule CHECK (char_length(business_rule_id) BETWEEN 1 AND 128 AND char_length(business_rule_version) BETWEEN 1 AND 64),
-    CONSTRAINT fk_checkout_decision_allocations_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id)
+    CONSTRAINT fk_checkout_decision_allocations_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id),
+    CONSTRAINT fk_checkout_decision_allocations_plan_version FOREIGN KEY (financing_plan_version_id, financing_plan_id) REFERENCES financing_plan_versions (id, plan_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_checkout_decision_allocations_customer_id ON checkout_decision_allocations (customer_id);
@@ -1908,6 +1927,13 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     merchant_profile_id uuid NOT NULL,
     -- Outlet resolved at Partner Create (from outlet_id or POS mapping).
     merchant_outlet_id uuid NOT NULL,
+    -- Trusted sales channel. Partner Create derives it from the authenticated
+    -- merchant_terminals.channel (online | pos); payment_link is set only by
+    -- payment-link issuance. Never taken from the request body.
+    purchase_channel text NOT NULL,
+    -- Authenticated partner terminal that created the session. NULL for
+    -- payment_link and internal sessions; required for pos.
+    merchant_terminal_id uuid NULL,
     -- Merchant-supplied key that makes the create request idempotent.
     idempotency_key text NOT NULL,
     -- Merchant-owned business order reference. Not unique across all sessions:
@@ -1919,8 +1945,6 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     customer_phone_ciphertext text NULL,
     -- Identifier of the key that encrypted customer_phone_ciphertext.
     customer_phone_key_id text NULL,
-    -- Offer preparation mode snapshotted from merchant_profiles at create time.
-    offer_preparation_mode text NOT NULL DEFAULT 'on_start',
     -- Internal customer profile primary key, set once BNPL trusts the identity.
     customer_id uuid NULL,
     -- Symbolic name of the pre-registered return destination.
@@ -1966,12 +1990,15 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     updated_at timestamptz NOT NULL DEFAULT now(),
     -- Who canceled the checkout when status becomes canceled.
     cancellation_reason text NULL,
-    -- Selected financing credit kind; NULL until Partner SelectCreditKind.
-    -- Replaceable on open sessions without contract/confirmation ownership via
-    -- ReplaceCreditKindAndInvalidateEvaluation (clears decision_id and bumps
-    -- evaluation_generation on genuine replacement). Product-scoped denial does
-    -- not clear this value by itself.
-    credit_kind text NULL,
+    -- Merchant-communicated credit kind preference. Advisory only: it may
+    -- pre-highlight an option but never selects, evaluates, or prices a kind.
+    preferred_credit_kind text NULL,
+    -- Customer-selected credit kind; NULL until the customer chooses on the
+    -- hosted page. Replaceable on open sessions without contract/confirmation
+    -- ownership via ReplaceSelectedCreditKindAndInvalidateEvaluation (clears
+    -- decision_id and bumps evaluation_generation on genuine replacement).
+    -- No Decision or Offer exists before this is set.
+    selected_credit_kind text NULL,
     -- Increments when a new Decision evaluation is required (e.g. expired offer).
     evaluation_generation integer NOT NULL DEFAULT 1,
     CONSTRAINT fk_checkout_sessions_merchant_profile FOREIGN KEY (merchant_profile_id) REFERENCES merchant_profiles (id),
@@ -1983,7 +2010,8 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT chk_checkout_sessions_public_token_format CHECK (public_token ~ '^cs_[0-9a-f]{64}$'),
     CONSTRAINT chk_checkout_sessions_origin CHECK (origin IN ('external_partner', 'internal')),
     CONSTRAINT chk_checkout_sessions_internal_customer CHECK (origin <> 'internal' OR customer_id IS NOT NULL),
-    CONSTRAINT chk_checkout_sessions_offer_preparation_mode CHECK (offer_preparation_mode IN ('on_create', 'on_start')),
+    CONSTRAINT chk_checkout_sessions_purchase_channel CHECK (purchase_channel IN ('online', 'pos', 'payment_link')),
+    CONSTRAINT chk_checkout_sessions_pos_terminal CHECK (purchase_channel <> 'pos' OR merchant_terminal_id IS NOT NULL),
     CONSTRAINT chk_checkout_sessions_customer_phone_pair CHECK ((customer_phone_ciphertext IS NULL) = (customer_phone_key_id IS NULL)),
     CONSTRAINT chk_checkout_sessions_customer_phone_lengths CHECK ((customer_phone_ciphertext IS NULL OR char_length(customer_phone_ciphertext) BETWEEN 1 AND 1024) AND (customer_phone_key_id IS NULL OR char_length(customer_phone_key_id) BETWEEN 1 AND 128)),
     CONSTRAINT chk_checkout_sessions_status CHECK (status IN ('open', 'confirming', 'processing', 'verify_pending', 'verified_by_merchant', 'cancellation_pending', 'canceled', 'expired', 'unavailable')),
@@ -1993,7 +2021,8 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT chk_checkout_sessions_text_lengths CHECK (char_length(idempotency_key) BETWEEN 1 AND 256 AND char_length(merchant_order_id) BETWEEN 1 AND 256 AND char_length(customer_reference) <= 256 AND char_length(return_destination) BETWEEN 1 AND 64 AND char_length(return_url) BETWEEN 1 AND 2048 AND char_length(merchant_state) <= 256),
     CONSTRAINT chk_checkout_sessions_return_destination_format CHECK (return_destination ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
     CONSTRAINT chk_checkout_sessions_cancellation_reason CHECK (cancellation_reason IS NULL OR cancellation_reason IN ('customer_canceled', 'merchant_canceled', 'technical_failure')),
-    CONSTRAINT fk_checkout_sessions_credit_kind FOREIGN KEY (credit_kind) REFERENCES credit_kinds (code),
+    CONSTRAINT fk_checkout_sessions_preferred_credit_kind FOREIGN KEY (preferred_credit_kind) REFERENCES credit_kinds (code),
+    CONSTRAINT fk_checkout_sessions_selected_credit_kind FOREIGN KEY (selected_credit_kind) REFERENCES credit_kinds (code),
     CONSTRAINT chk_checkout_sessions_evaluation_generation CHECK (evaluation_generation >= 1),
     CONSTRAINT chk_checkout_sessions_contract_link CHECK (
         (status NOT IN ('processing', 'verify_pending', 'verified_by_merchant', 'cancellation_pending') OR contract_id IS NOT NULL)
@@ -2037,7 +2066,13 @@ COMMENT ON COLUMN checkout_sessions.public_token IS 'Unguessable public checkout
 
 COMMENT ON COLUMN checkout_sessions.origin IS 'Create path: external_partner (phone OTP on hosted page) or internal (pre-bound resolved customer).';
 
-COMMENT ON COLUMN checkout_sessions.offer_preparation_mode IS 'Immutable snapshot of merchant_outlets.offer_preparation_mode at Partner Create.';
+COMMENT ON COLUMN checkout_sessions.purchase_channel IS 'Trusted sales channel (online, pos, payment_link). Partner Create derives it from the authenticated merchant terminal; never from the request body.';
+
+COMMENT ON COLUMN checkout_sessions.merchant_terminal_id IS 'Partner terminal that created the session. NULL for payment_link and internal sessions; required for pos.';
+
+COMMENT ON COLUMN checkout_sessions.preferred_credit_kind IS 'Advisory merchant credit kind preference. Never selects, evaluates, or prices a kind.';
+
+COMMENT ON COLUMN checkout_sessions.selected_credit_kind IS 'Customer-selected credit kind. NULL until the customer chooses; no Decision or Offer exists before selection.';
 
 COMMENT ON COLUMN checkout_sessions.customer_reference IS 'Optional merchant correlation handle; never used to resolve a customer identity.';
 
@@ -2170,7 +2205,7 @@ BEGIN
            -- An unselected Partner Create must acquire the person-level
            -- slot as soon as the CRS-resolved customer is bound. Both product
            -- accounts may qualify; selection later narrows to one kind.
-           AND (NEW.credit_kind IS NULL OR ca.credit_kind = NEW.credit_kind)
+           AND (NEW.selected_credit_kind IS NULL OR ca.credit_kind = NEW.selected_credit_kind)
            AND ca.status = 'active'
            AND ca.effective_from <= statement_timestamp()
            AND (ca.expires_at IS NULL OR ca.expires_at > statement_timestamp())
@@ -2292,6 +2327,10 @@ CREATE TABLE IF NOT EXISTS merchant_terminals (
     -- NOT a secret, and never rotated with the API key. Presented as
     -- X-Terminal-Id on partner runtime requests.
     terminal_id bigint NOT NULL,
+    -- Trusted PurchaseChannel for Partner Create (online | pos). Set at
+    -- provisioning by the Merchant Admin Panel; payment_link is never a
+    -- terminal channel.
+    channel text NOT NULL,
     -- Whether the terminal may authenticate partner requests
     -- (active | suspended | revoked). Suspend/revoke APIs are deferred;
     -- status still gates authentication.
@@ -2301,7 +2340,11 @@ CREATE TABLE IF NOT EXISTS merchant_terminals (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_merchant_terminals_outlet_id UNIQUE (merchant_outlet_id),
     CONSTRAINT uq_merchant_terminals_terminal_id UNIQUE (terminal_id),
+    -- Composite parent key: checkout_sessions reference (terminal, outlet) so a
+    -- session can never name a terminal of another outlet.
+    CONSTRAINT uq_merchant_terminals_id_outlet UNIQUE (id, merchant_outlet_id),
     CONSTRAINT chk_merchant_terminals_terminal_id CHECK (terminal_id > 0),
+    CONSTRAINT chk_merchant_terminals_channel CHECK (channel IN ('online', 'pos')),
     CONSTRAINT chk_merchant_terminals_status CHECK (status IN ('active', 'suspended', 'revoked')),
     CONSTRAINT fk_merchant_terminals_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id) REFERENCES merchant_outlets (id, external_merchant_id)
 );
@@ -2309,6 +2352,12 @@ CREATE TABLE IF NOT EXISTS merchant_terminals (
 COMMENT ON TABLE merchant_terminals IS 'Persistent partner integration identity for an outlet; one terminal per outlet.';
 
 COMMENT ON COLUMN merchant_terminals.terminal_id IS 'Public immutable non-secret terminal identifier used as X-Terminal-Id; never rotated with API keys.';
+
+COMMENT ON COLUMN merchant_terminals.channel IS 'Trusted PurchaseChannel for Partner Create (online or pos). payment_link is never a terminal channel.';
+
+-- checkout_sessions is declared before merchant_terminals, so its terminal FK is attached here.
+ALTER TABLE checkout_sessions
+    ADD CONSTRAINT fk_checkout_sessions_merchant_terminal FOREIGN KEY (merchant_terminal_id, merchant_outlet_id) REFERENCES merchant_terminals (id, merchant_outlet_id);
 
 COMMENT ON COLUMN merchant_terminals.status IS 'Lifecycle gate for partner authentication (active, suspended, revoked).';
 
@@ -2609,17 +2658,6 @@ CREATE TABLE IF NOT EXISTS repayment_batch_settlement_allocations (
 
 CREATE INDEX IF NOT EXISTS idx_batch_settlement_alloc_settlement
 ON repayment_batch_settlement_allocations (settlement_id);
-
--- Merchant-level credit-kind eligibility is independent from Funding/FC
--- monetary provisioning. Both kinds are fail-closed until explicitly enabled.
-CREATE TABLE IF NOT EXISTS merchant_credit_kind_eligibilities (
-    merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
-    credit_kind text NOT NULL,
-    enabled boolean NOT NULL,
-    updated_at timestamptz NOT NULL,
-    PRIMARY KEY (merchant_profile_id, credit_kind),
-    CONSTRAINT fk_merchant_credit_kind FOREIGN KEY (credit_kind) REFERENCES credit_kinds (code)
-);
 
 -- -----------------------------------------------------------------------------
 -- Merchant Commission, Settlement Plan, and Settlement Installments (Phase 4)
@@ -3847,7 +3885,6 @@ GRANT UPDATE (
     commercial_status,
     presences,
     order_preparation_only,
-    offer_preparation_mode,
     aggregate_version,
     updated_at
 ) ON bnpl.merchant_outlets TO bnpl;
@@ -3900,7 +3937,7 @@ GRANT UPDATE (enabled, return_url, updated_at) ON bnpl.merchant_return_destinati
 
 GRANT SELECT, INSERT ON bnpl.checkout_sessions TO bnpl;
 
-GRANT UPDATE (canceled_at, cancellation_pending_at, cancellation_reason, completed_at, confirmation_attempt_id, contract_id, credit_kind, customer_id, decision_id, evaluation_generation, expires_at, merchant_verified_at, merchant_verified_terminal_id, status, updated_at, verification_deadline_at, verification_pending_at, verification_policy_version) ON bnpl.checkout_sessions TO bnpl;
+GRANT UPDATE (canceled_at, cancellation_pending_at, cancellation_reason, completed_at, confirmation_attempt_id, contract_id, customer_id, decision_id, evaluation_generation, expires_at, merchant_verified_at, merchant_verified_terminal_id, preferred_credit_kind, selected_credit_kind, status, updated_at, verification_deadline_at, verification_pending_at, verification_policy_version) ON bnpl.checkout_sessions TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.otp_challenges TO bnpl;
 
@@ -3960,10 +3997,6 @@ GRANT UPDATE (released_at) ON bnpl.repayment_batch_installment_claims TO bnpl;
 GRANT SELECT, INSERT ON bnpl.repayment_batch_settlements TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.repayment_batch_settlement_allocations TO bnpl;
-
-GRANT SELECT, INSERT ON bnpl.merchant_credit_kind_eligibilities TO bnpl;
-
-GRANT UPDATE (enabled, updated_at) ON bnpl.merchant_credit_kind_eligibilities TO bnpl;
 
 GRANT SELECT ON bnpl.credit_kinds TO bnpl;
 

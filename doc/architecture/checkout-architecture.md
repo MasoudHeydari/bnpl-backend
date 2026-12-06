@@ -1,0 +1,207 @@
+# Checkout architecture (Phase 5)
+
+**Status:** Phase 5 implementation **COMPLETE**.
+
+Persian summary: [`checkout-architecture.fa.md`](checkout-architecture.fa.md).
+
+Audit (locked decisions + closed gaps): [`checkout-phase5-audit.md`](checkout-phase5-audit.md).
+
+Delivery report: [`../delivery/phase-5-checkout.md`](../delivery/phase-5-checkout.md).
+
+Partner integration: [`../integration/partner-checkout.en.md`](../integration/partner-checkout.en.md).
+
+## Locked decisions (Q1–Q4)
+
+| # | Decision | Locked answer |
+| --- | --- | --- |
+| Q1 | Several FinancingPlans for one CreditKind | **C** — ordered `financing_plan_codes` in checkout policy; first ACTIVE, merchant/channel-eligible, amount-fit plan wins |
+| Q2 | Merchant gate source of truth | **yes** — Phase 3 plan + channel eligibilities; legacy `merchant_credit_kind_eligibilities` deleted |
+| Q3 | Customer auth for online/POS | **B** — phone + checkout OTP; normal login only for `payment_link` (Phase 6) |
+| Q4 | Trusted channel + POS scope | **A** — `merchant_terminals.channel`; Partner Create derives channel; POS uses Checkout Session + `external_pos_gps_id` |
+
+`payment_link` is plumbing-only in the model enum. **Issuance is Phase 6 — not started.**
+
+## Target flow (online + POS)
+
+1. Partner Create (`POST /api/v1/partner/checkout-sessions`) with terminal auth.
+   `purchase_channel` is derived from `merchant_terminals.channel` (`online`|`pos`);
+   POS also carries `external_pos_gps_id` → PHYSICAL outlet mapping.
+2. Optional Partner `PUT .../credit-kind` stores **preferred** credit kind only
+   (UI default). No Decision, no Offer, no generation bump.
+3. Customer opens Hosted Checkout (`/api/v1/checkout-sessions/{token}`), binds
+   identity (phone + OTP for online/POS).
+4. Hosted GET lists **credit options** (registry-backed) with remaining/spendable
+   amounts; preference is pre-selected only if still available
+   (`default_credit_kind`).
+5. Customer `PUT .../selection` chooses a credit kind → BNPL resolves checkout
+   policy + ordered `financing_plan_codes`, Phase 3 plan/channel eligibility,
+   and an effective `merchant_cooperation` agreement; creates Decision + Offer
+   freezing plan version/code, channel, and fee rates.
+6. Customer requests OTP, then Confirm. Confirm re-checks purchase gate, Merchant
+   Reference admission, and Phase 3 frozen plan + channel + agreement honorability
+   (`RevalidateCheckoutOffer`), then claims confirming and starts the
+   confirmation saga.
+7. Contract is created `payment_pending`; FC CreatePayment; activation only on
+   authoritative FC result. Merchant commission/settlement quote uses the
+   **frozen** `financing_plan_code` from contract/allocation (never count-derived).
+
+## Lifecycle & state transitions
+
+Session statuses (common happy path):
+
+```text
+open → confirming → processing → verify_pending → verified_by_merchant
+```
+
+Also terminal: `canceled`, `expired`, `unavailable`. Merchant-funding policies may
+complete without a PSP redirect; failed payment initiation can return the session
+to `open`. Cancellation/expiration is not legal in every in-progress state —
+always follow server status.
+
+Evaluation generation:
+
+- Starts at 1 on Create.
+- Customer **re-selection** of a different kind bumps generation (prior Decision
+  stays immutable). Same-kind selection is idempotent.
+- Partner preference PUT does **not** bump generation.
+- Confirm and OTP are fenced to the generation the customer saw.
+
+Contract path after Confirm:
+
+```text
+payment_pending → (authoritative FC result) → active
+```
+
+Browser return and PSP redirects are informational only. Merchant fulfillment
+requires Partner Inquiry `verify_pending` then idempotent `POST .../verify`.
+
+## Credit-kind preference vs selection
+
+| Concept | Writer | Effect |
+| --- | --- | --- |
+| `preferred_credit_kind` | Partner `PUT .../credit-kind` | Hosted UI default only, if still available |
+| `selected_credit_kind` | Customer `PUT .../selection` | Creates Decision/Offer; freezes financing plan |
+| `default_credit_kind` | Derived on Hosted GET | Preference when that option is currently available; else omitted |
+
+Preference never restricts the customer's options and never builds an Offer.
+
+## Financing-plan resolution
+
+1. Customer selects a CreditKind.
+2. Checkout policy (first-match) supplies ordered `financing_plan_codes`.
+3. BNPL walks the list and picks the first plan that is ACTIVE, merchant-approved
+   for the session channel, and within amount bounds.
+4. Exact plan **version** id/code and fee rates freeze on
+   `checkout_decision_allocations` (and denormalize onto `contracts`).
+5. Customer financing fee, merchant commission, and settlement facts use that
+   frozen code — never `FinancingPlanCodeForInstallmentCount` (removed from
+   origination).
+
+Wire `financing_plan` objects replace legacy `repayment_plan` (`pay_in_N`) labels
+on checkout surfaces. Older customer-facing responses may still expose
+`repayment_plan` until fully migrated.
+
+## Merchant integration
+
+- Auth: `X-Terminal-Id` + `X-API-Key` on `/api/v1/partner/**` only (backend, never browser).
+- Create derives `purchase_channel` from the authenticated terminal.
+- Optional preference via `PUT .../credit-kind`.
+- Inquiry + `POST .../verify` remain the fulfillment authority.
+- Direct `POST /api/v1/checkout-decisions` and
+  `POST /api/v1/checkout-decisions/{id}/contracts` are **deleted** in Phase 5.
+  Online and POS both use Partner Checkout Session.
+- Legacy admin merchant credit-kind toggle routes are **deleted** (Q2).
+
+Details: [`../integration/partner-checkout.en.md`](../integration/partner-checkout.en.md).
+
+## Frontend (Hosted) integration
+
+Hosted surface uses the public `cs_…` token only — no gateway JWT, no terminal key.
+
+| Step | Method | Path |
+| --- | --- | --- |
+| Render options | `GET` | `/api/v1/checkout-sessions/{token}` |
+| Select kind / build Offer | `PUT` | `.../{token}/selection` |
+| Request OTP | `POST` | `.../{token}/otp` |
+| Confirm | `POST` | `.../{token}/confirm` |
+| Recover ambiguity | `GET` | `.../{token}/confirmation-status` |
+| Navigate back | `GET` | `.../{token}/return` (`302`) |
+| Cancel | `POST` | `.../{token}/cancel` |
+
+`POST .../start` is removed (Offer preparation moved to selection).
+
+Frontend guide: [`../frontend/bnpl-frontend.en.md`](../frontend/bnpl-frontend.en.md).
+
+## Financial Core (FC) integration
+
+- Contract is created `payment_pending` before any PSP redirect.
+- BNPL calls FC CreatePayment; redirect URL is opaque.
+- Activation, commission pinning, and settlement planning run only on an
+  **authoritative** FC result (Kafka / reconciliation) — never on browser return.
+- Existing event consumer, reconciliation, expiry, and recovery paths are kept.
+- `payment_link` channel issuance / FC payment-link product is **Phase 6**.
+
+## API examples (Hosted)
+
+### GET (options)
+
+```http
+GET /api/v1/checkout-sessions/{token}
+```
+
+Returns `credit_options[]` (amounts, `purchase_allowed`, optional `financing_plan`
+preview), optional `preferred_credit_kind` / `default_credit_kind` /
+`selected_credit_kind`, and `offer` only after selection. Verification is
+`sms_otp` with a masked destination.
+
+### Selection
+
+```http
+PUT /api/v1/checkout-sessions/{token}/selection
+Content-Type: application/json
+
+{"credit_kind":"pay_in_installments","expected_evaluation_generation":1}
+```
+
+Creates Decision/Offer when the kind is available. Response includes
+`selected_credit_kind`, `evaluation_generation`, and privacy-safe `offer`.
+
+### OTP + Confirm
+
+```http
+POST /api/v1/checkout-sessions/{token}/otp
+{"evaluation_generation":1}
+
+POST /api/v1/checkout-sessions/{token}/confirm
+{"evaluation_generation":1,"otp":"123456"}
+```
+
+If `reconfirm_required=true`, show refreshed terms and obtain a new OTP for the
+new generation. `payment_required` + `redirect_url` are not proof of payment.
+
+## Plan identity
+
+- Source of truth: Financing Plan code/version frozen on
+  `checkout_decision_allocations` and denormalized on `contracts`.
+- Customer financing fee, merchant commission, and merchant settlement policy
+  facts use that frozen code.
+- `FinancingPlanCodeForInstallmentCount` is removed from origination.
+
+## Obsolete / deleted in Phase 5
+
+- `OfferPreparationMode` and pre-selection Offer building.
+- `POST /api/v1/checkout-sessions/{token}/start`.
+- Direct `POST /api/v1/checkout-decisions` and
+  `POST /api/v1/checkout-decisions/{id}/contracts`.
+- Admin `GET|PUT /api/v1/admin/merchants/{id}/credit-kinds…`.
+- Legacy `merchant_credit_kind_eligibilities` gate.
+- Count-derived financing plan identity at origination.
+
+## Related docs
+
+- Partner integration: [`../integration/partner-checkout.en.md`](../integration/partner-checkout.en.md) /
+  [`../integration/partner-checkout.md`](../integration/partner-checkout.md)
+- Financing plan: [`financing-plan.md`](financing-plan.md)
+- Fees and settlement: [`fees-and-settlement.md`](fees-and-settlement.md)
+- Frontend: [`../frontend/bnpl-frontend.en.md`](../frontend/bnpl-frontend.en.md)
+- Delivery: [`../delivery/phase-5-checkout.md`](../delivery/phase-5-checkout.md)

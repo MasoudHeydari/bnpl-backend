@@ -12,8 +12,8 @@ import (
 
 // SelectCreditKind handles PUT /api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind.
 //
-//	@Summary		Select or replace partner checkout credit kind
-//	@Description	Records or replaces the merchant-site credit-kind selection for an open Partner checkout. Same-kind PUT is idempotent. A different kind on an still-editable open session clears the current Decision linkage and advances evaluation_generation exactly once; prior Decisions remain immutable history. Hosted START cannot override this selection. expected_evaluation_generation is mandatory and must match Partner Create (or the previous Select response) for genuine mutations; same-kind replays may return the current state without advancing generation.
+//	@Summary		Set partner preferred checkout credit kind
+//	@Description	Stores PreferredCreditKind only. Never bumps evaluation_generation, clears a Decision, or prepares an Offer. Path kept for Partner API stability; customer selection is PUT /api/v1/checkout-sessions/{token}/selection.
 //	@Tags			Checkout Sessions
 //	@Accept			json
 //	@Produce		json
@@ -23,8 +23,8 @@ import (
 //	@Param			X-Request-Id		header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			checkout_session_id	path		string							true	"Public checkout session token (cs_<64 hex>)"
-//	@Param			body				body		SelectCreditKindRequestSchema	true	"Selected credit kind and expected evaluation generation"
-//	@Success		200					{object}	SelectCreditKindSuccessSchema	"Credit kind selected"
+//	@Param			body				body		SelectCreditKindRequestSchema	true	"Preferred credit kind"
+//	@Success		200					{object}	SelectCreditKindSuccessSchema	"Preferred credit kind stored"
 //	@Failure		400					{object}	serdser.ErrorResponse
 //	@Failure		401					{object}	serdser.ErrorResponse
 //	@Failure		403					{object}	serdser.ErrorResponse
@@ -73,11 +73,10 @@ func (rs *resource) SelectCreditKind(c *gin.Context) {
 	output, err := rs.checkoutSession.SelectCreditKind(
 		c.Request.Context(),
 		checkoutsessionuc.SelectCreditKindInput{
-			Token:                        token,
-			ExternalMerchantID:           principal.ExternalMerchantID,
-			MerchantOutletID:             principal.MerchantOutletID,
-			CreditKind:                   req.CreditKind,
-			ExpectedEvaluationGeneration: req.ExpectedEvaluationGeneration,
+			Token:              token,
+			ExternalMerchantID: principal.ExternalMerchantID,
+			MerchantOutletID:   principal.MerchantOutletID,
+			CreditKind:         req.CreditKind,
 		},
 	)
 	if err != nil {

@@ -128,6 +128,7 @@ func (uc *UseCase) Authenticate(
 				MerchantOutletID:   outlet.ID,
 				MerchantTerminalID: terminal.ID,
 				TerminalID:         terminal.TerminalID,
+				Channel:            terminal.Channel,
 				CredentialID:       matched.ID,
 				CredentialVersion:  matched.Version,
 				Permissions:        permission.FilterKnown(storedPermissions),

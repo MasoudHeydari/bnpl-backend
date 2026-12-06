@@ -1,0 +1,72 @@
+# معماری Checkout (فاز ۵) — خلاصه فارسی
+
+**وضعیت:** پیاده‌سازی فاز ۵ **کامل (COMPLETE)** است.
+
+نسخه انگلیسی: [`checkout-architecture.md`](checkout-architecture.md).  
+Audit: [`checkout-phase5-audit.fa.md`](checkout-phase5-audit.fa.md).  
+گزارش تحویل: [`../delivery/phase-5-checkout.fa.md`](../delivery/phase-5-checkout.fa.md).  
+یکپارچه‌سازی پذیرنده: [`../integration/partner-checkout.md`](../integration/partner-checkout.md).
+
+## تصمیم‌های قفل‌شده (Q1–Q4)
+
+| # | موضوع | پاسخ قفل |
+| --- | --- | --- |
+| Q1 | چند FinancingPlan برای یک CreditKind | **ج** — لیست مرتب `financing_plan_codes`؛ اولین Plan فعال و واجد شرایط |
+| Q2 | مرجع گیت Merchant | **بله** — Eligibility فاز ۳؛ Toggle قدیمی حذف شد |
+| Q3 | احراز هویت مشتری online/POS | **ب** — شماره + OTP؛ Login معمولی فقط برای `payment_link` (فاز ۶) |
+| Q4 | منبع Channel و دامنه POS | **الف** — `channel` روی Terminal؛ POS داخل Checkout Session |
+
+صدور `payment_link` مربوط به **فاز ۶** است و شروع نشده.
+
+## جریان هدف
+
+1. Partner Create با Terminal Auth؛ `purchase_channel` از کانال ترمینال
+   (`online`|`pos`)؛ برای POS نگاشت `external_pos_gps_id`.
+2. PUT پذیرنده فقط **PreferredCreditKind** (پیش‌فرض UI) — بدون Decision/Offer.
+3. مشتری در Hosted Checkout احراز هویت می‌شود (شماره + OTP برای online/POS).
+4. GET گزینه‌های CreditKind را با مبلغ باقی‌مانده/spendable نشان می‌دهد.
+5. `PUT .../selection` انتخاب مشتری ⇒ Resolve Policy + FinancingPlan مرتب،
+   Eligibility فاز ۳ و قرارداد همکاری مؤثر؛ ساخت Decision/Offer با فریز Plan.
+6. OTP سپس Confirm؛ Confirm دوباره Gate، Admission و Eligibility/Agreement روی
+   Plan منجمد را چک می‌کند؛ سپس Saga تأیید.
+7. Contract به‌صورت `payment_pending`؛ فعال‌سازی فقط با نتیجه معتبر FC.
+   Fee/کمیسیون/تسویه از `financing_plan_code` منجمد استفاده می‌کنند.
+
+## چرخه عمر و انتقال وضعیت
+
+```text
+open → confirming → processing → verify_pending → verified_by_merchant
+```
+
+وضعیت‌های پایانی: `canceled`، `expired`، `unavailable`. Generation با انتخاب
+دوبارهٔ CreditKind متفاوت افزایش می‌یابد؛ Preference پذیرنده Generation را
+عوض نمی‌کند. فعال‌سازی قرارداد فقط پس از نتیجهٔ معتبر FC.
+
+## Preference در برابر Selection
+
+- `preferred_credit_kind`: فقط پیش‌فرض UI (Partner).
+- `selected_credit_kind`: انتخاب مشتری ⇒ Decision/Offer.
+- Preference گزینه‌ها را محدود نمی‌کند و Offer نمی‌سازد.
+
+## حل FinancingPlan
+
+Policy لیست مرتب کد Plan می‌دهد؛ اولین Plan فعال، مجاز برای Merchant/Channel و
+سازگار با مبلغ انتخاب می‌شود و نسخهٔ دقیق روی Allocation/Contract منجمد می‌شود.
+هویت Plan دیگر از تعداد قسط مشتق نمی‌شود.
+
+## یکپارچه‌سازی‌ها
+
+- **Merchant:** Partner API با Terminal؛ Inquiry + Verify مرجع Fulfillment.
+  مسیر مستقیم `checkout-decisions` حذف شده است.
+- **Frontend Hosted:** GET → `PUT .../selection` → OTP → Confirm.
+  `POST .../start` حذف شده است.
+- **FC:** `payment_pending` قبل از Redirect؛ فعال‌سازی فقط با Event معتبر.
+  صدور Payment Link = فاز ۶.
+
+## منسوخ / حذف‌شده در فاز ۵
+
+- `OfferPreparationMode` و ساخت Offer قبل از انتخاب مشتری.
+- `POST .../start`.
+- `POST /checkout-decisions` و `.../contracts`.
+- Admin Toggle قدیمی CreditKind پذیرنده.
+- مشتق‌سازی هویت Plan از تعداد قسط در Origination.

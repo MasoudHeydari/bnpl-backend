@@ -92,7 +92,9 @@ func partnerCreateInputWithPhone(t *testing.T, customerPhone string) (checkoutse
 		ExternalMerchantID: merchantID,
 		ExternalOutletID:   outletID,
 		MerchantOutletID:   model.MerchantOutletID(uuid.New()),
+		MerchantTerminalID: model.MerchantTerminalID(uuid.New()),
 		TerminalID:         4242,
+		Channel:            model.OnlinePurchaseChannel,
 		Permissions:        []string{permission.CheckoutSessionsCreateMerchant.Code},
 	}
 	authCtx := permission.AuthContext{

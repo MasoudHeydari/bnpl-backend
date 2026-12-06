@@ -16,19 +16,21 @@ const checkoutSessionColumns = `
 	origin,
 	merchant_profile_id,
 	merchant_outlet_id,
+	purchase_channel,
+	merchant_terminal_id,
 	merchant_order_id,
 	idempotency_key,
 	customer_reference,
 	customer_phone_ciphertext,
 	customer_phone_key_id,
-	offer_preparation_mode,
 	customer_id,
 	return_destination,
 	return_url,
 	merchant_state,
 	requested_amount_minor,
 	currency,
-	credit_kind,
+	preferred_credit_kind,
+	selected_credit_kind,
 	status,
 	confirmation_attempt_id,
 	decision_id,
@@ -65,6 +67,8 @@ func Create[Q postgres.Queryer](
 	q Q,
 	merchantProfileID model.MerchantProfileID,
 	merchantOutletID model.MerchantOutletID,
+	purchaseChannel model.PurchaseChannel,
+	merchantTerminalID *model.MerchantTerminalID,
 	merchantOrderID string,
 	idempotencyKey string,
 	publicToken model.CheckoutSessionToken,
@@ -72,7 +76,7 @@ func Create[Q postgres.Queryer](
 	customerReference string,
 	customerPhoneCiphertext *string,
 	customerPhoneKeyID *string,
-	offerPreparationMode model.OfferPreparationMode,
+	preferredCreditKind model.CreditKind,
 	customerID *model.CustomerID,
 	returnDestination string,
 	returnURL string,
@@ -108,6 +112,20 @@ func Create[Q postgres.Queryer](
 		)
 	}
 
+	if !purchaseChannel.IsValid() {
+		return model.CheckoutSession{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: unsupported purchase channel %q", op, purchaseChannel),
+			map[string]any{"purchase_channel": purchaseChannel},
+		)
+	}
+
+	if purchaseChannel == model.POSPurchaseChannel && (merchantTerminalID == nil || merchantTerminalID.IsZero()) {
+		return model.CheckoutSession{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: merchant terminal id is required for pos purchase channel", op),
+			nil,
+		)
+	}
+
 	if (customerPhoneCiphertext == nil) != (customerPhoneKeyID == nil) {
 		return model.CheckoutSession{}, cerr.InvalidArgument(
 			fmt.Errorf("%s: customer phone ciphertext and key id must be set together", op),
@@ -115,10 +133,10 @@ func Create[Q postgres.Queryer](
 		)
 	}
 
-	if !offerPreparationMode.IsValid() {
+	if preferredCreditKind != "" && !preferredCreditKind.IsValid() {
 		return model.CheckoutSession{}, cerr.InvalidArgument(
-			fmt.Errorf("%s: unsupported offer preparation mode %q", op, offerPreparationMode),
-			nil,
+			fmt.Errorf("%s: unsupported preferred credit kind %q", op, preferredCreditKind),
+			map[string]any{"preferred_credit_kind": preferredCreditKind},
 		)
 	}
 
@@ -126,6 +144,8 @@ func Create[Q postgres.Queryer](
 INSERT INTO checkout_sessions (
 	merchant_profile_id,
 	merchant_outlet_id,
+	purchase_channel,
+	merchant_terminal_id,
 	merchant_order_id,
 	idempotency_key,
 	public_token,
@@ -133,7 +153,7 @@ INSERT INTO checkout_sessions (
 	customer_reference,
 	customer_phone_ciphertext,
 	customer_phone_key_id,
-	offer_preparation_mode,
+	preferred_credit_kind,
 	customer_id,
 	return_destination,
 	return_url,
@@ -145,7 +165,7 @@ INSERT INTO checkout_sessions (
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 RETURNING` + checkoutSessionColumns
 
 	row, err := postgres.QueryOne[model.CheckoutSession](
@@ -155,6 +175,8 @@ RETURNING` + checkoutSessionColumns
 		query,
 		merchantProfileID,
 		merchantOutletID,
+		purchaseChannel,
+		merchantTerminalID,
 		merchantOrderID,
 		idempotencyKey,
 		publicToken,
@@ -162,7 +184,7 @@ RETURNING` + checkoutSessionColumns
 		customerReference,
 		customerPhoneCiphertext,
 		customerPhoneKeyID,
-		offerPreparationMode,
+		preferredCreditKind,
 		customerID,
 		returnDestination,
 		returnURL,

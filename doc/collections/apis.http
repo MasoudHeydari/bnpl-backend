@@ -330,7 +330,8 @@ x-auth-permissions: bnpl:creditlimits:create:self
 # Why: in-store customer-app flow without partner checkout session.
 # Prerequisite: Customer credit — Initiate; pos_gps_id must be a registered terminal.
 # After success (approved): paste decision id → runtime.decision_id
-POST {{base_url}}/api/v1/checkout-decisions
+### REMOVED Phase 5 — use Partner Checkout Session
+# POST {{base_url}}/api/v1/checkout-decisions
 Accept: application/json
 Content-Type: application/json
 Idempotency-Key: checkout-pos-{{$timestamp}}
@@ -353,7 +354,8 @@ x-auth-permissions: bnpl:decisions:create:self
 # Why: online customer-app checkout without partner session.
 # Prerequisite: Customer credit — Initiate; online_store_id registered for a merchant.
 # After success (approved): paste decision id → runtime.decision_id
-POST {{base_url}}/api/v1/checkout-decisions
+### REMOVED Phase 5 — use Partner Checkout Session
+# POST {{base_url}}/api/v1/checkout-decisions
 Accept: application/json
 Content-Type: application/json
 Idempotency-Key: checkout-online-{{$timestamp}}
@@ -378,7 +380,8 @@ x-auth-permissions: bnpl:decisions:create:self
 # Prerequisite: Decision — Create POS/online (approved); set runtime.decision_id.
 # Body must be empty — provider selection is not accepted.
 # After success: paste contract id → runtime.contract_id
-POST {{base_url}}/api/v1/checkout-decisions/{{runtime.decision_id}}/contracts
+### REMOVED Phase 5 — confirm via Partner Checkout Session
+# POST {{base_url}}/api/v1/checkout-decisions/{{runtime.decision_id}}/contracts
 Accept: application/json
 Content-Type: application/json
 x-auth-subject-id: {{customer.subject_id}}

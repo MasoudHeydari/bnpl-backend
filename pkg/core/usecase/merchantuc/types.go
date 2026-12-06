@@ -99,8 +99,6 @@ type Outlet struct {
 	Status model.OutletStatus
 	// Jurisdiction is the operating jurisdiction.
 	Jurisdiction model.Jurisdiction
-	// OfferPreparationMode is the trusted offer preparation policy.
-	OfferPreparationMode model.OfferPreparationMode
 	// CreatedAt is when the record was created.
 	CreatedAt time.Time
 	// UpdatedAt is when the record was last updated.

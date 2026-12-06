@@ -49,6 +49,7 @@ func TestToUpsertReturnDestinationInput_PreservesRawReturnURLWhitespace(t *testi
 				ExternalMerchantID: merchantID,
 				ExternalOutletID:   model.ExternalOutletID(uuid.New()),
 				MerchantOutletID:   model.MerchantOutletID(uuid.New()),
+				Channel:            model.OnlinePurchaseChannel,
 			}))
 			c.Params = gin.Params{{Key: "destination_name", Value: "damz-web"}}
 

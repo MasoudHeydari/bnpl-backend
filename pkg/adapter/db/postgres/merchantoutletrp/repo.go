@@ -63,6 +63,14 @@ func (q connQueryer) GetByPosGpsID(
 	return GetByPosGpsID(ctx, q.Conn, posGpsID)
 }
 
+// GetEnabledPosGpsIDByOutletID returns one enabled POS/GPS identity for the outlet.
+func (q connQueryer) GetEnabledPosGpsIDByOutletID(
+	ctx context.Context,
+	outletID model.MerchantOutletID,
+) (model.ExternalPosGpsID, error) {
+	return GetEnabledPosGpsIDByOutletID(ctx, q.Conn, outletID)
+}
+
 // ListByMerchantID returns all outlets configured for a merchant.
 func (q connQueryer) ListByMerchantID(
 	ctx context.Context,
@@ -143,6 +151,14 @@ func (q txQueryer) GetByPosGpsID(
 	return GetByPosGpsID(ctx, q.Tx, posGpsID)
 }
 
+// GetEnabledPosGpsIDByOutletID returns one enabled POS/GPS identity for the outlet.
+func (q txQueryer) GetEnabledPosGpsIDByOutletID(
+	ctx context.Context,
+	outletID model.MerchantOutletID,
+) (model.ExternalPosGpsID, error) {
+	return GetEnabledPosGpsIDByOutletID(ctx, q.Tx, outletID)
+}
+
 // ListByMerchantID returns all outlets configured for a merchant.
 func (q txQueryer) ListByMerchantID(
 	ctx context.Context,
@@ -201,7 +217,6 @@ func (q txQueryer) Create(
 	status model.OutletStatus,
 	presences []model.OutletPresence,
 	jurisdiction model.Jurisdiction,
-	offerPreparationMode model.OfferPreparationMode,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.MerchantOutlet, error) {
@@ -214,24 +229,7 @@ func (q txQueryer) Create(
 		status,
 		presences,
 		jurisdiction,
-		offerPreparationMode,
 		createdAt,
-		updatedAt,
-	)
-}
-
-// UpdateOfferPreparationMode sets the trusted outlet Offer preparation policy.
-func (q txQueryer) UpdateOfferPreparationMode(
-	ctx context.Context,
-	id model.MerchantOutletID,
-	mode model.OfferPreparationMode,
-	updatedAt time.Time,
-) (model.MerchantOutlet, error) {
-	return UpdateOfferPreparationMode(
-		ctx,
-		q.Tx,
-		id,
-		mode,
 		updatedAt,
 	)
 }

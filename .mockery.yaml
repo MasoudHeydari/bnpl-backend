@@ -101,8 +101,6 @@ packages:
       BusinessPartnerConnQueryer:
       SigningAuthority:
       SigningAuthorityConnQueryer:
-      MerchantProductEligibilityQueryer:
-      MerchantProductEligibilityTxQueryer:
       MerchantTerminal:
       MerchantTerminalConnQueryer:
       MerchantTerminalQueryer:

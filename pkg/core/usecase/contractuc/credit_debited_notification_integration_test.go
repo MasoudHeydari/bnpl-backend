@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
@@ -49,6 +51,8 @@ func TestCreditDebitedNotification_OutboxAtomicWithExposure(t *testing.T) {
 	baseline = rewriteActivationFixtureSchemaSQL(baseline, schema)
 	_, err = pool.Pool.Exec(ctx, baseline)
 	require.NoError(t, err)
+	_, err = pool.Pool.Exec(ctx, financingplanfixture.SeedSQL)
+	require.NoError(t, err)
 
 	customerID := uuid.New()
 	externalCustomerID := uuid.New()
@@ -82,8 +86,8 @@ VALUES($1,$2,'test','active','low',12,'IR')`,
 	)
 	mustExec(
 		`INSERT INTO merchant_outlets(
-id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction,offer_preparation_mode
-) VALUES($1,$2,$3,$4,'active','["VIRTUAL"]','IR','on_start')`,
+id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction
+) VALUES($1,$2,$3,$4,'active','["VIRTUAL"]','IR')`,
 		outletID, merchantID, externalMerchantID, uuid.New(),
 	)
 	mustExec(
@@ -100,22 +104,23 @@ id,customer_id,currency,credit_kind,limit_amount_minor,exposure_amount_minor,sta
 	)
 	mustExec(
 		`INSERT INTO contracts(
-id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,currency,
+id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,
+purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,currency,
 requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,
 remaining_principal_amount_minor,status,expires_at,activated_at
-) VALUES($1,$2,$3,$4,$5,$6,'IRR',100,100,1,0,100,'active',$7,$8)`,
+) VALUES($1,$2,$3,$4,$5,$6,'online','pay_next_month','b2222222-2222-4222-8222-222222222302','pay_next_month','IRR',100,100,1,0,100,'active',$7,$8)`,
 		contractID, decisionID, uuid.NewString(), customerID, accountID, merchantID, now.Add(time.Hour), now,
 	)
 	publicToken := "cs_" + strings.Repeat("a", 64)
 	verifyDeadline := now.Add(30 * time.Minute)
 	mustExec(
 		`INSERT INTO checkout_sessions(
-id,public_token,origin,merchant_profile_id,merchant_outlet_id,
-idempotency_key,merchant_order_id,offer_preparation_mode,customer_id,return_destination,return_url,
-requested_amount_minor,currency,status,decision_id,contract_id,expires_at,credit_kind,
+id,public_token,origin,merchant_profile_id,merchant_outlet_id,purchase_channel,
+idempotency_key,merchant_order_id,customer_id,return_destination,return_url,
+requested_amount_minor,currency,status,decision_id,contract_id,expires_at,selected_credit_kind,
 verification_pending_at,verification_deadline_at,verification_policy_version
 ) VALUES(
-$1,$2,'internal',$3,$4,$5,$6,'on_start',$7,'default','https://merchant.example/return',
+$1,$2,'internal',$3,$4,'online',$5,$6,$7,'default','https://merchant.example/return',
 100,'IRR','verify_pending',$8,$9,$10,'pay_next_month',$11,$12,'v1'
 )`,
 		sessionID, publicToken, merchantID, outletID, uuid.NewString(), uuid.NewString(),

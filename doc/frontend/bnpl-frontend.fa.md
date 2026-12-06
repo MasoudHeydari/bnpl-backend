@@ -2,9 +2,10 @@
 
 > **مخاطب:** تیم‌های Frontend مشتری، پنل Merchant، Hosted Checkout و QA خود BNPL.  
 > **زبان:** فارسی · [English](bnpl-frontend.en.md)  
-> **به‌روزرسانی قرارداد (۲۰ نوامبر ۲۰۲۶):** دو محصول اعتباری مستقل (`pay_in_installments`، `pay_next_month`)، انتخاب credit-kind در Partner، و repayment batch. changelog شناسه‌های خارجی: [changelog](bnpl-frontend-external-ids-changelog.fa.md).
+> **به‌روزرسانی قرارداد (۷ دسامبر ۲۰۲۶):** فاز ۵ — Partner Checkout Session برای **online و POS**؛ انتخاب مشتری با `PUT .../selection` و OTP؛ حذف `POST /checkout-decisions`. changelog شناسه‌های خارجی: [changelog](bnpl-frontend-external-ids-changelog.fa.md).
 > **پیشوند API:** `/api/v1`؛ نام سرویس نباید به مسیر اضافه شود.  
-> **مستند Merchant Backend:** [فارسی](../integration/partner-checkout.md) / [English](../integration/partner-checkout.en.md).
+> **مستند Merchant Backend:** [فارسی](../integration/partner-checkout.md) / [English](../integration/partner-checkout.en.md).  
+> **معماری:** [Checkout فاز ۵](../architecture/checkout-architecture.fa.md). صدور `payment_link` مربوط به **فاز ۶** است (شروع نشده).
 
 هدف این مستند این است که تیم Frontend بدون حدس‌زدن دربارهٔ احراز هویت، شکل Request/Response، زمان قطعی‌شدن پرداخت، State Machine و خطاها بتواند با **پیاده‌سازی موجود** کار کند. این Backend سرویس Login/Refresh ندارد؛ آن بخش بر عهدهٔ Identity/Gateway است.
 
@@ -12,7 +13,7 @@
 
 | نوع Frontend | احراز هویت | مسیرهای مجاز |
 | --- | --- | --- |
-| **پنل مشتری** | Login از Identity و Token معتبر در Gateway؛ Gateway هویت و Permission را به BNPL تزریق می‌کند | اعتبار، Decision، Contract، اقساط، Repayment و Payment History |
+| **پنل مشتری** | Login از Identity و Token معتبر در Gateway؛ Gateway هویت و Permission را به BNPL تزریق می‌کند | اعتبار، Contract، اقساط، Repayment و Payment History (بدون Create مستقیم checkout-decision) |
 | **پنل Merchant** | همان Gateway، ولی با هویت Merchant و Permissionهای Merchant | Merchant Profile، Branch، Sales، مدیریت Terminal و API Key |
 | **Hosted Checkout خود BNPL** | توکن عمومی Checkout با پیشوند `cs_` و OTP برای Confirm؛ بدون JWT Gateway | فقط `/api/v1/checkout-sessions/{token}` و زیرمسیرهای آن |
 | **Backend پارتنر** | `X-Terminal-Id` + `X-API-Key` | فقط `/api/v1/partner/**`؛ این سطح مربوط به Browser نیست |
@@ -138,8 +139,6 @@ Accept-Language: fa-IR
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/customer-credit` | `bnpl:creditlimits:read:self` | `200` |
 | `POST` | `/api/v1/customer-credit/initiate` | `bnpl:creditlimits:create:self` | `201` تخصیص جدید؛ `202` درخواست Pending جدید؛ `200` تکرار یا رد درخواست |
-| `POST` | `/api/v1/checkout-decisions` | `bnpl:decisions:create:self` | `201` جدید؛ `200` replay |
-| `POST` | `/api/v1/checkout-decisions/{decision_id}/contracts` | `bnpl:contracts:create:self` | `201` / `200` |
 | `POST` | `/api/v1/contracts/{contract_id}/cancel` | `bnpl:contracts:cancel:self` | `202` / `200` |
 | `GET` | `/api/v1/contracts` | `bnpl:contracts:read:self` | `200` |
 | `GET` | `/api/v1/contracts/{contract_id}/installments` | `bnpl:installments:read:self` | `200` |
@@ -233,68 +232,24 @@ Authorization: Bearer <access-token>
 
 **با `?credit_kind=`:** پاسخ تک‌محصولی legacy.
 
-سیاست معتمد checkout **v2** (۳ قسط) و عادی **v1** (۴ قسط) و ماهانه **v3** سمت سرور انتخاب می‌شوند؛ طول طرح را hard-code نکنید.
+Policy سمت سرور لیست مرتب FinancingPlan را resolve می‌کند؛ طول طرح را hard-code نکنید و فیلدهای `financing_plan` / زمان‌بندی برگشتی را بخوانید.
 
-## ۶. Checkout مستقیم مشتری: Decision → Offer → Contract
+## ۶. خرید: Partner Session + Hosted (online و POS)
 
-مسیرهای مستقیم Decision و Contract فعلاً برای خرید فیزیکی POS لازم‌اند. Hosted Checkout در نسخهٔ فعلی فقط با کانال `online`، Decision می‌سازد؛ انتقال خرید فیزیکی به آن نیازمند قرارداد مشخص برای زمینهٔ خرید و اعتبارسنجی مالکیت دستگاه است. تا تکمیل مسیر جایگزین، این دو API حذف نمی‌شوند.
+در فاز ۵ مسیرهای `POST /api/v1/checkout-decisions` و
+`POST /api/v1/checkout-decisions/{id}/contracts` **حذف** شدند. POS فیزیکی و
+online هر دو از **Partner Checkout Session** + **Hosted Checkout** استفاده
+می‌کنند.
 
-مسیر مشتری احرازشده. Hosted Merchant مسیر جدا است (بخش ۱۰).
+مسیر خلاصه:
 
-### ساخت Decision
+1. Backend پذیرنده Session می‌سازد (`POST /partner/checkout-sessions`)؛ Channel از Terminal می‌آید؛ POS شامل `external_pos_gps_id` است.
+2. `PUT .../credit-kind` اختیاری فقط **Preference** است (پیش‌فرض UI) — Offer نمی‌سازد.
+3. مشتری در Hosted: GET گزینه‌ها → `PUT .../selection` → OTP → Confirm (بخش ۱۰).
+4. Backend پذیرنده Inquiry را Poll می‌کند و `POST .../verify` می‌زند.
 
-~~~http
-POST /api/v1/checkout-decisions
-Authorization: Bearer <access-token>
-Idempotency-Key: checkout-intent-1001
-Content-Type: application/json
-~~~
-
-**بدنهٔ عمومی `credit_kind` ندارد.** فقط `purchase_context`، `requested_amount_minor`، `currency`. Kind حذف‌شده در use case به‌معنی `pay_in_installments` است. فعلاً انتخاب عمومی `pay_next_month` روی این endpoint وجود ندارد؛ مسیر دو‌محصولی Partner Hosted است.
-
-نمونه POS / Online مانند قبل با `external_pos_gps_id` / `external_outlet_id`.
-
-نمونهٔ تأیید **تأمین کامل** (قاعده لانچ فعال — بدون مسیر پیش‌پرداخت جزئی):
-
-~~~json
-{
-  "result": "created",
-  "decision": {
-    "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-    "checkout_key": "checkout-intent-1001",
-    "outcome": "approved",
-    "reason_codes": []
-  },
-  "requested_amount_minor": 150000000,
-  "approved_financed_amount_minor": 150000000,
-  "upfront_amount_minor": 0,
-  "currency": "IRR",
-  "available_credit_minor": 500000000,
-  "checkout_action": {
-    "type": "confirm_purchase",
-    "payment_required": false,
-    "payment_amount_minor": 0
-  },
-  "installment_offer": {
-    "installment_count": 3,
-    "payable_now_amount_minor": 0,
-    "total_payable_amount_minor": 150000000,
-    "currency": "IRR",
-    "installments": []
-  }
-}
-~~~
-
-با کمبود موجودی همان محصول، `outcome=denied` می‌آید نه CTA پیش‌پرداخت. CTA را از `checkout_action.type` (`confirm_and_pay` / `confirm_purchase`) بگیرید. Decision اعتبار را reserve نمی‌کند. زمان‌بندی را محلی محاسبه نکنید.
-
-### ایجاد Contract
-
-~~~http
-POST /api/v1/checkout-decisions/{decision_id}/contracts
-Authorization: Bearer <access-token>
-~~~
-
-Idempotent بر اساس Decision. اگر `payment_required=true` و `redirect_url` باشد به همان URL بروید. اگر `payment_required=false` (مسیر merchant-funding) هنوز باید وضعیت authoritative را بخوانید. `201` یا برگشت PSP به‌معنی فعال‌سازی نهایی نیست. `payment_pending` می‌تواند تا تکمیل funding در FC بماند.
+قرارداد کامل Partner: [partner-checkout.md](../integration/partner-checkout.md).
+صدور `payment_link` مربوط به **فاز ۶** است.
 
 ## ۷. داشبورد اقساط، تاریخچه و بازپرداخت
 
@@ -369,43 +324,48 @@ Provision/Rotate فقط هنگام صدور (و Replay مجاز همان درخ�
 
 **نکته:** کلید صادرشده باید به Backend پارتنر منتقل و آنجا نگهداری شود، نه اینکه پنل مرورگری با آن `/partner/**` را صدا بزند. برای Integration Merchant به مستند [Partner](../integration/partner-checkout.md) مراجعه کنید.
 
-### تنظیم admin محصولات اعتباری Merchant (نه Terminal Partner)
+### گیت‌های admin پذیرنده (فاز ۵)
 
-APIهای admin احرازشده:
-
-- `GET /api/v1/admin/merchants/{merchant_profile_id}/credit-kinds`
-- `PUT /api/v1/admin/merchants/{merchant_profile_id}/credit-kinds/{credit_kind}` با `{"enabled":true|false}`
-
-پیش‌فرض: اقساطی معمولاً فعال؛ `pay_next_month` تا enable صریح غیرفعال. این‌ها با credential ترمینال Partner صدا زده نمی‌شوند.
+مسیرهای قدیمی `GET|PUT /api/v1/admin/merchants/{id}/credit-kinds…` **حذف**
+شدند. آمادگی فروش با Eligibility فاز ۳ (Plan + Channel) کنترل می‌شود.
 
 ## ۱۰. Frontend میزبانی‌شدهٔ BNPL (Hosted Checkout)
 
-Partner Backend قبلاً Checkout را ساخته و `checkout_url` را به مرورگر تحویل داده است. UI میزبانی‌شده از توکن `cs_` داخل URL خودش استفاده می‌کند؛ مقدار Route آن بسته به استقرار تعیین می‌شود، اما Backend APIها ثابت‌اند:
+Partner Backend قبلاً Checkout Session را ساخته و `checkout_url` را به مرورگر
+تحویل داده است (online یا POS). UI میزبانی‌شده از توکن `cs_` استفاده می‌کند:
 
 | Method | Path | کاربرد |
 | --- | --- | --- |
-| `GET` | `/api/v1/checkout-sessions/{token}` | وضعیت اولیه و Offer آماده؛ بدون OTP |
-| `POST` | `.../{token}/start` | تهیه/خواندن Offer؛ **بدون ارسال SMS** |
+| `GET` | `/api/v1/checkout-sessions/{token}` | رندر اولیه + `credit_options`؛ بدون OTP |
+| `PUT` | `.../{token}/selection` | انتخاب CreditKind مشتری ⇒ Decision/Offer |
 | `POST` | `.../{token}/otp` | صدور OTP برای Generation مشخص |
 | `POST` | `.../{token}/confirm` | اعتبارسنجی OTP و تأیید خرید |
 | `GET` | `.../{token}/confirmation-status` | Poll فقط‌خواندنی نتیجهٔ مبهم Confirm |
 | `GET` | `.../{token}/return` | هدایت `302` به Return ثبت‌شدهٔ Merchant |
 | `POST` | `.../{token}/cancel` | لغو در وضعیت مجاز |
 
+`POST .../start` **حذف** شده است. online/POS هر دو با شماره + OTP کار می‌کنند؛
+`payment_link` با Login معمولی فاز ۶ است.
+
 ### مرحلهٔ اول: GET
 
-`GET /api/v1/checkout-sessions/{token}` فیلدهایی مثل `status`، مبلغ، `evaluation_generation`، `credit_kind` اختیاری (انتخاب Partner)، `supported_credit_kinds[]`، `offer` حریم‌خصوصی‌محور، مقصد OTP ماسک‌شده و `expires_at` برمی‌گرداند. GET فقط‌خواندنی است، Decision/OTP/FC نمی‌سازد و credit kind را نمی‌پذیرد. تا قبل از Partner `PUT .../credit-kind` ممکن است `credit_kind` غایب باشد. Hosted محصول را انتخاب نمی‌کند.
+`GET` فیلدهایی مثل `status`، مبلغ، `evaluation_generation`،
+`preferred_credit_kind?`، `default_credit_kind?`، `selected_credit_kind?`،
+`credit_options[]`، `offer` فقط پس از selection، مقصد OTP ماسک‌شده و `expires_at`
+برمی‌گرداند. GET فقط‌خواندنی است. Hosted گزینه‌ها را نشان می‌دهد و انتخاب را با
+`PUT .../selection` می‌پذیرد؛ Preference فقط پیش‌فرض UI است.
 
-### مرحلهٔ دوم: START
+### مرحلهٔ دوم: Selection
 
 ~~~http
-POST /api/v1/checkout-sessions/{token}/start
+PUT /api/v1/checkout-sessions/{token}/selection
 Content-Type: application/json
 
-{}
+{"credit_kind":"pay_in_installments","expected_evaluation_generation":1}
 ~~~
 
-START نمی‌تواند credit kind انتخاب‌شده توسط Partner را override کند؛ بدون Select قبلی ادامه نمی‌دهد. body اختیاری `{"evaluation_generation":N}` برای fencing است. START فقط Offer را آماده/برمی‌گرداند و **SMS نمی‌فرستد**.
+برای همان Kind ایدمپوتنت است؛ Kind متفاوت Generation را بالا می‌برد. اگر Offer رد
+شد به OTP نروید.
 
 ### مرحلهٔ سوم: OTP
 
@@ -416,7 +376,8 @@ Content-Type: application/json
 {"evaluation_generation":1}
 ~~~
 
-پاسخ: `checkout_session_id`، `status`، `evaluation_generation`، `otp_sent`، `otp_expires_at?`، `otp_next_issue_at?` و `otp_availability?`. در Challenge معتبر ممکن است SMS جدید ارسال نشود. Cooldown/Lockout و Rate Limit را رعایت کنید. شمارهٔ ماسک‌شده قابل تغییر از این API نیست.
+پاسخ شامل `otp_sent`، `otp_expires_at?`، `otp_next_issue_at?` و
+`otp_availability?` است. Cooldown/Lockout را رعایت کنید.
 
 ### مرحلهٔ چهارم: CONFIRM
 
@@ -427,35 +388,27 @@ Content-Type: application/json
 {"evaluation_generation":1,"otp":"123456"}
 ~~~
 
-تأیید با OTP شش‌رقمی و Generation معتبر انجام می‌شود. `data` شامل `checkout_session_id`، `status`، `reconfirm_required`، `evaluation_generation`، `offer?`، `contract?` (با `id` و `status`)، `payment_required`، `redirect_url?` و `expires_at?` است.
-
-- `reconfirm_required=true`: شرایط Offer تغییر کرده؛ Offer تازه را نشان دهید، موافقت دوباره بگیرید و OTP نسل جدید دریافت کنید. OTP قبلی قابل استفاده نیست.
-- `payment_required=true` همراه URL: Redirect به لینک Opaque. URL مدرک پرداخت موفق نیست.
-- `status=confirming/processing`: Pending نشان دهید و درخواست تأیید موازی نسازید.
-- `payment_required=false`: بدون لینک پرداخت ادامه دهید، اما فقط وقتی وضعیت `completed` شد موفقیت نشان دهید.
-- Timeout/قطع ارتباط Confirm: به‌جای ارسال مجدد کورکورانه، `confirmation-status` را Poll کنید.
+- `reconfirm_required=true`: Offer تازه + OTP نسل جدید.
+- `payment_required=true` همراه URL: Redirect؛ URL مدرک پرداخت نیست.
+- `status=confirming/processing`: Pending.
+- Timeout Confirm: `confirmation-status` را Poll کنید.
 
 ### مرحلهٔ پنجم: Recovery با Confirmation Status
 
-`GET /checkout-sessions/{token}/confirmation-status` یک پاسخ خواندنی با `status`، `confirmation_status`، `next_action`، `retry_after_seconds?`، `otp_next_issue_at?` و `otp_availability?` می‌دهد.
-
-`confirmation_status` ممکن است یکی از این‌ها باشد:
-
-`not_started`، `processing`، `payment_action_required`، `payment_processing`، `reconfirm_required`، `retry_available`، `awaiting_merchant_verification`، `cancellation_pending`، `completed`، `needs_attention`، `canceled`، `expired`، `unavailable`.
-
-Poll هیچ Saga، PaymentAttempt، Session پرداخت یا URL جدیدی ایجاد نمی‌کند. برای اقدام بعدی از `next_action` و `retry_after_seconds` استفاده کنید و در صورت لزوم به START/OTP/CONFIRM برگردید.
-
-وقتی `confirmation_status=awaiting_merchant_verification` و `next_action=complete_hosted_return` است، پرداخت در BNPL قطعی شده ولی پذیرش Merchant هنوز نشده. پیام کوتاه «پرداخت انجام شد» نشان دهید و سپس `GET .../return` را برای Navigation به سایت Merchant صدا بزنید. URL Merchant را از این پاسخ نسازید و خرید را نهایی اعلام نکنید.
+`GET .../confirmation-status` فقط‌خواندنی است و عملیات مالی جدید نمی‌سازد. در
+صورت نیاز به selection/OTP/Confirm برگردید. وقتی
+`awaiting_merchant_verification` است پیام کوتاه پرداخت نشان دهید و سپس
+`GET .../return` را صدا بزنید.
 
 ### مرحلهٔ ششم: RETURN
 
-`GET /checkout-sessions/{token}/return` یک **Navigation** است و با HTTP `302` به URL ثبت‌شدهٔ Merchant می‌رود. مقصد را از Query String انتخاب نمی‌کند. پارامتر `checkout_session_id` و در صورت وجود `state` را به Return می‌برد.
-
-این صرفاً UX است؛ Merchant باید برای Fulfillment از Partner Inquiry به `verify_pending` برسد و سپس `POST .../verify` بزند تا `verified_by_merchant` شود. Frontend نیز نباید صرف Redirect نتیجهٔ FC یا پذیرش فروشنده را موفق اعلام کند.
+`GET .../return` فقط Navigation است. Merchant برای Fulfillment باید Inquiry را
+تا `verify_pending` Poll کند و `POST .../verify` بزند.
 
 ### وضعیت‌های Session
 
-مسیر معمول `open → confirming → processing → completed` است. `canceled`، `expired` و `unavailable` وضعیت‌های Terminal هستند. در مسیر Merchant Funding ممکن است بدون PSP Redirect تکمیل شود، و بعضی خطاهای قابل‌تکرار می‌توانند Session را به `open` برگردانند. در `confirming` یا `processing` همیشه امکان Cancel/Expire وجود ندارد؛ State معتبر Backend تعیین‌کننده است.
+مسیر معمول `open → confirming → processing → verify_pending → verified_by_merchant`
+است. `canceled`، `expired` و `unavailable` وضعیت‌های Terminal هستند.
 
 ## ۱۱. جدول مدیریت خطا و State در Frontend
 
@@ -466,13 +419,13 @@ Poll هیچ Saga، PaymentAttempt، Session پرداخت یا URL جدیدی ا�
 | `404` منابع غیرمتعلق | عدم دسترسی؛ دربارهٔ مالک منبع اطلاعات افشا نکنید |
 | Credit `not_assigned` | CTA آغاز ارزیابی، نه موجودی صفر |
 | Credit `expired` | CTA ارزیابی مجدد |
-| Decision `denied` | نمایش Reason Codes؛ Contract نسازید |
+| Selection Hosted رد شد | Reason را نشان دهید؛ OTP نخواهید |
 | تأمین مالی جزئی | نمایش دقیق `upfront_amount_minor` و Schedule سرور |
 | Browser/PSP Return | Pending و Refresh وضعیت معتبر Backend |
 | `has_pending_payment=true` یا `payment_block_reason` | غیرفعال‌کردن شروع پرداخت تکراری |
 | Timeout پرداخت | Retry محدود همان Key، اول بررسی وضعیت |
 | Contract `canceling` | نمایش «در حال لغو»، نه لغوشده |
-| START Hosted | نمایش Offer؛ درخواست OTP جداگانه |
+| Selection Hosted موفق | نمایش Offer؛ درخواست OTP جداگانه |
 | OTP Cooldown/Locked | استفاده از `otp_next_issue_at` و `otp_availability` |
 | Offer نسل قدیمی | موافقت و OTP جدید |
 | Confirm مبهم | Poll خواندنی؛ بدون موفقیت فرضی |
@@ -502,7 +455,7 @@ Poll هیچ Saga، PaymentAttempt، Session پرداخت یا URL جدیدی ا�
 - [ ] Redirect درگاه تأیید پرداخت/فعال‌سازی Contract محسوب نمی‌شود.
 - [ ] دکمهٔ Repayment به `next_payable` و `payment_block_reason` وابسته است.
 - [ ] Pagination از `meta.pagination` و Cursor واقعی استفاده می‌کند.
-- [ ] START هیچ SMS نمی‌فرستد؛ OTP از Endpoint مستقل گرفته می‌شود.
+- [ ] Selection Offer می‌سازد؛ OTP از Endpoint مستقل گرفته می‌شود.
 - [ ] Generation جدید، موافقت و OTP جدید می‌خواهد.
 - [ ] Timeout Confirm با Poll خواندنی مدیریت می‌شود.
 - [ ] API Key ترمینال فقط در صدور نمایش داده می‌شود و در Storage مرورگر نمی‌ماند.
@@ -511,10 +464,10 @@ Poll هیچ Saga، PaymentAttempt، Session پرداخت یا URL جدیدی ا�
 ## ۱۴. نقشهٔ سورس و موارد وابسته به Deployment
 
 - Route/Auth: `pkg/adapter/restful/gin/routes/register.go`، `middleware/auth_context.go`، `middleware/hosted_hardening.go`.
-- Decision/Contract/Credit: `decisionrs/serdser.go`، `contractrs/serdser.go`، `customercreditrs/serdser.go`.
+- Credit/Contract: `customercreditrs/serdser.go`، `contractrs/`، `customerrs/`.
 - Customer reads/Repayment: `customerrs/list_active_contracts.go`، `customerrs/list_unpaid_installments.go`، `customerrs/list_payments.go`، `installmentpaymentrs/serdser.go`.
 - Merchant: `merchantrs/serdser.go`، `merchantterminalrs/resource.go` و `merchantterminalrs/serdser.go`.
-- Hosted: `checkoutsessionrs/resource.go`، `checkoutsessionrs/hosted_external.go`، `checkoutsessionrs/request_otp.go`، `checkoutsessionrs/confirmation_status.go`.
+- Hosted: `checkoutsessionrs/resource.go`، `hosted_external.go`، `select_selection.go`، `request_otp.go`، `confirmation_status.go`.
 - Envelope/Locale/Pagination: `serdser/success_response.go`، `serdser/error_response.go`، `pkg/adapter/restful/i18n/locale.go`، `pagination/parse.go`.
 
 فایل‌های REST بالا در `pkg/adapter/restful/gin` هستند، مگر آنکه مسیر کامل نوشته شده باشد.

@@ -380,12 +380,6 @@ static_resources:
                             timeout: 30s
 
                         - match:
-                            path_separated_prefix: "/api/v1/checkout-decisions"
-                          route:
-                            cluster: "bnpl_backend"
-                            timeout: 30s
-
-                        - match:
                             path_separated_prefix: "/api/v1/contracts"
                           route:
                             cluster: "bnpl_backend"

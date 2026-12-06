@@ -70,6 +70,8 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 			creditAccountQ := uc.creditAccount.Tx(tx)
 			merchantProfileQ := uc.merchantProfile.Tx(tx)
 			merchantOutletQ := uc.merchantOutlet.Tx(tx)
+			merchantFinancingQ := uc.merchantFinancingEligibility.Tx(tx)
+			financingPlanQ := uc.financingPlan.Tx(tx)
 
 			decision, err := decisionQ.GetByID(ctx, input.DecisionID)
 			if err != nil {
@@ -149,8 +151,31 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				return fmt.Errorf("%s: load merchant profile: %w", op, err)
 			}
 
+			// Confirm must re-check Phase 3 plan + channel eligibility and an
+			// effective cooperation agreement against the frozen allocation —
+			// not merely "some plan of this kind remains approved".
+			gatesOK, gateErr := uc.frozenOriginationGatesStillHonorable(
+				ctx,
+				tx,
+				allocation,
+				now,
+			)
+			if gateErr != nil {
+				return gateErr
+			}
+
+			if !gatesOK {
+				output.StillHonorable = false
+				invalidReason = offerInvalidReasonNewCreditRestricted
+
+				return nil
+			}
+
 			merchantEnabled, lookupErr := merchantAllowsCreditKind(
-				ctx, merchantProfileQ, merchantProfile.ID,
+				ctx,
+				merchantFinancingQ,
+				financingPlanQ,
+				merchantProfile.ID,
 				model.EffectiveCreditKind(selectedPolicy.Terms().CreditKind),
 			)
 			if lookupErr != nil {

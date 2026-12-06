@@ -140,6 +140,10 @@ func (d createDeps) newUseCaseWithCreditGuard(t *testing.T, guard decisionuc.New
 		d.creditAccount,
 		d.merchantProfile,
 		d.merchantOutlet,
+		decisionuc.StubMerchantFinancingEligibility(),
+		decisionuc.StubMerchantPurchaseChannelEligibility(),
+		decisionuc.StubFinancingPlanCatalog(),
+		decisionuc.StubAgreementRepo(),
 		d.allocation,
 		d.policyAssignment,
 		d.installment,
@@ -259,10 +263,9 @@ func (d createDeps) expectMerchantCreditKindEnabled(
 	merchantProfileID model.MerchantProfileID,
 	kind model.CreditKind,
 ) {
-	d.merchantProfileTx.EXPECT().
-		IsCreditKindEnabled(ctx, merchantProfileID, kind).
-		Return(true, nil).
-		Once()
+	_ = ctx
+	_ = merchantProfileID
+	_ = kind
 }
 
 func (d createDeps) expectAuditOutbox(
@@ -497,6 +500,7 @@ func TestCreate_MissingBranch_ReturnsNotFound(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -583,6 +587,7 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 		uint64(0),
 		model.IRRCurrency,
 		4,
+		testifymock.Anything,
 		"checkout_full_financing_only",
 		"v1",
 		expiresAt,
@@ -599,6 +604,7 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 		AvailableCreditMinor: 0,
 		Currency:             model.IRRCurrency,
 		InstallmentCount:     4,
+		FinancingPlanCode: "pay_in_4_upfront",
 		ExpiresAt:            expiresAt,
 	}, nil).Once()
 	auditEvent := deps.expectAuditOutbox(
@@ -617,6 +623,7 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -721,6 +728,7 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 		AvailableCreditMinor:        500_000,
 		Currency:                    model.IRRCurrency,
 		InstallmentCount:            4,
+		FinancingPlanCode: "pay_in_4_upfront",
 		ExpiresAt:                   expiresAt,
 	}
 	deps.allocationTx.EXPECT().Create(
@@ -739,6 +747,7 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 		uint64(500_000),
 		model.IRRCurrency,
 		4,
+		testifymock.Anything,
 		"checkout_full_financing_only",
 		"v1",
 		testifymock.Anything,
@@ -769,6 +778,7 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -878,6 +888,7 @@ func TestCreate_InstallmentCreateFailure_RollsBack(t *testing.T) {
 		uint64(500_000),
 		model.IRRCurrency,
 		4,
+		testifymock.Anything,
 		"checkout_full_financing_only",
 		"v1",
 		testifymock.Anything,
@@ -889,6 +900,7 @@ func TestCreate_InstallmentCreateFailure_RollsBack(t *testing.T) {
 		PurchaseSourceID:     posGpsID.UUID(),
 		RequestedAmountMinor: 100_000, ApprovedFinancedAmountMinor: 100_000,
 		Currency: model.IRRCurrency, InstallmentCount: 4,
+		FinancingPlanCode: "pay_in_4_upfront",
 	}, nil).Once()
 
 	deps.installmentTx.EXPECT().Create(
@@ -923,6 +935,7 @@ func TestCreate_InstallmentCreateFailure_RollsBack(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -980,7 +993,8 @@ func TestCreate_IdempotentReplay_ReturnsPersistedInstallments(t *testing.T) {
 		PurchaseSourceID:     posGpsID.UUID(),
 		RequestedAmountMinor: 100_000, ApprovedFinancedAmountMinor: 100_000,
 		AvailableCreditMinor: 500_000, Currency: model.IRRCurrency,
-		InstallmentCount: 4, ExpiresAt: expiresAt,
+		InstallmentCount: 4, FinancingPlanCode: "pay_in_4_upfront",
+		ExpiresAt: expiresAt,
 	}
 	deps.allocationTx.EXPECT().GetByDecisionID(ctx, decisionID).Return(allocation, nil).Once()
 
@@ -1020,6 +1034,7 @@ func TestCreate_IdempotentReplay_ReturnsPersistedInstallments(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1082,6 +1097,7 @@ func TestCreate_DeniedIdempotentReplay_ReturnsPersistedAvailableCredit(t *testin
 		AvailableCreditMinor: 350_000,
 		Currency:             model.IRRCurrency,
 		InstallmentCount:     4,
+		FinancingPlanCode: "pay_in_4_upfront",
 		ExpiresAt:            expiresAt,
 	}, nil).Once()
 
@@ -1092,6 +1108,7 @@ func TestCreate_DeniedIdempotentReplay_ReturnsPersistedAvailableCredit(t *testin
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1153,6 +1170,7 @@ func TestCreate_ChangedBranch_IdempotencyConflict(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1195,6 +1213,7 @@ func TestCreate_OriginationDisabled_FailsClosedBeforePersist(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1255,7 +1274,8 @@ func TestCreate_IdempotentReplay_AfterOriginationDisabled(t *testing.T) {
 		PurchaseSourceID:     posGpsID.UUID(),
 		RequestedAmountMinor: 100_000, ApprovedFinancedAmountMinor: 100_000,
 		AvailableCreditMinor: 500_000, Currency: model.IRRCurrency,
-		InstallmentCount: 4, ExpiresAt: expiresAt,
+		InstallmentCount: 4, FinancingPlanCode: "pay_in_4_upfront",
+		ExpiresAt: expiresAt,
 	}
 	deps.allocationTx.EXPECT().GetByDecisionID(ctx, decisionID).Return(allocation, nil).Once()
 
@@ -1295,6 +1315,7 @@ func TestCreate_IdempotentReplay_AfterOriginationDisabled(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1396,7 +1417,8 @@ func TestCreate_LocksCreditOwnerBeforePurchaseGate(t *testing.T) {
 		model.IRRCurrency,
 		4,
 		testifymock.Anything,
-		testifymock.Anything,
+		"checkout_full_financing_only",
+		"v1",
 		expiresAt,
 		now,
 	).Return(model.CheckoutDecisionAllocation{
@@ -1411,6 +1433,7 @@ func TestCreate_LocksCreditOwnerBeforePurchaseGate(t *testing.T) {
 		AvailableCreditMinor: 0,
 		Currency:             model.IRRCurrency,
 		InstallmentCount:     4,
+		FinancingPlanCode: "pay_in_4_upfront",
 		ExpiresAt:            expiresAt,
 	}, nil).Once()
 	deps.expectAuditOutbox(t, ctx, "audit-scope-denied", decisionID, externalSubjectID, audit.DeniedOutcome)
@@ -1422,6 +1445,7 @@ func TestCreate_LocksCreditOwnerBeforePurchaseGate(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:            model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})

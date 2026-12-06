@@ -1109,6 +1109,7 @@ func newHarness(t *testing.T, settlementJSON string) *harness {
 	s.merchants[merchant.ID] = merchant
 
 	entitlement := testEntitlementID
+	planCode := string(model.PayIn4RepaymentPlan)
 	contract := model.Contract{
 		ID:                             model.ContractID(uuid.New()),
 		DecisionID:                     model.DecisionID(uuid.New()),
@@ -1118,6 +1119,7 @@ func newHarness(t *testing.T, settlementJSON string) *harness {
 		Status:                         model.ActiveContractStatus,
 		FinancialMerchantEntitlementID: &entitlement,
 		ActivatedAt:                    &activatedAt,
+		FinancingPlanCode:              planCode,
 	}
 	s.contracts[contract.ID] = contract
 	s.allocations[contract.DecisionID] = model.CheckoutDecisionAllocation{
@@ -1125,6 +1127,7 @@ func newHarness(t *testing.T, settlementJSON string) *harness {
 		MerchantProfileID: merchant.ID,
 		PurchaseChannel:   model.POSPurchaseChannel,
 		InstallmentCount:  4,
+		FinancingPlanCode: planCode,
 	}
 
 	return &harness{

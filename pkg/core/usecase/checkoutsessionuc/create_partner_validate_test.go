@@ -66,6 +66,8 @@ func validCreatePartnerInput(t *testing.T) CreatePartnerInput {
 			RequestedAmountMinor: 150000,
 			Currency:             model.IRRCurrency,
 		},
-		CustomerPhone: "+989121234567",
+		CustomerPhone:      "+989121234567",
+		PurchaseChannel:    model.OnlinePurchaseChannel,
+		MerchantTerminalID: model.MerchantTerminalID(uuid.New()),
 	}
 }

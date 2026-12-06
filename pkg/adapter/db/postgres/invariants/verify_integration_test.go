@@ -21,6 +21,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 )
 
 type fixture struct {
@@ -54,6 +56,7 @@ func newFixture(t *testing.T, install bool) *fixture {
 	baseline := strings.SplitN(string(ddl), "-- MANAGED DATABASE PERMISSIONS: canonical initial grants (pre-release)", 2)[0]
 	baseline = rewriteInvariantFixtureSchemaSQL(baseline, schema)
 	f.exec(t, baseline)
+	f.exec(t, financingplanfixture.SeedSQL)
 
 	if !install {
 		// A separately simulated legacy dataset can have historical bad rows.
@@ -71,7 +74,7 @@ SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, f.customer, uuid.Ne
 	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'test','active','low',12,'IR')`, merchant, uuid.New())
 	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'restriction','customer_profile',$2,'restricted',ARRAY['COLLECTIONS_GRACE_PERIOD_EXCEEDED'],'collections_default','v2','IR','system',now(),$3,$4)`, decision, f.customer, uuid.NewString(), "sha256:"+strings.Repeat("0", 64))
 	f.exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',now())`, account, f.customer)
-	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'IRR',100,100,2,0,100,'active',now(),now())`, f.contract, decision, uuid.NewString(), f.customer, account, merchant)
+	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3','IRR',100,100,2,0,100,'active',now(),now())`, f.contract, decision, uuid.NewString(), f.customer, account, merchant)
 	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) VALUES($1,$2,$3,$4,$5,2,'IRR',100,100,now(),2,'collections_default','v3',90,'scheduled')`, f.installment, decision, f.contract, f.customer, merchant)
 	return f
 }
@@ -354,9 +357,11 @@ func TestLegalPersonCreditInvariants(t *testing.T) {
 		secondDecision, second, uuid.NewString(), "sha256:"+strings.Repeat("0", 64))
 	_, err = f.pool.Pool.Exec(f.ctx, `INSERT INTO contracts (
   decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,
+  purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,
   currency,requested_amount_minor,approved_financed_amount_minor,
   installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at
  ) SELECT $1,$2,$3,c.credit_account_id,c.merchant_profile_id,
+          c.purchase_channel,c.credit_kind,c.financing_plan_version_id,c.financing_plan_code,
           c.currency,c.requested_amount_minor,c.approved_financed_amount_minor,
           c.installment_count,c.payable_now_amount_minor,c.remaining_principal_amount_minor,c.status,c.expires_at,c.activated_at
  FROM contracts c WHERE c.id=$4`, secondDecision, uuid.NewString(), second, f.contract)

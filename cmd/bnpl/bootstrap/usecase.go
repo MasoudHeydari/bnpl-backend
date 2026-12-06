@@ -115,9 +115,6 @@ type UseCases struct {
 	// Merchant serves merchant-facing queries.
 	Merchant *merchantuc.UseCase
 
-	// MerchantCreditKind administers merchant credit kind eligibility.
-	MerchantCreditKind *merchantuc.CreditKindUseCase
-
 	// MerchantTerminal authenticates external partner terminals and manages
 	// their credentials.
 	MerchantTerminal *merchantterminaluc.UseCase
@@ -323,6 +320,10 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.CreditAccount,
 		a.Repos.MerchantProfile,
 		a.Repos.MerchantOutlet,
+		a.Repos.MerchantFinancingEligibility,
+		a.Repos.MerchantPurchaseChannelEligibility,
+		a.Repos.FinancingPlan,
+		a.Repos.Agreement,
 		a.Repos.CheckoutDecisionAllocation,
 		a.Repos.PolicyAssignment,
 		a.Repos.Installment,
@@ -723,18 +724,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.Contract,
 	)
 
-	merchantCreditKindUseCase, err := merchantuc.NewCreditKind(
-		a.Pool,
-		a.Repos.MerchantProfile,
-		a.Repos.Outbox,
-		a.Infrastructure.Clock,
-		a.Infrastructure.IdentifierGenerator,
-		a.Config.AuditEventsTopic(),
-	)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: initialize merchant credit kind use case: %w", op, err)
-	}
-
 	merchantTerminalHasher, err := a.Config.NewMerchantTerminalHasher()
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize merchant terminal hasher: %w", op, err)
@@ -1121,7 +1110,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 		Contract:                           contractUseCase,
 		Merchant:                           merchantUseCase,
 		MerchantReference:                  merchantReferenceUseCase,
-		MerchantCreditKind:                 merchantCreditKindUseCase,
 		MerchantTerminal:                   merchantTerminalUseCase,
 		CustomerAccount:                    customerAccountUseCase,
 		CustomerCredit:                     customerCreditUseCase,

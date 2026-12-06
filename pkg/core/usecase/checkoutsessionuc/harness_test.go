@@ -177,9 +177,6 @@ type harness struct {
 	merchantCQ *mock.MerchantProfileConnQueryer
 	branchTx   *mock.MerchantOutletTxQueryer
 	branchCQ   *mock.MerchantOutletConnQueryer
-	// branchOfferMode is returned by LockByOutletID during Create. Default
-	// on_create matches existing Partner Create tests that expect an Offer.
-	branchOfferMode model.OfferPreparationMode
 	customerTx      *mock.CustomerProfileTxQueryer
 	customerCQ      *mock.CustomerProfileConnQueryer
 	sessionCQ       *mock.CheckoutSessionConnQueryer
@@ -263,7 +260,6 @@ func newHarness(t *testing.T) *harness {
 		merchantCQ:      mock.NewMerchantProfileConnQueryer(t),
 		branchTx:        mock.NewMerchantOutletTxQueryer(t),
 		branchCQ:        mock.NewMerchantOutletConnQueryer(t),
-		branchOfferMode: model.OfferPreparationOnCreate,
 		customerTx:      mock.NewCustomerProfileTxQueryer(t),
 		customerCQ:      mock.NewCustomerProfileConnQueryer(t),
 		sessionCQ:       mock.NewCheckoutSessionConnQueryer(t),
@@ -315,7 +311,6 @@ func newHarness(t *testing.T) *harness {
 			ExternalMerchantID:   h.merchantID,
 			ExternalOutletID:     h.storeID,
 			Status:               model.ActiveOutletStatus,
-			OfferPreparationMode: h.branchOfferMode,
 		}, nil).
 		Maybe()
 	h.branchCQ.EXPECT().
@@ -325,7 +320,6 @@ func newHarness(t *testing.T) *harness {
 			MerchantProfileID:    h.merchantPID,
 			ExternalMerchantID:   h.merchantID,
 			Status:               model.ActiveOutletStatus,
-			OfferPreparationMode: h.branchOfferMode,
 		}, nil).
 		Maybe()
 	h.branchCQ.EXPECT().
@@ -336,7 +330,6 @@ func newHarness(t *testing.T) *harness {
 			ExternalMerchantID:   h.merchantID,
 			ExternalOutletID:     h.storeID,
 			Status:               model.ActiveOutletStatus,
-			OfferPreparationMode: h.branchOfferMode,
 		}, nil).
 		Maybe()
 
@@ -399,25 +392,6 @@ func newHarness(t *testing.T) *harness {
 
 			return model.CheckoutSession{}, cerr.ResourceNotFound(errors.New("no order attempt"))
 		}).
-		Maybe()
-	// Default product provisioning: pay-in-four only. Monthly stays off so
-	// CreatePartner on_create still prepares the immutable Decision unless a
-	// test opts into dual-product selection.
-	h.merchantCQ.EXPECT().
-		IsCreditKindEnabled(testifymock.Anything, testifymock.Anything, model.PayInInstallmentsCreditKind).
-		Return(true, nil).
-		Maybe()
-	h.merchantCQ.EXPECT().
-		IsCreditKindEnabled(testifymock.Anything, testifymock.Anything, model.PayNextMonthCreditKind).
-		Return(false, nil).
-		Maybe()
-	h.merchantTx.EXPECT().
-		IsCreditKindEnabled(testifymock.Anything, testifymock.Anything, model.PayInInstallmentsCreditKind).
-		Return(true, nil).
-		Maybe()
-	h.merchantTx.EXPECT().
-		IsCreditKindEnabled(testifymock.Anything, testifymock.Anything, model.PayNextMonthCreditKind).
-		Return(false, nil).
 		Maybe()
 	branchRepo.EXPECT().Tx(h.tx).Return(h.branchTx).Maybe()
 	branchRepo.EXPECT().Conn(h.conn).Return(h.branchCQ).Maybe()
@@ -665,28 +639,7 @@ func (h *harness) expectExternalConfirmPreflight(session model.CheckoutSession) 
 // expectPool registers connCalls Pool.Conn invocations that never open a
 // transaction plus txCalls Pool.Conn invocations that immediately open one.
 
-// expectSelectedCreditKindForStart expects Hosted START's read that the Partner
-// selection already recorded a credit kind.
-func (h *harness) expectSelectedCreditKindForStart(session model.CheckoutSession) {
-	h.t.Helper()
 
-	require.True(h.t, session.CreditKind.IsValid())
-	h.sessionCQ.EXPECT().
-		GetByPublicToken(h.ctx, h.publicToken).
-		Return(session, nil).
-		Once()
-}
-
-// expectStartExternalPrepareLoad expects Hosted START's selected-kind probe.
-// Offer preparation reuses that loaded session (no second GetByPublicToken).
-func (h *harness) expectStartExternalPrepareLoad() {
-	h.t.Helper()
-
-	prepared := h.session(func(s *model.CheckoutSession) {
-		s.CreditKind = model.PayInInstallmentsCreditKind
-	})
-	h.expectSelectedCreditKindForStart(prepared)
-}
 
 func (h *harness) expectPool(connCalls int, txCalls int) {
 	h.t.Helper()
@@ -730,14 +683,14 @@ func (h *harness) session(mods ...func(*model.CheckoutSession)) model.CheckoutSe
 		CustomerReference:       "cust-1",
 		CustomerPhoneCiphertext: &phoneCiphertext,
 		CustomerPhoneKeyID:      &phoneKeyID,
-		OfferPreparationMode:    model.OfferPreparationOnCreate,
 		CustomerID:              &customerID,
 		ReturnDestination:       "storefront",
 		ReturnURL:               "https://shop.example/return",
 		MerchantState:           "cart-42",
 		RequestedAmountMinor:    150000000,
 		Currency:                model.IRRCurrency,
-		CreditKind:              model.PayInInstallmentsCreditKind,
+		PurchaseChannel:         model.OnlinePurchaseChannel,
+		SelectedCreditKind:      model.PayInInstallmentsCreditKind,
 		Status:                  model.OpenCheckoutSessionStatus,
 		DecisionID:              &decisionID,
 		EvaluationGeneration:    1,
@@ -992,12 +945,6 @@ func (h *harness) expectOTPContinuationDepsWithAttempt(
 	h.attemptTx.EXPECT().LockByIDWithItems(h.ctx, attempt.ID).Return(attempt, nil).Once()
 }
 
-func (h *harness) startExternalInput(generation int) StartExternalInput {
-	return StartExternalInput{
-		Token:                h.publicToken,
-		EvaluationGeneration: generation,
-	}
-}
 
 func (h *harness) approvedDecisionExpiresAt() time.Time {
 	return h.now.Add(time.Hour)
@@ -1129,9 +1076,9 @@ func (h *harness) expectPreparedExternalOfferReload(session model.CheckoutSessio
 	h.expectProjectApprovedOffer(session)
 }
 
-// expectExternalOfferPreparation expects Identity bind + Decision evaluate.
-// Used by SelectCreditKind / deferred START paths that still prepare offers.
-func (h *harness) expectExternalOfferPreparation(unbound, bound, linked model.CheckoutSession) {
+// expectExternalSelectionOffer expects Identity bind + Decision evaluate after
+// customer credit-kind selection.
+func (h *harness) expectExternalSelectionOffer(unbound, bound, linked model.CheckoutSession) {
 	h.t.Helper()
 
 	h.setApprovedDecisionCreateOutput()

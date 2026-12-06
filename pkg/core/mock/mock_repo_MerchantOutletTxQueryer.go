@@ -113,8 +113,8 @@ func (_c *MerchantOutletTxQueryer_CountByMerchantID_Call) RunAndReturn(run func(
 }
 
 // Create provides a mock function for the type MerchantOutletTxQueryer
-func (_mock *MerchantOutletTxQueryer) Create(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, status model.OutletStatus, presences []model.OutletPresence, jurisdiction model.Jurisdiction, offerPreparationMode model.OfferPreparationMode, createdAt time.Time, updatedAt time.Time) (model.MerchantOutlet, error) {
-	ret := _mock.Called(ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, offerPreparationMode, createdAt, updatedAt)
+func (_mock *MerchantOutletTxQueryer) Create(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, status model.OutletStatus, presences []model.OutletPresence, jurisdiction model.Jurisdiction, createdAt time.Time, updatedAt time.Time) (model.MerchantOutlet, error) {
+	ret := _mock.Called(ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, createdAt, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
@@ -122,16 +122,16 @@ func (_mock *MerchantOutletTxQueryer) Create(ctx context.Context, merchantProfil
 
 	var r0 model.MerchantOutlet
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, model.OfferPreparationMode, time.Time, time.Time) (model.MerchantOutlet, error)); ok {
-		return returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, offerPreparationMode, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, time.Time, time.Time) (model.MerchantOutlet, error)); ok {
+		return returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, createdAt, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, model.OfferPreparationMode, time.Time, time.Time) model.MerchantOutlet); ok {
-		r0 = returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, offerPreparationMode, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, time.Time, time.Time) model.MerchantOutlet); ok {
+		r0 = returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, createdAt, updatedAt)
 	} else {
 		r0 = ret.Get(0).(model.MerchantOutlet)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, model.OfferPreparationMode, time.Time, time.Time) error); ok {
-		r1 = returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, offerPreparationMode, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, createdAt, updatedAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -151,14 +151,13 @@ type MerchantOutletTxQueryer_Create_Call struct {
 //   - status model.OutletStatus
 //   - presences []model.OutletPresence
 //   - jurisdiction model.Jurisdiction
-//   - offerPreparationMode model.OfferPreparationMode
 //   - createdAt time.Time
 //   - updatedAt time.Time
-func (_e *MerchantOutletTxQueryer_Expecter) Create(ctx any, merchantProfileID any, externalMerchantID any, outletID any, status any, presences any, jurisdiction any, offerPreparationMode any, createdAt any, updatedAt any) *MerchantOutletTxQueryer_Create_Call {
-	return &MerchantOutletTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, offerPreparationMode, createdAt, updatedAt)}
+func (_e *MerchantOutletTxQueryer_Expecter) Create(ctx any, merchantProfileID any, externalMerchantID any, outletID any, status any, presences any, jurisdiction any, createdAt any, updatedAt any) *MerchantOutletTxQueryer_Create_Call {
+	return &MerchantOutletTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, merchantProfileID, externalMerchantID, outletID, status, presences, jurisdiction, createdAt, updatedAt)}
 }
 
-func (_c *MerchantOutletTxQueryer_Create_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, status model.OutletStatus, presences []model.OutletPresence, jurisdiction model.Jurisdiction, offerPreparationMode model.OfferPreparationMode, createdAt time.Time, updatedAt time.Time)) *MerchantOutletTxQueryer_Create_Call {
+func (_c *MerchantOutletTxQueryer_Create_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, status model.OutletStatus, presences []model.OutletPresence, jurisdiction model.Jurisdiction, createdAt time.Time, updatedAt time.Time)) *MerchantOutletTxQueryer_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -188,17 +187,13 @@ func (_c *MerchantOutletTxQueryer_Create_Call) Run(run func(ctx context.Context,
 		if args[6] != nil {
 			arg6 = args[6].(model.Jurisdiction)
 		}
-		var arg7 model.OfferPreparationMode
+		var arg7 time.Time
 		if args[7] != nil {
-			arg7 = args[7].(model.OfferPreparationMode)
+			arg7 = args[7].(time.Time)
 		}
 		var arg8 time.Time
 		if args[8] != nil {
 			arg8 = args[8].(time.Time)
-		}
-		var arg9 time.Time
-		if args[9] != nil {
-			arg9 = args[9].(time.Time)
 		}
 		run(
 			arg0,
@@ -210,7 +205,6 @@ func (_c *MerchantOutletTxQueryer_Create_Call) Run(run func(ctx context.Context,
 			arg6,
 			arg7,
 			arg8,
-			arg9,
 		)
 	})
 	return _c
@@ -221,7 +215,7 @@ func (_c *MerchantOutletTxQueryer_Create_Call) Return(merchantOutlet model.Merch
 	return _c
 }
 
-func (_c *MerchantOutletTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, status model.OutletStatus, presences []model.OutletPresence, jurisdiction model.Jurisdiction, offerPreparationMode model.OfferPreparationMode, createdAt time.Time, updatedAt time.Time) (model.MerchantOutlet, error)) *MerchantOutletTxQueryer_Create_Call {
+func (_c *MerchantOutletTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, externalMerchantID model.ExternalMerchantID, outletID model.ExternalOutletID, status model.OutletStatus, presences []model.OutletPresence, jurisdiction model.Jurisdiction, createdAt time.Time, updatedAt time.Time) (model.MerchantOutlet, error)) *MerchantOutletTxQueryer_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -420,6 +414,74 @@ func (_c *MerchantOutletTxQueryer_GetByPosGpsID_Call) Return(merchantOutlet mode
 }
 
 func (_c *MerchantOutletTxQueryer_GetByPosGpsID_Call) RunAndReturn(run func(ctx context.Context, posGpsID model.ExternalPosGpsID) (model.MerchantOutlet, error)) *MerchantOutletTxQueryer_GetByPosGpsID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetEnabledPosGpsIDByOutletID provides a mock function for the type MerchantOutletTxQueryer
+func (_mock *MerchantOutletTxQueryer) GetEnabledPosGpsIDByOutletID(ctx context.Context, outletID model.MerchantOutletID) (model.ExternalPosGpsID, error) {
+	ret := _mock.Called(ctx, outletID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetEnabledPosGpsIDByOutletID")
+	}
+
+	var r0 model.ExternalPosGpsID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID) (model.ExternalPosGpsID, error)); ok {
+		return returnFunc(ctx, outletID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID) model.ExternalPosGpsID); ok {
+		r0 = returnFunc(ctx, outletID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(model.ExternalPosGpsID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOutletID) error); ok {
+		r1 = returnFunc(ctx, outletID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetEnabledPosGpsIDByOutletID'
+type MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call struct {
+	*mock.Call
+}
+
+// GetEnabledPosGpsIDByOutletID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - outletID model.MerchantOutletID
+func (_e *MerchantOutletTxQueryer_Expecter) GetEnabledPosGpsIDByOutletID(ctx any, outletID any) *MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call {
+	return &MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call{Call: _e.mock.On("GetEnabledPosGpsIDByOutletID", ctx, outletID)}
+}
+
+func (_c *MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call) Run(run func(ctx context.Context, outletID model.MerchantOutletID)) *MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantOutletID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantOutletID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call) Return(externalPosGpsID model.ExternalPosGpsID, err error) *MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call {
+	_c.Call.Return(externalPosGpsID, err)
+	return _c
+}
+
+func (_c *MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call) RunAndReturn(run func(ctx context.Context, outletID model.MerchantOutletID) (model.ExternalPosGpsID, error)) *MerchantOutletTxQueryer_GetEnabledPosGpsIDByOutletID_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -846,84 +908,6 @@ func (_c *MerchantOutletTxQueryer_LockByPosGpsID_Call) Return(merchantOutlet mod
 }
 
 func (_c *MerchantOutletTxQueryer_LockByPosGpsID_Call) RunAndReturn(run func(ctx context.Context, posGpsID model.ExternalPosGpsID) (model.MerchantOutlet, error)) *MerchantOutletTxQueryer_LockByPosGpsID_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// UpdateOfferPreparationMode provides a mock function for the type MerchantOutletTxQueryer
-func (_mock *MerchantOutletTxQueryer) UpdateOfferPreparationMode(ctx context.Context, id model.MerchantOutletID, mode model.OfferPreparationMode, updatedAt time.Time) (model.MerchantOutlet, error) {
-	ret := _mock.Called(ctx, id, mode, updatedAt)
-
-	if len(ret) == 0 {
-		panic("no return value specified for UpdateOfferPreparationMode")
-	}
-
-	var r0 model.MerchantOutlet
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, model.OfferPreparationMode, time.Time) (model.MerchantOutlet, error)); ok {
-		return returnFunc(ctx, id, mode, updatedAt)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, model.OfferPreparationMode, time.Time) model.MerchantOutlet); ok {
-		r0 = returnFunc(ctx, id, mode, updatedAt)
-	} else {
-		r0 = ret.Get(0).(model.MerchantOutlet)
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOutletID, model.OfferPreparationMode, time.Time) error); ok {
-		r1 = returnFunc(ctx, id, mode, updatedAt)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateOfferPreparationMode'
-type MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call struct {
-	*mock.Call
-}
-
-// UpdateOfferPreparationMode is a helper method to define mock.On call
-//   - ctx context.Context
-//   - id model.MerchantOutletID
-//   - mode model.OfferPreparationMode
-//   - updatedAt time.Time
-func (_e *MerchantOutletTxQueryer_Expecter) UpdateOfferPreparationMode(ctx any, id any, mode any, updatedAt any) *MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call {
-	return &MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call{Call: _e.mock.On("UpdateOfferPreparationMode", ctx, id, mode, updatedAt)}
-}
-
-func (_c *MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call) Run(run func(ctx context.Context, id model.MerchantOutletID, mode model.OfferPreparationMode, updatedAt time.Time)) *MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 model.MerchantOutletID
-		if args[1] != nil {
-			arg1 = args[1].(model.MerchantOutletID)
-		}
-		var arg2 model.OfferPreparationMode
-		if args[2] != nil {
-			arg2 = args[2].(model.OfferPreparationMode)
-		}
-		var arg3 time.Time
-		if args[3] != nil {
-			arg3 = args[3].(time.Time)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-			arg3,
-		)
-	})
-	return _c
-}
-
-func (_c *MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call) Return(merchantOutlet model.MerchantOutlet, err error) *MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call {
-	_c.Call.Return(merchantOutlet, err)
-	return _c
-}
-
-func (_c *MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call) RunAndReturn(run func(ctx context.Context, id model.MerchantOutletID, mode model.OfferPreparationMode, updatedAt time.Time) (model.MerchantOutlet, error)) *MerchantOutletTxQueryer_UpdateOfferPreparationMode_Call {
 	_c.Call.Return(run)
 	return _c
 }

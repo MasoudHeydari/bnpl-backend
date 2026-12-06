@@ -445,8 +445,8 @@ func (_c *ContractTxQueryer_CountActiveByMerchantProfileID_Call) RunAndReturn(ru
 }
 
 // Create provides a mock function for the type ContractTxQueryer
-func (_mock *ContractTxQueryer) Create(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.Contract, bool, error) {
-	ret := _mock.Called(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+func (_mock *ContractTxQueryer) Create(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, creditKind model.CreditKind, financingPlanVersionID model.FinancingPlanVersionID, financingPlanCode string, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.Contract, bool, error) {
+	ret := _mock.Called(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
@@ -455,21 +455,21 @@ func (_mock *ContractTxQueryer) Create(ctx context.Context, decisionID model.Dec
 	var r0 model.Contract
 	var r1 bool
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) (model.Contract, bool, error)); ok {
-		return returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) (model.Contract, bool, error)); ok {
+		return returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) model.Contract); ok {
-		r0 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) model.Contract); ok {
+		r0 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 	} else {
 		r0 = ret.Get(0).(model.Contract)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) bool); ok {
-		r1 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) bool); ok {
+		r1 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 	} else {
 		r1 = ret.Get(1).(bool)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) error); ok {
-		r2 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) error); ok {
+		r2 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -489,6 +489,10 @@ type ContractTxQueryer_Create_Call struct {
 //   - creditAccountID model.CreditAccountID
 //   - merchantProfileID model.MerchantProfileID
 //   - merchantOutletID *model.MerchantOutletID
+//   - purchaseChannel model.PurchaseChannel
+//   - creditKind model.CreditKind
+//   - financingPlanVersionID model.FinancingPlanVersionID
+//   - financingPlanCode string
 //   - currency model.Currency
 //   - requestedAmountMinor uint64
 //   - approvedFinancedAmountMinor uint64
@@ -500,11 +504,11 @@ type ContractTxQueryer_Create_Call struct {
 //   - expiresAt time.Time
 //   - createdAt time.Time
 //   - updatedAt time.Time
-func (_e *ContractTxQueryer_Expecter) Create(ctx any, decisionID any, checkoutKey any, customerID any, creditAccountID any, merchantProfileID any, merchantOutletID any, currency any, requestedAmountMinor any, approvedFinancedAmountMinor any, upfrontAmountMinor any, installmentCount any, payableNowAmountMinor any, remainingPrincipalAmountMinor any, status any, expiresAt any, createdAt any, updatedAt any) *ContractTxQueryer_Create_Call {
-	return &ContractTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)}
+func (_e *ContractTxQueryer_Expecter) Create(ctx any, decisionID any, checkoutKey any, customerID any, creditAccountID any, merchantProfileID any, merchantOutletID any, purchaseChannel any, creditKind any, financingPlanVersionID any, financingPlanCode any, currency any, requestedAmountMinor any, approvedFinancedAmountMinor any, upfrontAmountMinor any, installmentCount any, payableNowAmountMinor any, remainingPrincipalAmountMinor any, status any, expiresAt any, createdAt any, updatedAt any) *ContractTxQueryer_Create_Call {
+	return &ContractTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)}
 }
 
-func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time)) *ContractTxQueryer_Create_Call {
+func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, creditKind model.CreditKind, financingPlanVersionID model.FinancingPlanVersionID, financingPlanCode string, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time)) *ContractTxQueryer_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -534,25 +538,25 @@ func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decis
 		if args[6] != nil {
 			arg6 = args[6].(*model.MerchantOutletID)
 		}
-		var arg7 model.Currency
+		var arg7 model.PurchaseChannel
 		if args[7] != nil {
-			arg7 = args[7].(model.Currency)
+			arg7 = args[7].(model.PurchaseChannel)
 		}
-		var arg8 uint64
+		var arg8 model.CreditKind
 		if args[8] != nil {
-			arg8 = args[8].(uint64)
+			arg8 = args[8].(model.CreditKind)
 		}
-		var arg9 uint64
+		var arg9 model.FinancingPlanVersionID
 		if args[9] != nil {
-			arg9 = args[9].(uint64)
+			arg9 = args[9].(model.FinancingPlanVersionID)
 		}
-		var arg10 uint64
+		var arg10 string
 		if args[10] != nil {
-			arg10 = args[10].(uint64)
+			arg10 = args[10].(string)
 		}
-		var arg11 int
+		var arg11 model.Currency
 		if args[11] != nil {
-			arg11 = args[11].(int)
+			arg11 = args[11].(model.Currency)
 		}
 		var arg12 uint64
 		if args[12] != nil {
@@ -562,21 +566,37 @@ func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decis
 		if args[13] != nil {
 			arg13 = args[13].(uint64)
 		}
-		var arg14 model.ContractStatus
+		var arg14 uint64
 		if args[14] != nil {
-			arg14 = args[14].(model.ContractStatus)
+			arg14 = args[14].(uint64)
 		}
-		var arg15 time.Time
+		var arg15 int
 		if args[15] != nil {
-			arg15 = args[15].(time.Time)
+			arg15 = args[15].(int)
 		}
-		var arg16 time.Time
+		var arg16 uint64
 		if args[16] != nil {
-			arg16 = args[16].(time.Time)
+			arg16 = args[16].(uint64)
 		}
-		var arg17 time.Time
+		var arg17 uint64
 		if args[17] != nil {
-			arg17 = args[17].(time.Time)
+			arg17 = args[17].(uint64)
+		}
+		var arg18 model.ContractStatus
+		if args[18] != nil {
+			arg18 = args[18].(model.ContractStatus)
+		}
+		var arg19 time.Time
+		if args[19] != nil {
+			arg19 = args[19].(time.Time)
+		}
+		var arg20 time.Time
+		if args[20] != nil {
+			arg20 = args[20].(time.Time)
+		}
+		var arg21 time.Time
+		if args[21] != nil {
+			arg21 = args[21].(time.Time)
 		}
 		run(
 			arg0,
@@ -597,6 +617,10 @@ func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decis
 			arg15,
 			arg16,
 			arg17,
+			arg18,
+			arg19,
+			arg20,
+			arg21,
 		)
 	})
 	return _c
@@ -607,7 +631,7 @@ func (_c *ContractTxQueryer_Create_Call) Return(contract model.Contract, b bool,
 	return _c
 }
 
-func (_c *ContractTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.Contract, bool, error)) *ContractTxQueryer_Create_Call {
+func (_c *ContractTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, creditKind model.CreditKind, financingPlanVersionID model.FinancingPlanVersionID, financingPlanCode string, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.Contract, bool, error)) *ContractTxQueryer_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }

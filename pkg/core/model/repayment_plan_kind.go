@@ -88,19 +88,3 @@ func FinancingIdentityFromInstallmentCount(
 	}
 }
 
-// FinancingPlanCodeForInstallmentCount derives the stable financing plan code
-// used as the financing_plan_code policy fact (customer financing fee,
-// merchant commission, merchant settlement). Counts without a known financing
-// identity yield an empty code, which matches no plan-specific condition.
-func FinancingPlanCodeForInstallmentCount(installmentCount int) string {
-	kind, plan, err := FinancingIdentityFromInstallmentCount(installmentCount)
-	if err != nil {
-		return ""
-	}
-
-	if plan != "" {
-		return string(plan)
-	}
-
-	return string(kind)
-}

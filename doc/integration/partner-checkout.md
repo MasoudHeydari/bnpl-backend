@@ -13,7 +13,7 @@
 
 در API تجاری **هیچ تقسیم‌بندی Internal/External برای Damz و Digikala وجود ندارد**. Backend همهٔ Partnerها از همان `/api/v1/partner/**` با `X-Terminal-Id` و `X-API-Key` استفاده می‌کند. مسیر قدیمی `/api/v1/internal/checkout-sessions` بخشی از قرارداد فعلی نیست. در Core ممکن است `InternalCheckoutSessionOrigin` یا Use Caseهای داخلی وجود داشته باشد؛ آن‌ها API مستقلی برای Merchantهای «داخلی» تعریف نمی‌کنند. Session ساخته‌شده با `CreatePartner` از origin مربوط به Partner Hosted Checkout استفاده می‌کند.
 
-آنچه میان فروشگاه‌ها فرق می‌کند **تنظیمات سروری Merchant/Branch و مجوزهای ترمینال** است؛ نه تشخیص داخلی یا خارجی بودن نام فروشگاه. تفاوت مهم `merchant_outlets.offer_preparation_mode` در بخش ۶ توضیح داده شده است.
+آنچه میان فروشگاه‌ها فرق می‌کند **تنظیمات سروری Merchant/Outlet و کانال ترمینال** است؛ نه تشخیص داخلی یا خارجی بودن نام فروشگاه. در فاز ۵، `offer_preparation_mode` حذف شده است — Decision/Offer فقط پس از انتخاب CreditKind توسط مشتری در Hosted Checkout ساخته می‌شود. `POST /api/v1/checkout-decisions` در فاز ۵ **حذف** شده است؛ برای online و POS از Partner Checkout Session استفاده کنید.
 
 ### اصول مسئولیت‌ها
 
@@ -36,8 +36,8 @@ Merchant Backend -- X-Terminal-Id / X-API-Key --> BNPL /api/v1/partner/
 فروشگاه Merchant -- نمایش credit_kinds[] --> مشتری محصول را انتخاب می‌کند
           |
           +-- PUT /partner/checkout-sessions/{id}/credit-kind
-          |    body: {credit_kind, expected_evaluation_generation}
-          |    <-- kind؛ Offer فقط اگر mode=on_create
+          |    body: {credit_kind}
+          |    <-- preferred فقط؛ بدون Offer و بدون bump Generation
           |
 Merchant Frontend -- checkout_url --> BNPL Hosted Checkout
                                        |
@@ -120,7 +120,7 @@ X-API-Key: ...
 
 برای Create، Merchant به `external_outlet_id` معتبر و متعلق به همان Merchant نیاز دارد. BNPL از این شناسه، Merchant Branch آنلاین و سیاست‌های آن را پیدا می‌کند؛ Merchant حق ندارد به‌جای آن `external_merchant_id` یا `external_outlet_id` دلخواه بفرستد.
 
-`offer_preparation_mode` روی **MerchantOutlet** است؛ Merchant آن را در بدنهٔ Create یا هدر Terminal انتخاب نمی‌کند. مقدار در زمان ساخت Session Snapshot می‌شود.
+`offer_preparation_mode` در فاز ۵ **حذف** شده است؛ در Create ارسال نکنید.
 
 ## ۴. فهرست API دقیق
 
@@ -142,7 +142,7 @@ API پیکربندی Webhook Destination برای Partner وجود ندارد.
 | Method | Path | رفتار |
 | --- | --- | --- |
 | `GET` | `/api/v1/checkout-sessions/{token}` | خواندن وضعیت/Offer امن و masked destination، بدون SMS و Side Effect |
-| `POST` | `/api/v1/checkout-sessions/{token}/start` | آماده‌کردن یا خواندن Offer؛ **بدون ارسال OTP** |
+| `PUT` | `/api/v1/checkout-sessions/{token}/selection` | انتخاب CreditKind مشتری ⇒ Decision/Offer |
 | `POST` | `/api/v1/checkout-sessions/{token}/otp` | درخواست/بازپخش SMS OTP برای `evaluation_generation` مشخص |
 | `POST` | `/api/v1/checkout-sessions/{token}/confirm` | اعتبارسنجی OTP و Confirm & Pay |
 | `GET` | `/api/v1/checkout-sessions/{token}/confirmation-status` | Poll خواندنی برای Confirm مبهم؛ **بدون ایجاد عملیات مالی** |
@@ -237,6 +237,9 @@ X-API-Key: ...
 
 اگر `offer.outcome=denied` به‌خاطر کمبود ظرفیت اعتبار باشد، فیلد `offer.available_credit_minor` هم برمی‌گردد تا UI Merchant بتواند کمبود اعتبار را توضیح دهد. برای رد شدن به‌خاطر سیاست (مثلاً collections یا محدودیت Merchant) این فیلد عمداً غایب است حتی اگر موجودی اعتبار مثبت باشد.
 
+
+
+> **جایگزینی فاز ۵:** `offer_preparation_mode` / `on_create` / `on_start` / Hosted `POST .../start` **حذف** شده‌اند. انتخاب مشتری `PUT .../selection` است. Partner `PUT .../credit-kind` فقط Preference است. جزئیات: [checkout-architecture.fa.md](../architecture/checkout-architecture.fa.md) و [bnpl-frontend.fa.md](../frontend/bnpl-frontend.fa.md) §۱۰. بخش‌هایی که هنوز START یا mode Offer را ذکر می‌کنند تاریخی‌اند.
 ## ۶. حالت‌های آماده‌سازی Offer بعد از dual-credit: `on_create` / `on_start`
 
 | رفتار | `on_create` | `on_start` |

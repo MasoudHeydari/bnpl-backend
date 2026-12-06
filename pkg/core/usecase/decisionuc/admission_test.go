@@ -53,6 +53,7 @@ func admissionCreateInput(
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	}

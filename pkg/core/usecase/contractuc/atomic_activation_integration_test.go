@@ -28,6 +28,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
+	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 	"github.com/stretchr/testify/require"
 )
 
@@ -63,6 +64,7 @@ func newActivationFixture(t *testing.T, install bool) *activationFixture {
 	baseline := strings.SplitN(string(ddl), "-- MANAGED DATABASE PERMISSIONS: canonical initial grants (pre-release)", 2)[0]
 	baseline = rewriteActivationFixtureSchemaSQL(baseline, schema)
 	f.exec(t, baseline)
+	f.exec(t, financingplanfixture.SeedSQL)
 
 	if !install {
 		for _, table := range []string{"installments", "installment_charges", "payment_attempts", "payment_attempt_items"} {
@@ -80,7 +82,7 @@ SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, f.customer, uuid.Ne
 	// terms through the decision policy ref.
 	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'credit_limit','customer_profile',$2,'approved',ARRAY['CHECKOUT_APPROVED'],'checkout_contract_approval','atomic_it','IR','system',now(),$3,$4)`, f.decision, f.customer, uuid.NewString(), "sha256:"+strings.Repeat("0", 64))
 	f.exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',now())`, account, f.customer)
-	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'IRR',100,100,2,0,100,'active',now(),now())`, f.contract, f.decision, uuid.NewString(), f.customer, account, merchant)
+	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3','IRR',100,100,2,0,100,'active',now(),now())`, f.contract, f.decision, uuid.NewString(), f.customer, account, merchant)
 	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) VALUES($1,$2,$3,$4,$5,2,'IRR',100,100,now(),2,'collections_default','v3',90,'scheduled')`, f.installment, f.decision, f.contract, f.customer, merchant)
 	return f
 }
@@ -199,7 +201,7 @@ func TestPostgreSQLFirstInstallment_AtomicActivationWithFeesAndDiscount(t *testi
 	f.exec(t, `UPDATE contracts SET status='payment_pending',activated_at=NULL,requested_amount_minor=210,approved_financed_amount_minor=200,remaining_principal_amount_minor=200,upfront_amount_minor=10,payable_now_amount_minor=115,expires_at=$2 WHERE id=$1`, f.contract, now.Add(time.Hour))
 	f.exec(t, `UPDATE installments SET status='offered',installment_order=1,principal_amount_minor=100,upfront_amount_minor=10,base_fee_amount_minor=20,total_amount_minor=130,due_at=$2 WHERE id=$1`, f.installment, now)
 	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) SELECT $2,decision_id,contract_id,customer_id,merchant_profile_id,2,'IRR',100,100,$3,2,'collections_default','v3',90,'offered' FROM installments WHERE id=$1`, f.installment, uuid.New(), now.AddDate(0, 1, 0))
-	f.exec(t, `INSERT INTO checkout_decision_allocations(decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,purchase_source_id,requested_amount_minor,approved_financed_amount_minor,upfront_amount_minor,available_credit_minor,currency,installment_count,business_rule_id,business_rule_version,expires_at) SELECT decision_id,checkout_key,customer_id,merchant_profile_id,'pos',$2,210,200,10,1000,'IRR',2,'checkout_full_financing_only','v1',$3 FROM contracts WHERE id=$1`, f.contract, uuid.New(), now.Add(time.Hour))
+	f.exec(t, `INSERT INTO checkout_decision_allocations(decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,purchase_source_id,requested_amount_minor,approved_financed_amount_minor,upfront_amount_minor,available_credit_minor,currency,installment_count,credit_kind,financing_plan_id,financing_plan_version_id,financing_plan_code,initial_payment_required,business_rule_id,business_rule_version,expires_at) SELECT decision_id,checkout_key,customer_id,merchant_profile_id,'pos',$2,210,200,10,1000,'IRR',2,'pay_in_installments','b2222222-2222-4222-8222-222222222201','b2222222-2222-4222-8222-222222222202','pay_in_3',TRUE,'checkout_full_financing_only','v1',$3 FROM contracts WHERE id=$1`, f.contract, uuid.New(), now.Add(time.Hour))
 	fee, discount := uuid.New(), uuid.New()
 	for _, c := range []struct {
 		id     uuid.UUID

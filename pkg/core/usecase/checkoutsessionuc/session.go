@@ -25,13 +25,16 @@ import (
 // using MerchantProfile.Jurisdiction before envelope encryption and idempotent
 // replay comparison.
 //
-// Partner Create always persists an external session with a snapshotted
-// offer_preparation_mode from the trusted merchant outlet.
+// Partner Create freezes purchase_channel and merchant_terminal_id from the
+// authenticated terminal. It never snapshots offer preparation mode or creates
+// a Decision/Offer.
 func (uc *UseCase) createOrReplaySession(
 	ctx context.Context,
 	request CheckoutSessionRequest,
 	customerID *model.CustomerID,
 	customerPhone string,
+	purchaseChannel model.PurchaseChannel,
+	merchantTerminalID *model.MerchantTerminalID,
 	partnerAdmission extmerchant.AdmissionEvidence,
 ) (model.CheckoutSession, CreateResult, error) {
 	var (
@@ -52,6 +55,8 @@ func (uc *UseCase) createOrReplaySession(
 						request,
 						customerID,
 						customerPhone,
+						purchaseChannel,
+						merchantTerminalID,
 						partnerAdmission,
 					)
 
@@ -85,6 +90,8 @@ func (uc *UseCase) createOrReplaySessionTx(
 	request CheckoutSessionRequest,
 	customerID *model.CustomerID,
 	customerPhone string,
+	purchaseChannel model.PurchaseChannel,
+	merchantTerminalID *model.MerchantTerminalID,
 	partnerAdmission extmerchant.AdmissionEvidence,
 ) (model.CheckoutSession, CreateResult, error) {
 	const op = "checkoutsessionuc.UseCase.createOrReplaySessionTx"
@@ -140,11 +147,8 @@ func (uc *UseCase) createOrReplaySessionTx(
 
 		// Pure idempotent replay of an already-created session. Do not require
 		// origination admission: disabling a jurisdiction must not make prior
-		// checkouts unreplayable.
-		//
-		// The snapshotted OfferPreparationMode on the session is authoritative.
-		// A later change to the outlet's current mode must not fail or rewrite
-		// this replay.
+		// checkouts unreplayable. Frozen purchase_channel / terminal stay as
+		// originally written.
 		canonicalCustomerPhone, canErr := uc.canonicalizeCustomerPhoneForCreate(
 			customerID,
 			profile.Jurisdiction,
@@ -154,9 +158,8 @@ func (uc *UseCase) createOrReplaySessionTx(
 			return model.CheckoutSession{}, "", canErr
 		}
 
-		if request.CreditKind != "" &&
-			model.EffectiveCreditKind(existing.CreditKind) != model.EffectiveCreditKind(request.CreditKind) {
-			return model.CheckoutSession{}, "", merchantOrderConflictError(fmt.Errorf("%s: credit product changed on replay", op))
+		if purchaseChannel != "" && existing.PurchaseChannel != purchaseChannel {
+			return model.CheckoutSession{}, "", merchantOrderConflictError(fmt.Errorf("%s: purchase channel changed on replay", op))
 		}
 
 		if !existing.MatchesCreateRequest(
@@ -231,9 +234,22 @@ func (uc *UseCase) createOrReplaySessionTx(
 		}
 	}
 
-	// Offer preparation mode is owned by the trusted MerchantOutlet for
-	// this outlet — never by terminal credentials or request body.
-	offerPreparationMode := outletProfile.EffectiveOfferPreparationMode()
+	if err := model.ValidateMerchantTerminalChannel(purchaseChannel); err != nil {
+		return model.CheckoutSession{}, "", validationError(
+			"INVALID",
+			"purchase_channel",
+			"error.purchase_channel_invalid",
+		)
+	}
+
+	if purchaseChannel == model.POSPurchaseChannel &&
+		(merchantTerminalID == nil || merchantTerminalID.IsZero()) {
+		return model.CheckoutSession{}, "", validationError(
+			"REQUIRED",
+			"merchant_terminal_id",
+			"error.merchant_terminal_id_required",
+		)
+	}
 
 	destination, err := sessionQ.GetReturnDestination(ctx, outletProfile.ID, request.ReturnDestination)
 	if err != nil {
@@ -265,6 +281,8 @@ func (uc *UseCase) createOrReplaySessionTx(
 		ctx,
 		profile.ID,
 		outletProfile.ID,
+		purchaseChannel,
+		merchantTerminalID,
 		request.MerchantOrderID,
 		request.EffectiveIdempotencyKey(),
 		publicToken,
@@ -272,7 +290,7 @@ func (uc *UseCase) createOrReplaySessionTx(
 		request.CustomerReference,
 		phoneCiphertext,
 		phoneKeyID,
-		offerPreparationMode,
+		"", // preferred_credit_kind unset until Partner PUT
 		customerID,
 		request.ReturnDestination,
 		destination.ReturnURL,
@@ -288,8 +306,8 @@ func (uc *UseCase) createOrReplaySessionTx(
 		return model.CheckoutSession{}, "", err
 	}
 
-	// Credit kind stays NULL until Partner SelectCreditKind. Do not default
-	// Partner Create to pay_in_installments.
+	// SelectedCreditKind stays NULL until the customer selects. Preferred stays
+	// NULL until Partner PUT .../credit-kind. Create never builds an Offer.
 	return created, CreateResultCreated, nil
 }
 
@@ -316,8 +334,6 @@ func (uc *UseCase) resolveSessionAfterConflict(
 
 			// Conflict recovery resolves an already-created winner. It is not
 			// new origination, so do not require origination admission here.
-			// The session's snapshotted OfferPreparationMode remains authoritative
-			// even if the outlet policy changed after the original create.
 			canonicalCustomerPhone, canErr := uc.canonicalizeCustomerPhoneForCreate(
 				nil,
 				profile.Jurisdiction,
@@ -357,11 +373,6 @@ func (uc *UseCase) resolveSessionAfterConflict(
 				if err := requireOrderOutlet(ctx, merchantOutletQ, existing, request.ExternalOutletID); err != nil {
 					return err
 				}
-			}
-
-			if request.CreditKind != "" &&
-				model.EffectiveCreditKind(existing.CreditKind) != model.EffectiveCreditKind(request.CreditKind) {
-				return merchantOrderConflictError(fmt.Errorf("%s: credit product changed on conflict replay", op))
 			}
 
 			if !existing.MatchesCreateRequest(

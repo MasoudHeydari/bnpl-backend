@@ -236,7 +236,7 @@ func (uc *UseCase) beginConfirm(
 
 					if locked.DecisionID == nil || locked.DecisionID.IsZero() {
 						return checkoutOfferNotReadyError(
-							fmt.Errorf("%s: checkout session has no decision; call start first", op),
+							fmt.Errorf("%s: checkout session has no decision; call selection first", op),
 						)
 					}
 

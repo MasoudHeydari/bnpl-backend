@@ -105,38 +105,54 @@ func toListActiveContractsInput(c *gin.Context) (customeraccountuc.ListActiveCon
 	}, true
 }
 
+type financingPlanResponse struct {
+	Code             string `json:"code" example:"pay_in_4_upfront"`
+	InstallmentCount int    `json:"installment_count" example:"4"`
+}
+
 type contractResponse struct {
-	ID                      uuid.UUID                      `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
-	MerchantProfileID       model.MerchantProfileID        `json:"merchant_profile_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	MerchantOutletID *model.MerchantOutletID `json:"merchant_outlet_id,omitempty" format:"uuid"`
-	RequestedAmountMinor    uint64                         `json:"requested_amount_minor" example:"150000000"`
-	Currency                model.Currency                 `json:"currency" example:"IRR"`
-	CreditKind              model.CreditKind               `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
-	RepaymentPlan           model.RepaymentPlanKind        `json:"repayment_plan,omitempty" enums:"pay_in_3,pay_in_4"`
-	InstallmentCount        int                            `json:"installment_count" example:"4"`
-	Status                  model.ContractStatus           `json:"status" example:"active" enums:"active,canceling"`
-	CreatedAt               time.Time                      `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	ID                   uuid.UUID               `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
+	MerchantProfileID    model.MerchantProfileID `json:"merchant_profile_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	MerchantOutletID     *model.MerchantOutletID `json:"merchant_outlet_id,omitempty" format:"uuid"`
+	RequestedAmountMinor uint64                  `json:"requested_amount_minor" example:"150000000"`
+	Currency             model.Currency          `json:"currency" example:"IRR"`
+	CreditKind           model.CreditKind        `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
+	FinancingPlan        *financingPlanResponse  `json:"financing_plan,omitempty"`
+	InstallmentCount     int                     `json:"installment_count" example:"4"`
+	Status               model.ContractStatus    `json:"status" example:"active" enums:"active,canceling"`
+	CreatedAt            time.Time               `json:"created_at" example:"2026-08-09T12:00:00Z"`
 }
 
 func toActiveContractsKeysetPage(output customeraccountuc.ListActiveContractsOutput) corepagination.KeysetPage[contractResponse] {
 	items := make([]contractResponse, 0, len(output.Contracts))
 	for _, item := range output.Contracts {
 		items = append(items, contractResponse{
-			ID:                      item.ID.UUID(),
-			MerchantProfileID:       item.MerchantProfileID,
-			MerchantOutletID: item.MerchantOutletID,
-			RequestedAmountMinor:    item.RequestedAmountMinor,
-			Currency:                item.Currency,
-			CreditKind:              item.CreditKind,
-			RepaymentPlan:           item.RepaymentPlan,
-			InstallmentCount:        item.InstallmentCount,
-			Status:                  item.Status,
-			CreatedAt:               item.CreatedAt,
+			ID:                   item.ID.UUID(),
+			MerchantProfileID:    item.MerchantProfileID,
+			MerchantOutletID:     item.MerchantOutletID,
+			RequestedAmountMinor: item.RequestedAmountMinor,
+			Currency:             item.Currency,
+			CreditKind:           item.CreditKind,
+			FinancingPlan:        financingPlanFromContract(item.FinancingPlanCode, item.InstallmentCount),
+			InstallmentCount:     item.InstallmentCount,
+			Status:               item.Status,
+			CreatedAt:            item.CreatedAt,
 		})
 	}
 
 	return corepagination.KeysetPage[contractResponse]{
 		Data: items,
 		Meta: output.Page,
+	}
+}
+
+func financingPlanFromContract(code string, installmentCount int) *financingPlanResponse {
+	if code == "" {
+		return nil
+	}
+
+	return &financingPlanResponse{
+		Code:             code,
+		InstallmentCount: installmentCount,
 	}
 }

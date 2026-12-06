@@ -116,11 +116,13 @@ type MerchantTerminalTxQueryer interface {
 	) (model.MerchantTerminal, error)
 
 	// CreateTerminal stores a new outlet-owned terminal inside the current transaction.
+	// channel must be online or pos; payment_link is never a terminal channel.
 	CreateTerminal(
 		ctx context.Context,
 		outletID model.MerchantOutletID,
 		merchantID model.ExternalMerchantID,
 		terminalID model.TerminalID,
+		channel model.PurchaseChannel,
 		status model.MerchantTerminalStatus,
 		createdAt time.Time,
 		updatedAt time.Time,

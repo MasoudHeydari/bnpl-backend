@@ -28,6 +28,14 @@ type MerchantOutletQueryer interface {
 		posGpsID model.ExternalPosGpsID,
 	) (model.MerchantOutlet, error)
 
+	// GetEnabledPosGpsIDByOutletID returns one enabled POS/GPS identity mapped
+	// to the PHYSICAL-capable outlet. Used when a Checkout Session already
+	// owns the outlet and Decision purchase context still requires a POS source.
+	GetEnabledPosGpsIDByOutletID(
+		ctx context.Context,
+		outletID model.MerchantOutletID,
+	) (model.ExternalPosGpsID, error)
+
 	// ListByMerchantID returns all outlets configured for a merchant
 	// identity (merchant_outlets.external_merchant_id), ordered by created_at ASC.
 	//
@@ -81,7 +89,6 @@ type MerchantOutletTxQueryer interface {
 	MerchantOutletQueryer
 
 	// Create stores a new outlet inside the current transaction.
-	// offerPreparationMode defaults to on_start when empty or invalid.
 	Create(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
@@ -90,18 +97,7 @@ type MerchantOutletTxQueryer interface {
 		status model.OutletStatus,
 		presences []model.OutletPresence,
 		jurisdiction model.Jurisdiction,
-		offerPreparationMode model.OfferPreparationMode,
 		createdAt time.Time,
-		updatedAt time.Time,
-	) (model.MerchantOutlet, error)
-
-	// UpdateOfferPreparationMode sets the trusted outlet Offer preparation
-	// policy. Terminal credentials must never call this; only trusted
-	// administration / provisioning paths may.
-	UpdateOfferPreparationMode(
-		ctx context.Context,
-		id model.MerchantOutletID,
-		mode model.OfferPreparationMode,
 		updatedAt time.Time,
 	) (model.MerchantOutlet, error)
 

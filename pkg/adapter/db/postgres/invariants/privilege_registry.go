@@ -127,7 +127,7 @@ var privileges = []TablePrivilegePolicy{
 		UpdateColumns: []string{"version", "participation_request_id", "event_version", "event_fingerprint"},
 	},
 	{Schema: "bnpl", Table: "merchant_profiles", Migration: PrivilegeMigration, Description: "Reference projection may update display_name, commercial_status, and aggregate_version; BNPL-owned status updates stay column-granted; immutable identity stays read-only.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"display_name", "status", "commercial_status", "aggregate_version", "reference_sync_after", "updated_at"}},
-	{Schema: "bnpl", Table: "merchant_outlets", Migration: PrivilegeMigration, Description: "BNPL status is independent from commercial_status projected from Merchant Reference.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"display_name", "status", "commercial_status", "presences", "order_preparation_only", "offer_preparation_mode", "aggregate_version", "updated_at"}},
+	{Schema: "bnpl", Table: "merchant_outlets", Migration: PrivilegeMigration, Description: "BNPL status is independent from commercial_status projected from Merchant Reference.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"display_name", "status", "commercial_status", "presences", "order_preparation_only", "aggregate_version", "updated_at"}},
 	{Schema: "bnpl", Table: "merchant_pos_terminals", Migration: PrivilegeMigration, Description: "Minimal UPDATE(id) compatibility exception for existing SELECT FOR UPDATE; no repository key mutation.", Operations: []Operation{SelectOperation}, UpdateColumns: []string{"id"}},
 	{Schema: "bnpl", Table: "customer_credit_enrollments", Migration: PrivilegeMigration, Description: "Immutable customer permission to use shared legal-person credit.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{}},
 	{Schema: "bnpl", Table: "credit_owner_checkout_claims", Migration: PrivilegeMigration, Description: "Append-only person Checkout claim history; SQL triggers validate terminal release.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"released_at"}},
@@ -140,7 +140,7 @@ var privileges = []TablePrivilegePolicy{
 	{Schema: "bnpl", Table: "payment_attempt_items", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{}},
 	{Schema: "bnpl", Table: "checkout_decision_allocations", Migration: PrivilegeMigration, Description: "Minimal UPDATE(id) compatibility exception for existing SELECT FOR UPDATE; no repository key mutation.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"decision_id"}},
 	{Schema: "bnpl", Table: "merchant_return_destinations", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"enabled", "return_url", "updated_at"}},
-	{Schema: "bnpl", Table: "checkout_sessions", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"canceled_at", "cancellation_pending_at", "cancellation_reason", "completed_at", "confirmation_attempt_id", "contract_id", "credit_kind", "customer_id", "decision_id", "evaluation_generation", "expires_at", "merchant_verified_at", "merchant_verified_terminal_id", "status", "updated_at", "verification_deadline_at", "verification_pending_at", "verification_policy_version"}},
+	{Schema: "bnpl", Table: "checkout_sessions", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"canceled_at", "cancellation_pending_at", "cancellation_reason", "completed_at", "confirmation_attempt_id", "contract_id", "customer_id", "decision_id", "evaluation_generation", "expires_at", "merchant_verified_at", "merchant_verified_terminal_id", "preferred_credit_kind", "selected_credit_kind", "status", "updated_at", "verification_deadline_at", "verification_pending_at", "verification_policy_version"}},
 	{Schema: "bnpl", Table: "otp_challenges", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"attempt_count", "context_version", "expires_at", "issue_id", "next_issue_at", "notification_accepted_at", "notification_request_id", "send_count", "updated_at", "verified_at", "verifier"}},
 	{Schema: "bnpl", Table: "otp_rate_limits", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"send_count", "updated_at", "window_started_at"}},
 	{Schema: "bnpl", Table: "merchant_terminals", Migration: PrivilegeMigration, Description: "UPDATE(id) permits locking and a key-preserving id=id write to serialize permission replacements, including repeatable-read snapshots.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"id"}},
@@ -181,12 +181,6 @@ var privileges = []TablePrivilegePolicy{
 		Description:   "Immutable installment-level settlement evidence; insert-only.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
 		UpdateColumns: []string{},
-	},
-	{
-		Schema: "bnpl", Table: "merchant_credit_kind_eligibilities", Migration: PrivilegeMigration,
-		Description:   "Merchant product provisioning independent from FC entitlements.",
-		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"enabled", "updated_at"},
 	},
 	{
 		Schema: "bnpl", Table: "merchant_commissions", Migration: PrivilegeMigration,
@@ -251,7 +245,7 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:fede43407d7229f6c238677ade66dcf99a1afe1cde2c5554fe422f2abee21f73"
+const PrivilegeMigrationSHA256 = "sha256:b10a3c60c781e5242878a7adf20e7d1e82d9dd661314638322922df263dd5db1"
 
 const PermissionHistoryMigration = "000_schema.sql"
-const PermissionHistoryMigrationSHA256 = "sha256:fede43407d7229f6c238677ade66dcf99a1afe1cde2c5554fe422f2abee21f73"
+const PermissionHistoryMigrationSHA256 = "sha256:b10a3c60c781e5242878a7adf20e7d1e82d9dd661314638322922df263dd5db1"

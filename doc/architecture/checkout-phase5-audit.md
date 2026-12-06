@@ -1,12 +1,33 @@
-# Phase 5 — Checkout Architecture Audit (no implementation)
+# Phase 5 — Checkout Architecture Audit
 
 Persian summary: [`checkout-phase5-audit.fa.md`](checkout-phase5-audit.fa.md).
+Living architecture: [`checkout-architecture.md`](checkout-architecture.md).
 
 Inputs: `tmp/06_PHASE_5_CHECKOUT.fa.md`, `tmp/08_CROSS_CUTTING_RULES.fa.md`,
 `tmp/09_ACCEPTANCE_AND_DELIVERY.fa.md`, `doc/architecture/fees-and-settlement.md`,
 `doc/architecture/financing-plan.md`, `doc/architecture/merchant-participation-agreements.md`,
 `doc/api-consolidation-prerequisites.md`, `AGENTS.md` (identity boundaries).
-Baseline: `HEAD = d7ffa36c Phase 4`. This document changes no code.
+Baseline: `HEAD = d7ffa36c Phase 4`.
+
+## Implementation status — **COMPLETE**
+
+Locked answers: **Q1=C**, **Q2=yes**, **Q3=B**, **Q4=A**. Delivery:
+[`../delivery/phase-5-checkout.md`](../delivery/phase-5-checkout.md).
+Phase 6 (`payment_link` issuance) is **not started**.
+
+| Area | Status |
+| --- | --- |
+| Frozen `financing_plan_code` for customer fee + merchant commission/settlement | **Done** — origination uses allocation/contract freeze; `FinancingPlanCodeForInstallmentCount` removed from origination |
+| `OfferPreparationMode` + preparation observer events | **Done** — model/API/events removed |
+| Confirm re-check of Phase 3 plan + channel + cooperation agreement | **Done** — `RevalidateCheckoutOffer` → `frozenOriginationGatesStillHonorable` |
+| Partner POS via Checkout Session (Q4=A) | **Done** — channel from terminal; POS uses session + `external_pos_gps_id` |
+| Customer `PUT .../selection` + Hosted `credit_options` | **Done** — Decision/Offer only after customer selection; `POST .../start` removed |
+| Ordered financing-plan resolution (Q1=C) | **Done** — `financing_plan_codes` first-fit |
+| Delete legacy merchant credit-kind toggle (Q2=yes) | **Done** — admin routes + gate removed; Phase 3 eligibilities authoritative |
+| Delete direct POS decision/contract routes | **Done** — `POST /checkout-decisions` and `.../contracts` removed |
+| Wire `financing_plan` on checkout surfaces | **Done** on Hosted/Partner checkout responses; residual `repayment_plan` on some older customer list DTOs may remain until a later cleanup |
+| Phone + OTP for online/POS (Q3=B) | **Done** — `payment_link` normal-login path deferred to Phase 6 |
+| Swagger / `doc/api.md` / partner + frontend docs | **Done** for Phase 5 delivery |
 
 ## 0. User-locked decisions (not re-opened here)
 
@@ -84,7 +105,12 @@ Consolidated from the phase brief and the locked decisions:
 
 ## 3. Gaps vs target flow
 
-### 3.1 Preference vs selection are conflated (steps 2, 6, 7)
+> **Delivery note:** Gaps §3.1–§3.6, §3.8–§3.9, and §3.11 are **closed** in
+> Phase 5. §3.7 was already closed as a Phase 4 leftover. §3.10 remains
+> intentional (Q3=B: phone + OTP for online/POS). Text below is retained as the
+> original audit evidence; do not treat struck items as open work.
+
+### 3.1 Preference vs selection are conflated (steps 2, 6, 7) — ~~CLOSED~~
 
 - `CheckoutSession.CreditKind` (`checkout_sessions.credit_kind`) is the single
   binding product, written only by the merchant via
@@ -317,56 +343,64 @@ Swagger (`gen/`), gateway allow-list, `doc/integration/partner-checkout*.md`,
 - Add a concurrency test for customer re-selection racing Confirm, and for
   merchant preference PUT racing customer selection.
 
-## 8. Blocking open questions
+## 8. Blocking questions — LOCKED
+
+These answers are locked for Phase 5 implementation. Do not re-open them.
 
 **Q1 — Several FinancingPlans valid for one CreditKind: how is one chosen?**
-Today first-match policy resolution yields exactly one inline term set, so the
-question never arose. With Phase 2 plans (e.g. `pay_in_4_upfront`,
-`pay_in_5`, `pay_in_3` all `pay_in_installments`) plus Phase 3 per-merchant plan
-eligibility, more than one may be valid for the same customer/merchant/channel.
+**LOCKED = C** — Ordered candidate list, deterministic. Checkout policy lists
+ordered `financing_plan_codes`; BNPL picks the first that is ACTIVE,
+merchant-approved for this channel, and fits amount bounds; none → kind
+unavailable. (A is the one-element case of C.)
 
-- **A. Policy names exactly one plan.** Checkout policy config carries one
-  `financing_plan_code`; first-match scope/priority picks the policy, hence the
-  plan. If the merchant lacks approved eligibility for it, the kind is
-  unavailable. Simplest; the customer never sees plan choice.
-- **B. Customer chooses the plan as a second step.** After choosing the kind,
-  the customer sees read-only previews of each valid plan, then picks one;
-  Decision/Offer only after the plan choice. Richer UX; more API/UI and more
-  "no offer before final selection" edge cases.
-- **C. Ordered candidate list, deterministic.** Policy lists ordered
-  `financing_plan_codes`; BNPL picks the first that is ACTIVE, merchant-approved
-  for this channel, and fits amount bounds; none → kind unavailable.
-- Recommendation: **C** (A is the one-element case of C).
+**Q2 — Merchant gate source of truth.**
+**LOCKED = yes** — Phase 3 `merchant_financing_eligibilities` (approved per
+plan) + `merchant_purchase_channel_eligibilities` are authoritative. Delete the
+legacy `merchant_credit_kind_eligibilities` toggle and its admin routes. The
+hard-coded "only pay-in-4 is requestable, monthly never" rule becomes admin
+flags; monthly requires an approved plan eligibility per merchant.
 
-**Q2 — Merchant gate source of truth.** Should checkout gate on Phase 3
-`merchant_financing_eligibilities` (approved per plan) + `merchant_purchase_channel_eligibilities`,
-deleting the legacy `merchant_credit_kind_eligibilities` toggle and its admin
-routes? If yes, the hard-coded "only pay-in-4 is requestable, monthly never" rule
-must become admin flags, and **monthly would require an approved plan
-eligibility per merchant** (today it only needs the legacy toggle).
-Recommendation: yes, Phase 3 tables authoritative.
+**Q3 — Customer authentication for online/POS checkout.**
+**LOCKED = B** — Keep phone + checkout OTP for online/POS; normal login only
+for `payment_link` (Phase 6).
 
-**Q3 — Customer authentication for online/POS checkout.** The brief says the
-customer does the normal BNPL login. Today: merchant-supplied phone → CRS →
-checkout OTP that authorizes the exact offer generation.
+**Q4 — Trusted channel source and POS scope.**
+**LOCKED = A** — Add `channel` (`online`|`pos`) to `merchant_terminals` at
+provisioning; Partner Create derives channel from the authenticated terminal;
+POS sessions also carry `external_pos_gps_id`, mapped via the existing outlet
+PHYSICAL mapping. `payment_link` is set only by Phase 6 issuance. POS moves
+into Checkout Session in Phase 5 (delete direct `POST /api/v1/checkout-decisions`
+and `.../contracts`).
 
-- **A.** Move hosted checkout under gateway auth (`x-auth-subject-id`,
-  `x-auth-mobile-number` → CRS `ResolveCustomerByMobile`, per `AGENTS.md`),
-  drop the mandatory merchant phone and checkout OTP for all channels.
-- **B.** Keep phone + checkout OTP for online/POS; normal login only for
-  `payment_link` (Phase 6).
-- Recommendation: **A** (one identity model; matches the brief). If A, decide
-  whether Confirm needs a step-up (OTP) on top of the session login.
+---
 
-**Q4 — Trusted channel source and POS scope.** Partner-created sessions are
-always `online` today and terminals carry no channel.
+## Complete vs remaining (delivery)
 
-- **A.** Add `channel` (`online`|`pos`) to `merchant_terminals` at
-  provisioning; Partner Create derives channel from the authenticated terminal;
-  POS sessions also carry `external_pos_gps_id`, mapped via the existing
-  outlet PHYSICAL mapping. `payment_link` is set only by Phase 6 issuance.
-- **B.** Channel in the request body, validated against outlet presences
-  (ambiguous when an outlet is both PHYSICAL and VIRTUAL — weaker trust).
-- Also confirm POS moves into Checkout Session **in Phase 5**, which lets us
-  delete `POST /api/v1/checkout-decisions` and `.../contracts`.
-- Recommendation: **A**, and yes to POS in Phase 5.
+**Phase 5 delivery — COMPLETE** (locked Q1=C, Q2=yes, Q3=B, Q4=A)
+
+- Origination fee/commission/settlement wired to frozen plan code.
+- OfferPreparationMode remnants and `OfferPreparation*` observer events removed.
+- Confirm revalidates Phase 3 plan/channel eligibility and cooperation agreement.
+- Customer selection API (`PUT .../selection`); Partner preference-only credit-kind PUT.
+- Partner POS via Checkout Session; terminal-derived `purchase_channel`.
+- Direct `POST /checkout-decisions` (+ contracts) **deleted**.
+- Legacy `merchant_credit_kind_eligibilities` admin surface **deleted**.
+- Hosted `POST .../start` **deleted**; OTP retained for online/POS.
+- Docs: architecture, audit, partner, frontend, delivery report updated.
+
+~~Strike — previously listed as remaining, now done:~~
+
+- ~~Finish Partner docs/frontend removal of `offer_preparation_mode` / START semantics.~~
+- ~~Delete legacy `merchant_credit_kind_eligibilities` admin surface (Q2).~~
+- ~~Remove deprecated `checkout-decisions` routes.~~
+- ~~Regenerate swagger / refresh `doc/api.md`.~~
+- ~~Bring fixtures onto `purchase_channel` / `selected_credit_kind`.~~
+
+**Explicitly out of Phase 5 (Phase 6 — not started)**
+
+- `payment_link` issuance and normal-login Hosted path for that channel.
+
+**Optional follow-ups (non-blocking)**
+
+- Finish residual customer-list `repayment_plan` → `financing_plan` wire migration.
+- Pin commission quote earlier at Confirm (recommendation §7).

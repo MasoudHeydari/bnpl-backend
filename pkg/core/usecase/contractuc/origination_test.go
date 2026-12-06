@@ -476,11 +476,16 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 		TenantID:          tenantID,
 		ContextID:         contextID,
 	}
+	planVersionID := model.FinancingPlanVersionID(uuid.MustParse("b2222222-2222-4222-8222-222222222302"))
 	allocation := model.CheckoutDecisionAllocation{
 		DecisionID:                  decisionID,
 		CheckoutKey:                 "checkout-key",
 		CustomerID:                  customerID,
 		MerchantProfileID:           merchantProfileID,
+		PurchaseChannel:             model.POSPurchaseChannel,
+		CreditKind:                  model.PayNextMonthCreditKind,
+		FinancingPlanVersionID:      planVersionID,
+		FinancingPlanCode:           "pay_next_month",
 		Currency:                    model.IRRCurrency,
 		RequestedAmountMinor:        100_000,
 		ApprovedFinancedAmountMinor: 100_000,
@@ -546,6 +551,10 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 			creditAccountID,
 			merchantProfileID,
 			(*model.MerchantOutletID)(nil),
+			allocation.PurchaseChannel,
+			allocation.CreditKind,
+			allocation.FinancingPlanVersionID,
+			allocation.FinancingPlanCode,
 			model.IRRCurrency,
 			allocation.RequestedAmountMinor,
 			allocation.ApprovedFinancedAmountMinor,

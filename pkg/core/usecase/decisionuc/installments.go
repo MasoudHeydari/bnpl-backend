@@ -187,13 +187,21 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 ) (InstallmentOffer, CheckoutAction, error) {
 	const op = "decisionuc.UseCase.createApprovedDecisionInstallments"
 
+	if err := model.ValidateFinancingPlanCode(allocation.FinancingPlanCode); err != nil {
+		return InstallmentOffer{}, CheckoutAction{}, fmt.Errorf(
+			"%s: frozen financing_plan_code on allocation: %w",
+			op,
+			err,
+		)
+	}
+
 	fees, err := uc.managedRuntime.CurrentCustomerFinancingFees(
 		ctx,
 		tx,
 		policymanagementuc.CustomerFinancingFeeQuery{
 			CreditOwnerID:     creditOwnerID,
 			MerchantProfileID: allocation.MerchantProfileID,
-			FinancingPlanCode: model.FinancingPlanCodeForInstallmentCount(allocation.InstallmentCount),
+			FinancingPlanCode: allocation.FinancingPlanCode,
 			InstallmentCount:  allocation.InstallmentCount,
 		},
 	)

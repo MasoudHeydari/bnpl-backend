@@ -60,7 +60,12 @@ func (uc *UseCase) Provision(ctx context.Context, input ProvisionInput) (Provisi
 		return ProvisionOutput{}, outletIDRequiredError()
 	}
 
-	err := validateIdempotencyKey(input.IdempotencyKey)
+	err := model.ValidateMerchantTerminalChannel(input.Channel)
+	if err != nil {
+		return ProvisionOutput{}, terminalChannelInvalidError()
+	}
+
+	err = validateIdempotencyKey(input.IdempotencyKey)
 	if err != nil {
 		return ProvisionOutput{}, err
 	}
@@ -187,7 +192,11 @@ func (uc *UseCase) provisionOnce(
 					terminalQ := uc.merchantTerminal.Tx(tx)
 					now := uc.clock.Now().UTC()
 					storedKey := provisionKeyPrefix + input.IdempotencyKey
-					fingerprint := provisionFingerprint(input.ExternalMerchantID, input.ExternalOutletID)
+					fingerprint := provisionFingerprint(
+						input.ExternalMerchantID,
+						input.ExternalOutletID,
+						input.Channel,
+					)
 
 					existing, err := terminalQ.LockByOutletID(ctx, outlet.ID)
 					switch {
@@ -232,6 +241,7 @@ func (uc *UseCase) provisionOnce(
 							terminalQ,
 							outlet.ID,
 							input.ExternalMerchantID,
+							input.Channel,
 							storedKey,
 							fingerprint,
 							now,
@@ -319,11 +329,17 @@ func (uc *UseCase) createTerminal(
 	terminalQ repo.MerchantTerminalTxQueryer,
 	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
+	channel model.PurchaseChannel,
 	storedKey string,
 	fingerprint string,
 	now time.Time,
 ) (ProvisionOutput, error) {
 	const op = "merchantterminaluc.UseCase.createTerminal"
+
+	err := model.ValidateMerchantTerminalChannel(channel)
+	if err != nil {
+		return ProvisionOutput{}, terminalChannelInvalidError()
+	}
 
 	terminalID, err := model.GenerateTerminalID(uc.random)
 	if err != nil {
@@ -340,6 +356,7 @@ func (uc *UseCase) createTerminal(
 		outletID,
 		merchantID,
 		terminalID,
+		channel,
 		model.ActiveMerchantTerminalStatus,
 		now,
 		now,

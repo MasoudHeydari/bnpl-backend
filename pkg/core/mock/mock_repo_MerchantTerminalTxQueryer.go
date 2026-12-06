@@ -322,8 +322,8 @@ func (_c *MerchantTerminalTxQueryer_CreateIssuanceDelivery_Call) RunAndReturn(ru
 }
 
 // CreateTerminal provides a mock function for the type MerchantTerminalTxQueryer
-func (_mock *MerchantTerminalTxQueryer) CreateTerminal(ctx context.Context, outletID model.MerchantOutletID, merchantID model.ExternalMerchantID, terminalID model.TerminalID, status model.MerchantTerminalStatus, createdAt time.Time, updatedAt time.Time) (model.MerchantTerminal, error) {
-	ret := _mock.Called(ctx, outletID, merchantID, terminalID, status, createdAt, updatedAt)
+func (_mock *MerchantTerminalTxQueryer) CreateTerminal(ctx context.Context, outletID model.MerchantOutletID, merchantID model.ExternalMerchantID, terminalID model.TerminalID, channel model.PurchaseChannel, status model.MerchantTerminalStatus, createdAt time.Time, updatedAt time.Time) (model.MerchantTerminal, error) {
+	ret := _mock.Called(ctx, outletID, merchantID, terminalID, channel, status, createdAt, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CreateTerminal")
@@ -331,16 +331,16 @@ func (_mock *MerchantTerminalTxQueryer) CreateTerminal(ctx context.Context, outl
 
 	var r0 model.MerchantTerminal
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, model.ExternalMerchantID, model.TerminalID, model.MerchantTerminalStatus, time.Time, time.Time) (model.MerchantTerminal, error)); ok {
-		return returnFunc(ctx, outletID, merchantID, terminalID, status, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, model.ExternalMerchantID, model.TerminalID, model.PurchaseChannel, model.MerchantTerminalStatus, time.Time, time.Time) (model.MerchantTerminal, error)); ok {
+		return returnFunc(ctx, outletID, merchantID, terminalID, channel, status, createdAt, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, model.ExternalMerchantID, model.TerminalID, model.MerchantTerminalStatus, time.Time, time.Time) model.MerchantTerminal); ok {
-		r0 = returnFunc(ctx, outletID, merchantID, terminalID, status, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOutletID, model.ExternalMerchantID, model.TerminalID, model.PurchaseChannel, model.MerchantTerminalStatus, time.Time, time.Time) model.MerchantTerminal); ok {
+		r0 = returnFunc(ctx, outletID, merchantID, terminalID, channel, status, createdAt, updatedAt)
 	} else {
 		r0 = ret.Get(0).(model.MerchantTerminal)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOutletID, model.ExternalMerchantID, model.TerminalID, model.MerchantTerminalStatus, time.Time, time.Time) error); ok {
-		r1 = returnFunc(ctx, outletID, merchantID, terminalID, status, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOutletID, model.ExternalMerchantID, model.TerminalID, model.PurchaseChannel, model.MerchantTerminalStatus, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, outletID, merchantID, terminalID, channel, status, createdAt, updatedAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -357,14 +357,15 @@ type MerchantTerminalTxQueryer_CreateTerminal_Call struct {
 //   - outletID model.MerchantOutletID
 //   - merchantID model.ExternalMerchantID
 //   - terminalID model.TerminalID
+//   - channel model.PurchaseChannel
 //   - status model.MerchantTerminalStatus
 //   - createdAt time.Time
 //   - updatedAt time.Time
-func (_e *MerchantTerminalTxQueryer_Expecter) CreateTerminal(ctx any, outletID any, merchantID any, terminalID any, status any, createdAt any, updatedAt any) *MerchantTerminalTxQueryer_CreateTerminal_Call {
-	return &MerchantTerminalTxQueryer_CreateTerminal_Call{Call: _e.mock.On("CreateTerminal", ctx, outletID, merchantID, terminalID, status, createdAt, updatedAt)}
+func (_e *MerchantTerminalTxQueryer_Expecter) CreateTerminal(ctx any, outletID any, merchantID any, terminalID any, channel any, status any, createdAt any, updatedAt any) *MerchantTerminalTxQueryer_CreateTerminal_Call {
+	return &MerchantTerminalTxQueryer_CreateTerminal_Call{Call: _e.mock.On("CreateTerminal", ctx, outletID, merchantID, terminalID, channel, status, createdAt, updatedAt)}
 }
 
-func (_c *MerchantTerminalTxQueryer_CreateTerminal_Call) Run(run func(ctx context.Context, outletID model.MerchantOutletID, merchantID model.ExternalMerchantID, terminalID model.TerminalID, status model.MerchantTerminalStatus, createdAt time.Time, updatedAt time.Time)) *MerchantTerminalTxQueryer_CreateTerminal_Call {
+func (_c *MerchantTerminalTxQueryer_CreateTerminal_Call) Run(run func(ctx context.Context, outletID model.MerchantOutletID, merchantID model.ExternalMerchantID, terminalID model.TerminalID, channel model.PurchaseChannel, status model.MerchantTerminalStatus, createdAt time.Time, updatedAt time.Time)) *MerchantTerminalTxQueryer_CreateTerminal_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -382,17 +383,21 @@ func (_c *MerchantTerminalTxQueryer_CreateTerminal_Call) Run(run func(ctx contex
 		if args[3] != nil {
 			arg3 = args[3].(model.TerminalID)
 		}
-		var arg4 model.MerchantTerminalStatus
+		var arg4 model.PurchaseChannel
 		if args[4] != nil {
-			arg4 = args[4].(model.MerchantTerminalStatus)
+			arg4 = args[4].(model.PurchaseChannel)
 		}
-		var arg5 time.Time
+		var arg5 model.MerchantTerminalStatus
 		if args[5] != nil {
-			arg5 = args[5].(time.Time)
+			arg5 = args[5].(model.MerchantTerminalStatus)
 		}
 		var arg6 time.Time
 		if args[6] != nil {
 			arg6 = args[6].(time.Time)
+		}
+		var arg7 time.Time
+		if args[7] != nil {
+			arg7 = args[7].(time.Time)
 		}
 		run(
 			arg0,
@@ -402,6 +407,7 @@ func (_c *MerchantTerminalTxQueryer_CreateTerminal_Call) Run(run func(ctx contex
 			arg4,
 			arg5,
 			arg6,
+			arg7,
 		)
 	})
 	return _c
@@ -412,7 +418,7 @@ func (_c *MerchantTerminalTxQueryer_CreateTerminal_Call) Return(merchantTerminal
 	return _c
 }
 
-func (_c *MerchantTerminalTxQueryer_CreateTerminal_Call) RunAndReturn(run func(ctx context.Context, outletID model.MerchantOutletID, merchantID model.ExternalMerchantID, terminalID model.TerminalID, status model.MerchantTerminalStatus, createdAt time.Time, updatedAt time.Time) (model.MerchantTerminal, error)) *MerchantTerminalTxQueryer_CreateTerminal_Call {
+func (_c *MerchantTerminalTxQueryer_CreateTerminal_Call) RunAndReturn(run func(ctx context.Context, outletID model.MerchantOutletID, merchantID model.ExternalMerchantID, terminalID model.TerminalID, channel model.PurchaseChannel, status model.MerchantTerminalStatus, createdAt time.Time, updatedAt time.Time) (model.MerchantTerminal, error)) *MerchantTerminalTxQueryer_CreateTerminal_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
-	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -23,7 +22,7 @@ func TestCurrentCustomerFinancingFees_MissingPolicyFailsClosed(t *testing.T) {
 
 	_, err := runtime.CurrentCustomerFinancingFees(
 		context.Background(),
-		mock.NewTx(t),
+		fixtureTx,
 		policymanagementuc.CustomerFinancingFeeQuery{
 			FinancingPlanCode: "pay_in_4_upfront",
 			InstallmentCount:  4,
@@ -44,7 +43,7 @@ func TestCurrentCustomerFinancingFees_ExplicitZeroRateIsAllowed(t *testing.T) {
 
 	fees, err := runtime.CurrentCustomerFinancingFees(
 		context.Background(),
-		mock.NewTx(t),
+		fixtureTx,
 		policymanagementuc.CustomerFinancingFeeQuery{
 			FinancingPlanCode: "pay_in_4_upfront",
 			InstallmentCount:  4,
@@ -75,7 +74,7 @@ func TestCurrentCustomerFinancingFees_ConfiguredRatesApply(t *testing.T) {
 
 	fees, err := runtime.CurrentCustomerFinancingFees(
 		context.Background(),
-		mock.NewTx(t),
+		fixtureTx,
 		policymanagementuc.CustomerFinancingFeeQuery{
 			FinancingPlanCode: "pay_in_4_upfront",
 			InstallmentCount:  2,

@@ -749,7 +749,7 @@ func TestE2E_CustomerCreditLimit_RequiresCreditCreatePermission(t *testing.T) {
 		resetDatabase(t)
 
 		bp := createActiveCustomerProfile(t)
-		headers := authHeaders(model.SubjectID(bp.ExternalCustomerID.UUID()), permission.DecisionsCreateSelf.Code)
+		headers := authHeaders(model.SubjectID(bp.ExternalCustomerID.UUID()), permission.DecisionsReadSelf.Code)
 		response := assignInitialLimit(t, headers)
 		require.Equal(t, http.StatusForbidden, response.StatusCode)
 
@@ -798,7 +798,7 @@ func TestE2E_CustomerCreditLimit_RequiresCreditCreatePermission(t *testing.T) {
 		bp := createActiveCustomerProfile(t)
 		headers := authHeaders(
 			model.SubjectID(bp.ExternalCustomerID.UUID()),
-			permission.DecisionsCreateSelf.Code,
+			permission.DecisionsReadSelf.Code,
 			permission.CreditLimitsCreateSelf.Code,
 		)
 		response := assignInitialLimit(t, headers)
@@ -877,7 +877,7 @@ func TestE2E_CustomerCreditLimit_MissingOrInvalidHeaders(t *testing.T) {
 		{
 			name: "authenticated but wrong permission",
 			mutate: func(h map[string]string) map[string]string {
-				return withHeader(h, header.AuthPermissions, permission.DecisionsCreateSelf.Code)
+				return withHeader(h, header.AuthPermissions, permission.DecisionsReadSelf.Code)
 			},
 			wantStatus: http.StatusForbidden,
 			wantCode:   "FORBIDDEN",

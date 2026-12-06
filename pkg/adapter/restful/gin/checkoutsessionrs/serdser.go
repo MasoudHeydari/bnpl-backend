@@ -56,48 +56,38 @@ type partnerCreateResponse struct {
 	CheckoutSessionID string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	Status            model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
 	CheckoutURL       string                      `json:"checkout_url"`
-	// EvaluationGeneration is the optimistic-concurrency token Partner must
-	// echo on SelectCreditKind (PUT .../credit-kind), including the first
-	// selection. Create starts at 1 and does not prepare offers.
+	PurchaseChannel   model.PurchaseChannel       `json:"purchase_channel" enums:"online,pos"`
+	// EvaluationGeneration starts at 1. Customer selection (not Partner
+	// preference) fences mutations with this value.
 	EvaluationGeneration int       `json:"evaluation_generation" example:"1"`
 	ExpiresAt            time.Time `json:"expires_at"`
-	// Offer is present only after Partner SelectCreditKind when preparation
-	// mode is on_create (Create itself does not prepare offers).
-	Offer *OfferSchema `json:"offer,omitempty"`
-	// CreditKinds is the dual-kind eligibility preview for the merchant UI.
-	CreditKinds []creditKindPreviewSchema `json:"credit_kinds"`
-}
-
-type creditKindPreviewSchema struct {
-	Kind             model.CreditKind               `json:"kind" enums:"pay_in_installments,pay_next_month"`
-	Available        bool                           `json:"available" example:"true"`
-	Reason           *creditKindPreviewReasonSchema `json:"reason,omitempty"`
-	RepaymentPlan    model.RepaymentPlanKind        `json:"repayment_plan,omitempty" enums:"pay_in_3,pay_in_4"`
-	InstallmentCount int                            `json:"installment_count,omitempty" example:"3"`
-}
-
-type creditKindPreviewReasonSchema struct {
-	Code    string `json:"code" example:"CREDIT_KIND_DISABLED"`
-	Message string `json:"message" example:"This merchant does not offer the selected credit kind." i18n:"localized"`
 }
 
 type selectCreditKindRequest struct {
+	// CreditKind is the advisory merchant preference only.
 	CreditKind model.CreditKind `json:"credit_kind" binding:"required" enums:"pay_in_installments,pay_next_month"`
-	// ExpectedEvaluationGeneration fences concurrent / delayed PUT retries.
-	// Required for every selection mutation, including the first selection
-	// (echo evaluation_generation from Partner Create).
-	ExpectedEvaluationGeneration int `json:"expected_evaluation_generation" binding:"required,min=1" example:"1"`
 }
 
 type selectCreditKindResponse struct {
-	CheckoutSessionID string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	Status            model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
-	CreditKind        model.CreditKind            `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
-	// EvaluationGeneration is the authoritative generation after selection.
-	// Echo it on a subsequent replacement PUT as expected_evaluation_generation.
-	EvaluationGeneration int          `json:"evaluation_generation" example:"1"`
-	ExpiresAt            time.Time    `json:"expires_at"`
-	Offer                *OfferSchema `json:"offer,omitempty"`
+	CheckoutSessionID    string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	Status               model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
+	PreferredCreditKind  model.CreditKind            `json:"preferred_credit_kind" enums:"pay_in_installments,pay_next_month"`
+	EvaluationGeneration int                         `json:"evaluation_generation" example:"1"`
+	ExpiresAt            time.Time                   `json:"expires_at"`
+}
+
+type selectSelectionRequest struct {
+	CreditKind                   model.CreditKind `json:"credit_kind" binding:"required" enums:"pay_in_installments,pay_next_month"`
+	ExpectedEvaluationGeneration int              `json:"expected_evaluation_generation" binding:"required,min=1" example:"1"`
+}
+
+type selectSelectionResponse struct {
+	CheckoutSessionID    string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	Status               model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
+	SelectedCreditKind   model.CreditKind            `json:"selected_credit_kind" enums:"pay_in_installments,pay_next_month"`
+	EvaluationGeneration int                         `json:"evaluation_generation" example:"1"`
+	ExpiresAt            time.Time                   `json:"expires_at"`
+	Offer                *hostedExternalOfferSchema  `json:"offer,omitempty"`
 }
 
 // statusResponse is the authoritative merchant inquiry projection.
@@ -226,6 +216,20 @@ func toCreatePartnerInput(c *gin.Context) (checkoutsessionuc.CreatePartnerInput,
 		return checkoutsessionuc.CreatePartnerInput{}, false
 	}
 
+	if err := model.ValidateMerchantTerminalChannel(principal.Channel); err != nil {
+		serdser.SerErr(c, cerr.Unauthorized(
+			fmt.Errorf("%s: authenticated terminal channel is invalid: %w", op, err),
+		))
+		return checkoutsessionuc.CreatePartnerInput{}, false
+	}
+
+	if principal.MerchantTerminalID.IsZero() {
+		serdser.SerErr(c, cerr.Unauthorized(
+			fmt.Errorf("%s: authenticated terminal id is missing", op),
+		))
+		return checkoutsessionuc.CreatePartnerInput{}, false
+	}
+
 	return checkoutsessionuc.CreatePartnerInput{
 		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
 			ExternalMerchantID:   principal.ExternalMerchantID,
@@ -239,7 +243,9 @@ func toCreatePartnerInput(c *gin.Context) (checkoutsessionuc.CreatePartnerInput,
 			Currency:             req.Currency,
 		},
 		// Pass raw customer_phone unchanged — no TrimSpace, no country rules.
-		CustomerPhone: req.CustomerPhone,
+		CustomerPhone:      req.CustomerPhone,
+		PurchaseChannel:    principal.Channel,
+		MerchantTerminalID: principal.MerchantTerminalID,
 	}, true
 }
 
@@ -315,57 +321,23 @@ func checkoutTokenParam(c *gin.Context) (model.CheckoutSessionToken, bool) {
 }
 
 func toPartnerCreateResponse(output checkoutsessionuc.CreatePartnerOutput) partnerCreateResponse {
-	resp := partnerCreateResponse{
+	return partnerCreateResponse{
 		CheckoutSessionID:    output.Session.PublicToken.String(),
 		Status:               output.Session.Status,
 		CheckoutURL:          output.CheckoutURL,
+		PurchaseChannel:      output.Session.PurchaseChannel,
 		EvaluationGeneration: output.Session.EvaluationGeneration,
 		ExpiresAt:            output.Session.ExpiresAt,
-		CreditKinds:          toCreditKindPreviews(output.CreditKinds),
 	}
-
-	if output.Offer != nil {
-		offer := toOfferResponse(*output.Offer)
-		resp.Offer = &offer
-	}
-
-	return resp
-}
-
-func toCreditKindPreviews(previews []checkoutsessionuc.CreditKindPreview) []creditKindPreviewSchema {
-	out := make([]creditKindPreviewSchema, 0, len(previews))
-	for _, preview := range previews {
-		item := creditKindPreviewSchema{
-			Kind:             preview.Kind,
-			Available:        preview.Available,
-			RepaymentPlan:    preview.RepaymentPlan,
-			InstallmentCount: preview.InstallmentCount,
-		}
-		if preview.Reason != nil {
-			item.Reason = &creditKindPreviewReasonSchema{
-				Code:    preview.Reason.Code,
-				Message: preview.Reason.MessageKey,
-			}
-		}
-
-		out = append(out, item)
-	}
-
-	return out
 }
 
 func toSelectCreditKindResponse(output checkoutsessionuc.SelectCreditKindOutput) selectCreditKindResponse {
 	resp := selectCreditKindResponse{
 		CheckoutSessionID:    output.Session.PublicToken.String(),
 		Status:               output.Session.Status,
-		CreditKind:           output.Session.CreditKind,
+		PreferredCreditKind:  output.Session.PreferredCreditKind,
 		EvaluationGeneration: output.Session.EvaluationGeneration,
 		ExpiresAt:            output.Session.ExpiresAt,
-	}
-
-	if output.Offer != nil {
-		offer := toOfferResponse(*output.Offer)
-		resp.Offer = &offer
 	}
 
 	return resp
@@ -409,9 +381,8 @@ func toOfferResponse(offer checkoutsessionuc.Offer) OfferSchema {
 		Installments:                   installments,
 	}
 
-	if offer.RepaymentPlan != "" {
-		plan := offer.RepaymentPlan
-		resp.RepaymentPlan = &plan
+	if plan := financingPlanFromOffer(offer); plan != nil {
+		resp.FinancingPlan = plan
 	}
 
 	if offer.CheckoutAction != nil {
@@ -587,4 +558,46 @@ func destinationNameParam(c *gin.Context) (string, bool) {
 	}
 
 	return name, true
+}
+
+func financingPlanFromOffer(offer checkoutsessionuc.Offer) *FinancingPlanSchema {
+	code := string(offer.RepaymentPlan)
+	if code == "" && offer.CreditKind == model.PayNextMonthCreditKind {
+		code = "pay_next_month"
+	}
+
+	if code == "" {
+		return nil
+	}
+
+	initial := false
+	if offer.CheckoutAction != nil {
+		initial = offer.CheckoutAction.PaymentRequired
+	}
+
+	return &FinancingPlanSchema{
+		Code:                   code,
+		InstallmentCount:       offer.InstallmentCount,
+		InitialPaymentRequired: initial,
+	}
+}
+
+func financingPlanFromCreditOption(
+	kind model.CreditKind,
+	repaymentPlan model.RepaymentPlanKind,
+	installmentCount int,
+) *FinancingPlanSchema {
+	code := string(repaymentPlan)
+	if code == "" && kind == model.PayNextMonthCreditKind {
+		code = "pay_next_month"
+	}
+
+	if code == "" {
+		return nil
+	}
+
+	return &FinancingPlanSchema{
+		Code:             code,
+		InstallmentCount: installmentCount,
+	}
 }

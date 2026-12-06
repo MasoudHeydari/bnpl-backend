@@ -204,7 +204,7 @@ func TestCreatePartner_ConflictRecoveryCanonicalizesBeforePhoneCompare(t *testin
 	branchID := model.MerchantOutletID{}
 	h.branchTx.EXPECT().
 		LockByOutletID(h.ctx, h.storeID).
-		Return(model.MerchantOutlet{ID: branchID, ExternalMerchantID: h.merchantID, Status: model.ActiveOutletStatus, OfferPreparationMode: model.OfferPreparationOnCreate}, nil).Once()
+		Return(model.MerchantOutlet{ID: branchID, ExternalMerchantID: h.merchantID, Status: model.ActiveOutletStatus}, nil).Once()
 	h.sessionTx.EXPECT().
 		GetReturnDestination(h.ctx, branchID, testReturnDestination).
 		Return(model.MerchantReturnDestination{
@@ -218,6 +218,8 @@ func TestCreatePartner_ConflictRecoveryCanonicalizesBeforePhoneCompare(t *testin
 			h.ctx,
 			h.merchantPID,
 			branchID,
+			model.OnlinePurchaseChannel,
+			testifymock.AnythingOfType("*model.MerchantTerminalID"),
 			testMerchantOrderID,
 			testAttemptKey,
 			testifymock.AnythingOfType("model.CheckoutSessionToken"),
@@ -225,7 +227,7 @@ func TestCreatePartner_ConflictRecoveryCanonicalizesBeforePhoneCompare(t *testin
 			testCustomerReference,
 			testifymock.AnythingOfType("*string"),
 			testifymock.AnythingOfType("*string"),
-			model.OfferPreparationOnCreate,
+			model.CreditKind(""),
 			(*model.CustomerID)(nil),
 			testReturnDestination,
 			"https://shop.example/return",
@@ -443,7 +445,7 @@ func TestCreatePartner_ConflictRecoveryDoesNotRequireOriginationAdmission(t *tes
 	branchID := model.MerchantOutletID{}
 	h.branchTx.EXPECT().
 		LockByOutletID(h.ctx, h.storeID).
-		Return(model.MerchantOutlet{ID: branchID, ExternalMerchantID: h.merchantID, Status: model.ActiveOutletStatus, OfferPreparationMode: model.OfferPreparationOnCreate}, nil).Once()
+		Return(model.MerchantOutlet{ID: branchID, ExternalMerchantID: h.merchantID, Status: model.ActiveOutletStatus}, nil).Once()
 	h.sessionTx.EXPECT().
 		GetReturnDestination(h.ctx, branchID, testReturnDestination).
 		Return(model.MerchantReturnDestination{
@@ -457,6 +459,8 @@ func TestCreatePartner_ConflictRecoveryDoesNotRequireOriginationAdmission(t *tes
 			h.ctx,
 			h.merchantPID,
 			branchID,
+			model.OnlinePurchaseChannel,
+			testifymock.AnythingOfType("*model.MerchantTerminalID"),
 			testMerchantOrderID,
 			testAttemptKey,
 			testifymock.AnythingOfType("model.CheckoutSessionToken"),
@@ -464,7 +468,7 @@ func TestCreatePartner_ConflictRecoveryDoesNotRequireOriginationAdmission(t *tes
 			testCustomerReference,
 			testifymock.AnythingOfType("*string"),
 			testifymock.AnythingOfType("*string"),
-			model.OfferPreparationOnCreate,
+			model.CreditKind(""),
 			(*model.CustomerID)(nil),
 			testReturnDestination,
 			"https://shop.example/return",
@@ -480,6 +484,8 @@ func TestCreatePartner_ConflictRecoveryDoesNotRequireOriginationAdmission(t *tes
 			_ context.Context,
 			_ model.MerchantProfileID,
 			_ model.MerchantOutletID,
+			_ model.PurchaseChannel,
+			_ *model.MerchantTerminalID,
 			_ string,
 			_ string,
 			_ model.CheckoutSessionToken,
@@ -487,7 +493,7 @@ func TestCreatePartner_ConflictRecoveryDoesNotRequireOriginationAdmission(t *tes
 			_ string,
 			_ *string,
 			_ *string,
-			_ model.OfferPreparationMode,
+			_ model.CreditKind,
 			_ *model.CustomerID,
 			_ string,
 			_ string,

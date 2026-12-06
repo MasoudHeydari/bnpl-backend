@@ -67,18 +67,6 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.CheckoutReturnDestinationsManageMerchant,
 		},
 		{
-			Method:      http.MethodPost,
-			GinPath:     "/api/v1/checkout-decisions",
-			SwaggerPath: "/api/v1/checkout-decisions",
-			Permission:  permission.DecisionsCreateSelf,
-		},
-		{
-			Method:      http.MethodPost,
-			GinPath:     "/api/v1/checkout-decisions/" + uuid.NewString() + "/contracts",
-			SwaggerPath: "/api/v1/checkout-decisions/{decision_id}/contracts",
-			Permission:  permission.ContractsCreateSelf,
-		},
-		{
 			Method: http.MethodPost,
 			GinPath: "/api/v1/contracts/" + uuid.NewString() + "/installments/" +
 				uuid.NewString() + "/pay",
@@ -186,18 +174,6 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			GinPath:     "/api/v1/merchant/contracts/" + uuid.NewString() + "/settlement-plan",
 			SwaggerPath: "/api/v1/merchant/contracts/{contract_id}/settlement-plan",
 			Permission:  permission.MerchantSettlementsReadMerchant,
-		},
-		{
-			Method:      http.MethodGet,
-			GinPath:     "/api/v1/admin/merchants/" + uuid.NewString() + "/credit-kinds",
-			SwaggerPath: "/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds",
-			Permission:  permission.MerchantsReadAny,
-		},
-		{
-			Method:      http.MethodPut,
-			GinPath:     "/api/v1/admin/merchants/" + uuid.NewString() + "/credit-kinds/pay_next_month",
-			SwaggerPath: "/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds/{credit_kind}",
-			Permission:  permission.MerchantsCreditProductsUpdateAny,
 		},
 		{
 			Method:      http.MethodGet,
@@ -786,9 +762,7 @@ func permissionExample(route protectedRoutePermission) string {
 // HTTP endpoints. Shared codes (for example InstallmentsReadSelf) appear once.
 func allEndpointPermissions() []permission.Permission {
 	return []permission.Permission{
-		permission.DecisionsCreateSelf,
 		permission.DecisionsCreateOnBehalf,
-		permission.ContractsCreateSelf,
 		permission.PaymentsStartSelf,
 		permission.ContractsReadSelf,
 		permission.InstallmentsReadSelf,
@@ -805,7 +779,6 @@ func allEndpointPermissions() []permission.Permission {
 		permission.MerchantTerminalsReadMerchant,
 		permission.MerchantTerminalsManageMerchant,
 		permission.MerchantsReadAny,
-		permission.MerchantsCreditProductsUpdateAny,
 		permission.PoliciesReadAny,
 		permission.PoliciesManageAny,
 		permission.PoliciesPublishAny,

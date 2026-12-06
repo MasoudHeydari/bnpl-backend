@@ -83,13 +83,10 @@ type SimulationResult struct {
 
 type checkoutSimulationOutput struct {
 	CreditKind                    model.CreditKind `json:"credit_kind"`
-	InstallmentCount              int              `json:"installment_count"`
+	FinancingPlanCodes            []string         `json:"financing_plan_codes"`
 	DecisionTTLSeconds            int64            `json:"decision_ttl_seconds"`
 	FirstInstallmentWindowSeconds int64            `json:"first_installment_payment_window_seconds"`
 	MaxFinancedAmountMinor        uint64           `json:"max_financed_amount_minor"`
-	FinancingMode                 string           `json:"financing_mode"`
-	ActivationMode                string           `json:"activation_mode"`
-	DueDateRule                   string           `json:"due_date_rule"`
 	GracePeriodDays               uint             `json:"grace_period_days"`
 	ReminderLeadDays              uint             `json:"reminder_lead_days"`
 }
@@ -241,23 +238,23 @@ func (uc *UseCase) evaluateSimulation(
 
 	switch family {
 	case configuredcheckout.FamilyCode:
-		selected, err := configuredcheckout.New(ref, configuration)
+		_ = ref
+
+		cfg, err := configuredcheckout.DecodeConfiguration(configuration)
 		if err != nil {
 			return nil, false, cerr.InvalidArgument(err)
 		}
 
-		terms := selected.Terms()
+		// Simulation does not resolve FinancingPlan rows. It reports the
+		// ordered candidate codes and shared windows/caps from the document.
 		raw, err := json.Marshal(checkoutSimulationOutput{
-			CreditKind:                    model.EffectiveCreditKind(terms.CreditKind),
-			InstallmentCount:              terms.InstallmentCount,
-			DecisionTTLSeconds:            int64(terms.DecisionTTL / time.Second),
-			FirstInstallmentWindowSeconds: int64(terms.FirstInstallmentPaymentWindow / time.Second),
-			MaxFinancedAmountMinor:        terms.MaxFinancedAmountMinor,
-			FinancingMode:                 string(terms.FinancingMode),
-			ActivationMode:                string(terms.ActivationMode),
-			DueDateRule:                   string(terms.DueDateRule),
-			GracePeriodDays:               terms.Repayment.GracePeriodDays,
-			ReminderLeadDays:              terms.Repayment.Reminder.LeadDays,
+			CreditKind:                    model.EffectiveCreditKind(cfg.CreditKind),
+			FinancingPlanCodes:            append([]string(nil), cfg.FinancingPlanCodes...),
+			DecisionTTLSeconds:            int64(cfg.DecisionTTLSeconds),
+			FirstInstallmentWindowSeconds: int64(cfg.InitialPaymentWindowSeconds),
+			MaxFinancedAmountMinor:        cfg.MaxFinancedAmountMinor,
+			GracePeriodDays:               cfg.GracePeriodDays,
+			ReminderLeadDays:              cfg.ReminderLeadDays,
 		})
 		if err != nil {
 			return nil, false, fmt.Errorf("%s: marshal checkout output: %w", op, err)

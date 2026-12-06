@@ -165,6 +165,8 @@ func (q txQueryer) Create(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	merchantOutletID model.MerchantOutletID,
+	purchaseChannel model.PurchaseChannel,
+	merchantTerminalID *model.MerchantTerminalID,
 	merchantOrderID string,
 	idempotencyKey string,
 	publicToken model.CheckoutSessionToken,
@@ -172,7 +174,7 @@ func (q txQueryer) Create(
 	customerReference string,
 	customerPhoneCiphertext *string,
 	customerPhoneKeyID *string,
-	offerPreparationMode model.OfferPreparationMode,
+	preferredCreditKind model.CreditKind,
 	customerID *model.CustomerID,
 	returnDestination string,
 	returnURL string,
@@ -189,6 +191,8 @@ func (q txQueryer) Create(
 		q.Tx,
 		merchantProfileID,
 		merchantOutletID,
+		purchaseChannel,
+		merchantTerminalID,
 		merchantOrderID,
 		idempotencyKey,
 		publicToken,
@@ -196,7 +200,7 @@ func (q txQueryer) Create(
 		customerReference,
 		customerPhoneCiphertext,
 		customerPhoneKeyID,
-		offerPreparationMode,
+		preferredCreditKind,
 		customerID,
 		returnDestination,
 		returnURL,
@@ -469,10 +473,10 @@ func (q txQueryer) UpsertReturnDestination(
 
 var _ repo.CheckoutSessionCreditKindTxQueryer = (*txQueryer)(nil)
 
-// ReplaceCreditKindAndInvalidateEvaluation stores a first credit-kind selection
-// or replaces a prior selection under optimistic concurrency. The caller must
-// hold the checkout row lock in the same transaction.
-func (q txQueryer) ReplaceCreditKindAndInvalidateEvaluation(
+// ReplaceSelectedCreditKindAndInvalidateEvaluation stores a first credit-kind
+// selection or replaces a prior selection under optimistic concurrency. The
+// caller must hold the checkout row lock in the same transaction.
+func (q txQueryer) ReplaceSelectedCreditKindAndInvalidateEvaluation(
 	ctx context.Context,
 	id model.CheckoutSessionID,
 	kind model.CreditKind,
@@ -480,13 +484,29 @@ func (q txQueryer) ReplaceCreditKindAndInvalidateEvaluation(
 	expectedDecisionID *model.DecisionID,
 	now time.Time,
 ) (model.CheckoutSession, error) {
-	return ReplaceCreditKindAndInvalidateEvaluation(
+	return ReplaceSelectedCreditKindAndInvalidateEvaluation(
 		ctx,
 		q.Tx,
 		id,
 		kind,
 		expectedGeneration,
 		expectedDecisionID,
+		now,
+	)
+}
+
+// SetPreferredCreditKind records or clears the advisory merchant preference.
+func (q txQueryer) SetPreferredCreditKind(
+	ctx context.Context,
+	id model.CheckoutSessionID,
+	kind model.CreditKind,
+	now time.Time,
+) (model.CheckoutSession, error) {
+	return SetPreferredCreditKind(
+		ctx,
+		q.Tx,
+		id,
+		kind,
 		now,
 	)
 }

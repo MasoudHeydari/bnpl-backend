@@ -50,10 +50,10 @@ import (
 //
 // /api/v1 is split into three authentication surfaces:
 //   - /api/v1/partner authenticates Merchant identity with PartnerTerminalAuth
-//     (X-Terminal-Id and X-API-Key). OfferPreparationMode is owned by the
-//     MerchantOutlet and snapshotted onto the CheckoutSession at create.
-//     Gateway-provided SubjectID/Permissions never control Partner Merchant
-//     identity or permissions. The full AuthContext.Attach chain is not applied.
+//     (X-Terminal-Id and X-API-Key). Partner Create derives purchase_channel from
+//     the authenticated terminal (online|pos). Gateway-provided
+//     SubjectID/Permissions never control Partner Merchant identity or
+//     permissions. The full AuthContext.Attach chain is not applied.
 //   - /api/v1/checkout-sessions/:token is the unauthenticated customer checkout
 //     surface (sibling of AuthContext.Attach, not nested under it). The public
 //     checkout token and SMS OTP are the credentials.

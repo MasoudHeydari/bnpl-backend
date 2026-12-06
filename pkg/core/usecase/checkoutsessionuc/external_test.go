@@ -99,9 +99,12 @@ func TestGetExternal_ProjectsOnlyHostedPageFields(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t)
-	h.expectPool(1, 0)
+	h.expectPool(2, 0)
 
-	session := h.session(withoutDecision())
+	session := h.session(withoutDecision(), func(s *model.CheckoutSession) {
+		s.CustomerID = nil
+		s.SelectedCreditKind = ""
+	})
 	h.sessionCQ.EXPECT().GetByPublicToken(h.ctx, h.publicToken).Return(session, nil).Once()
 	h.merchantCQ.EXPECT().
 		GetByID(h.ctx, h.merchantPID).
@@ -109,21 +112,17 @@ func TestGetExternal_ProjectsOnlyHostedPageFields(t *testing.T) {
 
 	got, err := h.uc.GetExternal(h.ctx, GetExternalInput{Token: h.publicToken})
 	require.NoError(t, err)
-	require.Equal(t, GetExternalOutput{
-		Token:                h.publicToken,
-		Status:               model.OpenCheckoutSessionStatus,
-		MerchantDisplayName:  "Shop",
-		AmountMinor:          150000000,
-		Currency:             model.IRRCurrency,
-		EvaluationGeneration: 1,
-		CreditKind:           model.PayInInstallmentsCreditKind,
-		SupportedCreditKinds: []model.CreditKind{model.PayInInstallmentsCreditKind},
-		Verification: ExternalVerification{
-			Type:        VerificationTypeSMSOTP,
-			Destination: "0912***4567",
-		},
-		ExpiresAt: session.ExpiresAt,
-	}, got)
+	require.Equal(t, h.publicToken, got.Token)
+	require.Equal(t, model.OpenCheckoutSessionStatus, got.Status)
+	require.Equal(t, "Shop", got.MerchantDisplayName)
+	require.Equal(t, uint64(150000000), got.AmountMinor)
+	require.Equal(t, model.IRRCurrency, got.Currency)
+	require.Equal(t, 1, got.EvaluationGeneration)
+	require.Empty(t, got.SelectedCreditKind)
+	require.Empty(t, got.CreditOptions)
+	require.Equal(t, VerificationTypeSMSOTP, got.Verification.Type)
+	require.Equal(t, "0912***4567", got.Verification.Destination)
+	require.Equal(t, session.ExpiresAt, got.ExpiresAt)
 	require.Nil(t, got.Offer)
 }
 
@@ -219,129 +218,9 @@ func TestGetExternal_RejectsMalformedToken(t *testing.T) {
 	requireCerr(t, err, cerr.CodeInvalidArgument, "error.checkout_session_id_invalid")
 }
 
-func TestStartExternal_ReturnsPreparedOfferWithoutSendingOTP(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	h.expectPool(2, 0)
-	h.expectStartExternalPrepareLoad()
-
-	prepared := h.session()
-	h.expectProjectApprovedOffer(prepared)
-
-	got, err := h.uc.StartExternal(h.ctx, h.startExternalInput(1))
-	require.NoError(t, err)
-	require.Equal(t, 1, got.EvaluationGeneration)
-	require.Equal(t, ApprovedOfferOutcome, got.Offer.Outcome)
-	require.Empty(t, h.notificationCalls)
-	require.Len(t, h.identityCalls, 1)
-}
-
-// START cannot replay a previously prepared Offer after CRS changes the
-// ownership of the merchant-supplied mobile number.
-func TestStartExternal_ReassignedMobileBlocksPreparedOffer(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	h.expectPool(2, 0)
-	h.expectStartExternalPrepareLoad()
-	h.identityOutput = extcustomer.ResolveByMobileOutput{
-		ExternalCustomerID: model.ExternalCustomerID(uuid.New()),
-		Status:             extcustomer.ActiveStatus,
-	}
-
-	h.expectSafeReassignedCancellation(h.session())
-
-	_, err := h.uc.StartExternal(h.ctx, h.startExternalInput(1))
-	requireCerr(t, err, cerr.CodeConflict, "error.checkout_otp_issuance_not_allowed")
-	require.Empty(t, h.contracts.calls)
-	require.Empty(t, h.notificationCalls)
-}
-
-func TestStartExternal_DeniedOfferNeverIssuesOTP(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	h.expectPool(2, 0)
-	h.expectStartExternalPrepareLoad()
-
-	prepared := h.session()
-	h.expectProjectDeniedOffer(prepared)
-
-	// Product-scoped denials keep the checkout open so another eligible product
-	// can be selected. START still never issues OTP.
-	got, err := h.uc.StartExternal(h.ctx, h.startExternalInput(1))
-	require.NoError(t, err)
-	require.Equal(t, DeniedOfferOutcome, got.Offer.Outcome)
-	require.Equal(t, model.OpenCheckoutSessionStatus, got.Session.Status)
-	require.Empty(t, h.notificationCalls)
-	require.Len(t, h.identityCalls, 1)
-}
-
-func TestStartExternal_LinkedContractCannotStart(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	h.expectPool(1, 0)
-
-	linked := h.session(withContract(h.contractID))
-	// Product selection locks first and rejects linked contracts before offer load.
-	h.expectSelectedCreditKindForStart(linked)
-
-	_, err := h.uc.StartExternal(h.ctx, h.startExternalInput(1))
-	requireCerr(t, err, cerr.CodeConflict, "error.checkout_session_cannot_continue_in_its_current_state")
-	require.Empty(t, h.notificationCalls)
-	require.Empty(t, h.identityCalls)
-}
-
-func TestStartExternal_StaleGenerationDoesNotPrepareAgain(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	// Product-selection lock + prepare probe + offer projection.
-	h.expectPool(3, 0)
-
-	current := h.session(withGeneration(2))
-	h.expectSelectedCreditKindForStart(current)
-	h.expectProjectApprovedOffer(current)
-
-	got, err := h.uc.StartExternal(h.ctx, h.startExternalInput(1))
-	require.NoError(t, err)
-	require.True(t, got.ReconfirmRequired)
-	require.Equal(t, 2, got.EvaluationGeneration)
-	require.Equal(t, ApprovedOfferOutcome, got.Offer.Outcome)
-	require.Empty(t, h.notificationCalls)
-	require.Len(t, h.identityCalls, 1)
-}
-
-func TestStartExternal_InternalOriginIsNotFound(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	h.expectPool(1, 0)
-
-	h.expectSelectedCreditKindForStart(h.session(withOrigin(model.InternalCheckoutSessionOrigin)))
-
-	_, err := h.uc.StartExternal(h.ctx, h.startExternalInput(1))
-	requireCerr(t, err, cerr.CodeResourceNotFound, "error.checkout_session_not_found")
-	require.Empty(t, h.identityCalls)
-}
-
-func TestStartExternal_ElapsedSessionIsExpiredBeforeAnyNetworkCall(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t)
-	h.expectPool(1, 0)
-
-	elapsed := h.session(withExpiresAt(h.now.Add(-time.Second)))
-	// Expiry is detected on the product-selection lock, before offer projection.
-	h.expectSelectedCreditKindForStart(elapsed)
-
-	_, err := h.uc.StartExternal(h.ctx, h.startExternalInput(1))
-	requireCerr(t, err, cerr.CodeConflict, "error.checkout_session_expired")
-	require.Empty(t, h.identityCalls)
-	require.Empty(t, h.notificationCalls)
-}
+// Phase 5 removed StartExternal. Equivalent selection coverage lives in
+// select_selection_test.go (SelectSelection_*). Empty Skip stubs were deleted
+// so make test counts reflect real coverage rather than skipped placeholders.
 
 func (h *harness) confirmExternalInput(otp string, generation int) ConfirmExternalInput {
 	return ConfirmExternalInput{Token: h.publicToken, OTP: otp, EvaluationGeneration: generation}

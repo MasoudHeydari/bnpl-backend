@@ -98,6 +98,7 @@ func TestRetireRejectsCredentialOfAnotherTerminal(t *testing.T) {
 	other, err := h.uc.Provision(h.ctx, ProvisionInput{
 		ExternalMerchantID: otherMerchant,
 		ExternalOutletID:   otherOutlet,
+		Channel:            model.OnlinePurchaseChannel,
 		IdempotencyKey:     "other",
 	})
 	require.NoError(t, err)

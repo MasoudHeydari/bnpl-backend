@@ -80,6 +80,7 @@ func provisionInputFor(h *harness, key string) ProvisionInput {
 	return ProvisionInput{
 		ExternalMerchantID: h.merchantID,
 		ExternalOutletID:   h.outletID,
+		Channel:            model.OnlinePurchaseChannel,
 		IdempotencyKey:     key,
 	}
 }

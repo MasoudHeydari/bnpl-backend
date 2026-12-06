@@ -94,10 +94,17 @@ type CheckoutSessionTxQueryer interface {
 	// customerPhoneCiphertext and customerPhoneKeyID carry the envelope-encrypted
 	// customer phone of an external partner session. Both are nil together for
 	// internal sessions, which never store a phone.
+	//
+	// purchaseChannel is the trusted channel (derived from the authenticated
+	// terminal for Partner Create). merchantTerminalID is required for pos and
+	// nil for payment_link/internal sessions. preferredCreditKind is the
+	// advisory merchant preference; empty when not communicated.
 	Create(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		merchantOutletID model.MerchantOutletID,
+		purchaseChannel model.PurchaseChannel,
+		merchantTerminalID *model.MerchantTerminalID,
 		merchantOrderID string,
 		idempotencyKey string,
 		publicToken model.CheckoutSessionToken,
@@ -105,7 +112,7 @@ type CheckoutSessionTxQueryer interface {
 		customerReference string,
 		customerPhoneCiphertext *string,
 		customerPhoneKeyID *string,
-		offerPreparationMode model.OfferPreparationMode,
+		preferredCreditKind model.CreditKind,
 		customerID *model.CustomerID,
 		returnDestination string,
 		returnURL string,
@@ -249,18 +256,29 @@ type CheckoutSessionTxQueryer interface {
 		updatedAt time.Time,
 	) (model.CheckoutSession, error)
 
-	// ReplaceCreditKindAndInvalidateEvaluation persists a first Partner credit-kind
-	// selection or replaces a prior selection under optimistic concurrency.
-	// First selection does not bump evaluation_generation; a genuine replacement
-	// clears decision_id and increments generation exactly once. The row must
-	// still be open, at expectedGeneration, linked to expectedDecisionID, have
-	// contract_id NULL, and have confirmation_attempt_id NULL.
-	ReplaceCreditKindAndInvalidateEvaluation(
+	// ReplaceSelectedCreditKindAndInvalidateEvaluation persists a first
+	// credit-kind selection or replaces a prior selection under optimistic
+	// concurrency. First selection does not bump evaluation_generation; a
+	// genuine replacement clears decision_id and increments generation exactly
+	// once. The row must still be open, at expectedGeneration, linked to
+	// expectedDecisionID, have contract_id NULL, and have
+	// confirmation_attempt_id NULL.
+	ReplaceSelectedCreditKindAndInvalidateEvaluation(
 		ctx context.Context,
 		id model.CheckoutSessionID,
 		kind model.CreditKind,
 		expectedGeneration int,
 		expectedDecisionID *model.DecisionID,
+		updatedAt time.Time,
+	) (model.CheckoutSession, error)
+
+	// SetPreferredCreditKind records or clears (empty kind) the advisory
+	// merchant preference on an open session. It never touches the selected
+	// kind, Decision linkage, or evaluation generation.
+	SetPreferredCreditKind(
+		ctx context.Context,
+		id model.CheckoutSessionID,
+		kind model.CreditKind,
 		updatedAt time.Time,
 	) (model.CheckoutSession, error)
 

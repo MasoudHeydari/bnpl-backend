@@ -155,11 +155,6 @@ var (
 		"Read any BNPL merchant",
 		"Allows an administrator to read BNPL merchant profiles.",
 	)
-	MerchantsCreditProductsUpdateAny = permission(
-		"bnpl:merchants:creditkinds:update:any",
-		"Update any BNPL merchant credit kind eligibility",
-		"Allows an administrator to enable or disable BNPL credit kinds (pay_in_installments, pay_next_month) for a merchant.",
-	)
 	StoresReadAny = permission(
 		"bnpl:stores:read:any",
 		"Read any BNPL store",
@@ -280,7 +275,6 @@ var adminPanel = []Permission{
 	PaymentsReadAny,
 	PaymentsRefundAny,
 	MerchantsReadAny,
-	MerchantsCreditProductsUpdateAny,
 	StoresReadAny,
 	BranchesReadAny,
 	ReportsReadAny,

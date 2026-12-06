@@ -74,10 +74,10 @@ func (o *ownershipFixture) insertCheckout(
 ) error {
 	return o.tryExec(
 		`INSERT INTO checkout_sessions (
- public_token,origin,merchant_profile_id,merchant_outlet_id,
+ public_token,origin,merchant_profile_id,merchant_outlet_id,purchase_channel,
  idempotency_key,merchant_order_id,
  return_destination,return_url,requested_amount_minor,currency,status,expires_at
-) VALUES($1,'external_partner',$2,$3,$4,$5,'merchant','https://example.test/return',
+) VALUES($1,'external_partner',$2,$3,'online',$4,$5,'merchant','https://example.test/return',
  1000000,'IRR',$6,now()+interval '30 minutes')`,
 		"cs_"+strings.Repeat(token, 64),
 		merchantProfileID,
@@ -178,7 +178,7 @@ func TestMerchantOutletOwnership_MerchantTerminalRejectsCrossedMerchant(t *testi
 
 	// Outlet A with merchant B's external id.
 	err := o.tryExec(
-		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status) VALUES($1,$2,880001,'active')`,
+		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status,channel) VALUES($1,$2,880001,'active','online')`,
 		o.externalMerchantB,
 		o.outletA,
 	)
@@ -186,7 +186,7 @@ func TestMerchantOutletOwnership_MerchantTerminalRejectsCrossedMerchant(t *testi
 
 	// Unknown merchant with a real outlet.
 	err = o.tryExec(
-		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status) VALUES($1,$2,880002,'active')`,
+		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status,channel) VALUES($1,$2,880002,'active','online')`,
 		uuid.New(),
 		o.outletA,
 	)
@@ -194,14 +194,14 @@ func TestMerchantOutletOwnership_MerchantTerminalRejectsCrossedMerchant(t *testi
 
 	o.exec(
 		t,
-		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status) VALUES($1,$2,880003,'active')`,
+		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status,channel) VALUES($1,$2,880003,'active','online')`,
 		o.externalMerchantA,
 		o.outletA,
 	)
 
 	// One effective Partner Terminal per Outlet is preserved.
 	err = o.tryExec(
-		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status) VALUES($1,$2,880004,'active')`,
+		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status,channel) VALUES($1,$2,880004,'active','online')`,
 		o.externalMerchantA,
 		o.outletA,
 	)
@@ -217,7 +217,7 @@ func TestMerchantOutletOwnership_MerchantTerminalRejectsCrossedMerchant(t *testi
 	// A second merchant's own outlet still works.
 	o.exec(
 		t,
-		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status) VALUES($1,$2,880005,'active')`,
+		`INSERT INTO merchant_terminals(external_merchant_id,merchant_outlet_id,terminal_id,status,channel) VALUES($1,$2,880005,'active','online')`,
 		o.externalMerchantB,
 		o.outletB,
 	)
