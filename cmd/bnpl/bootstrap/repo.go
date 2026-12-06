@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnermembershiprp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnerobligationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnerrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
@@ -21,15 +22,19 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/managedpolicyrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantcommissionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantfinancingeligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantparticipationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpurchasechanneleligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementinstallmentrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementplanrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantterminalrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/otprp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/outboxrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptpayerrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/policyassignmentimportrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/policyassignmentrp"
@@ -94,6 +99,15 @@ type Repos struct {
 	// Agreement stores agreement templates, agreements, and acceptances.
 	Agreement repo.Agreement
 
+	// MerchantCommission stores assessed merchant commission snapshots.
+	MerchantCommission repo.MerchantCommission
+
+	// MerchantSettlementPlan stores net settlement plan headers.
+	MerchantSettlementPlan repo.MerchantSettlementPlan
+
+	// MerchantSettlementInstallment stores settlement payout shares and claims.
+	MerchantSettlementInstallment repo.MerchantSettlementInstallment
+
 	// SigningAuthority stores who may sign agreements for a party.
 	SigningAuthority repo.SigningAuthority
 
@@ -111,6 +125,14 @@ type Repos struct {
 	// BusinessPartnerMembership stores credit-owner memberships in business
 	// partners.
 	BusinessPartnerMembership repo.BusinessPartnerMembership
+
+	// BusinessPartnerObligation reads the contracts a business partner
+	// historically stood behind.
+	BusinessPartnerObligation repo.BusinessPartnerObligation
+
+	// PaymentAttemptPayer stores payer and operator attribution of payment
+	// attempts funded by a business partner.
+	PaymentAttemptPayer repo.PaymentAttemptPayer
 
 	// MerchantReferenceVersions stores durable aggregate version floors.
 	MerchantReferenceVersions repo.MerchantReferenceVersions
@@ -183,11 +205,16 @@ func NewRepos() Repos {
 		MerchantProfile:                    merchantprofilerp.New(),
 		MerchantFinancingEligibility:       merchantfinancingeligibilityrp.New(),
 		Agreement:                          agreementrp.New(),
+		MerchantCommission:                 merchantcommissionrp.New(),
+		MerchantSettlementPlan:             merchantsettlementplanrp.New(),
+		MerchantSettlementInstallment:      merchantsettlementinstallmentrp.New(),
 		SigningAuthority:                   signingauthorityrp.New(),
 		GuaranteeCreditAccount:             creditaccountrp.NewGuaranteeRepo(),
 		MerchantPurchaseChannelEligibility: merchantpurchasechanneleligibilityrp.New(),
 		BusinessPartner:                    businesspartnerrp.New(),
 		BusinessPartnerMembership:          businesspartnermembershiprp.New(),
+		BusinessPartnerObligation:          businesspartnerobligationrp.New(),
+		PaymentAttemptPayer:                paymentattemptpayerrp.New(),
 		MerchantReferenceVersions:          merchantreferenceversionrp.New(),
 		MerchantParticipationRequest:       merchantparticipationrp.NewRequestRepo(),
 		MerchantOutlet:                     merchantoutletrp.New(),

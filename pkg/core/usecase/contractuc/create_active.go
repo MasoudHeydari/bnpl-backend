@@ -620,6 +620,15 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				return err
 			}
 
+			activatedAt := now
+			if activated.ActivatedAt != nil {
+				activatedAt = *activated.ActivatedAt
+			}
+
+			if err = uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, activatedAt); err != nil {
+				return err
+			}
+
 			if plan.ActiveExposureAmountMinor > 0 {
 				updatedAccount, addErr := creditAccountQ.AddExposure(ctx, account.ID, plan.ActiveExposureAmountMinor, now)
 				if addErr != nil {

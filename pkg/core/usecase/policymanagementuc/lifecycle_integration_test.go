@@ -29,8 +29,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -96,6 +99,9 @@ func currentRegistry(t testing.TB) *dynamicpolicy.Registry {
 		initialcreditlimit.Family(),
 		collectionsv3.Family(),
 		reminderv1.Family(),
+		merchantcommission.Family(),
+		customerfinancingfee.Family(),
+		merchantsettlement.Family(),
 	)
 	require.NoError(t, err)
 

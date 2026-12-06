@@ -35,6 +35,7 @@ BNPL runtime (`.env` / `configs/runtime.yaml`):
 
 | Variable | Example |
 | --- | --- |
+| `PDF_RENDERER_PROVIDER` | `gotenberg` (or `noop` in development without this container) |
 | `PDF_GOTENBERG_BASE_URL` | `http://127.0.0.1:3000` (host) or `http://gotenberg:3000` (compose net) |
 | `PDF_GOTENBERG_TIMEOUT` | `30s` |
 | `PDF_GOTENBERG_MAX_CONCURRENT` | `2` |
@@ -62,7 +63,7 @@ No Envoy / public route is published for Gotenberg. It joins `bnpl-net` only.
 
 | Symptom | Check |
 | --- | --- |
-| BNPL fails at startup on Gotenberg config | `PDF_GOTENBERG_BASE_URL` must be an absolute origin without path |
+| BNPL fails at startup on Gotenberg config | Set `PDF_RENDERER_PROVIDER=gotenberg` and an absolute `PDF_GOTENBERG_BASE_URL` origin without path; or use `PDF_RENDERER_PROVIDER=noop` in development |
 | Convert returns non-PDF / 503 | `docker compose ... logs gotenberg`; resource limits; concurrent load |
 | Persian glyphs missing | Rebuild image (`make image`) so Vazirmatn is present; adapter also uploads fonts |
 | External CSS/images fail convert | Expected — CSP + deny IPs + `failOnResourceLoadingFailed` |

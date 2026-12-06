@@ -17,6 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
@@ -96,6 +97,10 @@ type UseCase struct {
 	// contract is safely expired. Wired after construction to avoid a
 	// checkoutsessionuc ↔ contractuc import cycle; defaults to noop.
 	hostedCheckoutSync HostedCheckoutSync
+
+	// merchantSettlement assesses commission at activation and guards
+	// cancellation while settlement is in flight. Defaults to disabled.
+	merchantSettlement MerchantSettlementPlanner
 }
 
 // New constructs the checkout contract use case with payment-attempt persistence,
@@ -320,6 +325,7 @@ func New(
 		creditDebitedNotificationEnabled:   creditDebitedNotificationEnabled,
 		newCreditUsageGuard:                newCreditUsageGuard,
 		hostedCheckoutSync:                 noopHostedCheckoutSync{},
+		merchantSettlement:                 merchantsettlementuc.Disabled{},
 	}, nil
 }
 

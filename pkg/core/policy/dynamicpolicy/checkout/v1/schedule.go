@@ -62,7 +62,13 @@ func (p policyV1) BuildInstallmentSchedule(input checkout.ScheduleInput) (checko
 			upfront = input.UpfrontAmountMinor
 		}
 
-		baseFee := uint64(0)
+		// Customer financing fee applies to installment principal only; the
+		// upfront amount is outside financing and never the fee base.
+		baseFee, err := input.BaseFeeAmountMinor(order, principal)
+		if err != nil {
+			return checkout.ScheduleResult{}, fmt.Errorf("%s: installment %d base fee: %w", op, order, err)
+		}
+
 		total, err := model.SumAmountMinor(principal, upfront, baseFee)
 		if err != nil {
 			return checkout.ScheduleResult{}, fmt.Errorf("%s: installment %d total: %w", op, order, err)

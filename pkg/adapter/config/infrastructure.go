@@ -40,8 +40,11 @@ import (
 	prometheusmetrics "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/prometheus"
 	adapterobjectstorage "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage"
 	objectstoragefilesystem "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/filesystem"
-	objectstorages3 "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/s3"
 	objectstoragenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/noop"
+	objectstorages3 "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/s3"
+	adapterpdf "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf"
+	pdfgotenberg "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/gotenberg"
+	pdfnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/noop"
 	taskadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/composite"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/inprocess"
@@ -57,6 +60,7 @@ import (
 	coremessaging "github.com/parstis/bnpl-backend/pkg/core/messaging"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	coreobjectstorage "github.com/parstis/bnpl-backend/pkg/core/objectstorage"
+	corepdf "github.com/parstis/bnpl-backend/pkg/core/pdf"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/task"
 )
@@ -107,10 +111,9 @@ type Infrastructure struct {
 	// CircuitBreaker configures the circuit breaker infrastructure.
 	CircuitBreaker CircuitBreaker `yaml:"circuit_breaker"`
 
-	// Gotenberg configures the dedicated HTML-to-PDF infrastructure service
-	// used by agreement document rendering. Chromium never runs inside the
-	// BNPL process.
-	Gotenberg Gotenberg `yaml:"gotenberg"`
+	// Renderer configures HTML-to-PDF rendering for agreement documents.
+	// Provider selects the implementation; Chromium never runs inside BNPL.
+	Renderer Renderer `yaml:"renderer"`
 }
 
 // Clock defines runtime clock configuration.
@@ -1251,6 +1254,10 @@ type ScheduledTasks struct {
 
 	// CollectionsAssessment evaluates default entry/recovery for candidate customers.
 	CollectionsAssessment TaskDefinition `yaml:"collections_assessment"`
+
+	// MerchantSettlementExecution claims due merchant settlement installments,
+	// executes them against Financial Core, and reconciles sent ones.
+	MerchantSettlementExecution TaskDefinition `yaml:"merchant_settlement_execution"`
 }
 
 // TaskDefinitionEntry associates a configured task definition with its
@@ -1512,14 +1519,42 @@ func (t Task) getTaskDefinitions() ([]TaskDefinitionEntry, error) {
 		})
 	}
 
+	if t.Scheduled.MerchantSettlementExecution.Enabled ||
+		t.Scheduled.MerchantSettlementExecution.Handler != "" {
+		definitions = append(definitions, TaskDefinitionEntry{
+			Name:           "merchant_settlement_execution",
+			TaskDefinition: t.Scheduled.MerchantSettlementExecution,
+		})
+	}
+
 	return definitions, nil
 }
 
-// Gotenberg configures the dedicated HTML-to-PDF infrastructure service.
+// Renderer configures HTML-to-PDF rendering.
+//
+// Provider selects the implementation constructed during bootstrap. Only the
+// selected provider's settings are validated and initialized.
+type Renderer struct {
+	// Provider identifies the PDF renderer implementation.
+	//
+	// Supported values:
+	//   - noop
+	//   - gotenberg
+	Provider adapterpdf.Provider `yaml:"provider"`
+
+	// Noop keeps rendering disabled while satisfying dependency wiring.
+	// RenderHTML returns core/pdf.ErrUnavailable. Forbidden in production.
+	Noop Noop `yaml:"noop"`
+
+	// Gotenberg configures the dedicated Chromium convert service.
+	Gotenberg RendererGotenberg `yaml:"gotenberg"`
+}
+
+// RendererGotenberg configures the Gotenberg PDF provider.
 //
 // BNPL never embeds Chromium; agreement rendering posts self-contained HTML
 // and offline Vazirmatn fonts to Gotenberg's convert endpoint.
-type Gotenberg struct {
+type RendererGotenberg struct {
 	// BaseURL is the Gotenberg origin, for example http://gotenberg:3000.
 	// It must be an absolute http(s) URL without a path.
 	BaseURL string `yaml:"base_url"`
@@ -1534,6 +1569,38 @@ type Gotenberg struct {
 	// MaxBodyBytes rejects oversized HTML before contacting Gotenberg.
 	// Zero means the adapter default (8 MiB).
 	MaxBodyBytes int64 `yaml:"max_body_bytes"`
+}
+
+// newPDFRendererInfrastructure constructs the configured PDF renderer.
+//
+// breaker and logger are required for the gotenberg provider; the noop
+// provider ignores them. There is no silent fallback between providers.
+func (r Renderer) newPDFRendererInfrastructure(
+	breaker corecb.CircuitBreaker,
+	logger corelog.Logger,
+) (corepdf.Renderer, error) {
+	const op = "config.Renderer.newPDFRendererInfrastructure"
+
+	switch r.Provider {
+	case adapterpdf.NoopProvider:
+		return pdfnoop.New(), nil
+
+	case adapterpdf.GotenbergProvider:
+		renderer, err := pdfgotenberg.New(pdfgotenberg.Config{
+			BaseURL:       r.Gotenberg.BaseURL,
+			Timeout:       r.Gotenberg.Timeout,
+			MaxConcurrent: r.Gotenberg.MaxConcurrent,
+			MaxBodyBytes:  r.Gotenberg.MaxBodyBytes,
+		}, breaker, logger, nil)
+		if err != nil {
+			return nil, fmt.Errorf("%s: initialize gotenberg provider: %w", op, err)
+		}
+
+		return renderer, nil
+
+	default:
+		return nil, fmt.Errorf("%s: unsupported pdf renderer provider: %q", op, r.Provider)
+	}
 }
 
 // CircuitBreaker contains configuration for the runtime circuit breaker

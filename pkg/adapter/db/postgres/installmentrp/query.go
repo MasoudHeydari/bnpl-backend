@@ -173,6 +173,43 @@ ORDER BY installment_order ASC
 	return postgres.ValuesInto[model.Installment](postgres.MustRows(rows))
 }
 
+// ListUnpaidByContractIDs returns the scheduled, due, and overdue installments
+// of the given contracts ordered by contract_id, installment_order.
+func ListUnpaidByContractIDs[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	contractIDs []model.ContractID,
+) ([]model.Installment, error) {
+	const op = "installmentrp.ListUnpaidByContractIDs"
+
+	if len(contractIDs) == 0 {
+		return []model.Installment{}, nil
+	}
+
+	const query = `SELECT` + installmentColumns + `
+FROM installments
+WHERE contract_id = ANY($1)
+  AND status IN ($2, $3, $4)
+ORDER BY contract_id ASC, installment_order ASC
+`
+
+	rows, err := q.Query(
+		ctx,
+		query,
+		contractIDs,
+		model.ScheduledInstallmentStatus,
+		model.DueInstallmentStatus,
+		model.OverdueInstallmentStatus,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("%s: list unpaid installments by contract ids: %w", op, postgres.MapError(err))
+	}
+
+	defer rows.Close()
+
+	return postgres.ValuesInto[model.Installment](postgres.MustRows(rows))
+}
+
 // LockByContractID returns and locks all installments attached to a contract.
 func LockByContractID[Q postgres.Queryer](
 	ctx context.Context,

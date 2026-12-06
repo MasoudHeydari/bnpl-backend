@@ -1,0 +1,272 @@
+//go:build development && integration
+
+package contractuc
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantcommissionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementinstallmentrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementplanrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
+	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
+	settlementpolicy "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+)
+
+// feeAwareActivationCheckoutPolicy keeps the two-installment fixture terms but
+// takes its activation economics from the production v1 contract plan, which
+// excludes the first-installment customer fee from merchant-entitlement cash,
+// credit exposure, and the Financial Core receivable.
+type feeAwareActivationCheckoutPolicy struct {
+	atomicActivationCheckoutPolicy
+}
+
+func (feeAwareActivationCheckoutPolicy) BuildContractPlan(input checkout.ContractPlanInput) (checkout.ContractPlan, error) {
+	return checkoutv1.New().BuildContractPlan(input)
+}
+
+type recordingCheckoutPaymentClient struct {
+	extcheckoutpayment.Client
+
+	mu    sync.Mutex
+	calls []extcheckoutpayment.RecordMerchantEntitlementInput
+}
+
+func (c *recordingCheckoutPaymentClient) RecordMerchantEntitlement(
+	_ context.Context,
+	input extcheckoutpayment.RecordMerchantEntitlementInput,
+) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.calls = append(c.calls, input)
+
+	return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "fc-entitlement-fee-aware"}, nil
+}
+
+type unusedSettlementClient struct {
+	extmerchantsettlement.Client
+}
+
+type fixedMerchantPolicies struct {
+	commission merchantcommission.Policy
+	settlement settlementpolicy.Policy
+}
+
+var (
+	feeAwareCommissionRef = policy.Ref{ID: "merchant-commission", Version: "it-1"}
+	feeAwareSettlementRef = policy.Ref{ID: "merchant-settlement", Version: "it-1"}
+)
+
+func (p fixedMerchantPolicies) CurrentMerchantCommission(
+	context.Context,
+	repo.Tx,
+	policymanagementuc.MerchantCommissionQuery,
+) (merchantcommission.Policy, policy.Ref, error) {
+	return p.commission, feeAwareCommissionRef, nil
+}
+
+func (p fixedMerchantPolicies) CurrentMerchantSettlement(
+	context.Context,
+	repo.Tx,
+	policymanagementuc.MerchantSettlementQuery,
+) (settlementpolicy.Policy, policy.Ref, error) {
+	return p.settlement, feeAwareSettlementRef, nil
+}
+
+func (p fixedMerchantPolicies) HistoricalMerchantSettlement(
+	context.Context,
+	repo.Queryer,
+	policy.Ref,
+) (settlementpolicy.Policy, error) {
+	return p.settlement, nil
+}
+
+func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEntitlementAndCommission(t *testing.T) {
+	f := newActivationFixture(t, true)
+	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+
+	// Gross 210 = upfront 10 + financed 200. Installment #1 carries principal
+	// 100, upfront 10, and a non-zero customer fee 20 (total 130), with a 15
+	// discount, so the customer pays 115 now.
+	f.exec(t, `UPDATE contracts SET status='payment_pending',activated_at=NULL,requested_amount_minor=210,approved_financed_amount_minor=200,remaining_principal_amount_minor=200,upfront_amount_minor=10,payable_now_amount_minor=115,expires_at=$2,financial_payment_intent_id='intent-first',financial_payment_session_id='session-first' WHERE id=$1`, f.contract, now.Add(time.Hour))
+	f.exec(t, `UPDATE installments SET status='offered',installment_order=1,principal_amount_minor=100,upfront_amount_minor=10,base_fee_amount_minor=20,total_amount_minor=130,due_at=$2 WHERE id=$1`, f.installment, now)
+	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) SELECT $2,decision_id,contract_id,customer_id,merchant_profile_id,2,'IRR',100,100,$3,2,'collections_default','v3',90,'offered' FROM installments WHERE id=$1`, f.installment, uuid.New(), now.AddDate(0, 1, 0))
+	f.exec(t, `INSERT INTO checkout_decision_allocations(decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,purchase_source_id,requested_amount_minor,approved_financed_amount_minor,upfront_amount_minor,available_credit_minor,currency,installment_count,business_rule_id,business_rule_version,expires_at) SELECT decision_id,checkout_key,customer_id,merchant_profile_id,'pos',$2,210,200,10,1000,'IRR',2,'checkout_full_financing_only','v1',$3 FROM contracts WHERE id=$1`, f.contract, uuid.New(), now.Add(time.Hour))
+
+	fee, discount := uuid.New(), uuid.New()
+	for _, c := range []struct {
+		id     uuid.UUID
+		kind   string
+		amount int
+	}{{fee, "bnpl_fee", 20}, {discount, "discount", 15}} {
+		f.exec(t, `INSERT INTO installment_charges(id,installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata) VALUES($1,$2,$3,'offered',$4,'IRR','customer','platform','test','v1',$5,'{}')`, c.id, f.installment, c.kind, c.amount, now)
+	}
+
+	attempt := uuid.New()
+	tx, err := f.pool.Pool.Begin(f.ctx)
+	require.NoError(t, err)
+	defer tx.Rollback(f.ctx)
+
+	_, err = tx.Exec(f.ctx, `INSERT INTO payment_attempts(id,contract_id,installment_id,amount_minor,currency,purpose,state,channel,idempotency_key,request_fingerprint,financial_payment_intent_id,financial_payment_session_id,submitted_at,success_return_url,failure_return_url,cancel_return_url) VALUES($1,$2,$3,115,'IRR','checkout_first_installment','submitted','gateway',$4,$5,'intent-first','session-first',$6,'https://pay.example/ok','https://pay.example/fail','https://pay.example/cancel')`, attempt, f.contract, f.installment, uuid.NewString(), "sha256:"+strings.Repeat("0", 64), now)
+	require.NoError(t, err)
+
+	for _, item := range []struct {
+		kind   string
+		id     uuid.UUID
+		amount int
+		effect string
+	}{{"principal", f.installment, 100, "debit"}, {"upfront", f.installment, 10, "debit"}, {"charge", fee, 20, "debit"}, {"charge", discount, 15, "credit"}} {
+		_, err = tx.Exec(f.ctx, `INSERT INTO payment_attempt_items(payment_attempt_id,item_type,source_id,amount_minor,effect) VALUES($1,$2,$3,$4,$5)`, attempt, item.kind, item.id, item.amount, item.effect)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, tx.Commit(f.ctx))
+
+	checkoutPolicies, err := checkout.NewRegistry(feeAwareActivationCheckoutPolicy{})
+	require.NoError(t, err)
+
+	// 10% commission on gross 210 = 21; one settlement installment of net 189.
+	commission, err := merchantcommission.NewConfigured(
+		feeAwareCommissionRef,
+		json.RawMessage(`{"default_rate_bps":1000,"channel_rates":{},"currency":"IRR"}`),
+	)
+	require.NoError(t, err)
+
+	settlement, err := settlementpolicy.NewConfigured(
+		feeAwareSettlementRef,
+		json.RawMessage(`{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`),
+	)
+	require.NoError(t, err)
+
+	clk := adapterclock.NewFixed(now, time.UTC)
+	settlementUC, err := merchantsettlementuc.New(
+		f.pool,
+		merchantcommissionrp.New(),
+		merchantsettlementplanrp.New(),
+		merchantsettlementinstallmentrp.New(),
+		contractrp.New(),
+		merchantprofilerp.New(),
+		checkoutdecisionallocationrp.New(),
+		fixedMerchantPolicies{commission: commission, settlement: settlement},
+		unusedSettlementClient{},
+		clk,
+		lognoop.New(),
+		merchantsettlementuc.Settings{
+			AssessmentEnabled:       true,
+			FinancialCoreFeeEnabled: true,
+			BatchSize:               10,
+			ClaimLease:              time.Minute,
+			ClaimOwner:              "fee-aware-it",
+		},
+	)
+	require.NoError(t, err)
+
+	fc := &recordingCheckoutPaymentClient{}
+	uc := &UseCase{
+		pool:                       f.pool,
+		customerProfile:            customerprofilerp.New(),
+		decision:                   decisionrp.New(),
+		contract:                   contractrp.New(),
+		checkoutDecisionAllocation: checkoutdecisionallocationrp.New(),
+		checkoutPolicies:           checkoutPolicies,
+		installment:                installmentrp.New(),
+		installmentCharge:          installmentchargerp.New(),
+		creditAccount:              creditaccountrp.New(),
+		paymentAttempt:             paymentattemptrp.New(),
+		merchantProfile:            merchantprofilerp.New(),
+		checkoutPaymentClient:      fc,
+		clock:                      clk,
+		merchantSettlement:         settlementUC,
+	}
+
+	out, err := uc.ActivateFromFinancialCorePaymentResult(f.ctx, ActivateFromFinancialCorePaymentResultInput{
+		ContractID:       model.ContractID(f.contract),
+		InvoiceID:        "invoice-first",
+		PaymentIntentID:  "intent-first",
+		PaymentSessionID: "session-first",
+		PaidAmountMinor:  115,
+		Currency:         model.IRRCurrency,
+		PaidAt:           now,
+		EventID:          uuid.NewString(),
+		EventOccurredAt:  now,
+		PaymentStatus:    model.SucceededFinancialPaymentResultStatus,
+	})
+	require.NoError(t, err)
+	require.Equal(t, ActivateResultActivated, out.Result)
+
+	// Production order: the payment-result processor recognizes the
+	// entitlement right after activation.
+	require.NoError(t, uc.EnsureMerchantEntitlement(f.ctx, model.ContractID(f.contract)))
+
+	// Exposure is the remaining principal only: the fee never inflates credit.
+	var exposure int
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, f.customer).Scan(&exposure))
+	require.Equal(t, 100, exposure)
+
+	// Payment attempt items reconcile to the amount actually collected.
+	var signedItems, attemptAmount int
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT COALESCE(SUM(CASE effect WHEN 'debit' THEN amount_minor ELSE -amount_minor END),0)::bigint FROM payment_attempt_items WHERE payment_attempt_id=$1`, attempt).Scan(&signedItems))
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT amount_minor FROM payment_attempts WHERE id=$1`, attempt).Scan(&attemptAmount))
+	require.Equal(t, attemptAmount, signedItems)
+	require.Equal(t, 115, signedItems)
+
+	// Merchant entitlement: collected cash is upfront + first principal (fee
+	// excluded), payable stays gross, and the commission is the fee on gross.
+	require.Len(t, fc.calls, 1)
+	entitlement := fc.calls[0]
+	require.Equal(t, int64(110), entitlement.CollectedCashAmountMinor)
+	require.Equal(t, int64(100), entitlement.ReceivableAmountMinor)
+	require.Equal(t, int64(210), entitlement.MerchantPayableAmountMinor)
+	require.Equal(t, int64(21), entitlement.MerchantTransactionFeeAmountMinor)
+	require.Equal(t, "intent-first", entitlement.CollectedCashPaymentIntentID)
+
+	var (
+		gross, commissionAmount, net, settlementAmount int
+		quoteCount                                     int
+	)
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT gross_purchase_amount_minor, commission_amount_minor FROM merchant_commissions WHERE contract_id=$1`, f.contract).Scan(&gross, &commissionAmount))
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT net_settlement_amount_minor FROM merchant_settlement_plans WHERE contract_id=$1`, f.contract).Scan(&net))
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT SUM(i.amount_minor)::bigint FROM merchant_settlement_installments i JOIN merchant_settlement_plans p ON p.id=i.plan_id WHERE p.contract_id=$1`, f.contract).Scan(&settlementAmount))
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT count(*) FROM merchant_commission_quotes WHERE contract_id=$1`, f.contract).Scan(&quoteCount))
+	require.Equal(t, 210, gross)
+	require.Equal(t, 21, commissionAmount)
+	require.Equal(t, 189, net)
+	require.Equal(t, 189, settlementAmount)
+	require.Equal(t, 1, quoteCount)
+
+	// Replays neither call Financial Core again nor duplicate the schedule.
+	require.NoError(t, uc.EnsureMerchantEntitlement(f.ctx, model.ContractID(f.contract)))
+	require.Len(t, fc.calls, 1)
+
+	var plans int
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT count(*) FROM merchant_settlement_plans WHERE contract_id=$1`, f.contract).Scan(&plans))
+	require.Equal(t, 1, plans)
+}

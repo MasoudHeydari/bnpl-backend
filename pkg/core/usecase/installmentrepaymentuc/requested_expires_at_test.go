@@ -26,6 +26,8 @@ func newInstallmentRepaymentUCForExpiryTests(t *testing.T, now time.Time) *UseCa
 		mock.NewInstallmentCharge(t),
 		mock.NewPaymentAttempt(t),
 		mock.NewOutbox(t),
+		mock.NewBusinessPartnerObligation(t),
+		mock.NewPaymentAttemptPayer(t),
 		mock.NewCheckoutPaymentClient(t),
 		adapterclock.NewFixed(now, time.UTC),
 		lognoop.New(),

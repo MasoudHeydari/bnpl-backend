@@ -12,6 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
 
 const (
@@ -94,9 +95,12 @@ func NewCancellationSagaDefinition(
 		retryMaxDelay:  retryMaxDelay,
 	}
 	accepted := &cancellationExternalAcceptedStep{
-		contract:      contractRepo,
-		creditAccount: creditAccount,
-		clock:         clk,
+		contract:           contractRepo,
+		creditAccount:      creditAccount,
+		clock:              clk,
+		retryBaseDelay:     retryBaseDelay,
+		retryMaxDelay:      retryMaxDelay,
+		merchantSettlement: merchantsettlementuc.Disabled{},
 	}
 
 	return &CancellationSagaDefinition{
@@ -434,10 +438,13 @@ func (s *cancellationExternalRequestStep) Execute(
 }
 
 type cancellationExternalAcceptedStep struct {
-	profiles      repo.CustomerProfile
-	contract      repo.Contract
-	creditAccount repo.CreditAccount
-	clock         clock.Clock
+	profiles           repo.CustomerProfile
+	contract           repo.Contract
+	creditAccount      repo.CreditAccount
+	clock              clock.Clock
+	retryBaseDelay     time.Duration
+	retryMaxDelay      time.Duration
+	merchantSettlement MerchantSettlementPlanner
 }
 
 var _ saga.TransactionalStep = (*cancellationExternalAcceptedStep)(nil)
@@ -482,6 +489,25 @@ func (s *cancellationExternalAcceptedStep) ExecuteTx(
 	}
 
 	now := s.clock.Now().UTC()
+
+	// Settlement is canceled first: a worker-held claim writes nothing and
+	// retries the whole step, so the contract never becomes canceled while a
+	// payout is being executed.
+	settlement, err := s.merchantSettlement.CancelForContractTx(ctx, tx, contractID)
+	if err != nil {
+		return saga.StepResult{}, err
+	}
+
+	if settlement.Blocked {
+		retryAt := now.Add(cancellationSagaRetryDelay(instance.StepAttemptCount, s.retryBaseDelay, s.retryMaxDelay))
+		reason := boundedCancellationSagaReason(settlement.Reason)
+
+		return saga.StepResult{
+			Outcome: saga.StepOutcomeRetry,
+			RetryAt: &retryAt,
+			Reason:  &reason,
+		}, nil
+	}
 
 	// Financial Core has authoritatively accepted the cancellation, so the
 	// remaining principal no longer consumes BNPL capacity. Release it in the

@@ -25,13 +25,13 @@ const (
 
 // Renderer renders HTML to PDF through Gotenberg.
 type Renderer struct {
-	baseURL       string
-	client        *http.Client
-	breaker       circuitbreaker.CircuitBreaker
-	logger        corelog.Logger
-	slots         chan struct{}
-	maxBodyBytes  int64
-	convertURL    string
+	baseURL      string
+	client       *http.Client
+	breaker      circuitbreaker.CircuitBreaker
+	logger       corelog.Logger
+	slots        chan struct{}
+	maxBodyBytes int64
+	convertURL   string
 }
 
 // New validates cfg and returns a Gotenberg-backed renderer.
@@ -179,17 +179,17 @@ func (r *Renderer) buildMultipart(document string) (*bytes.Buffer, string, error
 	}
 
 	fields := map[string]string{
-		"paperWidth":                   "8.27",
-		"paperHeight":                  "11.7",
-		"marginTop":                    "0.6",
-		"marginBottom":                 "0.7",
-		"marginLeft":                   "0.55",
-		"marginRight":                  "0.55",
-		"printBackground":              "true",
-		"preferCssPageSize":            "true",
-		"failOnResourceLoadingFailed":  "true",
-		"skipNetworkIdleEvent":         "true",
-		"skipNetworkAlmostIdleEvent":   "true",
+		"paperWidth":                  "8.27",
+		"paperHeight":                 "11.7",
+		"marginTop":                   "0.6",
+		"marginBottom":                "0.7",
+		"marginLeft":                  "0.55",
+		"marginRight":                 "0.55",
+		"printBackground":             "true",
+		"preferCssPageSize":           "true",
+		"failOnResourceLoadingFailed": "true",
+		"skipNetworkIdleEvent":        "true",
+		"skipNetworkAlmostIdleEvent":  "true",
 	}
 	for name, value := range fields {
 		err = writer.WriteField(name, value)

@@ -664,6 +664,10 @@ func lockClassifyFirstInstallmentCharges(
 		return firstInstallmentChargeTransitions{}, classifyErr
 	}
 
+	if feeErr := validateFirstInstallmentFeeSnapshot(first, locked); feeErr != nil {
+		return firstInstallmentChargeTransitions{}, feeErr
+	}
+
 	payable, ok, err := model.CustomerPayableAmount(first, locked)
 	if err != nil {
 		return firstInstallmentChargeTransitions{}, newReconciliationError(
@@ -684,6 +688,49 @@ func lockClassifyFirstInstallmentCharges(
 	}
 
 	return transitions, nil
+}
+
+// validateFirstInstallmentFeeSnapshot proves the first installment's customer
+// financing fee (installment.base_fee_amount_minor) is carried into the
+// customer payable amount by customer-paid bnpl_fee charges of exactly the
+// same total. A non-zero first-installment fee therefore always appears in the
+// payment attempt snapshot, the Financial Core obligation, and activation.
+func validateFirstInstallmentFeeSnapshot(first model.Installment, charges []model.InstallmentCharge) error {
+	const op = "contractuc.validateFirstInstallmentFeeSnapshot"
+
+	var feeTotal uint64
+
+	for _, charge := range charges {
+		if charge.ChargeType != model.BNPLFeeInstallmentChargeType {
+			continue
+		}
+
+		if charge.PayerType != model.CustomerInstallmentChargePayerType {
+			return newReconciliationError(
+				model.FirstInstallmentChargePolicyInconsistentPaymentReconciliationReason,
+				fmt.Errorf("%s: bnpl fee charge must be customer-paid", op),
+			)
+		}
+
+		sum, err := model.AddAmountMinor(feeTotal, charge.AmountMinor)
+		if err != nil {
+			return newReconciliationError(
+				model.FirstInstallmentChargePolicyInconsistentPaymentReconciliationReason,
+				fmt.Errorf("%s: bnpl fee sum: %w", op, err),
+			)
+		}
+
+		feeTotal = sum
+	}
+
+	if feeTotal != first.BaseFeeAmountMinor {
+		return newReconciliationError(
+			model.FirstInstallmentChargePolicyInconsistentPaymentReconciliationReason,
+			fmt.Errorf("%s: first installment base fee does not match bnpl fee charges", op),
+		)
+	}
+
+	return nil
 }
 
 func validateCheckoutPaymentAttemptSnapshot(

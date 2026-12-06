@@ -23,6 +23,7 @@ Service is defined in `deploy/infrastructure/hamravesh/compose.yaml` under
 `gotenberg`. BNPL sets:
 
 ```text
+PDF_RENDERER_PROVIDER=gotenberg
 PDF_GOTENBERG_BASE_URL=http://gotenberg.parstis-technology-dpay-dev.svc:3000
 ```
 

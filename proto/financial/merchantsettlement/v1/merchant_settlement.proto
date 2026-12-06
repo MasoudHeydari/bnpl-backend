@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package parstis.financial.merchantsettlement.v1;
+
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/merchantsettlement/v1;merchantsettlementv1";
+
+import "financial/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+// Proposed Merchant Settlement boundary.
+//
+// BNPL owns schedule and net amounts (gross − commission). Financial Core
+// executes payout and returns authoritative status. This file is the BNPL
+// proposed contract; do not assume FC has shipped it.
+service MerchantSettlementService {
+  rpc ExecuteMerchantSettlement(ExecuteMerchantSettlementRequest)
+      returns (ExecuteMerchantSettlementResponse);
+
+  rpc GetMerchantSettlement(GetMerchantSettlementRequest)
+      returns (GetMerchantSettlementResponse);
+
+  rpc AdjustMerchantSettlement(AdjustMerchantSettlementRequest)
+      returns (AdjustMerchantSettlementResponse);
+}
+
+message ExecuteMerchantSettlementRequest {
+  parstis.financial.common.v1.BusinessSourceReference source = 1;
+  string idempotency_key = 2;
+  string merchant_id = 3;
+  string merchant_entitlement_id = 4;
+  string currency = 5;
+  // Net payout only. Commission must already be removed by BNPL.
+  int64 net_amount_minor = 6;
+  google.protobuf.Timestamp due_at = 7;
+}
+
+message ExecuteMerchantSettlementResponse {
+  string settlement_instruction_id = 1;
+  string settlement_attempt_id = 2;
+  bool accepted = 3;
+  bool reused_idempotent_result = 4;
+}
+
+message GetMerchantSettlementRequest {
+  string settlement_instruction_id = 1;
+  string idempotency_key = 2;
+}
+
+message GetMerchantSettlementResponse {
+  string settlement_instruction_id = 1;
+  string settlement_attempt_id = 2;
+  // unknown | accepted | succeeded | failed | canceled
+  string status = 3;
+  string failure_code = 4;
+  google.protobuf.Timestamp settled_at = 5;
+  int64 net_amount_minor = 6;
+  string currency = 7;
+}
+
+message AdjustMerchantSettlementRequest {
+  parstis.financial.common.v1.BusinessSourceReference source = 1;
+  string idempotency_key = 2;
+  string merchant_id = 3;
+  string merchant_entitlement_id = 4;
+  string currency = 5;
+  int64 recoverable_amount_minor = 6;
+  string reason_code = 7;
+}
+
+message AdjustMerchantSettlementResponse {
+  string settlement_adjustment_id = 1;
+  bool accepted = 2;
+  bool reused_idempotent_result = 3;
+}

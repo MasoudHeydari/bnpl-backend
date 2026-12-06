@@ -5,7 +5,7 @@ package invariants
 const Migration = "000_schema.sql"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:67ffb7bc0eeae03886d4cc6bbc5589f18e21a3c421f53a145ab9839ac84bf250"
+const MigrationSHA256 = "sha256:fede43407d7229f6c238677ade66dcf99a1afe1cde2c5554fe422f2abee21f73"
 
 var managed = []Invariant{
 	{Name: "policy_version_immutable", Description: "Published business policy configuration cannot be edited.", Owner: "ManagedPolicy", Schema: "bnpl", Table: "policy_versions", Trigger: "guard_policy_version_update", Function: "guard_policy_version_update", Migration: Migration, Guidance: "Inspect the policy version guard and restore through a reviewed migration.", Code: "pkg/core/usecase/policymanagementuc", EnabledState: "O", TriggerType: 19, Deferred: false, FunctionSHA256: "6064d39a05d0929469b4f7aecb3dfaa0243c575ab5934a74832e7861486b295d"},

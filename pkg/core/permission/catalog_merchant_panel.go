@@ -102,6 +102,16 @@ var (
 		"Read merchant BNPL agreements",
 		"Allows a merchant operator to read the BNPL cooperation agreements of the authenticated merchant.",
 	)
+	MerchantCommissionsReadMerchant = permission(
+		"bnpl:merchantcommissions:read:merchant",
+		"Read merchant BNPL commissions",
+		"Allows a merchant-wide operator to read the assessed BNPL commission of contracts belonging to the authenticated merchant.",
+	)
+	MerchantSettlementsReadMerchant = permission(
+		"bnpl:merchantsettlements:read:merchant",
+		"Read merchant BNPL settlement plans",
+		"Allows a merchant-wide operator to read the BNPL settlement plan and installments of contracts belonging to the authenticated merchant.",
+	)
 	AgreementsAcceptMerchant = permission(
 		"bnpl:agreements:accept:merchant",
 		"Accept merchant BNPL agreement",
@@ -130,6 +140,8 @@ var merchantPanel = []Permission{
 	MerchantPurchaseChannelEligibilitiesReadMerchant,
 	AgreementsReadMerchant,
 	AgreementsAcceptMerchant,
+	MerchantCommissionsReadMerchant,
+	MerchantSettlementsReadMerchant,
 }
 
 // MerchantPanel returns a defensive copy of merchant-panel catalog permissions.

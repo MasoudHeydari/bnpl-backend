@@ -37,6 +37,10 @@ merchant and partner terminal context, merchant participation / eligibility /
 agreements (Phase 3 — see
 [merchant-participation-agreements.md](architecture/merchant-participation-agreements.md);
 HTML→PDF via dedicated Gotenberg, not in-process Chromium),
+fees and settlement (Phase 4 — see
+[fees-and-settlement.md](architecture/fees-and-settlement.md);
+PDF renderer providers:
+[pdf-renderer.md](architecture/pdf-renderer.md)),
 reconciliation, collections and repayment reminders. Future legal-case
 processing and additional financial integrations are not implied by those
 implementations.

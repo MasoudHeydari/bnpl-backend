@@ -10,28 +10,36 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnerobligationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
 )
 
 type resource struct {
 	membershipUC *businesspartnermembershipuc.UseCase
 	partnerUC    *businesspartneruc.UseCase
+	obligationUC *businesspartnerobligationuc.UseCase
 }
 
-// Register attaches administrative business partner and membership routes. It
-// mounts only on the gateway-authenticated API group; actor identities always
-// come from the trusted authentication context, never from request bodies. A
-// nil use case skips its routes.
+// Register attaches business partner routes: administrative partner,
+// membership, and obligation routes, plus the partner panel obligation and
+// repayment routes. It mounts only on the gateway-authenticated API group;
+// actor identities always come from the trusted authentication context, never
+// from request bodies. A nil use case skips its routes.
 func Register(
 	router *gin.RouterGroup,
 	membershipUC *businesspartnermembershipuc.UseCase,
 	partnerUC *businesspartneruc.UseCase,
+	obligationUC *businesspartnerobligationuc.UseCase,
 ) {
-	if membershipUC == nil && partnerUC == nil {
+	if membershipUC == nil && partnerUC == nil && obligationUC == nil {
 		return
 	}
 
-	rs := &resource{membershipUC: membershipUC, partnerUC: partnerUC}
+	rs := &resource{
+		membershipUC: membershipUC,
+		partnerUC:    partnerUC,
+		obligationUC: obligationUC,
+	}
 
 	auth := middleware.AuthContext()
 	read := auth.RequireAny(permission.BusinessPartnersReadAny)
@@ -41,6 +49,20 @@ func Register(
 	if partnerUC != nil {
 		router.POST("/admin/business/partners", managePartner, rs.createPartner)
 		router.GET("/admin/business/partners/:id", read, rs.getPartner)
+	}
+
+	if obligationUC != nil {
+		router.GET("/admin/business/partners/:id/obligations", read, rs.adminListObligations)
+		router.GET(
+			"/business/partners/:id/obligations",
+			auth.RequireAny(permission.ObligationsReadBusinessPartner),
+			rs.partnerListObligations,
+		)
+		router.POST(
+			"/business/partners/:id/contracts/:contract_id/installments/:installment_id/pay",
+			auth.RequireAny(permission.PaymentsStartBusinessPartner),
+			rs.payObligation,
+		)
 	}
 
 	if membershipUC == nil {

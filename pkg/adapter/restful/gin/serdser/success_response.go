@@ -57,6 +57,8 @@ const (
 	SuccessCodeBusinessPartnerRetrieved SuccessCode = "BUSINESS_PARTNER_RETRIEVED"
 	// SuccessCodeBusinessPartnerUpdated indicates an idempotent business partner create replay.
 	SuccessCodeBusinessPartnerUpdated SuccessCode = "BUSINESS_PARTNER_UPDATED"
+	// SuccessCodeBusinessPartnerObligationsRetrieved indicates a business partner obligation read succeeded.
+	SuccessCodeBusinessPartnerObligationsRetrieved SuccessCode = "BUSINESS_PARTNER_OBLIGATIONS_RETRIEVED"
 	// SuccessCodeDecisionCreated indicates that a decision was created.
 	SuccessCodeDecisionCreated SuccessCode = "DECISION_CREATED"
 
@@ -89,6 +91,12 @@ const (
 
 	// SuccessCodeMerchantSalesListed indicates that merchant active sales were listed.
 	SuccessCodeMerchantSalesListed SuccessCode = "MERCHANT_SALES_LISTED"
+
+	// SuccessCodeMerchantCommissionRetrieved indicates that a merchant commission was returned.
+	SuccessCodeMerchantCommissionRetrieved SuccessCode = "MERCHANT_COMMISSION_RETRIEVED"
+
+	// SuccessCodeMerchantSettlementPlanRetrieved indicates that a merchant settlement plan with installments was returned.
+	SuccessCodeMerchantSettlementPlanRetrieved SuccessCode = "MERCHANT_SETTLEMENT_PLAN_RETRIEVED"
 
 	// SuccessCodeMerchantOutletsListed indicates that merchant outlets were listed.
 	SuccessCodeMerchantOutletsListed SuccessCode = "MERCHANT_OUTLETS_LISTED"
@@ -269,6 +277,10 @@ var (
 	SuccessMessageMerchantCreditKindUpdated = SuccessMessageKey{value: "success.merchant_credit_kind_updated"}
 	// SuccessMessageMerchantSalesListed reports a successful merchant-sales listing.
 	SuccessMessageMerchantSalesListed = SuccessMessageKey{value: "success.merchant_sales_listed"}
+	// SuccessMessageMerchantCommissionReturned reports a successful merchant commission lookup.
+	SuccessMessageMerchantCommissionReturned = SuccessMessageKey{value: "success.merchant_commission_returned"}
+	// SuccessMessageMerchantSettlementPlanReturned reports a successful merchant settlement plan lookup.
+	SuccessMessageMerchantSettlementPlanReturned = SuccessMessageKey{value: "success.merchant_settlement_plan_returned"}
 	// SuccessMessageContractAlreadyExists reports an idempotently reused contract.
 	SuccessMessageContractAlreadyExists = SuccessMessageKey{value: "success.contract_already_exists"}
 	// SuccessMessageContractCreated reports successful contract creation.
@@ -577,4 +589,5 @@ var (
 	SuccessMessageBusinessPartnerCreated             = SuccessMessageKey{value: "success.business_partner_created"}
 	SuccessMessageBusinessPartnerRetrieved           = SuccessMessageKey{value: "success.business_partner_retrieved"}
 	SuccessMessageBusinessPartnerUpdated             = SuccessMessageKey{value: "success.business_partner_updated"}
+	SuccessMessageBusinessPartnerObligationsListed   = SuccessMessageKey{value: "success.business_partner_obligations_listed"}
 )

@@ -70,7 +70,14 @@ func (p policyFastDev) BuildInstallmentSchedule(input checkout.ScheduleInput) (c
 			upfront = input.UpfrontAmountMinor
 		}
 
-		total, err := model.SumAmountMinor(principal, upfront, 0)
+		// Customer financing fee applies to installment principal only; the
+		// upfront amount is outside financing and never the fee base.
+		baseFee, err := input.BaseFeeAmountMinor(order, principal)
+		if err != nil {
+			return checkout.ScheduleResult{}, fmt.Errorf("%s: installment %d base fee: %w", op, order, err)
+		}
+
+		total, err := model.SumAmountMinor(principal, upfront, baseFee)
 		if err != nil {
 			return checkout.ScheduleResult{}, fmt.Errorf("%s: installment %d total: %w", op, order, err)
 		}
@@ -84,7 +91,7 @@ func (p policyFastDev) BuildInstallmentSchedule(input checkout.ScheduleInput) (c
 			Order:                order,
 			PrincipalAmountMinor: principal,
 			UpfrontAmountMinor:   upfront,
-			BaseFeeAmountMinor:   0,
+			BaseFeeAmountMinor:   baseFee,
 			TotalAmountMinor:     total,
 			DueAt:                dueAt,
 		})

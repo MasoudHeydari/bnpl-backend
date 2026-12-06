@@ -8,6 +8,11 @@ import (
 // ErrEmptyHTML is returned when a render request carries no HTML.
 var ErrEmptyHTML = errors.New("pdf: html is empty")
 
+// ErrUnavailable is returned when no suitable PDF rendering provider is
+// configured (for example the noop adapter in development). Callers must fail
+// closed and must not invent or persist a document.
+var ErrUnavailable = errors.New("pdf: no suitable PDF rendering provider is configured")
+
 // Renderer renders self-contained HTML into a PDF document.
 //
 // The HTML must not reference external resources; implementations run

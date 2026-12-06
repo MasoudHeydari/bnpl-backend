@@ -431,17 +431,59 @@ func payerRefInvalidError() error {
 	)
 }
 
-// businessPartnerPayerNotSupportedError reports Phase-2 fail-closed behavior.
-func businessPartnerPayerNotSupportedError() error {
+// actorSubjectIDRequiredError reports a business partner repayment started
+// without the authenticated operator subject.
+//
+// Detected locally from input, so cause is intentionally nil.
+func actorSubjectIDRequiredError() error {
 	return cerr.NewPublic(
 		cerr.CodeInvalidArgument,
-		"error.business_partner_payer_not_supported",
+		"error.actor_subject_id_required",
 		nil,
+		cerr.Details{
+			Fields: []string{"actor_subject_id"},
+			Violations: []cerr.Violation{{
+				Code:       "REQUIRED",
+				MessageKey: "error.actor_subject_id_required",
+				Fields:     []string{"actor_subject_id"},
+			}},
+		},
+	)
+}
+
+// contractNotLinkedToBusinessPartnerError reports a contract that the business
+// partner never stood behind. A foreign contract and a missing contract are
+// deliberately indistinguishable.
+func contractNotLinkedToBusinessPartnerError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeForbidden,
+		"error.contract_is_not_linked_to_business_partner",
+		cause,
+		cerr.Details{
+			Fields: []string{"contract_id"},
+			Violations: []cerr.Violation{{
+				Code:       "FORBIDDEN",
+				MessageKey: "error.contract_is_not_linked_to_business_partner",
+				Fields:     []string{"contract_id"},
+			}},
+		},
+	)
+}
+
+// financialCoreBusinessPartnerPayerNotReadyError reports that BNPL accepted
+// and persisted a business partner repayment attempt, but Financial Core does
+// not yet accept an organizational payer. No FC call was made, no session
+// exists, and nothing was paid; the attempt stays created until it expires.
+func financialCoreBusinessPartnerPayerNotReadyError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeServiceUnavailable,
+		"error.financial_core_business_partner_payer_not_ready",
+		cause,
 		cerr.Details{
 			Fields: []string{"payer"},
 			Violations: []cerr.Violation{{
-				Code:       "UNSUPPORTED",
-				MessageKey: "error.business_partner_payer_not_supported",
+				Code:       "UNAVAILABLE",
+				MessageKey: "error.financial_core_business_partner_payer_not_ready",
 				Fields:     []string{"payer"},
 			}},
 		},

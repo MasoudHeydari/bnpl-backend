@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
@@ -11,12 +12,18 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
 
 type merchantEntitlementRecord struct {
 	MerchantEntitlementID string
 	ReceivableID          string
 	AlreadyBound          bool
+
+	// Quote is the commission assessed before the Financial Core call. It is
+	// persisted with the settlement plan in the transaction that binds the
+	// entitlement.
+	Quote merchantsettlementuc.ActivationQuote
 }
 
 // EnsureMerchantEntitlement records the economic recognition for an activated
@@ -56,13 +63,22 @@ func (uc *UseCase) EnsureMerchantEntitlement(
 				return bindErr
 			}
 
-			_, bindErr := contractQ.BindReceivableIfAbsent(
+			bound, bindErr := contractQ.BindReceivableIfAbsent(
 				ctx,
 				contractID,
 				recorded.ReceivableID,
 				now,
 			)
-			return bindErr
+			if bindErr != nil {
+				return bindErr
+			}
+
+			var activatedAt time.Time
+			if bound.ActivatedAt != nil {
+				activatedAt = *bound.ActivatedAt
+			}
+
+			return uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, activatedAt)
 		})
 	})
 }
@@ -208,6 +224,19 @@ func (uc *UseCase) recordMerchantEntitlement(
 		return merchantEntitlementRecord{}, cerr.InternalError(fmt.Errorf("%s: merchant payable amount: %w", op, err))
 	}
 
+	// Option A: merchant payable stays gross and the assessed commission is
+	// the merchant transaction fee. The quote fails closed before this call
+	// when a non-zero fee is not enabled for Financial Core.
+	quote, err := uc.merchantSettlement.QuoteActivation(ctx, contractRow)
+	if err != nil {
+		return merchantEntitlementRecord{}, fmt.Errorf("%s: assess merchant commission: %w", op, err)
+	}
+
+	merchantFeeMinor, err := model.AmountMinorInt64(quote.MerchantTransactionFeeAmountMinor())
+	if err != nil {
+		return merchantEntitlementRecord{}, cerr.InternalError(fmt.Errorf("%s: merchant transaction fee: %w", op, err))
+	}
+
 	result, err := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, extcheckoutpayment.RecordMerchantEntitlementInput{
 		SourceType:                        financialSourceType,
 		SourceID:                          contractRow.ID.String(),
@@ -219,7 +248,7 @@ func (uc *UseCase) recordMerchantEntitlement(
 		ReceivableAmountMinor:             receivableMinor,
 		MerchantPayableAmountMinor:        merchantPayableMinor,
 		CollectedCashPaymentIntentID:      collectedCashPaymentIntentID,
-		MerchantTransactionFeeAmountMinor: 0,
+		MerchantTransactionFeeAmountMinor: merchantFeeMinor,
 	})
 	if err != nil {
 		return merchantEntitlementRecord{}, err
@@ -239,6 +268,7 @@ func (uc *UseCase) recordMerchantEntitlement(
 	return merchantEntitlementRecord{
 		MerchantEntitlementID: entitlementID,
 		ReceivableID:          entitlementID,
+		Quote:                 quote,
 	}, nil
 }
 

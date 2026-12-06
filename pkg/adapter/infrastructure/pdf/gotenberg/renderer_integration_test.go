@@ -6,6 +6,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,21 +57,47 @@ func TestGotenbergIntegration_RejectsExternalResourceFetch(t *testing.T) {
 	baseURL, cleanup := startGotenberg(t)
 	defer cleanup()
 
-	r, err := gotenberg.New(
-		gotenberg.Config{BaseURL: baseURL, Timeout: 45 * time.Second},
-		cbnoop.New(),
-		lognoop.New(),
-		nil,
+	// Probe Chromium network denial directly (without the adapter CSP). The
+	// service image sets CHROMIUM_DENY_PUBLIC_IPS / DENY_PRIVATE_IPS; with
+	// failOnResourceLoadingFailed the convert must fail when HTML references a
+	// remote image.
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+
+	part, err := writer.CreateFormFile("files", "index.html")
+	require.NoError(t, err)
+
+	_, err = part.Write([]byte(`<!doctype html><html><body>
+<img src="https://example.invalid/remote.png" width="10" height="10">
+<p>x</p></body></html>`))
+	require.NoError(t, err)
+
+	require.NoError(t, writer.WriteField("failOnResourceLoadingFailed", "true"))
+	require.NoError(t, writer.WriteField("skipNetworkIdleEvent", "true"))
+	require.NoError(t, writer.Close())
+
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		strings.TrimRight(baseURL, "/")+"/forms/chromium/convert/html",
+		&body,
 	)
 	require.NoError(t, err)
 
-	// failOnResourceLoadingFailed + CSP + DENY_*_IPS must reject remote assets.
-	html := `<!doctype html><html lang="fa" dir="rtl"><head>
-<link rel="stylesheet" href="https://example.com/x.css">
-</head><body><p>سلام</p></body></html>`
+	req.Header.Set("Content-Type", writer.FormDataContentType())
 
-	_, err = r.RenderHTML(context.Background(), html)
-	require.Error(t, err)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	payload, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	require.NoError(t, err)
+
+	require.NotEqual(t, http.StatusOK, resp.StatusCode, "remote fetch must not produce a PDF: %s", payload)
+	require.False(t, bytes.HasPrefix(payload, []byte("%PDF-")))
 }
 
 func TestGotenbergIntegration_Timeout(t *testing.T) {
@@ -94,6 +123,8 @@ func startGotenberg(t *testing.T) (baseURL string, cleanup func()) {
 	t.Helper()
 
 	if url := strings.TrimSpace(os.Getenv("PDF_GOTENBERG_BASE_URL")); url != "" {
+		requireGotenbergReachableOrSkip(t, url)
+
 		return url, func() {}
 	}
 
@@ -106,11 +137,11 @@ func startGotenberg(t *testing.T) (baseURL string, cleanup func()) {
 		Image:        pinnedGotenbergImage,
 		ExposedPorts: []string{"3000/tcp"},
 		Env: map[string]string{
-			"CHROMIUM_DENY_PRIVATE_IPS":  "true",
-			"CHROMIUM_DENY_PUBLIC_IPS":   "true",
+			"CHROMIUM_DENY_PRIVATE_IPS":   "true",
+			"CHROMIUM_DENY_PUBLIC_IPS":    "true",
 			"CHROMIUM_DISABLE_JAVASCRIPT": "true",
-			"LIBREOFFICE_DISABLE_ROUTES": "true",
-			"API_BODY_LIMIT":             "15MB",
+			"LIBREOFFICE_DISABLE_ROUTES":  "true",
+			"API_BODY_LIMIT":              "15MB",
 		},
 		WaitingFor: wait.ForHTTP("/health").WithPort("3000/tcp").WithStartupTimeout(2 * time.Minute),
 	}
@@ -134,6 +165,34 @@ func startGotenberg(t *testing.T) (baseURL string, cleanup func()) {
 	}
 
 	return fmt.Sprintf("http://%s:%s", host, port.Port()), cleanup
+}
+
+func requireGotenbergReachableOrSkip(t *testing.T, baseURL string) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		strings.TrimRight(baseURL, "/")+"/health",
+		nil,
+	)
+	if err != nil {
+		t.Skipf("gotenberg unavailable at %s: %v", baseURL, err)
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Skipf("gotenberg unavailable at %s: %v", baseURL, err)
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Skipf("gotenberg unavailable at %s: health status %d", baseURL, resp.StatusCode)
+	}
 }
 
 func persianSampleHTML(title string, clauses, rows int) string {

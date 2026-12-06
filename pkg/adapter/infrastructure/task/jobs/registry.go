@@ -11,6 +11,7 @@ import (
 	collectionsjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/collections"
 	contractjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/contract"
 	installmentjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/installment"
+	merchantsettlementjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/merchantsettlement"
 	merchantterminaljob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/merchantterminal"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/outbox"
 	paymentattemptjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/paymentattempt"
@@ -24,6 +25,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantreferenceuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/outboxpublisheruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptexpirationuc"
@@ -50,6 +52,8 @@ type Registry struct {
 	repaymentBatchUC               *repaymentbatchuc.UseCase
 	creditRequests                 *customercredituc.UseCase
 	traceProvider                  trace.Provider
+	merchantSettlement             *merchantsettlementuc.UseCase
+	merchantSettlementTrace        trace.Provider
 }
 
 // NewRegistry creates a task job registry.
@@ -92,6 +96,13 @@ func (r Registry) WithRepaymentBatch(uc *repaymentbatchuc.UseCase) Registry {
 func (r Registry) WithCreditRequests(uc *customercredituc.UseCase, provider trace.Provider) Registry {
 	r.creditRequests = uc
 	r.traceProvider = provider
+	return r
+}
+
+// WithMerchantSettlement installs merchant settlement execution.
+func (r Registry) WithMerchantSettlement(uc *merchantsettlementuc.UseCase, provider trace.Provider) Registry {
+	r.merchantSettlement = uc
+	r.merchantSettlementTrace = provider
 	return r
 }
 
@@ -186,6 +197,13 @@ func (r Registry) Resolve(handler string) (coretask.Job, error) {
 		}
 
 		return collectionsjob.Assess(r.logger, r.collectionsuc), nil
+
+	case "merchant_settlement_execution":
+		if r.merchantSettlement == nil || r.merchantSettlementTrace == nil {
+			return nil, fmt.Errorf("%s: merchant settlement use case is not configured", op)
+		}
+
+		return merchantsettlementjob.Execution(r.logger, r.merchantSettlement, r.merchantSettlementTrace), nil
 
 	default:
 		return nil, fmt.Errorf("%s: unknown task handler: %q", op, handler)

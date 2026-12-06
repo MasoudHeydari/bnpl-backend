@@ -26,7 +26,7 @@ func TestCatalogParity(t *testing.T) {
 		seenCodes[perm.Code] = struct{}{}
 	}
 
-	require.Len(t, all, 93, "includes policy management, financing plan, business partner, participation, eligibility and agreement permissions")
+	require.Len(t, all, 99, "includes policy management, financing plan, business partner, participation, eligibility, agreement and business partner repayment permissions")
 	require.Contains(t, seenCodes, "bnpl:creditlimits:create:self")
 	require.Contains(t, seenCodes, "bnpl:decisions:create:self")
 	require.Contains(t, seenCodes, "bnpl:contracts:approve")
@@ -53,8 +53,14 @@ func TestCatalogParity(t *testing.T) {
 	require.Contains(t, seenCodes, "bnpl:agreements:accept:merchant")
 	require.Contains(t, seenCodes, "bnpl:agreements:accept:businesspartner")
 	require.Contains(t, seenCodes, "bnpl:agreements:read:businesspartner")
+	require.Contains(t, seenCodes, "bnpl:obligations:read:businesspartner")
+	require.Contains(t, seenCodes, "bnpl:payments:start:businesspartner")
 	require.Contains(t, seenCodes, "bnpl:signingauthorities:read:any")
 	require.Contains(t, seenCodes, "bnpl:signingauthorities:manage:any")
+	require.Contains(t, seenCodes, "bnpl:merchantcommissions:read:any")
+	require.Contains(t, seenCodes, "bnpl:merchantcommissions:read:merchant")
+	require.Contains(t, seenCodes, "bnpl:merchantsettlements:read:any")
+	require.Contains(t, seenCodes, "bnpl:merchantsettlements:read:merchant")
 	require.Contains(t, seenCodes, "bnpl:merchant:financingeligibilities:read:any")
 	require.Contains(t, seenCodes, "bnpl:merchant:purchasechanneleligibilities:read:any")
 	require.Contains(t, seenCodes, "bnpl:merchant:financingeligibilities:request:merchant")

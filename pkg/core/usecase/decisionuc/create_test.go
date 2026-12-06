@@ -67,6 +67,15 @@ type createDeps struct {
 	jurisdictions       domaincapability.OriginationJurisdictions
 	// reference overrides the default allow-all Merchant Reference stub.
 	reference extmerchant.ReferenceClient
+	// customerFee overrides the default explicit-zero customer_financing_fee
+	// assignment seeded for every create harness. New purchases fail closed
+	// without a configured fee policy.
+	customerFee *customerFeeRates
+}
+
+type customerFeeRates struct {
+	first      model.RateBPS
+	subsequent model.RateBPS
 }
 
 func newCreateDeps(t *testing.T, now time.Time) createDeps {
@@ -153,12 +162,20 @@ func (d createDeps) newUseCaseWithCreditGuard(t *testing.T, guard decisionuc.New
 		panic(err)
 	}
 
-	err = uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(
-		t,
-		d.clock,
+	firstFee := model.RateBPS(0)
+	subsequentFee := model.RateBPS(0)
+	if d.customerFee != nil {
+		firstFee = d.customerFee.first
+		subsequentFee = d.customerFee.subsequent
+	}
+
+	managedOptions := []managedpolicyfixture.Option{
 		managedpolicyfixture.WithCheckout(registry, checkoutcatalog.DefaultRef()),
 		managedpolicyfixture.WithCollections(d.clock.BusinessLocation()),
-	))
+		managedpolicyfixture.WithCustomerFinancingFee(firstFee, subsequentFee),
+	}
+
+	err = uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, d.clock, managedOptions...))
 	if err != nil {
 		panic(err)
 	}

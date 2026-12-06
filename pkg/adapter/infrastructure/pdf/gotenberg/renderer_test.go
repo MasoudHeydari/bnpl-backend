@@ -14,9 +14,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/gotenberg"
 	cbnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker/noop"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/gotenberg"
 	corepdf "github.com/parstis/bnpl-backend/pkg/core/pdf"
 )
 

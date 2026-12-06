@@ -3,8 +3,9 @@
 Status: **proposed**. Financial Core does **not** implement this extension yet.
 BNPL Phase 2 models payer identity in `pkg/core/model/payment_party.go` and
 validates requests locally, but production repayment paths still send
-`party_type=customer` with the debtor's CRS customer id. Phase 4 will map
-`business_partner` payers after FC publishes the wire contract below.
+`party_type=customer` with the debtor's CRS customer id. Phase 4 completed the
+BNPL side for business partner payers (see "BNPL-side status" below); the FC
+wire mapping waits for FC to publish the contract below.
 
 ## Concepts
 
@@ -56,14 +57,34 @@ only funding source routing changes.
 
 ## Fail-closed semantics
 
-- Until FC ships the extension, BNPL returns `INVALID_ARGUMENT` /
-  `error.business_partner_payer_not_supported` when a caller supplies
-  `business_partner` payer.
+- Single-installment repayment (`installmentrepaymentuc`, Phase 4): a
+  business partner payer is accepted on the BNPL side. BNPL validates the
+  historical partner ↔ contract link, persists the `created` payment attempt,
+  its `payment_attempt_payers` row (partner, membership, operator) and the
+  audit event, then stops **before** any FC call with `SERVICE_UNAVAILABLE` /
+  `error.financial_core_business_partner_payer_not_ready`. Nothing is paid
+  and no exposure changes. The attempt holds the installment until the
+  payment attempt expiration job finalizes it (15 minute TTL).
+- Batch / collection payment paths still return `INVALID_ARGUMENT` /
+  `error.business_partner_payer_not_supported` for a `business_partner`
+  payer.
 - Adapters implement `pkg/core/external/installmentpayment.ValidateFinancialCoreRepaymentPayer`
   and `pkg/core/external/collectionpayment.ValidateFinancialCoreCollectionPayer`
   before any network call.
 - Partial browser success, webhook hints, or local state must not mark
   installments paid without FC `Posted` evidence.
+- Repayment reduces exposure only after FC settlement and never reactivates
+  an expired or closed credit account.
+
+## BNPL-side status (Phase 4)
+
+| Piece | Status |
+| ----- | ------ |
+| Payer validation (historical link, credit owner, signing authority) | Done |
+| Obligation list API (admin + partner panel) | Done |
+| Pay API (`POST /api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay`) | Done, fails closed at the FC step |
+| `payment_attempt_payers` persistence and operator audit | Done |
+| FC wire mapping for `payer_type=business_partner` | Blocked on FC |
 
 ## Coordination checklist (FC team)
 
@@ -71,3 +92,8 @@ only funding source routing changes.
 2. Define wallet / mandate rules for organizational payers (limits, consent, audit).
 3. Confirm debtor remains on obligation; payer only affects funding rail.
 4. Publish proto or OpenAPI revision and notify BNPL to regenerate adapters (Phase 4).
+
+When FC is ready, BNPL must in one change: map the payer in the
+`CreateCheckoutPayment` / `Prepare` adapters, relax
+`ValidateFinancialCoreRepaymentPayer`, and remove the explicit not-ready gate
+in `installmentrepaymentuc.validateFinancialCoreRepaymentPayer`.

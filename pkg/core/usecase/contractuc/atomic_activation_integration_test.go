@@ -27,6 +27,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 	"github.com/stretchr/testify/require"
 )
 
@@ -239,6 +240,7 @@ func TestPostgreSQLFirstInstallment_AtomicActivationWithFeesAndDiscount(t *testi
 		creditAccount:              creditaccountrp.New(),
 		paymentAttempt:             paymentattemptrp.New(),
 		clock:                      adapterclock.NewFixed(now, time.UTC),
+		merchantSettlement:         merchantsettlementuc.Disabled{},
 	}
 	input := ActivateFromFinancialCorePaymentResultInput{ContractID: model.ContractID(f.contract), InvoiceID: "invoice-first", PaymentIntentID: "intent-first", PaymentSessionID: "session-first", PaidAmountMinor: 115, Currency: model.IRRCurrency, PaidAt: now, EventID: uuid.NewString(), EventOccurredAt: now, PaymentStatus: model.SucceededFinancialPaymentResultStatus}
 	out, e := uc.ActivateFromFinancialCorePaymentResult(f.ctx, input)

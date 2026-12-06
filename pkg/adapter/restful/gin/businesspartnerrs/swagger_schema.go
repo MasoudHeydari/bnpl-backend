@@ -26,6 +26,23 @@ type PartnerSuccessSchema struct {
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
 
+// ObligationListSuccessSchema documents the business partner obligation list
+// envelope. Data is the obligation array returned by SerKeyset;
+// Meta.pagination carries keyset pagination state.
+type ObligationListSuccessSchema struct {
+	Data []obligationResponse `json:"data"`
+	Meta serdser.SuccessMeta  `json:"meta"`
+}
+
+// PayObligationRequestSchema is a schema-only business partner pay request body.
+type PayObligationRequestSchema payObligationRequest
+
+// PayObligationSuccessSchema documents the business partner pay success envelope.
+type PayObligationSuccessSchema struct {
+	Data payObligationResponse           `json:"data"`
+	Meta serdser.SuccessMetaNoPagination `json:"meta"`
+}
+
 // PartnerCreateSuccessSchema documents the business partner create success envelope.
 type PartnerCreateSuccessSchema struct {
 	Data createPartnerResponse           `json:"data"`

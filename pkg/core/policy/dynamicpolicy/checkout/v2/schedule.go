@@ -46,6 +46,17 @@ func (p policyV2) BuildInstallmentSchedule(input checkout.ScheduleInput) (checko
 			principal += remainder
 		}
 
+		// Customer financing fee applies to installment principal only.
+		baseFee, err := input.BaseFeeAmountMinor(order, principal)
+		if err != nil {
+			return checkout.ScheduleResult{}, fmt.Errorf("%s: installment %d base fee: %w", op, order, err)
+		}
+
+		total, err := model.SumAmountMinor(principal, 0, baseFee)
+		if err != nil {
+			return checkout.ScheduleResult{}, fmt.Errorf("%s: installment %d total: %w", op, order, err)
+		}
+
 		dueAt, err := checkout.DueAtForInstallmentOrder(terms, input.Now, order)
 		if err != nil {
 			return checkout.ScheduleResult{}, fmt.Errorf("%s: installment %d due_at: %w", op, order, err)
@@ -55,8 +66,8 @@ func (p policyV2) BuildInstallmentSchedule(input checkout.ScheduleInput) (checko
 			Order:                order,
 			PrincipalAmountMinor: principal,
 			UpfrontAmountMinor:   0,
-			BaseFeeAmountMinor:   0,
-			TotalAmountMinor:     principal,
+			BaseFeeAmountMinor:   baseFee,
+			TotalAmountMinor:     total,
 			DueAt:                dueAt,
 		})
 	}

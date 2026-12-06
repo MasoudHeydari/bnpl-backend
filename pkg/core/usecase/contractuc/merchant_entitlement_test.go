@@ -16,6 +16,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
 
 func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalIDs(t *testing.T) {
@@ -127,6 +128,7 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 				in.CollectedCashAmountMinor == 40 &&
 				in.ReceivableAmountMinor == 60 &&
 				in.MerchantPayableAmountMinor == 100 &&
+				in.MerchantTransactionFeeAmountMinor == 0 &&
 				in.CollectedCashPaymentIntentID == paymentIntentID &&
 				in.SourceID == contractID.String()
 		},
@@ -160,6 +162,7 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 		installment:           installmentRepo,
 		checkoutPaymentClient: checkoutClient,
 		clock:                 adapterclock.NewFixed(now, time.UTC),
+		merchantSettlement:    merchantsettlementuc.Disabled{},
 	}
 
 	err := uc.EnsureMerchantEntitlement(ctx, contractID)
@@ -265,6 +268,7 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 				in.CollectedCashAmountMinor == 0 &&
 				in.ReceivableAmountMinor == 100 &&
 				in.MerchantPayableAmountMinor == 100 &&
+				in.MerchantTransactionFeeAmountMinor == 0 &&
 				in.CollectedCashPaymentIntentID == "" &&
 				in.SourceID == contractID.String()
 		},
@@ -279,6 +283,7 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 		checkoutPolicies:      checkoutPolicies,
 		installment:           installmentRepo,
 		checkoutPaymentClient: checkoutClient,
+		merchantSettlement:    merchantsettlementuc.Disabled{},
 	}
 
 	_, err := uc.recordMerchantEntitlement(ctx, contractID, model.PaymentPendingContractStatus)

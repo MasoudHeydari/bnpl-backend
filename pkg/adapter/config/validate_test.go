@@ -17,6 +17,7 @@ import (
 	adapterhttpclient "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/httpclient"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
+	adapterpdf "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf"
 	taskadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	coretask "github.com/parstis/bnpl-backend/pkg/core/task"
@@ -195,8 +196,11 @@ func validConfig() *Config {
 			Messaging:      Messaging{Provider: messaging.NoopProvider},
 			Task:           enabledSagaExecutorTask(taskadapter.InProcessProvider),
 			CircuitBreaker: CircuitBreaker{Provider: circuitbreaker.NoopProvider},
-			Gotenberg: Gotenberg{
-				BaseURL: "http://gotenberg:3000",
+			Renderer: Renderer{
+				Provider: adapterpdf.GotenbergProvider,
+				Gotenberg: RendererGotenberg{
+					BaseURL: "http://gotenberg:3000",
+				},
 			},
 		},
 		External: External{
@@ -810,4 +814,41 @@ func TestTaskValidate_StandaloneProviderRejectsExecutionRouting(t *testing.T) {
 	err := taskCfg.validate(model.DevelopmentRuntimeEnvironment)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "must be empty when provider=inprocess")
+}
+
+func TestRendererValidate(t *testing.T) {
+	t.Parallel()
+
+	dev := model.DevelopmentRuntimeEnvironment
+	prod := model.ProductionRuntimeEnvironment
+
+	require.NoError(t, (Renderer{Provider: adapterpdf.NoopProvider}).validate(dev))
+	require.Error(t, (Renderer{Provider: adapterpdf.NoopProvider}).validate(prod))
+	require.Error(t, (Renderer{}).validate(dev))
+	require.Error(t, (Renderer{Provider: "unknown"}).validate(dev))
+
+	require.Error(t, (Renderer{Provider: adapterpdf.GotenbergProvider}).validate(dev))
+	require.Error(t, (Renderer{
+		Provider:  adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{BaseURL: "gotenberg:3000"},
+	}).validate(dev))
+	require.Error(t, (Renderer{
+		Provider:  adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{BaseURL: "http://gotenberg:3000/forms"},
+	}).validate(dev))
+	require.Error(t, (Renderer{
+		Provider: adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{
+			BaseURL: "http://gotenberg:3000",
+			Timeout: -time.Second,
+		},
+	}).validate(dev))
+	require.NoError(t, (Renderer{
+		Provider:  adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{BaseURL: "http://gotenberg:3000"},
+	}).validate(dev))
+	require.NoError(t, (Renderer{
+		Provider:  adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{BaseURL: "https://gotenberg.internal:3000/"},
+	}).validate(prod))
 }

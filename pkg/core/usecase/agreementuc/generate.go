@@ -17,6 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/objectstorage"
+	"github.com/parstis/bnpl-backend/pkg/core/pdf"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -331,6 +332,10 @@ func (uc *UseCase) renderAndStore(
 
 	content, err := uc.renderer.RenderHTML(ctx, html)
 	if err != nil {
+		if errors.Is(err, pdf.ErrUnavailable) {
+			return storedDocument{}, cerr.PDFRendererUnavailable(fmt.Errorf("%s: render pdf: %w", op, err))
+		}
+
 		return storedDocument{}, cerr.ServiceUnavailable(fmt.Errorf("%s: render pdf: %w", op, err))
 	}
 

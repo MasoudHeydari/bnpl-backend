@@ -21,6 +21,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchanteligibilityrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantsettlementrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/repaymentbatchrs"
@@ -112,10 +113,16 @@ func Register(
 	creditallocationrs.Register(v1, opts.CreditAllocation, opts.CreditAllocationOptions)
 	policymanagementrs.Register(v1, opts.PolicyManagement)
 	financingplanrs.Register(v1, opts.FinancingPlan)
-	businesspartnerrs.Register(v1, opts.BusinessPartnerMembership, opts.BusinessPartner)
+	businesspartnerrs.Register(
+		v1,
+		opts.BusinessPartnerMembership,
+		opts.BusinessPartner,
+		opts.BusinessPartnerObligation,
+	)
 	merchantparticipationrs.Register(v1, opts.MerchantParticipation)
 	merchanteligibilityrs.Register(v1, opts.MerchantEligibility)
 	agreementrs.Register(v1, opts.Agreement, opts.MerchantAgreement)
+	merchantsettlementrs.Register(v1, opts.MerchantSettlement)
 
 	return nil
 }

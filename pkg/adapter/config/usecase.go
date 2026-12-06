@@ -96,6 +96,10 @@ type Usecases struct {
 
 	// Collections configures collections default assessment.
 	Collections Collections `yaml:"collections"`
+
+	// MerchantSettlement configures commission assessment, the Financial Core
+	// fee gate, and the settlement worker.
+	MerchantSettlement MerchantSettlement `yaml:"merchant_settlement"`
 }
 
 // ShortLink configures the modular URL shortener use case and public redirects.
@@ -504,6 +508,8 @@ func (i Installment) newRepaymentUseCase(
 	installmentCharge repo.InstallmentCharge,
 	paymentAttempt repo.PaymentAttempt,
 	outbox repo.Outbox,
+	businessPartnerObligation repo.BusinessPartnerObligation,
+	paymentAttemptPayer repo.PaymentAttemptPayer,
 	checkoutPaymentClient extcheckoutpayment.Client,
 	clk clock.Clock,
 	logger log.Logger,
@@ -521,6 +527,8 @@ func (i Installment) newRepaymentUseCase(
 		installmentCharge,
 		paymentAttempt,
 		outbox,
+		businessPartnerObligation,
+		paymentAttemptPayer,
 		checkoutPaymentClient,
 		clk,
 		logger,

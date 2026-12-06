@@ -13,6 +13,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
 	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
@@ -92,6 +93,7 @@ func Registry() (*dynamicpolicy.Registry, error) {
 		reminderv1.Family(),
 		configuredcheckout.Family(),
 		collectionsv3.Family(),
+		customerfinancingfee.Family(),
 	)
 }
 
@@ -210,6 +212,29 @@ func WithCollections(loc *time.Location) Option {
 			Family:        collectionsv3.FamilyCode,
 			PolicyID:      rule.ID(),
 			Version:       rule.Version(),
+			Configuration: raw,
+		})
+	}
+}
+
+// WithCustomerFinancingFee seeds a global customer_financing_fee assignment
+// with explicit first and subsequent installment rates. Zero rates are valid
+// only when seeded explicitly; new purchases fail closed without this family.
+func WithCustomerFinancingFee(firstBPS, subsequentBPS model.RateBPS) Option {
+	return func(s *Store) error {
+		raw, err := json.Marshal(customerfinancingfee.Configuration{
+			FirstInstallmentRateBPS:      firstBPS,
+			SubsequentInstallmentRateBPS: subsequentBPS,
+			Currency:                     model.IRRCurrency,
+		})
+		if err != nil {
+			return err
+		}
+
+		return s.Add(Candidate{
+			Family:        customerfinancingfee.FamilyCode,
+			PolicyID:      "customer_financing_fee_test",
+			Version:       "1",
 			Configuration: raw,
 		})
 	}

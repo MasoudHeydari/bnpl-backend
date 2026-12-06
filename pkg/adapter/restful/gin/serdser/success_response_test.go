@@ -42,12 +42,15 @@ func TestSuccessMessageKeys_AreLocalizedInEnglishAndPersian(t *testing.T) {
 		SuccessMessageMerchantOutletsListed,
 		SuccessMessageMerchantProfileReturned,
 		SuccessMessageMerchantSalesListed,
+		SuccessMessageMerchantCommissionReturned,
+		SuccessMessageMerchantSettlementPlanReturned,
 		SuccessMessageContractAlreadyExists,
 		SuccessMessageContractCreated,
 		SuccessMessageUnpaidInstallmentsListed,
 		SuccessMessageRepaymentBatchRetrieved,
 		SuccessMessageRepaymentBatchStarted,
 		SuccessMessageRepaymentBatchCreated,
+		SuccessMessageBusinessPartnerObligationsListed,
 	}
 
 	for _, locale := range []resti18n.Locale{resti18n.LocaleENUS, resti18n.LocaleFAIR} {

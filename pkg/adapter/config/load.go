@@ -38,6 +38,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	coreobjectstorage "github.com/parstis/bnpl-backend/pkg/core/objectstorage"
+	corepdf "github.com/parstis/bnpl-backend/pkg/core/pdf"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
@@ -502,6 +503,8 @@ func (c *Config) NewInstallmentRepaymentUseCase(
 	installmentCharge repo.InstallmentCharge,
 	paymentAttempt repo.PaymentAttempt,
 	outbox repo.Outbox,
+	businessPartnerObligation repo.BusinessPartnerObligation,
+	paymentAttemptPayer repo.PaymentAttemptPayer,
 	checkoutPaymentClient extcheckoutpayment.Client,
 	clk clock.Clock,
 	logger corelog.Logger,
@@ -517,6 +520,8 @@ func (c *Config) NewInstallmentRepaymentUseCase(
 		installmentCharge,
 		paymentAttempt,
 		outbox,
+		businessPartnerObligation,
+		paymentAttemptPayer,
 		checkoutPaymentClient,
 		clk,
 		logger,
@@ -982,6 +987,17 @@ func (c *Config) NewCacheInfrastructure(ctx context.Context) (cache.Cache, error
 // NewObjectStorageInfrastructure constructs the configured object-storage adapter.
 func (c *Config) NewObjectStorageInfrastructure() (coreobjectstorage.Store, error) {
 	return c.Infrastructure.ObjectStorage.newObjectStorageInfrastructure()
+}
+
+// NewPDFRendererInfrastructure constructs the configured HTML-to-PDF renderer.
+//
+// breaker and logger are required when provider is gotenberg; the noop
+// provider ignores them. Validation already rejected noop in production.
+func (c *Config) NewPDFRendererInfrastructure(
+	breaker circuitbreaker.CircuitBreaker,
+	logger corelog.Logger,
+) (corepdf.Renderer, error) {
+	return c.Infrastructure.Renderer.newPDFRendererInfrastructure(breaker, logger)
 }
 
 // NewMessagingPublisherInfrastructure constructs the configured publisher adapter.

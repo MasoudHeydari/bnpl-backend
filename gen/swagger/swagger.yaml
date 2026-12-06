@@ -431,6 +431,15 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
+  businesspartnerrs.ObligationListSuccessSchema:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/businesspartnerrs.obligationResponse'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMeta'
+    type: object
   businesspartnerrs.PartnerCreateSuccessSchema:
     properties:
       data:
@@ -442,6 +451,25 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/businesspartnerrs.partnerResponse'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  businesspartnerrs.PayObligationRequestSchema:
+    properties:
+      channel:
+        enum:
+        - gateway
+        - bank_transfer
+        - wallet
+        example: gateway
+        type: string
+    required:
+    - channel
+    type: object
+  businesspartnerrs.PayObligationSuccessSchema:
+    properties:
+      data:
+        $ref: '#/definitions/businesspartnerrs.payObligationResponse'
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
@@ -578,6 +606,139 @@ definitions:
         example: "2026-12-05T10:00:00Z"
         type: string
     type: object
+  businesspartnerrs.obligationInstallmentResponse:
+    properties:
+      currency:
+        example: IRR
+        type: string
+      due_at:
+        example: "2027-01-05T00:00:00Z"
+        type: string
+      id:
+        format: uuid
+        type: string
+      installment_order:
+        example: 2
+        type: integer
+      paid_amount_minor:
+        example: 0
+        type: integer
+      payable:
+        description: |-
+          Payable is false when the installment needs a financial adjustment
+          before it can be paid.
+        example: true
+        type: boolean
+      payable_amount_minor:
+        description: |-
+          PayableAmountMinor is what a payment collects now, including
+          customer-payable charges. It is zero when payable is false.
+        example: 30500000
+        type: integer
+      status:
+        enum:
+        - scheduled
+        - due
+        - overdue
+        example: due
+        type: string
+      total_amount_minor:
+        example: 30000000
+        type: integer
+    type: object
+  businesspartnerrs.obligationPaymentAttemptResponse:
+    properties:
+      amount_minor:
+        example: 30500000
+        type: integer
+      channel:
+        example: gateway
+        type: string
+      contract_id:
+        format: uuid
+        type: string
+      currency:
+        example: IRR
+        type: string
+      expires_at:
+        example: "2026-08-09T12:30:00Z"
+        type: string
+      id:
+        format: uuid
+        type: string
+      installment_id:
+        format: uuid
+        type: string
+      redirect_url:
+        example: https://pay.example/session/abc
+        type: string
+      state:
+        example: created
+        type: string
+    type: object
+  businesspartnerrs.obligationResponse:
+    properties:
+      contract_created_at:
+        example: "2026-12-05T10:00:00Z"
+        type: string
+      contract_id:
+        format: uuid
+        type: string
+      contract_status:
+        enum:
+        - active
+        - canceling
+        - defaulted
+        - completed
+        example: active
+        type: string
+      credit_owner_id:
+        format: uuid
+        type: string
+      currency:
+        example: IRR
+        type: string
+      guarantee_agreement_id:
+        description: |-
+          GuaranteeAgreementID is evidence of the guarantee in force when the
+          contract was created. Its current status never gates payment.
+        format: uuid
+        type: string
+      historical:
+        description: |-
+          Historical is true when the membership behind the contract is closed.
+          Historical obligations stay payable.
+        example: true
+        type: boolean
+      installments:
+        description: |-
+          Installments are the unpaid installments in payment order. A completed
+          contract has none.
+        items:
+          $ref: '#/definitions/businesspartnerrs.obligationInstallmentResponse'
+        type: array
+      membership_id:
+        format: uuid
+        type: string
+      membership_status:
+        enum:
+        - pending
+        - active
+        - suspended
+        - pending_termination
+        - terminated
+        example: terminated
+        type: string
+      membership_terminated_at:
+        example: "2026-12-05T10:00:00Z"
+        type: string
+      remaining_principal_amount_minor:
+        example: 90000000
+        type: integer
+      requested_amount_minor:
+        example: 120000000
+        type: integer
+    type: object
   businesspartnerrs.partnerResponse:
     properties:
       created_at:
@@ -601,6 +762,17 @@ definitions:
         type: string
       updated_at:
         example: "2026-12-05T10:00:00Z"
+        type: string
+    type: object
+  businesspartnerrs.payObligationResponse:
+    properties:
+      payment_attempt:
+        $ref: '#/definitions/businesspartnerrs.obligationPaymentAttemptResponse'
+      result:
+        enum:
+        - queued
+        - already_exists
+        example: queued
         type: string
     type: object
   businesspartnerrs.submitMembershipRequest:
@@ -3378,6 +3550,328 @@ definitions:
         example: true
         type: boolean
     type: object
+  merchantsettlementrs.AdminCommissionSchema:
+    properties:
+      activation_recognized_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+      agreement_id:
+        format: uuid
+        type: string
+      commission_amount_minor:
+        example: 2500000
+        type: integer
+      commission_rate_bps:
+        example: 250
+        type: integer
+      contract_id:
+        example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        format: uuid
+        type: string
+      created_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+      currency:
+        allOf:
+        - $ref: '#/definitions/model.Currency'
+        example: IRR
+      financing_plan_code:
+        example: PAY_IN_4
+        type: string
+      gross_purchase_amount_minor:
+        example: 100000000
+        type: integer
+      id:
+        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        format: uuid
+        type: string
+      merchant_profile_id:
+        example: 1b4e28ba-2fa1-11d2-883f-0016d3cca427
+        format: uuid
+        type: string
+      metadata:
+        type: object
+      policy_id:
+        example: merchant-commission-default
+        type: string
+      policy_version:
+        example: "1"
+        type: string
+      purchase_channel:
+        allOf:
+        - $ref: '#/definitions/model.PurchaseChannel'
+        example: online
+      status:
+        allOf:
+        - $ref: '#/definitions/model.MerchantCommissionStatus'
+        example: assessed
+      updated_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+    type: object
+  merchantsettlementrs.AdminCommissionSuccessSchema:
+    properties:
+      data:
+        $ref: '#/definitions/merchantsettlementrs.AdminCommissionSchema'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantsettlementrs.AdminSettlementPlanSchema:
+    properties:
+      activation_recognized_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+      agreement_id:
+        format: uuid
+        type: string
+      commission_amount_minor:
+        example: 2500000
+        type: integer
+      contract_id:
+        example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        format: uuid
+        type: string
+      created_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+      currency:
+        allOf:
+        - $ref: '#/definitions/model.Currency'
+        example: IRR
+      gross_purchase_amount_minor:
+        example: 100000000
+        type: integer
+      id:
+        example: 5a1e28ba-2fa1-11d2-883f-0016d3cca427
+        format: uuid
+        type: string
+      installments:
+        items:
+          $ref: '#/definitions/merchantsettlementrs.adminSettlementInstallmentResponse'
+        type: array
+      merchant_commission_id:
+        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        format: uuid
+        type: string
+      merchant_profile_id:
+        example: 1b4e28ba-2fa1-11d2-883f-0016d3cca427
+        format: uuid
+        type: string
+      metadata:
+        type: object
+      net_settlement_amount_minor:
+        example: 97500000
+        type: integer
+      policy_id:
+        example: merchant-settlement-default
+        type: string
+      policy_version:
+        example: "1"
+        type: string
+      recoverable_amount_minor:
+        example: 0
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/model.MerchantSettlementPlanStatus'
+        example: pending
+      updated_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+    type: object
+  merchantsettlementrs.AdminSettlementPlanSuccessSchema:
+    properties:
+      data:
+        $ref: '#/definitions/merchantsettlementrs.AdminSettlementPlanSchema'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantsettlementrs.MerchantCommissionSchema:
+    properties:
+      activation_recognized_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+      agreement_id:
+        format: uuid
+        type: string
+      commission_amount_minor:
+        example: 2500000
+        type: integer
+      commission_rate_bps:
+        example: 250
+        type: integer
+      contract_id:
+        example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        format: uuid
+        type: string
+      created_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+      currency:
+        allOf:
+        - $ref: '#/definitions/model.Currency'
+        example: IRR
+      financing_plan_code:
+        example: PAY_IN_4
+        type: string
+      gross_purchase_amount_minor:
+        example: 100000000
+        type: integer
+      id:
+        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        format: uuid
+        type: string
+      purchase_channel:
+        allOf:
+        - $ref: '#/definitions/model.PurchaseChannel'
+        example: online
+      status:
+        allOf:
+        - $ref: '#/definitions/model.MerchantCommissionStatus'
+        example: assessed
+      updated_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+    type: object
+  merchantsettlementrs.MerchantCommissionSuccessSchema:
+    properties:
+      data:
+        $ref: '#/definitions/merchantsettlementrs.MerchantCommissionSchema'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantsettlementrs.MerchantSettlementPlanSchema:
+    properties:
+      activation_recognized_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+      agreement_id:
+        format: uuid
+        type: string
+      commission_amount_minor:
+        example: 2500000
+        type: integer
+      contract_id:
+        example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        format: uuid
+        type: string
+      created_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+      currency:
+        allOf:
+        - $ref: '#/definitions/model.Currency'
+        example: IRR
+      gross_purchase_amount_minor:
+        example: 100000000
+        type: integer
+      id:
+        example: 5a1e28ba-2fa1-11d2-883f-0016d3cca427
+        format: uuid
+        type: string
+      installments:
+        items:
+          $ref: '#/definitions/merchantsettlementrs.merchantSettlementInstallmentResponse'
+        type: array
+      merchant_commission_id:
+        example: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+        format: uuid
+        type: string
+      net_settlement_amount_minor:
+        example: 97500000
+        type: integer
+      recoverable_amount_minor:
+        example: 0
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/model.MerchantSettlementPlanStatus'
+        example: pending
+      updated_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+    type: object
+  merchantsettlementrs.MerchantSettlementPlanSuccessSchema:
+    properties:
+      data:
+        $ref: '#/definitions/merchantsettlementrs.MerchantSettlementPlanSchema'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantsettlementrs.adminSettlementInstallmentResponse:
+    properties:
+      amount_minor:
+        example: 48750000
+        type: integer
+      claim_owner:
+        type: string
+      claim_until:
+        type: string
+      created_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+      due_at:
+        example: "2026-08-12T20:30:00Z"
+        type: string
+      financial_settlement_attempt_id:
+        type: string
+      financial_settlement_instruction_id:
+        type: string
+      id:
+        example: 9b2e28ba-2fa1-11d2-883f-0016d3cca427
+        format: uuid
+        type: string
+      idempotency_key:
+        type: string
+      last_error_code:
+        type: string
+      metadata:
+        type: object
+      plan_id:
+        example: 5a1e28ba-2fa1-11d2-883f-0016d3cca427
+        format: uuid
+        type: string
+      sequence:
+        example: 1
+        type: integer
+      share_bps:
+        example: 5000
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/model.MerchantSettlementInstallmentStatus'
+        example: pending
+      succeeded_at:
+        type: string
+      updated_at:
+        example: "2026-08-09T12:00:00Z"
+        type: string
+    type: object
+  merchantsettlementrs.merchantSettlementInstallmentResponse:
+    properties:
+      amount_minor:
+        example: 48750000
+        type: integer
+      due_at:
+        example: "2026-08-12T20:30:00Z"
+        type: string
+      id:
+        example: 9b2e28ba-2fa1-11d2-883f-0016d3cca427
+        format: uuid
+        type: string
+      sequence:
+        example: 1
+        type: integer
+      share_bps:
+        example: 5000
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/model.MerchantSettlementInstallmentStatus'
+        example: pending
+      succeeded_at:
+        type: string
+    type: object
   merchantterminalrs.GetResponseSchema:
     properties:
       active_credential:
@@ -3806,6 +4300,46 @@ definitions:
     type: string
     x-enum-varnames:
     - IRJurisdiction
+  model.MerchantCommissionStatus:
+    enum:
+    - assessed
+    - canceled
+    - adjusted
+    type: string
+    x-enum-varnames:
+    - AssessedMerchantCommissionStatus
+    - CanceledMerchantCommissionStatus
+    - AdjustedMerchantCommissionStatus
+  model.MerchantSettlementInstallmentStatus:
+    enum:
+    - pending
+    - claimed
+    - sent
+    - succeeded
+    - failed
+    - canceled
+    - adjusted
+    type: string
+    x-enum-varnames:
+    - PendingMerchantSettlementInstallmentStatus
+    - ClaimedMerchantSettlementInstallmentStatus
+    - SentMerchantSettlementInstallmentStatus
+    - SucceededMerchantSettlementInstallmentStatus
+    - FailedMerchantSettlementInstallmentStatus
+    - CanceledMerchantSettlementInstallmentStatus
+    - AdjustedMerchantSettlementInstallmentStatus
+  model.MerchantSettlementPlanStatus:
+    enum:
+    - pending
+    - canceled
+    - completed
+    - adjusted
+    type: string
+    x-enum-varnames:
+    - PendingMerchantSettlementPlanStatus
+    - CanceledMerchantSettlementPlanStatus
+    - CompletedMerchantSettlementPlanStatus
+    - AdjustedMerchantSettlementPlanStatus
   model.MerchantStatus:
     enum:
     - pending_review
@@ -8935,6 +9469,444 @@ paths:
       summary: Transfer a credit owner to organizational credit scope
       tags:
       - Business Partners Admin
+  /api/v1/admin/business/partners/{id}/obligations:
+    get:
+      description: |-
+        Returns the contracts a business partner historically stood behind, newest first, with their unpaid installments. Contracts of terminated memberships and expired guarantees are included. An empty list is HTTP 200, not 404.
+        Requires bnpl:businesspartners:read:any.
+      parameters:
+      - description: Business partner UUID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page size, 1 to 99 (default 10)
+        in: query
+        maximum: 99
+        minimum: 1
+        name: limit
+        type: integer
+      - description: 'Keyset cursor: last contract_id from the previous page'
+        format: uuid
+        in: query
+        name: after_id
+        type: string
+      - description: 'Keyset cursor: last contract_created_at (RFC3339Nano) from the
+          previous page'
+        in: query
+        name: after_created_at
+        type: string
+      - description: Authenticated administrator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:businesspartners:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Obligations listed
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/businesspartnerrs.ObligationListSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: List business partner obligations (admin)
+      tags:
+      - Business Partners Admin
+  /api/v1/admin/contracts/{contract_id}/merchant-commission:
+    get:
+      description: |-
+        Returns the assessed BNPL merchant commission snapshot of a contract, including policy identity and evidence metadata.
+        Requires bnpl:merchantcommissions:read:any.
+        An unknown contract is CONTRACT_NOT_FOUND (404). A valid contract without an assessed commission (for example while assessment is disabled) is RESOURCE_NOT_FOUND (404).
+      parameters:
+      - description: Contract UUID
+        format: uuid
+        in: path
+        name: contract_id
+        required: true
+        type: string
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchantcommissions:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Merchant commission returned
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchantsettlementrs.AdminCommissionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Get merchant commission of a contract (admin)
+      tags:
+      - Merchant Commission Admin
+  /api/v1/admin/contracts/{contract_id}/merchant-settlement-plan:
+    get:
+      description: |-
+        Returns the frozen merchant settlement plan of a contract with its installments ordered by sequence, including payout claim state and Financial Core evidence.
+        Requires bnpl:merchantsettlements:read:any.
+        An unknown contract is CONTRACT_NOT_FOUND (404). A valid contract without a plan is RESOURCE_NOT_FOUND (404). A plan without installments returns installments: [] with HTTP 200.
+      parameters:
+      - description: Contract UUID
+        format: uuid
+        in: path
+        name: contract_id
+        required: true
+        type: string
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchantsettlements:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Merchant settlement plan returned
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchantsettlementrs.AdminSettlementPlanSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Get merchant settlement plan of a contract (admin)
+      tags:
+      - Merchant Settlement Admin
   /api/v1/admin/credits/allocation/defaults:
     get:
       description: Requires bnpl:credit:allocations:read:any.
@@ -17722,6 +18694,387 @@ paths:
       summary: Validate a hypothetical policy document
       tags:
       - Policy Maker
+  /api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Starts an installment repayment where the business partner is the payer, the contract customer stays the debtor, and the authenticated operator is recorded as the actor.
+        The contract must be historically linked to the partner. A terminated membership or an expired guarantee does not block paying prior obligations, and paying never reactivates expired credit.
+        The caller must hold an approved, currently valid signing authority for the partner. Installments are paid in sequence. Requires Idempotency-Key.
+        Returns 202 when newly queued and 200 on idempotent replay. Until Financial Core accepts a business partner payer, the attempt is recorded and the request fails with 503 error.financial_core_business_partner_payer_not_ready; nothing is charged and the attempt expires on its own.
+        Requires bnpl:payments:start:businesspartner.
+      parameters:
+      - description: Business partner UUID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Contract UUID
+        format: uuid
+        in: path
+        name: contract_id
+        required: true
+        type: string
+      - description: Installment UUID
+        format: uuid
+        in: path
+        name: installment_id
+        required: true
+        type: string
+      - description: Payment attempt request
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/businesspartnerrs.PayObligationRequestSchema'
+      - description: Client idempotency token (max 256 characters)
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Authenticated operator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:payments:start:businesspartner
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Idempotent replay of an existing payment attempt
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/businesspartnerrs.PayObligationSuccessSchema'
+        "202":
+          description: Payment attempt queued
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/businesspartnerrs.PayObligationSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Pay an obligation as business partner
+      tags:
+      - Business Partner Panel
+  /api/v1/business/partners/{id}/obligations:
+    get:
+      description: |-
+        Returns the contracts the business partner historically stood behind, newest first, with their unpaid installments. Contracts of terminated memberships and expired guarantees are included. An empty list is HTTP 200, not 404.
+        The caller must hold an approved, currently valid signing authority for the partner; otherwise the request is forbidden.
+        Requires bnpl:obligations:read:businesspartner.
+      parameters:
+      - description: Business partner UUID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page size, 1 to 99 (default 10)
+        in: query
+        maximum: 99
+        minimum: 1
+        name: limit
+        type: integer
+      - description: 'Keyset cursor: last contract_id from the previous page'
+        format: uuid
+        in: query
+        name: after_id
+        type: string
+      - description: 'Keyset cursor: last contract_created_at (RFC3339Nano) from the
+          previous page'
+        in: query
+        name: after_created_at
+        type: string
+      - description: Authenticated operator subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:obligations:read:businesspartner
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Obligations listed
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/businesspartnerrs.ObligationListSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: List my business partner obligations
+      tags:
+      - Business Partner Panel
   /api/v1/checkout-decisions:
     post:
       consumes:
@@ -20722,6 +22075,328 @@ paths:
       summary: Download my agreement document
       tags:
       - Merchant Agreements
+  /api/v1/merchant/contracts/{contract_id}/commission:
+    get:
+      description: |-
+        Returns the assessed BNPL commission of a contract belonging to the authenticated merchant.
+        Requires bnpl:merchantcommissions:read:merchant and a merchant-wide outlet scope (ALL_OUTLETS).
+        A contract that does not exist or belongs to another merchant is CONTRACT_NOT_FOUND (404). A valid contract without an assessed commission is RESOURCE_NOT_FOUND (404).
+      parameters:
+      - description: Contract UUID
+        format: uuid
+        in: path
+        name: contract_id
+        required: true
+        type: string
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Merchant identity resolved by the trusted Gateway (merchant_profiles.external_merchant_id)
+        format: uuid
+        in: header
+        name: x-auth-merchant-id
+        required: true
+        type: string
+      - description: Gateway outlet scope; must be ALL_OUTLETS
+        enum:
+        - ALL_OUTLETS
+        - SELECTED_OUTLETS
+        in: header
+        name: x-auth-outlet-scope
+        required: true
+        type: string
+      - description: JSON array of outlet UUIDs; [] for ALL_OUTLETS
+        example: '[]'
+        in: header
+        name: x-auth-outlet-ids
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchantcommissions:read:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Merchant commission returned
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchantsettlementrs.MerchantCommissionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Get commission of a merchant contract
+      tags:
+      - Merchant Commission
+  /api/v1/merchant/contracts/{contract_id}/settlement-plan:
+    get:
+      description: |-
+        Returns the merchant settlement plan and installments of a contract belonging to the authenticated merchant.
+        Requires bnpl:merchantsettlements:read:merchant and a merchant-wide outlet scope (ALL_OUTLETS).
+        A contract that does not exist or belongs to another merchant is CONTRACT_NOT_FOUND (404). A valid contract without a plan is RESOURCE_NOT_FOUND (404). A plan without installments returns installments: [] with HTTP 200.
+      parameters:
+      - description: Contract UUID
+        format: uuid
+        in: path
+        name: contract_id
+        required: true
+        type: string
+      - description: Authenticated subject UUID issued by Identity Service
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Merchant identity resolved by the trusted Gateway (merchant_profiles.external_merchant_id)
+        format: uuid
+        in: header
+        name: x-auth-merchant-id
+        required: true
+        type: string
+      - description: Gateway outlet scope; must be ALL_OUTLETS
+        enum:
+        - ALL_OUTLETS
+        - SELECTED_OUTLETS
+        in: header
+        name: x-auth-outlet-scope
+        required: true
+        type: string
+      - description: JSON array of outlet UUIDs; [] for ALL_OUTLETS
+        example: '[]'
+        in: header
+        name: x-auth-outlet-ids
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchantsettlements:read:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional; reused when present otherwise generated. Always returned.
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Merchant settlement plan returned
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchantsettlementrs.MerchantSettlementPlanSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Get settlement plan of a merchant contract
+      tags:
+      - Merchant Settlement
   /api/v1/merchant/financingeligibilities:
     get:
       description: |-

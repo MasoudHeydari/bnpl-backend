@@ -189,6 +189,36 @@ var privileges = []TablePrivilegePolicy{
 		UpdateColumns: []string{"enabled", "updated_at"},
 	},
 	{
+		Schema: "bnpl", Table: "merchant_commissions", Migration: PrivilegeMigration,
+		Description:   "Immutable commission snapshot per contract; only lifecycle status, history metadata, and update time are column-granted.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"status", "metadata", "updated_at"},
+	},
+	{
+		Schema: "bnpl", Table: "merchant_commission_quotes", Migration: PrivilegeMigration,
+		Description:   "Commission quote pinned before the first Financial Core entitlement call; insert-only so retries replay the recognized fee.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{},
+	},
+	{
+		Schema: "bnpl", Table: "merchant_settlement_plans", Migration: PrivilegeMigration,
+		Description:   "Frozen gross/commission/net settlement plan per contract; only lifecycle status, recoverable amount, history metadata, and update time are column-granted.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"status", "recoverable_amount_minor", "metadata", "updated_at"},
+	},
+	{
+		Schema: "bnpl", Table: "merchant_settlement_installments", Migration: PrivilegeMigration,
+		Description:   "Scheduled merchant payout shares; schedule identity and idempotency key are read-only, claim lease, payout lifecycle, FC evidence, and revised unpaid amount are column-granted.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"amount_minor", "claim_owner", "claim_until", "financial_settlement_attempt_id", "financial_settlement_instruction_id", "last_error_code", "metadata", "status", "succeeded_at", "updated_at"},
+	},
+	{
+		Schema: "bnpl", Table: "payment_attempt_payers", Migration: PrivilegeMigration,
+		Description:   "Immutable BusinessPartner payer and operator attribution per payment attempt; no UPDATE columns are granted.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{},
+	},
+	{
 		Schema: "bnpl", Table: "credit_kinds", Migration: PrivilegeMigration,
 		Description:   "Registered credit kinds; read-only for Runtime, new kinds arrive through reviewed migrations.",
 		Operations:    []Operation{SelectOperation},
@@ -221,7 +251,7 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:67ffb7bc0eeae03886d4cc6bbc5589f18e21a3c421f53a145ab9839ac84bf250"
+const PrivilegeMigrationSHA256 = "sha256:fede43407d7229f6c238677ade66dcf99a1afe1cde2c5554fe422f2abee21f73"
 
 const PermissionHistoryMigration = "000_schema.sql"
-const PermissionHistoryMigrationSHA256 = "sha256:67ffb7bc0eeae03886d4cc6bbc5589f18e21a3c421f53a145ab9839ac84bf250"
+const PermissionHistoryMigrationSHA256 = "sha256:fede43407d7229f6c238677ade66dcf99a1afe1cde2c5554fe422f2abee21f73"

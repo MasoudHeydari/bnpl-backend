@@ -13,9 +13,17 @@ import (
 
 // CreatePaymentAttemptInput carries installment repayment initiation inputs.
 //
-// ExternalSubjectID is the authenticated Identity Service subject ID
-// (x-auth-subject-id / customer_profiles.external_subject_id). Ownership checks use the
-// resolved customer_profiles.id against contracts.customer_id.
+// Self-paid repayment: ExternalSubjectID is the authenticated Identity Service
+// subject ID (x-auth-subject-id / customer_profiles.external_subject_id).
+// Ownership checks use the resolved customer_profiles.id against
+// contracts.customer_id. Payer is nil or the same customer and
+// ActorSubjectID is empty.
+//
+// Business partner repayment: Payer is a business partner reference,
+// ActorSubjectID is the authenticated operator, and ExternalSubjectID is
+// empty. The contract must be historically linked to the partner; the debtor
+// is taken from the contract. Callers must authorize the operator for the
+// partner before calling.
 type CreatePaymentAttemptInput struct {
 	// TenantID identifies the tenant.
 	TenantID model.TenantID
@@ -40,6 +48,10 @@ type CreatePaymentAttemptInput struct {
 	// Payer optionally identifies who funds the payment session. Nil means the
 	// contract customer (debtor) pays for themselves.
 	Payer *model.PayerRef
+
+	// ActorSubjectID is the operator who starts a business partner payment.
+	// It is required with a business partner Payer and forbidden otherwise.
+	ActorSubjectID model.SubjectID
 }
 
 // CreatePaymentAttemptOutput reports installment repayment initiation results.
@@ -76,27 +88,20 @@ func (uc *UseCase) CreatePaymentAttempt(
 			return conn.Tx(
 				ctx,
 				func(ctx context.Context, tx repo.Tx) error {
-					customerProfileQ := uc.customerProfile.Tx(tx)
 					contractQ := uc.contract.Tx(tx)
 					installmentQ := uc.installment.Tx(tx)
 					installmentChargeQ := uc.installmentCharge.Tx(tx)
 					paymentAttemptQ := uc.paymentAttempt.Tx(tx)
+					paymentAttemptPayerQ := uc.paymentAttemptPayer.Tx(tx)
 					outboxQ := uc.outbox.Tx(tx)
 
-					profile, profileErr := customerProfileQ.LockByExternalSubjectID(ctx, input.ExternalSubjectID)
-					if profileErr != nil {
-						if cerr.IsCode(profileErr, cerr.CodeResourceNotFound) {
-							return contractDoesNotBelongToCustomerError(profileErr)
-						}
-
-						return profileErr
+					party, partyErr := uc.resolveRepaymentParty(ctx, tx, input)
+					if partyErr != nil {
+						return partyErr
 					}
 
-					customerID := profile.ID
-
-					if _, payerErr := resolveAndValidateRepaymentPayer(input, customerID); payerErr != nil {
-						return payerErr
-					}
+					customerID := party.DebtorCustomerID
+					fingerprintContext := party.fingerprintContext(input)
 
 					// Exact idempotent replay takes precedence over dynamic
 					// priority eligibility so a previously accepted attempt is
@@ -124,11 +129,7 @@ func (uc *UseCase) CreatePaymentAttempt(
 							customerID,
 							contractRow.Currency,
 							input.Channel,
-							paymentAttemptFingerprintContext{
-								TenantID:     input.TenantID.String(),
-								ContextID:    input.ContextID.String(),
-								ProviderCode: input.ProviderCode,
-							},
+							fingerprintContext,
 						)
 						if existing.RequestFingerprint != fingerprint {
 							return idempotencyKeyConflictError(
@@ -195,11 +196,14 @@ func (uc *UseCase) CreatePaymentAttempt(
 						return nextErr
 					}
 
-					priorityCandidates := make([]repaymentpriorityv1.Candidate, 0, len(nextPerContract))
-					for _, row := range nextPerContract {
-						priorityCandidates = append(priorityCandidates, repaymentpriorityv1.Candidate{
-							Installment: row,
-						})
+					priorityCandidates, candidatesErr := uc.repaymentPriorityCandidates(
+						ctx,
+						tx,
+						party,
+						nextPerContract,
+					)
+					if candidatesErr != nil {
+						return candidatesErr
 					}
 
 					selection := repaymentpriorityv1.New().Select(priorityCandidates, now)
@@ -240,17 +244,23 @@ func (uc *UseCase) CreatePaymentAttempt(
 						return cerr.InternalError(fmt.Errorf("%s: payment attempt snapshot total is inconsistent", op))
 					}
 
+					// An organizational payer that Financial Core cannot accept
+					// yet must not leave an active attempt behind: it would hold
+					// the installment's single in-flight slot and block the
+					// debtor's own repayment until the session TTL.
+					if party.isBusinessPartner() {
+						if payerErr := validateFinancialCoreRepaymentPayer(input); payerErr != nil {
+							return payerErr
+						}
+					}
+
 					fingerprint := paymentAttemptRequestFingerprint(
 						input.ContractID,
 						input.InstallmentID,
 						customerID,
 						contractRow.Currency,
 						input.Channel,
-						paymentAttemptFingerprintContext{
-							TenantID:     input.TenantID.String(),
-							ContextID:    input.ContextID.String(),
-							ProviderCode: input.ProviderCode,
-						},
+						fingerprintContext,
 					)
 
 					created, createErr := paymentAttemptQ.CreateWithItems(
@@ -294,6 +304,15 @@ func (uc *UseCase) CreatePaymentAttempt(
 					bound.Items = created.Items
 					created = bound
 
+					if party.isBusinessPartner() {
+						if _, payerErr := paymentAttemptPayerQ.Create(
+							ctx,
+							party.paymentAttemptPayer(created.ID, now),
+						); payerErr != nil {
+							return fmt.Errorf("%s: record business partner payer: %w", op, payerErr)
+						}
+					}
+
 					if err := uc.insertCreatePaymentAttemptAuditOutbox(
 						ctx,
 						outboxQ,
@@ -301,6 +320,7 @@ func (uc *UseCase) CreatePaymentAttempt(
 						installmentRepaymentAuditFacts{
 							ExternalSubjectID: input.ExternalSubjectID,
 							CustomerID:        customerID,
+							Party:             party,
 							Installment:       installmentRow,
 							Charges:           charges,
 						},
@@ -361,8 +381,8 @@ func validateCreatePaymentAttemptInput(input CreatePaymentAttemptInput) error {
 		return installmentIDRequiredError()
 	}
 
-	if input.ExternalSubjectID.IsZero() {
-		return externalSubjectIDRequiredError()
+	if err := validateCreatePaymentAttemptParty(input); err != nil {
+		return err
 	}
 
 	if strings.TrimSpace(input.IdempotencyKey) == "" ||
@@ -378,10 +398,34 @@ func validateCreatePaymentAttemptInput(input CreatePaymentAttemptInput) error {
 		return providerCodeTooLongError()
 	}
 
+	return nil
+}
+
+func validateCreatePaymentAttemptParty(input CreatePaymentAttemptInput) error {
 	if input.Payer != nil {
 		if err := input.Payer.Validate(); err != nil {
 			return payerRefInvalidError()
 		}
+	}
+
+	if isBusinessPartnerRepayment(input) {
+		if input.ActorSubjectID.IsZero() {
+			return actorSubjectIDRequiredError()
+		}
+
+		if !input.ExternalSubjectID.IsZero() {
+			return payerRefInvalidError()
+		}
+
+		return nil
+	}
+
+	if input.ExternalSubjectID.IsZero() {
+		return externalSubjectIDRequiredError()
+	}
+
+	if !input.ActorSubjectID.IsZero() {
+		return payerRefInvalidError()
 	}
 
 	return nil

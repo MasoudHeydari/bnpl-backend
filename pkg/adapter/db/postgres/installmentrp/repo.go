@@ -54,6 +54,13 @@ func (q connQueryer) ListByDecisionID(
 	return ListByDecisionID(ctx, q.Conn, decisionID)
 }
 
+func (q connQueryer) ListUnpaidByContractIDs(
+	ctx context.Context,
+	contractIDs []model.ContractID,
+) ([]model.Installment, error) {
+	return ListUnpaidByContractIDs(ctx, q.Conn, contractIDs)
+}
+
 func (q connQueryer) ListUnpaidByCustomerID(
 	ctx context.Context,
 	customerID model.CustomerID,
@@ -143,6 +150,13 @@ func (q txQueryer) ListByDecisionID(
 	decisionID model.DecisionID,
 ) ([]model.Installment, error) {
 	return ListByDecisionID(ctx, q.Tx, decisionID)
+}
+
+func (q txQueryer) ListUnpaidByContractIDs(
+	ctx context.Context,
+	contractIDs []model.ContractID,
+) ([]model.Installment, error) {
+	return ListUnpaidByContractIDs(ctx, q.Tx, contractIDs)
 }
 
 func (q txQueryer) ListUnpaidByCustomerID(

@@ -18,6 +18,7 @@ import (
 	extidentityorg "github.com/parstis/bnpl-backend/pkg/core/external/identityorg"
 	extinstallmentpayment "github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 )
 
@@ -62,6 +63,10 @@ type External struct {
 
 	// ContractCancellationClient requests contract cancellation from Financial Core.
 	ContractCancellationClient extcontractcancellation.Client
+
+	// MerchantSettlementClient pays net merchant settlement through Financial
+	// Core. Its default noop mode reports the capability as unsupported.
+	MerchantSettlementClient extmerchantsettlement.Client
 
 	// closers tracks closable transports created during NewExternal.
 	closers []io.Closer
@@ -238,6 +243,19 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.ContractCancellationClient, err = a.Config.NewExternalContractCancellationClient()
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external contract cancellation client: %w", op, err)
+	}
+
+	var merchantSettlementCloser io.Closer
+	external.MerchantSettlementClient, merchantSettlementCloser, err = a.Config.NewExternalMerchantSettlementClient(
+		a.Infrastructure.CircuitBreaker,
+		traceOptions...,
+	)
+	if err != nil {
+		return External{}, fmt.Errorf("%s: initialize external merchant settlement client: %w", op, err)
+	}
+
+	if merchantSettlementCloser != nil {
+		external.closers = append(external.closers, merchantSettlementCloser)
 	}
 
 	return external, nil

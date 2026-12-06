@@ -74,6 +74,11 @@ const (
 	// temporarily unavailable.
 	CodeServiceUnavailable Code = "SERVICE_UNAVAILABLE"
 
+	// CodePDFRendererUnavailable indicates that no suitable PDF rendering
+	// provider is configured (for example development noop). Agreement
+	// generation must fail closed; callers must not invent a document.
+	CodePDFRendererUnavailable Code = "PDF_RENDERER_UNAVAILABLE"
+
 	// CodeExternalServiceUnavailable indicates that an outbound external
 	// dependency (for example Financial Core, Customer, or Notification) could
 	// not be reached. Transports map this to Bad Gateway.
@@ -292,6 +297,9 @@ func DefaultMessageKey(code Code) MessageKey {
 	case CodeServiceUnavailable:
 		return "error.default.service_unavailable"
 
+	case CodePDFRendererUnavailable:
+		return "error.pdf_renderer_unavailable"
+
 	case CodeExternalServiceUnavailable:
 		return "error.default.external_service_unavailable"
 
@@ -391,6 +399,12 @@ func Conflict(err error, data ...any) *Error {
 // ServiceUnavailable indicates that a required dependency is temporarily unavailable.
 func ServiceUnavailable(err error, data ...any) *Error {
 	return newError(CodeServiceUnavailable, err, data...)
+}
+
+// PDFRendererUnavailable indicates that no suitable PDF rendering provider is
+// configured. The public message is stable; the cause remains private.
+func PDFRendererUnavailable(err error, data ...any) *Error {
+	return newError(CodePDFRendererUnavailable, err, data...)
 }
 
 // ExternalServiceUnavailable indicates that an outbound external dependency

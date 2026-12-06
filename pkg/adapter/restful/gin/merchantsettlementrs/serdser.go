@@ -1,0 +1,286 @@
+package merchantsettlementrs
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
+)
+
+func parseContractID(c *gin.Context) (model.ContractID, bool) {
+	contractID, err := model.ParseContractID(c.Param("contract_id"))
+	if err != nil || contractID.IsZero() {
+		serdser.SerValidationErr(c, "contract_id", "validation.contract_id_invalid")
+
+		return model.ContractID{}, false
+	}
+
+	return contractID, true
+}
+
+func merchantIDFromContext(c *gin.Context) (model.ExternalMerchantID, bool) {
+	const op = "merchantsettlementrs.merchantIDFromContext"
+
+	workspace, ok := permission.MerchantWorkspaceFromContext(c.Request.Context())
+	if !ok {
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: merchant workspace is missing", op)))
+
+		return model.ExternalMerchantID{}, false
+	}
+
+	return workspace.MerchantID, true
+}
+
+// adminCommissionResponse is the full operator view of a merchant commission.
+type adminCommissionResponse struct {
+	ID                       model.MerchantCommissionID     `json:"id" format:"uuid" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	ContractID               model.ContractID               `json:"contract_id" format:"uuid" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7"`
+	MerchantProfileID        model.MerchantProfileID        `json:"merchant_profile_id" format:"uuid" example:"1b4e28ba-2fa1-11d2-883f-0016d3cca427"`
+	PurchaseChannel          model.PurchaseChannel          `json:"purchase_channel" example:"online"`
+	FinancingPlanCode        string                         `json:"financing_plan_code,omitempty" example:"PAY_IN_4"`
+	GrossPurchaseAmountMinor uint64                         `json:"gross_purchase_amount_minor" example:"100000000"`
+	CommissionRateBPS        int                            `json:"commission_rate_bps" example:"250"`
+	CommissionAmountMinor    uint64                         `json:"commission_amount_minor" example:"2500000"`
+	Currency                 model.Currency                 `json:"currency" example:"IRR"`
+	PolicyID                 string                         `json:"policy_id" example:"merchant-commission-default"`
+	PolicyVersion            string                         `json:"policy_version" example:"1"`
+	AgreementID              *model.AgreementID             `json:"agreement_id,omitempty" format:"uuid"`
+	Status                   model.MerchantCommissionStatus `json:"status" example:"assessed"`
+	ActivationRecognizedAt   time.Time                      `json:"activation_recognized_at" example:"2026-08-09T12:00:00Z"`
+	Metadata                 json.RawMessage                `json:"metadata" swaggertype:"object"`
+	CreatedAt                time.Time                      `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	UpdatedAt                time.Time                      `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+}
+
+func toAdminCommissionResponse(commission model.MerchantCommission) adminCommissionResponse {
+	return adminCommissionResponse{
+		ID:                       commission.ID,
+		ContractID:               commission.ContractID,
+		MerchantProfileID:        commission.MerchantProfileID,
+		PurchaseChannel:          commission.PurchaseChannel,
+		FinancingPlanCode:        commission.FinancingPlanCode,
+		GrossPurchaseAmountMinor: commission.GrossPurchaseAmountMinor,
+		CommissionRateBPS:        commission.CommissionRateBPS,
+		CommissionAmountMinor:    commission.CommissionAmountMinor,
+		Currency:                 commission.Currency,
+		PolicyID:                 commission.PolicyID,
+		PolicyVersion:            commission.PolicyVersion,
+		AgreementID:              commission.AgreementID,
+		Status:                   commission.Status,
+		ActivationRecognizedAt:   commission.ActivationRecognizedAt,
+		Metadata:                 normalizeMetadata(commission.Metadata),
+		CreatedAt:                commission.CreatedAt,
+		UpdatedAt:                commission.UpdatedAt,
+	}
+}
+
+// merchantCommissionResponse is the merchant-facing commission view. Policy
+// identity, internal merchant profile id, and evidence metadata are omitted.
+type merchantCommissionResponse struct {
+	ID                       model.MerchantCommissionID     `json:"id" format:"uuid" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	ContractID               model.ContractID               `json:"contract_id" format:"uuid" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7"`
+	PurchaseChannel          model.PurchaseChannel          `json:"purchase_channel" example:"online"`
+	FinancingPlanCode        string                         `json:"financing_plan_code,omitempty" example:"PAY_IN_4"`
+	GrossPurchaseAmountMinor uint64                         `json:"gross_purchase_amount_minor" example:"100000000"`
+	CommissionRateBPS        int                            `json:"commission_rate_bps" example:"250"`
+	CommissionAmountMinor    uint64                         `json:"commission_amount_minor" example:"2500000"`
+	Currency                 model.Currency                 `json:"currency" example:"IRR"`
+	AgreementID              *model.AgreementID             `json:"agreement_id,omitempty" format:"uuid"`
+	Status                   model.MerchantCommissionStatus `json:"status" example:"assessed"`
+	ActivationRecognizedAt   time.Time                      `json:"activation_recognized_at" example:"2026-08-09T12:00:00Z"`
+	CreatedAt                time.Time                      `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	UpdatedAt                time.Time                      `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+}
+
+func toMerchantCommissionResponse(commission model.MerchantCommission) merchantCommissionResponse {
+	return merchantCommissionResponse{
+		ID:                       commission.ID,
+		ContractID:               commission.ContractID,
+		PurchaseChannel:          commission.PurchaseChannel,
+		FinancingPlanCode:        commission.FinancingPlanCode,
+		GrossPurchaseAmountMinor: commission.GrossPurchaseAmountMinor,
+		CommissionRateBPS:        commission.CommissionRateBPS,
+		CommissionAmountMinor:    commission.CommissionAmountMinor,
+		Currency:                 commission.Currency,
+		AgreementID:              commission.AgreementID,
+		Status:                   commission.Status,
+		ActivationRecognizedAt:   commission.ActivationRecognizedAt,
+		CreatedAt:                commission.CreatedAt,
+		UpdatedAt:                commission.UpdatedAt,
+	}
+}
+
+// adminSettlementInstallmentResponse is the full operator view of one
+// settlement installment, including payout claim and Financial Core evidence.
+type adminSettlementInstallmentResponse struct {
+	ID                               model.MerchantSettlementInstallmentID     `json:"id" format:"uuid" example:"9b2e28ba-2fa1-11d2-883f-0016d3cca427"`
+	PlanID                           model.MerchantSettlementPlanID            `json:"plan_id" format:"uuid" example:"5a1e28ba-2fa1-11d2-883f-0016d3cca427"`
+	Sequence                         int                                       `json:"sequence" example:"1"`
+	ShareBPS                         int                                       `json:"share_bps" example:"5000"`
+	AmountMinor                      uint64                                    `json:"amount_minor" example:"48750000"`
+	DueAt                            time.Time                                 `json:"due_at" example:"2026-08-12T20:30:00Z"`
+	Status                           model.MerchantSettlementInstallmentStatus `json:"status" example:"pending"`
+	ClaimOwner                       *string                                   `json:"claim_owner,omitempty"`
+	ClaimUntil                       *time.Time                                `json:"claim_until,omitempty"`
+	IdempotencyKey                   string                                    `json:"idempotency_key"`
+	FinancialSettlementInstructionID *string                                   `json:"financial_settlement_instruction_id,omitempty"`
+	FinancialSettlementAttemptID     *string                                   `json:"financial_settlement_attempt_id,omitempty"`
+	LastErrorCode                    *string                                   `json:"last_error_code,omitempty"`
+	SucceededAt                      *time.Time                                `json:"succeeded_at,omitempty"`
+	Metadata                         json.RawMessage                           `json:"metadata" swaggertype:"object"`
+	CreatedAt                        time.Time                                 `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	UpdatedAt                        time.Time                                 `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+}
+
+// adminSettlementPlanResponse is the full operator view of a settlement plan
+// with its installments. Installments is always an array, never null.
+type adminSettlementPlanResponse struct {
+	ID                       model.MerchantSettlementPlanID       `json:"id" format:"uuid" example:"5a1e28ba-2fa1-11d2-883f-0016d3cca427"`
+	ContractID               model.ContractID                     `json:"contract_id" format:"uuid" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7"`
+	MerchantCommissionID     model.MerchantCommissionID           `json:"merchant_commission_id" format:"uuid" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	MerchantProfileID        model.MerchantProfileID              `json:"merchant_profile_id" format:"uuid" example:"1b4e28ba-2fa1-11d2-883f-0016d3cca427"`
+	GrossPurchaseAmountMinor uint64                               `json:"gross_purchase_amount_minor" example:"100000000"`
+	CommissionAmountMinor    uint64                               `json:"commission_amount_minor" example:"2500000"`
+	NetSettlementAmountMinor uint64                               `json:"net_settlement_amount_minor" example:"97500000"`
+	Currency                 model.Currency                       `json:"currency" example:"IRR"`
+	PolicyID                 string                               `json:"policy_id" example:"merchant-settlement-default"`
+	PolicyVersion            string                               `json:"policy_version" example:"1"`
+	AgreementID              *model.AgreementID                   `json:"agreement_id,omitempty" format:"uuid"`
+	Status                   model.MerchantSettlementPlanStatus   `json:"status" example:"pending"`
+	ActivationRecognizedAt   time.Time                            `json:"activation_recognized_at" example:"2026-08-09T12:00:00Z"`
+	RecoverableAmountMinor   uint64                               `json:"recoverable_amount_minor" example:"0"`
+	Metadata                 json.RawMessage                      `json:"metadata" swaggertype:"object"`
+	CreatedAt                time.Time                            `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	UpdatedAt                time.Time                            `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+	Installments             []adminSettlementInstallmentResponse `json:"installments"`
+}
+
+func toAdminSettlementPlanResponse(view merchantsettlementuc.SettlementPlanView) adminSettlementPlanResponse {
+	plan := view.Plan
+	installments := make([]adminSettlementInstallmentResponse, 0, len(view.Installments))
+
+	for _, item := range view.Installments {
+		installments = append(installments, adminSettlementInstallmentResponse{
+			ID:                               item.ID,
+			PlanID:                           item.PlanID,
+			Sequence:                         item.Sequence,
+			ShareBPS:                         item.ShareBPS,
+			AmountMinor:                      item.AmountMinor,
+			DueAt:                            item.DueAt,
+			Status:                           item.Status,
+			ClaimOwner:                       item.ClaimOwner,
+			ClaimUntil:                       item.ClaimUntil,
+			IdempotencyKey:                   item.IdempotencyKey,
+			FinancialSettlementInstructionID: item.FinancialSettlementInstructionID,
+			FinancialSettlementAttemptID:     item.FinancialSettlementAttemptID,
+			LastErrorCode:                    item.LastErrorCode,
+			SucceededAt:                      item.SucceededAt,
+			Metadata:                         normalizeMetadata(item.Metadata),
+			CreatedAt:                        item.CreatedAt,
+			UpdatedAt:                        item.UpdatedAt,
+		})
+	}
+
+	return adminSettlementPlanResponse{
+		ID:                       plan.ID,
+		ContractID:               plan.ContractID,
+		MerchantCommissionID:     plan.MerchantCommissionID,
+		MerchantProfileID:        plan.MerchantProfileID,
+		GrossPurchaseAmountMinor: plan.GrossPurchaseAmountMinor,
+		CommissionAmountMinor:    plan.CommissionAmountMinor,
+		NetSettlementAmountMinor: plan.NetSettlementAmountMinor,
+		Currency:                 plan.Currency,
+		PolicyID:                 plan.PolicyID,
+		PolicyVersion:            plan.PolicyVersion,
+		AgreementID:              plan.AgreementID,
+		Status:                   plan.Status,
+		ActivationRecognizedAt:   plan.ActivationRecognizedAt,
+		RecoverableAmountMinor:   plan.RecoverableAmountMinor,
+		Metadata:                 normalizeMetadata(plan.Metadata),
+		CreatedAt:                plan.CreatedAt,
+		UpdatedAt:                plan.UpdatedAt,
+		Installments:             installments,
+	}
+}
+
+// merchantSettlementInstallmentResponse is the merchant-facing installment
+// view. Worker claim state, idempotency key, Financial Core identifiers, error
+// codes, and metadata are omitted.
+type merchantSettlementInstallmentResponse struct {
+	ID          model.MerchantSettlementInstallmentID     `json:"id" format:"uuid" example:"9b2e28ba-2fa1-11d2-883f-0016d3cca427"`
+	Sequence    int                                       `json:"sequence" example:"1"`
+	ShareBPS    int                                       `json:"share_bps" example:"5000"`
+	AmountMinor uint64                                    `json:"amount_minor" example:"48750000"`
+	DueAt       time.Time                                 `json:"due_at" example:"2026-08-12T20:30:00Z"`
+	Status      model.MerchantSettlementInstallmentStatus `json:"status" example:"pending"`
+	SucceededAt *time.Time                                `json:"succeeded_at,omitempty"`
+}
+
+// merchantSettlementPlanResponse is the merchant-facing settlement plan view.
+// Installments is always an array, never null.
+type merchantSettlementPlanResponse struct {
+	ID                       model.MerchantSettlementPlanID          `json:"id" format:"uuid" example:"5a1e28ba-2fa1-11d2-883f-0016d3cca427"`
+	ContractID               model.ContractID                        `json:"contract_id" format:"uuid" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7"`
+	MerchantCommissionID     model.MerchantCommissionID              `json:"merchant_commission_id" format:"uuid" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6"`
+	GrossPurchaseAmountMinor uint64                                  `json:"gross_purchase_amount_minor" example:"100000000"`
+	CommissionAmountMinor    uint64                                  `json:"commission_amount_minor" example:"2500000"`
+	NetSettlementAmountMinor uint64                                  `json:"net_settlement_amount_minor" example:"97500000"`
+	Currency                 model.Currency                          `json:"currency" example:"IRR"`
+	AgreementID              *model.AgreementID                      `json:"agreement_id,omitempty" format:"uuid"`
+	Status                   model.MerchantSettlementPlanStatus      `json:"status" example:"pending"`
+	ActivationRecognizedAt   time.Time                               `json:"activation_recognized_at" example:"2026-08-09T12:00:00Z"`
+	RecoverableAmountMinor   uint64                                  `json:"recoverable_amount_minor" example:"0"`
+	CreatedAt                time.Time                               `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	UpdatedAt                time.Time                               `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+	Installments             []merchantSettlementInstallmentResponse `json:"installments"`
+}
+
+func toMerchantSettlementPlanResponse(view merchantsettlementuc.SettlementPlanView) merchantSettlementPlanResponse {
+	plan := view.Plan
+	installments := make([]merchantSettlementInstallmentResponse, 0, len(view.Installments))
+
+	for _, item := range view.Installments {
+		installments = append(installments, merchantSettlementInstallmentResponse{
+			ID:          item.ID,
+			Sequence:    item.Sequence,
+			ShareBPS:    item.ShareBPS,
+			AmountMinor: item.AmountMinor,
+			DueAt:       item.DueAt,
+			Status:      item.Status,
+			SucceededAt: item.SucceededAt,
+		})
+	}
+
+	return merchantSettlementPlanResponse{
+		ID:                       plan.ID,
+		ContractID:               plan.ContractID,
+		MerchantCommissionID:     plan.MerchantCommissionID,
+		GrossPurchaseAmountMinor: plan.GrossPurchaseAmountMinor,
+		CommissionAmountMinor:    plan.CommissionAmountMinor,
+		NetSettlementAmountMinor: plan.NetSettlementAmountMinor,
+		Currency:                 plan.Currency,
+		AgreementID:              plan.AgreementID,
+		Status:                   plan.Status,
+		ActivationRecognizedAt:   plan.ActivationRecognizedAt,
+		RecoverableAmountMinor:   plan.RecoverableAmountMinor,
+		CreatedAt:                plan.CreatedAt,
+		UpdatedAt:                plan.UpdatedAt,
+		Installments:             installments,
+	}
+}
+
+// normalizeMetadata renders absent metadata as an empty JSON object.
+func normalizeMetadata(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return json.RawMessage(`{}`)
+	}
+
+	return raw
+}

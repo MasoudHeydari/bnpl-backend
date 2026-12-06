@@ -13,9 +13,12 @@ import (
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/condition"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning"
 	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
 )
 
@@ -28,6 +31,9 @@ const (
 	SimulationModeInitialCredit        = "initial_credit_limit_evaluation"
 	SimulationModeCollections          = "collections_evaluation"
 	SimulationModeRepaymentReminder    = "repayment_reminder_evaluation"
+	SimulationModeMerchantCommission   = "merchant_commission_evaluation"
+	SimulationModeCustomerFinancingFee = "customer_financing_fee_evaluation"
+	SimulationModeMerchantSettlement   = "merchant_settlement_evaluation"
 	simulationReference                = "simulation"
 	simulationReasonMatched            = "hypothetical conditions matched the supplied facts"
 	simulationReasonNotMatched         = "hypothetical conditions did not match the supplied facts"
@@ -160,7 +166,7 @@ func (uc *UseCase) Simulate(family string, in SimulationInput) (SimulationResult
 	result.Examined = []SimulationCandidate{{Reference: simulationReference, Matched: true, Reason: simulationReasonMatched}}
 	result.SelectedReason = simulationReasonMatched
 
-	output, approved, err := uc.evaluateSimulation(family, in.Configuration)
+	output, approved, err := uc.evaluateSimulation(family, in.Configuration, in.Facts)
 	if err != nil {
 		return SimulationResult{}, fmt.Errorf("%s: evaluate %s: %w", op, family, err)
 	}
@@ -184,6 +190,15 @@ func simulationMode(family string) string {
 
 	case reminderv1.FamilyCode:
 		return SimulationModeRepaymentReminder
+
+	case merchantcommission.FamilyCode:
+		return SimulationModeMerchantCommission
+
+	case customerfinancingfee.FamilyCode:
+		return SimulationModeCustomerFinancingFee
+
+	case merchantsettlement.FamilyCode:
+		return SimulationModeMerchantSettlement
 
 	default:
 		return SimulationModeConfigurationMatch
@@ -215,7 +230,11 @@ func decodeSimulationFacts(f dynamicpolicy.Family, raw map[string]json.RawMessag
 // evaluateSimulation builds the production evaluator for an already matched
 // hypothetical configuration and returns its terms as JSON. Families that are
 // registered without an evaluator return no output.
-func (uc *UseCase) evaluateSimulation(family string, configuration json.RawMessage) (json.RawMessage, bool, error) {
+func (uc *UseCase) evaluateSimulation(
+	family string,
+	configuration json.RawMessage,
+	facts map[string]json.RawMessage,
+) (json.RawMessage, bool, error) {
 	const op = "policymanagementuc.UseCase.evaluateSimulation"
 
 	ref := policy.Ref{ID: simulationReference, Version: "v1"}
@@ -304,9 +323,115 @@ func (uc *UseCase) evaluateSimulation(family string, configuration json.RawMessa
 
 		return raw, false, nil
 
+	case merchantcommission.FamilyCode:
+		selected, err := merchantcommission.NewConfigured(ref, configuration)
+		if err != nil {
+			return nil, false, cerr.InvalidArgument(err)
+		}
+
+		channel, err := simulationStringFact(facts, "purchase_channel")
+		if err != nil {
+			return nil, false, err
+		}
+
+		evaluation, err := selected.Evaluate(model.PurchaseChannel(channel))
+		if err != nil {
+			return nil, false, cerr.InvalidArgument(err)
+		}
+
+		raw, err := json.Marshal(evaluation)
+		if err != nil {
+			return nil, false, fmt.Errorf("%s: marshal merchant commission output: %w", op, err)
+		}
+
+		return raw, false, nil
+
+	case customerfinancingfee.FamilyCode:
+		selected, err := customerfinancingfee.NewConfigured(ref, configuration)
+		if err != nil {
+			return nil, false, cerr.InvalidArgument(err)
+		}
+
+		order, err := simulationIntFact(facts, "installment_order")
+		if err != nil {
+			return nil, false, err
+		}
+
+		evaluation, err := selected.Evaluate(order)
+		if err != nil {
+			return nil, false, cerr.InvalidArgument(err)
+		}
+
+		raw, err := json.Marshal(evaluation)
+		if err != nil {
+			return nil, false, fmt.Errorf("%s: marshal customer financing fee output: %w", op, err)
+		}
+
+		return raw, false, nil
+
+	case merchantsettlement.FamilyCode:
+		selected, err := merchantsettlement.NewConfigured(ref, configuration)
+		if err != nil {
+			return nil, false, cerr.InvalidArgument(err)
+		}
+
+		activationRaw, err := simulationStringFact(facts, "activation_at")
+		if err != nil {
+			return nil, false, err
+		}
+
+		activationAt, err := time.Parse(time.RFC3339, activationRaw)
+		if err != nil {
+			return nil, false, cerr.InvalidArgument(fmt.Errorf("%s: activation_at must be RFC3339: %w", op, err))
+		}
+
+		evaluation, err := selected.Evaluate(activationAt)
+		if err != nil {
+			return nil, false, cerr.InvalidArgument(err)
+		}
+
+		raw, err := json.Marshal(evaluation)
+		if err != nil {
+			return nil, false, fmt.Errorf("%s: marshal merchant settlement output: %w", op, err)
+		}
+
+		return raw, false, nil
+
 	default:
 		return nil, false, nil
 	}
+}
+
+func simulationStringFact(facts map[string]json.RawMessage, name string) (string, error) {
+	const op = "policymanagementuc.simulationStringFact"
+
+	raw, ok := facts[name]
+	if !ok {
+		return "", cerr.InvalidArgument(fmt.Errorf("%s: missing simulation fact %s", op, name))
+	}
+
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil || value == "" {
+		return "", cerr.InvalidArgument(fmt.Errorf("%s: invalid simulation fact %s", op, name))
+	}
+
+	return value, nil
+}
+
+func simulationIntFact(facts map[string]json.RawMessage, name string) (int, error) {
+	const op = "policymanagementuc.simulationIntFact"
+
+	raw, ok := facts[name]
+	if !ok {
+		return 0, cerr.InvalidArgument(fmt.Errorf("%s: missing simulation fact %s", op, name))
+	}
+
+	var value int64
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return 0, cerr.InvalidArgument(fmt.Errorf("%s: invalid simulation fact %s", op, name))
+	}
+
+	return int(value), nil
 }
 
 // simulateMerchant keeps the live merchant provisioning Evaluate path and

@@ -213,6 +213,8 @@ func validatePersistedOffer(
 		installmentIDs[installment.ID] = struct{}{}
 	}
 
+	feeByInstallment := make(map[model.InstallmentID]uint64, len(installments))
+
 	for _, charge := range charges {
 		if _, ok := installmentIDs[charge.InstallmentID]; !ok {
 			return cerr.InternalError(fmt.Errorf("%s: persisted charge references an unrelated installment", op))
@@ -229,6 +231,23 @@ func validatePersistedOffer(
 		if charge.ChargeType == model.BNPLFeeInstallmentChargeType &&
 			(charge.PolicyID != decision.PolicyID || charge.PolicyVersion != decision.PolicyVersion) {
 			return cerr.InternalError(fmt.Errorf("%s: persisted offer charge policy mismatch", op))
+		}
+
+		if charge.ChargeType == model.BNPLFeeInstallmentChargeType {
+			sum, err := model.AddAmountMinor(feeByInstallment[charge.InstallmentID], charge.AmountMinor)
+			if err != nil {
+				return cerr.InternalError(fmt.Errorf("%s: persisted bnpl fee sum: %w", op, err))
+			}
+
+			feeByInstallment[charge.InstallmentID] = sum
+		}
+	}
+
+	// The customer financing fee snapshot on the installment must equal the
+	// bnpl_fee charge rows that carry it into the customer payable amount.
+	for _, installment := range installments {
+		if feeByInstallment[installment.ID] != installment.BaseFeeAmountMinor {
+			return cerr.InternalError(fmt.Errorf("%s: installment base fee does not match bnpl fee charges", op))
 		}
 	}
 

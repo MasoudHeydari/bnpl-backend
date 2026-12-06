@@ -16,6 +16,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
 	adapterobjectstorage "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage"
+	adapterpdf "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf"
 	taskadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
@@ -106,6 +107,10 @@ func (c *Config) Validate() error {
 	}
 
 	if err := c.validateMerchantParticipation(); err != nil {
+		return err
+	}
+
+	if err := c.validateMerchantSettlement(); err != nil {
 		return err
 	}
 
@@ -452,48 +457,70 @@ func (i Infrastructure) validate(environment string) error {
 		return err
 	}
 
-	if err = i.Gotenberg.validate(); err != nil {
+	if err = i.Renderer.validate(env); err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func (g Gotenberg) validate() error {
-	const op = "config.Gotenberg.validate"
+func (r Renderer) validate(env model.RuntimeEnvironment) error {
+	const op = "config.Renderer.validate"
+
+	switch r.Provider {
+	case adapterpdf.NoopProvider:
+		if isProductionMode(env) {
+			return fmt.Errorf("%s: pdf renderer provider \"noop\" is not allowed in production", op)
+		}
+
+		return nil
+
+	case adapterpdf.GotenbergProvider:
+		return r.Gotenberg.validate()
+
+	case "":
+		return fmt.Errorf("%s: infrastructure.renderer.provider is required", op)
+
+	default:
+		return fmt.Errorf("%s: invalid infrastructure.renderer.provider: unsupported value %q", op, r.Provider)
+	}
+}
+
+func (g RendererGotenberg) validate() error {
+	const op = "config.RendererGotenberg.validate"
 
 	baseURL := strings.TrimSpace(g.BaseURL)
 	if baseURL == "" {
-		return fmt.Errorf("%s: infrastructure.gotenberg.base_url is required", op)
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url is required", op)
 	}
 
 	parsed, err := url.Parse(baseURL)
 	if err != nil {
-		return fmt.Errorf("%s: infrastructure.gotenberg.base_url: %w", op, err)
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url: %w", op, err)
 	}
 
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return fmt.Errorf("%s: infrastructure.gotenberg.base_url scheme must be http or https", op)
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url scheme must be http or https", op)
 	}
 
 	if parsed.Host == "" || parsed.Opaque != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return fmt.Errorf("%s: infrastructure.gotenberg.base_url must be an absolute origin", op)
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url must be an absolute origin", op)
 	}
 
 	if parsed.Path != "" && parsed.Path != "/" {
-		return fmt.Errorf("%s: infrastructure.gotenberg.base_url must not include a path", op)
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url must not include a path", op)
 	}
 
 	if g.Timeout < 0 {
-		return fmt.Errorf("%s: infrastructure.gotenberg.timeout must not be negative", op)
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.timeout must not be negative", op)
 	}
 
 	if g.MaxConcurrent < 0 {
-		return fmt.Errorf("%s: infrastructure.gotenberg.max_concurrent must not be negative", op)
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.max_concurrent must not be negative", op)
 	}
 
 	if g.MaxBodyBytes < 0 {
-		return fmt.Errorf("%s: infrastructure.gotenberg.max_body_bytes must not be negative", op)
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.max_body_bytes must not be negative", op)
 	}
 
 	return nil

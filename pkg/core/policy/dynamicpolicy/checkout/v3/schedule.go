@@ -24,14 +24,25 @@ func (p policyV3) BuildInstallmentSchedule(input checkout.ScheduleInput) (checko
 		return checkout.ScheduleResult{}, fmt.Errorf("%s: compute due date: %w", op, err)
 	}
 
+	// Customer financing fee applies to installment principal only.
+	baseFee, err := input.BaseFeeAmountMinor(1, input.FinancedAmountMinor)
+	if err != nil {
+		return checkout.ScheduleResult{}, fmt.Errorf("%s: installment 1 base fee: %w", op, err)
+	}
+
+	total, err := model.SumAmountMinor(input.FinancedAmountMinor, 0, baseFee)
+	if err != nil {
+		return checkout.ScheduleResult{}, fmt.Errorf("%s: installment 1 total: %w", op, err)
+	}
+
 	result := checkout.ScheduleResult{
 		Anchor: input.Now,
 		Installments: []checkout.InstallmentDraft{{
 			Order:                1,
 			PrincipalAmountMinor: input.FinancedAmountMinor,
 			UpfrontAmountMinor:   0,
-			BaseFeeAmountMinor:   0,
-			TotalAmountMinor:     input.FinancedAmountMinor,
+			BaseFeeAmountMinor:   baseFee,
+			TotalAmountMinor:     total,
 			DueAt:                dueAt,
 		}},
 	}

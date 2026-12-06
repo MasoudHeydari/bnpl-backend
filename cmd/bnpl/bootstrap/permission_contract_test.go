@@ -165,6 +165,30 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/contracts/" + uuid.NewString() + "/merchant-commission",
+			SwaggerPath: "/api/v1/admin/contracts/{contract_id}/merchant-commission",
+			Permission:  permission.MerchantCommissionsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/contracts/" + uuid.NewString() + "/merchant-settlement-plan",
+			SwaggerPath: "/api/v1/admin/contracts/{contract_id}/merchant-settlement-plan",
+			Permission:  permission.MerchantSettlementsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/contracts/" + uuid.NewString() + "/commission",
+			SwaggerPath: "/api/v1/merchant/contracts/{contract_id}/commission",
+			Permission:  permission.MerchantCommissionsReadMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/contracts/" + uuid.NewString() + "/settlement-plan",
+			SwaggerPath: "/api/v1/merchant/contracts/{contract_id}/settlement-plan",
+			Permission:  permission.MerchantSettlementsReadMerchant,
+		},
+		{
+			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/merchants/" + uuid.NewString() + "/credit-kinds",
 			SwaggerPath: "/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds",
 			Permission:  permission.MerchantsReadAny,
@@ -723,6 +747,26 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/obligations",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/obligations",
+			Permission:  permission.BusinessPartnersReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/business/partners/" + uuid.NewString() + "/obligations",
+			SwaggerPath: "/api/v1/business/partners/{id}/obligations",
+			Permission:  permission.ObligationsReadBusinessPartner,
+		},
+		{
+			Method: http.MethodPost,
+			GinPath: "/api/v1/business/partners/" + uuid.NewString() +
+				"/contracts/" + uuid.NewString() +
+				"/installments/" + uuid.NewString() + "/pay",
+			SwaggerPath: "/api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay",
+			Permission:  permission.PaymentsStartBusinessPartner,
+		},
+		{
+			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/policy/decisions/" + uuid.NewString() + "/reasons",
 			SwaggerPath: "/api/v1/admin/policy/decisions/{decision_id}/reasons",
 			Permission:  permission.DecisionsReadAny,
@@ -773,6 +817,8 @@ func allEndpointPermissions() []permission.Permission {
 		permission.BusinessPartnersManageAny,
 		permission.BusinessPartnerMembershipsManageAny,
 		permission.AgreementsAcceptBusinessPartner,
+		permission.ObligationsReadBusinessPartner,
+		permission.PaymentsStartBusinessPartner,
 		permission.AgreementsAcceptMerchant,
 		permission.AgreementsManageAny,
 		permission.AgreementsReadAny,

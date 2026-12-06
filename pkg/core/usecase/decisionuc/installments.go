@@ -10,6 +10,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // InstallmentOffer is the persisted installment schedule attached to an
@@ -72,6 +73,7 @@ func buildCheckoutPresentation(
 		FinancedAmountMinor:                  allocation.ApprovedFinancedAmountMinor,
 		UpfrontAmountMinor:                   allocation.UpfrontAmountMinor,
 		FirstInstallmentPrincipalAmountMinor: first.PrincipalAmountMinor,
+		FirstInstallmentBaseFeeAmountMinor:   first.BaseFeeAmountMinor,
 		FirstInstallmentTotalAmountMinor:     first.TotalAmountMinor,
 	})
 	if err != nil {
@@ -180,14 +182,32 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 	installmentChargeQ repo.InstallmentChargeTxQueryer,
 	allocation model.CheckoutDecisionAllocation,
 	decision model.Decision,
+	creditOwnerID model.CreditOwnerID,
 	now time.Time,
 ) (InstallmentOffer, CheckoutAction, error) {
+	const op = "decisionuc.UseCase.createApprovedDecisionInstallments"
+
+	fees, err := uc.managedRuntime.CurrentCustomerFinancingFees(
+		ctx,
+		tx,
+		policymanagementuc.CustomerFinancingFeeQuery{
+			CreditOwnerID:     creditOwnerID,
+			MerchantProfileID: allocation.MerchantProfileID,
+			FinancingPlanCode: model.FinancingPlanCodeForInstallmentCount(allocation.InstallmentCount),
+			InstallmentCount:  allocation.InstallmentCount,
+		},
+	)
+	if err != nil {
+		return InstallmentOffer{}, CheckoutAction{}, fmt.Errorf("%s: resolve customer financing fee: %w", op, err)
+	}
+
 	scheduleResult, err := selectedPolicy.BuildInstallmentSchedule(
 		checkout.ScheduleInput{
 			Now:                 now,
 			FinancedAmountMinor: allocation.ApprovedFinancedAmountMinor,
 			UpfrontAmountMinor:  allocation.UpfrontAmountMinor,
 			InstallmentCount:    allocation.InstallmentCount,
+			BaseFee:             fees.BaseFee,
 		},
 	)
 	if err != nil {
@@ -211,6 +231,7 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 		decision,
 		selectedPolicy,
 		scheduleResult.Installments,
+		fees,
 		now,
 	)
 	if err != nil {
@@ -228,8 +249,11 @@ func (uc *UseCase) persistOfferedInstallments(
 	decision model.Decision,
 	selectedPolicy checkout.Policy,
 	drafts []checkout.InstallmentDraft,
+	fees policymanagementuc.CustomerFinancingFees,
 	now time.Time,
 ) ([]model.Installment, []model.InstallmentCharge, error) {
+	const op = "decisionuc.UseCase.persistOfferedInstallments"
+
 	installments := make([]model.Installment, 0, len(drafts))
 	allCharges := make([]model.InstallmentCharge, 0)
 
@@ -271,8 +295,17 @@ func (uc *UseCase) persistOfferedInstallments(
 
 		installments = append(installments, row)
 
+		// bnpl_fee is created for every installment with a positive customer
+		// financing fee, including installment #1. Charge policy identity stays
+		// the Decision's checkout policy (persisted-offer invariant); the fee
+		// policy evidence lives in metadata.
 		if draft.BaseFeeAmountMinor == 0 {
 			continue
+		}
+
+		feeMetadata, metadataErr := customerFinancingFeeChargeMetadata(fees, draft)
+		if metadataErr != nil {
+			return nil, nil, fmt.Errorf("%s: installment %d fee metadata: %w", op, draft.Order, metadataErr)
 		}
 
 		charge, chargeErr := installmentChargeQ.Create(
@@ -289,7 +322,7 @@ func (uc *UseCase) persistOfferedInstallments(
 			now,
 			&draft.DueAt,
 			nil,
-			json.RawMessage(`{}`),
+			feeMetadata,
 			now,
 			now,
 		)
@@ -301,6 +334,44 @@ func (uc *UseCase) persistOfferedInstallments(
 	}
 
 	return installments, allCharges, nil
+}
+
+// customerFinancingFeeChargeMetadata records which customer_financing_fee
+// assignment produced a bnpl_fee charge. The fee base is installment principal
+// only; upfront cash and merchant commission are never fee inputs.
+func customerFinancingFeeChargeMetadata(
+	fees policymanagementuc.CustomerFinancingFees,
+	draft checkout.InstallmentDraft,
+) (json.RawMessage, error) {
+	const op = "decisionuc.customerFinancingFeeChargeMetadata"
+
+	evaluation, ok := fees.Evaluation(draft.Order)
+	if !ok {
+		return nil, fmt.Errorf("%s: installment order %d has no fee evaluation", op, draft.Order)
+	}
+
+	raw, err := json.Marshal(struct {
+		Source                 string `json:"source"`
+		FeePolicyID            string `json:"fee_policy_id,omitempty"`
+		FeePolicyVersion       string `json:"fee_policy_version,omitempty"`
+		InstallmentOrder       int    `json:"installment_order"`
+		RateBPS                int    `json:"rate_bps"`
+		FeeBasePrincipalMinor  uint64 `json:"fee_base_principal_minor"`
+		FeeBaseExcludesUpfront bool   `json:"fee_base_excludes_upfront"`
+	}{
+		Source:                 "customer_financing_fee",
+		FeePolicyID:            evaluation.PolicyRef.ID,
+		FeePolicyVersion:       evaluation.PolicyRef.Version,
+		InstallmentOrder:       draft.Order,
+		RateBPS:                int(evaluation.RateBPS),
+		FeeBasePrincipalMinor:  draft.PrincipalAmountMinor,
+		FeeBaseExcludesUpfront: true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%s: marshal: %w", op, err)
+	}
+
+	return raw, nil
 }
 
 func outcomeCreatesInstallmentOffer(outcome model.DecisionOutcome) bool {

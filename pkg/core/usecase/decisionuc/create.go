@@ -495,6 +495,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			outboxQ,
 			input,
 			customerID,
+			customerProfile.CreditOwnerID,
 			merchantProfileID,
 			&merchantOutletID,
 			fingerprint,
@@ -828,6 +829,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	outboxQ repo.OutboxTxQueryer,
 	input CreateInput,
 	customerID model.CustomerID,
+	creditOwnerID model.CreditOwnerID,
 	merchantProfileID model.MerchantProfileID,
 	merchantOutletID *model.MerchantOutletID,
 	fingerprint string,
@@ -912,6 +914,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 			installmentChargeQ,
 			allocation,
 			decision,
+			creditOwnerID,
 			now,
 		)
 		if offerErr != nil {

@@ -240,6 +240,9 @@ type ExternalFinancialCore struct {
 
 	// GRPC configures the Financial Core gRPC client.
 	GRPC ExternalFinancialCoreGRPC `yaml:"grpc"`
+
+	// MerchantSettlement selects the merchant settlement payout adapter.
+	MerchantSettlement ExternalFinancialCoreMerchantSettlement `yaml:"merchant_settlement"`
 }
 
 // ExternalFinancialCoreNoop holds noop provider settings.

@@ -837,6 +837,74 @@ func (_c *InstallmentConnQueryer_ListReminderCandidatePage_Call) RunAndReturn(ru
 	return _c
 }
 
+// ListUnpaidByContractIDs provides a mock function for the type InstallmentConnQueryer
+func (_mock *InstallmentConnQueryer) ListUnpaidByContractIDs(ctx context.Context, contractIDs []model.ContractID) ([]model.Installment, error) {
+	ret := _mock.Called(ctx, contractIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListUnpaidByContractIDs")
+	}
+
+	var r0 []model.Installment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.ContractID) ([]model.Installment, error)); ok {
+		return returnFunc(ctx, contractIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.ContractID) []model.Installment); ok {
+		r0 = returnFunc(ctx, contractIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.Installment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.ContractID) error); ok {
+		r1 = returnFunc(ctx, contractIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// InstallmentConnQueryer_ListUnpaidByContractIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListUnpaidByContractIDs'
+type InstallmentConnQueryer_ListUnpaidByContractIDs_Call struct {
+	*mock.Call
+}
+
+// ListUnpaidByContractIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - contractIDs []model.ContractID
+func (_e *InstallmentConnQueryer_Expecter) ListUnpaidByContractIDs(ctx any, contractIDs any) *InstallmentConnQueryer_ListUnpaidByContractIDs_Call {
+	return &InstallmentConnQueryer_ListUnpaidByContractIDs_Call{Call: _e.mock.On("ListUnpaidByContractIDs", ctx, contractIDs)}
+}
+
+func (_c *InstallmentConnQueryer_ListUnpaidByContractIDs_Call) Run(run func(ctx context.Context, contractIDs []model.ContractID)) *InstallmentConnQueryer_ListUnpaidByContractIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].([]model.ContractID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *InstallmentConnQueryer_ListUnpaidByContractIDs_Call) Return(installments []model.Installment, err error) *InstallmentConnQueryer_ListUnpaidByContractIDs_Call {
+	_c.Call.Return(installments, err)
+	return _c
+}
+
+func (_c *InstallmentConnQueryer_ListUnpaidByContractIDs_Call) RunAndReturn(run func(ctx context.Context, contractIDs []model.ContractID) ([]model.Installment, error)) *InstallmentConnQueryer_ListUnpaidByContractIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListUnpaidByCustomerID provides a mock function for the type InstallmentConnQueryer
 func (_mock *InstallmentConnQueryer) ListUnpaidByCustomerID(ctx context.Context, customerID model.CustomerID, page pagination.KeysetRequest) ([]model.Installment, error) {
 	ret := _mock.Called(ctx, customerID, page)

@@ -25,6 +25,12 @@ type paymentAttemptFingerprintContext struct {
 	TenantID     string
 	ContextID    string
 	ProviderCode string
+
+	// PayerType, BusinessPartnerID, and ActorSubjectID are set only for
+	// business partner payers so self-paid fingerprints stay unchanged.
+	PayerType         string
+	BusinessPartnerID string
+	ActorSubjectID    string
 }
 
 func paymentAttemptRequestFingerprint(
@@ -51,6 +57,15 @@ func paymentAttemptRequestFingerprint(
 		strings.TrimSpace(context.ContextID),
 		strings.TrimSpace(context.ProviderCode),
 	)
+
+	if context.PayerType != "" {
+		raw += fmt.Sprintf(
+			":payer:%s:partner:%s:actor:%s",
+			context.PayerType,
+			context.BusinessPartnerID,
+			context.ActorSubjectID,
+		)
+	}
 
 	sum := sha256.Sum256([]byte(raw))
 	return "sha256:" + hex.EncodeToString(sum[:])

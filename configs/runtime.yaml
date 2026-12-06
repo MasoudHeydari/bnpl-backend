@@ -112,6 +112,18 @@ usecases:
       # Keep false until Notification confirms production command consumption.
       enabled: ${CONTRACT_CREDIT_DEBITED_NOTIFICATION_ENABLED}
 
+  merchant_settlement:
+    # Assess merchant commission and create net settlement plans on activation.
+    assessment_enabled: ${MERCHANT_SETTLEMENT_ASSESSMENT_ENABLED}
+    # Keep false until Financial Core confirms Option A entitlement semantics
+    # (merchant_payable = gross, merchant_transaction_fee = commission). While
+    # false, activations with non-zero commission fail closed.
+    financial_core_fee_enabled: ${MERCHANT_SETTLEMENT_FINANCIAL_CORE_FEE_ENABLED}
+    batch_size: ${MERCHANT_SETTLEMENT_BATCH_SIZE}
+    claim_lease: ${MERCHANT_SETTLEMENT_CLAIM_LEASE}
+    reconcile_delay: ${MERCHANT_SETTLEMENT_RECONCILE_DELAY}
+    worker_id: ${MERCHANT_SETTLEMENT_WORKER_ID}
+
   customer_credit_limit:
 
   payment_attempt_reconciliation:
@@ -280,12 +292,19 @@ infrastructure:
       key_prefix: ${OBJECT_STORAGE_S3_KEY_PREFIX}
       use_path_style: ${OBJECT_STORAGE_S3_USE_PATH_STYLE}
 
-  # Dedicated HTML→PDF service. Chromium never runs inside the BNPL process.
-  gotenberg:
-    base_url: ${PDF_GOTENBERG_BASE_URL}
-    timeout: ${PDF_GOTENBERG_TIMEOUT}
-    max_concurrent: ${PDF_GOTENBERG_MAX_CONCURRENT}
-    max_body_bytes: ${PDF_GOTENBERG_MAX_BODY_BYTES}
+  # HTML→PDF rendering. Provider selects the implementation; Chromium never
+  # runs inside the BNPL process. Development may use noop (RenderHTML fails
+  # closed). Production must use gotenberg.
+  renderer:
+    provider: ${PDF_RENDERER_PROVIDER}
+
+    noop:
+
+    gotenberg:
+      base_url: ${PDF_GOTENBERG_BASE_URL}
+      timeout: ${PDF_GOTENBERG_TIMEOUT}
+      max_concurrent: ${PDF_GOTENBERG_MAX_CONCURRENT}
+      max_body_bytes: ${PDF_GOTENBERG_MAX_BODY_BYTES}
 
   messaging:
     provider: ${MESSAGING_PROVIDER}
@@ -577,6 +596,18 @@ infrastructure:
           interval: ${TASK_COLLECTIONS_ASSESSMENT_INTERVAL}
           run_on_start: ${TASK_COLLECTIONS_ASSESSMENT_RUN_ON_START}
 
+      merchant_settlement_execution:
+        # Pays due net settlement installments through Financial Core.
+        enabled: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_ENABLED}
+        execution: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_EXECUTION}
+        handler: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_HANDLER}
+        trigger:
+          type: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_TRIGGER_TYPE}
+          cron: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_CRON}
+          timezone: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_TIMEZONE}
+          interval: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_INTERVAL}
+          run_on_start: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_RUN_ON_START}
+
 external:
   credit_assessment:
     provider: ${EXTERNAL_CREDIT_ASSESSMENT_PROVIDER}
@@ -591,6 +622,11 @@ external:
     payment_return_url: ${FINANCIAL_CORE_PAYMENT_RETURN_URL}
     # Local/simulated FC requires exactly sandbox_payment. Leave empty for FC-owned defaults.
     checkout_payment_provider_code: ${EXTERNAL_FINANCIAL_CORE_CHECKOUT_PAYMENT_PROVIDER_CODE}
+
+    merchant_settlement:
+      # noop (default) reports settlement as unsupported; grpc requires the
+      # Financial Core MerchantSettlementService RPCs to be deployed.
+      provider: ${EXTERNAL_FINANCIAL_CORE_MERCHANT_SETTLEMENT_PROVIDER}
 
     noop:
 

@@ -1748,6 +1748,28 @@ ALTER TABLE contracts
     ADD CONSTRAINT fk_contracts_payment_id FOREIGN KEY (payment_id) REFERENCES payment_attempts (id);
 
 -- -----------------------------------------------------------------------------
+-- Payment Attempt Payers (BusinessPartner repayment attribution)
+-- -----------------------------------------------------------------------------
+-- The debtor of a payment attempt is always the contract customer. When a
+-- BusinessPartner funds the repayment instead, exactly one immutable row
+-- records the paying organization, the historical membership that tied the
+-- contract to it, and the operator (Actor) who started the payment. Self-paid
+-- attempts carry no row. The row is attribution only: it is never evidence of
+-- payment and never alters the immutable payment snapshot.
+CREATE TABLE IF NOT EXISTS payment_attempt_payers (
+    payment_attempt_id uuid PRIMARY KEY REFERENCES payment_attempts (id),
+    payer_type text NOT NULL,
+    business_partner_id uuid NOT NULL REFERENCES business_partners (id),
+    membership_id uuid NOT NULL REFERENCES business_partner_memberships (id),
+    -- Authenticated operator subject; never a payer and never a customer id.
+    actor_subject_id uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT chk_payment_attempt_payers_type CHECK (payer_type = 'business_partner')
+);
+
+CREATE INDEX IF NOT EXISTS idx_payment_attempt_payers_partner ON payment_attempt_payers (business_partner_id, created_at, payment_attempt_id);
+
+-- -----------------------------------------------------------------------------
 -- Payment Attempt Items
 -- -----------------------------------------------------------------------------
 -- Snapshotted payable obligation items captured when a repayment attempt starts.
@@ -2598,6 +2620,204 @@ CREATE TABLE IF NOT EXISTS merchant_credit_kind_eligibilities (
     PRIMARY KEY (merchant_profile_id, credit_kind),
     CONSTRAINT fk_merchant_credit_kind FOREIGN KEY (credit_kind) REFERENCES credit_kinds (code)
 );
+
+-- -----------------------------------------------------------------------------
+-- Merchant Commission, Settlement Plan, and Settlement Installments (Phase 4)
+-- -----------------------------------------------------------------------------
+-- Commission is an immutable commercial snapshot per activated contract:
+-- the Policy-resolved rate and amount frozen at FC-confirmed recognition time.
+-- Later Policy or agreement changes never rewrite the snapshot; refunds and
+-- cancellations move status (assessed -> adjusted | canceled) and append
+-- history in metadata. Money movement stays in Financial Core.
+CREATE TABLE IF NOT EXISTS merchant_commissions (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    -- One commission snapshot per contract.
+    contract_id uuid NOT NULL REFERENCES contracts (id),
+    merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
+    purchase_channel text NOT NULL,
+    financing_plan_code text NOT NULL DEFAULT '',
+    gross_purchase_amount_minor bigint NOT NULL,
+    commission_rate_bps integer NOT NULL,
+    commission_amount_minor bigint NOT NULL,
+    currency text NOT NULL,
+    policy_id text NOT NULL,
+    policy_version text NOT NULL,
+    -- Governing merchant agreement when one was effective; NULL otherwise.
+    agreement_id uuid NULL REFERENCES agreements (id),
+    status text NOT NULL,
+    -- Authoritative activation instant that anchors the settlement schedule.
+    activation_recognized_at timestamptz NOT NULL,
+    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_merchant_commissions_contract UNIQUE (contract_id),
+    -- Lets the settlement plan prove it points at the commission of the same contract.
+    CONSTRAINT uq_merchant_commissions_id_contract UNIQUE (id, contract_id),
+    CONSTRAINT chk_merchant_commissions_channel CHECK (purchase_channel IN ('pos', 'online', 'payment_link')),
+    CONSTRAINT chk_merchant_commissions_gross CHECK (gross_purchase_amount_minor > 0),
+    CONSTRAINT chk_merchant_commissions_rate CHECK (commission_rate_bps BETWEEN 0 AND 10000),
+    CONSTRAINT chk_merchant_commissions_amount CHECK (
+        commission_amount_minor >= 0 AND commission_amount_minor <= gross_purchase_amount_minor
+    ),
+    CONSTRAINT chk_merchant_commissions_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
+    CONSTRAINT chk_merchant_commissions_policy CHECK (
+        char_length(policy_id) > 0 AND char_length(policy_version) > 0
+    ),
+    CONSTRAINT chk_merchant_commissions_status CHECK (status IN ('assessed', 'canceled', 'adjusted')),
+    CONSTRAINT chk_merchant_commissions_metadata CHECK (jsonb_typeof(metadata) = 'object')
+);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_commissions_merchant_created
+ON merchant_commissions (merchant_profile_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_commissions_agreement
+ON merchant_commissions (agreement_id)
+WHERE
+    agreement_id IS NOT NULL;
+
+-- Commission quote pinned before the first Financial Core merchant entitlement
+-- call. Entitlement retries and the activation record replay this exact quote,
+-- so a policy change or removal between attempts can never make BNPL send or
+-- record a different merchant transaction fee than Financial Core recognized.
+-- Insert-only; the first pin wins.
+CREATE TABLE IF NOT EXISTS merchant_commission_quotes (
+    contract_id uuid PRIMARY KEY REFERENCES contracts (id),
+    merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
+    purchase_channel text NOT NULL,
+    financing_plan_code text NOT NULL DEFAULT '',
+    gross_purchase_amount_minor bigint NOT NULL,
+    commission_rate_bps integer NOT NULL,
+    commission_amount_minor bigint NOT NULL,
+    used_default_rate boolean NOT NULL,
+    currency text NOT NULL,
+    commission_policy_id text NOT NULL,
+    commission_policy_version text NOT NULL,
+    settlement_policy_id text NOT NULL,
+    settlement_policy_version text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT chk_merchant_commission_quotes_channel CHECK (purchase_channel IN ('pos', 'online', 'payment_link')),
+    CONSTRAINT chk_merchant_commission_quotes_gross CHECK (gross_purchase_amount_minor > 0),
+    CONSTRAINT chk_merchant_commission_quotes_rate CHECK (commission_rate_bps BETWEEN 0 AND 10000),
+    CONSTRAINT chk_merchant_commission_quotes_amount CHECK (
+        commission_amount_minor >= 0 AND commission_amount_minor <= gross_purchase_amount_minor
+    ),
+    CONSTRAINT chk_merchant_commission_quotes_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
+    CONSTRAINT chk_merchant_commission_quotes_policy CHECK (
+        char_length(commission_policy_id) > 0
+        AND char_length(commission_policy_version) > 0
+        AND char_length(settlement_policy_id) > 0
+        AND char_length(settlement_policy_version) > 0
+    )
+);
+
+-- Settlement plan freezes gross / commission / net for one contract. The
+-- invariant net = gross - commission is enforced by the database as well.
+CREATE TABLE IF NOT EXISTS merchant_settlement_plans (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    -- One active settlement plan snapshot per contract.
+    contract_id uuid NOT NULL REFERENCES contracts (id),
+    merchant_commission_id uuid NOT NULL,
+    merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
+    gross_purchase_amount_minor bigint NOT NULL,
+    commission_amount_minor bigint NOT NULL,
+    net_settlement_amount_minor bigint NOT NULL,
+    currency text NOT NULL,
+    policy_id text NOT NULL,
+    policy_version text NOT NULL,
+    agreement_id uuid NULL REFERENCES agreements (id),
+    status text NOT NULL,
+    activation_recognized_at timestamptz NOT NULL,
+    -- Set when successful payouts exceed the revised net after a refund; the
+    -- actual clawback is Financial Core-owned.
+    recoverable_amount_minor bigint NOT NULL DEFAULT 0,
+    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_merchant_settlement_plans_contract UNIQUE (contract_id),
+    CONSTRAINT uq_merchant_settlement_plans_commission UNIQUE (merchant_commission_id),
+    CONSTRAINT fk_merchant_settlement_plans_commission_contract FOREIGN KEY (merchant_commission_id, contract_id) REFERENCES merchant_commissions (id, contract_id),
+    CONSTRAINT chk_merchant_settlement_plans_amounts CHECK (
+        gross_purchase_amount_minor > 0
+        AND commission_amount_minor >= 0
+        AND commission_amount_minor <= gross_purchase_amount_minor
+        AND net_settlement_amount_minor = gross_purchase_amount_minor - commission_amount_minor
+    ),
+    CONSTRAINT chk_merchant_settlement_plans_recoverable CHECK (recoverable_amount_minor >= 0),
+    CONSTRAINT chk_merchant_settlement_plans_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
+    CONSTRAINT chk_merchant_settlement_plans_policy CHECK (
+        char_length(policy_id) > 0 AND char_length(policy_version) > 0
+    ),
+    CONSTRAINT chk_merchant_settlement_plans_status CHECK (status IN ('pending', 'canceled', 'completed', 'adjusted')),
+    CONSTRAINT chk_merchant_settlement_plans_metadata CHECK (jsonb_typeof(metadata) = 'object')
+);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_settlement_plans_merchant_status
+ON merchant_settlement_plans (merchant_profile_id, status, created_at DESC);
+
+-- One scheduled net payout share. due_at is computed once from the
+-- authoritative activation instant and never rewritten by retries. Workers
+-- claim due rows with FOR UPDATE SKIP LOCKED and a time-bounded lease
+-- (claim_owner / claim_until); Financial Core is called outside the claim
+-- transaction and idempotency_key is stable across every retry.
+CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    plan_id uuid NOT NULL REFERENCES merchant_settlement_plans (id),
+    sequence integer NOT NULL,
+    -- Share of net in basis points; shares of one plan sum to 10000 (use-case invariant).
+    share_bps integer NOT NULL,
+    amount_minor bigint NOT NULL,
+    due_at timestamptz NOT NULL,
+    status text NOT NULL,
+    claim_owner text NULL,
+    claim_until timestamptz NULL,
+    idempotency_key text NOT NULL,
+    financial_settlement_instruction_id text NULL,
+    financial_settlement_attempt_id text NULL,
+    last_error_code text NULL,
+    succeeded_at timestamptz NULL,
+    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_merchant_settlement_installments_plan_sequence UNIQUE (plan_id, sequence),
+    CONSTRAINT uq_merchant_settlement_installments_idempotency UNIQUE (idempotency_key),
+    CONSTRAINT chk_merchant_settlement_installments_sequence CHECK (sequence >= 1),
+    CONSTRAINT chk_merchant_settlement_installments_share CHECK (share_bps BETWEEN 1 AND 10000),
+    CONSTRAINT chk_merchant_settlement_installments_amount CHECK (amount_minor >= 0),
+    CONSTRAINT chk_merchant_settlement_installments_status CHECK (
+        status IN ('pending', 'claimed', 'sent', 'succeeded', 'failed', 'canceled', 'adjusted')
+    ),
+    CONSTRAINT chk_merchant_settlement_installments_idempotency CHECK (char_length(idempotency_key) BETWEEN 1 AND 256),
+    -- A lease exists exactly while the row is claimed.
+    CONSTRAINT chk_merchant_settlement_installments_claim CHECK (
+        (status = 'claimed') = (claim_owner IS NOT NULL AND claim_until IS NOT NULL)
+        AND (claim_owner IS NULL) = (claim_until IS NULL)
+    ),
+    CONSTRAINT chk_merchant_settlement_installments_claim_owner CHECK (
+        claim_owner IS NULL OR char_length(claim_owner) BETWEEN 1 AND 256
+    ),
+    CONSTRAINT chk_merchant_settlement_installments_succeeded CHECK (status <> 'succeeded' OR succeeded_at IS NOT NULL),
+    CONSTRAINT chk_merchant_settlement_installments_metadata CHECK (jsonb_typeof(metadata) = 'object')
+);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_plan
+ON merchant_settlement_installments (plan_id, sequence);
+
+-- Worker scan for claimable rows: unclaimed due rows and expired leases.
+CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_due
+ON merchant_settlement_installments (due_at, id)
+WHERE
+    status IN ('pending', 'adjusted');
+
+CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_claim_expiry
+ON merchant_settlement_installments (claim_until)
+WHERE
+    status = 'claimed';
+
+-- Reconciliation scan for instructions sent to Financial Core but unresolved.
+CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_sent
+ON merchant_settlement_installments (updated_at)
+WHERE
+    status = 'sent';
 
 -- -----------------------------------------------------------------------------
 -- Repayment Reminders (per-installment SMS request audit + semantic dedupe)
@@ -3667,6 +3887,9 @@ GRANT UPDATE (applied_at, cancel_return_url, canceled_at, context_id, expired_at
 
 GRANT SELECT, INSERT ON bnpl.payment_attempt_items TO bnpl;
 
+-- Payer attribution is immutable: SELECT and INSERT only.
+GRANT SELECT, INSERT ON bnpl.payment_attempt_payers TO bnpl;
+
 GRANT SELECT, INSERT ON bnpl.checkout_decision_allocations TO bnpl;
 
 GRANT UPDATE (decision_id) ON bnpl.checkout_decision_allocations TO bnpl;
@@ -3743,6 +3966,24 @@ GRANT SELECT, INSERT ON bnpl.merchant_credit_kind_eligibilities TO bnpl;
 GRANT UPDATE (enabled, updated_at) ON bnpl.merchant_credit_kind_eligibilities TO bnpl;
 
 GRANT SELECT ON bnpl.credit_kinds TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.merchant_commissions TO bnpl;
+
+-- Commission snapshot facts are immutable; only lifecycle and history change.
+GRANT UPDATE (status, metadata, updated_at) ON bnpl.merchant_commissions TO bnpl;
+
+-- Pinned pre-entitlement quotes are insert-only evidence.
+GRANT SELECT, INSERT ON bnpl.merchant_commission_quotes TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.merchant_settlement_plans TO bnpl;
+
+-- Frozen gross/commission/net, policy identity, and anchors are immutable.
+GRANT UPDATE (status, recoverable_amount_minor, metadata, updated_at) ON bnpl.merchant_settlement_plans TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.merchant_settlement_installments TO bnpl;
+
+-- due_at, share_bps, sequence, plan_id, and idempotency_key are immutable.
+GRANT UPDATE (amount_minor, claim_owner, claim_until, financial_settlement_attempt_id, financial_settlement_instruction_id, last_error_code, metadata, status, succeeded_at, updated_at) ON bnpl.merchant_settlement_installments TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_financing_plan_version_update () TO bnpl;
 

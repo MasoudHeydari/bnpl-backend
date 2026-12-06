@@ -1,6 +1,7 @@
 package checkout
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -210,6 +211,35 @@ type ScheduleInput struct {
 	UpfrontAmountMinor uint64
 	// InstallmentCount is the number of installments from the persisted allocation.
 	InstallmentCount int
+	// BaseFee supplies the customer financing fee for one installment. It is
+	// evaluated against that installment's PRINCIPAL only; upfront cash is
+	// never part of the fee base. A nil BaseFee means a zero fee for every
+	// installment. Merchant commission must never be returned by BaseFee.
+	//
+	// The callback must be pure and deterministic for identical arguments so
+	// checkout schedule generation and activation-time finalization agree.
+	BaseFee InstallmentBaseFeeFunc
+}
+
+// InstallmentBaseFeeFunc returns the customer financing fee in minor units for
+// the 1-based installment order whose financed principal is principalMinor.
+type InstallmentBaseFeeFunc func(order int, principalMinor uint64) (uint64, error)
+
+// BaseFeeAmountMinor returns the customer financing fee for one installment.
+// It returns zero when no BaseFee callback is configured.
+func (i ScheduleInput) BaseFeeAmountMinor(order int, principalMinor uint64) (uint64, error) {
+	const op = "checkout.ScheduleInput.BaseFeeAmountMinor"
+
+	if i.BaseFee == nil {
+		return 0, nil
+	}
+
+	fee, err := i.BaseFee(order, principalMinor)
+	if err != nil {
+		return 0, fmt.Errorf("%s: installment %d: %w", op, order, err)
+	}
+
+	return fee, nil
 }
 
 // InstallmentDraft is a single not-yet-persisted installment produced by BuildInstallmentSchedule.
@@ -250,7 +280,11 @@ type ContractPlanInput struct {
 	UpfrontAmountMinor uint64
 	// FirstInstallmentPrincipalAmountMinor is installment #1 financed principal.
 	FirstInstallmentPrincipalAmountMinor uint64
-	// FirstInstallmentTotalAmountMinor is installment #1 total including upfront.
+	// FirstInstallmentBaseFeeAmountMinor is installment #1 customer financing
+	// fee. It is zero by default but non-zero values are fully supported.
+	FirstInstallmentBaseFeeAmountMinor uint64
+	// FirstInstallmentTotalAmountMinor is installment #1 total including
+	// upfront and the customer financing fee.
 	FirstInstallmentTotalAmountMinor uint64
 }
 
@@ -263,11 +297,19 @@ type ContractPlan struct {
 	ScheduleAnchor ScheduleAnchor
 	// InitialPaymentRequired reports whether checkout must collect customer cash before activation.
 	InitialPaymentRequired bool
-	// InitialPaymentAmountMinor is the exact amount required before activation when applicable.
+	// InitialPaymentAmountMinor is the exact amount required before activation
+	// when applicable: upfront + first principal + first-installment customer
+	// financing fee.
 	InitialPaymentAmountMinor uint64
+	// InitialPaymentFeeAmountMinor is the customer financing fee included in
+	// InitialPaymentAmountMinor. It belongs to the platform, never to merchant
+	// entitlement, credit exposure, or FC receivable.
+	InitialPaymentFeeAmountMinor uint64
 	// ActiveExposureAmountMinor is principal exposure to claim when the contract becomes active.
 	ActiveExposureAmountMinor uint64
-	// CollectedCashAmountMinor is cash already collected when merchant entitlement is recorded.
+	// CollectedCashAmountMinor is merchant-entitlement cash already collected
+	// when merchant entitlement is recorded (upfront + first principal). It
+	// excludes InitialPaymentFeeAmountMinor.
 	CollectedCashAmountMinor uint64
 	// ReceivableAmountMinor is the FC receivable to recognize at activation.
 	ReceivableAmountMinor uint64

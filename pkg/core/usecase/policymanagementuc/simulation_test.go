@@ -11,8 +11,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -32,6 +35,9 @@ func newSimulationUseCase(t *testing.T) *UseCase {
 		reminderv1.Family(),
 		configuredcheckout.Family(),
 		collectionsv3.Family(),
+		merchantcommission.Family(),
+		customerfinancingfee.Family(),
+		merchantsettlement.Family(),
 	)
 	require.NoError(t, err)
 
@@ -171,6 +177,61 @@ func TestSimulateUnknownFactIsRejected(t *testing.T) {
 		Configuration: json.RawMessage(`{"pre_due_hour":9,"due_today_hour":10,"grace_hour":11}`),
 	})
 	require.Error(t, err)
+}
+
+func TestSimulateMerchantCommissionReturnsRate(t *testing.T) {
+	uc := newSimulationUseCase(t)
+
+	result, err := uc.Simulate(merchantcommission.FamilyCode, SimulationInput{
+		Facts: facts(t, map[string]any{
+			"purchase_channel": "pos",
+		}),
+		Configuration: json.RawMessage(`{"default_rate_bps":1000,"channel_rates":{"pos":800},"currency":"IRR"}`),
+	})
+	require.NoError(t, err)
+	require.Equal(t, SimulationModeMerchantCommission, result.Mode)
+	require.True(t, result.Matched)
+
+	var out merchantcommission.Evaluation
+	require.NoError(t, json.Unmarshal(result.Output, &out))
+	require.EqualValues(t, 800, out.RateBPS)
+}
+
+func TestSimulateCustomerFinancingFeeReturnsRate(t *testing.T) {
+	uc := newSimulationUseCase(t)
+
+	result, err := uc.Simulate(customerfinancingfee.FamilyCode, SimulationInput{
+		Facts: facts(t, map[string]any{
+			"installment_order": 2,
+		}),
+		Configuration: json.RawMessage(`{"first_installment_rate_bps":0,"subsequent_installment_rate_bps":250,"currency":"IRR"}`),
+	})
+	require.NoError(t, err)
+	require.Equal(t, SimulationModeCustomerFinancingFee, result.Mode)
+	require.True(t, result.Matched)
+
+	var out customerfinancingfee.Evaluation
+	require.NoError(t, json.Unmarshal(result.Output, &out))
+	require.EqualValues(t, 250, out.RateBPS)
+}
+
+func TestSimulateMerchantSettlementReturnsSchedule(t *testing.T) {
+	uc := newSimulationUseCase(t)
+
+	result, err := uc.Simulate(merchantsettlement.FamilyCode, SimulationInput{
+		Facts: facts(t, map[string]any{
+			"activation_at": "2025-11-06T15:30:00+03:30",
+		}),
+		Configuration: json.RawMessage(`{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`),
+	})
+	require.NoError(t, err)
+	require.Equal(t, SimulationModeMerchantSettlement, result.Mode)
+	require.True(t, result.Matched)
+
+	var out merchantsettlement.Evaluation
+	require.NoError(t, json.Unmarshal(result.Output, &out))
+	require.Len(t, out.Items, 1)
+	require.EqualValues(t, 10000, out.Items[0].ShareBPS)
 }
 
 func TestFamiliesExposeComposition(t *testing.T) {

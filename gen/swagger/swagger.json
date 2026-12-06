@@ -6619,6 +6619,624 @@
                 }
             }
         },
+        "/api/v1/admin/business/partners/{id}/obligations": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Returns the contracts a business partner historically stood behind, newest first, with their unpaid installments. Contracts of terminated memberships and expired guarantees are included. An empty list is HTTP 200, not 404.\nRequires bnpl:businesspartners:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Business Partners Admin"
+                ],
+                "summary": "List business partner obligations (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Business partner UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 99,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Page size, 1 to 99 (default 10)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Keyset cursor: last contract_id from the previous page",
+                        "name": "after_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keyset cursor: last contract_created_at (RFC3339Nano) from the previous page",
+                        "name": "after_created_at",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated administrator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:businesspartners:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Obligations listed",
+                        "schema": {
+                            "$ref": "#/definitions/businesspartnerrs.ObligationListSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/contracts/{contract_id}/merchant-commission": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Returns the assessed BNPL merchant commission snapshot of a contract, including policy identity and evidence metadata.\nRequires bnpl:merchantcommissions:read:any.\nAn unknown contract is CONTRACT_NOT_FOUND (404). A valid contract without an assessed commission (for example while assessment is disabled) is RESOURCE_NOT_FOUND (404).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Commission Admin"
+                ],
+                "summary": "Get merchant commission of a contract (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Contract UUID",
+                        "name": "contract_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchantcommissions:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Merchant commission returned",
+                        "schema": {
+                            "$ref": "#/definitions/merchantsettlementrs.AdminCommissionSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/contracts/{contract_id}/merchant-settlement-plan": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Returns the frozen merchant settlement plan of a contract with its installments ordered by sequence, including payout claim state and Financial Core evidence.\nRequires bnpl:merchantsettlements:read:any.\nAn unknown contract is CONTRACT_NOT_FOUND (404). A valid contract without a plan is RESOURCE_NOT_FOUND (404). A plan without installments returns installments: [] with HTTP 200.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Settlement Admin"
+                ],
+                "summary": "Get merchant settlement plan of a contract (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Contract UUID",
+                        "name": "contract_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchantsettlements:read:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Merchant settlement plan returned",
+                        "schema": {
+                            "$ref": "#/definitions/merchantsettlementrs.AdminSettlementPlanSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/credits/allocation/defaults": {
             "get": {
                 "security": [
@@ -19202,6 +19820,540 @@
                 }
             }
         },
+        "/api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Starts an installment repayment where the business partner is the payer, the contract customer stays the debtor, and the authenticated operator is recorded as the actor.\nThe contract must be historically linked to the partner. A terminated membership or an expired guarantee does not block paying prior obligations, and paying never reactivates expired credit.\nThe caller must hold an approved, currently valid signing authority for the partner. Installments are paid in sequence. Requires Idempotency-Key.\nReturns 202 when newly queued and 200 on idempotent replay. Until Financial Core accepts a business partner payer, the attempt is recorded and the request fails with 503 error.financial_core_business_partner_payer_not_ready; nothing is charged and the attempt expires on its own.\nRequires bnpl:payments:start:businesspartner.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Business Partner Panel"
+                ],
+                "summary": "Pay an obligation as business partner",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Business partner UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Contract UUID",
+                        "name": "contract_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Installment UUID",
+                        "name": "installment_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Payment attempt request",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/businesspartnerrs.PayObligationRequestSchema"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Client idempotency token (max 256 characters)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated operator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:payments:start:businesspartner",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay of an existing payment attempt",
+                        "schema": {
+                            "$ref": "#/definitions/businesspartnerrs.PayObligationSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "202": {
+                        "description": "Payment attempt queued",
+                        "schema": {
+                            "$ref": "#/definitions/businesspartnerrs.PayObligationSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/business/partners/{id}/obligations": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Returns the contracts the business partner historically stood behind, newest first, with their unpaid installments. Contracts of terminated memberships and expired guarantees are included. An empty list is HTTP 200, not 404.\nThe caller must hold an approved, currently valid signing authority for the partner; otherwise the request is forbidden.\nRequires bnpl:obligations:read:businesspartner.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Business Partner Panel"
+                ],
+                "summary": "List my business partner obligations",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Business partner UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 99,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Page size, 1 to 99 (default 10)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Keyset cursor: last contract_id from the previous page",
+                        "name": "after_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keyset cursor: last contract_created_at (RFC3339Nano) from the previous page",
+                        "name": "after_created_at",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated operator subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:obligations:read:businesspartner",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Obligations listed",
+                        "schema": {
+                            "$ref": "#/definitions/businesspartnerrs.ObligationListSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/checkout-decisions": {
             "post": {
                 "security": [
@@ -23344,6 +24496,458 @@
                     },
                     "503": {
                         "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/merchant/contracts/{contract_id}/commission": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Returns the assessed BNPL commission of a contract belonging to the authenticated merchant.\nRequires bnpl:merchantcommissions:read:merchant and a merchant-wide outlet scope (ALL_OUTLETS).\nA contract that does not exist or belongs to another merchant is CONTRACT_NOT_FOUND (404). A valid contract without an assessed commission is RESOURCE_NOT_FOUND (404).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Commission"
+                ],
+                "summary": "Get commission of a merchant contract",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Contract UUID",
+                        "name": "contract_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Merchant identity resolved by the trusted Gateway (merchant_profiles.external_merchant_id)",
+                        "name": "x-auth-merchant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "ALL_OUTLETS",
+                            "SELECTED_OUTLETS"
+                        ],
+                        "type": "string",
+                        "description": "Gateway outlet scope; must be ALL_OUTLETS",
+                        "name": "x-auth-outlet-scope",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "[]",
+                        "description": "JSON array of outlet UUIDs; [] for ALL_OUTLETS",
+                        "name": "x-auth-outlet-ids",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchantcommissions:read:merchant",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Merchant commission returned",
+                        "schema": {
+                            "$ref": "#/definitions/merchantsettlementrs.MerchantCommissionSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/merchant/contracts/{contract_id}/settlement-plan": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Returns the merchant settlement plan and installments of a contract belonging to the authenticated merchant.\nRequires bnpl:merchantsettlements:read:merchant and a merchant-wide outlet scope (ALL_OUTLETS).\nA contract that does not exist or belongs to another merchant is CONTRACT_NOT_FOUND (404). A valid contract without a plan is RESOURCE_NOT_FOUND (404). A plan without installments returns installments: [] with HTTP 200.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Settlement"
+                ],
+                "summary": "Get settlement plan of a merchant contract",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Contract UUID",
+                        "name": "contract_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Merchant identity resolved by the trusted Gateway (merchant_profiles.external_merchant_id)",
+                        "name": "x-auth-merchant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "ALL_OUTLETS",
+                            "SELECTED_OUTLETS"
+                        ],
+                        "type": "string",
+                        "description": "Gateway outlet scope; must be ALL_OUTLETS",
+                        "name": "x-auth-outlet-scope",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "[]",
+                        "description": "JSON array of outlet UUIDs; [] for ALL_OUTLETS",
+                        "name": "x-auth-outlet-ids",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchantsettlements:read:merchant",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Merchant settlement plan returned",
+                        "schema": {
+                            "$ref": "#/definitions/merchantsettlementrs.MerchantSettlementPlanSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
                         },
@@ -29186,6 +30790,20 @@
                 }
             }
         },
+        "businesspartnerrs.ObligationListSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/businesspartnerrs.obligationResponse"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMeta"
+                }
+            }
+        },
         "businesspartnerrs.PartnerCreateSuccessSchema": {
             "type": "object",
             "properties": {
@@ -29202,6 +30820,34 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/businesspartnerrs.partnerResponse"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "businesspartnerrs.PayObligationRequestSchema": {
+            "type": "object",
+            "required": [
+                "channel"
+            ],
+            "properties": {
+                "channel": {
+                    "type": "string",
+                    "enum": [
+                        "gateway",
+                        "bank_transfer",
+                        "wallet"
+                    ],
+                    "example": "gateway"
+                }
+            }
+        },
+        "businesspartnerrs.PayObligationSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/businesspartnerrs.payObligationResponse"
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
@@ -29388,6 +31034,170 @@
                 }
             }
         },
+        "businesspartnerrs.obligationInstallmentResponse": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string",
+                    "example": "IRR"
+                },
+                "due_at": {
+                    "type": "string",
+                    "example": "2027-01-05T00:00:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "installment_order": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "paid_amount_minor": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "payable": {
+                    "description": "Payable is false when the installment needs a financial adjustment\nbefore it can be paid.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "payable_amount_minor": {
+                    "description": "PayableAmountMinor is what a payment collects now, including\ncustomer-payable charges. It is zero when payable is false.",
+                    "type": "integer",
+                    "example": 30500000
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "scheduled",
+                        "due",
+                        "overdue"
+                    ],
+                    "example": "due"
+                },
+                "total_amount_minor": {
+                    "type": "integer",
+                    "example": 30000000
+                }
+            }
+        },
+        "businesspartnerrs.obligationPaymentAttemptResponse": {
+            "type": "object",
+            "properties": {
+                "amount_minor": {
+                    "type": "integer",
+                    "example": 30500000
+                },
+                "channel": {
+                    "type": "string",
+                    "example": "gateway"
+                },
+                "contract_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "IRR"
+                },
+                "expires_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:30:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "installment_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "redirect_url": {
+                    "type": "string",
+                    "example": "https://pay.example/session/abc"
+                },
+                "state": {
+                    "type": "string",
+                    "example": "created"
+                }
+            }
+        },
+        "businesspartnerrs.obligationResponse": {
+            "type": "object",
+            "properties": {
+                "contract_created_at": {
+                    "type": "string",
+                    "example": "2026-12-05T10:00:00Z"
+                },
+                "contract_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "contract_status": {
+                    "type": "string",
+                    "enum": [
+                        "active",
+                        "canceling",
+                        "defaulted",
+                        "completed"
+                    ],
+                    "example": "active"
+                },
+                "credit_owner_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "currency": {
+                    "type": "string",
+                    "example": "IRR"
+                },
+                "guarantee_agreement_id": {
+                    "description": "GuaranteeAgreementID is evidence of the guarantee in force when the\ncontract was created. Its current status never gates payment.",
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "historical": {
+                    "description": "Historical is true when the membership behind the contract is closed.\nHistorical obligations stay payable.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "installments": {
+                    "description": "Installments are the unpaid installments in payment order. A completed\ncontract has none.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/businesspartnerrs.obligationInstallmentResponse"
+                    }
+                },
+                "membership_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "membership_status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "active",
+                        "suspended",
+                        "pending_termination",
+                        "terminated"
+                    ],
+                    "example": "terminated"
+                },
+                "membership_terminated_at": {
+                    "type": "string",
+                    "example": "2026-12-05T10:00:00Z"
+                },
+                "remaining_principal_amount_minor": {
+                    "type": "integer",
+                    "example": 90000000
+                },
+                "requested_amount_minor": {
+                    "type": "integer",
+                    "example": 120000000
+                }
+            }
+        },
         "businesspartnerrs.partnerResponse": {
             "type": "object",
             "properties": {
@@ -29419,6 +31229,22 @@
                 "updated_at": {
                     "type": "string",
                     "example": "2026-12-05T10:00:00Z"
+                }
+            }
+        },
+        "businesspartnerrs.payObligationResponse": {
+            "type": "object",
+            "properties": {
+                "payment_attempt": {
+                    "$ref": "#/definitions/businesspartnerrs.obligationPaymentAttemptResponse"
+                },
+                "result": {
+                    "type": "string",
+                    "enum": [
+                        "queued",
+                        "already_exists"
+                    ],
+                    "example": "queued"
                 }
             }
         },
@@ -33468,6 +35294,480 @@
                 }
             }
         },
+        "merchantsettlementrs.AdminCommissionSchema": {
+            "type": "object",
+            "properties": {
+                "activation_recognized_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                },
+                "agreement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "commission_amount_minor": {
+                    "type": "integer",
+                    "example": 2500000
+                },
+                "commission_rate_bps": {
+                    "type": "integer",
+                    "example": 250
+                },
+                "contract_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                },
+                "currency": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Currency"
+                        }
+                    ],
+                    "example": "IRR"
+                },
+                "financing_plan_code": {
+                    "type": "string",
+                    "example": "PAY_IN_4"
+                },
+                "gross_purchase_amount_minor": {
+                    "type": "integer",
+                    "example": 100000000
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                },
+                "merchant_profile_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "1b4e28ba-2fa1-11d2-883f-0016d3cca427"
+                },
+                "metadata": {
+                    "type": "object"
+                },
+                "policy_id": {
+                    "type": "string",
+                    "example": "merchant-commission-default"
+                },
+                "policy_version": {
+                    "type": "string",
+                    "example": "1"
+                },
+                "purchase_channel": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.PurchaseChannel"
+                        }
+                    ],
+                    "example": "online"
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.MerchantCommissionStatus"
+                        }
+                    ],
+                    "example": "assessed"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                }
+            }
+        },
+        "merchantsettlementrs.AdminCommissionSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/merchantsettlementrs.AdminCommissionSchema"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "merchantsettlementrs.AdminSettlementPlanSchema": {
+            "type": "object",
+            "properties": {
+                "activation_recognized_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                },
+                "agreement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "commission_amount_minor": {
+                    "type": "integer",
+                    "example": 2500000
+                },
+                "contract_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                },
+                "currency": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Currency"
+                        }
+                    ],
+                    "example": "IRR"
+                },
+                "gross_purchase_amount_minor": {
+                    "type": "integer",
+                    "example": 100000000
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "5a1e28ba-2fa1-11d2-883f-0016d3cca427"
+                },
+                "installments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantsettlementrs.adminSettlementInstallmentResponse"
+                    }
+                },
+                "merchant_commission_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                },
+                "merchant_profile_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "1b4e28ba-2fa1-11d2-883f-0016d3cca427"
+                },
+                "metadata": {
+                    "type": "object"
+                },
+                "net_settlement_amount_minor": {
+                    "type": "integer",
+                    "example": 97500000
+                },
+                "policy_id": {
+                    "type": "string",
+                    "example": "merchant-settlement-default"
+                },
+                "policy_version": {
+                    "type": "string",
+                    "example": "1"
+                },
+                "recoverable_amount_minor": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.MerchantSettlementPlanStatus"
+                        }
+                    ],
+                    "example": "pending"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                }
+            }
+        },
+        "merchantsettlementrs.AdminSettlementPlanSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/merchantsettlementrs.AdminSettlementPlanSchema"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "merchantsettlementrs.MerchantCommissionSchema": {
+            "type": "object",
+            "properties": {
+                "activation_recognized_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                },
+                "agreement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "commission_amount_minor": {
+                    "type": "integer",
+                    "example": 2500000
+                },
+                "commission_rate_bps": {
+                    "type": "integer",
+                    "example": 250
+                },
+                "contract_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                },
+                "currency": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Currency"
+                        }
+                    ],
+                    "example": "IRR"
+                },
+                "financing_plan_code": {
+                    "type": "string",
+                    "example": "PAY_IN_4"
+                },
+                "gross_purchase_amount_minor": {
+                    "type": "integer",
+                    "example": 100000000
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                },
+                "purchase_channel": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.PurchaseChannel"
+                        }
+                    ],
+                    "example": "online"
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.MerchantCommissionStatus"
+                        }
+                    ],
+                    "example": "assessed"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                }
+            }
+        },
+        "merchantsettlementrs.MerchantCommissionSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/merchantsettlementrs.MerchantCommissionSchema"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "merchantsettlementrs.MerchantSettlementPlanSchema": {
+            "type": "object",
+            "properties": {
+                "activation_recognized_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                },
+                "agreement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "commission_amount_minor": {
+                    "type": "integer",
+                    "example": 2500000
+                },
+                "contract_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                },
+                "currency": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.Currency"
+                        }
+                    ],
+                    "example": "IRR"
+                },
+                "gross_purchase_amount_minor": {
+                    "type": "integer",
+                    "example": 100000000
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "5a1e28ba-2fa1-11d2-883f-0016d3cca427"
+                },
+                "installments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantsettlementrs.merchantSettlementInstallmentResponse"
+                    }
+                },
+                "merchant_commission_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                },
+                "net_settlement_amount_minor": {
+                    "type": "integer",
+                    "example": 97500000
+                },
+                "recoverable_amount_minor": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.MerchantSettlementPlanStatus"
+                        }
+                    ],
+                    "example": "pending"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                }
+            }
+        },
+        "merchantsettlementrs.MerchantSettlementPlanSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/merchantsettlementrs.MerchantSettlementPlanSchema"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "merchantsettlementrs.adminSettlementInstallmentResponse": {
+            "type": "object",
+            "properties": {
+                "amount_minor": {
+                    "type": "integer",
+                    "example": 48750000
+                },
+                "claim_owner": {
+                    "type": "string"
+                },
+                "claim_until": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                },
+                "due_at": {
+                    "type": "string",
+                    "example": "2026-08-12T20:30:00Z"
+                },
+                "financial_settlement_attempt_id": {
+                    "type": "string"
+                },
+                "financial_settlement_instruction_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "9b2e28ba-2fa1-11d2-883f-0016d3cca427"
+                },
+                "idempotency_key": {
+                    "type": "string"
+                },
+                "last_error_code": {
+                    "type": "string"
+                },
+                "metadata": {
+                    "type": "object"
+                },
+                "plan_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "5a1e28ba-2fa1-11d2-883f-0016d3cca427"
+                },
+                "sequence": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "share_bps": {
+                    "type": "integer",
+                    "example": 5000
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.MerchantSettlementInstallmentStatus"
+                        }
+                    ],
+                    "example": "pending"
+                },
+                "succeeded_at": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "example": "2026-08-09T12:00:00Z"
+                }
+            }
+        },
+        "merchantsettlementrs.merchantSettlementInstallmentResponse": {
+            "type": "object",
+            "properties": {
+                "amount_minor": {
+                    "type": "integer",
+                    "example": 48750000
+                },
+                "due_at": {
+                    "type": "string",
+                    "example": "2026-08-12T20:30:00Z"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "9b2e28ba-2fa1-11d2-883f-0016d3cca427"
+                },
+                "sequence": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "share_bps": {
+                    "type": "integer",
+                    "example": 5000
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.MerchantSettlementInstallmentStatus"
+                        }
+                    ],
+                    "example": "pending"
+                },
+                "succeeded_at": {
+                    "type": "string"
+                }
+            }
+        },
         "merchantterminalrs.GetResponseSchema": {
             "type": "object",
             "properties": {
@@ -34058,6 +36358,55 @@
             ],
             "x-enum-varnames": [
                 "IRJurisdiction"
+            ]
+        },
+        "model.MerchantCommissionStatus": {
+            "type": "string",
+            "enum": [
+                "assessed",
+                "canceled",
+                "adjusted"
+            ],
+            "x-enum-varnames": [
+                "AssessedMerchantCommissionStatus",
+                "CanceledMerchantCommissionStatus",
+                "AdjustedMerchantCommissionStatus"
+            ]
+        },
+        "model.MerchantSettlementInstallmentStatus": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "claimed",
+                "sent",
+                "succeeded",
+                "failed",
+                "canceled",
+                "adjusted"
+            ],
+            "x-enum-varnames": [
+                "PendingMerchantSettlementInstallmentStatus",
+                "ClaimedMerchantSettlementInstallmentStatus",
+                "SentMerchantSettlementInstallmentStatus",
+                "SucceededMerchantSettlementInstallmentStatus",
+                "FailedMerchantSettlementInstallmentStatus",
+                "CanceledMerchantSettlementInstallmentStatus",
+                "AdjustedMerchantSettlementInstallmentStatus"
+            ]
+        },
+        "model.MerchantSettlementPlanStatus": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "canceled",
+                "completed",
+                "adjusted"
+            ],
+            "x-enum-varnames": [
+                "PendingMerchantSettlementPlanStatus",
+                "CanceledMerchantSettlementPlanStatus",
+                "CompletedMerchantSettlementPlanStatus",
+                "AdjustedMerchantSettlementPlanStatus"
             ]
         },
         "model.MerchantStatus": {

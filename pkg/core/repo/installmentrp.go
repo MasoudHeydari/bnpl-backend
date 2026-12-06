@@ -19,6 +19,16 @@ type InstallmentQueryer interface {
 	// ListByDecisionID returns installments for a decision ordered by installment_order.
 	ListByDecisionID(ctx context.Context, decisionID model.DecisionID) ([]model.Installment, error)
 
+	// ListUnpaidByContractIDs returns the unpaid (scheduled, due, overdue)
+	// installments of the given contracts ordered by contract_id, then
+	// installment_order. It does not filter by contract status.
+	//
+	// An empty contractIDs slice or an empty result is not an error.
+	ListUnpaidByContractIDs(
+		ctx context.Context,
+		contractIDs []model.ContractID,
+	) ([]model.Installment, error)
+
 	// ListUnpaidByCustomerID returns unpaid contract installments for a
 	// customer profile using keyset pagination ordered by due_at ASC, id ASC.
 	//

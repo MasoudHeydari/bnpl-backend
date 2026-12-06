@@ -84,6 +84,32 @@ request bodies.
 See [`membership-lifecycle.md`](membership-lifecycle.md) for status machine and
 commands.
 
+## Obligations and repayment (Phase 4)
+
+`businesspartnerobligationuc` lists and pays the obligations of contracts the
+partner historically stood behind (`business_partner_contract_links`).
+
+| Method | Path | Permission |
+| ------ | ---- | ---------- |
+| `GET` | `/api/v1/admin/business/partners/{id}/obligations` | `bnpl:businesspartners:read:any` |
+| `GET` | `/api/v1/business/partners/{id}/obligations` | `bnpl:obligations:read:businesspartner` |
+| `POST` | `/api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
+
+- Roles: the contract customer is the **debtor**, the partner is the
+  **payer**, the panel operator is the **actor** (audit actor type
+  `operator`).
+- Partner panel calls additionally require an approved signing authority of
+  the operator for the partner, valid now. Without it the call is `403`
+  before the partner is looked up.
+- A terminated membership or an expired guarantee never hides or blocks a
+  prior obligation. A contract without a link to the partner is `403`.
+- Paying reuses `installmentrepaymentuc.CreatePaymentAttempt` with a
+  `business_partner` `PayerRef`; it never revives an expired credit account.
+- Until Financial Core accepts organizational payers, the attempt is
+  persisted and the call returns `503`
+  `error.financial_core_business_partner_payer_not_ready`. See
+  [`payer-debtor-contract.md`](../integration/financial-core/payer-debtor-contract.md).
+
 ## Composition root
 
 Bootstrap wires:

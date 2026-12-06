@@ -60,7 +60,11 @@ bnpl:financingplans:read:any
 bnpl:installments:read:any
 bnpl:installments:read:self
 bnpl:installments:reschedule:any
+bnpl:merchantcommissions:read:any
+bnpl:merchantcommissions:read:merchant
 bnpl:merchantprofile:read:merchant
+bnpl:merchantsettlements:read:any
+bnpl:merchantsettlements:read:merchant
 bnpl:merchants:creditkinds:update:any
 bnpl:merchants:read:any
 bnpl:merchantterminals:manage:merchant
@@ -98,11 +102,23 @@ These permissions are not merchant-terminal permissions. They must be issued to 
 
 | Code | Covers |
 | --- | --- |
-| `bnpl:businesspartners:read:any` | Read business partners and list memberships |
+| `bnpl:businesspartners:read:any` | Read business partners, list memberships, and list a partner's obligations (`GET /api/v1/admin/business/partners/{id}/obligations`) |
 | `bnpl:businesspartners:manage:any` | Onboard and manage business partners |
 | `bnpl:businesspartners:memberships:manage:any` | Approve eligibility, submit, activate, suspend, reactivate, terminate, and transfer organizational memberships |
 
 Architecture: [Business partner membership lifecycle](../../architecture/membership-lifecycle.md).
+
+### Business partner panel (partner operators)
+
+| Code | Covers |
+| --- | --- |
+| `bnpl:obligations:read:businesspartner` | List the obligations of contracts historically tied to the partner (`GET /api/v1/business/partners/{id}/obligations`) |
+| `bnpl:payments:start:businesspartner` | Start an installment repayment with the partner as payer (`POST /api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay`) |
+
+The permission alone is not enough: the operator (`x-auth-subject-id`) must
+also hold an approved signing authority for the partner that is valid now,
+otherwise the call is `403`. The customer stays the debtor; the partner is the
+payer; the operator is only the actor.
 
 ### Financing Plans (platform administration only)
 
@@ -114,3 +130,20 @@ Architecture: [Business partner membership lifecycle](../../architecture/members
 Architecture: [Financing Plan](../../architecture/financing-plan.md).
 
 Composition (`first_match`, `collect_matches`, `deny_overrides`) is declared in code per family and has no permission: no role can change it. Reading the structured reasons of a Decision uses the separate `bnpl:decisions:read:any`. Architecture: [Policy Maker](../../architecture/policy-maker.md).
+
+### Merchant commission and settlement (read-only)
+
+| Code | Covers |
+| --- | --- |
+| `bnpl:merchantcommissions:read:any` | Admin: `GET /api/v1/admin/contracts/{contract_id}/merchant-commission` |
+| `bnpl:merchantsettlements:read:any` | Admin: `GET /api/v1/admin/contracts/{contract_id}/merchant-settlement-plan` (plan + installments) |
+| `bnpl:merchantcommissions:read:merchant` | Merchant panel: `GET /api/v1/merchant/contracts/{contract_id}/commission` |
+| `bnpl:merchantsettlements:read:merchant` | Merchant panel: `GET /api/v1/merchant/contracts/{contract_id}/settlement-plan` (plan + installments) |
+
+The `:merchant` routes also require the Gateway merchant workspace headers with a
+merchant-wide outlet scope (`ALL_OUTLETS`); outlet-scoped grants are denied because
+commission and settlement amounts are merchant-level data. Contracts of other
+merchants are reported as `CONTRACT_NOT_FOUND`. The existing
+`bnpl:settlements:read:merchant` code is not used by these routes.
+
+Architecture: [Fees and settlement](../../architecture/fees-and-settlement.md).

@@ -77,6 +77,30 @@ packages:
       MerchantProfileConnQueryer:
       MerchantProfileQueryer:
       MerchantProfileTxQueryer:
+      MerchantCommission:
+      MerchantCommissionConnQueryer:
+      MerchantCommissionQueryer:
+      MerchantCommissionTxQueryer:
+      MerchantSettlementPlan:
+      MerchantSettlementPlanConnQueryer:
+      MerchantSettlementPlanQueryer:
+      MerchantSettlementPlanTxQueryer:
+      MerchantSettlementInstallment:
+      MerchantSettlementInstallmentConnQueryer:
+      MerchantSettlementInstallmentQueryer:
+      MerchantSettlementInstallmentTxQueryer:
+      BusinessPartnerObligation:
+      BusinessPartnerObligationConnQueryer:
+      BusinessPartnerObligationQueryer:
+      BusinessPartnerObligationTxQueryer:
+      PaymentAttemptPayer:
+      PaymentAttemptPayerConnQueryer:
+      PaymentAttemptPayerQueryer:
+      PaymentAttemptPayerTxQueryer:
+      BusinessPartner:
+      BusinessPartnerConnQueryer:
+      SigningAuthority:
+      SigningAuthorityConnQueryer:
       MerchantProductEligibilityQueryer:
       MerchantProductEligibilityTxQueryer:
       MerchantTerminal:

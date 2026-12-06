@@ -121,8 +121,11 @@ func noopTestConfig() *config.Config {
 			CircuitBreaker: config.CircuitBreaker{
 				Provider: circuitbreaker.NoopProvider,
 			},
-			Gotenberg: config.Gotenberg{
-				BaseURL: "http://gotenberg:3000",
+			Renderer: config.Renderer{
+				Provider: "gotenberg",
+				Gotenberg: config.RendererGotenberg{
+					BaseURL: "http://gotenberg:3000",
+				},
 			},
 			Task: config.Task{
 				Provider: taskadapter.NoopProvider,

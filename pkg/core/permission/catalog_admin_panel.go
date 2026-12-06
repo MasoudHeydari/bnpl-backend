@@ -235,6 +235,16 @@ var (
 		"Read any BNPL signing authority",
 		"Allows an administrator to read the signing authorities of merchants and business partners.",
 	)
+	MerchantCommissionsReadAny = permission(
+		"bnpl:merchantcommissions:read:any",
+		"Read any merchant BNPL commission",
+		"Allows an administrator to read the assessed BNPL commission snapshot of any contract.",
+	)
+	MerchantSettlementsReadAny = permission(
+		"bnpl:merchantsettlements:read:any",
+		"Read any merchant BNPL settlement",
+		"Allows an administrator to read the BNPL merchant settlement plan and installments of any contract.",
+	)
 	SigningAuthoritiesManageAny = permission(
 		"bnpl:signingauthorities:manage:any",
 		"Manage any BNPL signing authority",
@@ -287,6 +297,8 @@ var adminPanel = []Permission{
 	AgreementsManageAny,
 	SigningAuthoritiesReadAny,
 	SigningAuthoritiesManageAny,
+	MerchantCommissionsReadAny,
+	MerchantSettlementsReadAny,
 }
 
 // AdminPanel returns a defensive copy of admin-panel catalog permissions.

@@ -235,6 +235,7 @@ func buildContractPlan(
 		FinancedAmountMinor:                  allocation.ApprovedFinancedAmountMinor,
 		UpfrontAmountMinor:                   allocation.UpfrontAmountMinor,
 		FirstInstallmentPrincipalAmountMinor: first.PrincipalAmountMinor,
+		FirstInstallmentBaseFeeAmountMinor:   first.BaseFeeAmountMinor,
 		FirstInstallmentTotalAmountMinor:     first.TotalAmountMinor,
 	})
 }
