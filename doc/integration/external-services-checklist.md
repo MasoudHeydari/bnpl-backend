@@ -1,0 +1,343 @@
+# External services checklist (Phases 1–6)
+
+Persian: [`external-services-checklist.fa.md`](external-services-checklist.fa.md).
+
+Production-oriented view of Identity, Merchant Service, Customer Reference (CRS),
+Financial Core (FC), Gateway, Notification, Credit Assessment, and Frontend.
+**Fail-closed** means BNPL refuses to create or mutate business state when the
+dependency is missing, malformed, or unavailable (unless a documented noop is
+intentionally selected for non-prod).
+
+## Gap classification
+
+| Class | Meaning |
+| --- | --- |
+| **BNPL-fixable** | Wiring, validation, adapters, or docs BNPL owns |
+| **External-team** | Upstream RPC/topic/permission not shipped or not granted yet |
+| **Ops** | Prod panel / secrets / route grants / cutover |
+
+---
+
+## Summary matrix
+
+| Team / service | Capability | Proto / API | BNPL status | Prod activation | Fail-closed |
+| --- | --- | --- | --- | --- | --- |
+| Identity (JWT path) | Subject + claims | Gateway `x-auth-*` | Live | Real issuer + Gateway | Missing/malformed → 401/403 |
+| Identity Organization | Org ref for BusinessPartner | `organization.proto` (proposed) | **noop** client | Switch to `grpc` when Identity ships | Noop/non-OK → no partner create |
+| Merchant Reference | Merchant/outlet/presence | Merchant Reference proto + lifecycle Kafka | Projection + Phase 3–6 | `EXTERNAL_MERCHANT_PROVIDER=grpc` + mTLS + topics | Unknown outlet/presence → deny admission / PL create |
+| Customer Reference (CRS) | Resolve customer by mobile | CRS gRPC | Wired; noop banned in prod | `EXTERNAL_CUSTOMER_PROVIDER=grpc` | Non-ACTIVE / error → no credit ensure |
+| Financial Core payments | Payment create/result/activation | FC payment contracts | Wired | `EXTERNAL_FINANCIAL_CORE_PROVIDER=grpc` | No durable success → no activation / auto-complete |
+| Financial Core settlement | Merchant commission payout | Proposed MerchantSettlement RPC | Adapter + **noop** default | `merchant_settlement.provider=grpc` when FC ships | Noop reports unsupported (no fake payout) |
+| Credit assessment | External risk / limit hints | Assessment gRPC | Wired; noop banned in prod | Real provider | Errors fail closed per UC |
+| Notification / SMS | OTP + reminders | Notification gRPC / bot channels | Wired; noop banned in prod | Real provider | OTP/reminder dispatch fails closed |
+| Gateway | Auth boundary + permissions | Envoy → `x-auth-*` | Required | Prod grants for `bnpl:*` | 401/403; BNPL does not invent identity |
+| Frontend | Hosted + payment-link UX | REST swagger | Contracts ready | FE deploy aligned | Honor server status; no browser FC truth |
+
+---
+
+## 1) Identity — JWT / subject (Gateway-injected)
+
+**Capability:** Authenticated customer/merchant subject identity and permissions.
+
+**Proto / API:** Not a BNPL→Identity RPC per request. Gateway validates JWT and
+injects:
+
+- `x-auth-subject-id`
+- `x-auth-tenant-id` / `x-auth-context-id`
+- `x-auth-permissions`
+- `x-auth-mobile-number` (customer mobile claim)
+
+**Sample inbound (merchant manage):**
+
+```http
+x-auth-subject-id: <merchant external id>
+x-auth-tenant-id: <uuid>
+x-auth-context-id: <uuid>
+x-auth-permissions: bnpl:merchantpaymentlinks:manage:merchant
+Idempotency-Key: <caller key>
+```
+
+**Permission:** Catalog in `pkg/core/permission` (e.g.
+`bnpl:merchantpaymentlinks:read|manage:merchant`,
+`bnpl:checkoutsessions:start:self`, `bnpl:credit:allocations:manage:any`).
+
+**Error semantics:** Missing/forged headers → 401/403. BNPL never trusts
+client-supplied subject as internal `customer_id`.
+
+**BNPL status:** Live across Phases 3–6 authenticated routes.
+
+**Production activation:** Ops — Identity issuer + Gateway routes.
+
+**Fail-closed:** Yes.
+
+**Gaps:** Ops grants for new permission codes (**external/ops**).
+
+---
+
+## 2) Identity — Organization RPC (proposed)
+
+**Capability:** Validate sponsoring organization before BusinessPartner persist.
+
+**Proto / API:** `OrganizationService.GetOrganization` —
+`proto/identity/organization/v1/organization.proto`  
+Contract: `doc/integration/identity/organization-contract.md`.
+
+**Sample request:**
+
+```json
+{ "organization_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" }
+```
+
+**Sample response:**
+
+```json
+{
+  "organization_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+  "display_name": "Acme Org",
+  "status": "ACTIVE",
+  "aggregate_version": 12
+}
+```
+
+**Permission:** Private mTLS service credentials (not end-user JWT).
+
+**Error semantics:** `NOT_FOUND` → resource not found; protocol/auth class →
+blocked/internal; unavailable → `EXTERNAL_SERVICE_UNAVAILABLE`. Upstream
+messages never copied.
+
+**BNPL status:** Client + **noop** (every lookup blocked) until Identity ships.
+
+**Production activation:** Keep `EXTERNAL_IDENTITY_ORGANIZATION_PROVIDER=noop`
+until RPC is production-ready, then `grpc` + TLS materials. Noop is intentional
+fail-closed for this **proposed** surface (unlike Merchant Reference).
+
+**Fail-closed:** Yes — no BusinessPartner on non-OK / noop.
+
+**Gaps:** **External-team** (RPC not shipped). BNPL wiring exists.
+
+---
+
+## 3) Merchant Service (Reference + presence + lifecycle)
+
+**Capability:** Merchant/outlet/presence facts for admission, terminals, and
+Payment Link binding (`external_outlet_id`, `external_presence_id`).
+
+**Proto / API:** `doc/integration/merchant/contract/` (GetOutlet /
+ListMerchantOutlets / presence) + Kafka lifecycle topics when
+`EXTERNAL_MERCHANT_PROVIDER=grpc`.
+
+**Sample mental model (outlet presence):**
+
+```json
+{
+  "outlet_id": "…",
+  "presences": ["PHYSICAL", "VIRTUAL"],
+  "aggregate_version": 5
+}
+```
+
+**Permission:** Private mTLS gRPC.
+
+**Error semantics:** Unavailable / blocked → deny admission and Payment Link
+create. Noop clients return `merchant.ErrBlocked` (never fabricate).
+
+**BNPL status:** Projection + Phase 3 participation HTTP; Payment Link create
+re-checks presence attribution.
+
+**Production activation:** `EXTERNAL_MERCHANT_PROVIDER=grpc` with address,
+timeouts, mTLS, Kafka topic subscription, gobreaker. **Production rejects
+`noop`** (startup validation — BNPL-fixable gap closed 2026-12-07).
+
+**Fail-closed:** Yes.
+
+**Gaps:** **Ops/external** — live Merchant Reference + topic grants in prod.
+
+---
+
+## 4) Customer Reference Service (CRS)
+
+**Capability:** Resolve ACTIVE customer by mobile for credit APIs; supply
+`external_customer_id` distinct from Identity subject.
+
+**Proto / API:** CRS gRPC (`EXTERNAL_CUSTOMER_PROVIDER=grpc`).
+
+**Sample (conceptual):** ResolveByMobile → `{ customer_id, status: ACTIVE }`.
+
+**Permission:** Private service credentials.
+
+**Error semantics:** Non-ACTIVE / not found / unavailable → no credit profile
+ensure / fail closed per UC.
+
+**BNPL status:** Wired; identity boundaries documented in `AGENTS.md`.
+
+**Production activation:** `grpc` only — **noop banned in production**.
+
+**Fail-closed:** Yes.
+
+**Gaps:** **Ops** — CRS endpoint + TLS in prod.
+
+---
+
+## 5) Financial Core — payments / activation
+
+**Capability:** Sole financial truth for checkout payment creation/results,
+activation, installment repayment.
+
+**Proto / API:** `doc/integration/financial-core/*` payment/result contracts.
+Browser return URLs are informational only.
+
+**Sample (conceptual durable success):** FC payment result event / poll →
+succeeded attempt → BNPL `ApplyPaymentSucceeded`. For
+`purchase_channel=payment_link` → `MarkCompletedAutomatic`.
+
+**Permission:** Private FC credentials.
+
+**Error semantics:** Timeout ≠ terminal success; duplicates idempotent; late
+success after cancel → recoverable amount paths (Phase 4).
+
+**BNPL status:** Wired Phases 4–6.
+
+**Production activation:** `EXTERNAL_FINANCIAL_CORE_PROVIDER=grpc`, TLS,
+`insecure=false`. **noop banned in production**.
+
+**Fail-closed:** Yes — no activation / auto-complete without durable FC success.
+
+**Gaps:** **Ops/external** — real FC endpoints + reconciliation health.
+
+---
+
+## 6) Financial Core — merchant settlement payout (proposed)
+
+**Capability:** Push merchant commission settlement batches to FC.
+
+**Proto / API:** Proposed MerchantSettlementService over FC gRPC transport
+(`doc/integration/financial-core/merchant-settlement-contract.md`).
+
+**Sample:** Batch claim → FC accept/reject per entitlement (see contract doc).
+
+**Permission:** Same FC private credentials.
+
+**Error semantics:** Noop reports capability unsupported — BNPL must not invent
+payout success.
+
+**BNPL status:** Assessment/claim worker exists; payout client defaults to
+**noop** until FC ships.
+
+**Production activation:** `merchant_settlement.provider=grpc` only with
+`financial_core.provider=grpc`.
+
+**Fail-closed:** Yes.
+
+**Gaps:** **External-team** (RPC). BNPL must not fake settlement.
+
+---
+
+## 7) Credit assessment
+
+**Capability:** External assessment inputs for initial credit / risk policies.
+
+**Proto / API:** Assessment gRPC provider.
+
+**Permission:** Private credentials.
+
+**BNPL status:** Provider wired; **noop banned in production**.
+
+**Fail-closed:** Yes per use-case mapping.
+
+**Gaps:** **Ops/external** — production assessment endpoint.
+
+---
+
+## 8) Notification / OTP / bots
+
+**Capability:** Hosted OTP SMS; repayment reminders; optional Telegram/Bale.
+
+**Proto / API:** Notification gRPC; bot messaging adapters.
+
+**Permission:** Private credentials.
+
+**BNPL status:** Wired; **noop banned in production** for notification provider.
+
+**Fail-closed:** OTP confirm cannot succeed without verified OTP delivery path.
+
+**Gaps:** **Ops** — prod SMS provider.
+
+---
+
+## 9) Gateway
+
+**Capability:** Trusted auth boundary; strips client-forged auth; injects
+workspace/permission headers; optional payment-link proxy proof header for
+client rate-limit bucket.
+
+**API:** HTTP edge in front of BNPL.
+
+**Sample:** see §1.
+
+**BNPL status:** Required for authenticated Phase 5/6 routes; public payment-link
+resolve is intentionally unauthenticated (token is the secret).
+
+**Production activation:** Routes + permission catalog grants (**ops**).
+
+**Fail-closed:** Yes.
+
+**Gaps:** **Ops** — grant new `bnpl:merchantpaymentlinks:*` (and related) codes.
+
+---
+
+## 10) Frontend
+
+**Capability:** Merchant panel Payment Link management; customer payment-link
+landing + Hosted selection/confirm; status polling after FC.
+
+**API:** `gen/swagger` — tags **Merchant Payment Links**, **Payment Links**,
+checkout. Guides: `doc/frontend/`.
+
+**Sample public resolve:**
+
+```http
+GET /api/v1/payment/links/{token}
+```
+
+```json
+{
+  "data": {
+    "external_merchant_id": "…",
+    "merchant_display_name": "…",
+    "presence_display_name": "…",
+    "purchase_channel": "payment_link",
+    "link_status": "active"
+  }
+}
+```
+
+**Permission:** Customer JWT for nested checkout; merchant panel permissions for
+management.
+
+**BNPL status:** Backend contracts ready.
+
+**Production activation:** FE release aligned with swagger (**ops/FE team**).
+
+**Fail-closed:** FE must treat 404 resolve / non-completed status as server
+truth; never assume payment success from redirect alone.
+
+---
+
+## BNPL-fixable vs external gaps (close snapshot)
+
+| Gap | Class | Notes |
+| --- | --- | --- |
+| Merchant `noop` allowed in production | **BNPL — fixed** | Startup now rejects noop |
+| Resolve rate-limit enable + Redis | **BNPL + ops** | Code present; prod config |
+| Identity Organization RPC | **External** | Keep noop until shipped |
+| FC MerchantSettlement RPC | **External** | Keep payout noop until shipped |
+| Gateway permission grants | **Ops** | Not automatic |
+| CRS / FC / Merchant / Notification live endpoints | **Ops + external** | Switch providers off noop |
+| HTTP load proof for PL resolve / import | **BNPL + env** | Harnesses ready; need live API |
+
+## Known limitations
+
+- No production release claimed.
+- Load/SLO for Payment Link resolve and credit-import HTTP not proven at Policy
+  Maker rpm (see `doc/delivery/performance-report.md`).
+- Dual-read/backfill out of scope.

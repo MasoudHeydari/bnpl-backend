@@ -195,7 +195,7 @@ func (uc *UseCase) projectConfirmationStatus(
 	now time.Time,
 ) (confirmationStatusProjection, error) {
 	switch status {
-	case model.VerifiedByMerchantCheckoutSessionStatus:
+	case model.CompletedCheckoutSessionStatus:
 		return confirmationStatusProjection{
 			confirmationStatus: ConfirmationStatusCompleted,
 			nextAction:         ConfirmationNextActionShowSuccess,

@@ -20,22 +20,24 @@ func TestCheckoutSessionStatus_Transitions(t *testing.T) {
 	require.True(t, OpenCheckoutSessionStatus.CanTransitionTo(VerifyPendingCheckoutSessionStatus))
 	require.True(t, ConfirmingCheckoutSessionStatus.CanTransitionTo(VerifyPendingCheckoutSessionStatus))
 	require.True(t, ProcessingCheckoutSessionStatus.CanTransitionTo(VerifyPendingCheckoutSessionStatus))
-	require.True(t, VerifyPendingCheckoutSessionStatus.CanTransitionTo(VerifiedByMerchantCheckoutSessionStatus))
+	require.True(t, VerifyPendingCheckoutSessionStatus.CanTransitionTo(CompletedCheckoutSessionStatus))
 	require.True(t, VerifyPendingCheckoutSessionStatus.CanTransitionTo(CancellationPendingCheckoutSessionStatus))
 	require.True(t, CancellationPendingCheckoutSessionStatus.CanTransitionTo(CanceledCheckoutSessionStatus))
 
-	require.False(t, VerifiedByMerchantCheckoutSessionStatus.CanTransitionTo(ProcessingCheckoutSessionStatus))
-	require.False(t, CancellationPendingCheckoutSessionStatus.CanTransitionTo(VerifiedByMerchantCheckoutSessionStatus))
+	require.False(t, CompletedCheckoutSessionStatus.CanTransitionTo(ProcessingCheckoutSessionStatus))
+	require.False(t, CancellationPendingCheckoutSessionStatus.CanTransitionTo(CompletedCheckoutSessionStatus))
 	require.False(t, CanceledCheckoutSessionStatus.CanTransitionTo(OpenCheckoutSessionStatus))
 	require.False(t, ExpiredCheckoutSessionStatus.CanTransitionTo(OpenCheckoutSessionStatus))
 	require.False(t, UnavailableCheckoutSessionStatus.CanTransitionTo(OpenCheckoutSessionStatus))
 
-	require.True(t, VerifiedByMerchantCheckoutSessionStatus.IsTerminal())
+	require.True(t, CompletedCheckoutSessionStatus.IsTerminal())
 	require.False(t, CancellationPendingCheckoutSessionStatus.IsTerminal())
 	require.False(t, VerifyPendingCheckoutSessionStatus.IsTerminal())
 	require.False(t, ProcessingCheckoutSessionStatus.IsTerminal())
 	require.False(t, CheckoutSessionStatus("bogus").IsValid())
-	require.False(t, CheckoutSessionStatus("completed").IsValid())
+	require.True(t, CheckoutSessionStatus("completed").IsValid())
+	require.True(t, OpenCheckoutSessionStatus.CanTransitionTo(CompletedCheckoutSessionStatus))
+	require.True(t, ProcessingCheckoutSessionStatus.CanTransitionTo(CompletedCheckoutSessionStatus))
 }
 
 func TestCheckoutSessionStatus_AllowsCustomerContinuation(t *testing.T) {
@@ -47,7 +49,7 @@ func TestCheckoutSessionStatus_AllowsCustomerContinuation(t *testing.T) {
 	require.False(t, ConfirmingCheckoutSessionStatus.AllowsCustomerContinuation())
 	require.False(t, ProcessingCheckoutSessionStatus.AllowsCustomerContinuation())
 	require.False(t, VerifyPendingCheckoutSessionStatus.AllowsCustomerContinuation())
-	require.False(t, VerifiedByMerchantCheckoutSessionStatus.AllowsCustomerContinuation())
+	require.False(t, CompletedCheckoutSessionStatus.AllowsCustomerContinuation())
 	require.False(t, CancellationPendingCheckoutSessionStatus.AllowsCustomerContinuation())
 	require.False(t, CanceledCheckoutSessionStatus.AllowsCustomerContinuation())
 	require.False(t, ExpiredCheckoutSessionStatus.AllowsCustomerContinuation())
@@ -58,18 +60,23 @@ func TestCheckoutSessionStatus_ActiveAndFinancialPredicates(t *testing.T) {
 
 	require.True(t, VerifyPendingCheckoutSessionStatus.IsActiveCheckoutAttempt())
 	require.True(t, CancellationPendingCheckoutSessionStatus.IsActiveCheckoutAttempt())
-	require.False(t, VerifiedByMerchantCheckoutSessionStatus.IsActiveCheckoutAttempt())
+	require.False(t, CompletedCheckoutSessionStatus.IsActiveCheckoutAttempt())
 
 	require.True(t, VerifyPendingCheckoutSessionStatus.BlocksCancelAndExpiry())
 	require.True(t, CancellationPendingCheckoutSessionStatus.BlocksCancelAndExpiry())
 
 	require.True(t, VerifyPendingCheckoutSessionStatus.IsFinanciallySuccessful())
-	require.True(t, VerifiedByMerchantCheckoutSessionStatus.IsFinanciallySuccessful())
+	require.True(t, CompletedCheckoutSessionStatus.IsFinanciallySuccessful())
 	require.True(t, CancellationPendingCheckoutSessionStatus.IsFinanciallySuccessful())
 	require.False(t, ProcessingCheckoutSessionStatus.IsFinanciallySuccessful())
 
-	require.True(t, VerifiedByMerchantCheckoutSessionStatus.IsMerchantVerified())
-	require.False(t, VerifyPendingCheckoutSessionStatus.IsMerchantVerified())
+	merchantVerified := MerchantVerifiedCheckoutCompletionMethod
+	require.True(t, CheckoutSession{
+		Status:           CompletedCheckoutSessionStatus,
+		CompletionMethod: &merchantVerified,
+	}.IsMerchantVerified())
+	require.False(t, CheckoutSession{Status: VerifyPendingCheckoutSessionStatus}.IsMerchantVerified())
+	require.False(t, CheckoutSession{Status: CompletedCheckoutSessionStatus}.IsMerchantVerified())
 }
 
 func TestCheckoutSession_IsExpiredAt(t *testing.T) {

@@ -255,7 +255,7 @@ func TestRecordEvaluation_RefusesToLinkDecisionOntoNonOpenSession(t *testing.T) 
 		model.ConfirmingCheckoutSessionStatus,
 		model.ProcessingCheckoutSessionStatus,
 		model.VerifyPendingCheckoutSessionStatus,
-		model.VerifiedByMerchantCheckoutSessionStatus,
+		model.CompletedCheckoutSessionStatus,
 		model.CancellationPendingCheckoutSessionStatus,
 		model.CanceledCheckoutSessionStatus,
 		model.ExpiredCheckoutSessionStatus,

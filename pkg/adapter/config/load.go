@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
+	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
 	fingerprinthmac "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/hmac"
 	secretboxadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/secretbox"
 	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
@@ -58,6 +59,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/healthcheckuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/outboxpublisheruc"
@@ -412,6 +414,32 @@ func (c *Config) NewMerchantTerminalUseCase(
 		hasher,
 		box,
 		clk,
+	)
+}
+
+// NewMerchantPaymentLinkUseCase constructs the merchant payment-link use case.
+func (c *Config) NewMerchantPaymentLinkUseCase(
+	pool repo.Pool,
+	merchantProfile repo.MerchantProfile,
+	merchantOutlet repo.MerchantOutlet,
+	merchantPresence repo.MerchantPresence,
+	paymentLink repo.MerchantPaymentLink,
+	presence merchant.PresenceClient,
+	clk clock.Clock,
+	cacheStore cache.Cache,
+) (*merchantpaymentlinkuc.UseCase, error) {
+	rateLimitEnforcing := adaptercache.Provider(c.Infrastructure.Cache.Provider) != adaptercache.NoopProvider
+
+	return c.Usecases.MerchantPaymentLink.newPaymentLinkUseCase(
+		pool,
+		merchantProfile,
+		merchantOutlet,
+		merchantPresence,
+		paymentLink,
+		presence,
+		clk,
+		cacheStore,
+		rateLimitEnforcing,
 	)
 }
 

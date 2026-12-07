@@ -40,8 +40,8 @@ func (_m *ContractConnQueryer) EXPECT() *ContractConnQueryer_Expecter {
 }
 
 // CountActiveByMerchantProfileID provides a mock function for the type ContractConnQueryer
-func (_mock *ContractConnQueryer) CountActiveByMerchantProfileID(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope) (int64, error) {
-	ret := _mock.Called(ctx, merchantProfileID, scope)
+func (_mock *ContractConnQueryer) CountActiveByMerchantProfileID(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel) (int64, error) {
+	ret := _mock.Called(ctx, merchantProfileID, scope, purchaseChannel)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CountActiveByMerchantProfileID")
@@ -49,16 +49,16 @@ func (_mock *ContractConnQueryer) CountActiveByMerchantProfileID(ctx context.Con
 
 	var r0 int64
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope) (int64, error)); ok {
-		return returnFunc(ctx, merchantProfileID, scope)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel) (int64, error)); ok {
+		return returnFunc(ctx, merchantProfileID, scope, purchaseChannel)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope) int64); ok {
-		r0 = returnFunc(ctx, merchantProfileID, scope)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel) int64); ok {
+		r0 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel)
 	} else {
 		r0 = ret.Get(0).(int64)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope) error); ok {
-		r1 = returnFunc(ctx, merchantProfileID, scope)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel) error); ok {
+		r1 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -74,11 +74,12 @@ type ContractConnQueryer_CountActiveByMerchantProfileID_Call struct {
 //   - ctx context.Context
 //   - merchantProfileID model.MerchantProfileID
 //   - scope model.MerchantOutletScope
-func (_e *ContractConnQueryer_Expecter) CountActiveByMerchantProfileID(ctx any, merchantProfileID any, scope any) *ContractConnQueryer_CountActiveByMerchantProfileID_Call {
-	return &ContractConnQueryer_CountActiveByMerchantProfileID_Call{Call: _e.mock.On("CountActiveByMerchantProfileID", ctx, merchantProfileID, scope)}
+//   - purchaseChannel model.PurchaseChannel
+func (_e *ContractConnQueryer_Expecter) CountActiveByMerchantProfileID(ctx any, merchantProfileID any, scope any, purchaseChannel any) *ContractConnQueryer_CountActiveByMerchantProfileID_Call {
+	return &ContractConnQueryer_CountActiveByMerchantProfileID_Call{Call: _e.mock.On("CountActiveByMerchantProfileID", ctx, merchantProfileID, scope, purchaseChannel)}
 }
 
-func (_c *ContractConnQueryer_CountActiveByMerchantProfileID_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope)) *ContractConnQueryer_CountActiveByMerchantProfileID_Call {
+func (_c *ContractConnQueryer_CountActiveByMerchantProfileID_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel)) *ContractConnQueryer_CountActiveByMerchantProfileID_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -92,10 +93,15 @@ func (_c *ContractConnQueryer_CountActiveByMerchantProfileID_Call) Run(run func(
 		if args[2] != nil {
 			arg2 = args[2].(model.MerchantOutletScope)
 		}
+		var arg3 model.PurchaseChannel
+		if args[3] != nil {
+			arg3 = args[3].(model.PurchaseChannel)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -106,7 +112,7 @@ func (_c *ContractConnQueryer_CountActiveByMerchantProfileID_Call) Return(n int6
 	return _c
 }
 
-func (_c *ContractConnQueryer_CountActiveByMerchantProfileID_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope) (int64, error)) *ContractConnQueryer_CountActiveByMerchantProfileID_Call {
+func (_c *ContractConnQueryer_CountActiveByMerchantProfileID_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel) (int64, error)) *ContractConnQueryer_CountActiveByMerchantProfileID_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -522,8 +528,8 @@ func (_c *ContractConnQueryer_ListActiveByCustomerID_Call) RunAndReturn(run func
 }
 
 // ListActiveByMerchantProfileID provides a mock function for the type ContractConnQueryer
-func (_mock *ContractConnQueryer) ListActiveByMerchantProfileID(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.KeysetRequest) ([]model.Contract, error) {
-	ret := _mock.Called(ctx, merchantProfileID, scope, page)
+func (_mock *ContractConnQueryer) ListActiveByMerchantProfileID(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.KeysetRequest) ([]model.Contract, error) {
+	ret := _mock.Called(ctx, merchantProfileID, scope, purchaseChannel, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListActiveByMerchantProfileID")
@@ -531,18 +537,18 @@ func (_mock *ContractConnQueryer) ListActiveByMerchantProfileID(ctx context.Cont
 
 	var r0 []model.Contract
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.KeysetRequest) ([]model.Contract, error)); ok {
-		return returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.KeysetRequest) ([]model.Contract, error)); ok {
+		return returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.KeysetRequest) []model.Contract); ok {
-		r0 = returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.KeysetRequest) []model.Contract); ok {
+		r0 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]model.Contract)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.KeysetRequest) error); ok {
-		r1 = returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.KeysetRequest) error); ok {
+		r1 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -558,12 +564,13 @@ type ContractConnQueryer_ListActiveByMerchantProfileID_Call struct {
 //   - ctx context.Context
 //   - merchantProfileID model.MerchantProfileID
 //   - scope model.MerchantOutletScope
+//   - purchaseChannel model.PurchaseChannel
 //   - page pagination.KeysetRequest
-func (_e *ContractConnQueryer_Expecter) ListActiveByMerchantProfileID(ctx any, merchantProfileID any, scope any, page any) *ContractConnQueryer_ListActiveByMerchantProfileID_Call {
-	return &ContractConnQueryer_ListActiveByMerchantProfileID_Call{Call: _e.mock.On("ListActiveByMerchantProfileID", ctx, merchantProfileID, scope, page)}
+func (_e *ContractConnQueryer_Expecter) ListActiveByMerchantProfileID(ctx any, merchantProfileID any, scope any, purchaseChannel any, page any) *ContractConnQueryer_ListActiveByMerchantProfileID_Call {
+	return &ContractConnQueryer_ListActiveByMerchantProfileID_Call{Call: _e.mock.On("ListActiveByMerchantProfileID", ctx, merchantProfileID, scope, purchaseChannel, page)}
 }
 
-func (_c *ContractConnQueryer_ListActiveByMerchantProfileID_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.KeysetRequest)) *ContractConnQueryer_ListActiveByMerchantProfileID_Call {
+func (_c *ContractConnQueryer_ListActiveByMerchantProfileID_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.KeysetRequest)) *ContractConnQueryer_ListActiveByMerchantProfileID_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -577,15 +584,20 @@ func (_c *ContractConnQueryer_ListActiveByMerchantProfileID_Call) Run(run func(c
 		if args[2] != nil {
 			arg2 = args[2].(model.MerchantOutletScope)
 		}
-		var arg3 pagination.KeysetRequest
+		var arg3 model.PurchaseChannel
 		if args[3] != nil {
-			arg3 = args[3].(pagination.KeysetRequest)
+			arg3 = args[3].(model.PurchaseChannel)
+		}
+		var arg4 pagination.KeysetRequest
+		if args[4] != nil {
+			arg4 = args[4].(pagination.KeysetRequest)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -596,14 +608,14 @@ func (_c *ContractConnQueryer_ListActiveByMerchantProfileID_Call) Return(contrac
 	return _c
 }
 
-func (_c *ContractConnQueryer_ListActiveByMerchantProfileID_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.KeysetRequest) ([]model.Contract, error)) *ContractConnQueryer_ListActiveByMerchantProfileID_Call {
+func (_c *ContractConnQueryer_ListActiveByMerchantProfileID_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.KeysetRequest) ([]model.Contract, error)) *ContractConnQueryer_ListActiveByMerchantProfileID_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // ListActiveByMerchantProfileIDOffset provides a mock function for the type ContractConnQueryer
-func (_mock *ContractConnQueryer) ListActiveByMerchantProfileIDOffset(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.OffsetRequest) ([]model.Contract, error) {
-	ret := _mock.Called(ctx, merchantProfileID, scope, page)
+func (_mock *ContractConnQueryer) ListActiveByMerchantProfileIDOffset(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.OffsetRequest) ([]model.Contract, error) {
+	ret := _mock.Called(ctx, merchantProfileID, scope, purchaseChannel, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListActiveByMerchantProfileIDOffset")
@@ -611,18 +623,18 @@ func (_mock *ContractConnQueryer) ListActiveByMerchantProfileIDOffset(ctx contex
 
 	var r0 []model.Contract
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.OffsetRequest) ([]model.Contract, error)); ok {
-		return returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.OffsetRequest) ([]model.Contract, error)); ok {
+		return returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.OffsetRequest) []model.Contract); ok {
-		r0 = returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.OffsetRequest) []model.Contract); ok {
+		r0 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]model.Contract)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.OffsetRequest) error); ok {
-		r1 = returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.OffsetRequest) error); ok {
+		r1 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -638,12 +650,13 @@ type ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call struct {
 //   - ctx context.Context
 //   - merchantProfileID model.MerchantProfileID
 //   - scope model.MerchantOutletScope
+//   - purchaseChannel model.PurchaseChannel
 //   - page pagination.OffsetRequest
-func (_e *ContractConnQueryer_Expecter) ListActiveByMerchantProfileIDOffset(ctx any, merchantProfileID any, scope any, page any) *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call {
-	return &ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call{Call: _e.mock.On("ListActiveByMerchantProfileIDOffset", ctx, merchantProfileID, scope, page)}
+func (_e *ContractConnQueryer_Expecter) ListActiveByMerchantProfileIDOffset(ctx any, merchantProfileID any, scope any, purchaseChannel any, page any) *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call {
+	return &ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call{Call: _e.mock.On("ListActiveByMerchantProfileIDOffset", ctx, merchantProfileID, scope, purchaseChannel, page)}
 }
 
-func (_c *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.OffsetRequest)) *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call {
+func (_c *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.OffsetRequest)) *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -657,15 +670,20 @@ func (_c *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call) Run(run 
 		if args[2] != nil {
 			arg2 = args[2].(model.MerchantOutletScope)
 		}
-		var arg3 pagination.OffsetRequest
+		var arg3 model.PurchaseChannel
 		if args[3] != nil {
-			arg3 = args[3].(pagination.OffsetRequest)
+			arg3 = args[3].(model.PurchaseChannel)
+		}
+		var arg4 pagination.OffsetRequest
+		if args[4] != nil {
+			arg4 = args[4].(pagination.OffsetRequest)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -676,7 +694,7 @@ func (_c *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call) Return(c
 	return _c
 }
 
-func (_c *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.OffsetRequest) ([]model.Contract, error)) *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call {
+func (_c *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.OffsetRequest) ([]model.Contract, error)) *ContractConnQueryer_ListActiveByMerchantProfileIDOffset_Call {
 	_c.Call.Return(run)
 	return _c
 }

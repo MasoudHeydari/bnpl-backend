@@ -95,13 +95,15 @@ type selectSelectionResponse struct {
 // It never includes customer credit, installment offer details, provider
 // selection, or Financial Core payment identifiers.
 type statusResponse struct {
-	CheckoutSessionID      string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	MerchantOrderID        string                      `json:"merchant_order_id"`
-	Status                 model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,verify_pending,verified_by_merchant,cancellation_pending,canceled,expired,unavailable"`
-	AmountMinor            uint64                      `json:"amount_minor" example:"120000000"`
-	Currency               model.Currency              `json:"currency" example:"IRR"`
-	VerificationDeadlineAt *time.Time                  `json:"verification_deadline_at,omitempty"`
-	VerifiedAt             *time.Time                  `json:"verified_at,omitempty"`
+	CheckoutSessionID      string                           `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	MerchantOrderID        string                           `json:"merchant_order_id"`
+	Status                 model.CheckoutSessionStatus      `json:"status" enums:"open,confirming,processing,verify_pending,completed,cancellation_pending,canceled,expired,unavailable"`
+	AmountMinor            uint64                           `json:"amount_minor" example:"120000000"`
+	Currency               model.Currency                   `json:"currency" example:"IRR"`
+	VerificationDeadlineAt *time.Time                       `json:"verification_deadline_at,omitempty"`
+	CompletedAt            *time.Time                       `json:"completed_at,omitempty"`
+	CompletionMethod       *model.CheckoutCompletionMethod  `json:"completion_method,omitempty" enums:"merchant_verified,automatic"`
+	VerifiedAt             *time.Time                       `json:"verified_at,omitempty"`
 }
 
 type cancelResponse struct {
@@ -118,7 +120,7 @@ type verifyByMerchantRequest struct {
 type verifyByMerchantResponse struct {
 	CheckoutSessionID string                      `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	MerchantOrderID   string                      `json:"merchant_order_id"`
-	Status            model.CheckoutSessionStatus `json:"status" enums:"verified_by_merchant"`
+	Status            model.CheckoutSessionStatus `json:"status" enums:"completed"`
 	VerifiedAt        time.Time                   `json:"verified_at"`
 }
 
@@ -405,6 +407,8 @@ func toStatusResponse(output checkoutsessionuc.GetPartnerStatusOutput) statusRes
 		AmountMinor:            output.AmountMinor,
 		Currency:               output.Currency,
 		VerificationDeadlineAt: output.VerificationDeadlineAt,
+		CompletedAt:            output.CompletedAt,
+		CompletionMethod:       output.CompletionMethod,
 		VerifiedAt:             output.VerifiedAt,
 	}
 }

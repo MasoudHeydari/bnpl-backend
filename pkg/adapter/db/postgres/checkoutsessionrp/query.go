@@ -18,6 +18,7 @@ const checkoutSessionColumns = `
 	merchant_outlet_id,
 	purchase_channel,
 	merchant_terminal_id,
+	merchant_payment_link_id,
 	merchant_order_id,
 	idempotency_key,
 	customer_reference,
@@ -41,6 +42,7 @@ const checkoutSessionColumns = `
 	verification_pending_at,
 	verification_deadline_at,
 	verification_policy_version,
+	completion_method,
 	merchant_verified_at,
 	merchant_verified_terminal_id,
 	cancellation_pending_at,
@@ -126,6 +128,13 @@ func Create[Q postgres.Queryer](
 		)
 	}
 
+	if purchaseChannel == model.PaymentLinkPurchaseChannel {
+		return model.CheckoutSession{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: payment_link sessions must use CreateFromPaymentLink", op),
+			nil,
+		)
+	}
+
 	if (customerPhoneCiphertext == nil) != (customerPhoneKeyID == nil) {
 		return model.CheckoutSession{}, cerr.InvalidArgument(
 			fmt.Errorf("%s: customer phone ciphertext and key id must be set together", op),
@@ -201,6 +210,135 @@ RETURNING` + checkoutSessionColumns
 		// constraints so the use case can reconcile to the winning row without
 		// swallowing unrelated ValidationFailed/Conflict errors from earlier
 		// steps in the same transaction.
+		if postgres.IsUniqueViolation(err, "uq_checkout_sessions_idempotency_key") {
+			return model.CheckoutSession{}, cerr.Conflict(
+				fmt.Errorf("%s: idempotency key already exists", op),
+			)
+		}
+
+		if postgres.IsUniqueViolation(err, "uq_checkout_sessions_active_merchant_order") {
+			return model.CheckoutSession{}, cerr.Conflict(
+				fmt.Errorf("%s: merchant order already has an active checkout attempt", op),
+			)
+		}
+
+		return model.CheckoutSession{}, err
+	}
+
+	return row, nil
+}
+
+// CreateFromPaymentLink inserts an internal payment_link checkout session.
+func CreateFromPaymentLink[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	merchantProfileID model.MerchantProfileID,
+	merchantOutletID model.MerchantOutletID,
+	paymentLinkID model.MerchantPaymentLinkID,
+	merchantOrderID string,
+	idempotencyKey string,
+	publicToken model.CheckoutSessionToken,
+	customerID model.CustomerID,
+	returnDestination string,
+	returnURL string,
+	requestedAmountMinor uint64,
+	currency model.Currency,
+	expiresAt time.Time,
+	createdAt time.Time,
+	updatedAt time.Time,
+) (model.CheckoutSession, error) {
+	const op = "checkoutsessionrp.CreateFromPaymentLink"
+
+	if err := postgres.RequiredTimes(map[string]time.Time{
+		"expires_at": expiresAt,
+		"created_at": createdAt,
+		"updated_at": updatedAt,
+	}); err != nil {
+		return model.CheckoutSession{}, err
+	}
+
+	if err := publicToken.Validate(); err != nil {
+		return model.CheckoutSession{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: public token: %w", op, err),
+			nil,
+		)
+	}
+
+	if paymentLinkID.IsZero() {
+		return model.CheckoutSession{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: payment link id is required", op),
+			nil,
+		)
+	}
+
+	if customerID.IsZero() {
+		return model.CheckoutSession{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: customer id is required", op),
+			nil,
+		)
+	}
+
+	if !currency.IsValid() {
+		return model.CheckoutSession{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: unsupported currency %q", op, currency),
+			map[string]any{"currency": currency},
+		)
+	}
+
+	const query = `
+INSERT INTO checkout_sessions (
+	merchant_profile_id,
+	merchant_outlet_id,
+	purchase_channel,
+	merchant_terminal_id,
+	merchant_payment_link_id,
+	merchant_order_id,
+	idempotency_key,
+	public_token,
+	origin,
+	customer_reference,
+	customer_phone_ciphertext,
+	customer_phone_key_id,
+	preferred_credit_kind,
+	customer_id,
+	return_destination,
+	return_url,
+	merchant_state,
+	requested_amount_minor,
+	currency,
+	status,
+	expires_at,
+	created_at,
+	updated_at
+)
+VALUES (
+	$1, $2, 'payment_link', NULL, $3, $4, $5, $6, 'internal',
+	'', NULL, NULL, NULL, $7, $8, $9, '', $10, $11, 'open',
+	$12, $13, $14
+)
+RETURNING` + checkoutSessionColumns
+
+	row, err := postgres.QueryOne[model.CheckoutSession](
+		ctx,
+		q,
+		"create payment link checkout session",
+		query,
+		merchantProfileID,
+		merchantOutletID,
+		paymentLinkID,
+		merchantOrderID,
+		idempotencyKey,
+		publicToken,
+		customerID,
+		returnDestination,
+		returnURL,
+		requestedAmountMinor,
+		currency,
+		expiresAt,
+		createdAt,
+		updatedAt,
+	)
+	if err != nil {
 		if postgres.IsUniqueViolation(err, "uq_checkout_sessions_idempotency_key") {
 			return model.CheckoutSession{}, cerr.Conflict(
 				fmt.Errorf("%s: idempotency key already exists", op),
@@ -406,7 +544,7 @@ FOR UPDATE
 
 // UpdateStatus transitions a checkout session to status for simple lifecycle
 // moves. Verification transitions use MarkVerifyPending /
-// MarkVerifiedByMerchant / MarkCancellationPending.
+// MarkCompletedByMerchant / MarkCompletedAutomatic / MarkCancellationPending.
 func UpdateStatus[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
@@ -494,21 +632,22 @@ RETURNING` + checkoutSessionColumns
 	return row, nil
 }
 
-// MarkVerifiedByMerchant accepts merchant Verify before the stored deadline.
-func MarkVerifiedByMerchant[Q postgres.Queryer](
+// MarkCompletedByMerchant accepts merchant Verify before the stored deadline.
+func MarkCompletedByMerchant[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	id model.CheckoutSessionID,
 	terminalID model.MerchantTerminalID,
-	verifiedAt time.Time,
+	completedAt time.Time,
 ) (model.CheckoutSession, error) {
-	if err := postgres.RequiredTime("merchant_verified_at", verifiedAt); err != nil {
+	if err := postgres.RequiredTime("completed_at", completedAt); err != nil {
 		return model.CheckoutSession{}, err
 	}
 
 	const query = `
 UPDATE checkout_sessions
-SET status = 'verified_by_merchant',
+SET status = 'completed',
+	completion_method = 'merchant_verified',
 	merchant_verified_at = $2::timestamptz,
 	completed_at = $2::timestamptz,
 	merchant_verified_terminal_id = $3::uuid,
@@ -522,16 +661,59 @@ RETURNING` + checkoutSessionColumns
 	row, err := postgres.QueryOne[model.CheckoutSession](
 		ctx,
 		q,
-		"mark checkout session verified by merchant",
+		"mark checkout session completed by merchant",
 		query,
 		id,
-		verifiedAt.UTC(),
+		completedAt.UTC(),
 		terminalID,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return model.CheckoutSession{}, cerr.Conflict(fmt.Errorf(
-				"checkout session %s cannot be verified by merchant", id,
+				"checkout session %s cannot be completed by merchant", id,
+			))
+		}
+
+		return model.CheckoutSession{}, err
+	}
+
+	return row, nil
+}
+
+// MarkCompletedAutomatic terminalizes a payment_link checkout after FC success.
+func MarkCompletedAutomatic[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	id model.CheckoutSessionID,
+	completedAt time.Time,
+) (model.CheckoutSession, error) {
+	if err := postgres.RequiredTime("completed_at", completedAt); err != nil {
+		return model.CheckoutSession{}, err
+	}
+
+	const query = `
+UPDATE checkout_sessions
+SET status = 'completed',
+	completion_method = 'automatic',
+	completed_at = $2::timestamptz,
+	updated_at = $2::timestamptz
+WHERE id = $1
+  AND status IN ('open', 'confirming', 'processing')
+  AND purchase_channel = 'payment_link'
+RETURNING` + checkoutSessionColumns
+
+	row, err := postgres.QueryOne[model.CheckoutSession](
+		ctx,
+		q,
+		"mark checkout session completed automatically",
+		query,
+		id,
+		completedAt.UTC(),
+	)
+	if err != nil {
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return model.CheckoutSession{}, cerr.Conflict(fmt.Errorf(
+				"checkout session %s cannot be completed automatically", id,
 			))
 		}
 

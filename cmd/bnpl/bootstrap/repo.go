@@ -26,6 +26,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantfinancingeligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantparticipationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpresencerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpurchasechanneleligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
@@ -144,6 +146,12 @@ type Repos struct {
 	// held issuance deliveries.
 	MerchantTerminal repo.MerchantTerminal
 
+	// MerchantPresence stores Merchant-owned presence projections.
+	MerchantPresence repo.MerchantPresence
+
+	// MerchantPaymentLink stores versioned merchant payment links.
+	MerchantPaymentLink repo.MerchantPaymentLink
+
 	// Installment persists installment schedules and lifecycle state.
 	Installment repo.Installment
 
@@ -219,6 +227,8 @@ func NewRepos() Repos {
 		MerchantParticipationRequest:       merchantparticipationrp.NewRequestRepo(),
 		MerchantOutlet:                     merchantoutletrp.New(),
 		MerchantTerminal:                   merchantterminalrp.New(),
+		MerchantPresence:                   merchantpresencerp.New(),
+		MerchantPaymentLink:                merchantpaymentlinkrp.New(),
 		Installment:                        installmentrp.New(),
 		InstallmentCharge:                  installmentchargerp.New(),
 		PaymentAttempt:                     paymentattemptrp.New(),

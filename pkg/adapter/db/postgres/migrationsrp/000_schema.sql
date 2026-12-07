@@ -1208,6 +1208,7 @@ CREATE TABLE IF NOT EXISTS merchant_outlets (
     -- an outlet can never be combined with a merchant that does not own it.
     CONSTRAINT uq_merchant_outlets_id_merchant_profile UNIQUE (id, merchant_profile_id),
     CONSTRAINT uq_merchant_outlets_id_external_merchant UNIQUE (id, external_merchant_id),
+    CONSTRAINT uq_merchant_outlets_id_external_outlet UNIQUE (id, external_outlet_id),
     CONSTRAINT chk_merchant_outlets_status CHECK (status IN ('pending_review', 'active', 'deactivated', 'suspended', 'terminated')),
     CONSTRAINT chk_merchant_outlets_commercial_status CHECK (
         commercial_status IN ('', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'CLOSED')
@@ -1421,6 +1422,10 @@ CREATE TABLE IF NOT EXISTS contracts (
     financing_plan_version_id uuid NOT NULL REFERENCES financing_plan_versions (id),
     -- Stable plan code snapshot used as the financing_plan_code policy fact.
     financing_plan_code text NOT NULL,
+    -- merchant_cooperation Agreement frozen from the checkout decision allocation.
+    agreement_id uuid NOT NULL REFERENCES agreements (id),
+    agreement_template_id uuid NOT NULL REFERENCES agreement_templates (id),
+    agreement_template_version integer NOT NULL,
     currency text NOT NULL,
     requested_amount_minor bigint NOT NULL,
     approved_financed_amount_minor bigint NOT NULL,
@@ -1470,7 +1475,9 @@ CREATE TABLE IF NOT EXISTS contracts (
     CONSTRAINT chk_contracts_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_contracts_purchase_channel CHECK (purchase_channel IN ('online', 'pos', 'payment_link')),
     CONSTRAINT chk_contracts_financing_plan_code CHECK (financing_plan_code ~ '^[a-z][a-z0-9_]{0,63}$'),
+    CONSTRAINT chk_contracts_agreement_template_version CHECK (agreement_template_version > 0),
     CONSTRAINT uq_contracts_id_customer UNIQUE (id, customer_id),
+    CONSTRAINT fk_contracts_agreement_template_version FOREIGN KEY (agreement_template_id, agreement_template_version) REFERENCES agreement_template_versions (template_id, version),
     CONSTRAINT fk_contracts_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
     CONSTRAINT fk_contracts_account_owner_currency FOREIGN KEY (credit_account_id, credit_owner_id, currency) REFERENCES credit_accounts (id, credit_owner_id, currency),
     CONSTRAINT fk_contracts_enrollment FOREIGN KEY (customer_id, credit_account_id) REFERENCES customer_credit_enrollments (customer_id, credit_account_id),
@@ -1833,6 +1840,11 @@ CREATE TABLE IF NOT EXISTS checkout_decision_allocations (
     financing_plan_code text NOT NULL,
     -- Plan version term snapshot: whether the first installment is due at purchase.
     initial_payment_required boolean NOT NULL,
+    -- merchant_cooperation Agreement frozen at offer creation for Confirm revalidation.
+    agreement_id uuid NOT NULL REFERENCES agreements (id),
+    -- Template evidence frozen from the Agreement at offer time.
+    agreement_template_id uuid NOT NULL REFERENCES agreement_templates (id),
+    agreement_template_version integer NOT NULL,
     -- Checkout Business Rule (build-time catalog) that governed this decision.
     business_rule_id text NOT NULL,
     business_rule_version text NOT NULL,
@@ -1846,8 +1858,10 @@ CREATE TABLE IF NOT EXISTS checkout_decision_allocations (
     CONSTRAINT chk_checkout_decision_allocations_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_checkout_decision_allocations_checkout_key CHECK (char_length(checkout_key) BETWEEN 1 AND 256),
     CONSTRAINT chk_checkout_decision_allocations_business_rule CHECK (char_length(business_rule_id) BETWEEN 1 AND 128 AND char_length(business_rule_version) BETWEEN 1 AND 64),
+    CONSTRAINT chk_checkout_decision_allocations_agreement_template_version CHECK (agreement_template_version > 0),
     CONSTRAINT fk_checkout_decision_allocations_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id),
-    CONSTRAINT fk_checkout_decision_allocations_plan_version FOREIGN KEY (financing_plan_version_id, financing_plan_id) REFERENCES financing_plan_versions (id, plan_id)
+    CONSTRAINT fk_checkout_decision_allocations_plan_version FOREIGN KEY (financing_plan_version_id, financing_plan_id) REFERENCES financing_plan_versions (id, plan_id),
+    CONSTRAINT fk_checkout_decision_allocations_agreement_template_version FOREIGN KEY (agreement_template_id, agreement_template_version) REFERENCES agreement_template_versions (template_id, version)
 );
 
 CREATE INDEX IF NOT EXISTS idx_checkout_decision_allocations_customer_id ON checkout_decision_allocations (customer_id);
@@ -1934,6 +1948,9 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     -- Authenticated partner terminal that created the session. NULL for
     -- payment_link and internal sessions; required for pos.
     merchant_terminal_id uuid NULL,
+    -- Payment-link version that created this session. NULL for partner
+    -- terminal creates; set for purchase_channel=payment_link.
+    merchant_payment_link_id uuid NULL,
     -- Merchant-supplied key that makes the create request idempotent.
     idempotency_key text NOT NULL,
     -- Merchant-owned business order reference. Not unique across all sessions:
@@ -1974,14 +1991,15 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     verification_deadline_at timestamptz NULL,
     -- Compile-time verification policy version that computed the deadline.
     verification_policy_version text NULL,
-    -- When the merchant Idempotently verified the purchase (verified_by_merchant).
+    -- How a completed checkout became terminal: merchant_verified | automatic.
+    completion_method text NULL,
+    -- When Partner Verify completed the checkout (merchant_verified only).
     merchant_verified_at timestamptz NULL,
-    -- Authenticated partner terminal that performed Verify (audit only; never a secret).
+    -- Authenticated partner terminal that performed Verify (merchant_verified only).
     merchant_verified_terminal_id uuid NULL,
     -- When the merchant missed the verify deadline (cancellation_pending).
     cancellation_pending_at timestamptz NULL,
-    -- When merchant verification succeeded; equals merchant_verified_at.
-    -- Never means Financial Core success alone.
+    -- Always set when status is completed. Never means FC success alone.
     completed_at timestamptz NULL,
     -- When the checkout was canceled; set exactly when status is 'canceled'.
     canceled_at timestamptz NULL,
@@ -2012,9 +2030,13 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT chk_checkout_sessions_internal_customer CHECK (origin <> 'internal' OR customer_id IS NOT NULL),
     CONSTRAINT chk_checkout_sessions_purchase_channel CHECK (purchase_channel IN ('online', 'pos', 'payment_link')),
     CONSTRAINT chk_checkout_sessions_pos_terminal CHECK (purchase_channel <> 'pos' OR merchant_terminal_id IS NOT NULL),
+    CONSTRAINT chk_checkout_sessions_payment_link_fk CHECK (
+        (purchase_channel = 'payment_link' AND merchant_payment_link_id IS NOT NULL AND merchant_terminal_id IS NULL)
+        OR (purchase_channel <> 'payment_link' AND merchant_payment_link_id IS NULL)
+    ),
     CONSTRAINT chk_checkout_sessions_customer_phone_pair CHECK ((customer_phone_ciphertext IS NULL) = (customer_phone_key_id IS NULL)),
     CONSTRAINT chk_checkout_sessions_customer_phone_lengths CHECK ((customer_phone_ciphertext IS NULL OR char_length(customer_phone_ciphertext) BETWEEN 1 AND 1024) AND (customer_phone_key_id IS NULL OR char_length(customer_phone_key_id) BETWEEN 1 AND 128)),
-    CONSTRAINT chk_checkout_sessions_status CHECK (status IN ('open', 'confirming', 'processing', 'verify_pending', 'verified_by_merchant', 'cancellation_pending', 'canceled', 'expired', 'unavailable')),
+    CONSTRAINT chk_checkout_sessions_status CHECK (status IN ('open', 'confirming', 'processing', 'verify_pending', 'completed', 'cancellation_pending', 'canceled', 'expired', 'unavailable')),
     CONSTRAINT chk_checkout_sessions_confirming_attempt CHECK (status <> 'confirming' OR confirmation_attempt_id IS NOT NULL),
     CONSTRAINT chk_checkout_sessions_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_checkout_sessions_requested_amount_minor CHECK (requested_amount_minor > 0),
@@ -2025,32 +2047,48 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT fk_checkout_sessions_selected_credit_kind FOREIGN KEY (selected_credit_kind) REFERENCES credit_kinds (code),
     CONSTRAINT chk_checkout_sessions_evaluation_generation CHECK (evaluation_generation >= 1),
     CONSTRAINT chk_checkout_sessions_contract_link CHECK (
-        (status NOT IN ('processing', 'verify_pending', 'verified_by_merchant', 'cancellation_pending') OR contract_id IS NOT NULL)
+        (status NOT IN ('processing', 'verify_pending', 'completed', 'cancellation_pending') OR contract_id IS NOT NULL)
         AND (status <> 'unavailable' OR contract_id IS NULL)
     ),
     CONSTRAINT chk_checkout_sessions_verification_window CHECK (
-        (status NOT IN ('verify_pending', 'verified_by_merchant', 'cancellation_pending')
+        (
+            status IN ('verify_pending', 'cancellation_pending')
+            OR (status = 'completed' AND completion_method = 'merchant_verified')
+        )
+        AND verification_pending_at IS NOT NULL
+        AND verification_deadline_at IS NOT NULL
+        AND verification_deadline_at > verification_pending_at
+        AND verification_policy_version IS NOT NULL
+        AND char_length(verification_policy_version) BETWEEN 1 AND 64
+        OR (
+            status NOT IN ('verify_pending', 'cancellation_pending')
+            AND NOT (status = 'completed' AND completion_method = 'merchant_verified')
             AND verification_pending_at IS NULL
             AND verification_deadline_at IS NULL
-            AND verification_policy_version IS NULL)
-        OR (
-            verification_pending_at IS NOT NULL
-            AND verification_deadline_at IS NOT NULL
-            AND verification_deadline_at > verification_pending_at
-            AND verification_policy_version IS NOT NULL
-            AND char_length(verification_policy_version) BETWEEN 1 AND 64
+            AND verification_policy_version IS NULL
         )
     ),
-    CONSTRAINT chk_checkout_sessions_verified CHECK (
-        (status = 'verified_by_merchant'
-            AND merchant_verified_at IS NOT NULL
+    CONSTRAINT chk_checkout_sessions_completion_method CHECK (
+        completion_method IS NULL OR completion_method IN ('merchant_verified', 'automatic')
+    ),
+    CONSTRAINT chk_checkout_sessions_completed CHECK (
+        (status = 'completed'
             AND completed_at IS NOT NULL
-            AND completed_at = merchant_verified_at
-            AND merchant_verified_terminal_id IS NOT NULL
-            AND cancellation_pending_at IS NULL)
-        OR (status <> 'verified_by_merchant'
-            AND merchant_verified_at IS NULL
+            AND completion_method IS NOT NULL
+            AND cancellation_pending_at IS NULL
+            AND (
+                (completion_method = 'merchant_verified'
+                    AND merchant_verified_at IS NOT NULL
+                    AND completed_at = merchant_verified_at
+                    AND merchant_verified_terminal_id IS NOT NULL)
+                OR (completion_method = 'automatic'
+                    AND merchant_verified_at IS NULL
+                    AND merchant_verified_terminal_id IS NULL)
+            ))
+        OR (status <> 'completed'
             AND completed_at IS NULL
+            AND completion_method IS NULL
+            AND merchant_verified_at IS NULL
             AND merchant_verified_terminal_id IS NULL)
     ),
     CONSTRAINT chk_checkout_sessions_cancellation_pending CHECK (
@@ -2070,6 +2108,8 @@ COMMENT ON COLUMN checkout_sessions.purchase_channel IS 'Trusted sales channel (
 
 COMMENT ON COLUMN checkout_sessions.merchant_terminal_id IS 'Partner terminal that created the session. NULL for payment_link and internal sessions; required for pos.';
 
+COMMENT ON COLUMN checkout_sessions.merchant_payment_link_id IS 'Payment-link version that created the session. Required when purchase_channel=payment_link; NULL otherwise.';
+
 COMMENT ON COLUMN checkout_sessions.preferred_credit_kind IS 'Advisory merchant credit kind preference. Never selects, evaluates, or prices a kind.';
 
 COMMENT ON COLUMN checkout_sessions.selected_credit_kind IS 'Customer-selected credit kind. NULL until the customer chooses; no Decision or Offer exists before selection.';
@@ -2085,7 +2125,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_checkout_sessions_idempotency_key ON checko
 
 -- At most one active session per merchant order, including post-FC verification
 -- and cancellation-pending windows. Canceled, expired, unavailable, and
--- verified_by_merchant attempts may be followed by application-layer rules for
+-- completed attempts may be followed by application-layer rules for
 -- a new attempt; verified success is refused at the application layer.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_checkout_sessions_active_merchant_order ON checkout_sessions (merchant_profile_id, merchant_order_id)
 WHERE
@@ -2158,7 +2198,7 @@ BEGIN
        OR NOT EXISTS (
            SELECT 1 FROM checkout_sessions cs
            WHERE cs.id = NEW.checkout_session_id
-             AND cs.status IN ('verified_by_merchant', 'canceled', 'expired', 'unavailable')
+             AND cs.status IN ('completed', 'canceled', 'expired', 'unavailable')
        ) THEN
         RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'checkout_claim_release_before_terminal', MESSAGE = 'Checkout claim can be released only after terminal Session status';
     END IF;
@@ -2187,7 +2227,7 @@ BEGIN
 
     -- Only a terminal Session may release an active claim. A stale local
     -- expires_at is insufficient while financial reconciliation is pending.
-    IF NEW.status IN ('verified_by_merchant', 'canceled', 'expired', 'unavailable') THEN
+    IF NEW.status IN ('completed', 'canceled', 'expired', 'unavailable') THEN
         UPDATE credit_owner_checkout_claims
         SET released_at = greatest(clock_timestamp(), acquired_at)
         WHERE checkout_session_id = NEW.id AND released_at IS NULL;
@@ -2525,6 +2565,189 @@ WHERE
 
 -- Auth lookup of all grants for one terminal.
 CREATE INDEX IF NOT EXISTS idx_merchant_terminal_permissions_terminal ON merchant_terminal_permissions (merchant_terminal_id);
+
+-- -----------------------------------------------------------------------------
+-- Merchant Presences (minimal Merchant Service projection)
+-- -----------------------------------------------------------------------------
+-- Presence identity is owned by Merchant Service. BNPL stores only the facts
+-- required to bind payment links and fail closed when attribution to
+-- merchant/outlet cannot be proven.
+CREATE TABLE IF NOT EXISTS merchant_presences (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    merchant_profile_id uuid NOT NULL,
+    merchant_outlet_id uuid NOT NULL,
+    external_merchant_id uuid NOT NULL,
+    external_outlet_id uuid NOT NULL,
+    external_presence_id uuid NOT NULL,
+    -- PHYSICAL or VIRTUAL sales-surface kind from Merchant Presence.
+    kind text NOT NULL,
+    -- Merchant-owned commercial status projection.
+    status text NOT NULL DEFAULT '',
+    display_name text NOT NULL DEFAULT '',
+    aggregate_version bigint NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_merchant_presences_external_presence_id UNIQUE (external_presence_id),
+    CONSTRAINT uq_merchant_presences_id_outlet UNIQUE (id, merchant_outlet_id),
+    CONSTRAINT uq_merchant_presences_id_merchant_profile UNIQUE (id, merchant_profile_id),
+    CONSTRAINT uq_merchant_presences_id_external_presence UNIQUE (id, external_presence_id),
+    CONSTRAINT fk_merchant_presences_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id)
+        REFERENCES merchant_outlets (id, external_merchant_id),
+    CONSTRAINT fk_merchant_presences_outlet_profile FOREIGN KEY (merchant_outlet_id, merchant_profile_id)
+        REFERENCES merchant_outlets (id, merchant_profile_id),
+    CONSTRAINT fk_merchant_presences_outlet_external FOREIGN KEY (merchant_outlet_id, external_outlet_id)
+        REFERENCES merchant_outlets (id, external_outlet_id),
+    CONSTRAINT chk_merchant_presences_kind CHECK (kind IN ('PHYSICAL', 'VIRTUAL')),
+    CONSTRAINT chk_merchant_presences_status CHECK (
+        status IN ('', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'CLOSED')
+    ),
+    CONSTRAINT chk_merchant_presences_aggregate_version CHECK (aggregate_version >= 0)
+);
+
+COMMENT ON TABLE merchant_presences IS 'Minimal BNPL projection of Merchant-owned presence identities used to bind payment links.';
+
+COMMENT ON COLUMN merchant_presences.external_presence_id IS 'Merchant Service presence identity; globally unique.';
+
+COMMENT ON COLUMN merchant_presences.kind IS 'PHYSICAL or VIRTUAL sales surface from Merchant Presence.';
+
+COMMENT ON COLUMN merchant_presences.status IS 'Merchant-owned commercial status last projected (ACTIVE, INACTIVE, SUSPENDED, CLOSED).';
+
+CREATE INDEX IF NOT EXISTS idx_merchant_presences_outlet ON merchant_presences (merchant_outlet_id);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_presences_merchant ON merchant_presences (external_merchant_id);
+
+-- -----------------------------------------------------------------------------
+-- Merchant Payment Links (self-referencing versions)
+-- -----------------------------------------------------------------------------
+-- Logical payment links are versioned in-place. root_link_id identifies the
+-- chain; previous_link_id chains rotations. Exactly one active version per
+-- root. public_token is high-entropy and globally unique; never log it.
+CREATE TABLE IF NOT EXISTS merchant_payment_links (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    merchant_profile_id uuid NOT NULL,
+    merchant_outlet_id uuid NOT NULL,
+    merchant_presence_id uuid NOT NULL,
+    external_merchant_id uuid NOT NULL,
+    external_outlet_id uuid NOT NULL,
+    external_presence_id uuid NOT NULL,
+    -- Trusted checkout channel stamped for sessions created from this link.
+    purchase_channel text NOT NULL DEFAULT 'payment_link',
+    -- High-entropy opaque public token. Unique globally. Never log.
+    public_token text NOT NULL,
+    root_link_id uuid NOT NULL,
+    previous_link_id uuid NULL,
+    version bigint NOT NULL,
+    status text NOT NULL,
+    valid_from timestamptz NOT NULL,
+    valid_until timestamptz NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_merchant_payment_links_public_token UNIQUE (public_token),
+    CONSTRAINT uq_merchant_payment_links_root_version UNIQUE (root_link_id, version),
+    CONSTRAINT uq_merchant_payment_links_id_root UNIQUE (id, root_link_id),
+    CONSTRAINT fk_merchant_payment_links_presence_outlet FOREIGN KEY (merchant_presence_id, merchant_outlet_id)
+        REFERENCES merchant_presences (id, merchant_outlet_id),
+    CONSTRAINT fk_merchant_payment_links_presence_profile FOREIGN KEY (merchant_presence_id, merchant_profile_id)
+        REFERENCES merchant_presences (id, merchant_profile_id),
+    CONSTRAINT fk_merchant_payment_links_presence_external FOREIGN KEY (merchant_presence_id, external_presence_id)
+        REFERENCES merchant_presences (id, external_presence_id),
+    CONSTRAINT fk_merchant_payment_links_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id)
+        REFERENCES merchant_outlets (id, external_merchant_id),
+    CONSTRAINT fk_merchant_payment_links_root FOREIGN KEY (root_link_id)
+        REFERENCES merchant_payment_links (id),
+    CONSTRAINT fk_merchant_payment_links_previous FOREIGN KEY (previous_link_id)
+        REFERENCES merchant_payment_links (id),
+    CONSTRAINT chk_merchant_payment_links_version CHECK (version > 0),
+    CONSTRAINT chk_merchant_payment_links_purchase_channel CHECK (purchase_channel = 'payment_link'),
+    CONSTRAINT chk_merchant_payment_links_status CHECK (status IN ('active', 'retiring', 'expired', 'revoked')),
+    CONSTRAINT chk_merchant_payment_links_public_token CHECK (
+        char_length(public_token) BETWEEN 16 AND 128
+    ),
+    CONSTRAINT chk_merchant_payment_links_retiring CHECK (
+        status <> 'retiring' OR valid_until IS NOT NULL
+    ),
+    CONSTRAINT chk_merchant_payment_links_active CHECK (
+        status <> 'active' OR valid_until IS NULL
+    ),
+    CONSTRAINT chk_merchant_payment_links_chain CHECK (
+        (version = 1 AND previous_link_id IS NULL AND root_link_id = id)
+        OR (version > 1 AND previous_link_id IS NOT NULL)
+    )
+);
+
+COMMENT ON TABLE merchant_payment_links IS 'Versioned merchant payment links; rotation history is self-referencing in the same table.';
+
+COMMENT ON COLUMN merchant_payment_links.public_token IS 'High-entropy globally unique public token; never log.';
+
+COMMENT ON COLUMN merchant_payment_links.root_link_id IS 'Logical link identity; version 1 points to itself.';
+
+COMMENT ON COLUMN merchant_payment_links.previous_link_id IS 'Immediately superseded version in the rotation chain.';
+
+COMMENT ON COLUMN merchant_payment_links.purchase_channel IS 'Trusted channel context for checkout sessions created from this link (always payment_link).';
+
+COMMENT ON COLUMN merchant_payment_links.status IS 'active | retiring | expired | revoked payment-link lifecycle state.';
+
+COMMENT ON COLUMN merchant_payment_links.valid_until IS 'Deadline until which a retiring version remains accepted.';
+
+-- At most one active version per logical root.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_payment_links_active_root ON merchant_payment_links (root_link_id)
+WHERE
+    status = 'active';
+
+-- At most one retiring version per logical root.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_payment_links_retiring_root ON merchant_payment_links (root_link_id)
+WHERE
+    status = 'retiring';
+
+CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_merchant ON merchant_payment_links (external_merchant_id);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_presence ON merchant_payment_links (merchant_presence_id);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_root ON merchant_payment_links (root_link_id, version);
+
+-- Supports ExpireDue: retiring versions whose grace window has elapsed.
+CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_retiring_due ON merchant_payment_links (valid_until)
+WHERE
+    status = 'retiring';
+
+-- checkout_sessions is declared before merchant_payment_links, so the FK is attached here.
+ALTER TABLE checkout_sessions
+    ADD CONSTRAINT fk_checkout_sessions_merchant_payment_link
+    FOREIGN KEY (merchant_payment_link_id) REFERENCES merchant_payment_links (id);
+
+CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_payment_link
+    ON checkout_sessions (merchant_payment_link_id)
+WHERE
+    merchant_payment_link_id IS NOT NULL;
+
+-- -----------------------------------------------------------------------------
+-- Merchant Payment Link Issuance Deliveries
+-- -----------------------------------------------------------------------------
+-- Idempotency history for Create/Rotate. The public token lives on
+-- merchant_payment_links; this table tracks caller keys and replay windows.
+CREATE TABLE IF NOT EXISTS merchant_payment_link_issuance_deliveries (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    -- Logical root for rotate/create-root scoping. For create, equals the new link id.
+    root_link_id uuid NOT NULL REFERENCES merchant_payment_links (id),
+    -- Version created by this issuance.
+    link_id uuid NOT NULL REFERENCES merchant_payment_links (id),
+    external_merchant_id uuid NOT NULL,
+    idempotency_key text NOT NULL,
+    request_fingerprint text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    consumed_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_merchant_payment_link_issuance_deliveries_idempotency UNIQUE (root_link_id, idempotency_key),
+    CONSTRAINT uq_merchant_payment_link_issuance_deliveries_merchant_key UNIQUE (external_merchant_id, idempotency_key),
+    CONSTRAINT chk_merchant_payment_link_issuance_deliveries_key CHECK (
+        char_length(idempotency_key) BETWEEN 1 AND 160
+    )
+);
+
+COMMENT ON TABLE merchant_payment_link_issuance_deliveries IS 'Idempotency delivery for payment-link Create/Rotate; token material stays on merchant_payment_links.';
+
+CREATE INDEX IF NOT EXISTS idx_merchant_payment_link_issuance_deliveries_merchant_key
+    ON merchant_payment_link_issuance_deliveries (external_merchant_id, idempotency_key);
 
 -- -----------------------------------------------------------------------------
 -- Short Links (modular URL shortener; no BNPL domain FKs)
@@ -3937,7 +4160,7 @@ GRANT UPDATE (enabled, return_url, updated_at) ON bnpl.merchant_return_destinati
 
 GRANT SELECT, INSERT ON bnpl.checkout_sessions TO bnpl;
 
-GRANT UPDATE (canceled_at, cancellation_pending_at, cancellation_reason, completed_at, confirmation_attempt_id, contract_id, customer_id, decision_id, evaluation_generation, expires_at, merchant_verified_at, merchant_verified_terminal_id, preferred_credit_kind, selected_credit_kind, status, updated_at, verification_deadline_at, verification_pending_at, verification_policy_version) ON bnpl.checkout_sessions TO bnpl;
+GRANT UPDATE (canceled_at, cancellation_pending_at, cancellation_reason, completed_at, completion_method, confirmation_attempt_id, contract_id, customer_id, decision_id, evaluation_generation, expires_at, merchant_verified_at, merchant_verified_terminal_id, preferred_credit_kind, selected_credit_kind, status, updated_at, verification_deadline_at, verification_pending_at, verification_policy_version) ON bnpl.checkout_sessions TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.otp_challenges TO bnpl;
 
@@ -3962,6 +4185,18 @@ GRANT UPDATE (api_key_ciphertext, api_key_encryption_key_id, consumed_at, purged
 GRANT SELECT, INSERT ON bnpl.merchant_terminal_permissions TO bnpl;
 
 GRANT UPDATE (revoked_at) ON bnpl.merchant_terminal_permissions TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.merchant_presences TO bnpl;
+
+GRANT UPDATE (aggregate_version, display_name, kind, status, updated_at) ON bnpl.merchant_presences TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.merchant_payment_links TO bnpl;
+
+GRANT UPDATE (previous_link_id, root_link_id, status, updated_at, valid_until) ON bnpl.merchant_payment_links TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.merchant_payment_link_issuance_deliveries TO bnpl;
+
+GRANT UPDATE (consumed_at) ON bnpl.merchant_payment_link_issuance_deliveries TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.short_links TO bnpl;
 

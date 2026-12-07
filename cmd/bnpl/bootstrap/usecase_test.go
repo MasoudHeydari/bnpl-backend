@@ -27,6 +27,7 @@ func TestNewUseCases_NoopConfig(t *testing.T) {
 	require.NotNil(t, usecases.Contract)
 	require.NotNil(t, usecases.Merchant)
 	require.NotNil(t, usecases.MerchantTerminal)
+	require.NotNil(t, usecases.MerchantPaymentLink)
 	require.NotNil(t, usecases.CustomerAccount)
 	require.NotNil(t, usecases.CustomerCredit)
 }

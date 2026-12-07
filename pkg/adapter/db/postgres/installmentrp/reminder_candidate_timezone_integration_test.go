@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
@@ -65,6 +66,8 @@ func newReminderCandidateFixture(t *testing.T, sessionTimezone string) *reminder
 	require.NoError(t, err)
 	_, err = pool.Pool.Exec(ctx, financingplanfixture.SeedSQL)
 	require.NoError(t, err)
+	_, err = pool.Pool.Exec(ctx, agreementfixture.SeedTemplateSQL)
+	require.NoError(t, err)
 
 	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 	exec := func(t *testing.T, sql string, args ...any) {
@@ -85,15 +88,17 @@ func (f *reminderCandidateFixture) seedInstallment(
 	t.Helper()
 
 	customer, merchant, account, decision, contract, installment := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	agreementID := uuid.New()
 	f.exec(t, `WITH created_credit_owner AS (
   INSERT INTO credit_owners(national_code) VALUES (lpad((floor(random()*10000000000)::bigint)::text,10,'0'))
   RETURNING id
 ) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
 SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, customer, uuid.New(), uuid.New())
 	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'test','active','low',12,'IR')`, merchant, uuid.New())
+	f.exec(t, agreementfixture.InsertMerchantAgreementSQL, merchant, agreementID)
 	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'credit_limit','customer_profile',$2,'approved',ARRAY['CHECKOUT_APPROVED'],'checkout_contract_approval','v1','IR','system',$3,$4,$5)`, decision, customer, f.now, uuid.NewString(), "sha256:"+fmt.Sprintf("%064x", 1))
 	f.exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',$3)`, account, customer, f.now)
-	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3','IRR',100,100,1,0,100,'active',$7,$7)`, contract, decision, uuid.NewString(), customer, account, merchant, f.now)
+	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3',$8,'a1111111-1111-4111-8111-111111111101',1,'IRR',100,100,1,0,100,'active',$7,$7)`, contract, decision, uuid.NewString(), customer, account, merchant, f.now, agreementID)
 	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) VALUES($1,$2,$3,$4,$5,1,'IRR',100,100,$6,$7,'collections_default','v3',90,$8)`, installment, decision, contract, customer, merchant, dueAt.UTC(), graceDays, status)
 
 	return model.CustomerID(customer), model.InstallmentID(installment)

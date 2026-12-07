@@ -85,6 +85,9 @@ type Usecases struct {
 	// MerchantTerminal configures external partner terminal authentication.
 	MerchantTerminal MerchantTerminal `yaml:"merchant_terminal"`
 
+	// MerchantPaymentLink configures merchant payment-link issuance and rotation.
+	MerchantPaymentLink MerchantPaymentLink `yaml:"merchant_payment_link"`
+
 	// Sagas centralizes durable Saga executor and domain-saga behavioral settings.
 	Sagas Sagas `yaml:"sagas"`
 

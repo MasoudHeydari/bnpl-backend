@@ -72,7 +72,7 @@ func (uc *UseCase) applyPaymentPendingContractTerminal(
 	case model.CanceledCheckoutSessionStatus, model.ExpiredCheckoutSessionStatus:
 		return nil
 
-	case model.VerifiedByMerchantCheckoutSessionStatus,
+	case model.CompletedCheckoutSessionStatus,
 		model.UnavailableCheckoutSessionStatus,
 		model.VerifyPendingCheckoutSessionStatus,
 		model.CancellationPendingCheckoutSessionStatus:

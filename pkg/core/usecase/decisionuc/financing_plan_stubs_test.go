@@ -270,8 +270,34 @@ func (s stubAgreement) ListTemplateVersions(context.Context, model.AgreementTemp
 	return nil, nil
 }
 
-func (s stubAgreement) GetByID(context.Context, model.AgreementID) (model.Agreement, error) {
-	return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
+
+var (
+	stubMerchantCooperationAgreementID = model.AgreementID(uuid.MustParse("a1111111-1111-4111-8111-111111111201"))
+	stubMerchantCooperationTemplateID  = model.AgreementTemplateID(uuid.MustParse("a1111111-1111-4111-8111-111111111101"))
+)
+
+func stubMerchantCooperationAgreement(merchant model.MerchantProfileID) model.Agreement {
+	from := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	merchantID := merchant
+
+	return model.Agreement{
+		ID:                stubMerchantCooperationAgreementID,
+		AgreementType:     model.MerchantCooperationAgreementType,
+		TemplateID:        stubMerchantCooperationTemplateID,
+		TemplateVersion:   1,
+		Status:            model.ActiveAgreementStatus,
+		PartyType:         model.MerchantAgreementPartyType,
+		MerchantProfileID: &merchantID,
+		ValidFrom:         &from,
+	}
+}
+
+func (s stubAgreement) GetByID(_ context.Context, id model.AgreementID) (model.Agreement, error) {
+	if id != stubMerchantCooperationAgreementID {
+		return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
+	}
+
+	return stubMerchantCooperationAgreement(model.MerchantProfileID{}), nil
 }
 
 func (s stubAgreement) List(context.Context, repo.AgreementListFilter) ([]model.Agreement, error) {
@@ -288,17 +314,7 @@ func (s stubAgreement) FindEffectiveForMerchant(
 		return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
 	}
 
-	from := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-	merchantID := merchant
-
-	return model.Agreement{
-		ID:                model.AgreementID(uuid.New()),
-		AgreementType:     model.MerchantCooperationAgreementType,
-		Status:            model.ActiveAgreementStatus,
-		PartyType:         model.MerchantAgreementPartyType,
-		MerchantProfileID: &merchantID,
-		ValidFrom:         &from,
-	}, nil
+	return stubMerchantCooperationAgreement(merchant), nil
 }
 
 func (s stubAgreement) ListEffectiveForBusinessPartner(context.Context, model.BusinessPartnerID, model.AgreementType, time.Time) ([]model.Agreement, error) {

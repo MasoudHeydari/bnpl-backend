@@ -214,6 +214,43 @@ func (q txQueryer) Create(
 	)
 }
 
+func (q txQueryer) CreateFromPaymentLink(
+	ctx context.Context,
+	merchantProfileID model.MerchantProfileID,
+	merchantOutletID model.MerchantOutletID,
+	paymentLinkID model.MerchantPaymentLinkID,
+	merchantOrderID string,
+	idempotencyKey string,
+	publicToken model.CheckoutSessionToken,
+	customerID model.CustomerID,
+	returnDestination string,
+	returnURL string,
+	requestedAmountMinor uint64,
+	currency model.Currency,
+	expiresAt time.Time,
+	createdAt time.Time,
+	updatedAt time.Time,
+) (model.CheckoutSession, error) {
+	return CreateFromPaymentLink(
+		ctx,
+		q.Tx,
+		merchantProfileID,
+		merchantOutletID,
+		paymentLinkID,
+		merchantOrderID,
+		idempotencyKey,
+		publicToken,
+		customerID,
+		returnDestination,
+		returnURL,
+		requestedAmountMinor,
+		currency,
+		expiresAt,
+		createdAt,
+		updatedAt,
+	)
+}
+
 func (q txQueryer) UpdateStatus(
 	ctx context.Context,
 	id model.CheckoutSessionID,
@@ -248,13 +285,21 @@ func (q txQueryer) MarkVerifyPending(
 	)
 }
 
-func (q txQueryer) MarkVerifiedByMerchant(
+func (q txQueryer) MarkCompletedByMerchant(
 	ctx context.Context,
 	id model.CheckoutSessionID,
 	terminalID model.MerchantTerminalID,
-	verifiedAt time.Time,
+	completedAt time.Time,
 ) (model.CheckoutSession, error) {
-	return MarkVerifiedByMerchant(ctx, q.Tx, id, terminalID, verifiedAt)
+	return MarkCompletedByMerchant(ctx, q.Tx, id, terminalID, completedAt)
+}
+
+func (q txQueryer) MarkCompletedAutomatic(
+	ctx context.Context,
+	id model.CheckoutSessionID,
+	completedAt time.Time,
+) (model.CheckoutSession, error) {
+	return MarkCompletedAutomatic(ctx, q.Tx, id, completedAt)
 }
 
 func (q txQueryer) MarkCancellationPending(

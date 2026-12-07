@@ -31,6 +31,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	reconciliationuc "github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentreconciliationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 
 	"sync"
@@ -123,6 +124,8 @@ func newCollectionsFixture(t *testing.T, locations ...*time.Location) *collectio
 	require.NoError(t, err)
 	_, err = pool.Pool.Exec(ctx, financingplanfixture.SeedSQL)
 	require.NoError(t, err)
+	_, err = pool.Pool.Exec(ctx, agreementfixture.SeedTemplateSQL)
+	require.NoError(t, err)
 
 	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 	clk := adapterclock.NewFixed(now, location)
@@ -159,19 +162,20 @@ func newCollectionsFixture(t *testing.T, locations ...*time.Location) *collectio
 	}
 	seed := func(t *testing.T) (model.CustomerID, uuid.UUID) {
 		t.Helper()
-		customer, merchant, account, decision, contract, installment := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+		customer, merchant, account, decision, contract, installment, agreementID := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 		exec(t, `WITH created_credit_owner AS (
   INSERT INTO credit_owners(national_code) VALUES (lpad((floor(random()*10000000000)::bigint)::text,10,'0'))
   RETURNING id
 ) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
 SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, customer, uuid.New(), uuid.New())
 		exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'test','active','low',12,'IR')`, merchant, uuid.New())
+		exec(t, agreementfixture.InsertMerchantAgreementSQL, merchant, agreementID)
 		// Installment/contract lineage must reference a Checkout Policy so
 		// repaymentreminderuc can resolve Reminder.LeadDays. Collections
 		// restriction decisions are created later by AssessCustomer.
 		exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'credit_limit','customer_profile',$2,'approved',ARRAY['CHECKOUT_APPROVED'],'checkout_contract_approval','v1','IR','system',$3,$4,$5)`, decision, customer, now, uuid.NewString(), "sha256:"+fmt.Sprintf("%064x", 1))
 		exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',$3)`, account, customer, now)
-		exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3','IRR',100,100,2,0,100,'active',$7,$7)`, contract, decision, uuid.NewString(), customer, account, merchant, now)
+		exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3',$8,'a1111111-1111-4111-8111-111111111101',1,'IRR',100,100,2,0,100,'active',$7,$7)`, contract, decision, uuid.NewString(), customer, account, merchant, now, agreementID)
 		for order := 1; order <= 2; order++ {
 			id := installment
 			due := now.Add(-73 * time.Hour)

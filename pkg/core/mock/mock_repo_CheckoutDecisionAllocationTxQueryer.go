@@ -41,8 +41,8 @@ func (_m *CheckoutDecisionAllocationTxQueryer) EXPECT() *CheckoutDecisionAllocat
 }
 
 // Create provides a mock function for the type CheckoutDecisionAllocationTxQueryer
-func (_mock *CheckoutDecisionAllocationTxQueryer) Create(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, purchaseSourceID uuid.UUID, merchantOrderID *string, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, availableCreditMinor uint64, currency model.Currency, installmentCount int, freeze model.CheckoutFinancingPlanFreeze, businessRuleID string, businessRuleVersion string, expiresAt time.Time, createdAt time.Time) (model.CheckoutDecisionAllocation, error) {
-	ret := _mock.Called(ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, freeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)
+func (_mock *CheckoutDecisionAllocationTxQueryer) Create(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, purchaseSourceID uuid.UUID, merchantOrderID *string, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, availableCreditMinor uint64, currency model.Currency, installmentCount int, planFreeze model.CheckoutFinancingPlanFreeze, agreementFreeze model.CheckoutAgreementFreeze, businessRuleID string, businessRuleVersion string, expiresAt time.Time, createdAt time.Time) (model.CheckoutDecisionAllocation, error) {
+	ret := _mock.Called(ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, planFreeze, agreementFreeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
@@ -50,16 +50,16 @@ func (_mock *CheckoutDecisionAllocationTxQueryer) Create(ctx context.Context, de
 
 	var r0 model.CheckoutDecisionAllocation
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, uuid.UUID, *string, uint64, uint64, uint64, uint64, model.Currency, int, model.CheckoutFinancingPlanFreeze, string, string, time.Time, time.Time) (model.CheckoutDecisionAllocation, error)); ok {
-		return returnFunc(ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, freeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, uuid.UUID, *string, uint64, uint64, uint64, uint64, model.Currency, int, model.CheckoutFinancingPlanFreeze, model.CheckoutAgreementFreeze, string, string, time.Time, time.Time) (model.CheckoutDecisionAllocation, error)); ok {
+		return returnFunc(ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, planFreeze, agreementFreeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, uuid.UUID, *string, uint64, uint64, uint64, uint64, model.Currency, int, model.CheckoutFinancingPlanFreeze, string, string, time.Time, time.Time) model.CheckoutDecisionAllocation); ok {
-		r0 = returnFunc(ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, freeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, uuid.UUID, *string, uint64, uint64, uint64, uint64, model.Currency, int, model.CheckoutFinancingPlanFreeze, model.CheckoutAgreementFreeze, string, string, time.Time, time.Time) model.CheckoutDecisionAllocation); ok {
+		r0 = returnFunc(ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, planFreeze, agreementFreeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)
 	} else {
 		r0 = ret.Get(0).(model.CheckoutDecisionAllocation)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, string, model.CustomerID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, uuid.UUID, *string, uint64, uint64, uint64, uint64, model.Currency, int, model.CheckoutFinancingPlanFreeze, string, string, time.Time, time.Time) error); ok {
-		r1 = returnFunc(ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, freeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, string, model.CustomerID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, uuid.UUID, *string, uint64, uint64, uint64, uint64, model.Currency, int, model.CheckoutFinancingPlanFreeze, model.CheckoutAgreementFreeze, string, string, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, planFreeze, agreementFreeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -87,16 +87,17 @@ type CheckoutDecisionAllocationTxQueryer_Create_Call struct {
 //   - availableCreditMinor uint64
 //   - currency model.Currency
 //   - installmentCount int
-//   - freeze model.CheckoutFinancingPlanFreeze
+//   - planFreeze model.CheckoutFinancingPlanFreeze
+//   - agreementFreeze model.CheckoutAgreementFreeze
 //   - businessRuleID string
 //   - businessRuleVersion string
 //   - expiresAt time.Time
 //   - createdAt time.Time
-func (_e *CheckoutDecisionAllocationTxQueryer_Expecter) Create(ctx any, decisionID any, checkoutKey any, customerID any, merchantProfileID any, merchantOutletID any, purchaseChannel any, purchaseSourceID any, merchantOrderID any, requestedAmountMinor any, approvedFinancedAmountMinor any, upfrontAmountMinor any, availableCreditMinor any, currency any, installmentCount any, freeze any, businessRuleID any, businessRuleVersion any, expiresAt any, createdAt any) *CheckoutDecisionAllocationTxQueryer_Create_Call {
-	return &CheckoutDecisionAllocationTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, freeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)}
+func (_e *CheckoutDecisionAllocationTxQueryer_Expecter) Create(ctx any, decisionID any, checkoutKey any, customerID any, merchantProfileID any, merchantOutletID any, purchaseChannel any, purchaseSourceID any, merchantOrderID any, requestedAmountMinor any, approvedFinancedAmountMinor any, upfrontAmountMinor any, availableCreditMinor any, currency any, installmentCount any, planFreeze any, agreementFreeze any, businessRuleID any, businessRuleVersion any, expiresAt any, createdAt any) *CheckoutDecisionAllocationTxQueryer_Create_Call {
+	return &CheckoutDecisionAllocationTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, decisionID, checkoutKey, customerID, merchantProfileID, merchantOutletID, purchaseChannel, purchaseSourceID, merchantOrderID, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, availableCreditMinor, currency, installmentCount, planFreeze, agreementFreeze, businessRuleID, businessRuleVersion, expiresAt, createdAt)}
 }
 
-func (_c *CheckoutDecisionAllocationTxQueryer_Create_Call) Run(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, purchaseSourceID uuid.UUID, merchantOrderID *string, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, availableCreditMinor uint64, currency model.Currency, installmentCount int, freeze model.CheckoutFinancingPlanFreeze, businessRuleID string, businessRuleVersion string, expiresAt time.Time, createdAt time.Time)) *CheckoutDecisionAllocationTxQueryer_Create_Call {
+func (_c *CheckoutDecisionAllocationTxQueryer_Create_Call) Run(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, purchaseSourceID uuid.UUID, merchantOrderID *string, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, availableCreditMinor uint64, currency model.Currency, installmentCount int, planFreeze model.CheckoutFinancingPlanFreeze, agreementFreeze model.CheckoutAgreementFreeze, businessRuleID string, businessRuleVersion string, expiresAt time.Time, createdAt time.Time)) *CheckoutDecisionAllocationTxQueryer_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -162,21 +163,25 @@ func (_c *CheckoutDecisionAllocationTxQueryer_Create_Call) Run(run func(ctx cont
 		if args[15] != nil {
 			arg15 = args[15].(model.CheckoutFinancingPlanFreeze)
 		}
-		var arg16 string
+		var arg16 model.CheckoutAgreementFreeze
 		if args[16] != nil {
-			arg16 = args[16].(string)
+			arg16 = args[16].(model.CheckoutAgreementFreeze)
 		}
 		var arg17 string
 		if args[17] != nil {
 			arg17 = args[17].(string)
 		}
-		var arg18 time.Time
+		var arg18 string
 		if args[18] != nil {
-			arg18 = args[18].(time.Time)
+			arg18 = args[18].(string)
 		}
 		var arg19 time.Time
 		if args[19] != nil {
 			arg19 = args[19].(time.Time)
+		}
+		var arg20 time.Time
+		if args[20] != nil {
+			arg20 = args[20].(time.Time)
 		}
 		run(
 			arg0,
@@ -199,6 +204,7 @@ func (_c *CheckoutDecisionAllocationTxQueryer_Create_Call) Run(run func(ctx cont
 			arg17,
 			arg18,
 			arg19,
+			arg20,
 		)
 	})
 	return _c
@@ -209,7 +215,7 @@ func (_c *CheckoutDecisionAllocationTxQueryer_Create_Call) Return(checkoutDecisi
 	return _c
 }
 
-func (_c *CheckoutDecisionAllocationTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, purchaseSourceID uuid.UUID, merchantOrderID *string, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, availableCreditMinor uint64, currency model.Currency, installmentCount int, freeze model.CheckoutFinancingPlanFreeze, businessRuleID string, businessRuleVersion string, expiresAt time.Time, createdAt time.Time) (model.CheckoutDecisionAllocation, error)) *CheckoutDecisionAllocationTxQueryer_Create_Call {
+func (_c *CheckoutDecisionAllocationTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, purchaseSourceID uuid.UUID, merchantOrderID *string, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, availableCreditMinor uint64, currency model.Currency, installmentCount int, planFreeze model.CheckoutFinancingPlanFreeze, agreementFreeze model.CheckoutAgreementFreeze, businessRuleID string, businessRuleVersion string, expiresAt time.Time, createdAt time.Time) (model.CheckoutDecisionAllocation, error)) *CheckoutDecisionAllocationTxQueryer_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }

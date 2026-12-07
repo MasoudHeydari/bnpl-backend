@@ -229,6 +229,10 @@ type swaggerResponseDoc struct {
 // checkout routes (public token in path; no gateway auth).
 const customerTokenCheckoutPathPrefix = "/api/v1/checkout-sessions/{token}"
 
+// publicPaymentLinkResolvePath is the unauthenticated payment-link landing
+// resolve route (public token in path; display-only, no gateway auth).
+const publicPaymentLinkResolvePath = "/api/v1/payment/links/{token}"
+
 func TestSwaggerAuthContractAndInitialCreditHasNoBody(t *testing.T) {
 	t.Parallel()
 
@@ -284,6 +288,20 @@ func TestSwaggerAuthContractAndInitialCreditHasNoBody(t *testing.T) {
 			// Hosted external routes are unauthenticated: the public checkout
 			// token and SMS OTP are the credentials, so no gateway auth applies.
 			if strings.HasPrefix(path, customerTokenCheckoutPathPrefix) {
+				require.Falsef(
+					t,
+					hasSwaggerSecurity(op.Security, "PermissionAuth") ||
+						hasSwaggerSecurity(op.Security, "TerminalID"),
+					"%s must not declare gateway or terminal authentication",
+					operationKey,
+				)
+
+				continue
+			}
+
+			// Public payment-link resolve is unauthenticated: the public token
+			// is the only credential and responses never include credit facts.
+			if path == publicPaymentLinkResolvePath && strings.EqualFold(method, "get") {
 				require.Falsef(
 					t,
 					hasSwaggerSecurity(op.Security, "PermissionAuth") ||

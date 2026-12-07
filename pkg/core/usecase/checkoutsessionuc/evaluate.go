@@ -33,9 +33,9 @@ func (uc *UseCase) purchaseContextForSession(
 	const op = "checkoutsessionuc.UseCase.purchaseContextForSession"
 
 	switch channel {
-	case model.OnlinePurchaseChannel:
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
 		return decisionuc.PurchaseContext{
-			Channel:          model.OnlinePurchaseChannel,
+			Channel:          channel,
 			ExternalOutletID: outlet.ExternalOutletID,
 			MerchantOrderID:  session.MerchantOrderID,
 		}, nil

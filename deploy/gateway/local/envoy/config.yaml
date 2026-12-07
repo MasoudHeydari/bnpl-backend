@@ -5,6 +5,9 @@
 # - Render __REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__ from your protected config
 #   source; do not commit or share the effective value. Match Merchant's trusted
 #   proxy contract. Rotate the old value if it was active in the shared input.
+# - Render __REQUIRED_PAYMENT_LINK_RESOLVE_PROXY_PROOF__ to match BNPL
+#   MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_TRUSTED_PROXY_PROOF when client
+#   secondary resolve rate limiting is enabled.
 # - Apply changes in the generator/source fragments before the next render.
 #   JWT requirements and header trust checks have not been disabled.
 # ============================================================================
@@ -371,6 +374,24 @@ static_resources:
                             cluster: "bnpl_backend"
                             timeout: 30s
 
+                        # Public payment-link resolve may rate-limit per gateway-
+                        # proven client address. Envoy injects the downstream
+                        # address plus shared proof; Lua strips client copies.
+                        - match:
+                            path_separated_prefix: "/api/v1/payment/links"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-payment-link-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-payment-link-proxy-proof"
+                                value: "__REQUIRED_PAYMENT_LINK_RESOLVE_PROXY_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+
                         - match:
                             path_separated_prefix: "/api/v1/contracts"
                           route:
@@ -652,6 +673,17 @@ static_resources:
                             path_separated_prefix: /api/v1/checkout-sessions
                           requires:
                             allow_missing_or_failed: { }
+                        # Public payment-link resolve (GET only). Nested checkout
+                        # session routes still require a normal BNPL JWT.
+                        - match:
+                            safe_regex:
+                              regex: ^/api/v1/payment/links/[^/]+$
+                            headers:
+                              - name: :method
+                                string_match:
+                                  exact: GET
+                          requires:
+                            allow_missing_or_failed: { }
                         - match:
                             prefix: /merchant/swagger/
                           requires:
@@ -729,6 +761,8 @@ static_resources:
                             headers:remove("x-internal-auth-gateway-proof")
                             headers:remove("x-internal-signup-client-ip")
                             headers:remove("x-internal-signup-proxy-proof")
+                            headers:remove("x-internal-payment-link-client-ip")
+                            headers:remove("x-internal-payment-link-proxy-proof")
                           end
                           
                           local function non_empty_string(value)

@@ -11,6 +11,7 @@ import (
 	collectionsjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/collections"
 	contractjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/contract"
 	installmentjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/installment"
+	merchantpaymentlinkjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/merchantpaymentlink"
 	merchantsettlementjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/merchantsettlement"
 	merchantterminaljob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/merchantterminal"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/outbox"
@@ -24,6 +25,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/collectionsuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantreferenceuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
@@ -46,6 +48,7 @@ type Registry struct {
 	paymentattemptexpirationuc     *paymentattemptexpirationuc.UseCase
 	sagaexecutoruc                 *sagaexecutoruc.UseCase
 	merchantterminaluc             *merchantterminaluc.UseCase
+	merchantpaymentlinkuc          *merchantpaymentlinkuc.UseCase
 	merchantReference              *merchantreferenceuc.UseCase
 	repaymentreminderuc            *repaymentreminderuc.UseCase
 	collectionsuc                  *collectionsuc.UseCase
@@ -109,6 +112,12 @@ func (r Registry) WithMerchantSettlement(uc *merchantsettlementuc.UseCase, provi
 // WithMerchantReference installs independent reference reconciliation.
 func (r Registry) WithMerchantReference(uc *merchantreferenceuc.UseCase) Registry {
 	r.merchantReference = uc
+	return r
+}
+
+// WithMerchantPaymentLink installs payment-link expiry maintenance.
+func (r Registry) WithMerchantPaymentLink(uc *merchantpaymentlinkuc.UseCase) Registry {
+	r.merchantpaymentlinkuc = uc
 	return r
 }
 
@@ -183,6 +192,13 @@ func (r Registry) Resolve(handler string) (coretask.Job, error) {
 
 	case "merchant_terminal_issuance_scrub":
 		return merchantterminaljob.IssuanceDeliveryCleanup(r.logger, r.merchantterminaluc), nil
+
+	case "merchant_payment_link_expiry":
+		if r.merchantpaymentlinkuc == nil {
+			return nil, fmt.Errorf("%s: merchant payment link use case is not configured", op)
+		}
+
+		return merchantpaymentlinkjob.ExpireDue(r.logger, r.merchantpaymentlinkuc), nil
 
 	case "repayment_reminder_dispatch":
 		if r.repaymentreminderuc == nil {

@@ -9,8 +9,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/decisionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/installmentpaymentrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/paymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
@@ -92,6 +94,12 @@ type RegisterOptions struct {
 
 	// MerchantTerminal configures registration of partner terminal credential resources.
 	MerchantTerminal merchantterminalrs.RegisterOptions
+
+	// MerchantPaymentLink configures registration of merchant payment-link resources.
+	MerchantPaymentLink merchantpaymentlinkrs.RegisterOptions
+
+	// PaymentLink configures public/customer payment-link checkout resources.
+	PaymentLink paymentlinkrs.RegisterOptions
 
 	// Customer configures registration of customer read query resources.
 	Customer customerrs.RegisterOptions

@@ -46,6 +46,7 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		a.UseCases.CustomerAccount,
 		a.UseCases.CustomerCredit,
 		a.UseCases.MerchantTerminal,
+		a.UseCases.MerchantPaymentLink,
 		routes.RegisterOptions{
 			PolicyManagement:           a.UseCases.PolicyManagement,
 			FinancingPlan:              a.UseCases.FinancingPlan,

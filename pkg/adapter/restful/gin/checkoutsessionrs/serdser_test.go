@@ -180,12 +180,15 @@ func TestToStatusResponse_EnrichedMerchantInquiry(t *testing.T) {
 	)
 	token := model.CheckoutSessionToken("cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 
+	method := model.MerchantVerifiedCheckoutCompletionMethod
 	raw, err := json.Marshal(toStatusResponse(checkoutsessionuc.GetPartnerStatusOutput{
 		CheckoutSessionToken: token,
 		MerchantOrderID:      "DAMZ-ORDER-1001",
-		Status:               model.VerifiedByMerchantCheckoutSessionStatus,
+		Status:               model.CompletedCheckoutSessionStatus,
 		AmountMinor:          120_000_000,
 		Currency:             model.Currency("IRR"),
+		CompletedAt:          &verifiedAt,
+		CompletionMethod:     &method,
 		VerifiedAt:           &verifiedAt,
 	}))
 	require.NoError(t, err)
@@ -194,9 +197,11 @@ func TestToStatusResponse_EnrichedMerchantInquiry(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &decoded))
 	require.Equal(t, token.String(), decoded["checkout_session_id"])
 	require.Equal(t, "DAMZ-ORDER-1001", decoded["merchant_order_id"])
-	require.Equal(t, "verified_by_merchant", decoded["status"])
+	require.Equal(t, "completed", decoded["status"])
 	require.EqualValues(t, 120_000_000, decoded["amount_minor"])
 	require.Equal(t, "IRR", decoded["currency"])
+	require.Equal(t, "2026-10-05T10:30:12Z", decoded["completed_at"])
+	require.Equal(t, "merchant_verified", decoded["completion_method"])
 	require.Equal(t, "2026-10-05T10:30:12Z", decoded["verified_at"])
 	require.NotContains(t, decoded, "available_credit_minor")
 	require.NotContains(t, decoded, "installments")

@@ -13,7 +13,8 @@ import (
 // ListSales returns the authenticated merchant's active sales (active contracts).
 //
 // An empty list is a successful result, including when no merchant profile exists
-// for the external subject ID.
+// for the external subject ID. Optional purchase_channel is applied in SQL so
+// keyset HasNext and page totals stay correct.
 func (uc *UseCase) ListSales(ctx context.Context, input ListSalesInput) (ListSalesOutput, error) {
 	if input.ExternalMerchantID.IsZero() {
 		return ListSalesOutput{}, merchantIDRequiredError()
@@ -21,6 +22,22 @@ func (uc *UseCase) ListSales(ctx context.Context, input ListSalesInput) (ListSal
 
 	if !input.OutletScope.IsValid() {
 		return ListSalesOutput{}, cerr.Forbidden(nil)
+	}
+
+	if input.PurchaseChannel != "" && !input.PurchaseChannel.IsValid() {
+		return ListSalesOutput{}, cerr.NewPublic(
+			cerr.CodeInvalidArgument,
+			"error.purchase_channel_invalid",
+			nil,
+			cerr.Details{
+				Fields: []string{"purchase_channel"},
+				Violations: []cerr.Violation{{
+					Code:       "INVALID",
+					MessageKey: "error.purchase_channel_invalid",
+					Fields:     []string{"purchase_channel"},
+				}},
+			},
+		)
 	}
 
 	if !input.Mode.IsValid() {
@@ -56,7 +73,13 @@ func (uc *UseCase) listSalesKeyset(ctx context.Context, input ListSalesInput) (L
 		contractQ repo.ContractConnQueryer,
 		merchantProfileID model.MerchantProfileID,
 	) ([]model.Contract, error) {
-		return contractQ.ListActiveByMerchantProfileID(ctx, merchantProfileID, input.OutletScope, fetchPage)
+		return contractQ.ListActiveByMerchantProfileID(
+			ctx,
+			merchantProfileID,
+			input.OutletScope,
+			input.PurchaseChannel,
+			fetchPage,
+		)
 	})
 	if err != nil {
 		return ListSalesOutput{}, err
@@ -112,7 +135,12 @@ func (uc *UseCase) listSalesPage(ctx context.Context, input ListSalesInput) (Lis
 		}
 
 		contractQ := uc.contract.Conn(conn)
-		count, countErr := contractQ.CountActiveByMerchantProfileID(ctx, profile.ID, input.OutletScope)
+		count, countErr := contractQ.CountActiveByMerchantProfileID(
+			ctx,
+			profile.ID,
+			input.OutletScope,
+			input.PurchaseChannel,
+		)
 		if countErr != nil {
 			return countErr
 		}
@@ -123,6 +151,7 @@ func (uc *UseCase) listSalesPage(ctx context.Context, input ListSalesInput) (Lis
 			ctx,
 			profile.ID,
 			input.OutletScope,
+			input.PurchaseChannel,
 			page,
 		)
 		if listErr != nil {
@@ -189,6 +218,7 @@ func mapSales(rows []model.Contract) []Sale {
 			ID:                            row.ID,
 			CustomerID:                    row.CustomerID,
 			MerchantOutletID:              row.MerchantOutletID,
+			PurchaseChannel:               row.PurchaseChannel,
 			RequestedAmountMinor:          row.RequestedAmountMinor,
 			RemainingPrincipalAmountMinor: row.RemainingPrincipalAmountMinor,
 			Currency:                      row.Currency,

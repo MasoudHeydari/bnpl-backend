@@ -1,0 +1,45 @@
+# Payment-link public resolve — HTTP load harness
+
+Concurrent GET harness against `GET /api/v1/payment/links/{token}`.
+
+Supports **fixed** request counts and **paced** open-loop arrivals aimed at
+documentation targets (10k rpm sustained / 30k rpm stress). Meeting those rates
+requires a live BNPL process, a usable public token, and a host that can
+actually sustain the open-loop schedule — document honest results only.
+
+## Inventory context
+
+| Goal | Status |
+| --- | --- |
+| Policy Maker resolve 10k/30k rpm | Exists: `../policy-maker-load/` (Go + PostgreSQL) |
+| Credit eligibility import batch 1000 | Exists: `../credit-eligibility-import-load/` |
+| Checkout Hosted GET / optional confirm | Exists: `../checkout-load/` |
+| Payment-link resolve paced/fixed HTTP | This folder |
+
+## Run
+
+```bash
+export BNPL_BASE_URL=https://bnpl.example
+export BNPL_PAYMENT_LINK_TOKEN=mpl_...
+# fixed (default):
+export BNPL_LOAD_CONCURRENCY=8
+export BNPL_LOAD_REQUESTS=200
+
+./scripts/test/payment-link-load/run_resolve_load.sh
+```
+
+Paced (best-effort open loop):
+
+```bash
+export BNPL_LOAD_MODE=paced
+export BNPL_LOAD_TARGET_RPM=10000
+export BNPL_LOAD_DURATION_SEC=3
+export BNPL_LOAD_CONCURRENCY=64
+export BNPL_LOAD_OUTPUT=results/latest.json
+./scripts/test/payment-link-load/run_resolve_load.sh
+```
+
+Also loads unset keys from the repo `.env` via `setdefault`.
+
+Exit non-zero on transport errors or unexpected statuses (default allows
+`200`/`404`; set `BNPL_LOAD_EXPECT_OK=1` to require all `200`).

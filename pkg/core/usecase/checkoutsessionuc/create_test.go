@@ -298,7 +298,7 @@ func TestCreatePartner_NewAttemptRejectedWhenOrderAlreadyCompleted(t *testing.T)
 	h.expectKeyNotFound()
 
 	completed := h.session(
-		withStatus(model.VerifiedByMerchantCheckoutSessionStatus),
+		withStatus(model.CompletedCheckoutSessionStatus),
 		withContract(h.contractID),
 		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
 	)
@@ -472,8 +472,34 @@ func TestCreatePartner_BNPLProfileMissing_ReturnsPhoneUnavailableError(t *testin
 	require.Empty(t, h.notificationCalls)
 }
 
-func TestCreatePartner_CreditLimitMissing_SurfacesInCreditKindsPreview(t *testing.T) {
-	t.Skip("Phase 5: partner Create no longer returns credit_kinds")
+func TestCreatePartner_DoesNotExposeCustomerCreditKinds(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	h.expectPool(0, 3)
+	h.expectActiveMerchant()
+	h.expectKeyNotFound()
+
+	previous := h.session(
+		withStatus(model.ExpiredCheckoutSessionStatus),
+		func(s *model.CheckoutSession) { s.IdempotencyKey = "attempt-0" },
+	)
+	h.expectPartnerOrderLookup(previous)
+
+	created := h.expectNewAttemptCreated()
+	created.SelectedCreditKind = ""
+	created.PreferredCreditKind = ""
+	unbound := created
+	bound := created
+	bound.CustomerID = &h.customerID
+	h.expectPartnerCreateCustomerBind(unbound, bound)
+
+	output, err := h.uc.CreatePartner(h.ctx, h.partnerRequest())
+	require.NoError(t, err)
+	require.Equal(t, CreateResultCreated, output.Result)
+	require.Equal(t, created.ID, output.Session.ID)
+	// CreatePartnerOutput has no Offer / credit_kinds fields by design.
+	require.Empty(t, h.decisions.calls)
 }
 
 func TestCreatePartner_UnsupportedCustomerStatusFailsClosed(t *testing.T) {

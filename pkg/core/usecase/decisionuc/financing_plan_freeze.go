@@ -2,7 +2,10 @@ package decisionuc
 
 import (
 	"context"
+	"fmt"
+	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -45,4 +48,45 @@ func (uc *UseCase) resolveCheckoutFinancingPlan(
 		channel,
 		uc.checkoutFinancingPlanDeps(tx),
 	)
+}
+
+// resolveMerchantCooperationFreeze loads the effective merchant_cooperation
+// Agreement and returns the identity snapshot frozen onto the allocation.
+func (uc *UseCase) resolveMerchantCooperationFreeze(
+	ctx context.Context,
+	tx repo.Tx,
+	merchant model.MerchantProfileID,
+	at time.Time,
+) (model.CheckoutAgreementFreeze, error) {
+	const op = "decisionuc.UseCase.resolveMerchantCooperationFreeze"
+
+	agreementQ := uc.agreement.Tx(tx)
+
+	agreement, err := agreementQ.FindEffectiveForMerchant(
+		ctx,
+		merchant,
+		model.MerchantCooperationAgreementType,
+		at,
+	)
+	if err != nil {
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return model.CheckoutAgreementFreeze{}, cerr.Conflict(
+				fmt.Errorf("%s: merchant cooperation agreement is not effective", op),
+			)
+		}
+
+		return model.CheckoutAgreementFreeze{}, fmt.Errorf("%s: load cooperation agreement: %w", op, err)
+	}
+
+	if !agreement.IsEffectiveAt(at) {
+		return model.CheckoutAgreementFreeze{}, cerr.Conflict(
+			fmt.Errorf("%s: merchant cooperation agreement is not effective", op),
+		)
+	}
+
+	return model.CheckoutAgreementFreeze{
+		AgreementID:              agreement.ID,
+		AgreementTemplateID:      agreement.TemplateID,
+		AgreementTemplateVersion: agreement.TemplateVersion,
+	}, nil
 }

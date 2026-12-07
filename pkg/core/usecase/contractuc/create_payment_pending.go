@@ -203,6 +203,7 @@ func (uc *UseCase) createPaymentPending(
 						allocation.CreditKind,
 						allocation.FinancingPlanVersionID,
 						allocation.FinancingPlanCode,
+						allocation.AgreementFreeze(),
 						allocation.Currency,
 						allocation.RequestedAmountMinor,
 						allocation.ApprovedFinancedAmountMinor,

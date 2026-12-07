@@ -115,6 +115,7 @@ func TestListSales_Keyset_ReturnsActiveSales(t *testing.T) {
 			testifymock.Anything,
 			profileID,
 			model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+			model.PurchaseChannel(""),
 			testifymock.MatchedBy(func(page pagination.KeysetRequest) bool {
 				return page.Limit == 21 && page.Order == pagination.OrderDesc
 			}),
@@ -170,13 +171,19 @@ func TestListSales_Page_ReturnsTotals(t *testing.T) {
 		Return(model.MerchantProfile{ID: profileID, ExternalMerchantID: merchantID}, nil)
 	contract.EXPECT().Conn(testifymock.Anything).Return(contractQ).Once()
 	contractQ.EXPECT().
-		CountActiveByMerchantProfileID(testifymock.Anything, profileID, model.MerchantOutletScope{Kind: model.AllMerchantOutlets}).
+		CountActiveByMerchantProfileID(
+			testifymock.Anything,
+			profileID,
+			model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+			model.PurchaseChannel(""),
+		).
 		Return(int64(2), nil)
 	contractQ.EXPECT().
 		ListActiveByMerchantProfileIDOffset(
 			testifymock.Anything,
 			profileID,
 			model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+			model.PurchaseChannel(""),
 			testifymock.MatchedBy(func(page pagination.OffsetRequest) bool {
 				return page.Page == 1 && page.Limit == 20 && page.Order == pagination.OrderDesc
 			}),

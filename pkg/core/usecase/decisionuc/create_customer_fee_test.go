@@ -110,6 +110,7 @@ func TestCreate_Approved_CustomerFinancingFeeIncludesFirstInstallment(t *testing
 		model.IRRCurrency,
 		4,
 		testifymock.Anything,
+		testifymock.Anything,
 		"checkout_full_financing_only",
 		"v1",
 		testifymock.Anything,

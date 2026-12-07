@@ -1,5 +1,13 @@
 # Phase 6 Audit: Merchant Payment Links & Production Hardening
 
+**Status: COMPLETE** (engineering delivery). Locked answers Q1–Q4 below are
+authoritative. Do **not** start Phase 7. No production release / dual-read /
+backfill.
+
+Delivery: [`../delivery/phase-6-payment-links.md`](../delivery/phase-6-payment-links.md).  
+Architecture: [`payment-link.md`](payment-link.md).  
+Production readiness: [`../delivery/production-readiness.md`](../delivery/production-readiness.md).
+
 ## Scope (locked from prior phases)
 
 This audit covers **Merchant Payment Links (Phase 6)** and **Production Hardening**, with these constraints already locked:
@@ -409,30 +417,47 @@ Non-blocking recommendations (sensible defaults):
   - avoid any OTP entry for login flow
   - poll or consume checkout lifecycle status after FC result (depending on chosen integration path)
 
-## Blocking open questions (only)
+## LOCKED answers (Phase 6)
 
-1. **Auto-completion correctness vs `verified_by_merchant` terminal-evidence invariant**
-   - Current DB constraint requires `checkout_sessions.merchant_verified_terminal_id IS NOT NULL` when status is `verified_by_merchant`.
-   - Payment Links define no Terminal/API key for the customer flow.
-   - We must decide how to satisfy this for payment-link sessions:
-     - require/synthesize terminal evidence (product coupling), or
-     - introduce a payment-link-specific completion status and relax invariants.
+1. **Q1 = B (completed)** — Auto-completion uses checkout status `completed` with
+   `completion_method = automatic` on durable FC success for
+   `purchase_channel = payment_link`. Do **not** route payment-link sessions through
+   `verify_pending` / `verified_by_merchant` or synthesize terminal evidence.
+   `ApplyPaymentSucceeded` branches on `PaymentLinkPurchaseChannel` and calls
+   `MarkCompletedAutomatic`.
 
-2. **Presence identity binding**
-   - Locked spec references `merchant_presence_id`, but current BNPL domain stores only `merchant_outlets.presences` (enum values).
-   - Decide whether Payment Links bind to:
-     - `merchant_outlet_id + {PHYSICAL|VIRTUAL}` (most aligned to current domain), or
-     - a new stable merchant presence identity that must exist in Merchant Reference (currently not present in the proto).
+2. **Q2 = B (presence)** — Payment Links bind to a stable Merchant Presence identity
+   (`merchant_presence_id` / external presence id), not only outlet + PHYSICAL/VIRTUAL
+   enum. BNPL projects presence locally and public resolve returns presence display
+   fields without credit facts.
 
-3. **Merchant completion delivery contract**
-   - Payment Links remove merchant verify calls.
-   - Existing partner checkout polling requires terminal credentials.
-   - Decide how merchant fulfillment learns completion:
-     - via existing Kafka checkout lifecycle events, or
-     - via a new merchant API surface (gateway-auth) for payment-link purchase status.
+3. **Q3 = A+B** — Merchants learn payment-link purchase completion via:
+   - **A**: existing Kafka / checkout lifecycle outbox events, and
+   - **B**: gateway-auth merchant `list_sales` (and siblings) filtered/exposed with
+     `purchase_channel = payment_link`, reusing contract listing (no parallel sales
+     repo; no customer credit secrets).
 
-4. **Authenticated customer checkout endpoints for payment links**
-   - Current hosted token routes are unauthenticated and OTP-based.
-   - Internal use cases (`Start`, `Confirm`) already exist, but there are no authenticated REST handlers wired to them.
-   - Decide the public API shape and route namespace so the frontend can complete payment-link checkout without OTP and without conflicting with existing `/api/v1/checkout-sessions/:token` handlers.
+4. **Q4 = A** — Customer payment-link APIs live under
+   `/api/v1/payment/links/{token}/...` with normal BNPL JWT auth
+   (`x-auth-subject-id` / mobile per AGENTS.md). No checkout OTP, no merchant phone,
+   no terminal. Nested JWT session steps reuse Checkout Session + Phase 5 UCs
+   (Start / SelectSelection / Confirm internal paths) with
+   `purchase_channel` frozen as `payment_link` from the resolved link.
+
+## Previously blocking questions (resolved above)
+
+The historical open-question text is retained only as context; treat the LOCKED
+answers as authoritative for implementation and review.
+
+## Delivery close verification
+
+- `make test-all`: unit **3232** (3 skipped) + integration **3428** (6 skipped) — **PASS**
+- Race (`go_json nomsgpack development`): `checkoutsessionuc`, `merchantpaymentlinkuc`,
+  `merchantsettlementuc` — **PASS**
+- `list_sales` `purchase_channel` filter is applied in SQL (list + count), not in-memory
+- Docs: `doc/delivery/phase-6-payment-links.md` (+ `.fa.md`),
+  `doc/delivery/production-readiness.md` (+ `.fa.md`),
+  `doc/architecture/payment-link.md` (+ `.fa.md`),
+  `doc/integration/external-services-checklist.md` (+ `.fa.md`)
+- Phase 7 **not** started
 

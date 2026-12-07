@@ -8,6 +8,7 @@ import (
 
 	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant"
 	adaptermessaging "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 func TestConsumerSubscriptionTopicsDoesNotMutateConfiguration(t *testing.T) {
@@ -36,6 +37,7 @@ func TestActiveConsumerSubscriptionTopics_NoopIgnoresMerchantTopics(t *testing.T
 	t.Parallel()
 
 	cfg := &Config{
+		Runtime: Runtime{Environment: string(model.DevelopmentRuntimeEnvironment)},
 		External: External{
 			Merchant: ExternalMerchant{Provider: string(merchantext.NoopProvider)},
 		},
@@ -55,6 +57,21 @@ func TestActiveConsumerSubscriptionTopics_NoopIgnoresMerchantTopics(t *testing.T
 
 	require.Equal(t, []string{"financial.core.payment.results.v1"}, cfg.ActiveConsumerSubscriptionTopics())
 	require.NoError(t, cfg.validateMerchantParticipation())
+}
+
+func TestValidateMerchantParticipation_RejectsNoopInProduction(t *testing.T) {
+	t.Parallel()
+
+	cfg := &Config{
+		Runtime: Runtime{Environment: string(model.ProductionRuntimeEnvironment)},
+		External: External{
+			Merchant: ExternalMerchant{Provider: string(merchantext.NoopProvider)},
+		},
+	}
+
+	err := cfg.validateMerchantParticipation()
+	require.Error(t, err)
+	require.Contains(t, err.Error(), `external merchant provider "noop" is not allowed in production`)
 }
 
 func TestActiveConsumerSubscriptionTopics_GRPCIncludesMerchantTopics(t *testing.T) {

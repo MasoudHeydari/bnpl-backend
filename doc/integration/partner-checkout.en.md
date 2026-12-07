@@ -15,7 +15,7 @@ This is the **single partner integration contract**. Merchant origin ("internal"
 2. **Merchant backend** may optionally record a **preferred** credit kind with Partner `PUT .../credit-kind` (Hosted UI default only). It does not restrict Hosted options and does not create an Offer.
 3. **Merchant frontend** navigates the user to the exact opaque `checkout_url` returned by BNPL; it must not construct an alternative URL.
 4. **BNPL Hosted Checkout frontend** calls public-token routes `/api/v1/checkout-sessions/{token}/**`, lets the customer `PUT .../selection`, uses SMS OTP for confirmation, and interacts with the payment provider only through redirect.
-5. **Merchant backend** records acceptance with Partner `POST .../verify` while Inquiry shows `verify_pending`, then treats Inquiry `status=verified_by_merchant` as the fulfillable outcome. Neither browser return nor PSP redirects prove payment or authorize fulfillment.
+5. **Merchant backend** records acceptance with Partner `POST .../verify` while Inquiry shows `verify_pending`, then treats Inquiry `status=completed` as the fulfillable outcome. Neither browser return nor PSP redirects prove payment or authorize fulfillment.
 6. Applying an order fulfillment transition on the merchant side must be **idempotent**.
 
 The existing code's `InternalCheckoutSessionOrigin` is an internal domain distinction, **not** a second Partner HTTP integration. The current Partner Create uses the common external-partner hosted session origin.
@@ -362,9 +362,9 @@ X-API-Key: ...
 }
 ~~~
 
-When `status=verified_by_merchant`, Inquiry returns `verified_at` instead of `verification_deadline_at`. Inquiry is **read-only**: it may project a past-deadline `open` session as `expired` without mutating the stored record. Another merchant's session is reported as `404`, protecting ownership from enumeration.
+When `status=completed`, Inquiry returns `verified_at` instead of `verification_deadline_at`. Inquiry is **read-only**: it may project a past-deadline `open` session as `expired` without mutating the stored record. Another merchant's session is reported as `404`, protecting ownership from enumeration.
 
-Before order fulfillment, compare **all of**: `checkout_session_id`, `merchant_order_id`, `amount_minor`, `currency` and `status=verified_by_merchant` to the order persisted by your backend. Fulfillment must be idempotent. Prefer calling Partner Verify first when Inquiry shows `verify_pending`.
+Before order fulfillment, compare **all of**: `checkout_session_id`, `merchant_order_id`, `amount_minor`, `currency` and `status=completed` to the order persisted by your backend. Fulfillment must be idempotent. Prefer calling Partner Verify first when Inquiry shows `verify_pending`.
 
 | Session `status` | Meaning | Fulfill? |
 | --- | --- | --- |
@@ -372,7 +372,7 @@ Before order fulfillment, compare **all of**: `checkout_session_id`, `merchant_o
 | `confirming` | Customer confirmation / setup in progress | No |
 | `processing` | Authoritative payment outcome pending | No |
 | `verify_pending` | Durable FC success recorded; merchant must Verify before deadline | No — call Verify |
-| `verified_by_merchant` | Merchant accepted the checkout within the verify window | **Yes, after matching** |
+| `completed` | Merchant accepted the checkout within the verify window | **Yes, after matching** |
 | `cancellation_pending` | Verify window elapsed (or cancellation in progress); not fulfillable | No |
 | `canceled` | Customer or merchant canceled | No |
 | `expired` | Checkout deadline passed | No |
@@ -388,7 +388,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-On permitted cancellation, `200` and `data` includes `checkout_session_id`, `status=canceled` and `return_url`. Already-canceled replay is idempotent. Cancellation of `confirming`, `processing`, or `verify_pending` may return `409` because the financial outcome is still uncertain or already settled pending merchant Verify; `verified_by_merchant`, `cancellation_pending`, `expired` and `unavailable` are not cancellable via this Partner path. On conflict, inquire rather than assuming the payment was canceled.
+On permitted cancellation, `200` and `data` includes `checkout_session_id`, `status=canceled` and `return_url`. Already-canceled replay is idempotent. Cancellation of `confirming`, `processing`, or `verify_pending` may return `409` because the financial outcome is still uncertain or already settled pending merchant Verify; `completed`, `cancellation_pending`, `expired` and `unavailable` are not cancellable via this Partner path. On conflict, inquire rather than assuming the payment was canceled.
 
 ## 10. Merchant Verify — explicit acceptance after FC success
 
@@ -416,7 +416,7 @@ Success `200`:
   "data": {
     "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "merchant_order_id": "ORDER-1001",
-    "status": "verified_by_merchant",
+    "status": "completed",
     "verified_at": "2026-11-04T13:05:12Z"
   }
 }
@@ -427,7 +427,7 @@ Success `200`:
 | Window | **30 minutes** from durable FC success, policy `checkout_merchant_verification/v1` |
 | Deadline source | Stored `verification_deadline_at` on the session (Inquiry returns it while `verify_pending`) |
 | Body | Required `merchant_order_id` must match the checkout; max 256 characters |
-| Idempotency | Repeating Verify for an already `verified_by_merchant` session owned by the same merchant with a matching `merchant_order_id` returns the stored receipt |
+| Idempotency | Repeating Verify for an already `completed` session owned by the same merchant with a matching `merchant_order_id` returns the stored receipt |
 | Wrong order / wrong status | Conflict — Inquire and do not fulfill |
 | Past deadline | Conflict (`verification_deadline_passed`) — session is (or will become) `cancellation_pending` |
 
@@ -440,7 +440,7 @@ Scheduled task `checkout_verification_expiry` (interval ~`1m`, env `TASK_CHECKOU
 - `idempotency_key` for **Partner Checkout Create** is a **JSON body field**, not the `Idempotency-Key` HTTP header used to Provision/Rotate the merchant terminal.
 - If Create times out, **retry the same input with the same key**; do not generate a new checkout immediately.
 - Reusing a key with different order/online store, amount, currency or customer phone is a conflict. BNPL compares canonicalized customer phone.
-- After terminal `canceled`/`expired`/`unavailable`/`cancellation_pending`, a genuinely new checkout attempt needs a **new** key. An already `verified_by_merchant` order must not produce a duplicate checkout.
+- After terminal `canceled`/`expired`/`unavailable`/`cancellation_pending`, a genuinely new checkout attempt needs a **new** key. An already `completed` order must not produce a duplicate checkout.
 - A newly chosen key does not authorize concurrent active CheckoutSessions for the same `merchant_order_id`. Inquire into the previous session first.
 - Treat browser return query parameters as untrusted UX input; they are never an authoritative verify or fulfill signal.
 
@@ -491,7 +491,7 @@ Errors are **not** nested inside `data/meta`:
 | Hosted Confirm with invalid/stale generation | Denied or reconfirm; no unapproved purchase |
 | Ambiguous Confirm | Read-only status poll, no automatic double confirmation |
 | Inquiry shows `verify_pending` | Merchant calls Verify with matching `merchant_order_id` |
-| Verify twice with same order id | Idempotent `verified_by_merchant` receipt |
+| Verify twice with same order id | Idempotent `completed` receipt |
 | Verify after deadline | Conflict; session moves/stays `cancellation_pending`; do not fulfill |
 | Browser Return alone | Merchant shows pending, Inquires, then Verifies — never fulfills from redirect |
 | Merchant Cancel races with Confirm | Conflict possible; inquire and await authoritative outcome |
@@ -553,7 +553,7 @@ After return it requests the result from its own backend, not from a guessed sta
 - [ ] Merchant UI presents `credit_kinds[]`, disables unavailable options, and PUTs selected kind with `expected_evaluation_generation`.
 - [ ] Hosted redirect happens only after successful SelectCreditKind.
 - [ ] Order ID, create idempotency key, checkout token, evaluation generation, selected kind, amount and currency are durably stored.
-- [ ] Only Partner Verify (and Inquiry `verified_by_merchant`) can authorize fulfillment; browser return is UX only.
+- [ ] Only Partner Verify (and Inquiry `completed`) can authorize fulfillment; browser return is UX only.
 - [ ] Verify is called while Inquiry shows `verify_pending`, within `verification_deadline_at`, with matching `merchant_order_id`.
 - [ ] Verify timeout / `cancellation_pending` is treated as non-fulfillable; retries do not invent success.
 - [ ] HTTP timeouts, conflicts, cancellation during Confirm, and session expiration are tested.

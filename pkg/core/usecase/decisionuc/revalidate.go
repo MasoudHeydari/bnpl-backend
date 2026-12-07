@@ -151,10 +151,10 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				return fmt.Errorf("%s: load merchant profile: %w", op, err)
 			}
 
-			// Confirm must re-check Phase 3 plan + channel eligibility and an
-			// effective cooperation agreement against the frozen allocation —
-			// not merely "some plan of this kind remains approved".
-			gatesOK, gateErr := uc.frozenOriginationGatesStillHonorable(
+			// Confirm must re-check Phase 3 plan + channel eligibility and the
+			// frozen cooperation agreement identity against the allocation —
+			// not merely "some effective agreement remains".
+			gatesOK, gateReason, gateErr := uc.frozenOriginationGatesStillHonorable(
 				ctx,
 				tx,
 				allocation,
@@ -166,7 +166,10 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 
 			if !gatesOK {
 				output.StillHonorable = false
-				invalidReason = offerInvalidReasonNewCreditRestricted
+				invalidReason = gateReason
+				if invalidReason == "" {
+					invalidReason = offerInvalidReasonNewCreditRestricted
+				}
 
 				return nil
 			}
@@ -266,4 +269,5 @@ const (
 	offerInvalidReasonNoOffer             = "no_installment_offer"
 	offerInvalidReasonNewCreditRestricted = "new_credit_restricted"
 	offerInvalidReasonTermsChanged        = "material_terms_changed"
+	offerInvalidReasonAgreementChanged    = "cooperation_agreement_changed"
 )

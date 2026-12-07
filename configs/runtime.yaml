@@ -172,6 +172,25 @@ usecases:
     issuance_encryption_active_key_id: ${MERCHANT_TERMINAL_ISSUANCE_ENCRYPTION_ACTIVE_KEY_ID}
     issuance_encryption_keys: ${MERCHANT_TERMINAL_ISSUANCE_ENCRYPTION_KEYS}
 
+  merchant_payment_link:
+    rotation:
+      # Default grace when rotate omits grace_period_seconds (suggested: 3600s).
+      default_grace_period: ${MERCHANT_PAYMENT_LINK_ROTATION_DEFAULT_GRACE_PERIOD}
+      max_grace_period: ${MERCHANT_PAYMENT_LINK_ROTATION_MAX_GRACE_PERIOD}
+    issuance_delivery_ttl: ${MERCHANT_PAYMENT_LINK_ISSUANCE_DELIVERY_TTL}
+    expire_batch_size: ${MERCHANT_PAYMENT_LINK_EXPIRE_BATCH_SIZE}
+    # Public GET resolve rate limit via cache.Increment (ADR 0010). Requires
+    # CACHE_PROVIDER=redis to enforce; noop cannot retain counters. Production
+    # rejects enabled+noop at startup; ResolvePublic also fails closed (503).
+    resolve_rate_limit:
+      enabled: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_ENABLED}
+      requests_per_window: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_REQUESTS_PER_WINDOW}
+      window: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_WINDOW}
+      client_enabled: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_CLIENT_ENABLED}
+      client_requests_per_window: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_CLIENT_REQUESTS_PER_WINDOW}
+      client_window: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_CLIENT_WINDOW}
+      trusted_proxy_proof: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_TRUSTED_PROXY_PROOF}
+
 infrastructure:
   shutdown:
     timeout: ${SHUTDOWN_TIMEOUT}
@@ -483,6 +502,17 @@ infrastructure:
           timezone: ${TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_TIMEZONE}
           interval: ${TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_INTERVAL}
           run_on_start: ${TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_RUN_ON_START}
+
+      merchant_payment_link_expiry:
+        enabled: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_ENABLED}
+        execution: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_EXECUTION}
+        handler: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_HANDLER}
+        trigger:
+          type: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_TRIGGER_TYPE}
+          cron: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_CRON}
+          timezone: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_TIMEZONE}
+          interval: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_INTERVAL}
+          run_on_start: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_RUN_ON_START}
 
       saga_executor:
         enabled: ${TASK_SAGA_EXECUTOR_ENABLED}

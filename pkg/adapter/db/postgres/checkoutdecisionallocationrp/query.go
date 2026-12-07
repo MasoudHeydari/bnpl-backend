@@ -32,6 +32,9 @@ const checkoutDecisionAllocationColumns = `
 	financing_plan_version_id,
 	financing_plan_code,
 	initial_payment_required,
+	agreement_id,
+	agreement_template_id,
+	agreement_template_version,
 	business_rule_id,
 	business_rule_version,
 	expires_at,
@@ -56,7 +59,8 @@ func Create[Q postgres.Queryer](
 	availableCreditMinor uint64,
 	currency model.Currency,
 	installmentCount int,
-	freeze model.CheckoutFinancingPlanFreeze,
+	planFreeze model.CheckoutFinancingPlanFreeze,
+	agreementFreeze model.CheckoutAgreementFreeze,
 	businessRuleID string,
 	businessRuleVersion string,
 	expiresAt time.Time,
@@ -78,9 +82,16 @@ func Create[Q postgres.Queryer](
 		)
 	}
 
-	if err := freeze.Validate(); err != nil {
+	if err := planFreeze.Validate(); err != nil {
 		return model.CheckoutDecisionAllocation{}, cerr.InvalidArgument(
 			fmt.Errorf("%s: financing plan freeze: %w", op, err),
+			nil,
+		)
+	}
+
+	if err := agreementFreeze.Validate(); err != nil {
+		return model.CheckoutDecisionAllocation{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: agreement freeze: %w", op, err),
 			nil,
 		)
 	}
@@ -106,12 +117,19 @@ INSERT INTO checkout_decision_allocations (
 	financing_plan_version_id,
 	financing_plan_code,
 	initial_payment_required,
+	agreement_id,
+	agreement_template_id,
+	agreement_template_version,
 	business_rule_id,
 	business_rule_version,
 	expires_at,
 	created_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+VALUES (
+	$1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+	$11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+	$21, $22, $23, $24, $25, $26
+)
 RETURNING` + checkoutDecisionAllocationColumns
 
 	return postgres.QueryOne[model.CheckoutDecisionAllocation](
@@ -133,11 +151,14 @@ RETURNING` + checkoutDecisionAllocationColumns
 		availableCreditMinor,
 		currency,
 		installmentCount,
-		freeze.CreditKind,
-		freeze.FinancingPlanID,
-		freeze.FinancingPlanVersionID,
-		freeze.FinancingPlanCode,
-		freeze.InitialPaymentRequired,
+		planFreeze.CreditKind,
+		planFreeze.FinancingPlanID,
+		planFreeze.FinancingPlanVersionID,
+		planFreeze.FinancingPlanCode,
+		planFreeze.InitialPaymentRequired,
+		agreementFreeze.AgreementID,
+		agreementFreeze.AgreementTemplateID,
+		agreementFreeze.AgreementTemplateVersion,
 		businessRuleID,
 		businessRuleVersion,
 		expiresAt,

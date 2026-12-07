@@ -91,3 +91,15 @@ func StubFinancingPlanCatalog() *stubFinancingPlanCatalog {
 func StubAgreementRepo() stubAgreement {
 	return stubAgreement{}
 }
+
+// StubMerchantCooperationAgreementID is the stable agreement id returned by
+// StubAgreementRepo for merchant_cooperation FindEffectiveForMerchant / GetByID.
+func StubMerchantCooperationAgreementID() model.AgreementID {
+	return stubMerchantCooperationAgreementID
+}
+
+// StubMerchantCooperationTemplateID is the template id evidence on the stub
+// merchant_cooperation agreement.
+func StubMerchantCooperationTemplateID() model.AgreementTemplateID {
+	return stubMerchantCooperationTemplateID
+}

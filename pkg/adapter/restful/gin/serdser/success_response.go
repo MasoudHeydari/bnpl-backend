@@ -178,6 +178,39 @@ const (
 	// SuccessCodeMerchantTerminalCredentialRetired indicates a retiring partner terminal credential was retired.
 	SuccessCodeMerchantTerminalCredentialRetired SuccessCode = "MERCHANT_TERMINAL_CREDENTIAL_RETIRED"
 
+	// SuccessCodeMerchantPaymentLinkCreated indicates a payment link was issued.
+	SuccessCodeMerchantPaymentLinkCreated SuccessCode = "MERCHANT_PAYMENT_LINK_CREATED"
+
+	// SuccessCodeMerchantPaymentLinkRetrieved indicates a payment link was loaded.
+	SuccessCodeMerchantPaymentLinkRetrieved SuccessCode = "MERCHANT_PAYMENT_LINK_RETRIEVED"
+
+	// SuccessCodeMerchantPaymentLinksListed indicates payment links were listed.
+	SuccessCodeMerchantPaymentLinksListed SuccessCode = "MERCHANT_PAYMENT_LINKS_LISTED"
+
+	// SuccessCodeMerchantPaymentLinkRotated indicates a payment link token was rotated.
+	SuccessCodeMerchantPaymentLinkRotated SuccessCode = "MERCHANT_PAYMENT_LINK_ROTATED"
+
+	// SuccessCodeMerchantPaymentLinkRevoked indicates a payment link was revoked.
+	SuccessCodeMerchantPaymentLinkRevoked SuccessCode = "MERCHANT_PAYMENT_LINK_REVOKED"
+
+	// SuccessCodeMerchantPaymentLinkHistoryListed indicates payment-link history was listed.
+	SuccessCodeMerchantPaymentLinkHistoryListed SuccessCode = "MERCHANT_PAYMENT_LINK_HISTORY_LISTED"
+
+	// SuccessCodePaymentLinkResolved indicates a public payment link was resolved.
+	SuccessCodePaymentLinkResolved SuccessCode = "PAYMENT_LINK_RESOLVED"
+
+	// SuccessCodePaymentLinkCheckoutSessionCreated indicates a payment-link checkout was created.
+	SuccessCodePaymentLinkCheckoutSessionCreated SuccessCode = "PAYMENT_LINK_CHECKOUT_SESSION_CREATED"
+
+	// SuccessCodePaymentLinkCheckoutSessionRetrieved indicates a payment-link checkout was loaded.
+	SuccessCodePaymentLinkCheckoutSessionRetrieved SuccessCode = "PAYMENT_LINK_CHECKOUT_SESSION_RETRIEVED"
+
+	// SuccessCodePaymentLinkCheckoutSelectionUpdated indicates credit-kind selection succeeded.
+	SuccessCodePaymentLinkCheckoutSelectionUpdated SuccessCode = "PAYMENT_LINK_CHECKOUT_SELECTION_UPDATED"
+
+	// SuccessCodePaymentLinkCheckoutConfirmed indicates payment-link confirm succeeded.
+	SuccessCodePaymentLinkCheckoutConfirmed SuccessCode = "PAYMENT_LINK_CHECKOUT_CONFIRMED"
+
 	// SuccessCodeHealthOK indicates that a health check completed successfully.
 	SuccessCodeHealthOK SuccessCode = "HEALTH_OK"
 )
@@ -246,6 +279,33 @@ var (
 	SuccessMessageMerchantTerminalCredentialRotated = SuccessMessageKey{value: "success.merchant_terminal_credential_rotated"}
 	// SuccessMessageMerchantTerminalCredentialRetired reports a retired partner credential.
 	SuccessMessageMerchantTerminalCredentialRetired = SuccessMessageKey{value: "success.merchant_terminal_credential_retired"}
+	// SuccessMessageMerchantPaymentLinkCreated reports an issued payment link.
+	SuccessMessageMerchantPaymentLinkCreated = SuccessMessageKey{value: "success.merchant_payment_link_created"}
+	// SuccessMessageMerchantPaymentLinkReturned reports a loaded payment link.
+	SuccessMessageMerchantPaymentLinkReturned = SuccessMessageKey{value: "success.merchant_payment_link_returned"}
+	// SuccessMessageMerchantPaymentLinksListed reports listed payment links.
+	SuccessMessageMerchantPaymentLinksListed = SuccessMessageKey{value: "success.merchant_payment_links_listed"}
+	// SuccessMessageMerchantPaymentLinkRotated reports a rotated payment link token.
+	SuccessMessageMerchantPaymentLinkRotated = SuccessMessageKey{value: "success.merchant_payment_link_rotated"}
+	// SuccessMessageMerchantPaymentLinkRevoked reports a revoked payment link.
+	SuccessMessageMerchantPaymentLinkRevoked = SuccessMessageKey{value: "success.merchant_payment_link_revoked"}
+	// SuccessMessageMerchantPaymentLinkHistoryListed reports payment-link history.
+	SuccessMessageMerchantPaymentLinkHistoryListed = SuccessMessageKey{value: "success.merchant_payment_link_history_listed"}
+
+	// SuccessMessagePaymentLinkResolved reports a resolved public payment link.
+	SuccessMessagePaymentLinkResolved = SuccessMessageKey{value: "success.payment_link_resolved"}
+
+	// SuccessMessagePaymentLinkCheckoutSessionCreated reports a payment-link checkout create.
+	SuccessMessagePaymentLinkCheckoutSessionCreated = SuccessMessageKey{value: "success.payment_link_checkout_session_created"}
+
+	// SuccessMessagePaymentLinkCheckoutSessionRetrieved reports a payment-link checkout read.
+	SuccessMessagePaymentLinkCheckoutSessionRetrieved = SuccessMessageKey{value: "success.payment_link_checkout_session_retrieved"}
+
+	// SuccessMessagePaymentLinkCheckoutSelectionUpdated reports payment-link selection.
+	SuccessMessagePaymentLinkCheckoutSelectionUpdated = SuccessMessageKey{value: "success.payment_link_checkout_selection_updated"}
+
+	// SuccessMessagePaymentLinkCheckoutConfirmed reports payment-link confirm.
+	SuccessMessagePaymentLinkCheckoutConfirmed = SuccessMessageKey{value: "success.payment_link_checkout_confirmed"}
 	// SuccessMessageContractInstallmentsListed reports a successful installment listing.
 	SuccessMessageContractInstallmentsListed = SuccessMessageKey{value: "success.contract_installments_listed"}
 	// SuccessMessageInitialCustomerCreditLimitAssigned reports successful initial-limit assignment.

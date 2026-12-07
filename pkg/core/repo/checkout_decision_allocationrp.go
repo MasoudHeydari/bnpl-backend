@@ -36,7 +36,9 @@ type CheckoutDecisionAllocationTxQueryer interface {
 	) (model.CheckoutDecisionAllocation, error)
 
 	// Create stores a checkout decision allocation inside the current transaction.
-	// freeze carries the Financing Plan identity and term snapshot for the offer.
+	// planFreeze carries the Financing Plan identity and term snapshot for the offer.
+	// agreementFreeze carries the merchant_cooperation Agreement identity frozen
+	// at offer creation for Confirm revalidation.
 	Create(
 		ctx context.Context,
 		decisionID model.DecisionID,
@@ -53,7 +55,8 @@ type CheckoutDecisionAllocationTxQueryer interface {
 		availableCreditMinor uint64,
 		currency model.Currency,
 		installmentCount int,
-		freeze model.CheckoutFinancingPlanFreeze,
+		planFreeze model.CheckoutFinancingPlanFreeze,
+		agreementFreeze model.CheckoutAgreementFreeze,
 		businessRuleID string,
 		businessRuleVersion string,
 		expiresAt time.Time,

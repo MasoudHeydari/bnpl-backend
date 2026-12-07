@@ -271,7 +271,7 @@ func (uc *UseCase) evaluateOTPIssuanceBlockersOutsideTx(
 	now time.Time,
 ) (blocked bool, err error) {
 	switch status {
-	case model.VerifiedByMerchantCheckoutSessionStatus,
+	case model.CompletedCheckoutSessionStatus,
 		model.VerifyPendingCheckoutSessionStatus,
 		model.CancellationPendingCheckoutSessionStatus,
 		model.CanceledCheckoutSessionStatus,

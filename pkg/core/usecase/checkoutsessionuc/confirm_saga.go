@@ -1007,9 +1007,10 @@ func (s *confirmMerchantRecognizedStep) ExecuteTx(
 	return saga.StepResult{Outcome: saga.StepOutcomeCompleted}, nil
 }
 
-// finalizeRecognizedCheckoutTx marks the linked checkout verify_pending after
-// durable Financial Core recognition. Shared by the merchant-recognized Saga
-// step; UseCase.ApplyPaymentSucceeded uses the same transition rules.
+// finalizeRecognizedCheckoutTx advances the linked checkout after durable
+// Financial Core recognition. Online/pos enter verify_pending; payment_link
+// completes automatically. Shared by the merchant-recognized Saga step;
+// UseCase.ApplyPaymentSucceeded uses the same channel rules.
 func finalizeRecognizedCheckoutTx(
 	ctx context.Context,
 	tx repo.Tx,
@@ -1033,17 +1034,47 @@ func finalizeRecognizedCheckoutTx(
 
 	switch locked.Status {
 	case model.VerifyPendingCheckoutSessionStatus,
-		model.VerifiedByMerchantCheckoutSessionStatus,
+		model.CompletedCheckoutSessionStatus,
 		model.CancellationPendingCheckoutSessionStatus:
 		return nil
 
 	case model.ProcessingCheckoutSessionStatus,
 		model.ConfirmingCheckoutSessionStatus,
 		model.OpenCheckoutSessionStatus:
-		// Normal and recoverable paths into verify_pending.
+		// Normal and recoverable paths into verify_pending or completed.
 
 	default:
-		return fmt.Errorf("%s: session %s status %s cannot enter verify_pending", op, locked.ID, locked.Status)
+		return fmt.Errorf("%s: session %s status %s cannot advance after FC success", op, locked.ID, locked.Status)
+	}
+
+	if locked.PurchaseChannel == model.PaymentLinkPurchaseChannel {
+		if transitionErr := locked.Status.ValidateTransitionTo(model.CompletedCheckoutSessionStatus); transitionErr != nil {
+			return fmt.Errorf("%s: %w", op, transitionErr)
+		}
+
+		updated, markErr := sessionQ.MarkCompletedAutomatic(ctx, locked.ID, now.UTC())
+		if markErr != nil {
+			if cerr.IsCode(markErr, cerr.CodeConflict) {
+				replay, getErr := sessionQ.GetByID(ctx, locked.ID)
+				if getErr != nil {
+					return fmt.Errorf("%s: reload after automatic completion conflict: %w", op, getErr)
+				}
+
+				if replay.Status.IsFinanciallySuccessful() {
+					return nil
+				}
+			}
+
+			return markErr
+		}
+
+		return lifecycle.Enqueue(
+			ctx,
+			tx,
+			updated,
+			checkoutlifecycle.EventTypeCompleted,
+			now,
+		)
 	}
 
 	if transitionErr := locked.Status.ValidateTransitionTo(model.VerifyPendingCheckoutSessionStatus); transitionErr != nil {

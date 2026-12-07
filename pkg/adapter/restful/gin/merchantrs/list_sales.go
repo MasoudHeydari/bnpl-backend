@@ -28,6 +28,7 @@ import (
 //	@Param			X-Request-Id		header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			pagination			query		string					false	"Pagination mode"												Enums(keyset,page)	default(keyset)
+//	@Param			purchase_channel	query		string					false	"Optional purchase-channel filter (e.g. payment_link)"			Enums(online,pos,payment_link)
 //	@Param			limit				query		int						false	"Page size (default 20, max 100)"								minimum(1)			maximum(100)
 //	@Param			after_id			query		string					false	"Keyset cursor: last sale id from previous page (keyset mode)"	format(uuid)
 //	@Param			after_created_at	query		string					false	"Keyset cursor: last sale created_at (RFC3339Nano) from previous page (keyset mode)"

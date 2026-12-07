@@ -127,6 +127,9 @@ type ListSalesInput struct {
 	ExternalMerchantID model.ExternalMerchantID
 	// OutletScope is the resolved authorization scope for the query.
 	OutletScope model.MerchantOutletScope
+	// PurchaseChannel optionally filters sales to one trusted channel
+	// (for example payment_link). Empty means all channels.
+	PurchaseChannel model.PurchaseChannel
 	// Mode selects the pagination mode.
 	Mode PaginationMode
 	// Keyset carries keyset pagination parameters or results.
@@ -143,6 +146,8 @@ type Sale struct {
 	CustomerID model.CustomerID
 	// MerchantOutletID identifies the merchant outlet when present.
 	MerchantOutletID *model.MerchantOutletID
+	// PurchaseChannel is the trusted sales channel frozen on the contract.
+	PurchaseChannel model.PurchaseChannel
 	// RequestedAmountMinor is the requested amount in minor currency units.
 	RequestedAmountMinor uint64
 	// RemainingPrincipalAmountMinor is the remaining principal amount in minor currency units.

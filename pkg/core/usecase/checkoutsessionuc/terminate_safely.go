@@ -139,7 +139,7 @@ func (uc *UseCase) terminateCheckoutSafelyTx(
 	case model.CanceledCheckoutSessionStatus, model.ExpiredCheckoutSessionStatus:
 		return TerminateCheckoutSafelyOutput{Session: locked, AlreadyTerminal: true}, nil
 
-	case model.VerifiedByMerchantCheckoutSessionStatus,
+	case model.CompletedCheckoutSessionStatus,
 		model.UnavailableCheckoutSessionStatus,
 		model.VerifyPendingCheckoutSessionStatus,
 		model.CancellationPendingCheckoutSessionStatus:

@@ -159,7 +159,7 @@ func (uc *UseCase) beginConfirm(
 					switch locked.Status {
 					case model.ProcessingCheckoutSessionStatus,
 						model.VerifyPendingCheckoutSessionStatus,
-						model.VerifiedByMerchantCheckoutSessionStatus,
+						model.CompletedCheckoutSessionStatus,
 						model.CancellationPendingCheckoutSessionStatus:
 						if locked.ContractID == nil {
 							return checkoutSessionNotContinuableError(
@@ -1278,7 +1278,7 @@ func (uc *UseCase) ApplyPaymentRetryableFailure(
 
 	switch locked.Status {
 	case model.VerifyPendingCheckoutSessionStatus,
-		model.VerifiedByMerchantCheckoutSessionStatus,
+		model.CompletedCheckoutSessionStatus,
 		model.CancellationPendingCheckoutSessionStatus:
 		// Authoritative success already won; stale failure must not regress.
 		return nil

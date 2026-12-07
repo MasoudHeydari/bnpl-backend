@@ -55,6 +55,10 @@ type External struct {
 	// admission and lifecycle materialization.
 	MerchantReferenceClient extmerchant.ReferenceClient
 
+	// MerchantPresenceClient reads Merchant-owned presence projections for
+	// payment-link admission.
+	MerchantPresenceClient extmerchant.PresenceClient
+
 	// NotificationSubmitter durably submits checkout OTP notifications.
 	NotificationSubmitter extnotification.Submitter
 
@@ -213,6 +217,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	}
 
 	external.MerchantReferenceClient = merchantClients.Reference
+	external.MerchantPresenceClient = merchantClients.Presence
 
 	if merchantCloser != nil {
 		external.closers = append(external.closers, merchantCloser)

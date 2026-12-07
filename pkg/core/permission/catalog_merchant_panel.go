@@ -67,6 +67,16 @@ var (
 		"Manage merchant partner terminals",
 		"Allows a merchant operator to provision, rotate, and retire the partner terminal and API-key credentials of an outlet within the granted outlet scope.",
 	)
+	MerchantPaymentLinksReadMerchant = permission(
+		"bnpl:merchantpaymentlinks:read:merchant",
+		"Read merchant payment links",
+		"Allows a merchant operator to read payment links belonging to the authenticated merchant.",
+	)
+	MerchantPaymentLinksManageMerchant = permission(
+		"bnpl:merchantpaymentlinks:manage:merchant",
+		"Manage merchant payment links",
+		"Allows a merchant operator to create, rotate, and revoke payment links belonging to the authenticated merchant.",
+	)
 	MerchantParticipationsSubmitMerchant = permission(
 		"bnpl:merchant:participations:submit:merchant",
 		"Submit merchant BNPL participation request",
@@ -132,6 +142,8 @@ var merchantPanel = []Permission{
 	ReportsReadMerchant,
 	MerchantTerminalsReadMerchant,
 	MerchantTerminalsManageMerchant,
+	MerchantPaymentLinksReadMerchant,
+	MerchantPaymentLinksManageMerchant,
 	MerchantParticipationsSubmitMerchant,
 	MerchantParticipationsReadMerchant,
 	MerchantFinancingEligibilitiesRequestMerchant,

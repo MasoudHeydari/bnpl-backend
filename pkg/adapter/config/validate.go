@@ -114,6 +114,38 @@ func (c *Config) Validate() error {
 		return err
 	}
 
+	if err := c.validatePaymentLinkResolveRateLimit(env); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// validatePaymentLinkResolveRateLimit requires public resolve rate limiting in
+// production and rejects noop cache when it is enabled. Noop Increment does
+// not retain counters, so limits cannot be enforced; ResolvePublic also fails
+// closed at runtime when the cache cannot enforce.
+func (c *Config) validatePaymentLinkResolveRateLimit(env model.RuntimeEnvironment) error {
+	const op = "config.Config.validatePaymentLinkResolveRateLimit"
+
+	if !isProductionMode(env) {
+		return nil
+	}
+
+	if !c.Usecases.MerchantPaymentLink.ResolveRateLimit.Enabled {
+		return fmt.Errorf(
+			"%s: usecases.merchant_payment_link.resolve_rate_limit.enabled must be true in production",
+			op,
+		)
+	}
+
+	if c.Infrastructure.Cache.Provider == adaptercache.NoopProvider {
+		return fmt.Errorf(
+			"%s: infrastructure.cache.provider must not be noop when usecases.merchant_payment_link.resolve_rate_limit.enabled is true in production",
+			op,
+		)
+	}
+
 	return nil
 }
 
@@ -395,6 +427,10 @@ func (u *Usecases) validate(environment string) error {
 	}
 
 	if err := u.MerchantTerminal.validate(); err != nil {
+		return err
+	}
+
+	if err := u.MerchantPaymentLink.validate(); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 

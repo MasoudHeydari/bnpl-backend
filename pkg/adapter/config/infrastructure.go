@@ -1225,6 +1225,10 @@ type ScheduledTasks struct {
 	// deliveries, leaving idempotency tombstones.
 	MerchantTerminalIssuanceScrub TaskDefinition `yaml:"merchant_terminal_issuance_scrub"`
 
+	// MerchantPaymentLinkExpiry expires retiring payment-link versions whose
+	// rotation grace window has elapsed.
+	MerchantPaymentLinkExpiry TaskDefinition `yaml:"merchant_payment_link_expiry"`
+
 	// SagaExecutor resumes due durable Saga instances.
 	SagaExecutor TaskDefinition `yaml:"saga_executor"`
 
@@ -1463,6 +1467,10 @@ func (t Task) getTaskDefinitions() ([]TaskDefinitionEntry, error) {
 		{
 			TaskDefinition: t.Scheduled.MerchantTerminalIssuanceScrub,
 			Name:           "merchant_terminal_issuance_scrub",
+		},
+		{
+			TaskDefinition: t.Scheduled.MerchantPaymentLinkExpiry,
+			Name:           "merchant_payment_link_expiry",
 		},
 		{
 			TaskDefinition: t.Scheduled.SagaExecutor,

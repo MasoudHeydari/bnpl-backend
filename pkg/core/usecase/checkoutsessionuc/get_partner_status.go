@@ -83,10 +83,14 @@ func (uc *UseCase) GetPartnerStatus(
 				output.VerificationDeadlineAt = found.VerificationDeadlineAt
 			}
 
-			if status == model.VerifiedByMerchantCheckoutSessionStatus {
-				output.VerifiedAt = found.MerchantVerifiedAt
-				if output.VerifiedAt == nil {
-					output.VerifiedAt = found.CompletedAt
+			if status == model.CompletedCheckoutSessionStatus {
+				output.CompletedAt = found.CompletedAt
+				output.CompletionMethod = found.CompletionMethod
+				if found.IsMerchantVerified() {
+					output.VerifiedAt = found.MerchantVerifiedAt
+					if output.VerifiedAt == nil {
+						output.VerifiedAt = found.CompletedAt
+					}
 				}
 			}
 

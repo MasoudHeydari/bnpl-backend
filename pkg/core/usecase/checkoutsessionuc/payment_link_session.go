@@ -1,0 +1,426 @@
+package checkoutsessionuc
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+// GetPaymentLinkSessionInput reads a payment-link checkout for the JWT customer.
+type GetPaymentLinkSessionInput struct {
+	Token              model.CheckoutSessionToken
+	ExternalCustomerID model.ExternalCustomerID
+	PaymentLinkID      model.MerchantPaymentLinkID
+}
+
+// GetPaymentLinkSessionOutput is the customer projection for a payment-link checkout.
+type GetPaymentLinkSessionOutput struct {
+	Session       model.CheckoutSession
+	CreditOptions []CreditOption
+	Offer         *Offer
+}
+
+// GetPaymentLinkSession returns session state, credit options, and any prepared
+// offer for an authenticated customer. No OTP is involved.
+func (uc *UseCase) GetPaymentLinkSession(
+	ctx context.Context,
+	input GetPaymentLinkSessionInput,
+) (GetPaymentLinkSessionOutput, error) {
+	const op = "checkoutsessionuc.UseCase.GetPaymentLinkSession"
+
+	if err := validateCheckoutSessionToken(input.Token); err != nil {
+		return GetPaymentLinkSessionOutput{}, err
+	}
+
+	if input.ExternalCustomerID.IsZero() {
+		return GetPaymentLinkSessionOutput{}, externalCustomerIDRequiredError()
+	}
+
+	session, profile, err := uc.loadOwnedPaymentLinkSession(
+		ctx,
+		input.Token,
+		input.ExternalCustomerID,
+		input.PaymentLinkID,
+		op,
+	)
+	if err != nil {
+		return GetPaymentLinkSessionOutput{}, err
+	}
+
+	_ = profile
+
+	output := GetPaymentLinkSessionOutput{Session: session}
+
+	if session.Status.AllowsCustomerContinuation() &&
+		!session.IsExpiredAt(uc.clock.Now().UTC()) {
+		previews, previewErr := uc.buildCreditKindsPreview(ctx, session)
+		if previewErr != nil {
+			return GetPaymentLinkSessionOutput{}, previewErr
+		}
+
+		options := make([]CreditOption, 0, len(previews))
+		for _, preview := range previews {
+			options = append(options, CreditOption{
+				CreditKind:           preview.Kind,
+				Available:            preview.Available,
+				Reason:               preview.Reason,
+				RemainingAmountMinor: preview.RemainingAmountMinor,
+				SpendableAmountMinor: preview.SpendableAmountMinor,
+				PurchaseAllowed:      preview.Available,
+				RepaymentPlan:        preview.RepaymentPlan,
+				InstallmentCount:     preview.InstallmentCount,
+			})
+		}
+
+		output.CreditOptions = options
+	}
+
+	if session.SelectedCreditKind == "" ||
+		session.DecisionID == nil ||
+		session.DecisionID.IsZero() {
+		return output, nil
+	}
+
+	offer, projectErr := uc.projectPersistedOffer(ctx, session)
+	if projectErr != nil {
+		return GetPaymentLinkSessionOutput{}, projectErr
+	}
+
+	offer.AvailableCreditMinor = 0
+	offer.ExposeAvailableCredit = false
+	output.Offer = &offer
+
+	return output, nil
+}
+
+// SelectPaymentLinkSelectionInput records credit-kind selection for a
+// payment-link checkout owned by the authenticated customer.
+type SelectPaymentLinkSelectionInput struct {
+	Token                        model.CheckoutSessionToken
+	ExternalCustomerID           model.ExternalCustomerID
+	PaymentLinkID                model.MerchantPaymentLinkID
+	CreditKind                   model.CreditKind
+	ExpectedEvaluationGeneration int
+}
+
+// SelectPaymentLinkSelection records SelectedCreditKind and prepares the Offer
+// without OTP.
+func (uc *UseCase) SelectPaymentLinkSelection(
+	ctx context.Context,
+	input SelectPaymentLinkSelectionInput,
+) (SelectSelectionOutput, error) {
+	const op = "checkoutsessionuc.UseCase.SelectPaymentLinkSelection"
+
+	if err := validateCheckoutSessionToken(input.Token); err != nil {
+		return SelectSelectionOutput{}, err
+	}
+
+	if input.ExternalCustomerID.IsZero() {
+		return SelectSelectionOutput{}, externalCustomerIDRequiredError()
+	}
+
+	if !input.CreditKind.IsValid() {
+		return SelectSelectionOutput{}, validationError("INVALID", "credit_kind", "error.credit_kind_invalid")
+	}
+
+	if input.ExpectedEvaluationGeneration < 1 {
+		return SelectSelectionOutput{}, validationError(
+			"REQUIRED",
+			"expected_evaluation_generation",
+			"error.expected_evaluation_generation_required",
+		)
+	}
+
+	session, err := uc.selectPaymentLinkCreditKind(ctx, input)
+	if err != nil {
+		return SelectSelectionOutput{}, err
+	}
+
+	prepared, offer, prepErr := uc.prepareOfferForBoundSession(ctx, session, input.ExternalCustomerID)
+	if prepErr != nil {
+		return SelectSelectionOutput{}, prepErr
+	}
+
+	if prepared.DecisionID == nil || prepared.DecisionID.IsZero() {
+		if offer.Outcome == DeniedOfferOutcome {
+			return SelectSelectionOutput{
+				Session:              prepared,
+				EvaluationGeneration: prepared.EvaluationGeneration,
+				Offer:                offer,
+			}, nil
+		}
+
+		return SelectSelectionOutput{}, checkoutOfferNotReadyError(
+			fmt.Errorf("%s: selection did not produce a financing decision", op),
+		)
+	}
+
+	var decisionID model.DecisionID
+	if prepared.DecisionID != nil {
+		decisionID = *prepared.DecisionID
+	}
+
+	uc.observer.OfferPrepared(ctx, prepared.ID, decisionID)
+
+	return SelectSelectionOutput{
+		Session:              prepared,
+		EvaluationGeneration: prepared.EvaluationGeneration,
+		Offer:                offer,
+	}, nil
+}
+
+func (uc *UseCase) selectPaymentLinkCreditKind(
+	ctx context.Context,
+	input SelectPaymentLinkSelectionInput,
+) (model.CheckoutSession, error) {
+	const op = "checkoutsessionuc.UseCase.selectPaymentLinkCreditKind"
+
+	var session model.CheckoutSession
+
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			sessionQ := uc.checkoutSession.Tx(tx)
+			customerQ := uc.customerProfile.Tx(tx)
+
+			locked, err := sessionQ.LockByPublicToken(ctx, input.Token)
+			if err != nil {
+				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					return checkoutSessionNotFoundError(err)
+				}
+
+				return err
+			}
+
+			if err := assertPaymentLinkSession(locked, input.PaymentLinkID, op); err != nil {
+				return err
+			}
+
+			profile, err := customerQ.LockByExternalCustomerID(ctx, input.ExternalCustomerID)
+			if err != nil {
+				return err
+			}
+
+			if err := assertBoundCustomer(locked, profile.ID); err != nil {
+				return err
+			}
+
+			if locked.Status != model.OpenCheckoutSessionStatus {
+				return checkoutSessionNotContinuableError(fmt.Errorf(
+					"%s: checkout status %q", op, locked.Status,
+				))
+			}
+
+			if locked.ContractID != nil && !locked.ContractID.IsZero() {
+				return checkoutSessionNotContinuableError(fmt.Errorf(
+					"%s: checkout already linked to a contract", op,
+				))
+			}
+
+			now := uc.clock.Now().UTC()
+			if locked.IsExpiredAt(now) {
+				return checkoutSessionExpiredError()
+			}
+
+			if locked.SelectedCreditKind == input.CreditKind {
+				session = locked
+
+				return nil
+			}
+
+			if locked.EvaluationGeneration != input.ExpectedEvaluationGeneration {
+				return checkoutCreditKindSelectionStaleError(fmt.Errorf(
+					"%s: expected evaluation generation %d but session is at %d",
+					op,
+					input.ExpectedEvaluationGeneration,
+					locked.EvaluationGeneration,
+				))
+			}
+
+			selected, replaceErr := sessionQ.ReplaceSelectedCreditKindAndInvalidateEvaluation(
+				ctx,
+				locked.ID,
+				input.CreditKind,
+				input.ExpectedEvaluationGeneration,
+				locked.DecisionID,
+				now,
+			)
+			if replaceErr != nil {
+				if cerr.IsCode(replaceErr, cerr.CodeConflict) {
+					return checkoutCreditKindSelectionStaleError(replaceErr)
+				}
+
+				return replaceErr
+			}
+
+			session = selected
+
+			return nil
+		})
+	})
+
+	return session, err
+}
+
+// ConfirmPaymentLinkInput confirms a payment-link checkout without OTP.
+type ConfirmPaymentLinkInput struct {
+	Token                  model.CheckoutSessionToken
+	ExternalCustomerID     model.ExternalCustomerID
+	PaymentLinkID          model.MerchantPaymentLinkID
+	EvaluationGeneration   int
+	TenantID               model.TenantID
+	ContextID              model.ContextID
+}
+
+// ConfirmPaymentLink confirms financing for a payment-link session using the
+// internal Confirm path (no checkout OTP).
+func (uc *UseCase) ConfirmPaymentLink(
+	ctx context.Context,
+	input ConfirmPaymentLinkInput,
+) (ConfirmOutput, error) {
+	const op = "checkoutsessionuc.UseCase.ConfirmPaymentLink"
+
+	session, _, err := uc.loadOwnedPaymentLinkSession(
+		ctx,
+		input.Token,
+		input.ExternalCustomerID,
+		input.PaymentLinkID,
+		op,
+	)
+	if err != nil {
+		return ConfirmOutput{}, err
+	}
+
+	return uc.Confirm(ctx, ConfirmInput{
+		CheckoutSessionID:      session.ID,
+		ExternalCustomerID:     input.ExternalCustomerID,
+		TenantID:               input.TenantID,
+		ContextID:              input.ContextID,
+		EvaluationGeneration:   input.EvaluationGeneration,
+	})
+}
+
+func (uc *UseCase) loadOwnedPaymentLinkSession(
+	ctx context.Context,
+	token model.CheckoutSessionToken,
+	externalCustomerID model.ExternalCustomerID,
+	paymentLinkID model.MerchantPaymentLinkID,
+	op string,
+) (model.CheckoutSession, model.CustomerProfile, error) {
+	var (
+		session model.CheckoutSession
+		profile model.CustomerProfile
+	)
+
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		sessionQ := uc.checkoutSession.Conn(conn)
+		customerQ := uc.customerProfile.Conn(conn)
+
+		found, err := sessionQ.GetByPublicToken(ctx, token)
+		if err != nil {
+			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				return checkoutSessionNotFoundError(err)
+			}
+
+			return err
+		}
+
+		if err := assertPaymentLinkSession(found, paymentLinkID, op); err != nil {
+			return err
+		}
+
+		loaded, err := customerQ.GetByExternalCustomerID(ctx, externalCustomerID)
+		if err != nil {
+			return err
+		}
+
+		if err := assertBoundCustomer(found, loaded.ID); err != nil {
+			return err
+		}
+
+		session = found
+		profile = loaded
+
+		return nil
+	})
+	if err != nil {
+		return model.CheckoutSession{}, model.CustomerProfile{}, err
+	}
+
+	return session, profile, nil
+}
+
+// ExternalCustomerIDForSubject resolves the CRS external_customer_id for an
+// authenticated Identity subject. Payment-link JWT routes use this after create
+// so subsequent steps do not re-bind phone OTP state.
+func (uc *UseCase) ExternalCustomerIDForSubject(
+	ctx context.Context,
+	externalSubjectID model.ExternalSubjectID,
+) (model.ExternalCustomerID, error) {
+	const op = "checkoutsessionuc.UseCase.ExternalCustomerIDForSubject"
+
+	if externalSubjectID.IsZero() {
+		return model.ExternalCustomerID{}, externalCustomerIDRequiredError()
+	}
+
+	var externalCustomerID model.ExternalCustomerID
+
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		customerQ := uc.customerProfile.Conn(conn)
+		profile, err := customerQ.GetByExternalSubjectID(ctx, externalSubjectID)
+		if err != nil {
+			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				return checkoutCustomerIdentityConflictError(fmt.Errorf(
+					"%s: customer profile not found for subject",
+					op,
+				))
+			}
+
+			return err
+		}
+
+		if profile.ExternalCustomerID.IsZero() {
+			return cerr.InternalError(fmt.Errorf("%s: profile missing external customer id", op))
+		}
+
+		externalCustomerID = profile.ExternalCustomerID
+
+		return nil
+	})
+	if err != nil {
+		return model.ExternalCustomerID{}, err
+	}
+
+	return externalCustomerID, nil
+}
+
+func assertPaymentLinkSession(
+	session model.CheckoutSession,
+	paymentLinkID model.MerchantPaymentLinkID,
+	op string,
+) error {
+	if session.Origin != model.InternalCheckoutSessionOrigin {
+		return checkoutSessionNotFoundError(fmt.Errorf("%s: origin is %q", op, session.Origin))
+	}
+
+	if session.PurchaseChannel != model.PaymentLinkPurchaseChannel {
+		return checkoutSessionNotFoundError(fmt.Errorf(
+			"%s: purchase channel is %q",
+			op,
+			session.PurchaseChannel,
+		))
+	}
+
+	if !paymentLinkID.IsZero() {
+		if session.MerchantPaymentLinkID == nil || *session.MerchantPaymentLinkID != paymentLinkID {
+			return checkoutCustomerIdentityConflictError(fmt.Errorf(
+				"%s: checkout is not bound to the payment link",
+				op,
+			))
+		}
+	}
+
+	return nil
+}

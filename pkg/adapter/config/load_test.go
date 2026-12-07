@@ -68,6 +68,12 @@ usecases:
       max_grace_period: 168h
     issuance_delivery_ttl: 24h
     issuance_encryption_keys: m1:dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=
+  merchant_payment_link:
+    rotation:
+      default_grace_period: 1h
+      max_grace_period: 24h
+    issuance_delivery_ttl: 24h
+    expire_batch_size: 100
 infrastructure:
   clock:
     location: UTC

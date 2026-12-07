@@ -373,8 +373,8 @@ func (_c *ContractTxQueryer_ClaimDuePaymentPending_Call) RunAndReturn(run func(c
 }
 
 // CountActiveByMerchantProfileID provides a mock function for the type ContractTxQueryer
-func (_mock *ContractTxQueryer) CountActiveByMerchantProfileID(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope) (int64, error) {
-	ret := _mock.Called(ctx, merchantProfileID, scope)
+func (_mock *ContractTxQueryer) CountActiveByMerchantProfileID(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel) (int64, error) {
+	ret := _mock.Called(ctx, merchantProfileID, scope, purchaseChannel)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CountActiveByMerchantProfileID")
@@ -382,16 +382,16 @@ func (_mock *ContractTxQueryer) CountActiveByMerchantProfileID(ctx context.Conte
 
 	var r0 int64
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope) (int64, error)); ok {
-		return returnFunc(ctx, merchantProfileID, scope)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel) (int64, error)); ok {
+		return returnFunc(ctx, merchantProfileID, scope, purchaseChannel)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope) int64); ok {
-		r0 = returnFunc(ctx, merchantProfileID, scope)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel) int64); ok {
+		r0 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel)
 	} else {
 		r0 = ret.Get(0).(int64)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope) error); ok {
-		r1 = returnFunc(ctx, merchantProfileID, scope)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel) error); ok {
+		r1 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -407,11 +407,12 @@ type ContractTxQueryer_CountActiveByMerchantProfileID_Call struct {
 //   - ctx context.Context
 //   - merchantProfileID model.MerchantProfileID
 //   - scope model.MerchantOutletScope
-func (_e *ContractTxQueryer_Expecter) CountActiveByMerchantProfileID(ctx any, merchantProfileID any, scope any) *ContractTxQueryer_CountActiveByMerchantProfileID_Call {
-	return &ContractTxQueryer_CountActiveByMerchantProfileID_Call{Call: _e.mock.On("CountActiveByMerchantProfileID", ctx, merchantProfileID, scope)}
+//   - purchaseChannel model.PurchaseChannel
+func (_e *ContractTxQueryer_Expecter) CountActiveByMerchantProfileID(ctx any, merchantProfileID any, scope any, purchaseChannel any) *ContractTxQueryer_CountActiveByMerchantProfileID_Call {
+	return &ContractTxQueryer_CountActiveByMerchantProfileID_Call{Call: _e.mock.On("CountActiveByMerchantProfileID", ctx, merchantProfileID, scope, purchaseChannel)}
 }
 
-func (_c *ContractTxQueryer_CountActiveByMerchantProfileID_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope)) *ContractTxQueryer_CountActiveByMerchantProfileID_Call {
+func (_c *ContractTxQueryer_CountActiveByMerchantProfileID_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel)) *ContractTxQueryer_CountActiveByMerchantProfileID_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -425,10 +426,15 @@ func (_c *ContractTxQueryer_CountActiveByMerchantProfileID_Call) Run(run func(ct
 		if args[2] != nil {
 			arg2 = args[2].(model.MerchantOutletScope)
 		}
+		var arg3 model.PurchaseChannel
+		if args[3] != nil {
+			arg3 = args[3].(model.PurchaseChannel)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -439,14 +445,14 @@ func (_c *ContractTxQueryer_CountActiveByMerchantProfileID_Call) Return(n int64,
 	return _c
 }
 
-func (_c *ContractTxQueryer_CountActiveByMerchantProfileID_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope) (int64, error)) *ContractTxQueryer_CountActiveByMerchantProfileID_Call {
+func (_c *ContractTxQueryer_CountActiveByMerchantProfileID_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel) (int64, error)) *ContractTxQueryer_CountActiveByMerchantProfileID_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // Create provides a mock function for the type ContractTxQueryer
-func (_mock *ContractTxQueryer) Create(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, creditKind model.CreditKind, financingPlanVersionID model.FinancingPlanVersionID, financingPlanCode string, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.Contract, bool, error) {
-	ret := _mock.Called(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+func (_mock *ContractTxQueryer) Create(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, creditKind model.CreditKind, financingPlanVersionID model.FinancingPlanVersionID, financingPlanCode string, agreementFreeze model.CheckoutAgreementFreeze, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.Contract, bool, error) {
+	ret := _mock.Called(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, agreementFreeze, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
@@ -455,21 +461,21 @@ func (_mock *ContractTxQueryer) Create(ctx context.Context, decisionID model.Dec
 	var r0 model.Contract
 	var r1 bool
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) (model.Contract, bool, error)); ok {
-		return returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.CheckoutAgreementFreeze, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) (model.Contract, bool, error)); ok {
+		return returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, agreementFreeze, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) model.Contract); ok {
-		r0 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.CheckoutAgreementFreeze, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) model.Contract); ok {
+		r0 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, agreementFreeze, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 	} else {
 		r0 = ret.Get(0).(model.Contract)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) bool); ok {
-		r1 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.CheckoutAgreementFreeze, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) bool); ok {
+		r1 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, agreementFreeze, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 	} else {
 		r1 = ret.Get(1).(bool)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) error); ok {
-		r2 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, model.DecisionID, string, model.CustomerID, model.CreditAccountID, model.MerchantProfileID, *model.MerchantOutletID, model.PurchaseChannel, model.CreditKind, model.FinancingPlanVersionID, string, model.CheckoutAgreementFreeze, model.Currency, uint64, uint64, uint64, int, uint64, uint64, model.ContractStatus, time.Time, time.Time, time.Time) error); ok {
+		r2 = returnFunc(ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, agreementFreeze, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -493,6 +499,7 @@ type ContractTxQueryer_Create_Call struct {
 //   - creditKind model.CreditKind
 //   - financingPlanVersionID model.FinancingPlanVersionID
 //   - financingPlanCode string
+//   - agreementFreeze model.CheckoutAgreementFreeze
 //   - currency model.Currency
 //   - requestedAmountMinor uint64
 //   - approvedFinancedAmountMinor uint64
@@ -504,11 +511,11 @@ type ContractTxQueryer_Create_Call struct {
 //   - expiresAt time.Time
 //   - createdAt time.Time
 //   - updatedAt time.Time
-func (_e *ContractTxQueryer_Expecter) Create(ctx any, decisionID any, checkoutKey any, customerID any, creditAccountID any, merchantProfileID any, merchantOutletID any, purchaseChannel any, creditKind any, financingPlanVersionID any, financingPlanCode any, currency any, requestedAmountMinor any, approvedFinancedAmountMinor any, upfrontAmountMinor any, installmentCount any, payableNowAmountMinor any, remainingPrincipalAmountMinor any, status any, expiresAt any, createdAt any, updatedAt any) *ContractTxQueryer_Create_Call {
-	return &ContractTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)}
+func (_e *ContractTxQueryer_Expecter) Create(ctx any, decisionID any, checkoutKey any, customerID any, creditAccountID any, merchantProfileID any, merchantOutletID any, purchaseChannel any, creditKind any, financingPlanVersionID any, financingPlanCode any, agreementFreeze any, currency any, requestedAmountMinor any, approvedFinancedAmountMinor any, upfrontAmountMinor any, installmentCount any, payableNowAmountMinor any, remainingPrincipalAmountMinor any, status any, expiresAt any, createdAt any, updatedAt any) *ContractTxQueryer_Create_Call {
+	return &ContractTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, decisionID, checkoutKey, customerID, creditAccountID, merchantProfileID, merchantOutletID, purchaseChannel, creditKind, financingPlanVersionID, financingPlanCode, agreementFreeze, currency, requestedAmountMinor, approvedFinancedAmountMinor, upfrontAmountMinor, installmentCount, payableNowAmountMinor, remainingPrincipalAmountMinor, status, expiresAt, createdAt, updatedAt)}
 }
 
-func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, creditKind model.CreditKind, financingPlanVersionID model.FinancingPlanVersionID, financingPlanCode string, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time)) *ContractTxQueryer_Create_Call {
+func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, creditKind model.CreditKind, financingPlanVersionID model.FinancingPlanVersionID, financingPlanCode string, agreementFreeze model.CheckoutAgreementFreeze, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time)) *ContractTxQueryer_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -554,13 +561,13 @@ func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decis
 		if args[10] != nil {
 			arg10 = args[10].(string)
 		}
-		var arg11 model.Currency
+		var arg11 model.CheckoutAgreementFreeze
 		if args[11] != nil {
-			arg11 = args[11].(model.Currency)
+			arg11 = args[11].(model.CheckoutAgreementFreeze)
 		}
-		var arg12 uint64
+		var arg12 model.Currency
 		if args[12] != nil {
-			arg12 = args[12].(uint64)
+			arg12 = args[12].(model.Currency)
 		}
 		var arg13 uint64
 		if args[13] != nil {
@@ -570,25 +577,25 @@ func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decis
 		if args[14] != nil {
 			arg14 = args[14].(uint64)
 		}
-		var arg15 int
+		var arg15 uint64
 		if args[15] != nil {
-			arg15 = args[15].(int)
+			arg15 = args[15].(uint64)
 		}
-		var arg16 uint64
+		var arg16 int
 		if args[16] != nil {
-			arg16 = args[16].(uint64)
+			arg16 = args[16].(int)
 		}
 		var arg17 uint64
 		if args[17] != nil {
 			arg17 = args[17].(uint64)
 		}
-		var arg18 model.ContractStatus
+		var arg18 uint64
 		if args[18] != nil {
-			arg18 = args[18].(model.ContractStatus)
+			arg18 = args[18].(uint64)
 		}
-		var arg19 time.Time
+		var arg19 model.ContractStatus
 		if args[19] != nil {
-			arg19 = args[19].(time.Time)
+			arg19 = args[19].(model.ContractStatus)
 		}
 		var arg20 time.Time
 		if args[20] != nil {
@@ -597,6 +604,10 @@ func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decis
 		var arg21 time.Time
 		if args[21] != nil {
 			arg21 = args[21].(time.Time)
+		}
+		var arg22 time.Time
+		if args[22] != nil {
+			arg22 = args[22].(time.Time)
 		}
 		run(
 			arg0,
@@ -621,6 +632,7 @@ func (_c *ContractTxQueryer_Create_Call) Run(run func(ctx context.Context, decis
 			arg19,
 			arg20,
 			arg21,
+			arg22,
 		)
 	})
 	return _c
@@ -631,7 +643,7 @@ func (_c *ContractTxQueryer_Create_Call) Return(contract model.Contract, b bool,
 	return _c
 }
 
-func (_c *ContractTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, creditKind model.CreditKind, financingPlanVersionID model.FinancingPlanVersionID, financingPlanCode string, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.Contract, bool, error)) *ContractTxQueryer_Create_Call {
+func (_c *ContractTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, decisionID model.DecisionID, checkoutKey string, customerID model.CustomerID, creditAccountID model.CreditAccountID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, purchaseChannel model.PurchaseChannel, creditKind model.CreditKind, financingPlanVersionID model.FinancingPlanVersionID, financingPlanCode string, agreementFreeze model.CheckoutAgreementFreeze, currency model.Currency, requestedAmountMinor uint64, approvedFinancedAmountMinor uint64, upfrontAmountMinor uint64, installmentCount int, payableNowAmountMinor uint64, remainingPrincipalAmountMinor uint64, status model.ContractStatus, expiresAt time.Time, createdAt time.Time, updatedAt time.Time) (model.Contract, bool, error)) *ContractTxQueryer_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1305,8 +1317,8 @@ func (_c *ContractTxQueryer_ListActiveByCustomerID_Call) RunAndReturn(run func(c
 }
 
 // ListActiveByMerchantProfileID provides a mock function for the type ContractTxQueryer
-func (_mock *ContractTxQueryer) ListActiveByMerchantProfileID(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.KeysetRequest) ([]model.Contract, error) {
-	ret := _mock.Called(ctx, merchantProfileID, scope, page)
+func (_mock *ContractTxQueryer) ListActiveByMerchantProfileID(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.KeysetRequest) ([]model.Contract, error) {
+	ret := _mock.Called(ctx, merchantProfileID, scope, purchaseChannel, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListActiveByMerchantProfileID")
@@ -1314,18 +1326,18 @@ func (_mock *ContractTxQueryer) ListActiveByMerchantProfileID(ctx context.Contex
 
 	var r0 []model.Contract
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.KeysetRequest) ([]model.Contract, error)); ok {
-		return returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.KeysetRequest) ([]model.Contract, error)); ok {
+		return returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.KeysetRequest) []model.Contract); ok {
-		r0 = returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.KeysetRequest) []model.Contract); ok {
+		r0 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]model.Contract)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.KeysetRequest) error); ok {
-		r1 = returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.KeysetRequest) error); ok {
+		r1 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1341,12 +1353,13 @@ type ContractTxQueryer_ListActiveByMerchantProfileID_Call struct {
 //   - ctx context.Context
 //   - merchantProfileID model.MerchantProfileID
 //   - scope model.MerchantOutletScope
+//   - purchaseChannel model.PurchaseChannel
 //   - page pagination.KeysetRequest
-func (_e *ContractTxQueryer_Expecter) ListActiveByMerchantProfileID(ctx any, merchantProfileID any, scope any, page any) *ContractTxQueryer_ListActiveByMerchantProfileID_Call {
-	return &ContractTxQueryer_ListActiveByMerchantProfileID_Call{Call: _e.mock.On("ListActiveByMerchantProfileID", ctx, merchantProfileID, scope, page)}
+func (_e *ContractTxQueryer_Expecter) ListActiveByMerchantProfileID(ctx any, merchantProfileID any, scope any, purchaseChannel any, page any) *ContractTxQueryer_ListActiveByMerchantProfileID_Call {
+	return &ContractTxQueryer_ListActiveByMerchantProfileID_Call{Call: _e.mock.On("ListActiveByMerchantProfileID", ctx, merchantProfileID, scope, purchaseChannel, page)}
 }
 
-func (_c *ContractTxQueryer_ListActiveByMerchantProfileID_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.KeysetRequest)) *ContractTxQueryer_ListActiveByMerchantProfileID_Call {
+func (_c *ContractTxQueryer_ListActiveByMerchantProfileID_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.KeysetRequest)) *ContractTxQueryer_ListActiveByMerchantProfileID_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1360,15 +1373,20 @@ func (_c *ContractTxQueryer_ListActiveByMerchantProfileID_Call) Run(run func(ctx
 		if args[2] != nil {
 			arg2 = args[2].(model.MerchantOutletScope)
 		}
-		var arg3 pagination.KeysetRequest
+		var arg3 model.PurchaseChannel
 		if args[3] != nil {
-			arg3 = args[3].(pagination.KeysetRequest)
+			arg3 = args[3].(model.PurchaseChannel)
+		}
+		var arg4 pagination.KeysetRequest
+		if args[4] != nil {
+			arg4 = args[4].(pagination.KeysetRequest)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -1379,14 +1397,14 @@ func (_c *ContractTxQueryer_ListActiveByMerchantProfileID_Call) Return(contracts
 	return _c
 }
 
-func (_c *ContractTxQueryer_ListActiveByMerchantProfileID_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.KeysetRequest) ([]model.Contract, error)) *ContractTxQueryer_ListActiveByMerchantProfileID_Call {
+func (_c *ContractTxQueryer_ListActiveByMerchantProfileID_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.KeysetRequest) ([]model.Contract, error)) *ContractTxQueryer_ListActiveByMerchantProfileID_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // ListActiveByMerchantProfileIDOffset provides a mock function for the type ContractTxQueryer
-func (_mock *ContractTxQueryer) ListActiveByMerchantProfileIDOffset(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.OffsetRequest) ([]model.Contract, error) {
-	ret := _mock.Called(ctx, merchantProfileID, scope, page)
+func (_mock *ContractTxQueryer) ListActiveByMerchantProfileIDOffset(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.OffsetRequest) ([]model.Contract, error) {
+	ret := _mock.Called(ctx, merchantProfileID, scope, purchaseChannel, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListActiveByMerchantProfileIDOffset")
@@ -1394,18 +1412,18 @@ func (_mock *ContractTxQueryer) ListActiveByMerchantProfileIDOffset(ctx context.
 
 	var r0 []model.Contract
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.OffsetRequest) ([]model.Contract, error)); ok {
-		return returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.OffsetRequest) ([]model.Contract, error)); ok {
+		return returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.OffsetRequest) []model.Contract); ok {
-		r0 = returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.OffsetRequest) []model.Contract); ok {
+		r0 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]model.Contract)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, pagination.OffsetRequest) error); ok {
-		r1 = returnFunc(ctx, merchantProfileID, scope, page)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfileID, model.MerchantOutletScope, model.PurchaseChannel, pagination.OffsetRequest) error); ok {
+		r1 = returnFunc(ctx, merchantProfileID, scope, purchaseChannel, page)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1421,12 +1439,13 @@ type ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call struct {
 //   - ctx context.Context
 //   - merchantProfileID model.MerchantProfileID
 //   - scope model.MerchantOutletScope
+//   - purchaseChannel model.PurchaseChannel
 //   - page pagination.OffsetRequest
-func (_e *ContractTxQueryer_Expecter) ListActiveByMerchantProfileIDOffset(ctx any, merchantProfileID any, scope any, page any) *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call {
-	return &ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call{Call: _e.mock.On("ListActiveByMerchantProfileIDOffset", ctx, merchantProfileID, scope, page)}
+func (_e *ContractTxQueryer_Expecter) ListActiveByMerchantProfileIDOffset(ctx any, merchantProfileID any, scope any, purchaseChannel any, page any) *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call {
+	return &ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call{Call: _e.mock.On("ListActiveByMerchantProfileIDOffset", ctx, merchantProfileID, scope, purchaseChannel, page)}
 }
 
-func (_c *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.OffsetRequest)) *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call {
+func (_c *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.OffsetRequest)) *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1440,15 +1459,20 @@ func (_c *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call) Run(run fu
 		if args[2] != nil {
 			arg2 = args[2].(model.MerchantOutletScope)
 		}
-		var arg3 pagination.OffsetRequest
+		var arg3 model.PurchaseChannel
 		if args[3] != nil {
-			arg3 = args[3].(pagination.OffsetRequest)
+			arg3 = args[3].(model.PurchaseChannel)
+		}
+		var arg4 pagination.OffsetRequest
+		if args[4] != nil {
+			arg4 = args[4].(pagination.OffsetRequest)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -1459,7 +1483,7 @@ func (_c *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call) Return(con
 	return _c
 }
 
-func (_c *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, page pagination.OffsetRequest) ([]model.Contract, error)) *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call {
+func (_c *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, scope model.MerchantOutletScope, purchaseChannel model.PurchaseChannel, page pagination.OffsetRequest) ([]model.Contract, error)) *ContractTxQueryer_ListActiveByMerchantProfileIDOffset_Call {
 	_c.Call.Return(run)
 	return _c
 }

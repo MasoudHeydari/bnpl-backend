@@ -792,6 +792,11 @@ func (uc *UseCase) persistCheckoutDecision(
 		return err
 	}
 
+	agreementFreeze, err := uc.resolveMerchantCooperationFreeze(ctx, tx, merchantProfileID, now)
+	if err != nil {
+		return err
+	}
+
 	allocation, err := allocationQ.Create(
 		ctx,
 		decision.ID,
@@ -809,6 +814,7 @@ func (uc *UseCase) persistCheckoutDecision(
 		input.Currency,
 		installmentCount,
 		freeze,
+		agreementFreeze,
 		businessRule.ID(),
 		businessRule.Version(),
 		expiresAt,
@@ -888,6 +894,11 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 		return err
 	}
 
+	agreementFreeze, err := uc.resolveMerchantCooperationFreeze(ctx, tx, merchantProfileID, now)
+	if err != nil {
+		return err
+	}
+
 	allocation, err := allocationQ.Create(
 		ctx,
 		decision.ID,
@@ -905,6 +916,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 		input.Currency,
 		installmentCount,
 		freeze,
+		agreementFreeze,
 		businessRule.ID(),
 		businessRule.Version(),
 		expiresAt,

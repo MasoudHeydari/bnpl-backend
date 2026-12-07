@@ -196,9 +196,20 @@ func toListSalesInput(c *gin.Context) (merchantuc.ListSalesInput, bool) {
 		return merchantuc.ListSalesInput{}, false
 	}
 
+	channelRaw := strings.TrimSpace(c.Query("purchase_channel"))
+	var purchaseChannel model.PurchaseChannel
+	if channelRaw != "" {
+		purchaseChannel = model.PurchaseChannel(channelRaw)
+		if !purchaseChannel.IsValid() {
+			serdser.SerValidationErr(c, "purchase_channel", "validation.purchase_channel_invalid")
+			return merchantuc.ListSalesInput{}, false
+		}
+	}
+
 	input := merchantuc.ListSalesInput{
 		ExternalMerchantID: workspace.MerchantID,
 		OutletScope:        workspace.Scope,
+		PurchaseChannel:    purchaseChannel,
 		Mode:               mode,
 	}
 
@@ -230,6 +241,7 @@ type saleResponse struct {
 	ID                            uuid.UUID               `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
 	CustomerID                    model.CustomerID        `json:"customer_id" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7" format:"uuid"`
 	MerchantOutletID              *model.MerchantOutletID `json:"merchant_outlet_id,omitempty" format:"uuid"`
+	PurchaseChannel               model.PurchaseChannel   `json:"purchase_channel" example:"payment_link" enums:"online,pos,payment_link"`
 	RequestedAmountMinor          uint64                  `json:"requested_amount_minor" example:"150000000"`
 	RemainingPrincipalAmountMinor uint64                  `json:"remaining_principal_amount_minor" example:"100000000"`
 	Currency                      model.Currency          `json:"currency" example:"IRR"`
@@ -246,6 +258,7 @@ func toSaleResponses(output merchantuc.ListSalesOutput) []saleResponse {
 			ID:                            item.ID.UUID(),
 			CustomerID:                    item.CustomerID,
 			MerchantOutletID:              item.MerchantOutletID,
+			PurchaseChannel:               item.PurchaseChannel,
 			RequestedAmountMinor:          item.RequestedAmountMinor,
 			RemainingPrincipalAmountMinor: item.RemainingPrincipalAmountMinor,
 			Currency:                      item.Currency,

@@ -95,7 +95,7 @@ func (uc *UseCase) VerifyByMerchant(
 				)
 			}
 
-			if session.Status == model.VerifiedByMerchantCheckoutSessionStatus {
+			if session.IsMerchantVerified() {
 				verifiedAt := now
 				if session.MerchantVerifiedAt != nil {
 					verifiedAt = session.MerchantVerifiedAt.UTC()
@@ -147,7 +147,7 @@ func (uc *UseCase) VerifyByMerchant(
 				)
 			}
 
-			updated, err := sessionQ.MarkVerifiedByMerchant(ctx, session.ID, input.TerminalID, now)
+			updated, err := sessionQ.MarkCompletedByMerchant(ctx, session.ID, input.TerminalID, now)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeConflict) {
 					replay, getErr := sessionQ.GetByID(ctx, session.ID)
@@ -155,7 +155,7 @@ func (uc *UseCase) VerifyByMerchant(
 						return getErr
 					}
 
-					if replay.Status == model.VerifiedByMerchantCheckoutSessionStatus {
+					if replay.IsMerchantVerified() {
 						verifiedAt := now
 						if replay.MerchantVerifiedAt != nil {
 							verifiedAt = replay.MerchantVerifiedAt.UTC()
@@ -181,7 +181,7 @@ func (uc *UseCase) VerifyByMerchant(
 				ctx,
 				tx,
 				updated,
-				checkoutlifecycle.EventTypeVerifiedByMerchant,
+				checkoutlifecycle.EventTypeCompleted,
 				now,
 			); err != nil {
 				return err

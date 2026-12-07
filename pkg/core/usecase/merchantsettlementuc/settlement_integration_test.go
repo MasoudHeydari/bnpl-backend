@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
@@ -42,9 +43,10 @@ type pgSettlementFixture struct {
 	client   *fakeClient
 	policies *fakePolicies
 
-	customer uuid.UUID
-	account  uuid.UUID
-	merchant uuid.UUID
+	customer    uuid.UUID
+	account     uuid.UUID
+	merchant    uuid.UUID
+	agreementID uuid.UUID
 
 	activatedAt time.Time
 }
@@ -81,6 +83,7 @@ func newPGSettlementFixture(t *testing.T, settlementJSON string) *pgSettlementFi
 		customer:    uuid.New(),
 		account:     uuid.New(),
 		merchant:    uuid.New(),
+		agreementID: uuid.New(),
 		activatedAt: activatedAt,
 	}
 
@@ -96,6 +99,7 @@ func newPGSettlementFixture(t *testing.T, settlementJSON string) *pgSettlementFi
 	)[0]
 	f.exec(t, rewriteSettlementFixtureSchemaSQL(baseline, schema))
 	f.exec(t, financingplanfixture.SeedSQL)
+	f.exec(t, agreementfixture.SeedTemplateSQL)
 
 	f.exec(t, `WITH created_credit_owner AS (
   INSERT INTO credit_owners(national_code) VALUES (lpad((floor(random()*10000000000)::bigint)::text,10,'0'))
@@ -103,6 +107,7 @@ func newPGSettlementFixture(t *testing.T, settlementJSON string) *pgSettlementFi
 ) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
 SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, f.customer, uuid.New(), uuid.New())
 	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'settlement-it','active','low',12,'IR')`, f.merchant, uuid.New())
+	f.exec(t, agreementfixture.InsertMerchantAgreementSQL, f.merchant, f.agreementID)
 	f.exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',now())`, f.account, f.customer)
 
 	return f
@@ -133,8 +138,52 @@ func (f *pgSettlementFixture) contract(t *testing.T) model.Contract {
 	entitlement := "fc-entitlement-" + contractID.String()
 
 	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'credit_limit','customer_profile',$2,'approved',ARRAY['CHECKOUT_APPROVED'],'checkout_contract_approval','settlement_it','IR','system',now(),$3,$4)`, decisionID, f.customer, uuid.NewString(), "sha256:"+strings.Repeat("0", 64))
-	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at,financial_merchant_entitlement_id,financial_receivable_id) VALUES($1,$2,$3,$4,$5,$6,'pos','pay_in_installments','b2222222-2222-4222-8222-222222222102','pay_in_4_upfront','IRR',$7,$7,4,0,$7,'active',now(),$8,$9,$9)`, contractID, decisionID, uuid.NewString(), f.customer, f.account, f.merchant, testGrossAmountMinor, f.activatedAt, entitlement)
-	f.exec(t, `INSERT INTO checkout_decision_allocations(decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,purchase_source_id,requested_amount_minor,approved_financed_amount_minor,upfront_amount_minor,available_credit_minor,currency,installment_count,credit_kind,financing_plan_id,financing_plan_version_id,financing_plan_code,initial_payment_required,business_rule_id,business_rule_version,expires_at) SELECT decision_id,checkout_key,customer_id,merchant_profile_id,'pos',$2,requested_amount_minor,approved_financed_amount_minor,0,requested_amount_minor,'IRR',4,'pay_in_installments','b2222222-2222-4222-8222-222222222101','b2222222-2222-4222-8222-222222222102','pay_in_4_upfront',TRUE,'checkout_full_financing_only','v1',now()+interval '1 hour' FROM contracts WHERE id=$1`, contractID, uuid.New())
+	f.exec(
+		t,
+		`INSERT INTO contracts(
+			id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,
+			purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,
+			agreement_id,agreement_template_id,agreement_template_version,
+			currency,requested_amount_minor,approved_financed_amount_minor,installment_count,
+			payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at,
+			financial_merchant_entitlement_id,financial_receivable_id
+		) VALUES(
+			$1,$2,$3,$4,$5,$6,
+			'pos','pay_in_installments','b2222222-2222-4222-8222-222222222102','pay_in_4_upfront',
+			$10,$11,$12,
+			'IRR',$7,$7,4,0,$7,'active',now(),$8,$9,$9
+		)`,
+		contractID,
+		decisionID,
+		uuid.NewString(),
+		f.customer,
+		f.account,
+		f.merchant,
+		testGrossAmountMinor,
+		f.activatedAt,
+		entitlement,
+		f.agreementID,
+		agreementfixture.MerchantCooperationTemplateID,
+		agreementfixture.TemplateVersion,
+	)
+	f.exec(
+		t,
+		`INSERT INTO checkout_decision_allocations(
+			decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,purchase_source_id,
+			requested_amount_minor,approved_financed_amount_minor,upfront_amount_minor,available_credit_minor,
+			currency,installment_count,credit_kind,financing_plan_id,financing_plan_version_id,financing_plan_code,
+			initial_payment_required,agreement_id,agreement_template_id,agreement_template_version,
+			business_rule_id,business_rule_version,expires_at
+		) SELECT
+			decision_id,checkout_key,customer_id,merchant_profile_id,'pos',$2,
+			requested_amount_minor,approved_financed_amount_minor,0,requested_amount_minor,
+			'IRR',4,'pay_in_installments','b2222222-2222-4222-8222-222222222101','b2222222-2222-4222-8222-222222222102','pay_in_4_upfront',
+			TRUE,agreement_id,agreement_template_id,agreement_template_version,
+			'checkout_full_financing_only','v1',now()+interval '1 hour'
+		FROM contracts WHERE id=$1`,
+		contractID,
+		uuid.New(),
+	)
 
 	activatedAt := f.activatedAt
 

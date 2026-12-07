@@ -35,7 +35,7 @@ Audit: [`checkout-phase5-audit.fa.md`](checkout-phase5-audit.fa.md).
 ## چرخه عمر و انتقال وضعیت
 
 ```text
-open → confirming → processing → verify_pending → verified_by_merchant
+open → confirming → processing → verify_pending → completed
 ```
 
 وضعیت‌های پایانی: `canceled`، `expired`، `unavailable`. Generation با انتخاب

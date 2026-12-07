@@ -2,7 +2,7 @@
 
 **زبان:** فارسی · [English](partner-checkout.en.md)  
 **راهنمای Frontend خود BNPL:** [فارسی](../frontend/bnpl-frontend.fa.md) / [English](../frontend/bnpl-frontend.en.md)  
-> **به‌روزرسانی قرارداد (۲۳ نوامبر ۲۰۲۶):** پس از موفقیت پایدار Financial Core، Session به `verify_pending` می‌رود. Fulfill فقط بعد از Partner `POST .../verify` (یا Inquiry با `status=verified_by_merchant`). وب‌هوک lifecycle برای Merchant حذف شده است. دو محصول اعتباری + `PUT .../credit-kind` از ۲۰ نوامبر پابرجاست. changelog شناسه: [changelog](../frontend/bnpl-frontend-external-ids-changelog.fa.md).
+> **به‌روزرسانی قرارداد (۲۳ نوامبر ۲۰۲۶):** پس از موفقیت پایدار Financial Core، Session به `verify_pending` می‌رود. Fulfill فقط بعد از Partner `POST .../verify` (یا Inquiry با `status=completed`). وب‌هوک lifecycle برای Merchant حذف شده است. دو محصول اعتباری + `PUT .../credit-kind` از ۲۰ نوامبر پابرجاست. changelog شناسه: [changelog](../frontend/bnpl-frontend-external-ids-changelog.fa.md).
 
 **مخاطب:** تیم Backend، Frontend، QA و عملیات همهٔ Merchantها؛ از جمله Damz، دیجی‌کالا و سایر فروشگاه‌ها.  
 **وضعیت:** قرارداد اجرایی فعلی.  
@@ -21,7 +21,7 @@
 2. **فروشگاه Merchant** لیست `credit_kinds[]` را به مشتری نشان می‌دهد و انتخاب را از طریق Backend با `PUT .../credit-kind` ثبت می‌کند.
 3. **Frontend Merchant** کاربر را فقط به `checkout_url` شفاف/opaque برمی‌گرداند؛ محصول را داخل Hosted انتخاب نمی‌کند.
 4. **Hosted Checkout BNPL** مسیرهای توکن عمومی را اجرا می‌کند و نمی‌تواند `credit_kind` انتخاب‌شده توسط Partner را عوض کند.
-5. **تکمیل سفارش** با Partner `POST .../verify` در وضعیت `verify_pending` و سپس Inquiry با `status=verified_by_merchant` قطعی است؛ Redirect مرورگر یا PSP کافی نیست و جایگزین Verify نیست.
+5. **تکمیل سفارش** با Partner `POST .../verify` در وضعیت `verify_pending` و سپس Inquiry با `status=completed` قطعی است؛ Redirect مرورگر یا PSP کافی نیست و جایگزین Verify نیست.
 6. اعمال fulfillment سمت Merchant باید **idempotent** باشد.
 
 ## ۲. نقشهٔ بازیگران و مسیرها
@@ -294,9 +294,9 @@ X-API-Key: ...
 }
 ~~~
 
-وقتی `status=verified_by_merchant` باشد، Inquiry به‌جای `verification_deadline_at` فیلد `verified_at` را برمی‌گرداند. Inquiry وضعیت را **نمی‌نویسد**؛ ممکن است Session بازِ گذشته از Deadline را در پاسخ `expired` نشان دهد، بدون اینکه الزاماً همان لحظه State در DB تغییر کند. دسترسی به Session Merchant دیگر `404` است تا امکان Enumeration ایجاد نشود.
+وقتی `status=completed` باشد، Inquiry به‌جای `verification_deadline_at` فیلد `verified_at` را برمی‌گرداند. Inquiry وضعیت را **نمی‌نویسد**؛ ممکن است Session بازِ گذشته از Deadline را در پاسخ `expired` نشان دهد، بدون اینکه الزاماً همان لحظه State در DB تغییر کند. دسترسی به Session Merchant دیگر `404` است تا امکان Enumeration ایجاد نشود.
 
-پیش از Fulfill، دقیقاً این پنج مورد را با سفارش ذخیره‌شدهٔ Merchant تطبیق دهید: `checkout_session_id`، `merchant_order_id`، `amount_minor`، `currency` و `status == verified_by_merchant`. وقتی Inquiry هنوز `verify_pending` است، ابتدا Verify را صدا بزنید. عملیات Fulfill باید در DB خود Merchant Idempotent و اتمیک باشد.
+پیش از Fulfill، دقیقاً این پنج مورد را با سفارش ذخیره‌شدهٔ Merchant تطبیق دهید: `checkout_session_id`، `merchant_order_id`، `amount_minor`، `currency` و `status == completed`. وقتی Inquiry هنوز `verify_pending` است، ابتدا Verify را صدا بزنید. عملیات Fulfill باید در DB خود Merchant Idempotent و اتمیک باشد.
 
 ### وضعیت‌های Checkout برای Merchant
 
@@ -306,7 +306,7 @@ X-API-Key: ...
 | `confirming` | تأیید مشتری/آغاز عملیات در حال انجام | خیر |
 | `processing` | نتیجهٔ معتبر عملیات مالی هنوز در راه است | خیر |
 | `verify_pending` | موفقیت پایدار FC ثبت شده؛ Merchant باید قبل از Deadline Verify کند | خیر — Verify کنید |
-| `verified_by_merchant` | Merchant در پنجرهٔ Verify پذیرش کرده است | **بله، پس از تطبیق** |
+| `completed` | Merchant در پنجرهٔ Verify پذیرش کرده است | **بله، پس از تطبیق** |
 | `cancellation_pending` | پنجرهٔ Verify تمام شده (یا لغو در جریان است)؛ قابل Fulfill نیست | خیر |
 | `canceled` | لغوشده توسط مشتری یا Merchant | خیر |
 | `expired` | مهلت Checkout پایان یافته | خیر |
@@ -322,7 +322,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-در صورت مجاز بودن، `200` و `data` شامل `checkout_session_id`، `status=canceled` و `return_url` است. لغو Session از پیش `canceled` Idempotent است. فقط Checkout باز و قابل لغو را می‌توان لغو کرد؛ اگر Confirm/Payment شروع شده، نتیجه مبهم است یا Session در `verify_pending` است، درخواست می‌تواند `409 CONFLICT` بدهد. `verified_by_merchant`، `cancellation_pending`، `expired` و `unavailable` از این مسیر Partner قابل لغو نیستند. در Conflict، Inquiry کنید و پرداخت نامعلوم را «ناموفق» فرض نکنید.
+در صورت مجاز بودن، `200` و `data` شامل `checkout_session_id`، `status=canceled` و `return_url` است. لغو Session از پیش `canceled` Idempotent است. فقط Checkout باز و قابل لغو را می‌توان لغو کرد؛ اگر Confirm/Payment شروع شده، نتیجه مبهم است یا Session در `verify_pending` است، درخواست می‌تواند `409 CONFLICT` بدهد. `completed`، `cancellation_pending`، `expired` و `unavailable` از این مسیر Partner قابل لغو نیستند. در Conflict، Inquiry کنید و پرداخت نامعلوم را «ناموفق» فرض نکنید.
 
 ## ۱۰. Verify توسط Merchant — پذیرش صریح پس از موفقیت FC
 
@@ -350,7 +350,7 @@ Permission: `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerc
   "data": {
     "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "merchant_order_id": "ORDER-1001",
-    "status": "verified_by_merchant",
+    "status": "completed",
     "verified_at": "2026-11-04T13:05:12Z"
   }
 }
@@ -361,7 +361,7 @@ Permission: `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerc
 | پنجره | **۳۰ دقیقه** از موفقیت پایدار FC؛ سیاست `checkout_merchant_verification/v1` |
 | منبع Deadline | `verification_deadline_at` ذخیره‌شده روی Session (Inquiry در `verify_pending` آن را برمی‌گرداند) |
 | Body | `merchant_order_id` الزامی و باید با Checkout مطابقت داشته باشد؛ حداکثر ۲۵۶ کاراکتر |
-| Idempotency | تکرار Verify برای Session از پیش `verified_by_merchant` با همان مالک و همان `merchant_order_id` رسید ذخیره‌شده را برمی‌گرداند |
+| Idempotency | تکرار Verify برای Session از پیش `completed` با همان مالک و همان `merchant_order_id` رسید ذخیره‌شده را برمی‌گرداند |
 | سفارش/وضعیت نادرست | Conflict — Inquiry کنید و Fulfill نکنید |
 | بعد از Deadline | Conflict (`verification_deadline_passed`) — Session در (یا به) `cancellation_pending` است |
 
@@ -376,7 +376,7 @@ Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ �
 - اگر Create Timeout/قطع ارتباط داشت، **همان `idempotency_key` و همان مفاد تجاری** را دوباره بفرستید.
 - `idempotency_key` در **Body Create** است، نه Header `Idempotency-Key` مربوط به Provision ترمینال.
 - استفادهٔ دوباره از یک Key با شرایط تجاری یا `customer_phone` متفاوت، Conflict است. شماره Canonical توسط BNPL مقایسه می‌شود.
-- برای تلاش تازه پس از وضعیت Terminal ناموفق (`canceled`/`expired`/`unavailable`/`cancellation_pending`)، **Key جدید** بدهید. یک سفارش `verified_by_merchant` نباید Checkout تازه بگیرد.
+- برای تلاش تازه پس از وضعیت Terminal ناموفق (`canceled`/`expired`/`unavailable`/`cancellation_pending`)، **Key جدید** بدهید. یک سفارش `completed` نباید Checkout تازه بگیرد.
 - اگر یک Checkout فعال برای همان `merchant_order_id` وجود دارد، با Key جدید نباید عملیات پرداخت موازی برای همان سفارش بسازید؛ ابتدا وضعیت قبلی را تعیین تکلیف کنید.
 - Merchant باید Verify و Fulfill را Idempotent پردازش کند؛ پارامترهای Browser Return را سیگنال authoritative نداند.
 
@@ -429,12 +429,12 @@ Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ �
 | Confirm با OTP/Generation نادرست | رد یا درخواست Reconfirm، بدون نهایی‌سازی غیرمجاز |
 | Confirm Timeout | `confirmation-status` برای وضعیت؛ نه فرض Success |
 | Inquiry با `verify_pending` | فراخوانی Verify با `merchant_order_id` منطبق |
-| Verify دوبار با همان order id | رسید Idempotent با `verified_by_merchant` |
+| Verify دوبار با همان order id | رسید Idempotent با `completed` |
 | Verify بعد از Deadline | Conflict؛ `cancellation_pending`؛ بدون Fulfill |
 | فقط Browser Return | Pending، سپس Inquiry و Verify — هرگز Fulfill از Redirect |
 | Merchant Cancel همزمان با Confirm | ممکن است Conflict؛ Inquiry، بدون فرض لغو مالی |
 | Inquiry برای Session Merchant دیگر | `404` |
-| Session `verified_by_merchant` و Key جدید برای همان سفارش | عدم ایجاد Checkout دوم |
+| Session `completed` و Key جدید برای همان سفارش | عدم ایجاد Checkout دوم |
 | انقضای Session در حالی که Open است | `expired`، عدم Fulfillment |
 
 ## ۱۲. نمونهٔ عملی Backend Merchant
@@ -500,7 +500,7 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 - [ ] `customer_phone` در Create از منبع قابل اعتماد سفارش می‌آید؛ `customer_reference` هویت مشتری نیست.
 - [ ] حالت `on_create` و `on_start` را بدون hardcode کردن نوع Merchant تحمل می‌کند.
 - [ ] Idempotency Key/توکن/مبلغ/ارز سفارش را پایدار ذخیره می‌کند.
-- [ ] فقط با Partner Verify و Inquiry `verified_by_merchant` (با تطبیق کامل) سفارش را Fulfill می‌کند؛ Browser Return فقط UX است.
+- [ ] فقط با Partner Verify و Inquiry `completed` (با تطبیق کامل) سفارش را Fulfill می‌کند؛ Browser Return فقط UX است.
 - [ ] Verify را در `verify_pending` و قبل از `verification_deadline_at` با `merchant_order_id` منطبق صدا می‌زند.
 - [ ] Timeout Verify / `cancellation_pending` را غیرقابل Fulfill می‌داند و Success جعل نمی‌کند.
 - [ ] Retry و سناریوی Timeout و Return زودهنگام را پوشش می‌دهد.

@@ -105,6 +105,14 @@ packages:
       MerchantTerminalConnQueryer:
       MerchantTerminalQueryer:
       MerchantTerminalTxQueryer:
+      MerchantPresence:
+      MerchantPresenceConnQueryer:
+      MerchantPresenceQueryer:
+      MerchantPresenceTxQueryer:
+      MerchantPaymentLink:
+      MerchantPaymentLinkConnQueryer:
+      MerchantPaymentLinkQueryer:
+      MerchantPaymentLinkTxQueryer:
       Migrations:
       MigrationsConnQueryer:
       MigrationsQueryer:

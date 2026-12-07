@@ -16,11 +16,13 @@ func TestGetPartnerStatus_VerifiedIncludesCommercialFields(t *testing.T) {
 	h := newHarness(t)
 
 	verifiedAt := h.now.Add(-time.Minute)
+	method := model.MerchantVerifiedCheckoutCompletionMethod
 	session := h.session(
-		withStatus(model.VerifiedByMerchantCheckoutSessionStatus),
+		withStatus(model.CompletedCheckoutSessionStatus),
 		func(s *model.CheckoutSession) {
 			s.RequestedAmountMinor = 120_000_000
 			s.Currency = model.Currency("IRR")
+			s.CompletionMethod = &method
 			s.MerchantVerifiedAt = &verifiedAt
 			s.CompletedAt = &verifiedAt
 			s.MerchantOrderID = "DAMZ-ORDER-1001"
@@ -43,7 +45,7 @@ func TestGetPartnerStatus_VerifiedIncludesCommercialFields(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, h.publicToken, output.CheckoutSessionToken)
 	require.Equal(t, "DAMZ-ORDER-1001", output.MerchantOrderID)
-	require.Equal(t, model.VerifiedByMerchantCheckoutSessionStatus, output.Status)
+	require.Equal(t, model.CompletedCheckoutSessionStatus, output.Status)
 	require.EqualValues(t, 120_000_000, output.AmountMinor)
 	require.Equal(t, model.Currency("IRR"), output.Currency)
 	require.NotNil(t, output.VerifiedAt)

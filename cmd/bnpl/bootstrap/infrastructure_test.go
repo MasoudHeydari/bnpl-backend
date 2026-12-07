@@ -89,6 +89,14 @@ func noopTestConfig() *config.Config {
 					{ID: "m1", Secret: model.NewSecret("dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=")},
 				},
 			},
+			MerchantPaymentLink: config.MerchantPaymentLink{
+				Rotation: config.MerchantPaymentLinkRotation{
+					DefaultGracePeriod: time.Hour,
+					MaxGracePeriod:     24 * time.Hour,
+				},
+				IssuanceDeliveryTTL: 24 * time.Hour,
+				ExpireBatchSize:     100,
+			},
 		},
 		Infrastructure: config.Infrastructure{
 			Clock: config.Clock{

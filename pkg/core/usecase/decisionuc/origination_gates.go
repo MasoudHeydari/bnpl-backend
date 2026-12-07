@@ -11,23 +11,27 @@ import (
 )
 
 // frozenOriginationGatesStillHonorable re-checks Phase 3 merchant financing
-// eligibility for the frozen plan, purchase-channel eligibility, and an
-// effective merchant_cooperation agreement. Confirm uses this so a plan or
-// channel that was revoked after Decision creation cannot still activate.
+// eligibility for the frozen plan, purchase-channel eligibility, and the frozen
+// merchant_cooperation agreement identity. Confirm uses this so a plan, channel,
+// or agreement that changed after Decision creation cannot silently activate.
 func (uc *UseCase) frozenOriginationGatesStillHonorable(
 	ctx context.Context,
 	tx repo.Tx,
 	allocation model.CheckoutDecisionAllocation,
 	at time.Time,
-) (bool, error) {
+) (bool, string, error) {
 	const op = "decisionuc.UseCase.frozenOriginationGatesStillHonorable"
 
 	if allocation.FinancingPlanID.IsZero() {
-		return false, fmt.Errorf("%s: allocation financing_plan_id is required", op)
+		return false, "", fmt.Errorf("%s: allocation financing_plan_id is required", op)
 	}
 
 	if !allocation.PurchaseChannel.IsValid() {
-		return false, fmt.Errorf("%s: allocation purchase_channel is required", op)
+		return false, "", fmt.Errorf("%s: allocation purchase_channel is required", op)
+	}
+
+	if allocation.AgreementID.IsZero() {
+		return false, "", fmt.Errorf("%s: allocation agreement_id is required", op)
 	}
 
 	financingQ := uc.merchantFinancingEligibility.Tx(tx)
@@ -41,14 +45,14 @@ func (uc *UseCase) frozenOriginationGatesStillHonorable(
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return false, nil
+			return false, offerInvalidReasonNewCreditRestricted, nil
 		}
 
-		return false, fmt.Errorf("%s: load financing eligibility: %w", op, err)
+		return false, "", fmt.Errorf("%s: load financing eligibility: %w", op, err)
 	}
 
 	if !financing.IsApproved() {
-		return false, nil
+		return false, offerInvalidReasonNewCreditRestricted, nil
 	}
 
 	channel, err := channelQ.GetByMerchantAndChannel(
@@ -58,17 +62,39 @@ func (uc *UseCase) frozenOriginationGatesStillHonorable(
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return false, nil
+			return false, offerInvalidReasonNewCreditRestricted, nil
 		}
 
-		return false, fmt.Errorf("%s: load channel eligibility: %w", op, err)
+		return false, "", fmt.Errorf("%s: load channel eligibility: %w", op, err)
 	}
 
 	if !channel.IsApproved() {
-		return false, nil
+		return false, offerInvalidReasonNewCreditRestricted, nil
 	}
 
-	agreement, err := agreementQ.FindEffectiveForMerchant(
+	frozen, err := agreementQ.GetByID(ctx, allocation.AgreementID)
+	if err != nil {
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return false, offerInvalidReasonAgreementChanged, nil
+		}
+
+		return false, "", fmt.Errorf("%s: load frozen cooperation agreement: %w", op, err)
+	}
+
+	if !frozen.IsEffectiveAt(at) {
+		return false, offerInvalidReasonAgreementChanged, nil
+	}
+
+	frozenIdentity := model.CheckoutAgreementFreeze{
+		AgreementID:              frozen.ID,
+		AgreementTemplateID:      frozen.TemplateID,
+		AgreementTemplateVersion: frozen.TemplateVersion,
+	}
+	if !allocation.AgreementFreeze().SameIdentityAs(frozenIdentity) {
+		return false, offerInvalidReasonAgreementChanged, nil
+	}
+
+	current, err := agreementQ.FindEffectiveForMerchant(
 		ctx,
 		allocation.MerchantProfileID,
 		model.MerchantCooperationAgreementType,
@@ -76,11 +102,22 @@ func (uc *UseCase) frozenOriginationGatesStillHonorable(
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return false, nil
+			return false, offerInvalidReasonAgreementChanged, nil
 		}
 
-		return false, fmt.Errorf("%s: load cooperation agreement: %w", op, err)
+		return false, "", fmt.Errorf("%s: load current cooperation agreement: %w", op, err)
 	}
 
-	return agreement.IsEffectiveAt(at), nil
+	currentIdentity := model.CheckoutAgreementFreeze{
+		AgreementID:              current.ID,
+		AgreementTemplateID:      current.TemplateID,
+		AgreementTemplateVersion: current.TemplateVersion,
+	}
+	if !allocation.AgreementFreeze().SameIdentityAs(currentIdentity) {
+		// Merchant now has a different effective agreement — Confirm must not
+		// silently honor the offer under new terms.
+		return false, offerInvalidReasonAgreementChanged, nil
+	}
+
+	return true, "", nil
 }

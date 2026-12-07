@@ -42,7 +42,7 @@ func (p PurchaseContext) sourceID() uuid.UUID {
 	case model.POSPurchaseChannel:
 		return p.ExternalPosGpsID.UUID()
 
-	case model.OnlinePurchaseChannel:
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
 		return p.ExternalOutletID.UUID()
 
 	default:
@@ -82,7 +82,7 @@ func (p PurchaseContext) validate() error {
 			return merchantOrderIDNotAllowedError()
 		}
 
-	case model.OnlinePurchaseChannel:
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
 		if p.ExternalOutletID.IsZero() {
 			return outletIDRequiredError()
 		}
@@ -110,7 +110,7 @@ func (p PurchaseContext) resolveMerchantOutlet(
 	case model.POSPurchaseChannel:
 		return outletQ.LockByPosGpsID(ctx, p.ExternalPosGpsID)
 
-	case model.OnlinePurchaseChannel:
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
 		return outletQ.LockByOutletID(ctx, p.ExternalOutletID)
 
 	default:
@@ -130,7 +130,7 @@ func (p PurchaseContext) peekMerchantOutlet(
 	case model.POSPurchaseChannel:
 		return outletQ.GetByPosGpsID(ctx, p.ExternalPosGpsID)
 
-	case model.OnlinePurchaseChannel:
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
 		return outletQ.GetByOutletID(ctx, p.ExternalOutletID)
 
 	default:
@@ -151,7 +151,7 @@ func purchaseContextFromAllocation(allocation model.CheckoutDecisionAllocation) 
 	case model.POSPurchaseChannel:
 		context.ExternalPosGpsID = model.ExternalPosGpsID(allocation.PurchaseSourceID)
 
-	case model.OnlinePurchaseChannel:
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
 		context.ExternalOutletID = model.ExternalOutletID(allocation.PurchaseSourceID)
 	}
 

@@ -1,0 +1,3 @@
+# Load results are machine specific; do not commit them.
+*
+!.gitignore

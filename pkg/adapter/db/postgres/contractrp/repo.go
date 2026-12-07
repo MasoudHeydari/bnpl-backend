@@ -72,6 +72,7 @@ func (q connQueryer) ListActiveByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.KeysetRequest,
 ) ([]model.Contract, error) {
 	return ListActiveByMerchantProfileID(
@@ -79,6 +80,7 @@ func (q connQueryer) ListActiveByMerchantProfileID(
 		q.Conn,
 		merchantProfileID,
 		scope,
+		purchaseChannel,
 		page,
 	)
 }
@@ -87,6 +89,7 @@ func (q connQueryer) ListActiveByMerchantProfileIDOffset(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.OffsetRequest,
 ) ([]model.Contract, error) {
 	return ListActiveByMerchantProfileIDOffset(
@@ -94,6 +97,7 @@ func (q connQueryer) ListActiveByMerchantProfileIDOffset(
 		q.Conn,
 		merchantProfileID,
 		scope,
+		purchaseChannel,
 		page,
 	)
 }
@@ -102,8 +106,15 @@ func (q connQueryer) CountActiveByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 ) (int64, error) {
-	return CountActiveByMerchantProfileID(ctx, q.Conn, merchantProfileID, scope)
+	return CountActiveByMerchantProfileID(
+		ctx,
+		q.Conn,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+	)
 }
 
 type txQueryer struct {
@@ -148,6 +159,7 @@ func (q txQueryer) ListActiveByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.KeysetRequest,
 ) ([]model.Contract, error) {
 	return ListActiveByMerchantProfileID(
@@ -155,6 +167,7 @@ func (q txQueryer) ListActiveByMerchantProfileID(
 		q.Tx,
 		merchantProfileID,
 		scope,
+		purchaseChannel,
 		page,
 	)
 }
@@ -163,6 +176,7 @@ func (q txQueryer) ListActiveByMerchantProfileIDOffset(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.OffsetRequest,
 ) ([]model.Contract, error) {
 	return ListActiveByMerchantProfileIDOffset(
@@ -170,6 +184,7 @@ func (q txQueryer) ListActiveByMerchantProfileIDOffset(
 		q.Tx,
 		merchantProfileID,
 		scope,
+		purchaseChannel,
 		page,
 	)
 }
@@ -178,8 +193,15 @@ func (q txQueryer) CountActiveByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 ) (int64, error) {
-	return CountActiveByMerchantProfileID(ctx, q.Tx, merchantProfileID, scope)
+	return CountActiveByMerchantProfileID(
+		ctx,
+		q.Tx,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+	)
 }
 
 func (q txQueryer) LockByID(ctx context.Context, id model.ContractID) (model.Contract, error) {
@@ -202,6 +224,7 @@ func (q txQueryer) Create(
 	creditKind model.CreditKind,
 	financingPlanVersionID model.FinancingPlanVersionID,
 	financingPlanCode string,
+	agreementFreeze model.CheckoutAgreementFreeze,
 	currency model.Currency,
 	requestedAmountMinor uint64,
 	approvedFinancedAmountMinor uint64,
@@ -227,6 +250,7 @@ func (q txQueryer) Create(
 		creditKind,
 		financingPlanVersionID,
 		financingPlanCode,
+		agreementFreeze,
 		currency,
 		requestedAmountMinor,
 		approvedFinancedAmountMinor,

@@ -25,6 +25,9 @@ const contractColumns = `
 	credit_kind,
 	financing_plan_version_id,
 	financing_plan_code,
+	agreement_id,
+	agreement_template_id,
+	agreement_template_version,
 	currency,
 	requested_amount_minor,
 	approved_financed_amount_minor,
@@ -75,6 +78,7 @@ func Create[Q postgres.Queryer](
 	creditKind model.CreditKind,
 	financingPlanVersionID model.FinancingPlanVersionID,
 	financingPlanCode string,
+	agreementFreeze model.CheckoutAgreementFreeze,
 	currency model.Currency,
 	requestedAmountMinor uint64,
 	approvedFinancedAmountMinor uint64,
@@ -125,6 +129,13 @@ func Create[Q postgres.Queryer](
 		)
 	}
 
+	if err := agreementFreeze.Validate(); err != nil {
+		return model.Contract{}, false, cerr.InvalidArgument(
+			fmt.Errorf("%s: agreement freeze: %w", op, err),
+			nil,
+		)
+	}
+
 	const query = `
 INSERT INTO contracts (
 	decision_id,
@@ -137,6 +148,9 @@ INSERT INTO contracts (
 	credit_kind,
 	financing_plan_version_id,
 	financing_plan_code,
+	agreement_id,
+	agreement_template_id,
+	agreement_template_version,
 	currency,
 	requested_amount_minor,
 	approved_financed_amount_minor,
@@ -149,7 +163,7 @@ INSERT INTO contracts (
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
 ON CONFLICT DO NOTHING
 RETURNING` + contractColumns
 
@@ -168,6 +182,9 @@ RETURNING` + contractColumns
 		creditKind,
 		financingPlanVersionID,
 		financingPlanCode,
+		agreementFreeze.AgreementID,
+		agreementFreeze.AgreementTemplateID,
+		agreementFreeze.AgreementTemplateVersion,
 		currency,
 		requestedAmountMinor,
 		approvedFinancedAmountMinor,
@@ -367,11 +384,14 @@ ORDER BY created_at DESC, id DESC
 
 // ListActiveByMerchantProfileID returns current contracts (active or canceling)
 // for a merchant profile using keyset pagination ordered by created_at DESC, id DESC.
+//
+// When purchaseChannel is non-empty, only contracts with that trusted channel are returned.
 func ListActiveByMerchantProfileID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.KeysetRequest,
 ) ([]model.Contract, error) {
 	if !scope.IsValid() {
@@ -389,7 +409,14 @@ func ListActiveByMerchantProfileID[Q postgres.Queryer](
 		return nil, cerr.InvalidArgument(err)
 	}
 
-	args := []any{merchantProfileID, model.ActiveContractStatus, model.CancelingContractStatus, scope.IsAllOutlets(), outletIDs}
+	args := []any{
+		merchantProfileID,
+		model.ActiveContractStatus,
+		model.CancelingContractStatus,
+		scope.IsAllOutlets(),
+		outletIDs,
+		string(purchaseChannel),
+	}
 	var conditions []string
 	conditions = append(conditions, "merchant_profile_id = $1", "status IN ($2, $3)")
 	conditions = append(conditions, `($4 OR EXISTS (
@@ -400,6 +427,7 @@ func ListActiveByMerchantProfileID[Q postgres.Queryer](
       AND m.id = contracts.merchant_profile_id
       AND b.external_outlet_id = ANY($5::text[]::uuid[])
   ))`)
+	conditions = append(conditions, `($6 = '' OR purchase_channel = $6)`)
 
 	keysetWhere, keysetArgs, err := postgres.KeysetWhere("created_at", "id", page, len(args)+1)
 	if err != nil {
@@ -432,11 +460,14 @@ ORDER BY created_at DESC, id DESC
 
 // ListActiveByMerchantProfileIDOffset returns one page of current contracts
 // (active or canceling) for a merchant profile using page/limit offset pagination.
+//
+// When purchaseChannel is non-empty, only contracts with that trusted channel are returned.
 func ListActiveByMerchantProfileIDOffset[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.OffsetRequest,
 ) ([]model.Contract, error) {
 	if !scope.IsValid() {
@@ -452,7 +483,14 @@ func ListActiveByMerchantProfileIDOffset[Q postgres.Queryer](
 	page.Sort = pagination.DefaultSort
 	page.Normalize()
 
-	args := []any{merchantProfileID, model.ActiveContractStatus, model.CancelingContractStatus, scope.IsAllOutlets(), outletIDs}
+	args := []any{
+		merchantProfileID,
+		model.ActiveContractStatus,
+		model.CancelingContractStatus,
+		scope.IsAllOutlets(),
+		outletIDs,
+		string(purchaseChannel),
+	}
 	limitOffsetSQL, limitOffsetArgs := postgres.LimitOffset(page, len(args)+1)
 	args = append(args, limitOffsetArgs...)
 
@@ -468,6 +506,7 @@ WHERE merchant_profile_id = $1
       AND m.id = contracts.merchant_profile_id
       AND b.external_outlet_id = ANY($5::text[]::uuid[])
   ))
+  AND ($6 = '' OR purchase_channel = $6)
 ORDER BY created_at DESC, id DESC
 ` + limitOffsetSQL
 
@@ -482,11 +521,14 @@ ORDER BY created_at DESC, id DESC
 
 // CountActiveByMerchantProfileID returns the number of current contracts
 // (active or canceling) for a merchant profile.
+//
+// When purchaseChannel is non-empty, only contracts with that trusted channel are counted.
 func CountActiveByMerchantProfileID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 ) (int64, error) {
 	if !scope.IsValid() {
 		return 0, cerr.Forbidden(nil)
@@ -510,6 +552,7 @@ WHERE merchant_profile_id = $1
       AND m.id = contracts.merchant_profile_id
       AND b.external_outlet_id = ANY($5::text[]::uuid[])
   ))
+  AND ($6 = '' OR purchase_channel = $6)
 `
 
 	type countRow struct {
@@ -526,6 +569,7 @@ WHERE merchant_profile_id = $1
 		model.CancelingContractStatus,
 		scope.IsAllOutlets(),
 		outletIDs,
+		string(purchaseChannel),
 	)
 	if err != nil {
 		return 0, err

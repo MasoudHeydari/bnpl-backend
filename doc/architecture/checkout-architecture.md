@@ -19,7 +19,8 @@ Partner integration: [`../integration/partner-checkout.en.md`](../integration/pa
 | Q3 | Customer auth for online/POS | **B** — phone + checkout OTP; normal login only for `payment_link` (Phase 6) |
 | Q4 | Trusted channel + POS scope | **A** — `merchant_terminals.channel`; Partner Create derives channel; POS uses Checkout Session + `external_pos_gps_id` |
 
-`payment_link` is plumbing-only in the model enum. **Issuance is Phase 6 — not started.**
+`payment_link` issuance and automatic completion are **Phase 6 COMPLETE** — see
+[`payment-link.md`](payment-link.md). Online/POS remain OTP + merchant-verify paths.
 
 ## Target flow (online + POS)
 
@@ -50,7 +51,7 @@ Partner integration: [`../integration/partner-checkout.en.md`](../integration/pa
 Session statuses (common happy path):
 
 ```text
-open → confirming → processing → verify_pending → verified_by_merchant
+open → confirming → processing → verify_pending → completed
 ```
 
 Also terminal: `canceled`, `expired`, `unavailable`. Merchant-funding policies may

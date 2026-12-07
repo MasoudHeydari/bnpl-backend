@@ -47,6 +47,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantreferenceuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
@@ -118,6 +119,9 @@ type UseCases struct {
 	// MerchantTerminal authenticates external partner terminals and manages
 	// their credentials.
 	MerchantTerminal *merchantterminaluc.UseCase
+
+	// MerchantPaymentLink manages merchant payment-link issuance and rotation.
+	MerchantPaymentLink *merchantpaymentlinkuc.UseCase
 
 	// CustomerAccount serves customer account views.
 	CustomerAccount *customeraccountuc.UseCase
@@ -749,6 +753,20 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize merchant terminal use case: %w", op, err)
 	}
 
+	merchantPaymentLinkUseCase, err := a.Config.NewMerchantPaymentLinkUseCase(
+		a.Pool,
+		a.Repos.MerchantProfile,
+		a.Repos.MerchantOutlet,
+		a.Repos.MerchantPresence,
+		a.Repos.MerchantPaymentLink,
+		a.External.MerchantPresenceClient,
+		a.Infrastructure.Clock,
+		a.Infrastructure.Cache,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: initialize merchant payment link use case: %w", op, err)
+	}
+
 	customerAccountUseCase, err := customeraccountuc.New(
 		a.Pool,
 		a.Repos.CustomerProfile,
@@ -1111,6 +1129,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		Merchant:                           merchantUseCase,
 		MerchantReference:                  merchantReferenceUseCase,
 		MerchantTerminal:                   merchantTerminalUseCase,
+		MerchantPaymentLink:                merchantPaymentLinkUseCase,
 		CustomerAccount:                    customerAccountUseCase,
 		CustomerCredit:                     customerCreditUseCase,
 		CreditAllocation:                   creditAllocationUseCase,

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
@@ -53,6 +54,8 @@ func TestCreditDebitedNotification_OutboxAtomicWithExposure(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Pool.Exec(ctx, financingplanfixture.SeedSQL)
 	require.NoError(t, err)
+	_, err = pool.Pool.Exec(ctx, agreementfixture.SeedTemplateSQL)
+	require.NoError(t, err)
 
 	customerID := uuid.New()
 	externalCustomerID := uuid.New()
@@ -63,6 +66,7 @@ func TestCreditDebitedNotification_OutboxAtomicWithExposure(t *testing.T) {
 	decisionID := uuid.New()
 	contractID := uuid.New()
 	sessionID := uuid.New()
+	agreementID := uuid.New()
 	now := time.Now().UTC().Truncate(time.Second)
 
 	mustExec := func(sql string, args ...any) {
@@ -84,6 +88,7 @@ SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`,
 VALUES($1,$2,'test','active','low',12,'IR')`,
 		merchantID, externalMerchantID,
 	)
+	mustExec(agreementfixture.InsertMerchantAgreementSQL, merchantID, agreementID)
 	mustExec(
 		`INSERT INTO merchant_outlets(
 id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction
@@ -105,11 +110,12 @@ id,customer_id,currency,credit_kind,limit_amount_minor,exposure_amount_minor,sta
 	mustExec(
 		`INSERT INTO contracts(
 id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,
-purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,currency,
+purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,
+agreement_id,agreement_template_id,agreement_template_version,currency,
 requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,
 remaining_principal_amount_minor,status,expires_at,activated_at
-) VALUES($1,$2,$3,$4,$5,$6,'online','pay_next_month','b2222222-2222-4222-8222-222222222302','pay_next_month','IRR',100,100,1,0,100,'active',$7,$8)`,
-		contractID, decisionID, uuid.NewString(), customerID, accountID, merchantID, now.Add(time.Hour), now,
+) VALUES($1,$2,$3,$4,$5,$6,'online','pay_next_month','b2222222-2222-4222-8222-222222222302','pay_next_month',$7,'a1111111-1111-4111-8111-111111111101',1,'IRR',100,100,1,0,100,'active',$8,$9)`,
+		contractID, decisionID, uuid.NewString(), customerID, accountID, merchantID, agreementID, now.Add(time.Hour), now,
 	)
 	publicToken := "cs_" + strings.Repeat("a", 64)
 	verifyDeadline := now.Add(30 * time.Minute)

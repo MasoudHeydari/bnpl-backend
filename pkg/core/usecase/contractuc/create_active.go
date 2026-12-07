@@ -362,6 +362,7 @@ func (uc *UseCase) prepareMerchantFunding(
 				allocation.CreditKind,
 				allocation.FinancingPlanVersionID,
 				allocation.FinancingPlanCode,
+				allocation.AgreementFreeze(),
 				allocation.Currency,
 				allocation.RequestedAmountMinor,
 				allocation.ApprovedFinancedAmountMinor,

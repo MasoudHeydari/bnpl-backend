@@ -46,11 +46,13 @@ type ContractQueryer interface {
 	// profile (contracts.merchant_profile_id = merchant_profiles.id) ordered by
 	// created_at DESC, id DESC using keyset pagination.
 	//
+	// When purchaseChannel is non-empty, only contracts with that trusted channel are returned.
 	// An empty result is not an error.
 	ListActiveByMerchantProfileID(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		scope model.MerchantOutletScope,
+		purchaseChannel model.PurchaseChannel,
 		page pagination.KeysetRequest,
 	) ([]model.Contract, error)
 
@@ -58,20 +60,25 @@ type ContractQueryer interface {
 	// for a merchant profile ordered by created_at DESC, id DESC using
 	// page/limit offset pagination.
 	//
+	// When purchaseChannel is non-empty, only contracts with that trusted channel are returned.
 	// An empty result is not an error.
 	ListActiveByMerchantProfileIDOffset(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		scope model.MerchantOutletScope,
+		purchaseChannel model.PurchaseChannel,
 		page pagination.OffsetRequest,
 	) ([]model.Contract, error)
 
 	// CountActiveByMerchantProfileID returns how many current contracts (active or canceling) belong
 	// to the merchant profile. Used to build offset pagination totals.
+	//
+	// When purchaseChannel is non-empty, only contracts with that trusted channel are counted.
 	CountActiveByMerchantProfileID(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		scope model.MerchantOutletScope,
+		purchaseChannel model.PurchaseChannel,
 	) (int64, error)
 }
 
@@ -110,6 +117,7 @@ type ContractTxQueryer interface {
 		creditKind model.CreditKind,
 		financingPlanVersionID model.FinancingPlanVersionID,
 		financingPlanCode string,
+		agreementFreeze model.CheckoutAgreementFreeze,
 		currency model.Currency,
 		requestedAmountMinor uint64,
 		approvedFinancedAmountMinor uint64,

@@ -125,10 +125,31 @@ type CheckoutSessionTxQueryer interface {
 		updatedAt time.Time,
 	) (model.CheckoutSession, error)
 
+	// CreateFromPaymentLink inserts an internal payment_link checkout bound to
+	// a payment-link version and a resolved customer. purchase_channel is always
+	// payment_link; merchant_terminal_id is always NULL.
+	CreateFromPaymentLink(
+		ctx context.Context,
+		merchantProfileID model.MerchantProfileID,
+		merchantOutletID model.MerchantOutletID,
+		paymentLinkID model.MerchantPaymentLinkID,
+		merchantOrderID string,
+		idempotencyKey string,
+		publicToken model.CheckoutSessionToken,
+		customerID model.CustomerID,
+		returnDestination string,
+		returnURL string,
+		requestedAmountMinor uint64,
+		currency model.Currency,
+		expiresAt time.Time,
+		createdAt time.Time,
+		updatedAt time.Time,
+	) (model.CheckoutSession, error)
+
 	// UpdateStatus transitions a checkout session to status for simple lifecycle
 	// moves that do not stamp verification audit columns. Prefer the dedicated
-	// MarkVerifyPending / MarkVerifiedByMerchant / MarkCancellationPending
-	// methods for post-FC verification transitions.
+	// MarkVerifyPending / MarkCompletedByMerchant / MarkCompletedAutomatic /
+	// MarkCancellationPending methods for post-FC completion transitions.
 	UpdateStatus(
 		ctx context.Context,
 		id model.CheckoutSessionID,
@@ -137,8 +158,8 @@ type CheckoutSessionTxQueryer interface {
 	) (model.CheckoutSession, error)
 
 	// MarkVerifyPending records durable FC success and starts the merchant
-	// verification window. Only open/confirming/processing rows match. Rows
-	// already in verify_pending/verified_by_merchant/cancellation_pending are
+	// verification window (online/pos). Only open/confirming/processing rows
+	// match. Rows already in verify_pending/completed/cancellation_pending are
 	// reported as Conflict so callers can treat them as idempotent recognition.
 	MarkVerifyPending(
 		ctx context.Context,
@@ -149,13 +170,23 @@ type CheckoutSessionTxQueryer interface {
 		updatedAt time.Time,
 	) (model.CheckoutSession, error)
 
-	// MarkVerifiedByMerchant accepts merchant Verify while status is
+	// MarkCompletedByMerchant accepts merchant Verify while status is
 	// verify_pending and now is strictly before verification_deadline_at.
-	MarkVerifiedByMerchant(
+	// Sets status=completed, completion_method=merchant_verified.
+	MarkCompletedByMerchant(
 		ctx context.Context,
 		id model.CheckoutSessionID,
 		terminalID model.MerchantTerminalID,
-		verifiedAt time.Time,
+		completedAt time.Time,
+	) (model.CheckoutSession, error)
+
+	// MarkCompletedAutomatic terminalizes a payment_link checkout after durable
+	// FC success without merchant Verify. Sets status=completed,
+	// completion_method=automatic. Matches open/confirming/processing rows.
+	MarkCompletedAutomatic(
+		ctx context.Context,
+		id model.CheckoutSessionID,
+		completedAt time.Time,
 	) (model.CheckoutSession, error)
 
 	// MarkCancellationPending moves due verify_pending rows to

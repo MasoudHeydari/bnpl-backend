@@ -10,6 +10,7 @@ import (
 	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
 	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment"
 	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/customer"
+	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant"
 	notificationext "github.com/parstis/bnpl-backend/pkg/adapter/external/notification"
 	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker"
@@ -45,6 +46,43 @@ func requireProductionIdentityAndNotification(cfg *Config) {
 	cfg.External.Notification.GRPC.Address = "127.0.0.1:50054"
 	cfg.External.Notification.GRPC.Timeout = time.Second
 	cfg.External.Notification.GRPC.ConnectionTimeout = 10 * time.Second
+}
+
+// requireProductionPaymentLinkResolveRateLimit enables public resolve rate
+// limiting with a Redis cache provider, as required in production.
+func requireProductionPaymentLinkResolveRateLimit(cfg *Config) {
+	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit = MerchantPaymentLinkResolveRateLimit{
+		Enabled:           true,
+		RequestsPerWindow: 60,
+		Window:            time.Minute,
+	}
+	cfg.Infrastructure.Cache.Provider = adaptercache.RedisProvider
+	cfg.Infrastructure.Cache.Redis.Addr = "127.0.0.1:6379"
+}
+
+// requireProductionMerchant configures Merchant gRPC + lifecycle topics required
+// when runtime.environment is production.
+func requireProductionMerchant(cfg *Config) {
+	cfg.External.Merchant = ExternalMerchant{
+		Provider: string(merchantext.GRPCProvider),
+		GRPC: ExternalMerchantGRPC{
+			Address:           "127.0.0.1:50055",
+			Timeout:           time.Second,
+			ConnectionTimeout: 10 * time.Second,
+			TLS: ExternalMerchantGRPCTLS{
+				CAFile:     "ca.crt",
+				CertFile:   "cert.crt",
+				KeyFile:    "key.pem",
+				ServerName: "merchant",
+			},
+		},
+	}
+	cfg.Infrastructure.Messaging.Kafka.Topics.MerchantLifecycle = "merchant.lifecycle.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Topics.MerchantOutletLifecycle = "merchant.outlet.lifecycle.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Topics.MerchantParticipationLifecycle = "merchant.business.line.participation.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Consumer.MerchantLifecycleTopic = "merchant.lifecycle.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Consumer.MerchantOutletLifecycleTopic = "merchant.outlet.lifecycle.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Consumer.MerchantParticipationLifecycleTopic = "merchant.business.line.participation.events.v1"
 }
 
 func enabledSagaExecutorTask(provider taskadapter.Provider) Task {
@@ -184,6 +222,14 @@ func validConfig() *Config {
 					{ID: "m1", Secret: model.NewSecret("dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=")},
 				},
 			},
+			MerchantPaymentLink: MerchantPaymentLink{
+				Rotation: MerchantPaymentLinkRotation{
+					DefaultGracePeriod: time.Hour,
+					MaxGracePeriod:     24 * time.Hour,
+				},
+				IssuanceDeliveryTTL: 24 * time.Hour,
+				ExpireBatchSize:     100,
+			},
 		},
 		Infrastructure: Infrastructure{
 			Clock: Clock{
@@ -264,6 +310,8 @@ func hardenValidConfigForProductionBinary(cfg *Config) {
 	cfg.External.FinancialCore.GRPC.Timeout = time.Second
 	cfg.External.FinancialCore.GRPC.ConnectionTimeout = 10 * time.Second
 	requireProductionIdentityAndNotification(cfg)
+	requireProductionMerchant(cfg)
+	requireProductionPaymentLinkResolveRateLimit(cfg)
 }
 
 func TestErrorReportingValidate(t *testing.T) {
@@ -374,6 +422,8 @@ func TestConfig_Validate_ProductionRequiresIssuanceScrub(t *testing.T) {
 	}
 	cfg.Infrastructure.Task = enabledSagaExecutorTask(taskadapter.InProcessProvider)
 	cfg.Infrastructure.CircuitBreaker.Provider = circuitbreaker.GoBreakerProvider
+	requireProductionMerchant(cfg)
+	requireProductionPaymentLinkResolveRateLimit(cfg)
 	require.NoError(t, cfg.Validate())
 
 	cfg.Infrastructure.Task.Scheduled.MerchantTerminalIssuanceScrub.Enabled = false
@@ -425,6 +475,8 @@ func TestConfig_Validate_ProductionNoopGuards(t *testing.T) {
 	}
 	cfg.Infrastructure.Task = enabledSagaExecutorTask(taskadapter.InProcessProvider)
 	cfg.Infrastructure.CircuitBreaker.Provider = circuitbreaker.GoBreakerProvider
+	requireProductionMerchant(cfg)
+	requireProductionPaymentLinkResolveRateLimit(cfg)
 
 	require.NoError(t, cfg.Validate())
 
@@ -454,6 +506,35 @@ func TestConfig_Validate_ProductionNoopGuards(t *testing.T) {
 	err = cfg.Validate()
 	require.Error(t, err)
 	require.Contains(t, err.Error(), `task provider "noop" is not allowed in production`)
+}
+
+func TestConfig_validatePaymentLinkResolveRateLimit_RequiresEnabledRedisInProduction(t *testing.T) {
+	t.Parallel()
+
+	cfg := validConfig()
+	cfg.Infrastructure.Cache.Provider = adaptercache.RedisProvider
+	cfg.Infrastructure.Cache.Redis.Addr = "127.0.0.1:6379"
+	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit = MerchantPaymentLinkResolveRateLimit{
+		Enabled:           false,
+		RequestsPerWindow: 60,
+		Window:            time.Minute,
+	}
+
+	err := cfg.validatePaymentLinkResolveRateLimit(model.ProductionRuntimeEnvironment)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "resolve_rate_limit.enabled must be true")
+
+	require.NoError(t, cfg.validatePaymentLinkResolveRateLimit(model.DevelopmentRuntimeEnvironment))
+
+	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit.Enabled = true
+	cfg.Infrastructure.Cache.Provider = adaptercache.NoopProvider
+
+	err = cfg.validatePaymentLinkResolveRateLimit(model.ProductionRuntimeEnvironment)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "noop")
+
+	cfg.Infrastructure.Cache.Provider = adaptercache.RedisProvider
+	require.NoError(t, cfg.validatePaymentLinkResolveRateLimit(model.ProductionRuntimeEnvironment))
 }
 
 func TestConfig_Validate_PaymentReturnURLRequired(t *testing.T) {

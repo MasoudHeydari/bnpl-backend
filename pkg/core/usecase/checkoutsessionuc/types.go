@@ -179,7 +179,13 @@ type GetPartnerStatusOutput struct {
 	// VerificationDeadlineAt is set when Status is verify_pending.
 	VerificationDeadlineAt *time.Time
 
-	// VerifiedAt is set when Status is verified_by_merchant.
+	// CompletedAt is set when Status is completed.
+	CompletedAt *time.Time
+
+	// CompletionMethod is set when Status is completed.
+	CompletionMethod *model.CheckoutCompletionMethod
+
+	// VerifiedAt is set when completion_method is merchant_verified.
 	VerifiedAt *time.Time
 }
 
