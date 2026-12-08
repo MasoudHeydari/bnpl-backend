@@ -487,22 +487,6 @@ definitions:
     - command_id
     - credit_owner_id
     type: object
-  businesspartnerrs.cancelTerminationRequest:
-    properties:
-      command_id:
-        description: CommandID makes the command idempotent.
-        format: uuid
-        type: string
-      restore_status:
-        description: RestoreStatus is the status the membership returns to.
-        enum:
-        - active
-        - suspended
-        type: string
-    required:
-    - command_id
-    - restore_status
-    type: object
   businesspartnerrs.commandRequest:
     properties:
       command_id:
@@ -777,6 +761,11 @@ definitions:
     type: object
   businesspartnerrs.submitMembershipRequest:
     properties:
+      command_id:
+        description: CommandID makes submit safely replayable after the membership
+          changes.
+        format: uuid
+        type: string
       credit_owner_id:
         description: CreditOwnerID is the internal legal person joining the partner.
         format: uuid
@@ -787,6 +776,7 @@ definitions:
         format: uuid
         type: string
     required:
+    - command_id
     - credit_owner_id
     - eligibility_decision_id
     type: object
@@ -1875,12 +1865,14 @@ definitions:
     - created
     - already_assigned
     - denied
+    - canceled
     type: string
     x-enum-varnames:
     - AssignInitialLimitResultPending
     - AssignInitialLimitResultCreated
     - AssignInitialLimitResultAlreadyAssigned
     - AssignInitialLimitResultDenied
+    - AssignInitialLimitResultCanceled
   customercredituc.CreditUsage:
     properties:
       reason:
@@ -8418,8 +8410,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Restores a pending_termination membership to the explicit prior
-        status (active or suspended). Requires bnpl:businesspartners:memberships:manage:any.
+      description: Restores a pending_termination membership to the server-recorded
+        prior status (active or suspended). Requires bnpl:businesspartners:memberships:manage:any.
       parameters:
       - description: Business partner UUID
         format: uuid
@@ -8438,7 +8430,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/businesspartnerrs.cancelTerminationRequest'
+          $ref: '#/definitions/businesspartnerrs.commandRequest'
       - description: Authenticated administrator subject UUID issued by Identity Service
         format: uuid
         in: header
@@ -11017,6 +11009,12 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/creditallocationuc.EligibilityInput'
+      - description: Canonical nonzero command UUID; reuse on retries
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -11353,6 +11351,12 @@ paths:
           items:
             $ref: '#/definitions/creditallocationuc.EligibilityInput'
           type: array
+      - description: Canonical nonzero command UUID; reuse on retries
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -11715,6 +11719,12 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/creditallocationrs.groupRequest'
+      - description: Canonical nonzero command UUID; reuse on retries
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -12237,6 +12247,12 @@ paths:
         in: header
         name: X-Correlation-Id
         type: string
+      - description: Canonical nonzero command UUID; reuse on retries
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -12571,6 +12587,12 @@ paths:
         in: header
         name: X-Correlation-Id
         type: string
+      - description: Canonical nonzero command UUID; reuse on retries
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -12746,6 +12768,12 @@ paths:
       - description: Optional; reused when present otherwise generated. Always returned.
         in: header
         name: X-Correlation-Id
+        type: string
+      - description: Canonical nonzero command UUID; reuse on retries
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
         type: string
       produces:
       - application/json
@@ -13093,6 +13121,12 @@ paths:
         in: header
         name: X-Correlation-Id
         type: string
+      - description: Canonical nonzero command UUID; reuse on retries
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
       produces:
       - application/json
       responses:
@@ -13266,6 +13300,12 @@ paths:
       - description: Optional; reused when present otherwise generated. Always returned.
         in: header
         name: X-Correlation-Id
+        type: string
+      - description: Canonical nonzero command UUID; reuse on retries
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
         type: string
       produces:
       - application/json

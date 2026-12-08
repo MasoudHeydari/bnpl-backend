@@ -46,6 +46,8 @@ type SubmitInput struct {
 	// EligibilityDecisionID is an approved eligibility Decision targeting the
 	// credit owner. A membership may only be submitted after approval.
 	EligibilityDecisionID model.DecisionID
+	CommandID             uuid.UUID
+	ActorID               uuid.UUID
 }
 
 // MembershipInput identifies the membership a management command targets.
@@ -62,16 +64,6 @@ type MembershipInput struct {
 
 	// ActorID is the authenticated admin that issued the command.
 	ActorID uuid.UUID
-}
-
-// CancelTerminationInput restores a membership whose termination was requested.
-type CancelTerminationInput struct {
-	// MembershipInput identifies the membership and command.
-	MembershipInput
-
-	// RestoreStatus is the status the membership returns to. It must be active
-	// or suspended: the status it held before termination was requested.
-	RestoreStatus model.BusinessPartnerMembershipStatus
 }
 
 // TransferInput moves a credit owner from personal to organizational scope.

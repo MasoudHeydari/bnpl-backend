@@ -2,6 +2,7 @@ package purchasegate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -37,6 +38,7 @@ type Guard struct {
 	gate       Decider
 	inner      UsageGuard
 	owners     repo.CreditOwner
+	profiles   repo.CustomerProfile
 	guarantees OrganizationalGuarantee
 }
 
@@ -45,6 +47,7 @@ func NewGuard(
 	gate Decider,
 	inner UsageGuard,
 	owners repo.CreditOwner,
+	profiles repo.CustomerProfile,
 	guarantees OrganizationalGuarantee,
 ) (*Guard, error) {
 	const op = "purchasegate.NewGuard"
@@ -61,6 +64,10 @@ func NewGuard(
 		return nil, fmt.Errorf("%s: credit owner repository is required", op)
 	}
 
+	if profiles == nil {
+		return nil, fmt.Errorf("%s: customer profile repository is required", op)
+	}
+
 	if guarantees == nil {
 		return nil, fmt.Errorf("%s: organizational guarantee is required", op)
 	}
@@ -69,6 +76,7 @@ func NewGuard(
 		gate:       gate,
 		inner:      inner,
 		owners:     owners,
+		profiles:   profiles,
 		guarantees: guarantees,
 	}, nil
 }
@@ -79,7 +87,16 @@ func (g *Guard) LockCreditOwnerForCheckout(
 	tx repo.Tx,
 	externalSubjectID model.ExternalSubjectID,
 ) error {
-	return g.inner.LockCreditOwnerForCheckout(ctx, tx, externalSubjectID)
+	if err := g.inner.LockCreditOwnerForCheckout(ctx, tx, externalSubjectID); err != nil {
+		return err
+	}
+
+	profile, err := g.profiles.Tx(tx).GetByExternalSubjectID(ctx, externalSubjectID)
+	if err != nil {
+		return err
+	}
+
+	return g.guarantees.FenceForOwner(ctx, tx, profile.CreditOwnerID)
 }
 
 // AssertNewCreditAllowed fails with a purchase-blocked conflict when the
@@ -90,32 +107,41 @@ func (g *Guard) AssertNewCreditAllowed(
 	ctx context.Context,
 	tx repo.Tx,
 	customerID model.CustomerID,
+	currency model.Currency,
 	now time.Time,
 ) error {
 	const op = "purchasegate.Guard.AssertNewCreditAllowed"
+
+	// Revalidation also uses this entry point without the external subject
+	// probe. Keep the owner lock before any self-contained guard read.
+	state, err := g.owners.Tx(tx).LockCreditStateByCustomer(ctx, customerID)
+	if err != nil {
+		return fmt.Errorf("%s: fence credit owner state: %w", op, err)
+	}
 
 	allowed, reason, err := g.gate.PurchaseAllowedForCustomer(ctx, tx, customerID)
 	if err != nil {
 		return fmt.Errorf("%s: purchase gate: %w", op, err)
 	}
-
 	if !allowed {
 		return NewBlockedError(reason)
 	}
-
-	ownerQ := g.owners.Tx(tx)
-	state, err := ownerQ.GetCreditStateByCustomer(ctx, customerID)
-	if err != nil {
-		return fmt.Errorf("%s: load credit owner state: %w", op, err)
-	}
-
 	if state.IsOrganizational() {
-		err = g.guarantees.AssertForOwner(ctx, state.CreditOwnerID, 0)
-		if err != nil {
+		err = g.guarantees.AssertForOwner(ctx, tx, state.CreditOwnerID, currency, now)
+		switch {
+		case errors.Is(err, ErrGuaranteeRequired):
+			return NewBlockedError(ReasonGuaranteeMissing)
+
+		case errors.Is(err, ErrGuaranteeCapacityExceeded):
+			return NewBlockedError(ReasonGuaranteeCapacity)
+
+		case errors.Is(err, ErrGuaranteeMembershipRestricted):
+			return NewBlockedError(ReasonGuaranteeMembership)
+
+		case err != nil:
 			return fmt.Errorf("%s: organizational guarantee: %w", op, err)
 		}
 	}
-
 	return g.inner.AssertNewCreditAllowed(ctx, tx, customerID, now)
 }
 

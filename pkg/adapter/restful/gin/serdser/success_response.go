@@ -23,6 +23,7 @@ const (
 	SuccessCodePolicyConfigured           SuccessCode = "POLICY_CONFIGURED"
 	SuccessCodeCreditRequestReceived      SuccessCode = "CREDIT_REQUEST_RECEIVED"
 	SuccessCodeCreditRequestRejected      SuccessCode = "CREDIT_REQUEST_REJECTED"
+	SuccessCodeCreditRequestCanceled      SuccessCode = "CREDIT_REQUEST_CANCELED"
 	SuccessCodeCreditAllocationConfigured SuccessCode = "CREDIT_ALLOCATION_CONFIGURED"
 	SuccessCodeCreditAllocationRetrieved  SuccessCode = "CREDIT_ALLOCATION_RETRIEVED"
 	// SuccessCodeFinancingPlanConfigured indicates a financing plan write succeeded.
@@ -615,6 +616,7 @@ func SerKeysetData(
 var (
 	SuccessMessageCreditRequestReceived         = SuccessMessageKey{value: "success.credit_request_received"}
 	SuccessMessageCreditRequestRejected         = SuccessMessageKey{value: "success.credit_request_rejected"}
+	SuccessMessageCreditRequestCanceled         = SuccessMessageKey{value: "success.credit_request_canceled"}
 	SuccessMessageCreditRequestIdentityMismatch = SuccessMessageKey{value: "success.credit_request_identity_mismatch"}
 	SuccessMessagePolicyRetrieved               = SuccessMessageKey{value: "success.policy_retrieved"}
 	SuccessMessagePolicyConfigured              = SuccessMessageKey{value: "success.policy_configured"}

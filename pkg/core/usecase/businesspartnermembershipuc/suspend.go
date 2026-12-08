@@ -63,80 +63,43 @@ func (uc *UseCase) applyDecidedTransition(
 	input MembershipInput,
 	t decidedTransition,
 ) (Output, error) {
-	err := validateMembershipInput(t.op, input)
-	if err != nil {
-		return Output{}, err
-	}
+	reactivate := t.to == model.ActiveBusinessPartnerMembershipStatus
+	return uc.runCommand(ctx, t.action, onMembership(input), reactivate, func(ctx context.Context, tx repo.Tx, id decisionIdentity) (receiptResult, error) {
+		membershipQ := uc.memberships.Tx(tx)
+		locked, err := uc.lockMembership(ctx, tx, input.BusinessPartnerID, input.MembershipID)
+		if err != nil {
+			return receiptResult{}, err
+		}
 
-	key, fingerprint, err := uc.identity(command{
-		action:    t.action,
-		targetID:  input.MembershipID.UUID(),
-		commandID: input.CommandID,
-		parts:     []string{input.BusinessPartnerID.String()},
-	})
-	if err != nil {
-		return Output{}, err
-	}
+		membership := locked.membership
+		if !slices.Contains(t.from, membership.Status) || !membership.Status.CanTransitionTo(t.to) {
+			return receiptResult{}, transitionError(t.op, membership.Status, t.to)
+		}
 
-	var output Output
-
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			membershipQ := uc.memberships.Tx(tx)
-			decisionQ := uc.decisions.Tx(tx)
-
-			locked, err := uc.lockMembership(ctx, tx, input.BusinessPartnerID, input.MembershipID)
-			if err != nil {
-				return err
+		if reactivate {
+			if err := requireEligibility(ctx, membershipQ, membership.EligibilityDecisionID, membership.BusinessPartnerID, membership.CreditOwnerID, membership.ID); err != nil {
+				return receiptResult{}, err
 			}
-
-			replay, found, err := findReplay(ctx, decisionQ, key, fingerprint)
-			if err != nil {
-				return err
+			if err := uc.partnerValidator.ValidatePartnerForCreditTx(ctx, tx, input.BusinessPartnerID); err != nil {
+				return receiptResult{}, err
 			}
+		}
 
-			if found {
-				output = Output{Membership: locked.membership, Decision: &replay, Replayed: true}
-
-				return nil
-			}
-
-			membership := locked.membership
-			if !slices.Contains(t.from, membership.Status) || !membership.Status.CanTransitionTo(t.to) {
-				return transitionError(t.op, membership.Status, t.to)
-			}
-
-			now := uc.clock.Now().UTC()
-
-			decision, err := recordDecision(ctx, decisionQ, decisionSpec{
-				decisionType: t.decisionType,
-				targetType:   model.BusinessPartnerMembershipDecisionTargetType,
-				targetID:     membership.ID.UUID(),
-				outcome:      t.outcome,
-				reasonCodes:  []string{t.reasonCode},
-				actorID:      input.ActorID,
-				prior:        membership.LastDecisionID,
-				key:          key,
-				fingerprint:  fingerprint,
-				now:          now,
-			})
-			if err != nil {
-				return err
-			}
-
-			updated, err := membershipQ.UpdateStatus(ctx, membership.ID, t.to, &decision.ID, now)
-			if err != nil {
-				return fmt.Errorf("%s: update membership: %w", t.op, err)
-			}
-
-			output = Output{Membership: updated, Decision: &decision}
-
-			return nil
+		now := uc.clock.Now().UTC()
+		decision, err := recordDecision(ctx, uc.decisions.Tx(tx), decisionSpec{
+			decisionType: t.decisionType, targetType: model.BusinessPartnerMembershipDecisionTargetType,
+			targetID: membership.ID.UUID(), outcome: t.outcome, reasonCodes: []string{t.reasonCode},
+			actorID: input.ActorID, prior: membership.LastDecisionID, key: id.key, fingerprint: id.fingerprint, now: now,
 		})
-	})
-	if err != nil {
-		return Output{}, err
-	}
+		if err != nil {
+			return receiptResult{}, err
+		}
 
-	return output, nil
+		updated, err := membershipQ.UpdateStatus(ctx, membership.ID, t.to, &decision.ID, now)
+		if err != nil {
+			return receiptResult{}, fmt.Errorf("%s: update membership: %w", t.op, err)
+		}
+
+		return receiptResult{Result: Output{Membership: updated, Decision: &decision}}, nil
+	})
 }

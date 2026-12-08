@@ -2,10 +2,12 @@ package customercreditrs
 
 import (
 	"encoding/json"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 	"net/http"
 	"testing"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 )
 
 func TestPendingCreditRequestHasNoFabricatedDecision(t *testing.T) {
@@ -24,5 +26,21 @@ func TestPendingCreditRequestHasNoFabricatedDecision(t *testing.T) {
 	}
 	if m["credit_limit_decision"] != nil || m["credit_limit"] != nil || m["credit_request"] == nil {
 		t.Fatalf("unexpected pending payload %s", data)
+	}
+}
+
+func TestCreditRequestCanceledIsNotPendingOrRejected(t *testing.T) {
+	output := customercredituc.AssignInitialLimitOutput{
+		Result: customercredituc.AssignInitialLimitResultCanceled, RequestCreated: true,
+		CreditRequest: &model.CreditRequestSummary{Status: model.CanceledCreditRequestStatus, ReasonCode: model.CreditRequestSupersededReason},
+	}
+	status, code, message := assignmentMetadata([]customercredituc.AssignInitialLimitOutput{output})
+	if status != http.StatusOK || code != serdser.SuccessCodeCreditRequestCanceled || message != serdser.SuccessMessageCreditRequestCanceled {
+		t.Fatalf("unexpected canceled request reply: status=%d code=%s", status, code)
+	}
+
+	computedCode, _ := requestMetadata(output.CreditRequest, serdser.SuccessCodeCustomerCreditNotAssigned, serdser.SuccessMessageCustomerCreditNotAssigned)
+	if computedCode != serdser.SuccessCodeCreditRequestCanceled {
+		t.Fatalf("unexpected canceled request summary: code=%s", computedCode)
 	}
 }

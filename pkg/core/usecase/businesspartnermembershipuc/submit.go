@@ -9,106 +9,51 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// Submit creates a pending membership after an approved eligibility Decision.
-//
-// A pending membership already blocks purchases and other memberships, so the
-// credit owner cannot draw personal credit while the request is reviewed.
-// Submitting is idempotent per eligibility Decision: repeating the call for
-// the same partner returns the existing pending membership.
+// Submit creates a pending membership and consumes its exact eligibility.
+// The durable receipt, not the current status, makes a replay idempotent.
 func (uc *UseCase) Submit(ctx context.Context, input SubmitInput) (Output, error) {
-	const op = "businesspartnermembershipuc.UseCase.Submit"
-
-	if input.BusinessPartnerID.IsZero() || input.CreditOwnerID.IsZero() || input.EligibilityDecisionID.IsZero() {
-		return Output{}, cerr.InvalidArgument(
-			fmt.Errorf("%s: business partner, credit owner and eligibility decision are required", op),
-		)
+	c := membershipCommand{ID: input.CommandID, Actor: input.ActorID, Partner: input.BusinessPartnerID, Target: input.CreditOwnerID.UUID(), Eligibility: input.EligibilityDecisionID}
+	if input.EligibilityDecisionID.IsZero() {
+		return Output{}, cerr.InvalidArgument(fmt.Errorf("eligibility decision is required"))
 	}
+	return uc.runCommand(ctx, "submit", c, false, func(ctx context.Context, tx repo.Tx, _ decisionIdentity) (receiptResult, error) {
+		ownerQ := uc.creditOwners.Tx(tx)
+		membershipQ := uc.memberships.Tx(tx)
+		state, err := ownerQ.LockCreditState(ctx, input.CreditOwnerID)
+		if err != nil {
+			return receiptResult{}, fmt.Errorf("lock credit owner: %w", err)
+		}
 
-	var output Output
+		partner, err := uc.partners.Tx(tx).LockByID(ctx, input.BusinessPartnerID)
+		if err != nil {
+			return receiptResult{}, fmt.Errorf("lock business partner: %w", err)
+		}
 
-	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			ownerQ := uc.creditOwners.Tx(tx)
-			membershipQ := uc.memberships.Tx(tx)
-			partnerQ := uc.partners.Tx(tx)
-			decisionQ := uc.decisions.Tx(tx)
+		if partner.Status != model.ActiveBusinessPartnerStatus {
+			return receiptResult{}, cerr.Conflict(fmt.Errorf("business partner is not active"))
+		}
 
-			state, err := ownerQ.LockCreditState(ctx, input.CreditOwnerID)
-			if err != nil {
-				return fmt.Errorf("%s: lock credit owner: %w", op, err)
-			}
+		if err := requireEligibility(ctx, membershipQ, input.EligibilityDecisionID, input.BusinessPartnerID, input.CreditOwnerID, model.BusinessPartnerMembershipID{}); err != nil {
+			return receiptResult{}, err
+		}
 
-			partner, err := partnerQ.GetByID(ctx, input.BusinessPartnerID)
-			if err != nil {
-				return fmt.Errorf("%s: load business partner: %w", op, err)
-			}
+		if state.HasOpenMembership() {
+			return receiptResult{}, cerr.Conflict(fmt.Errorf("credit owner already has an open membership"))
+		}
 
-			if partner.Status != model.ActiveBusinessPartnerStatus {
-				return cerr.Conflict(fmt.Errorf("%s: business partner status %q is not active", op, partner.Status))
-			}
+		now := uc.clock.Now().UTC()
+		membership, err := membershipQ.Insert(ctx, input.BusinessPartnerID, input.CreditOwnerID, model.PendingBusinessPartnerMembershipStatus,
+			input.EligibilityDecisionID, &input.EligibilityDecisionID, now, now)
+		if err != nil {
+			return receiptResult{}, err
+		}
 
-			eligibility, err := decisionQ.GetByID(ctx, input.EligibilityDecisionID)
-			if err != nil {
-				return fmt.Errorf("%s: load eligibility decision: %w", op, err)
-			}
+		if err := restoreScope(ctx, ownerQ, input.CreditOwnerID, state.ActiveScope, &membership.ID); err != nil {
+			return receiptResult{}, err
+		}
 
-			if eligibility.Type != model.EligibilityDecisionType ||
-				eligibility.Outcome != model.ApprovedDecisionOutcome ||
-				eligibility.TargetType != model.CreditOwnerDecisionTargetType ||
-				eligibility.TargetID != input.CreditOwnerID.UUID() {
-				return cerr.Conflict(
-					fmt.Errorf("%s: an approved eligibility decision for the credit owner is required", op),
-				)
-			}
-
-			if state.HasOpenMembership() {
-				existing, err := membershipQ.LockOpenByCreditOwner(ctx, input.CreditOwnerID)
-				if err != nil {
-					return fmt.Errorf("%s: load open membership: %w", op, err)
-				}
-
-				if existing.BusinessPartnerID == input.BusinessPartnerID &&
-					existing.Status == model.PendingBusinessPartnerMembershipStatus &&
-					existing.LastDecisionID != nil &&
-					*existing.LastDecisionID == input.EligibilityDecisionID {
-					output = Output{Membership: existing, Replayed: true}
-
-					return nil
-				}
-
-				return cerr.Conflict(fmt.Errorf("%s: credit owner already has an open membership", op))
-			}
-
-			now := uc.clock.Now().UTC()
-
-			membership, err := membershipQ.Insert(
-				ctx,
-				input.BusinessPartnerID,
-				input.CreditOwnerID,
-				model.PendingBusinessPartnerMembershipStatus,
-				&input.EligibilityDecisionID,
-				now,
-				now,
-			)
-			if err != nil {
-				return fmt.Errorf("%s: insert membership: %w", op, err)
-			}
-
-			err = restoreScope(ctx, ownerQ, input.CreditOwnerID, state.ActiveScope, &membership.ID)
-			if err != nil {
-				return err
-			}
-
-			output = Output{Membership: membership}
-
-			return nil
-		})
+		return receiptResult{Result: Output{Membership: membership}}, nil
 	})
-	if err != nil {
-		return Output{}, err
-	}
-
-	return output, nil
 }
 
 // List returns the memberships of a business partner. An empty result is a

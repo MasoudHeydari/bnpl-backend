@@ -9,348 +9,142 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// Activate moves a pending membership to active and puts the credit owner in
-// organizational scope.
-//
-// The partner, its Identity organization, and its guarantee are validated
-// before the transaction starts and any failure stops activation. Inside the
-// transaction the owner's active credit accounts are expired so personal and
-// organizational credit are never active together; open personal obligations
-// block activation (use a scope transfer only after they are settled).
+// Activate promotes a pending membership with its original, consumed
+// approval. It expires prior capacity and moves scope only after all
+// obligations are settled and the local guarantee is revalidated.
 func (uc *UseCase) Activate(ctx context.Context, input MembershipInput) (Output, error) {
 	const op = "businesspartnermembershipuc.UseCase.Activate"
+	return uc.runCommand(ctx, "activate", onMembership(input), true, func(ctx context.Context, tx repo.Tx, id decisionIdentity) (receiptResult, error) {
+		locked, err := uc.lockMembership(ctx, tx, input.BusinessPartnerID, input.MembershipID)
+		if err != nil {
+			return receiptResult{}, err
+		}
 
-	err := validateMembershipInput(op, input)
-	if err != nil {
-		return Output{}, err
-	}
+		membership := locked.membership
+		if membership.Status != model.PendingBusinessPartnerMembershipStatus {
+			return receiptResult{}, transitionError(op, membership.Status, model.ActiveBusinessPartnerMembershipStatus)
+		}
 
-	key, fingerprint, err := uc.identity(command{
-		action:    "activate",
-		targetID:  input.MembershipID.UUID(),
-		commandID: input.CommandID,
-		parts:     []string{input.BusinessPartnerID.String()},
+		membershipQ := uc.memberships.Tx(tx)
+		if err := requireEligibility(ctx, membershipQ, membership.EligibilityDecisionID, membership.BusinessPartnerID, membership.CreditOwnerID, membership.ID); err != nil {
+			return receiptResult{}, err
+		}
+
+		if err := uc.partnerValidator.ValidatePartnerForCreditTx(ctx, tx, input.BusinessPartnerID); err != nil {
+			return receiptResult{}, err
+		}
+
+		ownerQ := uc.creditOwners.Tx(tx)
+		obligations, err := ownerQ.CountOpenObligations(ctx, membership.CreditOwnerID)
+		if err != nil {
+			return receiptResult{}, fmt.Errorf("count open obligations: %w", err)
+		}
+
+		now := uc.clock.Now().UTC()
+		spec := decisionSpec{
+			decisionType: model.MembershipDecisionType, targetType: model.BusinessPartnerMembershipDecisionTargetType,
+			targetID: membership.ID.UUID(), outcome: model.ApprovedDecisionOutcome,
+			reasonCodes: []string{model.MembershipActivatedDecisionReason},
+			actorID:     input.ActorID, prior: membership.LastDecisionID, key: id.key, fingerprint: id.fingerprint, now: now,
+		}
+		if obligations.HasOpen() {
+			spec.outcome = model.DeniedDecisionOutcome
+			spec.reasonCodes = []string{model.MembershipActivationDeniedOpenObligationsDecisionReason}
+		}
+
+		decision, err := recordDecision(ctx, uc.decisions.Tx(tx), spec)
+		if err != nil {
+			return receiptResult{}, err
+		}
+
+		if obligations.HasOpen() {
+			return receiptResult{Result: Output{Membership: membership, Decision: &decision}, OpenObligations: &obligations}, nil
+		}
+
+		if _, err := ownerQ.ExpireCreditAccounts(ctx, membership.CreditOwnerID, now); err != nil {
+			return receiptResult{}, fmt.Errorf("expire credit accounts: %w", err)
+		}
+
+		updated, err := membershipQ.UpdateStatus(ctx, membership.ID, model.ActiveBusinessPartnerMembershipStatus, &decision.ID, now)
+		if err != nil {
+			return receiptResult{}, err
+		}
+
+		if err := restoreScope(ctx, ownerQ, membership.CreditOwnerID, organizationalScope(), &updated.ID); err != nil {
+			return receiptResult{}, err
+		}
+
+		return receiptResult{Result: Output{Membership: updated, Decision: &decision}}, nil
 	})
-	if err != nil {
-		return Output{}, err
-	}
-
-	_, err = uc.partnerValidator.ValidatePartnerForCredit(ctx, input.BusinessPartnerID)
-	if err != nil {
-		return Output{}, fmt.Errorf("%s: validate partner: %w", op, err)
-	}
-
-	var (
-		output Output
-		denied error
-	)
-
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			ownerQ := uc.creditOwners.Tx(tx)
-			membershipQ := uc.memberships.Tx(tx)
-			decisionQ := uc.decisions.Tx(tx)
-
-			locked, err := uc.lockMembership(ctx, tx, input.BusinessPartnerID, input.MembershipID)
-			if err != nil {
-				return err
-			}
-
-			replay, found, err := findReplay(ctx, decisionQ, key, fingerprint)
-			if err != nil {
-				return err
-			}
-
-			if found {
-				if replay.Outcome == model.DeniedDecisionOutcome {
-					denied = cerr.Conflict(fmt.Errorf("%s: activation was denied because of open obligations", op))
-				}
-
-				output = Output{Membership: locked.membership, Decision: &replay, Replayed: true}
-
-				return nil
-			}
-
-			membership := locked.membership
-			if membership.Status != model.PendingBusinessPartnerMembershipStatus {
-				return transitionError(op, membership.Status, model.ActiveBusinessPartnerMembershipStatus)
-			}
-
-			now := uc.clock.Now().UTC()
-
-			obligations, err := ownerQ.CountOpenObligations(ctx, membership.CreditOwnerID)
-			if err != nil {
-				return fmt.Errorf("%s: count open obligations: %w", op, err)
-			}
-
-			if obligations.HasOpen() {
-				decision, err := recordDecision(ctx, decisionQ, decisionSpec{
-					decisionType: model.MembershipDecisionType,
-					targetType:   model.BusinessPartnerMembershipDecisionTargetType,
-					targetID:     membership.ID.UUID(),
-					outcome:      model.DeniedDecisionOutcome,
-					reasonCodes:  []string{model.MembershipActivationDeniedOpenObligationsDecisionReason},
-					actorID:      input.ActorID,
-					prior:        membership.LastDecisionID,
-					key:          key,
-					fingerprint:  fingerprint,
-					now:          now,
-				})
-				if err != nil {
-					return err
-				}
-
-				output = Output{Membership: membership, Decision: &decision}
-				denied = openObligationsError(op, obligations)
-
-				// Commit the denial Decision; the conflict is returned after.
-				return nil
-			}
-
-			decision, err := recordDecision(ctx, decisionQ, decisionSpec{
-				decisionType: model.EligibilityDecisionType,
-				targetType:   model.BusinessPartnerMembershipDecisionTargetType,
-				targetID:     membership.ID.UUID(),
-				outcome:      model.ApprovedDecisionOutcome,
-				reasonCodes:  []string{model.MembershipActivatedDecisionReason},
-				actorID:      input.ActorID,
-				prior:        membership.LastDecisionID,
-				key:          key,
-				fingerprint:  fingerprint,
-				now:          now,
-			})
-			if err != nil {
-				return err
-			}
-
-			_, err = ownerQ.ExpireCreditAccounts(ctx, membership.CreditOwnerID, now)
-			if err != nil {
-				return fmt.Errorf("%s: expire credit accounts: %w", op, err)
-			}
-
-			updated, err := membershipQ.UpdateStatus(
-				ctx,
-				membership.ID,
-				model.ActiveBusinessPartnerMembershipStatus,
-				&decision.ID,
-				now,
-			)
-			if err != nil {
-				return fmt.Errorf("%s: update membership: %w", op, err)
-			}
-
-			err = restoreScope(ctx, ownerQ, membership.CreditOwnerID, organizationalScope(), &updated.ID)
-			if err != nil {
-				return err
-			}
-
-			output = Output{Membership: updated, Decision: &decision}
-
-			return nil
-		})
-	})
-	if err != nil {
-		return Output{}, err
-	}
-
-	if denied != nil {
-		return Output{}, denied
-	}
-
-	return output, nil
 }
 
-// Transfer moves a credit owner from personal to organizational scope in one
-// transaction: it creates an active membership, expires the personal credit
-// accounts, and sets the organizational scope. The owner is never in both
-// scopes.
-//
-// Partner, Identity, and guarantee validation run before the transaction.
-// Open personal obligations deny the transfer; the denial is recorded as a
-// Decision and reported as a conflict.
+// Transfer creates an active membership and consumes its approval in the
+// scope-changing transaction. The receipt pins the membership created here,
+// even after it terminates and the same owner opens a different membership.
 func (uc *UseCase) Transfer(ctx context.Context, input TransferInput) (Output, error) {
-	const op = "businesspartnermembershipuc.UseCase.Transfer"
-
-	if input.BusinessPartnerID.IsZero() || input.CreditOwnerID.IsZero() || input.EligibilityDecisionID.IsZero() {
-		return Output{}, cerr.InvalidArgument(
-			fmt.Errorf("%s: business partner, credit owner and eligibility decision are required", op),
-		)
+	c := membershipCommand{ID: input.CommandID, Actor: input.ActorID, Partner: input.BusinessPartnerID, Target: input.CreditOwnerID.UUID(), Eligibility: input.EligibilityDecisionID}
+	if input.EligibilityDecisionID.IsZero() {
+		return Output{}, cerr.InvalidArgument(fmt.Errorf("eligibility decision is required"))
 	}
+	return uc.runCommand(ctx, "transfer_to_organizational", c, true, func(ctx context.Context, tx repo.Tx, id decisionIdentity) (receiptResult, error) {
+		ownerQ := uc.creditOwners.Tx(tx)
+		membershipQ := uc.memberships.Tx(tx)
+		state, err := ownerQ.LockCreditState(ctx, input.CreditOwnerID)
+		if err != nil {
+			return receiptResult{}, fmt.Errorf("lock credit owner: %w", err)
+		}
 
-	key, fingerprint, err := uc.identity(command{
-		action:    "transfer-to-organizational",
-		targetID:  input.CreditOwnerID.UUID(),
-		commandID: input.CommandID,
-		parts: []string{
-			input.BusinessPartnerID.String(),
-			input.EligibilityDecisionID.String(),
-		},
+		if state.HasOpenMembership() || state.IsOrganizational() {
+			return receiptResult{}, cerr.Conflict(fmt.Errorf("credit owner already has an open membership"))
+		}
+
+		if err := requireEligibility(ctx, membershipQ, input.EligibilityDecisionID, input.BusinessPartnerID, input.CreditOwnerID, model.BusinessPartnerMembershipID{}); err != nil {
+			return receiptResult{}, err
+		}
+
+		if err := uc.partnerValidator.ValidatePartnerForCreditTx(ctx, tx, input.BusinessPartnerID); err != nil {
+			return receiptResult{}, err
+		}
+
+		obligations, err := ownerQ.CountOpenObligations(ctx, input.CreditOwnerID)
+		if err != nil {
+			return receiptResult{}, fmt.Errorf("count open obligations: %w", err)
+		}
+
+		now := uc.clock.Now().UTC()
+		spec := decisionSpec{
+			decisionType: model.CreditScopeDecisionType, targetType: model.CreditOwnerDecisionTargetType,
+			targetID: input.CreditOwnerID.UUID(), outcome: model.ApprovedDecisionOutcome,
+			reasonCodes: []string{model.CreditScopeTransferredToOrganizationalDecisionReason},
+			actorID:     input.ActorID, prior: &input.EligibilityDecisionID, key: id.key, fingerprint: id.fingerprint, now: now,
+		}
+		if obligations.HasOpen() {
+			spec.outcome = model.DeniedDecisionOutcome
+			spec.reasonCodes = []string{model.CreditScopeTransferDeniedOpenObligationsDecisionReason}
+		}
+
+		decision, err := recordDecision(ctx, uc.decisions.Tx(tx), spec)
+		if err != nil {
+			return receiptResult{}, err
+		}
+
+		if obligations.HasOpen() {
+			return receiptResult{Result: Output{Decision: &decision}, OpenObligations: &obligations}, nil
+		}
+
+		if _, err := ownerQ.ExpireCreditAccounts(ctx, input.CreditOwnerID, now); err != nil {
+			return receiptResult{}, fmt.Errorf("expire credit accounts: %w", err)
+		}
+
+		membership, err := membershipQ.Insert(ctx, input.BusinessPartnerID, input.CreditOwnerID, model.ActiveBusinessPartnerMembershipStatus, input.EligibilityDecisionID, &decision.ID, now, now)
+		if err != nil {
+			return receiptResult{}, err
+		}
+
+		if err := restoreScope(ctx, ownerQ, input.CreditOwnerID, organizationalScope(), &membership.ID); err != nil {
+			return receiptResult{}, err
+		}
+
+		return receiptResult{Result: Output{Membership: membership, Decision: &decision}}, nil
 	})
-	if err != nil {
-		return Output{}, err
-	}
-
-	_, err = uc.partnerValidator.ValidatePartnerForCredit(ctx, input.BusinessPartnerID)
-	if err != nil {
-		return Output{}, fmt.Errorf("%s: validate partner: %w", op, err)
-	}
-
-	var (
-		output Output
-		denied error
-	)
-
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			ownerQ := uc.creditOwners.Tx(tx)
-			membershipQ := uc.memberships.Tx(tx)
-			decisionQ := uc.decisions.Tx(tx)
-
-			state, err := ownerQ.LockCreditState(ctx, input.CreditOwnerID)
-			if err != nil {
-				return fmt.Errorf("%s: lock credit owner: %w", op, err)
-			}
-
-			replay, found, err := findReplay(ctx, decisionQ, key, fingerprint)
-			if err != nil {
-				return err
-			}
-
-			if found {
-				return uc.replayTransfer(ctx, op, membershipQ, state, replay, &output, &denied)
-			}
-
-			if state.HasOpenMembership() || state.IsOrganizational() {
-				return cerr.Conflict(fmt.Errorf("%s: credit owner already has an open membership", op))
-			}
-
-			eligibility, err := decisionQ.GetByID(ctx, input.EligibilityDecisionID)
-			if err != nil {
-				return fmt.Errorf("%s: load eligibility decision: %w", op, err)
-			}
-
-			if eligibility.Type != model.EligibilityDecisionType ||
-				eligibility.Outcome != model.ApprovedDecisionOutcome ||
-				eligibility.TargetType != model.CreditOwnerDecisionTargetType ||
-				eligibility.TargetID != input.CreditOwnerID.UUID() {
-				return cerr.Conflict(
-					fmt.Errorf("%s: an approved eligibility decision for the credit owner is required", op),
-				)
-			}
-
-			now := uc.clock.Now().UTC()
-
-			obligations, err := ownerQ.CountOpenObligations(ctx, input.CreditOwnerID)
-			if err != nil {
-				return fmt.Errorf("%s: count open obligations: %w", op, err)
-			}
-
-			if obligations.HasOpen() {
-				decision, err := recordDecision(ctx, decisionQ, decisionSpec{
-					decisionType: model.CreditScopeDecisionType,
-					targetType:   model.CreditOwnerDecisionTargetType,
-					targetID:     input.CreditOwnerID.UUID(),
-					outcome:      model.DeniedDecisionOutcome,
-					reasonCodes:  []string{model.CreditScopeTransferDeniedOpenObligationsDecisionReason},
-					actorID:      input.ActorID,
-					prior:        &input.EligibilityDecisionID,
-					key:          key,
-					fingerprint:  fingerprint,
-					now:          now,
-				})
-				if err != nil {
-					return err
-				}
-
-				output = Output{Decision: &decision}
-				denied = openObligationsError(op, obligations)
-
-				// Commit the denial Decision; the conflict is returned after.
-				return nil
-			}
-
-			decision, err := recordDecision(ctx, decisionQ, decisionSpec{
-				decisionType: model.CreditScopeDecisionType,
-				targetType:   model.CreditOwnerDecisionTargetType,
-				targetID:     input.CreditOwnerID.UUID(),
-				outcome:      model.ApprovedDecisionOutcome,
-				reasonCodes:  []string{model.CreditScopeTransferredToOrganizationalDecisionReason},
-				actorID:      input.ActorID,
-				prior:        &input.EligibilityDecisionID,
-				key:          key,
-				fingerprint:  fingerprint,
-				now:          now,
-			})
-			if err != nil {
-				return err
-			}
-
-			_, err = ownerQ.ExpireCreditAccounts(ctx, input.CreditOwnerID, now)
-			if err != nil {
-				return fmt.Errorf("%s: expire personal credit accounts: %w", op, err)
-			}
-
-			membership, err := membershipQ.Insert(
-				ctx,
-				input.BusinessPartnerID,
-				input.CreditOwnerID,
-				model.ActiveBusinessPartnerMembershipStatus,
-				&decision.ID,
-				now,
-				now,
-			)
-			if err != nil {
-				return fmt.Errorf("%s: insert membership: %w", op, err)
-			}
-
-			err = restoreScope(ctx, ownerQ, input.CreditOwnerID, organizationalScope(), &membership.ID)
-			if err != nil {
-				return err
-			}
-
-			output = Output{Membership: membership, Decision: &decision}
-
-			return nil
-		})
-	})
-	if err != nil {
-		return Output{}, err
-	}
-
-	if denied != nil {
-		return Output{}, denied
-	}
-
-	return output, nil
-}
-
-// replayTransfer resolves a repeated transfer command from its stored Decision.
-func (uc *UseCase) replayTransfer(
-	ctx context.Context,
-	op string,
-	membershipQ repo.BusinessPartnerMembershipTxQueryer,
-	state model.CreditOwnerCreditState,
-	replay model.Decision,
-	output *Output,
-	denied *error,
-) error {
-	if replay.Outcome == model.DeniedDecisionOutcome {
-		*denied = cerr.Conflict(fmt.Errorf("%s: transfer was denied because of open obligations", op))
-		*output = Output{Decision: &replay, Replayed: true}
-
-		return nil
-	}
-
-	if state.OpenMembershipID == nil {
-		return cerr.Conflict(fmt.Errorf("%s: transferred membership is no longer open", op))
-	}
-
-	membership, err := membershipQ.GetByID(ctx, *state.OpenMembershipID)
-	if err != nil {
-		return fmt.Errorf("%s: load membership: %w", op, err)
-	}
-
-	*output = Output{Membership: membership, Decision: &replay, Replayed: true}
-
-	return nil
 }

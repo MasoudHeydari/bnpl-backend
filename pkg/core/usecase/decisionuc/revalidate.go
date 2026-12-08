@@ -121,15 +121,11 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				))
 			}
 
-			customerProfile, err := customerProfileQ.LockByID(ctx, allocation.CustomerID)
-			if err != nil {
-				return fmt.Errorf("%s: lock customer profile: %w", op, err)
-			}
-
 			if guardErr := uc.newCreditUsageGuard.AssertNewCreditAllowed(
 				ctx,
 				tx,
-				customerProfile.ID,
+				allocation.CustomerID,
+				allocation.Currency,
 				now,
 			); guardErr != nil {
 				if cerr.IsCode(guardErr, cerr.CodeConflict) {
@@ -140,6 +136,11 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				}
 
 				return guardErr
+			}
+
+			customerProfile, err := customerProfileQ.LockByID(ctx, allocation.CustomerID)
+			if err != nil {
+				return fmt.Errorf("%s: lock customer profile: %w", op, err)
 			}
 
 			merchantProfile, err := merchantProfileQ.GetByID(ctx, allocation.MerchantProfileID)

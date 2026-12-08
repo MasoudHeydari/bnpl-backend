@@ -17,6 +17,9 @@ type CreditOwnerObligations struct {
 	// (created, submitted, reconciliation_required, manual_review_required).
 	OpenPaymentAttempts uint64
 
+	// OpenRepaymentBatches counts unresolved batch payments and active installment claims.
+	OpenRepaymentBatches uint64
+
 	// ExposureAmountMinor is committed financed principal across all of the
 	// owner's credit accounts.
 	ExposureAmountMinor uint64
@@ -31,6 +34,7 @@ func (o CreditOwnerObligations) HasOpen() bool {
 	return o.OpenContracts > 0 ||
 		o.UnpaidInstallments > 0 ||
 		o.OpenPaymentAttempts > 0 ||
+		o.OpenRepaymentBatches > 0 ||
 		o.ExposureAmountMinor > 0 ||
 		o.UnreleasedCheckoutClaims > 0
 }

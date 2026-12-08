@@ -127,9 +127,11 @@ func TestEvaluate(t *testing.T) {
 func TestOrganizationalCreditEnded(t *testing.T) {
 	t.Parallel()
 
-	require.True(t, purchasegate.OrganizationalCreditEnded(
-		stateOf(scopePtr(model.PersonalCreditScope), nil),
-	))
+	state := stateOf(scopePtr(model.PersonalCreditScope), nil)
+	state.ScopeGeneration = 1
+	require.False(t, purchasegate.OrganizationalCreditEnded(state))
+	state.ScopeGeneration = 3
+	require.True(t, purchasegate.OrganizationalCreditEnded(state))
 	require.False(t, purchasegate.OrganizationalCreditEnded(stateOf(nil, nil)))
 	require.False(t, purchasegate.OrganizationalCreditEnded(stateOf(
 		scopePtr(model.OrganizationalCreditScope),
@@ -190,7 +192,9 @@ func (f *fakeInner) AssertNewCreditAllowed(
 // personalCreditOwners returns personal-scope state so Guard skips guarantee checks.
 type personalCreditOwners struct{}
 
-func (personalCreditOwners) Conn(repo.Conn) repo.CreditOwnerConnQueryer { return personalCreditOwnersQ{} }
+func (personalCreditOwners) Conn(repo.Conn) repo.CreditOwnerConnQueryer {
+	return personalCreditOwnersQ{}
+}
 
 func (personalCreditOwners) Tx(repo.Tx) repo.CreditOwnerTxQueryer { return personalCreditOwnersQ{} }
 
@@ -217,9 +221,11 @@ func (personalCreditOwnersQ) LockCreditState(context.Context, model.CreditOwnerI
 	return model.CreditOwnerCreditState{}, errors.New("unexpected LockCreditState")
 }
 
-func (personalCreditOwnersQ) LockCreditStateByCustomer(context.Context, model.CustomerID) (model.CreditOwnerCreditState, error) {
-	return model.CreditOwnerCreditState{}, errors.New("unexpected LockCreditStateByCustomer")
+func (q personalCreditOwnersQ) LockCreditStateByCustomer(ctx context.Context, id model.CustomerID) (model.CreditOwnerCreditState, error) {
+	return q.GetCreditStateByCustomer(ctx, id)
 }
+
+type unusedProfiles struct{ repo.CustomerProfile }
 
 func (personalCreditOwnersQ) SetCreditScope(context.Context, model.CreditOwnerID, *model.CreditScope, *model.BusinessPartnerMembershipID) error {
 	return errors.New("unexpected SetCreditScope")
@@ -238,6 +244,7 @@ func TestGuardSuspendedMembershipBlocksBeforeInnerGuard(t *testing.T) {
 		fakeDecider{allowed: false, reason: purchasegate.ReasonMembershipSuspended},
 		inner,
 		personalCreditOwners{},
+		unusedProfiles{},
 		purchasegate.AllowOrganizationalGuarantee{},
 	)
 	require.NoError(t, err)
@@ -246,6 +253,7 @@ func TestGuardSuspendedMembershipBlocksBeforeInnerGuard(t *testing.T) {
 		context.Background(),
 		nil,
 		model.CustomerID(uuid.New()),
+		model.IRRCurrency,
 		time.Now(),
 	)
 
@@ -268,6 +276,7 @@ func TestGuardReactivatedMembershipKeepsCollectionsRestriction(t *testing.T) {
 		fakeDecider{allowed: true, reason: purchasegate.ReasonNone},
 		inner,
 		personalCreditOwners{},
+		unusedProfiles{},
 		purchasegate.AllowOrganizationalGuarantee{},
 	)
 	require.NoError(t, err)
@@ -276,6 +285,7 @@ func TestGuardReactivatedMembershipKeepsCollectionsRestriction(t *testing.T) {
 		context.Background(),
 		nil,
 		model.CustomerID(uuid.New()),
+		model.IRRCurrency,
 		time.Now(),
 	)
 
@@ -286,15 +296,15 @@ func TestGuardReactivatedMembershipKeepsCollectionsRestriction(t *testing.T) {
 func TestNewGuardRequiresDependencies(t *testing.T) {
 	t.Parallel()
 
-	_, err := purchasegate.NewGuard(nil, &fakeInner{}, personalCreditOwners{}, purchasegate.AllowOrganizationalGuarantee{})
+	_, err := purchasegate.NewGuard(nil, &fakeInner{}, personalCreditOwners{}, unusedProfiles{}, purchasegate.AllowOrganizationalGuarantee{})
 	require.Error(t, err)
 
-	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, nil, personalCreditOwners{}, purchasegate.AllowOrganizationalGuarantee{})
+	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, nil, personalCreditOwners{}, unusedProfiles{}, purchasegate.AllowOrganizationalGuarantee{})
 	require.Error(t, err)
 
-	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, &fakeInner{}, nil, purchasegate.AllowOrganizationalGuarantee{})
+	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, &fakeInner{}, nil, unusedProfiles{}, purchasegate.AllowOrganizationalGuarantee{})
 	require.Error(t, err)
 
-	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, &fakeInner{}, personalCreditOwners{}, nil)
+	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, &fakeInner{}, personalCreditOwners{}, unusedProfiles{}, nil)
 	require.Error(t, err)
 }

@@ -96,7 +96,7 @@ func (uc *UseCase) Accept(ctx context.Context, input AcceptInput) (Output, error
 		decisionQ := uc.decisions.Tx(tx)
 		authorityQ := uc.signingAuthorities.Tx(tx)
 
-		agreement, err := agreementQ.LockByID(ctx, input.AgreementID)
+		agreement, err := uc.lockAgreementForWrite(ctx, tx, input.AgreementID)
 		if err != nil {
 			return fmt.Errorf("%s: lock agreement: %w", op, err)
 		}

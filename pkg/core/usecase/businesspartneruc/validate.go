@@ -7,6 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -67,4 +68,24 @@ func (uc *UseCase) ValidatePartnerForCredit(
 	}
 
 	return partner, nil
+}
+
+// ValidatePartnerForCreditTx rechecks only local facts under the shared
+// BusinessPartner fence. The external Identity preflight stays outside the TX.
+func (uc *UseCase) ValidatePartnerForCreditTx(ctx context.Context, tx repo.Tx, id model.BusinessPartnerID) error {
+	partner, err := uc.partners.Tx(tx).LockByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if partner.Status != model.ActiveBusinessPartnerStatus {
+		return cerr.Conflict(purchasegate.ErrGuaranteeMembershipRestricted)
+	}
+
+	err = uc.guarantee.EnsureActiveGuaranteeTx(ctx, tx, id, model.IRRCurrency)
+	if errors.Is(err, purchasegate.ErrGuaranteeRequired) || errors.Is(err, purchasegate.ErrGuaranteeCapacityExceeded) {
+		return cerr.Conflict(err)
+	}
+
+	return err
 }

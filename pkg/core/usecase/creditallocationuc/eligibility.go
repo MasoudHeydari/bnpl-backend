@@ -102,52 +102,54 @@ func sameGroup(a, b *string) bool {
 // ImportEligibility is an atomic, bounded administrative import. Validation
 // and all identity conflicts are checked before the transaction commits.
 // JSON decoding belongs to the transport adapter; the core accepts typed rows.
-func (uc *UseCase) ImportEligibility(ctx context.Context, rows []EligibilityInput, actor string) ([]model.CreditEligibilityEntry, error) {
-	if len(rows) == 0 || len(rows) > uc.importMaxItems {
-		return nil, invalidInput("rows")
-	}
+func (uc *UseCase) ImportEligibility(ctx context.Context, commandID uuid.UUID, rows []EligibilityInput, actor string) ([]model.CreditEligibilityEntry, error) {
+	return uc.importEligibility(ctx, commandID, "credit.eligibility.import", rows, actor)
+}
+
+// PutEligibility adds an alias or changes/removes a person's group. It has a
+// separate operation identity from a one-row batch import.
+func (uc *UseCase) PutEligibility(ctx context.Context, commandID uuid.UUID, row EligibilityInput, actor string) ([]model.CreditEligibilityEntry, error) {
+	return uc.importEligibility(ctx, commandID, "credit.eligibility.put", []EligibilityInput{row}, actor)
+}
+
+func (uc *UseCase) importEligibility(
+	ctx context.Context,
+	commandID uuid.UUID,
+	operation string,
+	rows []EligibilityInput,
+	actor string,
+) ([]model.CreditEligibilityEntry, error) {
 	if !validActor(actor) {
 		return nil, invalidInput("actor")
 	}
-	// Reject contradictory memberships in one batch rather than letting the
-	// result depend on input row order. Multiple aliases for a person are valid.
-	groups := make(map[string]*string, len(rows))
-	mobiles := make(map[string]string, len(rows))
-	for _, row := range rows {
-		if !nationalCodePattern.MatchString(row.NationalCode) {
-			return nil, invalidInput("national_code")
-		}
-		if !mobilePattern.MatchString(row.MobileE164) {
-			return nil, invalidInput("mobile_e164")
-		}
-		if g, ok := groups[row.NationalCode]; ok && !sameGroup(g, row.GroupCode) {
-			return nil, invalidInput("group_code")
-		}
-		groups[row.NationalCode] = row.GroupCode
-		if n, ok := mobiles[row.MobileE164]; ok && n != row.NationalCode {
-			return nil, identityConflict()
-		}
-		mobiles[row.MobileE164] = row.NationalCode
-	}
-	out := make([]model.CreditEligibilityEntry, 0, len(rows))
-	err := uc.tx(ctx, true, func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) error {
-		now := uc.clock.Now().UTC()
-		for _, row := range rows {
-			entry, err := RegisterEligibilityInTx(ctx, q, row, actor, now)
-			if err != nil {
-				return err
+	intent := struct {
+		Actor string
+		Rows  []EligibilityInput
+	}{actor, rows}
+
+	return runConfigurationCommand(ctx, uc, commandID, operation, intent,
+		func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) ([]model.CreditEligibilityEntry, error) {
+			if err := prevalidateImportBatch(rows, uc.importMaxItems); err != nil {
+				return nil, err
 			}
-			out = append(out, entry)
-			if err := uc.auditChange(ctx, tx, actor, "credit_eligibility.put", "credit_eligibility", entry.ID.String(), map[string]any{"group_code": row.GroupCode}, now); err != nil {
-				return err
+
+			now := uc.clock.Now().UTC()
+			out := make([]model.CreditEligibilityEntry, 0, len(rows))
+			for _, row := range rows {
+				entry, err := RegisterEligibilityInTx(ctx, q, row, actor, now)
+				if err != nil {
+					return nil, err
+				}
+
+				out = append(out, entry)
+				if err := uc.auditChange(ctx, tx, actor, "credit_eligibility.put", "credit_eligibility", entry.ID.String(),
+					map[string]any{"group_code": row.GroupCode}, now); err != nil {
+					return nil, err
+				}
 			}
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+
+			return out, nil
+		})
 }
 
 func (uc *UseCase) GetEligibility(ctx context.Context, id uuid.UUID) (EligibilityOutput, error) {
@@ -184,4 +186,34 @@ func (uc *UseCase) ListEligibility(ctx context.Context, group *string, after *uu
 		return err
 	})
 	return out, err
+}
+func prevalidateImportBatch(rows []EligibilityInput, importMaxItems int) error {
+	if len(rows) == 0 || len(rows) > importMaxItems {
+		return invalidInput("rows")
+	}
+
+	groups := make(map[string]*string, len(rows))
+	mobiles := make(map[string]string, len(rows))
+	for _, row := range rows {
+		if !nationalCodePattern.MatchString(row.NationalCode) {
+			return invalidInput("national_code")
+		}
+
+		if !mobilePattern.MatchString(row.MobileE164) {
+			return invalidInput("mobile_e164")
+		}
+
+		if g, ok := groups[row.NationalCode]; ok && !sameGroup(g, row.GroupCode) {
+			return invalidInput("group_code")
+		}
+
+		groups[row.NationalCode] = row.GroupCode
+		if n, ok := mobiles[row.MobileE164]; ok && n != row.NationalCode {
+			return identityConflict()
+		}
+
+		mobiles[row.MobileE164] = row.NationalCode
+	}
+
+	return nil
 }

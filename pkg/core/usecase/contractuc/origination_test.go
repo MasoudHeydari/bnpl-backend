@@ -536,7 +536,7 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 		Return(model.MerchantProfile{ID: merchantProfileID, Jurisdiction: model.IRJurisdiction}, nil).
 		Once()
 	deps.creditAccountTx.EXPECT().
-		LockByCustomerIDAndCurrency(ctx, customerID, model.IRRCurrency).
+		LockByCustomerIDCurrencyAndKind(ctx, customerID, model.IRRCurrency, model.PayNextMonthCreditKind).
 		Return(model.CreditAccount{
 			ID:               creditAccountID,
 			CustomerID:       customerID,

@@ -361,6 +361,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			ctx,
 			tx,
 			customerID,
+			input.Currency,
 			now,
 		); guardErr != nil {
 			if !cerr.IsCode(guardErr, cerr.CodeConflict) {

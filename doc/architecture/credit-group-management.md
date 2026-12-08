@@ -44,6 +44,14 @@ allocation.
 | Max body | `CREDIT_ELIGIBILITY_IMPORT_MAX_BODY_BYTES` | 2 MiB |
 
 The import is **atomic**: validation failure rolls back the whole batch.
+The batch endpoint, single eligibility write and group metadata write require a
+canonical nonzero UUID in `Idempotency-Key`. Reuse it for retries with the
+same actor and ordered input. The first successful execution stores its exact
+result in `admin_command_receipts`, in the transaction that appends group
+membership and writes the audit outbox. A replay does not add history, enqueue
+work or change the current group, even after a later removal or transfer.
+Changing the actor, operation or payload for the same key returns
+`409 IDEMPOTENCY_CONFLICT`. A genuinely new mutation uses a new UUID.
 Configure via `configs/runtime.yaml` → `credit_eligibility.import_*`.
 
 ## Policy Maker `credit_group` scope

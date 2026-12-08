@@ -4,72 +4,63 @@ import (
 	"context"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/businesspartnerrp"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// Verify GuaranteeRepo implements the core guarantee credit account contract.
 var _ repo.GuaranteeCreditAccount = (*GuaranteeRepo)(nil)
 
-// GuaranteeRepo is the PostgreSQL implementation of the guarantee credit
-// account read port. It is stateless and safe for concurrent reuse.
 type GuaranteeRepo struct{}
 
-// NewGuaranteeRepo returns a stateless PostgreSQL guarantee credit account repository.
-func NewGuaranteeRepo() *GuaranteeRepo {
-	return &GuaranteeRepo{}
-}
+// NewGuaranteeRepo constructs the transaction-scoped commitment reader.
+func NewGuaranteeRepo() *GuaranteeRepo { return &GuaranteeRepo{} }
 
-// Conn binds the repository to a non-transactional connection scope.
 func (r *GuaranteeRepo) Conn(c repo.Conn) repo.GuaranteeCreditAccountConnQueryer {
-	return guaranteeConnQueryer{Conn: postgres.MustConn(c)}
+	return guaranteeReader[*postgres.Conn]{postgres.MustConn(c)}
 }
 
-type guaranteeConnQueryer struct {
-	*postgres.Conn
+// Tx binds the commitment reader to the existing transaction.
+func (r *GuaranteeRepo) Tx(t repo.Tx) repo.GuaranteeCreditAccountTxQueryer {
+	return guaranteeTx{guaranteeReader[*postgres.Tx]{postgres.MustTx(t)}}
 }
 
-// Verify guaranteeConnQueryer implements the core guarantee credit account connection queryer contract.
-var _ repo.GuaranteeCreditAccountConnQueryer = (*guaranteeConnQueryer)(nil)
+type guaranteeReader[Q postgres.Queryer] struct{ q Q }
+type guaranteeTx struct{ guaranteeReader[*postgres.Tx] }
 
-// ListOrganizationalByBusinessPartner returns the accounts that draw on the
-// business partner's guarantee.
-func (q guaranteeConnQueryer) ListOrganizationalByBusinessPartner(
-	ctx context.Context,
-	businessPartnerID model.BusinessPartnerID,
-	currency model.Currency,
-) ([]model.CreditAccount, error) {
-	return ListOrganizationalByBusinessPartner(ctx, q.Conn, businessPartnerID, currency)
+func (r guaranteeTx) LockBusinessPartner(ctx context.Context, id model.BusinessPartnerID) (model.BusinessPartner, error) {
+	return businesspartnerrp.LockByID(ctx, r.q, id)
+}
+func (r guaranteeTx) GetBusinessPartner(ctx context.Context, id model.BusinessPartnerID) (model.BusinessPartner, error) {
+	return businesspartnerrp.GetByID(ctx, r.q, id)
 }
 
-// ListOrganizationalByBusinessPartner lists credit accounts of credit owners
-// whose open membership belongs to the partner and whose credit scope is
-// organizational.
-func ListOrganizationalByBusinessPartner[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	businessPartnerID model.BusinessPartnerID,
-	currency model.Currency,
-) ([]model.CreditAccount, error) {
-	const query = `SELECT` + creditAccountColumns + `
-FROM credit_accounts
-WHERE currency = $2
-	AND credit_owner_id IN (
-		SELECT o.id
-		FROM credit_owners o
-		JOIN business_partner_memberships m ON m.id = o.open_membership_id
-		WHERE m.business_partner_id = $1
-			AND o.credit_scope = 'organizational'
-			AND m.status IN ('pending', 'active', 'suspended', 'pending_termination')
-	)
-ORDER BY created_at, id`
-
-	return postgres.QueryAll[model.CreditAccount](
-		ctx,
-		q,
-		"list organizational credit accounts by business partner",
-		query,
-		businessPartnerID,
-		currency,
-	)
+func (r guaranteeReader[Q]) ListOrganizationalByBusinessPartner(ctx context.Context, partner model.BusinessPartnerID, currency model.Currency) ([]model.GuaranteeAccountCommitment, error) {
+	// Historical membership attribution survives scope changes. A checkout
+	// claim alone is not financial exposure. For a durable pending contract
+	// count principal that remains after the initial payment (or all principal
+	// for merchant funding). Pending->active and posting exposure are atomic;
+	// a single SELECT observes one side or the other, never both.
+	const query = `SELECT attributed.* FROM (
+		SELECT ` + creditAccountColumns + `,
+		EXISTS (SELECT 1 FROM credit_owners o
+			WHERE o.id = a.credit_owner_id
+				AND o.credit_scope = 'organizational'
+				AND o.open_membership_id = a.membership_id
+				AND o.scope_generation = a.scope_generation) AS current_attribution,
+		COALESCE((SELECT GREATEST(0, c.approved_financed_amount_minor -
+			CASE WHEN da.initial_payment_required THEN COALESCE(i.principal_amount_minor, 0) ELSE 0 END)
+			FROM contracts c
+			LEFT JOIN checkout_decision_allocations da ON da.decision_id = c.decision_id
+			LEFT JOIN installments i ON i.contract_id = c.id AND i.installment_order = 1
+			WHERE c.credit_owner_id = a.credit_owner_id
+				AND c.credit_account_id = a.id AND c.status = 'payment_pending'), 0) AS pending_principal
+		FROM credit_accounts a
+		WHERE a.credit_scope = 'organizational'
+			AND a.currency = $2
+			AND a.membership_id IN (
+				SELECT m.id FROM business_partner_memberships m WHERE m.business_partner_id = $1
+			)
+	) attributed`
+	return postgres.QueryAll[model.GuaranteeAccountCommitment](ctx, r.q, "load guarantor account commitments", query, partner, currency)
 }

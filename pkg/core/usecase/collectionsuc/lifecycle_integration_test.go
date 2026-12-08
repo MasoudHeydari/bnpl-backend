@@ -835,6 +835,10 @@ func TestPostgreSQLCollections_ReconciledSettlementTriggersRecovery(t *testing.T
 	var attempt model.PaymentAttemptID
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT id FROM payment_attempts WHERE financial_payment_intent_id=$1`, input.PaymentIntentID).Scan(&attempt))
 	f.exec(t, `UPDATE payment_attempts SET state='reconciliation_required',reconciliation_reason='financial_core_status_still_unknown',reconciliation_requested_at=$2,reconciliation_attempt_count=1 WHERE id=$1`, attempt, f.now)
+	individualDeny := f.denyAllocationForInstallment(t, installment)
+	useRestrictedRuntime(t, f)
+	individualDeny(t)
+
 	_, e := f.uc.AssessCustomer(f.ctx, customer)
 	require.NoError(t, e)
 	uc, e := reconciliationuc.New(f.pool, result, inboxrp.New(), outboxrp.New(), paymentattemptrp.New(), contractrp.New(), installmentrp.New(), installmentchargerp.New(), creditaccountrp.New(), sha256fingerprint.New(), uuidgen.New(), "fc.reconciliation.acks", "bnpl.audit.events.v1", time.Second, time.Minute, f.clk, lognoop.New(), newFinancialCorePaymentReconciliationObserver())
@@ -846,8 +850,12 @@ func TestPostgreSQLCollections_ReconciledSettlementTriggersRecovery(t *testing.T
 	require.Equal(t, reconciliationuc.ProcessResultResolvedSucceeded, got.Result)
 	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM default_episodes WHERE customer_id=$1 AND status='recovered'`, customer))
 	require.Equal(t, 100, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
-	_, e = uc.Process(f.ctx, message)
+	got, e = uc.Process(f.ctx, message)
 	require.NoError(t, e)
+	require.Equal(t, reconciliationuc.ProcessResultAlreadyProcessed, got.Result)
+	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM credit_transactions WHERE reference_id=$1 AND type='exposure_decreased'`, installment))
+	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM installments WHERE id=$1 AND status='paid' AND paid_amount_minor=100`, installment))
+	individualDeny(t)
 	require.Equal(t, 100, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
 }
 

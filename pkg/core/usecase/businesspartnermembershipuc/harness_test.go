@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
-	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -30,6 +29,7 @@ type membershipHarness struct {
 	memberships   *fakeMemberships
 	creditOwners  *fakeCreditOwners
 	decisionStore *decisionStore
+	validator     *noopPartnerValidator
 	partnerID     model.BusinessPartnerID
 	creditOwnerID model.CreditOwnerID
 	actorID       uuid.UUID
@@ -47,6 +47,7 @@ func newMembershipHarness(t *testing.T) *membershipHarness {
 	memberships := newFakeMemberships()
 	creditOwners := newFakeCreditOwners()
 	store := &decisionStore{byKey: map[string]model.Decision{}, byID: map[model.DecisionID]model.Decision{}}
+	validator := &noopPartnerValidator{}
 	now := time.Date(2026, time.December, 5, 14, 0, 0, 0, time.UTC)
 
 	pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).
@@ -93,8 +94,8 @@ func newMembershipHarness(t *testing.T) *membershipHarness {
 		memberships,
 		creditOwners,
 		decision,
-		noopPartnerValidator{},
-		sha256fingerprint.New(),
+		validator,
+		&fakeReceipts{rows: map[uuid.UUID]repo.CommandReceipt{}},
 		adapterclock.NewFixed(now, time.UTC),
 	)
 	require.NoError(t, err)
@@ -109,6 +110,7 @@ func newMembershipHarness(t *testing.T) *membershipHarness {
 		memberships:   memberships,
 		creditOwners:  creditOwners,
 		decisionStore: store,
+		validator:     validator,
 		partnerID:     model.BusinessPartnerID(uuid.New()),
 		creditOwnerID: model.CreditOwnerID(uuid.New()),
 		actorID:       uuid.New(),
@@ -118,14 +120,19 @@ func newMembershipHarness(t *testing.T) *membershipHarness {
 
 func (h *membershipHarness) seedActiveMembership() model.BusinessPartnerMembership {
 	membership := model.BusinessPartnerMembership{
-		ID:                model.BusinessPartnerMembershipID(uuid.New()),
-		BusinessPartnerID: h.partnerID,
-		CreditOwnerID:     h.creditOwnerID,
-		Status:            model.ActiveBusinessPartnerMembershipStatus,
-		CreatedAt:         h.now,
-		UpdatedAt:         h.now,
+		ID:                    model.BusinessPartnerMembershipID(uuid.New()),
+		EligibilityDecisionID: model.DecisionID(uuid.New()),
+		BusinessPartnerID:     h.partnerID,
+		CreditOwnerID:         h.creditOwnerID,
+		Status:                model.ActiveBusinessPartnerMembershipStatus,
+		CreatedAt:             h.now,
+		UpdatedAt:             h.now,
 	}
 	h.memberships.put(membership)
+	if err := h.memberships.Tx(nil).InsertEligibility(context.Background(), membership.EligibilityDecisionID, membership.BusinessPartnerID, membership.CreditOwnerID); err != nil {
+		panic(err)
+	}
+
 	h.creditOwners.put(h.creditOwnerID, membership.ID)
 
 	return membership
@@ -140,13 +147,20 @@ func (h *membershipHarness) commandInput(membershipID model.BusinessPartnerMembe
 	}
 }
 
-type noopPartnerValidator struct{}
+type noopPartnerValidator struct {
+	externalErr error
+	localErr    error
+}
 
-func (noopPartnerValidator) ValidatePartnerForCredit(
+func (n *noopPartnerValidator) ValidatePartnerForCreditTx(context.Context, repo.Tx, model.BusinessPartnerID) error {
+	return n.localErr
+}
+
+func (n *noopPartnerValidator) ValidatePartnerForCredit(
 	_ context.Context,
 	_ model.BusinessPartnerID,
 ) (model.BusinessPartner, error) {
-	return model.BusinessPartner{}, nil
+	return model.BusinessPartner{}, n.externalErr
 }
 
 type decisionStore struct {
@@ -263,12 +277,13 @@ func (s *decisionStore) seed(decision model.Decision) {
 }
 
 type fakeMemberships struct {
-	mu   sync.Mutex
-	byID map[model.BusinessPartnerMembershipID]model.BusinessPartnerMembership
+	mu            sync.Mutex
+	byID          map[model.BusinessPartnerMembershipID]model.BusinessPartnerMembership
+	eligibilities map[model.DecisionID]model.BusinessPartnerMembershipEligibility
 }
 
 func newFakeMemberships() *fakeMemberships {
-	return &fakeMemberships{byID: map[model.BusinessPartnerMembershipID]model.BusinessPartnerMembership{}}
+	return &fakeMemberships{byID: map[model.BusinessPartnerMembershipID]model.BusinessPartnerMembership{}, eligibilities: map[model.DecisionID]model.BusinessPartnerMembershipEligibility{}}
 }
 
 func (f *fakeMemberships) put(m model.BusinessPartnerMembership) {
@@ -327,16 +342,47 @@ func (q fakeMembershipQueryer) LockOpenByCreditOwner(
 	return model.BusinessPartnerMembership{}, cerr.ResourceNotFound(errors.New("not found"))
 }
 
+func (q fakeMembershipQueryer) InsertEligibility(_ context.Context, d model.DecisionID, p model.BusinessPartnerID, o model.CreditOwnerID) error {
+	q.store.mu.Lock()
+	defer q.store.mu.Unlock()
+	q.store.eligibilities[d] = model.BusinessPartnerMembershipEligibility{DecisionID: d, BusinessPartnerID: p, CreditOwnerID: o}
+	return nil
+}
+
+func (q fakeMembershipQueryer) GetEligibility(_ context.Context, d model.DecisionID) (model.BusinessPartnerMembershipEligibility, error) {
+	q.store.mu.Lock()
+	defer q.store.mu.Unlock()
+	b, ok := q.store.eligibilities[d]
+	if !ok {
+		return b, cerr.ResourceNotFound(errors.New("eligibility not found"))
+	}
+
+	for id, membership := range q.store.byID {
+		if membership.EligibilityDecisionID == d {
+			b.ConsumedBy = &id
+			break
+		}
+	}
+
+	return b, nil
+}
+
 func (q fakeMembershipQueryer) Insert(
 	_ context.Context,
-	_ model.BusinessPartnerID,
-	_ model.CreditOwnerID,
-	_ model.BusinessPartnerMembershipStatus,
-	_ *model.DecisionID,
-	_ time.Time,
-	_ time.Time,
+	p model.BusinessPartnerID,
+	o model.CreditOwnerID,
+	status model.BusinessPartnerMembershipStatus,
+	eligibility model.DecisionID,
+	last *model.DecisionID,
+	createdAt time.Time,
+	updatedAt time.Time,
 ) (model.BusinessPartnerMembership, error) {
-	return model.BusinessPartnerMembership{}, errors.New("not implemented")
+	m := model.BusinessPartnerMembership{
+		ID: model.BusinessPartnerMembershipID(uuid.New()), BusinessPartnerID: p, CreditOwnerID: o,
+		Status: status, EligibilityDecisionID: eligibility, LastDecisionID: last, CreatedAt: createdAt, UpdatedAt: updatedAt,
+	}
+	q.store.put(m)
+	return m, nil
 }
 
 func (q fakeMembershipQueryer) UpdateStatus(
@@ -354,9 +400,29 @@ func (q fakeMembershipQueryer) UpdateStatus(
 		return model.BusinessPartnerMembership{}, cerr.ResourceNotFound(errors.New("membership not found"))
 	}
 
+	if status == model.PendingTerminationBusinessPartnerMembershipStatus {
+		previous := membership.Status
+		membership.TerminationPriorStatus = &previous
+		membership.TerminationRequestedAt = &at
+	} else {
+		membership.TerminationPriorStatus = nil
+		membership.TerminationRequestedAt = nil
+	}
+
+	if status == model.SuspendedBusinessPartnerMembershipStatus && membership.Status == model.ActiveBusinessPartnerMembershipStatus {
+		membership.SuspendedAt = &at
+	}
+
+	if status == model.TerminatedBusinessPartnerMembershipStatus {
+		membership.TerminatedAt = &at
+	}
+
 	membership.Status = status
 	membership.UpdatedAt = at
-	membership.LastDecisionID = lastDecisionID
+	if lastDecisionID != nil {
+		membership.LastDecisionID = lastDecisionID
+	}
+
 	q.store.byID[id] = membership
 
 	return membership, nil
@@ -559,7 +625,7 @@ func (fakePartnerQueryer) LockByID(
 	_ context.Context,
 	id model.BusinessPartnerID,
 ) (model.BusinessPartner, error) {
-	return model.BusinessPartner{ID: id}, nil
+	return model.BusinessPartner{ID: id, Status: model.ActiveBusinessPartnerStatus}, nil
 }
 
 func (fakePartnerQueryer) UpdateStatus(
@@ -596,4 +662,34 @@ func idempotencyConflict(cause error) error {
 			},
 		},
 	)
+}
+
+type fakeReceipts struct {
+	mu   sync.Mutex
+	rows map[uuid.UUID]repo.CommandReceipt
+}
+
+func (s *fakeReceipts) Lock(context.Context, repo.Tx, uuid.UUID) error { return nil }
+func (s *fakeReceipts) Read(ctx context.Context, _ repo.Conn, id uuid.UUID) (repo.CommandReceipt, error) {
+	return s.Get(ctx, nil, id)
+}
+func (s *fakeReceipts) Get(_ context.Context, _ repo.Tx, id uuid.UUID) (repo.CommandReceipt, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	row, ok := s.rows[id]
+	if !ok {
+		return row, cerr.ResourceNotFound(errors.New("receipt not found"))
+	}
+
+	return row, nil
+}
+func (s *fakeReceipts) Insert(_ context.Context, _ repo.Tx, r repo.CommandReceipt) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.rows[r.ID]; ok {
+		return cerr.Conflict(errors.New("receipt exists"))
+	}
+
+	s.rows[r.ID] = r
+	return nil
 }

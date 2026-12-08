@@ -1363,6 +1363,7 @@ func (g *orderCreditGuard) AssertNewCreditAllowed(
 	context.Context,
 	repo.Tx,
 	model.CustomerID,
+	model.Currency,
 	time.Time,
 ) error {
 	g.calls = append(g.calls, "assert")

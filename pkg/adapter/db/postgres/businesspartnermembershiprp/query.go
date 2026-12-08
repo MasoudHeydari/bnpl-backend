@@ -18,11 +18,13 @@ const (
 	id,
 	business_partner_id,
 	credit_owner_id,
+	eligibility_decision_id,
 	status,
 	created_at,
 	updated_at,
 	suspended_at,
 	termination_requested_at,
+	termination_prior_status,
 	terminated_at,
 	last_decision_id
 `
@@ -38,6 +40,7 @@ func Insert[Q postgres.Queryer](
 	businessPartnerID model.BusinessPartnerID,
 	creditOwnerID model.CreditOwnerID,
 	status model.BusinessPartnerMembershipStatus,
+	eligibilityDecisionID model.DecisionID,
 	lastDecisionID *model.DecisionID,
 	createdAt time.Time,
 	updatedAt time.Time,
@@ -77,12 +80,13 @@ func Insert[Q postgres.Queryer](
 INSERT INTO business_partner_memberships (
 	business_partner_id,
 	credit_owner_id,
+	eligibility_decision_id,
 	status,
 	last_decision_id,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING` + membershipColumns
 
 	return postgres.QueryOne[model.BusinessPartnerMembership](
@@ -92,6 +96,7 @@ RETURNING` + membershipColumns
 		query,
 		businessPartnerID,
 		creditOwnerID,
+		eligibilityDecisionID,
 		status,
 		postgres.Nullable(lastDecisionID),
 		createdAt,
@@ -184,14 +189,15 @@ func UpdateStatus[Q postgres.Queryer](
 		return model.BusinessPartnerMembership{}, err
 	}
 
-	// Lifecycle timestamps are stamped once and then preserved so history
-	// survives later transitions (for example reactivation after suspension).
+	// A request captures the actual source status and clears both live request
+	// fields when ending; Decision and receipt history remain immutable.
 	const query = `
 UPDATE business_partner_memberships
 SET
 	status = $2::text,
-	suspended_at = CASE WHEN $2::text = 'suspended' THEN $3::timestamptz ELSE suspended_at END,
-	termination_requested_at = CASE WHEN $2::text = 'pending_termination' THEN $3::timestamptz ELSE termination_requested_at END,
+	suspended_at = CASE WHEN $2::text = 'suspended' AND status = 'active' THEN $3::timestamptz ELSE suspended_at END,
+	termination_requested_at = CASE WHEN $2::text = 'pending_termination' THEN $3::timestamptz ELSE NULL END,
+	termination_prior_status = CASE WHEN $2::text = 'pending_termination' THEN status ELSE NULL END,
 	terminated_at = CASE WHEN $2::text = 'terminated' THEN $3::timestamptz ELSE NULL END,
 	last_decision_id = COALESCE($4::uuid, last_decision_id),
 	updated_at = $3::timestamptz
@@ -248,4 +254,27 @@ LIMIT $2`
 	}
 
 	return memberships, nil
+}
+
+// InsertEligibility binds an approved decision to its partner and owner.
+func InsertEligibility[Q postgres.Queryer](ctx context.Context, q Q, decisionID model.DecisionID, partner model.BusinessPartnerID, owner model.CreditOwnerID) error {
+	const query = `
+INSERT INTO business_partner_membership_eligibilities (decision_id, business_partner_id, credit_owner_id)
+VALUES ($1, $2, $3)
+RETURNING decision_id`
+	type inserted struct {
+		DecisionID model.DecisionID `db:"decision_id"`
+	}
+	_, err := postgres.QueryOne[inserted](ctx, q, "insert partner membership eligibility", query, decisionID, partner, owner)
+	return err
+}
+
+// GetEligibility loads the approval and the membership that consumed it.
+func GetEligibility[Q postgres.Queryer](ctx context.Context, q Q, decisionID model.DecisionID) (model.BusinessPartnerMembershipEligibility, error) {
+	const query = `
+SELECT e.decision_id, e.business_partner_id, e.credit_owner_id, m.id AS consumed_by
+FROM business_partner_membership_eligibilities e
+LEFT JOIN business_partner_memberships m ON m.eligibility_decision_id = e.decision_id
+WHERE e.decision_id = $1`
+	return postgres.QueryOne[model.BusinessPartnerMembershipEligibility](ctx, q, "get partner membership eligibility", query, decisionID)
 }

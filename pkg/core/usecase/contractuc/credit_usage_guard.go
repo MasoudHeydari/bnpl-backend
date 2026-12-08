@@ -23,6 +23,7 @@ type NewCreditUsageGuard interface {
 		ctx context.Context,
 		tx repo.Tx,
 		customerID model.CustomerID,
+		currency model.Currency,
 		now time.Time,
 	) error
 }
@@ -45,6 +46,7 @@ func (AllowAllNewCreditUsage) AssertNewCreditAllowed(
 	context.Context,
 	repo.Tx,
 	model.CustomerID,
+	model.Currency,
 	time.Time,
 ) error {
 	return nil

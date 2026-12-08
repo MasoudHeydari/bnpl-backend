@@ -2,18 +2,20 @@ package agreementuc
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
 )
 
 // ErrGuaranteeCapacityExceeded reports that a business partner's guarantee is
 // over-committed or cannot cover an additional amount.
-var ErrGuaranteeCapacityExceeded = errors.New("guarantee capacity exceeded")
+var ErrGuaranteeCapacityExceeded = purchasegate.ErrGuaranteeCapacityExceeded
 
 var _ businesspartneruc.GuaranteeValidator = (*GuaranteeValidator)(nil)
 
@@ -26,10 +28,8 @@ var _ businesspartneruc.GuaranteeValidator = (*GuaranteeValidator)(nil)
 // can still draw (model.ComputeGuaranteeCapacity). When several guarantees
 // are effective, the one with the least remaining capacity decides.
 //
-// Every failure, including a lookup error, denies the guarantee (fail
-// closed). The checks are read-only and not a reservation: callers that
-// commit credit must run AssertCapacity while holding the credit owner lock
-// so concurrent commitments serialize.
+// New commitments and partner lifecycle writes hold the same Partner row
+// fence; no transaction path opens a nested connection.
 type GuaranteeValidator struct {
 	pool       repo.Pool
 	agreements repo.Agreement
@@ -87,125 +87,145 @@ func (v *GuaranteeValidator) EnsureActiveGuarantee(
 	return nil
 }
 
-// AssertCapacity returns the guarantee capacity and nil only when the partner
-// has an effective guarantee, is not over-committed, and can cover
-// additionalMinor more minor units.
-func (v *GuaranteeValidator) AssertCapacity(
-	ctx context.Context,
-	businessPartnerID model.BusinessPartnerID,
-	additionalMinor uint64,
-) (model.GuaranteeCapacity, error) {
-	const op = "agreementuc.GuaranteeValidator.AssertCapacity"
-
-	capacity, err := v.Capacity(ctx, businessPartnerID)
-	if err != nil {
-		return model.GuaranteeCapacity{}, fmt.Errorf("%s: %w", op, err)
-	}
-
-	if capacity.IsOverCommitted() {
-		return capacity, fmt.Errorf(
-			"%s: %w: committed %d exceeds guaranteed %d",
-			op,
-			ErrGuaranteeCapacityExceeded,
-			capacity.Used,
-			capacity.GuaranteedLimit,
-		)
-	}
-
-	if !capacity.CanCommit(additionalMinor) {
-		return capacity, fmt.Errorf(
-			"%s: %w: requested %d exceeds remaining %d",
-			op,
-			ErrGuaranteeCapacityExceeded,
-			additionalMinor,
-			capacity.Remaining,
-		)
-	}
-
-	return capacity, nil
-}
-
-// Capacity returns the current guarantee capacity of the partner. It returns
-// businesspartneruc.ErrGuaranteeRequired when no effective, fully accepted
-// guarantee exists.
-func (v *GuaranteeValidator) Capacity(
-	ctx context.Context,
-	businessPartnerID model.BusinessPartnerID,
-) (model.GuaranteeCapacity, error) {
-	const op = "agreementuc.GuaranteeValidator.Capacity"
-
-	if businessPartnerID.IsZero() {
-		return model.GuaranteeCapacity{}, fmt.Errorf(
-			"%s: %w: business partner id is required",
-			op,
-			businesspartneruc.ErrGuaranteeRequired,
-		)
-	}
-
-	var (
-		capacity model.GuaranteeCapacity
-		found    bool
-	)
-
-	err := v.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		agreementQ := v.agreements.Conn(conn)
-		accountQ := v.accounts.Conn(conn)
-
-		now := v.clock.Now()
-
-		candidates, err := agreementQ.ListEffectiveForBusinessPartner(
-			ctx,
-			businessPartnerID,
-			model.OrganizationalCreditGuaranteeAgreementType,
-			now,
-		)
-		if err != nil {
-			return fmt.Errorf("%s: list effective guarantees: %w", op, err)
-		}
-
-		for _, agreement := range candidates {
-			if !agreement.IsEffectiveAt(now) {
-				continue
-			}
-
-			acceptances, err := agreementQ.ListAcceptances(ctx, agreement.ID)
-			if err != nil {
-				return fmt.Errorf("%s: list acceptances: %w", op, err)
-			}
-
-			if !agreement.HasRequiredAcceptances(acceptances) {
-				continue
-			}
-
-			accounts, err := accountQ.ListOrganizationalByBusinessPartner(
-				ctx,
-				businessPartnerID,
-				agreement.GuaranteedLimitCurrency,
-			)
-			if err != nil {
-				return fmt.Errorf("%s: list member credit accounts: %w", op, err)
-			}
-
-			computed, err := agreement.GuaranteeCapacity(accounts, now)
-			if err != nil {
-				return fmt.Errorf("%s: compute capacity: %w", op, err)
-			}
-
-			if !found || computed.Remaining < capacity.Remaining {
-				capacity = computed
-				found = true
-			}
-		}
-
-		return nil
-	})
+// AssertCapacity is the advisory partner view. Allocation and checkout
+// instead evaluate under the shared caller-owned transaction/fence.
+func (v *GuaranteeValidator) AssertCapacity(ctx context.Context, id model.BusinessPartnerID, additionalMinor uint64) (model.GuaranteeCapacity, error) {
+	cap, err := v.Capacity(ctx, id)
 	if err != nil {
 		return model.GuaranteeCapacity{}, err
+	}
+	if cap.IsOverCommitted() || !cap.CanCommit(additionalMinor) {
+		return cap, ErrGuaranteeCapacityExceeded
+	}
+	return cap, nil
+}
+
+// Capacity supplies the configured product-currency administrative view.
+func (v *GuaranteeValidator) Capacity(ctx context.Context, id model.BusinessPartnerID) (out model.GuaranteeCapacity, err error) {
+	err = v.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
+		return c.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
+			out, err = v.capacityTx(ctx, tx, id, model.IRRCurrency, v.clock.Now(), nil)
+			return err
+		})
+	})
+	return out, err
+}
+
+// EnsureActiveGuaranteeTx validates the partner's guarantee in the same
+// transaction. Membership lifecycle callers already hold the owner fence.
+func (v *GuaranteeValidator) EnsureActiveGuaranteeTx(ctx context.Context, tx repo.Tx, id model.BusinessPartnerID, currency model.Currency) error {
+	if _, err := v.accounts.Tx(tx).LockBusinessPartner(ctx, id); err != nil {
+		return err
+	}
+
+	_, err := v.capacityTx(ctx, tx, id, currency, v.clock.Now(), nil)
+	return err
+}
+
+type limitChange struct {
+	previousID model.CreditAccountID
+	amount     uint64
+}
+
+func (v *GuaranteeValidator) capacityTx(ctx context.Context, tx repo.Tx, partner model.BusinessPartnerID, currency model.Currency, at time.Time, change *limitChange) (model.GuaranteeCapacity, error) {
+	const op = "agreementuc.GuaranteeValidator.capacityTx"
+	if partner.IsZero() {
+		return model.GuaranteeCapacity{}, fmt.Errorf("%s: missing partner: %w", op, businesspartneruc.ErrGuaranteeRequired)
+	}
+
+	if !currency.IsValid() {
+		return model.GuaranteeCapacity{}, fmt.Errorf("%s: invalid currency", op)
+	}
+
+	agreementQ := v.agreements.Tx(tx)
+	candidates, err := agreementQ.ListEffectiveForBusinessPartner(ctx, partner, model.OrganizationalCreditGuaranteeAgreementType, at)
+	if err != nil {
+		return model.GuaranteeCapacity{}, fmt.Errorf("%s: list effective guarantees: %w", op, err)
+	}
+
+	// For one currency, every effective guarantee sees the same committed
+	// accounts. Preserve the existing conservative least-capacity rule by
+	// selecting the smallest validated ceiling, not comparing floored remaining.
+	var limit uint64
+	found := false
+	for _, a := range candidates {
+		if a.GuaranteedLimitCurrency != currency || !a.IsEffectiveAt(at) {
+			continue
+		}
+
+		acceptances, e := agreementQ.ListAcceptances(ctx, a.ID)
+		if e != nil {
+			return model.GuaranteeCapacity{}, fmt.Errorf("%s: list acceptances: %w", op, e)
+		}
+
+		if a.HasRequiredAcceptances(acceptances) && (!found || a.GuaranteedLimitMinor < limit) {
+			limit, found = a.GuaranteedLimitMinor, true
+		}
 	}
 
 	if !found {
 		return model.GuaranteeCapacity{}, fmt.Errorf("%s: %w", op, businesspartneruc.ErrGuaranteeRequired)
 	}
 
+	accounts, err := v.accounts.Tx(tx).ListOrganizationalByBusinessPartner(ctx, partner, currency)
+	if err != nil {
+		return model.GuaranteeCapacity{}, fmt.Errorf("%s: list member commitments: %w", op, err)
+	}
+
+	var projected *model.GuaranteeAccountCommitment
+	if change != nil {
+		var prior model.GuaranteeAccountCommitment
+		if change.previousID.IsZero() {
+			prior = model.GuaranteeAccountCommitment{CreditAccount: model.CreditAccount{Currency: currency}, CurrentAttribution: true}
+		} else {
+			for _, a := range accounts {
+				if a.ID == change.previousID {
+					prior = a
+					break
+				}
+			}
+			if prior.ID.IsZero() {
+				return model.GuaranteeCapacity{}, fmt.Errorf("%s: previous account is not committed to this partner", op)
+			}
+		}
+		adjusted, e := prior.WithLimit(change.amount)
+		if e != nil {
+			return model.GuaranteeCapacity{}, e
+		}
+
+		projected = &adjusted
+	}
+
+	capacity, err := model.ComputeProjectedGuaranteeCapacity(limit, currency, accounts, at, projected)
+	if err != nil {
+		return model.GuaranteeCapacity{}, fmt.Errorf("%s: compute capacity: %w", op, err)
+	}
+
+	if capacity.IsOverCommitted() {
+		return capacity, fmt.Errorf("%s: %w: committed %d exceeds guaranteed %d", op, ErrGuaranteeCapacityExceeded, capacity.Used, capacity.GuaranteedLimit)
+	}
+
 	return capacity, nil
+}
+
+// lockAgreementForWrite uses Partner → Agreement ordering for mutations that
+// may add or remove a guarantee. Agreement party binding is immutable.
+func (uc *UseCase) lockAgreementForWrite(ctx context.Context, tx repo.Tx, id model.AgreementID) (model.Agreement, error) {
+	q := uc.agreements.Tx(tx)
+	before, err := q.GetByID(ctx, id)
+	if err != nil {
+		return model.Agreement{}, err
+	}
+
+	if before.AgreementType == model.OrganizationalCreditGuaranteeAgreementType {
+		if before.BusinessPartnerID == nil {
+			return model.Agreement{}, cerr.InternalError(fmt.Errorf("guarantee has no business partner"))
+		}
+
+		if _, err := uc.guaranteeAccounts.Tx(tx).LockBusinessPartner(ctx, *before.BusinessPartnerID); err != nil {
+			return model.Agreement{}, err
+		}
+	}
+
+	return q.LockByID(ctx, id)
 }

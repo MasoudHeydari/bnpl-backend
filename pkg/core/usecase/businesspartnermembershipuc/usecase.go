@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
-	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -21,18 +20,22 @@ type PartnerValidator interface {
 		ctx context.Context,
 		businessPartnerID model.BusinessPartnerID,
 	) (model.BusinessPartner, error)
+
+	// ValidatePartnerForCreditTx checks BNPL state and the guarantee under
+	// the shared partner fence, using only the supplied transaction.
+	ValidatePartnerForCreditTx(context.Context, repo.Tx, model.BusinessPartnerID) error
 }
 
 // UseCase manages the membership lifecycle and credit scope of credit owners.
 type UseCase struct {
-	pool              repo.Pool
-	partners          repo.BusinessPartner
-	memberships       repo.BusinessPartnerMembership
-	creditOwners      repo.CreditOwner
-	decisions         repo.Decision
-	partnerValidator  PartnerValidator
-	fingerprintHasher fingerprint.Hasher
-	clock             clock.Clock
+	pool             repo.Pool
+	partners         repo.BusinessPartner
+	memberships      repo.BusinessPartnerMembership
+	creditOwners     repo.CreditOwner
+	decisions        repo.Decision
+	partnerValidator PartnerValidator
+	receipts         repo.CommandReceipts
+	clock            clock.Clock
 }
 
 // New constructs the membership lifecycle use case.
@@ -43,7 +46,7 @@ func New(
 	creditOwners repo.CreditOwner,
 	decisions repo.Decision,
 	partnerValidator PartnerValidator,
-	fingerprintHasher fingerprint.Hasher,
+	receipts repo.CommandReceipts,
 	clk clock.Clock,
 ) (*UseCase, error) {
 	const op = "businesspartnermembershipuc.New"
@@ -72,8 +75,8 @@ func New(
 		return nil, fmt.Errorf("%s: partner validator is required", op)
 	}
 
-	if fingerprintHasher == nil {
-		return nil, fmt.Errorf("%s: fingerprint hasher is required", op)
+	if receipts == nil {
+		return nil, fmt.Errorf("%s: command receipt repository is required", op)
 	}
 
 	if clk == nil {
@@ -81,13 +84,13 @@ func New(
 	}
 
 	return &UseCase{
-		pool:              pool,
-		partners:          partners,
-		memberships:       memberships,
-		creditOwners:      creditOwners,
-		decisions:         decisions,
-		partnerValidator:  partnerValidator,
-		fingerprintHasher: fingerprintHasher,
-		clock:             clk,
+		pool:             pool,
+		partners:         partners,
+		memberships:      memberships,
+		creditOwners:     creditOwners,
+		decisions:        decisions,
+		partnerValidator: partnerValidator,
+		receipts:         receipts,
+		clock:            clk,
 	}, nil
 }

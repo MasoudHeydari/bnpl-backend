@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -12,6 +14,12 @@ import (
 
 // CreatePlanInput describes a new Financing Plan.
 type CreatePlanInput struct {
+	// CommandID is the stable UUID of this mutation.
+	CommandID uuid.UUID
+
+	// Actor is the authenticated administrator.
+	Actor model.SubjectID
+
 	// Code is the unique stable machine code.
 	Code string
 
@@ -31,46 +39,38 @@ func (uc *UseCase) CreatePlan(ctx context.Context, input CreatePlanInput) (model
 	input.Code = strings.TrimSpace(input.Code)
 	input.Name = strings.TrimSpace(input.Name)
 
-	err := model.ValidateFinancingPlanCode(input.Code)
-	if err != nil {
-		return model.FinancingPlan{}, mapDomainError(fmt.Errorf("%s: %w", op, err))
-	}
+	return runCommand(ctx, uc, input.CommandID, input.Actor, "finance.plan.create", input,
+		func(ctx context.Context, tx repo.Tx, plan *model.FinancingPlan) error {
+			err := model.ValidateFinancingPlanCode(input.Code)
+			if err != nil {
+				return mapDomainError(fmt.Errorf("%s: %w", op, err))
+			}
 
-	err = model.ValidateFinancingPlanName(input.Name)
-	if err != nil {
-		return model.FinancingPlan{}, mapDomainError(fmt.Errorf("%s: %w", op, err))
-	}
+			err = model.ValidateFinancingPlanName(input.Name)
+			if err != nil {
+				return mapDomainError(fmt.Errorf("%s: %w", op, err))
+			}
 
-	if !input.CreditKind.IsValid() {
-		return model.FinancingPlan{}, cerr.InvalidArgument(
-			fmt.Errorf("%s: unregistered credit kind %q", op, input.CreditKind),
-		)
-	}
+			if !input.CreditKind.IsValid() {
+				return cerr.InvalidArgument(
+					fmt.Errorf("%s: unregistered credit kind %q", op, input.CreditKind),
+				)
+			}
 
-	var plan model.FinancingPlan
+			plansQ := uc.plans.Tx(tx)
 
-	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		plansQ := uc.plans.Tx(tx)
+			*plan, err = plansQ.Create(
+				ctx,
+				input.Code,
+				input.Name,
+				input.CreditKind,
+				model.DraftFinancingPlanStatus,
+				uc.clock.Now(),
+			)
+			if err != nil {
+				return fmt.Errorf("%s: create plan: %w", op, err)
+			}
 
-		var err error
-
-		plan, err = plansQ.Create(
-			ctx,
-			input.Code,
-			input.Name,
-			input.CreditKind,
-			model.DraftFinancingPlanStatus,
-			uc.clock.Now(),
-		)
-		if err != nil {
-			return fmt.Errorf("%s: create plan: %w", op, err)
-		}
-
-		return nil
-	})
-	if err != nil {
-		return model.FinancingPlan{}, err
-	}
-
-	return plan, nil
+			return nil
+		})
 }

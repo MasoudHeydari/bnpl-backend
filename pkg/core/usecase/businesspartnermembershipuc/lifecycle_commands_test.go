@@ -53,8 +53,9 @@ func TestRequestTermination_DiffersFromSuspend(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.PendingTerminationBusinessPartnerMembershipStatus, output.Membership.Status)
 	require.False(t, output.Membership.PurchaseAllowed())
-	require.Nil(t, output.Decision)
-	require.Equal(t, before, h.decisionStore.count())
+	require.NotNil(t, output.Decision)
+	require.Equal(t, model.RestrictedDecisionOutcome, output.Decision.Outcome)
+	require.Equal(t, before+1, h.decisionStore.count())
 
 	_, err = h.uc.Suspend(context.Background(), h.commandInput(membership.ID, uuid.New()))
 	require.Error(t, err)
@@ -84,14 +85,16 @@ func TestActivate_RejectedWhenOpenObligations(t *testing.T) {
 	h := newMembershipHarness(t)
 	membershipID := model.BusinessPartnerMembershipID(uuid.New())
 	membership := model.BusinessPartnerMembership{
-		ID:                membershipID,
-		BusinessPartnerID: h.partnerID,
-		CreditOwnerID:     h.creditOwnerID,
-		Status:            model.PendingBusinessPartnerMembershipStatus,
-		CreatedAt:         h.now,
-		UpdatedAt:         h.now,
+		ID:                    membershipID,
+		EligibilityDecisionID: model.DecisionID(uuid.New()),
+		BusinessPartnerID:     h.partnerID,
+		CreditOwnerID:         h.creditOwnerID,
+		Status:                model.PendingBusinessPartnerMembershipStatus,
+		CreatedAt:             h.now,
+		UpdatedAt:             h.now,
 	}
 	h.memberships.put(membership)
+	require.NoError(t, h.memberships.Tx(nil).InsertEligibility(context.Background(), membership.EligibilityDecisionID, h.partnerID, h.creditOwnerID))
 	h.creditOwners.put(h.creditOwnerID, membershipID)
 	h.creditOwners.setObligations(h.creditOwnerID, model.CreditOwnerObligations{UnreleasedCheckoutClaims: 1})
 	before := h.decisionStore.count()
@@ -128,6 +131,7 @@ func TestTransfer_RejectedWhenOpenObligations(t *testing.T) {
 		TargetID:    h.creditOwnerID.UUID(),
 		ReasonCodes: []string{model.MembershipEligibilityApprovedDecisionReason},
 	})
+	require.NoError(t, h.memberships.Tx(nil).InsertEligibility(context.Background(), eligibilityID, h.partnerID, h.creditOwnerID))
 	h.creditOwners.setObligations(h.creditOwnerID, model.CreditOwnerObligations{UnreleasedCheckoutClaims: 1})
 	before := h.decisionStore.count()
 

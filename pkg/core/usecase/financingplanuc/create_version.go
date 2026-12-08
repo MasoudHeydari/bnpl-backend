@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -12,6 +14,9 @@ import (
 
 // CreateVersionInput describes the terms of a new draft version.
 type CreateVersionInput struct {
+	// CommandID is the stable UUID of this mutation.
+	CommandID uuid.UUID
+
 	// PlanID identifies the owning plan.
 	PlanID model.FinancingPlanID
 
@@ -39,68 +44,58 @@ func (uc *UseCase) CreateVersion(
 ) (model.FinancingPlanVersion, error) {
 	const op = "financingplanuc.UseCase.CreateVersion"
 
-	if input.PlanID.IsZero() {
-		return model.FinancingPlanVersion{}, cerr.InvalidArgument(fmt.Errorf("%s: plan id is required", op))
-	}
+	return runCommand(ctx, uc, input.CommandID, input.Actor, "finance.version.create", input,
+		func(ctx context.Context, tx repo.Tx, version *model.FinancingPlanVersion) error {
+			if input.PlanID.IsZero() {
+				return cerr.InvalidArgument(fmt.Errorf("%s: plan id is required", op))
+			}
 
-	if input.Actor.IsZero() {
-		return model.FinancingPlanVersion{}, cerr.InvalidArgument(fmt.Errorf("%s: actor is required", op))
-	}
+			plansQ := uc.plans.Tx(tx)
 
-	var version model.FinancingPlanVersion
+			plan, err := plansQ.LockByID(ctx, input.PlanID)
+			if err != nil {
+				return fmt.Errorf("%s: lock plan: %w", op, err)
+			}
 
-	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		plansQ := uc.plans.Tx(tx)
+			if plan.Status == model.RetiredFinancingPlanStatus {
+				return mapDomainError(fmt.Errorf("%s: %w", op, model.ErrFinancingPlanRetired))
+			}
 
-		plan, err := plansQ.LockByID(ctx, input.PlanID)
-		if err != nil {
-			return fmt.Errorf("%s: lock plan: %w", op, err)
-		}
+			schedule, err := resolveSchedule(plan.CreditKind, input)
+			if err != nil {
+				return mapDomainError(fmt.Errorf("%s: %w", op, err))
+			}
 
-		if plan.Status == model.RetiredFinancingPlanStatus {
-			return mapDomainError(fmt.Errorf("%s: %w", op, model.ErrFinancingPlanRetired))
-		}
+			err = model.ValidateFinancingPlanTerms(
+				plan.CreditKind,
+				input.InstallmentCount,
+				input.InitialPaymentRequired,
+				schedule,
+			)
+			if err != nil {
+				return mapDomainError(fmt.Errorf("%s: %w", op, err))
+			}
 
-		schedule, err := resolveSchedule(plan.CreditKind, input)
-		if err != nil {
-			return mapDomainError(fmt.Errorf("%s: %w", op, err))
-		}
+			scheduleJSON, err := json.Marshal(schedule)
+			if err != nil {
+				return fmt.Errorf("%s: encode schedule: %w", op, err)
+			}
 
-		err = model.ValidateFinancingPlanTerms(
-			plan.CreditKind,
-			input.InstallmentCount,
-			input.InitialPaymentRequired,
-			schedule,
-		)
-		if err != nil {
-			return mapDomainError(fmt.Errorf("%s: %w", op, err))
-		}
+			*version, err = plansQ.CreateVersion(
+				ctx,
+				plan.ID,
+				input.InstallmentCount,
+				input.InitialPaymentRequired,
+				scheduleJSON,
+				input.Actor,
+				uc.clock.Now(),
+			)
+			if err != nil {
+				return fmt.Errorf("%s: create version: %w", op, err)
+			}
 
-		scheduleJSON, err := json.Marshal(schedule)
-		if err != nil {
-			return fmt.Errorf("%s: encode schedule: %w", op, err)
-		}
-
-		version, err = plansQ.CreateVersion(
-			ctx,
-			plan.ID,
-			input.InstallmentCount,
-			input.InitialPaymentRequired,
-			scheduleJSON,
-			input.Actor,
-			uc.clock.Now(),
-		)
-		if err != nil {
-			return fmt.Errorf("%s: create version: %w", op, err)
-		}
-
-		return nil
-	})
-	if err != nil {
-		return model.FinancingPlanVersion{}, err
-	}
-
-	return version, nil
+			return nil
+		})
 }
 
 func resolveSchedule(

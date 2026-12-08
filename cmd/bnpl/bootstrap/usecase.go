@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -280,7 +281,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 	}
 
 	ownerCapacityChecker, err := agreementuc.NewOwnerCapacityChecker(
-		a.Pool,
 		a.Repos.CreditOwner,
 		a.Repos.BusinessPartnerMembership,
 		guaranteeValidator,
@@ -301,6 +301,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		purchaseGate,
 		collectionsUseCase,
 		a.Repos.CreditOwner,
+		a.Repos.CustomerProfile,
 		ownerCapacityChecker,
 	)
 	if err != nil {
@@ -695,6 +696,9 @@ func (a *App) NewUseCases() (UseCases, error) {
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize customer credit use case: %w", op, err)
 	}
+	if err := customerCreditUseCase.WithCreditOwners(a.Repos.CreditOwner); err != nil {
+		return UseCases{}, fmt.Errorf("%s: wire customer credit scope fence: %w", op, err)
+	}
 
 	installmentLimitPolicy, err := initialCreditLimitPolicies.Resolve(initialcreditcatalog.DefaultRef())
 	if err != nil {
@@ -716,6 +720,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.IdentifierGenerator,
 		a.Config.AuditEventsTopic(),
 		a.Config.Usecases.CreditAllocation.EffectiveMaxItems(),
+		commandreceiptrp.New(),
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize credit allocation: %w", op, err)
@@ -908,7 +913,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct policy management: %w", op, err)
 	}
 
-	financingPlanUseCase, err := financingplanuc.New(a.Pool, a.Repos.FinancingPlan, a.Infrastructure.Clock)
+	financingPlanUseCase, err := financingplanuc.New(a.Pool, a.Repos.FinancingPlan, a.Infrastructure.Clock, commandreceiptrp.New())
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct financing plan use case: %w", op, err)
 	}
@@ -932,6 +937,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 	agreementUseCase, err := agreementuc.New(
 		a.Pool,
 		a.Repos.Agreement,
+		a.Repos.GuaranteeCreditAccount,
 		a.Repos.SigningAuthority,
 		a.Repos.Decision,
 		a.Infrastructure.ObjectStorage,
@@ -974,7 +980,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.CreditOwner,
 		a.Repos.Decision,
 		businessPartnerUseCase,
-		a.Infrastructure.FingerprintHasher,
+		commandreceiptrp.New(),
 		a.Infrastructure.Clock,
 	)
 	if err != nil {

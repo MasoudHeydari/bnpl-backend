@@ -143,6 +143,9 @@ func requestMetadata(r *model.CreditRequestSummary, code serdser.SuccessCode, me
 		switch r.Status {
 		case model.PendingCreditRequestStatus, model.ProcessingCreditRequestStatus:
 			return serdser.SuccessCodeCreditRequestReceived, serdser.SuccessMessageCreditRequestReceived
+		case model.CanceledCreditRequestStatus:
+			return serdser.SuccessCodeCreditRequestCanceled, serdser.SuccessMessageCreditRequestCanceled
+
 		case model.RejectedCreditRequestStatus:
 			if r.ReasonCode == model.CreditRequestIdentityMismatchReason {
 				return serdser.SuccessCodeCreditRequestRejected, serdser.SuccessMessageCreditRequestIdentityMismatch

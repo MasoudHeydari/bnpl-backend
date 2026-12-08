@@ -39,7 +39,14 @@ var privileges = []TablePrivilegePolicy{
 	{Schema: "bnpl", Table: "credit_eligibility_mobiles", Migration: PrivilegeMigration, Description: "Credit allocation configuration and durable request processing; immutable identity and history are not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{}},
 	{Schema: "bnpl", Table: "credit_group_memberships", Migration: PrivilegeMigration, Description: "Credit allocation configuration and durable request processing; immutable identity and history are not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{}},
 	{Schema: "bnpl", Table: "credit_allocation_rules", Migration: PrivilegeMigration, Description: "Credit allocation configuration and durable request processing; immutable identity and history are not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{}},
-	{Schema: "bnpl", Table: "credit_requests", Migration: PrivilegeMigration, Description: "Credit allocation configuration and durable request processing; immutable identity and history are not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"allocation_rule_id", "completed_at", "decision_id", "lease_token", "lease_until", "next_attempt_at", "queue_source", "reason_code", "status", "updated_at"}},
+	{Schema: "bnpl",
+		Table:       "credit_requests",
+		Migration:   PrivilegeMigration,
+		Description: "Credit allocation configuration and durable request processing; immutable identity and history are not writable.",
+		Operations:  []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"allocation_rule_id", "attempt_count", "completed_at", "decision_id",
+			"lease_token", "lease_until", "next_attempt_at", "queue_source", "reason_code", "status", "updated_at"},
+	},
 	{Schema: "bnpl", Table: "migrations", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation}, UpdateColumns: []string{}},
 	{Schema: "bnpl", Table: "integration_outbox", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"attempt_count", "last_error", "lock_version", "locked_at", "locked_by", "next_attempt_at", "published_at", "status"}},
 	{Schema: "bnpl", Table: "integration_inbox", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"failed_at", "failure_code", "failure_message", "processed_at", "status", "updated_at"}},
@@ -55,6 +62,11 @@ var privileges = []TablePrivilegePolicy{
 		Migration:   PrivilegeMigration,
 		Description: "Per-family runtime cache revision, written only by the assignment trigger.",
 		Operations:  []Operation{SelectOperation},
+	},
+	{
+		Schema: "bnpl", Table: "admin_command_receipts", Migration: PrivilegeMigration,
+		Description: "Immutable committed administrative command results.",
+		Operations:  []Operation{SelectOperation, InsertOperation},
 	},
 	{Schema: "bnpl", Table: "policy_command_receipts", Migration: PrivilegeMigration, Description: "Immutable successful policy command receipts.", Operations: []Operation{SelectOperation, InsertOperation}},
 	{Schema: "bnpl", Table: "policy_versions", Migration: PrivilegeMigration, Description: "Draft editing and publication; published content is guarded by a trigger.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"configuration", "conditions", "revision", "updated_at", "updated_by", "published_at", "published_by"}},
@@ -245,18 +257,24 @@ var privileges = []TablePrivilegePolicy{
 		Operations:    []Operation{SelectOperation, InsertOperation},
 		UpdateColumns: []string{"display_name", "status", "updated_at"},
 	},
+	{Schema: "bnpl",
+		Table:       "business_partner_membership_eligibilities",
+		Migration:   PrivilegeMigration,
+		Description: "Immutable bindings from eligibility Decisions to the approved member and sponsoring partner.",
+		Operations:  []Operation{SelectOperation, InsertOperation},
+	},
 	{
 		Schema: "bnpl", Table: "business_partner_memberships", Migration: PrivilegeMigration,
 		Description:   "Business partner membership lifecycle; partner and credit-owner identity stay read-only, only status, lifecycle timestamps, and the last decision are column-granted.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"status", "suspended_at", "termination_requested_at", "terminated_at", "last_decision_id", "updated_at"},
+		UpdateColumns: []string{"status", "suspended_at", "termination_requested_at", "termination_prior_status", "terminated_at", "last_decision_id", "updated_at"},
 	},
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:3d2d875e21f29b0a3fed651eae493f37fce170fdae31283b36f90fc4f1a170de"
+const PrivilegeMigrationSHA256 = "sha256:a26b17fa8500b92c52265d80b55f755e899f14e24d367cd26e09329560dc43a1"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:3d2d875e21f29b0a3fed651eae493f37fce170fdae31283b36f90fc4f1a170de"
+const PermissionHistoryMigrationSHA256 = "sha256:a26b17fa8500b92c52265d80b55f755e899f14e24d367cd26e09329560dc43a1"

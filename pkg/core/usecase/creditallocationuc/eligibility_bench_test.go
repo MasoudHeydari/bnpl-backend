@@ -6,7 +6,7 @@ import (
 )
 
 // BenchmarkImportEligibilityPrevalidation measures the batch conflict /
-// identity validation that runs before the import transaction for a full
+// identity validation used by a new import for a full
 // Phase-2 batch (1000 rows). It does not touch PostgreSQL.
 func BenchmarkImportEligibilityPrevalidation(b *testing.B) {
 	const batch = 1000
@@ -28,35 +28,4 @@ func BenchmarkImportEligibilityPrevalidation(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-}
-
-func prevalidateImportBatch(rows []EligibilityInput, importMaxItems int) error {
-	if len(rows) == 0 || len(rows) > importMaxItems {
-		return invalidInput("rows")
-	}
-
-	groups := make(map[string]*string, len(rows))
-	mobiles := make(map[string]string, len(rows))
-	for _, row := range rows {
-		if !nationalCodePattern.MatchString(row.NationalCode) {
-			return invalidInput("national_code")
-		}
-
-		if !mobilePattern.MatchString(row.MobileE164) {
-			return invalidInput("mobile_e164")
-		}
-
-		if g, ok := groups[row.NationalCode]; ok && !sameGroup(g, row.GroupCode) {
-			return invalidInput("group_code")
-		}
-
-		groups[row.NationalCode] = row.GroupCode
-		if n, ok := mobiles[row.MobileE164]; ok && n != row.NationalCode {
-			return identityConflict()
-		}
-
-		mobiles[row.MobileE164] = row.NationalCode
-	}
-
-	return nil
 }

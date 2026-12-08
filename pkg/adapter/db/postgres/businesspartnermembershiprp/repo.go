@@ -95,12 +95,21 @@ func (q txQueryer) LockOpenByCreditOwner(
 	return LockOpenByCreditOwner(ctx, q.Tx, creditOwnerID)
 }
 
+func (q txQueryer) InsertEligibility(ctx context.Context, decisionID model.DecisionID, partner model.BusinessPartnerID, owner model.CreditOwnerID) error {
+	return InsertEligibility(ctx, q.Tx, decisionID, partner, owner)
+}
+
+func (q txQueryer) GetEligibility(ctx context.Context, decisionID model.DecisionID) (model.BusinessPartnerMembershipEligibility, error) {
+	return GetEligibility(ctx, q.Tx, decisionID)
+}
+
 // Insert stores a new membership.
 func (q txQueryer) Insert(
 	ctx context.Context,
 	businessPartnerID model.BusinessPartnerID,
 	creditOwnerID model.CreditOwnerID,
 	status model.BusinessPartnerMembershipStatus,
+	eligibilityDecisionID model.DecisionID,
 	lastDecisionID *model.DecisionID,
 	createdAt time.Time,
 	updatedAt time.Time,
@@ -111,6 +120,7 @@ func (q txQueryer) Insert(
 		businessPartnerID,
 		creditOwnerID,
 		status,
+		eligibilityDecisionID,
 		lastDecisionID,
 		createdAt,
 		updatedAt,

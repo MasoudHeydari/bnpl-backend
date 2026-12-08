@@ -5338,7 +5338,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Restores a pending_termination membership to the explicit prior status (active or suspended). Requires bnpl:businesspartners:memberships:manage:any.",
+                "description": "Restores a pending_termination membership to the server-recorded prior status (active or suspended). Requires bnpl:businesspartners:memberships:manage:any.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5372,7 +5372,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/businesspartnerrs.cancelTerminationRequest"
+                            "$ref": "#/definitions/businesspartnerrs.commandRequest"
                         }
                     },
                     {
@@ -8553,6 +8553,14 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/creditallocationuc.EligibilityInput"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Canonical nonzero command UUID; reuse on retries",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -8799,6 +8807,14 @@ const docTemplate = `{
                                 "$ref": "#/definitions/creditallocationuc.EligibilityInput"
                             }
                         }
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Canonical nonzero command UUID; reuse on retries",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -9559,6 +9575,14 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/creditallocationrs.groupRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Canonical nonzero command UUID; reuse on retries",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -10306,6 +10330,14 @@ const docTemplate = `{
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Canonical nonzero command UUID; reuse on retries",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -10784,6 +10816,14 @@ const docTemplate = `{
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Canonical nonzero command UUID; reuse on retries",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -11035,6 +11075,14 @@ const docTemplate = `{
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Canonical nonzero command UUID; reuse on retries",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -11529,6 +11577,14 @@ const docTemplate = `{
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Canonical nonzero command UUID; reuse on retries",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -11776,6 +11832,14 @@ const docTemplate = `{
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Canonical nonzero command UUID; reuse on retries",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -32470,28 +32534,6 @@ const docTemplate = `{
                 }
             }
         },
-        "businesspartnerrs.cancelTerminationRequest": {
-            "type": "object",
-            "required": [
-                "command_id",
-                "restore_status"
-            ],
-            "properties": {
-                "command_id": {
-                    "description": "CommandID makes the command idempotent.",
-                    "type": "string",
-                    "format": "uuid"
-                },
-                "restore_status": {
-                    "description": "RestoreStatus is the status the membership returns to.",
-                    "type": "string",
-                    "enum": [
-                        "active",
-                        "suspended"
-                    ]
-                }
-            }
-        },
         "businesspartnerrs.commandRequest": {
             "type": "object",
             "required": [
@@ -32848,10 +32890,16 @@ const docTemplate = `{
         "businesspartnerrs.submitMembershipRequest": {
             "type": "object",
             "required": [
+                "command_id",
                 "credit_owner_id",
                 "eligibility_decision_id"
             ],
             "properties": {
+                "command_id": {
+                    "description": "CommandID makes submit safely replayable after the membership changes.",
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "credit_owner_id": {
                     "description": "CreditOwnerID is the internal legal person joining the partner.",
                     "type": "string",
@@ -34476,13 +34524,15 @@ const docTemplate = `{
                 "pending",
                 "created",
                 "already_assigned",
-                "denied"
+                "denied",
+                "canceled"
             ],
             "x-enum-varnames": [
                 "AssignInitialLimitResultPending",
                 "AssignInitialLimitResultCreated",
                 "AssignInitialLimitResultAlreadyAssigned",
-                "AssignInitialLimitResultDenied"
+                "AssignInitialLimitResultDenied",
+                "AssignInitialLimitResultCanceled"
             ]
         },
         "customercredituc.CreditUsage": {

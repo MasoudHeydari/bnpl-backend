@@ -32,6 +32,12 @@ const (
 	// disagree (for example an open active membership without an organizational
 	// scope). The gate fails closed.
 	ReasonScopeInconsistent Reason = "scope_inconsistent"
+	// ReasonGuaranteeMissing reports an uncovered organizational account.
+	ReasonGuaranteeMissing Reason = "guarantee_missing"
+	// ReasonGuaranteeCapacity reports that the sponsor cannot honor its current commitment.
+	ReasonGuaranteeCapacity Reason = "guarantee_capacity"
+	// ReasonGuaranteeMembership reports an organizational membership or partner that cannot authorize credit.
+	ReasonGuaranteeMembership Reason = "guarantee_membership_restricted"
 )
 
 // String returns the stable reason identifier.
@@ -171,10 +177,11 @@ func (g *Gate) Assess(
 	}, nil
 }
 
-// OrganizationalCreditEnded reports that the owner returned to the explicit
-// personal scope after an organizational membership ended.
+// OrganizationalCreditEnded requires a completed scope transition. An
+// explicit first-generation personal scope alone does not imply membership
+// history.
 func OrganizationalCreditEnded(state model.CreditOwnerCreditState) bool {
-	return !state.HasOpenMembership() &&
+	return state.ScopeGeneration > 1 && !state.HasOpenMembership() &&
 		state.ActiveScope != nil &&
 		*state.ActiveScope == model.PersonalCreditScope
 }

@@ -16,6 +16,7 @@ import (
 type UseCase struct {
 	pool               repo.Pool
 	agreements         repo.Agreement
+	guaranteeAccounts  repo.GuaranteeCreditAccount
 	signingAuthorities repo.SigningAuthority
 	decisions          repo.Decision
 	store              objectstorage.Store
@@ -33,6 +34,7 @@ type UseCase struct {
 func New(
 	pool repo.Pool,
 	agreements repo.Agreement,
+	guaranteeAccounts repo.GuaranteeCreditAccount,
 	signingAuthorities repo.SigningAuthority,
 	decisions repo.Decision,
 	store objectstorage.Store,
@@ -50,6 +52,10 @@ func New(
 
 	if agreements == nil {
 		return nil, fmt.Errorf("%s: agreement repository is required", op)
+	}
+
+	if guaranteeAccounts == nil {
+		return nil, fmt.Errorf("%s: guarantee accounts are required", op)
 	}
 
 	if signingAuthorities == nil {
@@ -87,6 +93,7 @@ func New(
 	return &UseCase{
 		pool:               pool,
 		agreements:         agreements,
+		guaranteeAccounts:  guaranteeAccounts,
 		signingAuthorities: signingAuthorities,
 		decisions:          decisions,
 		store:              store,

@@ -19,6 +19,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/invariants"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditallocationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/inboxrp"
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
@@ -41,7 +42,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptpayerrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
@@ -152,6 +155,7 @@ func TestPostgreSQLRepayment_FullCommandSettlementCompletionAndRecovery(t *testi
 	}
 }
 func testFullCommandSettlement(t *testing.T, restricted bool) {
+	t.Helper()
 	f := newCollectionsFixture(t)
 	customer, first := f.seed(t)
 	f.settleFixture(t, first, f.now.Add(-24*time.Hour))
@@ -164,9 +168,15 @@ func testFullCommandSettlement(t *testing.T, restricted bool) {
 	f.exec(t, `UPDATE contracts SET requested_amount_minor=200,approved_financed_amount_minor=200,remaining_principal_amount_minor=100,financial_merchant_entitlement_id='entitlement-complete' WHERE id=$1`, contract)
 	f.exec(t, `UPDATE credit_accounts SET limit_amount_minor=1000,exposure_amount_minor=100 WHERE customer_id=$1`, customer)
 	f.exec(t, `INSERT INTO installment_charges(installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata) VALUES($1,'late_fee','applied',20,'IRR','customer','platform','test','v1',$2,'{}'),($1,'discount','applied',10,'IRR','customer','platform','test','v1',$2,'{}')`, target, f.now)
+	individualDeny := f.denyAllocationForInstallment(t, target)
+	foreignCustomer, _ := f.seed(t)
+	var foreignSubject model.ExternalSubjectID
+	require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT external_subject_id FROM customer_profiles WHERE id=$1`, foreignCustomer).Scan(&foreignSubject))
 	if restricted {
 		useRestrictedRuntime(t, f)
 	}
+
+	individualDeny(t)
 	command, e := installmentrepaymentuc.New(
 		f.pool,
 		customerprofilerp.New(),
@@ -189,12 +199,20 @@ func testFullCommandSettlement(t *testing.T, restricted bool) {
 	require.NoError(t, e)
 	ctx := trace.WithTraceID(trace.WithCorrelationID(f.ctx, uuid.NewString()), uuid.NewString())
 	request := installmentrepaymentuc.CreatePaymentAttemptInput{TenantID: model.TenantID(uuid.New()), ContextID: model.ContextID(uuid.New()), ContractID: contract, InstallmentID: model.InstallmentID(target), ExternalSubjectID: externalSubjectID, IdempotencyKey: uuid.NewString(), Channel: model.GatewayPaymentChannel}
+	unownedRequest := request
+	unownedRequest.ExternalSubjectID = foreignSubject
+	_, e = command.CreatePaymentAttempt(ctx, unownedRequest)
+	require.True(t, cerr.IsCode(e, cerr.CodeForbidden), "unrelated customer cannot start repayment: %v", e)
+	require.Zero(t, f.scalar(t, `SELECT count(*) FROM payment_attempts WHERE installment_id=$1`, target))
+
 	attempt, e := command.CreatePaymentAttempt(ctx, request)
 	require.NoError(t, e)
 	require.EqualValues(t, 110, attempt.PaymentAttempt.AmountMinor)
 	replay, e := command.CreatePaymentAttempt(ctx, request)
 	require.NoError(t, e)
 	require.Equal(t, attempt.PaymentAttempt.ID, replay.PaymentAttempt.ID)
+	_, e = command.CreatePaymentAttempt(ctx, unownedRequest)
+	require.True(t, cerr.IsCode(e, cerr.CodeForbidden), "unrelated customer cannot replay repayment: %v", e)
 	_, e = f.uc.AssessCustomer(f.ctx, customer)
 	require.NoError(t, e)
 	intent := *attempt.PaymentAttempt.FinancialPaymentIntentID
@@ -219,6 +237,10 @@ func testFullCommandSettlement(t *testing.T, restricted bool) {
 	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM contracts WHERE id=$1 AND status='completed' AND remaining_principal_amount_minor=0`, contract))
 	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM default_episodes WHERE customer_id=$1 AND status='recovered'`, customer))
 	require.Equal(t, 2, f.scalar(t, `SELECT count(*) FROM installment_charges WHERE installment_id=$1 AND charge_status IN ('paid','waived')`, target))
+	individualDeny(t)
+	replay, e = command.CreatePaymentAttempt(ctx, request)
+	require.NoError(t, e)
+	require.Equal(t, attempt.PaymentAttempt.ID, replay.PaymentAttempt.ID)
 	request.IdempotencyKey = uuid.NewString()
 	_, e = command.CreatePaymentAttempt(ctx, request)
 	require.Error(t, e)
@@ -266,6 +288,90 @@ func TestPostgreSQLRepayment_ChargeMutationOverlapsActualResult(t *testing.T) {
 	require.NoError(t, gate.Commit(f.ctx))
 	require.NoError(t, <-done)
 	require.Equal(t, 100, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
+}
+
+// denyAllocationForInstallment changes only the exact borrower's exact product
+// after origination. The returned assertion uses the real allocation store to
+// verify that the latest individual revision remains Deny before and after money moves.
+func (f *collectionsFixture) denyAllocationForInstallment(t *testing.T, installment uuid.UUID) func(*testing.T) {
+	t.Helper()
+
+	var owner model.CreditOwnerID
+	var nationalCode string
+	var kind model.CreditKind
+	var currency model.Currency
+	require.NoError(t, f.pool.QueryRow(f.ctx, `
+SELECT o.id, o.national_code, c.credit_kind, c.currency
+FROM installments i
+JOIN contracts c ON c.id = i.contract_id
+JOIN customer_profiles p ON p.id = c.customer_id
+JOIN credit_owners o ON o.id = p.credit_owner_id
+WHERE i.id = $1`, installment).Scan(&owner, &nationalCode, &kind, &currency))
+
+	store := creditallocationrp.New()
+	scope := model.IndividualCreditAllocationScope
+	var deny model.CreditAllocationRule
+	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := store.Tx(tx)
+			if err := q.LockConfiguration(ctx, true); err != nil {
+				return err
+			}
+
+			const actor = "collections-deny-fixture"
+
+			entry, err := q.InsertEligibility(ctx, model.CreditEligibilityEntry{
+				NationalCode: nationalCode, CreatedAt: f.now, CreatedBy: actor,
+			})
+			if err != nil {
+				return err
+			}
+
+			if err := q.BindEligibility(ctx, entry.ID, owner); err != nil {
+				return err
+			}
+
+			rule := model.CreditAllocationRule{
+				Scope: scope, EligibilityID: &entry.ID, CreditKind: kind, Currency: currency,
+				Strategy: model.FixedLimitCreditAllocationStrategy, FixedAmountMinor: 1000, Version: 1,
+				CreatedAt: f.now.Add(-time.Hour), CreatedBy: actor,
+			}
+			if _, err := q.PutRule(ctx, rule); err != nil {
+				return err
+			}
+
+			rule.Strategy, rule.FixedAmountMinor, rule.Version, rule.CreatedAt = model.DenyCreditAllocationStrategy, 0, 2, f.now
+			deny, err = q.PutRule(ctx, rule)
+
+			return err
+		})
+	}))
+
+	return func(t *testing.T) {
+		t.Helper()
+
+		require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				q := store.Tx(tx)
+				bound, err := q.GetEligibilityByNationalCode(ctx, nationalCode)
+				if err != nil {
+					return err
+				}
+
+				require.Equal(t, &owner, bound.CreditOwnerID)
+				got, err := q.GetRule(ctx, scope, nil, &bound.ID, kind, currency)
+				if err != nil {
+					return err
+				}
+
+				require.Equal(t, deny.ID, got.ID)
+				require.Equal(t, int64(2), got.Version)
+				require.Equal(t, model.DenyCreditAllocationStrategy, got.Strategy)
+
+				return nil
+			})
+		}))
+	}
 }
 
 // useRestrictedRuntime installs the reviewed allowlist only in this test's own

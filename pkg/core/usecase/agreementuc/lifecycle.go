@@ -111,7 +111,7 @@ func (uc *UseCase) applyLifecycle(
 		agreementQ := uc.agreements.Tx(tx)
 		decisionQ := uc.decisions.Tx(tx)
 
-		agreement, err := agreementQ.LockByID(ctx, input.AgreementID)
+		agreement, err := uc.lockAgreementForWrite(ctx, tx, input.AgreementID)
 		if err != nil {
 			return fmt.Errorf("%s: lock agreement: %w", t.op, err)
 		}

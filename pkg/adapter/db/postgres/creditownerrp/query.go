@@ -14,6 +14,7 @@ const (
 	creditStateColumns = `
 	co.id,
 	co.credit_scope,
+	co.scope_generation,
 	co.open_membership_id,
 	m.status AS open_membership_status
 `
@@ -25,6 +26,9 @@ const (
 	credit_owner_id,
 	currency,
 	credit_kind,
+	credit_scope,
+	scope_generation,
+	membership_id,
 	limit_amount_minor,
 	exposure_amount_minor,
 	status,
@@ -43,6 +47,7 @@ type obligationsRow struct {
 	OpenContracts            int64  `db:"open_contracts"`
 	UnpaidInstallments       int64  `db:"unpaid_installments"`
 	OpenPaymentAttempts      int64  `db:"open_payment_attempts"`
+	OpenRepaymentBatches     int64  `db:"open_repayment_batches"`
 	UnreleasedCheckoutClaims int64  `db:"unreleased_checkout_claims"`
 	ExposureAmountMinor      uint64 `db:"exposure_amount_minor"`
 }
@@ -91,49 +96,38 @@ WHERE cp.id = $1`
 	)
 }
 
-// LockCreditState locks the credit owner row and returns its credit state.
+// LockCreditState takes the owner fence before reading membership. Under READ
+// COMMITTED a separate statement sees status committed by the previous holder.
 func LockCreditState[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	id model.CreditOwnerID,
+	ctx context.Context, q Q, id model.CreditOwnerID,
 ) (model.CreditOwnerCreditState, error) {
-	const query = `
-SELECT` + creditStateColumns + `
-FROM credit_owners co
-LEFT JOIN business_partner_memberships m ON m.id = co.open_membership_id
-WHERE co.id = $1
-FOR UPDATE OF co`
+	type ownerRow struct {
+		ID model.CreditOwnerID `db:"id"`
+	}
+	row, err := postgres.QueryOne[ownerRow](ctx, q, "lock credit owner", `SELECT id FROM credit_owners WHERE id=$1 FOR UPDATE`, id)
+	if err != nil {
+		return model.CreditOwnerCreditState{}, err
+	}
 
-	return postgres.QueryOne[model.CreditOwnerCreditState](
-		ctx,
-		q,
-		"lock credit owner credit state",
-		query,
-		id,
-	)
+	return GetCreditState(ctx, q, row.ID)
 }
 
-// LockCreditStateByCustomer locks the credit owner of a customer profile.
+// LockCreditStateByCustomer locks the legal person, then reads its membership
+// in a fresh statement, rather than returning a JOIN captured before the wait.
 func LockCreditStateByCustomer[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	customerID model.CustomerID,
+	ctx context.Context, q Q, id model.CustomerID,
 ) (model.CreditOwnerCreditState, error) {
-	const query = `
-SELECT` + creditStateColumns + `
-FROM credit_owners co
-JOIN customer_profiles cp ON cp.credit_owner_id = co.id
-LEFT JOIN business_partner_memberships m ON m.id = co.open_membership_id
-WHERE cp.id = $1
-FOR UPDATE OF co`
+	type ownerRow struct {
+		ID model.CreditOwnerID `db:"id"`
+	}
+	const query = `SELECT co.id FROM credit_owners co JOIN customer_profiles cp ON cp.credit_owner_id=co.id
+    WHERE cp.id=$1 FOR UPDATE OF co`
+	row, err := postgres.QueryOne[ownerRow](ctx, q, "lock credit owner by customer", query, id)
+	if err != nil {
+		return model.CreditOwnerCreditState{}, err
+	}
 
-	return postgres.QueryOne[model.CreditOwnerCreditState](
-		ctx,
-		q,
-		"lock credit owner credit state by customer",
-		query,
-		customerID,
-	)
+	return GetCreditState(ctx, q, row.ID)
 }
 
 // SetCreditScope persists the credit owner's scope and open membership fence.
@@ -199,6 +193,11 @@ SELECT
 		JOIN contracts c ON c.id = pa.contract_id
 		WHERE c.credit_owner_id = $1
 		AND pa.state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required')) AS open_payment_attempts,
+    (SELECT count(*) FROM repayment_batches b JOIN customer_profiles cp ON cp.id=b.customer_id
+        WHERE cp.credit_owner_id=$1
+        AND (b.status IN ('created','prepared','starting','requires_action','reconciling','accounting_pending','manual_review')
+            OR EXISTS (SELECT 1 FROM repayment_batch_installment_claims bc WHERE bc.batch_id=b.id AND bc.released_at IS NULL))
+    ) AS open_repayment_batches,
 	(SELECT count(*) FROM credit_owner_checkout_claims coc
 		WHERE coc.credit_owner_id = $1
 		AND coc.released_at IS NULL) AS unreleased_checkout_claims,
@@ -216,10 +215,15 @@ SELECT
 		return model.CreditOwnerObligations{}, err
 	}
 
+	if row.OpenRepaymentBatches < 0 {
+		return model.CreditOwnerObligations{}, fmt.Errorf("invalid repayment batch count")
+	}
+
 	return model.CreditOwnerObligations{
 		OpenContracts:            uint64(row.OpenContracts),
 		UnpaidInstallments:       uint64(row.UnpaidInstallments),
 		OpenPaymentAttempts:      uint64(row.OpenPaymentAttempts),
+		OpenRepaymentBatches:     uint64(row.OpenRepaymentBatches),
 		UnreleasedCheckoutClaims: uint64(row.UnreleasedCheckoutClaims),
 		ExposureAmountMinor:      uint64(row.ExposureAmountMinor),
 	}, nil

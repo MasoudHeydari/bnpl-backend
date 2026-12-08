@@ -92,6 +92,7 @@ func lockByCreditOwnerAndKind[Q postgres.Queryer](
 	const query = `SELECT ` + creditAccountColumns + `
 FROM credit_accounts
 WHERE credit_owner_id = $1 AND currency = $2 AND credit_kind = $3
+ AND ` + currentAccountGeneration + `
 FOR UPDATE`
 	return postgres.QueryOne[model.CreditAccount](
 		ctx,
@@ -123,7 +124,8 @@ func enrollCustomer[Q postgres.Queryer](
 	}
 
 	const query = `INSERT INTO customer_credit_enrollments (customer_id, credit_account_id, credit_owner_id, enrolled_at)
-VALUES ($1,$2,$3,$4)
+SELECT $1,id,credit_owner_id,$4 FROM credit_accounts
+ WHERE id=$2 AND credit_owner_id=$3 AND ` + currentAccountGeneration + `
 ON CONFLICT (customer_id,credit_account_id) DO NOTHING`
 	n, err := q.Exec(
 		ctx,

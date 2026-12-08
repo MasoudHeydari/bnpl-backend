@@ -2,18 +2,61 @@ package customercredituc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 const creditRequestLease = 2 * time.Minute
 const creditRequestRetry = time.Minute
+const creditRequestRetryMax = 30 * time.Minute
+
+// Credit request timeouts and temporary refusals are retried with bounded
+// backoff. Stable per-request jitter avoids synchronized periodic retries.
+func creditRequestRetryAt(r model.CreditRequest, now time.Time, base time.Duration) time.Time {
+	delay := base
+	for i := 1; i < r.AttemptCount && delay < creditRequestRetryMax; i++ {
+		delay *= 2
+	}
+
+	id := r.ID.UUID()
+	jitter := time.Duration(id[0]%31) * time.Second
+	if delay+jitter >= creditRequestRetryMax {
+		return now.Add(creditRequestRetryMax - jitter)
+	}
+
+	return now.Add(delay + jitter)
+}
+
+func (uc *UseCase) lockRequestScope(ctx context.Context, tx repo.Tx, id model.CreditOwnerID) (model.CreditOwnerCreditState, error) {
+	if uc.creditOwners == nil || id.IsZero() {
+		return model.CreditOwnerCreditState{}, cerr.InternalError(fmt.Errorf("credit request scope fence is unavailable"))
+	}
+
+	state, err := uc.creditOwners.Tx(tx).LockCreditState(ctx, id)
+	if err != nil {
+		return model.CreditOwnerCreditState{}, err
+	}
+
+	if state.CreditOwnerID != id || state.ScopeGeneration < 1 {
+		return model.CreditOwnerCreditState{}, cerr.InternalError(fmt.Errorf("credit owner scope generation is inconsistent"))
+	}
+
+	if err := state.Validate(); err != nil {
+		return model.CreditOwnerCreditState{}, cerr.InternalError(fmt.Errorf("invalid credit scope state: %w", err))
+	}
+
+	return state, nil
+}
 
 func (uc *UseCase) allocationTx(ctx context.Context, fn func(context.Context, repo.Tx, repo.CreditAllocationTxQueryer) error) error {
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
@@ -28,18 +71,28 @@ func (uc *UseCase) allocationTx(ctx context.Context, fn func(context.Context, re
 func requestOutput(r model.CreditRequest) AssignInitialLimitOutput {
 	summary := r.Summary()
 	result := AssignInitialLimitResultPending
-	if r.Status == model.RejectedCreditRequestStatus {
+	switch r.Status {
+	case model.RejectedCreditRequestStatus:
 		result = AssignInitialLimitResultDenied
+	case model.CanceledCreditRequestStatus:
+		result = AssignInitialLimitResultCanceled
 	}
 
 	return AssignInitialLimitOutput{Result: result, CreditRequest: &summary}
+}
+
+// sameDeniedAllocationRule distinguishes a former denial from a new version
+// of the same administrative rule.
+func sameDeniedAllocationRule(decision model.Decision, rule model.CreditAllocationRule) bool {
+	return decision.Outcome == model.DeniedDecisionOutcome && decision.PolicyID == rule.ID.String() &&
+		decision.PolicyVersion == fmt.Sprint(rule.Version)
 }
 
 // submitCreditRequest preserves the existing shared-credit enrollment path.
 // Dormant requests are woken automatically when public assessment is enabled.
 func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialLimitInput) (AssignInitialLimitOutput, error) {
 	kind := model.EffectiveCreditKind(input.CreditKind)
-	if !kind.IsValid() {
+	if !kind.IsEnabled() {
 		return AssignInitialLimitOutput{}, cerr.InvalidArgument(fmt.Errorf("invalid credit kind"))
 	}
 
@@ -77,7 +130,8 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 		}
 
 		profileID = profile.ID
-		if err := uc.lockCreditOwnerForAssignment(ctx, tx, profile); err != nil {
+		state, err := uc.lockRequestScope(ctx, tx, profile.CreditOwnerID)
+		if err != nil {
 			return err
 		}
 
@@ -91,7 +145,15 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 			return err
 		}
 
-		existing, err := uc.enrollExistingSharedCredit(ctx, tx, profile, model.IRRCurrency, kind, now)
+		existing, err := uc.enrollExistingSharedCredit(
+			ctx,
+			tx,
+			profile,
+			model.IRRCurrency,
+			kind,
+			now,
+			rule.Strategy,
+		)
 		if err != nil {
 			return err
 		}
@@ -104,6 +166,10 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 
 		open, err := q.GetOpenRequest(ctx, profile.CreditOwnerID, kind, model.IRRCurrency)
 		if err == nil {
+			if !open.IsInScope(state) {
+				return cerr.InternalError(fmt.Errorf("superseded credit request still open"))
+			}
+
 			if open.CustomerID != profile.ID {
 				output = AssignInitialLimitOutput{Result: AssignInitialLimitResultPending}
 				return nil
@@ -134,16 +200,33 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 		// A terminal explicit denial is replayed until its rule changes. A
 		// mismatch may be followed by a new request with current verified identity.
 		latest, err := q.GetLatestRequest(ctx, profile.ID, kind, model.IRRCurrency)
-		if err == nil && latest.Status == model.RejectedCreditRequestStatus && latest.ReasonCode != model.CreditRequestIdentityMismatchReason && latest.AllocationRuleID != nil && *latest.AllocationRuleID == rule.ID && latest.MobileE164 == mobile {
-			output = requestOutput(latest)
-			return nil
+		if err == nil && latest.Status == model.RejectedCreditRequestStatus && latest.IsInScope(state) &&
+			latest.ReasonCode == model.CreditRequestAllocationDeniedReason && latest.AllocationRuleID != nil && *latest.AllocationRuleID == rule.ID && latest.MobileE164 == mobile {
+			if latest.DecisionID == nil {
+				return cerr.InternalError(fmt.Errorf("terminal allocation denial is missing its decision"))
+			}
+
+			denied, lookupErr := uc.decision.Tx(tx).GetByID(ctx, *latest.DecisionID)
+			if lookupErr != nil {
+				return lookupErr
+			}
+
+			// Overrides can publish a new version while retaining the rule ID.
+			if sameDeniedAllocationRule(denied, rule) {
+				output = requestOutput(latest)
+				output.Decision = denied
+				return nil
+			}
 		}
 
 		if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return err
 		}
 
-		r := model.CreditRequest{CreditOwnerID: profile.CreditOwnerID, CustomerID: profile.ID, ExternalCustomerID: profile.ExternalCustomerID, MobileE164: mobile, NationalCode: identity.NationalCode, CreditKind: kind, Currency: model.IRRCurrency, RequestedAt: now}
+		scope, generation, membership := state.CreditRequestScope()
+		r := model.CreditRequest{CreditOwnerID: profile.CreditOwnerID, Scope: scope, ScopeGeneration: generation, MembershipID: membership,
+			CustomerID: profile.ID, ExternalCustomerID: profile.ExternalCustomerID, MobileE164: mobile, NationalCode: identity.NationalCode,
+			CreditKind: kind, Currency: model.IRRCurrency, RequestedAt: now}
 		if rule.Strategy != model.DisabledCreditAllocationStrategy {
 			source := model.NewCreditRequestQueueSource
 			if rule.Scope != model.DefaultCreditAllocationScope {
@@ -159,21 +242,9 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 			// Concurrent submit under the same credit owner races the open
 			// unique index; surface the winner's request instead of an opaque
 			// unique-violation internal error.
-			if cerr.IsCode(err, cerr.CodeConflict) {
-				open, openErr := q.GetOpenRequest(ctx, profile.CreditOwnerID, kind, model.IRRCurrency)
-				if openErr != nil {
-					return err
-				}
-
-				if open.CustomerID != profile.ID {
-					output = AssignInitialLimitOutput{Result: AssignInitialLimitResultPending}
-					return nil
-				}
-
-				output = requestOutput(open)
-				return nil
-			}
-
+			// The owner fence serializes all valid submissions. A database
+			// error is terminal for this transaction, not an excuse to issue
+			// reads inside an aborted PostgreSQL transaction.
 			return err
 		}
 
@@ -222,7 +293,7 @@ func (uc *UseCase) ProcessDueCreditRequests(ctx context.Context, limit int) erro
 		now := uc.clock.Now().UTC()
 		// Avoid scanning dormant requests while both public products are off.
 		// These reads share the same configuration fence as the queue operation.
-		for _, kind := range []model.CreditKind{model.PayInInstallmentsCreditKind, model.PayNextMonthCreditKind} {
+		for _, kind := range offeredCreditKinds() {
 			rule, err := q.GetRule(ctx, model.DefaultCreditAllocationScope, nil, nil, kind, model.IRRCurrency)
 			if err != nil {
 				return err
@@ -260,11 +331,49 @@ func (uc *UseCase) ProcessDueCreditRequests(ctx context.Context, limit int) erro
 
 func (uc *UseCase) processCreditRequest(ctx context.Context, id model.CreditRequestID) (AssignInitialLimitOutput, error) {
 	var claimed model.CreditRequest
-	now := uc.clock.Now().UTC()
-	err := uc.allocationTx(ctx, func(ctx context.Context, _ repo.Tx, q repo.CreditAllocationTxQueryer) error {
-		var err error
+	var stopped model.CreditRequest
+	err := uc.allocationTx(ctx, func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) error {
+		candidate, err := q.GetRequest(ctx, id, false)
+		if err != nil {
+			return err
+		}
+
+		state, err := uc.lockRequestScope(ctx, tx, candidate.CreditOwnerID)
+		if err != nil {
+			return err
+		}
+
+		candidate, err = q.GetRequest(ctx, id, true)
+		if err != nil {
+			return err
+		}
+
+		if candidate.Status == model.CanceledCreditRequestStatus {
+			stopped = candidate
+			return nil
+		}
+
+		if candidate.Status == model.ApprovedCreditRequestStatus || candidate.Status == model.RejectedCreditRequestStatus {
+			return nil
+		}
+
+		if !candidate.IsInScope(state) {
+			return cerr.InternalError(fmt.Errorf("superseded credit request still open"))
+		}
+
+		now := uc.clock.Now().UTC()
 		claimed, err = q.ClaimRequest(ctx, id, now, now.Add(creditRequestLease))
-		return err
+		if err != nil {
+			return err
+		}
+
+		if allowed, _ := purchasegate.Evaluate(state); !allowed {
+			next := creditRequestRetryAt(claimed, now, 5*time.Minute)
+			stopped, err = q.FinishRequest(ctx, claimed, model.PendingCreditRequestStatus, model.CreditRequestMembershipRestrictedReason, nil, nil, &next, now)
+			return err
+		}
+
+		return nil
 	})
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return AssignInitialLimitOutput{}, nil
@@ -274,24 +383,59 @@ func (uc *UseCase) processCreditRequest(ctx context.Context, id model.CreditRequ
 		return AssignInitialLimitOutput{}, err
 	}
 
+	if !stopped.ID.IsZero() {
+		return requestOutput(stopped), nil
+	}
+
+	if claimed.ID.IsZero() {
+		return AssignInitialLimitOutput{}, nil
+	}
+
 	// Always resolve the ORIGINAL phone; a new gateway mobile must not replace
 	// the request's identity evidence. Network I/O never runs inside a TX.
 	resolved, resolveErr := uc.customerResolver.ResolveByMobile(ctx, extcustomer.ResolveByMobileInput{MobileE164: claimed.MobileE164})
-	if cerr.IsCode(resolveErr, cerr.CodeResourceNotFound) || (resolveErr == nil && crsNationalCodePattern.MatchString(resolved.NationalCode) && !resolved.ExternalCustomerID.IsZero() && (resolved.NationalCode != claimed.NationalCode || resolved.ExternalCustomerID != claimed.ExternalCustomerID)) {
+	validChangedIdentity := resolveErr == nil && crsNationalCodePattern.MatchString(resolved.NationalCode) &&
+		!resolved.ExternalCustomerID.IsZero() && (resolved.NationalCode != claimed.NationalCode ||
+		resolved.ExternalCustomerID != claimed.ExternalCustomerID)
+	if cerr.IsCode(resolveErr, cerr.CodeResourceNotFound) || validChangedIdentity {
 		return uc.finishRequestWithoutGrant(ctx, claimed, model.RejectedCreditRequestStatus, model.CreditRequestIdentityMismatchReason, nil)
 	}
 
 	if resolveErr != nil || resolved.Status != extcustomer.ActiveStatus || resolved.ExternalCustomerID.IsZero() || !crsNationalCodePattern.MatchString(resolved.NationalCode) {
-		retry := uc.clock.Now().UTC().Add(creditRequestRetry)
+		retry := creditRequestRetryAt(claimed, uc.clock.Now().UTC(), creditRequestRetry)
 		return uc.finishRequestWithoutGrant(ctx, claimed, model.PendingCreditRequestStatus, "IDENTITY_REVALIDATION_DEFERRED", &retry)
 	}
 
-	return uc.finalizeCreditRequest(ctx, claimed)
+	output, err := uc.finalizeCreditRequest(ctx, claimed)
+	if err != nil && ctx.Err() == nil {
+		// If the failed transaction can be recovered, release the lease into
+		// controlled backoff; otherwise lease expiry makes it retryable.
+		next := creditRequestRetryAt(claimed, uc.clock.Now().UTC(), creditRequestRetry)
+		if _, retryErr := uc.finishRequestWithoutGrant(ctx, claimed, model.PendingCreditRequestStatus, model.CreditRequestTechnicalRetryReason, &next); retryErr != nil {
+			return output, errors.Join(err, retryErr)
+		}
+	}
+
+	return output, err
 }
 
 func (uc *UseCase) finishRequestWithoutGrant(ctx context.Context, r model.CreditRequest, status model.CreditRequestStatus, reason string, next *time.Time) (AssignInitialLimitOutput, error) {
 	var output AssignInitialLimitOutput
-	err := uc.allocationTx(ctx, func(ctx context.Context, _ repo.Tx, q repo.CreditAllocationTxQueryer) error {
+	err := uc.allocationTx(ctx, func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) error {
+		state, err := uc.lockRequestScope(ctx, tx, r.CreditOwnerID)
+		if err != nil {
+			return err
+		}
+
+		if !r.IsInScope(state) {
+			current, err := q.GetRequest(ctx, r.ID, false)
+			if err == nil && current.Status == model.CanceledCreditRequestStatus {
+				output = requestOutput(current)
+			}
+
+			return err
+		}
+
 		current, err := q.FinishRequest(ctx, r, status, reason, nil, nil, next, uc.clock.Now().UTC())
 		if err != nil {
 			return err
@@ -318,8 +462,7 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 			return err
 		}
 
-		sharedCreditQ := uc.sharedCredit.Tx(tx)
-		owner, err := sharedCreditQ.LockOwnerByCustomer(ctx, claimed.CustomerID)
+		state, err := uc.lockRequestScope(ctx, tx, claimed.CreditOwnerID)
 		if err != nil {
 			return err
 		}
@@ -335,8 +478,21 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 			return err
 		}
 
+		if r.Status == model.CanceledCreditRequestStatus {
+			output = requestOutput(r)
+			return nil
+		}
+
+		if r.Status != model.ProcessingCreditRequestStatus {
+			return nil
+		}
+
+		if !r.IsInScope(state) || !claimed.IsInScope(state) {
+			return cerr.InternalError(fmt.Errorf("superseded credit request still open"))
+		}
+
 		now := uc.clock.Now().UTC()
-		if r.Status != model.ProcessingCreditRequestStatus || r.LeaseToken == nil || claimed.LeaseToken == nil || *r.LeaseToken != *claimed.LeaseToken || r.LeaseUntil == nil || !r.LeaseUntil.After(now) {
+		if r.LeaseToken == nil || claimed.LeaseToken == nil || *r.LeaseToken != *claimed.LeaseToken || r.LeaseUntil == nil || !r.LeaseUntil.After(now) {
 			return nil
 		}
 
@@ -355,13 +511,18 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 
 			return nil
 		}
-		if owner != r.CreditOwnerID || profile.CreditOwnerID != owner || profile.ExternalCustomerID != r.ExternalCustomerID {
+		if profile.CreditOwnerID != state.CreditOwnerID || profile.ExternalCustomerID != r.ExternalCustomerID {
 			return finish(model.RejectedCreditRequestStatus, model.CreditRequestIdentityMismatchReason, nil, nil, nil)
 		}
 
 		if !profile.IsActive() {
-			retry := now.Add(creditRequestRetry)
+			retry := creditRequestRetryAt(r, now, creditRequestRetry)
 			return finish(model.PendingCreditRequestStatus, "CUSTOMER_NOT_ACTIVE", nil, nil, &retry)
+		}
+
+		if allowed, _ := purchasegate.Evaluate(state); !allowed {
+			next := creditRequestRetryAt(r, now, 5*time.Minute)
+			return finish(model.PendingCreditRequestStatus, model.CreditRequestMembershipRestrictedReason, nil, nil, &next)
 		}
 
 		rule, err := uc.resolveAllocation(ctx, q, profile, r.MobileE164, r.NationalCode, r.CreditKind, r.Currency)
@@ -375,7 +536,15 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 
 		// Existing capacity can be reused only by the original authenticated
 		// request account. Another account cannot renew expired person credit.
-		shared, err := uc.enrollExistingSharedCredit(ctx, tx, profile, r.Currency, r.CreditKind, now)
+		shared, err := uc.enrollExistingSharedCredit(
+			ctx,
+			tx,
+			profile,
+			r.Currency,
+			r.CreditKind,
+			now,
+			rule.Strategy,
+		)
 		if err != nil {
 			return err
 		}
@@ -391,13 +560,32 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 		}
 
 		if rule.Strategy == model.DenyCreditAllocationStrategy {
-			return finish(model.RejectedCreditRequestStatus, "CREDIT_ALLOCATION_DENIED", nil, ruleReference(rule), nil)
+			ref := policy.Ref{ID: rule.ID.String(), Version: fmt.Sprint(rule.Version)}
+			denial, err := uc.createRequestDenial(ctx, tx, r, profile, ref, model.CreditRequestAllocationDeniedReason, now)
+			if err != nil {
+				return err
+			}
+
+			if err := uc.managedRuntime.RecordCreditAllocationDenial(ctx, tx, denial, r, rule); err != nil {
+				return err
+			}
+
+			output = AssignInitialLimitOutput{Result: AssignInitialLimitResultDenied, Decision: denial}
+			return finish(model.RejectedCreditRequestStatus, model.CreditRequestAllocationDeniedReason, &denial.ID, ruleReference(rule), nil)
 		}
 
 		// No placeholder scoring or default amount is allowed in the risk-based
 		// path. A future assessor must execute outside this TX and recheck its rule.
 		if rule.Strategy != model.FixedLimitCreditAllocationStrategy || rule.Scope == model.DefaultCreditAllocationScope {
 			return finish(model.PendingCreditRequestStatus, "ASSESSOR_NOT_AVAILABLE", nil, ruleReference(rule), nil)
+		}
+
+		if err := uc.orgGuarantee.FenceForOwner(ctx, tx, profile.CreditOwnerID); err != nil {
+			return err
+		}
+
+		if uc.initialCredit == nil {
+			return cerr.InternalError(fmt.Errorf("managed initial credit source is unavailable"))
 		}
 
 		selected, err := uc.initialCredit.CurrentInitialCredit(
@@ -408,6 +596,11 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 			rule.Scope,
 			profile.CreditOwnerID,
 		)
+		if errors.Is(err, dynamicpolicy.ErrNotConfigured) {
+			next := creditRequestRetryAt(r, now, 5*time.Minute)
+			return finish(model.PendingCreditRequestStatus, model.CreditRequestPolicyUnconfiguredReason, nil, ruleReference(rule), &next)
+		}
+
 		if err != nil {
 			return err
 		}
@@ -428,23 +621,47 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 		}
 
 		if getErr == nil && account.Status == model.RevokedCreditAccountStatus {
-			return finish(model.RejectedCreditRequestStatus, "CREDIT_ACCOUNT_REVOKED", nil, ruleReference(rule), nil)
+			const reason = "CREDIT_ACCOUNT_REVOKED"
+			denial, err := uc.createRequestDenial(ctx, tx, r, profile, selected.Ref(), reason, now)
+			if err != nil {
+				return err
+			}
+
+			var evidence []policymanagementuc.EvidenceInput
+			if in, ok := policymanagementuc.InitialCreditEvidence(selected); ok {
+				in.Facts["allocation_rule_id"] = rule.ID
+				in.Facts["allocation_rule_version"] = rule.Version
+				in.Facts["credit_account_id"] = account.ID
+				in.Facts["credit_account_status"] = account.Status
+				evidence = append(evidence, in)
+			}
+
+			if err := uc.managedRuntime.RecordSelectionEvidence(ctx, tx, denial, evidence...); err != nil {
+				return err
+			}
+
+			output = AssignInitialLimitOutput{Result: AssignInitialLimitResultDenied, Decision: denial}
+			return finish(model.RejectedCreditRequestStatus, reason, &denial.ID, ruleReference(rule), nil)
 		}
 
 		previous := account
-		additional := organizationalLimitIncrease(previous, getErr == nil, assessment.AmountMinor)
-		if additional > 0 {
-			assertErr := uc.orgGuarantee.AssertForOwner(ctx, profile.CreditOwnerID, additional)
-			if assertErr != nil {
-				// Fail closed: any guarantee lookup/capacity failure denies the grant.
-				return finish(
-					model.RejectedCreditRequestStatus,
-					"GUARANTEE_CAPACITY_EXCEEDED",
-					nil,
-					ruleReference(rule),
-					nil,
-				)
+		if err := uc.orgGuarantee.AssertForLimit(ctx, tx, profile.CreditOwnerID, r.Currency, previous.ID, assessment.AmountMinor, now); err != nil {
+			reason := ""
+			switch {
+			case errors.Is(err, purchasegate.ErrGuaranteeRequired):
+				reason = model.CreditRequestGuaranteeMissingReason
+
+			case errors.Is(err, purchasegate.ErrGuaranteeCapacityExceeded):
+				reason = model.CreditRequestCapacityUnavailableReason
+
+			case errors.Is(err, purchasegate.ErrGuaranteeMembershipRestricted):
+				reason = model.CreditRequestMembershipRestrictedReason
+
+			default:
+				return err
 			}
+			next := creditRequestRetryAt(r, now, 5*time.Minute)
+			return finish(model.PendingCreditRequestStatus, reason, nil, ruleReference(rule), &next)
 		}
 
 		// The request ID, not a mutable policy or account cycle, identifies the
@@ -525,6 +742,23 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 		return uc.insertAssignInitialLimitAuditOutbox(ctx, outboxQ, profile, output, assessment, now)
 	})
 	return output, err
+}
+
+// createRequestDenial records only governed, terminal business outcomes.
+func (uc *UseCase) createRequestDenial(ctx context.Context, tx repo.Tx, r model.CreditRequest, profile model.CustomerProfile, ref policy.Ref, reason string, now time.Time) (model.Decision, error) {
+	key := "credit-request:" + r.ID.String()
+	fingerprint, err := uc.fingerprintHasher.Hash(fmt.Sprintf("credit-request:denied:v1:%s:%s:%s:%s", r.ID, ref.ID, ref.Version, reason))
+	if err != nil {
+		return model.Decision{}, err
+	}
+
+	if err := fingerprint.Validate(); err != nil {
+		return model.Decision{}, err
+	}
+
+	return uc.decision.Tx(tx).Create(ctx, model.CreditLimitDecisionType, model.CustomerProfileDecisionTargetType,
+		profile.ID.UUID(), model.DeniedDecisionOutcome, []string{reason}, ref.ID, ref.Version, profile.Jurisdiction,
+		model.SystemDecisionActorType, nil, nil, nil, nil, now, now, key, fingerprint.String())
 }
 
 // latestCreditRequest is a customer-scoped read; another account sharing

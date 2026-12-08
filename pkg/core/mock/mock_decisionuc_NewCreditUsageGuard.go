@@ -41,16 +41,16 @@ func (_m *DecisionNewCreditUsageGuard) EXPECT() *DecisionNewCreditUsageGuard_Exp
 }
 
 // AssertNewCreditAllowed provides a mock function for the type DecisionNewCreditUsageGuard
-func (_mock *DecisionNewCreditUsageGuard) AssertNewCreditAllowed(ctx context.Context, tx repo.Tx, customerID model.CustomerID, now time.Time) error {
-	ret := _mock.Called(ctx, tx, customerID, now)
+func (_mock *DecisionNewCreditUsageGuard) AssertNewCreditAllowed(ctx context.Context, tx repo.Tx, customerID model.CustomerID, currency model.Currency, now time.Time) error {
+	ret := _mock.Called(ctx, tx, customerID, currency, now)
 
 	if len(ret) == 0 {
 		panic("no return value specified for AssertNewCreditAllowed")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.CustomerID, time.Time) error); ok {
-		r0 = returnFunc(ctx, tx, customerID, now)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.CustomerID, model.Currency, time.Time) error); ok {
+		r0 = returnFunc(ctx, tx, customerID, currency, now)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -66,12 +66,13 @@ type DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call struct {
 //   - ctx context.Context
 //   - tx repo.Tx
 //   - customerID model.CustomerID
+//   - currency model.Currency
 //   - now time.Time
-func (_e *DecisionNewCreditUsageGuard_Expecter) AssertNewCreditAllowed(ctx any, tx any, customerID any, now any) *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call {
-	return &DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call{Call: _e.mock.On("AssertNewCreditAllowed", ctx, tx, customerID, now)}
+func (_e *DecisionNewCreditUsageGuard_Expecter) AssertNewCreditAllowed(ctx any, tx any, customerID any, currency any, now any) *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call {
+	return &DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call{Call: _e.mock.On("AssertNewCreditAllowed", ctx, tx, customerID, currency, now)}
 }
 
-func (_c *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call) Run(run func(ctx context.Context, tx repo.Tx, customerID model.CustomerID, now time.Time)) *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call {
+func (_c *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call) Run(run func(ctx context.Context, tx repo.Tx, customerID model.CustomerID, currency model.Currency, now time.Time)) *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -85,15 +86,20 @@ func (_c *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call) Run(run func(
 		if args[2] != nil {
 			arg2 = args[2].(model.CustomerID)
 		}
-		var arg3 time.Time
+		var arg3 model.Currency
 		if args[3] != nil {
-			arg3 = args[3].(time.Time)
+			arg3 = args[3].(model.Currency)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -104,7 +110,7 @@ func (_c *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call) Return(err er
 	return _c
 }
 
-func (_c *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call) RunAndReturn(run func(ctx context.Context, tx repo.Tx, customerID model.CustomerID, now time.Time) error) *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call {
+func (_c *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call) RunAndReturn(run func(ctx context.Context, tx repo.Tx, customerID model.CustomerID, currency model.Currency, now time.Time) error) *DecisionNewCreditUsageGuard_AssertNewCreditAllowed_Call {
 	_c.Call.Return(run)
 	return _c
 }

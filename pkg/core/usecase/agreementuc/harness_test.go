@@ -42,6 +42,10 @@ func (fakeConn) Tx(ctx context.Context, handler repo.TxHandler) error {
 	return handler(ctx, fakeTx{})
 }
 
+func (fakeConn) ReadSnapshot(ctx context.Context, handler repo.TxHandler) error {
+	return handler(ctx, fakeTx{})
+}
+
 type fakeTx struct{ repo.Tx }
 
 func notFound() error { return cerr.ResourceNotFound(errors.New("not found")) }
@@ -693,22 +697,32 @@ func (f *fakeGuaranteeAccounts) Conn(repo.Conn) repo.GuaranteeCreditAccountConnQ
 	return guaranteeQ{f}
 }
 
+func (f *fakeGuaranteeAccounts) Tx(repo.Tx) repo.GuaranteeCreditAccountTxQueryer {
+	return guaranteeQ{f}
+}
+
 type guaranteeQ struct{ s *fakeGuaranteeAccounts }
 
 func (q guaranteeQ) ListOrganizationalByBusinessPartner(
 	_ context.Context,
 	_ model.BusinessPartnerID,
 	currency model.Currency,
-) ([]model.CreditAccount, error) {
-	out := make([]model.CreditAccount, 0)
-
+) ([]model.GuaranteeAccountCommitment, error) {
+	out := make([]model.GuaranteeAccountCommitment, 0)
 	for _, account := range q.s.accounts {
 		if account.Currency == currency {
-			out = append(out, account)
+			out = append(out, model.GuaranteeAccountCommitment{CreditAccount: account, CurrentAttribution: true})
 		}
 	}
-
 	return out, nil
+}
+
+func (guaranteeQ) LockBusinessPartner(_ context.Context, id model.BusinessPartnerID) (model.BusinessPartner, error) {
+	return model.BusinessPartner{ID: id, Status: model.ActiveBusinessPartnerStatus}, nil
+}
+
+func (guaranteeQ) GetBusinessPartner(_ context.Context, id model.BusinessPartnerID) (model.BusinessPartner, error) {
+	return model.BusinessPartner{ID: id, Status: model.ActiveBusinessPartnerStatus}, nil
 }
 
 // ---- harness ----
@@ -748,6 +762,7 @@ func (h *harness) newUseCase(t *testing.T, store objectstorage.Store, env model.
 	uc, err := New(
 		fakePool{},
 		h.agreements,
+		&fakeGuaranteeAccounts{},
 		h.authorities,
 		h.decisions,
 		store,

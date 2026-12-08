@@ -51,6 +51,12 @@ type BusinessPartnerMembershipTxQueryer interface {
 		creditOwnerID model.CreditOwnerID,
 	) (model.BusinessPartnerMembership, error)
 
+	// InsertEligibility binds the exact approved Decision to one owner and partner.
+	InsertEligibility(ctx context.Context, decisionID model.DecisionID, partner model.BusinessPartnerID, owner model.CreditOwnerID) error
+
+	// GetEligibility reads the immutable binding and its optional consumption.
+	GetEligibility(ctx context.Context, decisionID model.DecisionID) (model.BusinessPartnerMembershipEligibility, error)
+
 	// Insert stores a new membership. A second open membership for the same
 	// credit owner is reported as a conflict.
 	Insert(
@@ -58,6 +64,7 @@ type BusinessPartnerMembershipTxQueryer interface {
 		businessPartnerID model.BusinessPartnerID,
 		creditOwnerID model.CreditOwnerID,
 		status model.BusinessPartnerMembershipStatus,
+		eligibilityDecisionID model.DecisionID,
 		lastDecisionID *model.DecisionID,
 		createdAt time.Time,
 		updatedAt time.Time,

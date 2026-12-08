@@ -106,6 +106,7 @@ func TestSharedCreditEnrollmentReturnsExistingGrantForOtherAccount(t *testing.T)
 		model.IRRCurrency,
 		model.PayInInstallmentsCreditKind,
 		now,
+		model.FixedLimitCreditAllocationStrategy,
 	)
 	require.NoError(t, err)
 	require.NotNil(t, output)
@@ -134,6 +135,7 @@ func TestEnrollExistingSharedCredit_BlockedWhenPurchaseGateDenied(t *testing.T) 
 		model.IRRCurrency,
 		model.PayInInstallmentsCreditKind,
 		time.Now().UTC(),
+		model.FixedLimitCreditAllocationStrategy,
 	)
 	require.Nil(t, output)
 	require.Error(t, err)
@@ -211,9 +213,99 @@ func TestOtherAccountCannotRenewExpiredSharedCredit(t *testing.T) {
 		model.IRRCurrency,
 		model.PayInInstallmentsCreditKind,
 		now,
+		model.FixedLimitCreditAllocationStrategy,
 	)
 	require.Nil(t, output)
 	require.Error(t, err)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 	require.Zero(t, coordinator.enrolled)
+}
+
+func TestExplicitAllocationDenyOnlyReturnsUsableEnrollment(t *testing.T) {
+	const kind = model.PayInInstallmentsCreditKind
+	ctx := context.Background()
+	now := time.Now().UTC()
+	owner := model.CreditOwnerID(uuid.New())
+	customer := model.CustomerID(uuid.New())
+	decisionID := model.DecisionID(uuid.New())
+	active := model.CreditAccount{
+		ID: model.CreditAccountID(uuid.New()), CustomerID: model.CustomerID(uuid.New()),
+		CreditOwnerID: owner, Currency: model.IRRCurrency, CreditKind: kind,
+		Status: model.ActiveCreditAccountStatus, LimitAmountMinor: 100,
+		EffectiveFrom: now.Add(-time.Hour), LastLimitDecisionID: &decisionID,
+	}
+	due := active
+	due.ExpiresAt = &now
+	revoked := active
+	revoked.Status = model.RevokedCreditAccountStatus
+	otherOwner := active
+	otherOwner.CreditOwnerID = model.CreditOwnerID(uuid.New())
+	technical := errors.New("enrollment database temporarily unavailable")
+
+	for _, tc := range []struct {
+		name       string
+		account    model.CreditAccount
+		lookupErr  error
+		wantErr    bool
+		wantOutput bool
+	}{
+		{name: "usable prior enrollment", account: active, wantOutput: true},
+		{name: "new profile cannot enroll", lookupErr: cerr.ResourceNotFound(errors.New("no current enrollment"))},
+		{name: "due grant cannot renew or increase", account: due},
+		{name: "revoked grant cannot reactivate", account: revoked},
+		{name: "wrong owner fails closed", account: otherOwner, wantErr: true},
+		{name: "technical failure remains technical", lookupErr: technical, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tx := mock.NewTx(t)
+			accountRepo := mock.NewCreditAccount(t)
+			accountQ := mock.NewCreditAccountProductTxQueryer(t)
+			accountRepo.EXPECT().Tx(tx).Return(accountQ).Once()
+			accountQ.EXPECT().LockByCustomerIDCurrencyAndKind(ctx, customer, model.IRRCurrency, kind).
+				Return(tc.account, tc.lookupErr).Once()
+			decisionRepo := mock.NewDecision(t)
+			if tc.wantOutput {
+				decisionQ := mock.NewDecisionTxQueryer(t)
+				decisionRepo.EXPECT().Tx(tx).Return(decisionQ).Once()
+				decisionQ.EXPECT().GetByID(ctx, decisionID).Return(model.Decision{
+					ID: decisionID, ReasonCodes: []string{"private_originating_profile_evidence"},
+				}, nil).Once()
+			}
+
+			// Deny never calls the shared-enrollment repository or updates the grant.
+			uc := &UseCase{creditAccount: accountRepo, decision: decisionRepo, purchaseGate: purchasegate.AllowAll{}}
+			out, err := uc.enrollExistingSharedCredit(
+				ctx,
+				tx,
+				model.CustomerProfile{ID: customer, CreditOwnerID: owner},
+				model.IRRCurrency,
+				kind,
+				now,
+				model.DenyCreditAllocationStrategy,
+			)
+			if tc.wantErr {
+				require.Error(t, err)
+				if errors.Is(tc.lookupErr, technical) {
+					require.ErrorIs(t, err, technical)
+				}
+
+				require.Nil(t, out)
+
+				return
+			}
+
+			require.NoError(t, err)
+			if !tc.wantOutput {
+				require.Nil(t, out)
+				return
+			}
+
+			require.NotNil(t, out)
+			require.Equal(t, AssignInitialLimitResultAlreadyAssigned, out.Result)
+			require.Equal(t, decisionID, out.Decision.ID)
+			require.Empty(t, out.Decision.ReasonCodes)
+			require.NotNil(t, out.CreditLimit)
+			require.Equal(t, customer, out.CreditLimit.CustomerID)
+		})
+	}
 }

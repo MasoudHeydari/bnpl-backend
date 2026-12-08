@@ -311,6 +311,7 @@ CREATE TABLE IF NOT EXISTS credit_owners (
     -- scope was ever assigned (personal credit applies while no membership is
     -- open). Internal-only; never exposed on customer APIs.
     credit_scope text NULL,
+    scope_generation bigint NOT NULL DEFAULT 1 CHECK (scope_generation > 0),
     -- Fence to the owner's open business partner membership
     -- (pending | active | suspended | pending_termination). The foreign key
     -- to business_partner_memberships is added after that table exists.
@@ -321,6 +322,28 @@ CREATE TABLE IF NOT EXISTS credit_owners (
     CONSTRAINT chk_credit_owners_organizational_scope_membership CHECK (credit_scope IS DISTINCT FROM 'organizational' OR open_membership_id IS NOT NULL),
     CONSTRAINT uq_credit_owners_id_national_code UNIQUE (id, national_code)
 );
+
+-- Generation is server-owned; changing the effective scope or organizational
+-- membership retires the previous generation. A suspension does neither.
+CREATE OR REPLACE FUNCTION bnpl.guard_credit_owner_scope_generation() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        NEW.scope_generation := 1;
+    ELSIF COALESCE(OLD.credit_scope,'personal') IS DISTINCT FROM COALESCE(NEW.credit_scope,'personal')
+          OR (NEW.credit_scope = 'organizational'
+              AND NEW.open_membership_id IS DISTINCT FROM OLD.open_membership_id) THEN
+        NEW.scope_generation := OLD.scope_generation + 1;
+    ELSE
+        NEW.scope_generation := OLD.scope_generation;
+    END IF;
+    RETURN NEW;
+END
+$body$;
+
+CREATE TRIGGER guard_credit_owner_scope_generation
+BEFORE INSERT OR UPDATE ON credit_owners FOR EACH ROW
+EXECUTE FUNCTION bnpl.guard_credit_owner_scope_generation();
 
 -- A legitimate correction is an operator-reviewed process, not an UPDATE on
 -- an existing national code or on a profile's immutable legal-person link.
@@ -360,6 +383,38 @@ CREATE TABLE IF NOT EXISTS business_partners (
     CONSTRAINT chk_business_partners_display_name CHECK (char_length(btrim(display_name)) BETWEEN 1 AND 256)
 );
 
+-- An eligibility approval authorizes exactly one membership of the approved
+-- owner and partner. Its Decision and purpose are immutable and can be audited
+-- after a membership terminates.
+CREATE TABLE IF NOT EXISTS business_partner_membership_eligibilities (
+    decision_id uuid PRIMARY KEY REFERENCES decisions (id),
+    business_partner_id uuid NOT NULL REFERENCES business_partners (id),
+    credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
+    CONSTRAINT uq_membership_eligibility_identity UNIQUE (decision_id, business_partner_id, credit_owner_id)
+);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_membership_eligibility() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        RAISE EXCEPTION 'membership eligibility binding is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM decisions d
+        WHERE d.id = NEW.decision_id AND d.type = 'eligibility'
+          AND d.outcome = 'approved' AND d.target_type = 'credit_owner' AND d.target_id = NEW.credit_owner_id
+          AND d.policy_id = 'business-partner-membership' AND d.policy_version = 'v1'
+          AND d.reason_codes = ARRAY['MEMBERSHIP_ELIGIBILITY_APPROVED']::text[]
+    ) THEN
+        RAISE EXCEPTION 'membership eligibility requires its approved decision' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_membership_eligibility BEFORE INSERT OR UPDATE OR DELETE
+ON business_partner_membership_eligibilities FOR EACH ROW EXECUTE FUNCTION bnpl.guard_membership_eligibility();
+
 -- Membership of one credit owner in one business partner. A credit owner has
 -- at most one open membership; open memberships block membership in another
 -- organization and credit scope transfer.
@@ -367,16 +422,25 @@ CREATE TABLE IF NOT EXISTS business_partner_memberships (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     business_partner_id uuid NOT NULL REFERENCES business_partners (id),
     credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
+    eligibility_decision_id uuid NOT NULL UNIQUE,
     status text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     suspended_at timestamptz NULL,
     termination_requested_at timestamptz NULL,
+    termination_prior_status text NULL,
     terminated_at timestamptz NULL,
     last_decision_id uuid NULL REFERENCES decisions (id),
     CONSTRAINT chk_business_partner_memberships_status CHECK (status IN ('pending', 'active', 'suspended', 'pending_termination', 'terminated')),
     CONSTRAINT chk_business_partner_memberships_suspended_at CHECK (status <> 'suspended' OR suspended_at IS NOT NULL),
-    CONSTRAINT chk_business_partner_memberships_termination_requested_at CHECK (status <> 'pending_termination' OR termination_requested_at IS NOT NULL),
+    CONSTRAINT chk_business_partner_memberships_termination_request CHECK (
+        CASE WHEN status = 'pending_termination'
+             THEN termination_requested_at IS NOT NULL AND termination_prior_status IS NOT NULL
+                  AND termination_prior_status IN ('active', 'suspended')
+             ELSE termination_requested_at IS NULL AND termination_prior_status IS NULL END),
+    CONSTRAINT fk_membership_approved_eligibility
+        FOREIGN KEY (eligibility_decision_id, business_partner_id, credit_owner_id)
+        REFERENCES business_partner_membership_eligibilities (decision_id, business_partner_id, credit_owner_id),
     CONSTRAINT chk_business_partner_memberships_terminated_at CHECK ((status = 'terminated') = (terminated_at IS NOT NULL)),
     CONSTRAINT uq_business_partner_memberships_id_credit_owner UNIQUE (id, credit_owner_id)
 );
@@ -387,45 +451,131 @@ CREATE TABLE IF NOT EXISTS business_partner_memberships (
 ALTER TABLE credit_owners
     ADD CONSTRAINT fk_credit_owners_open_membership FOREIGN KEY (open_membership_id, id) REFERENCES business_partner_memberships (id, credit_owner_id);
 
--- Fence pointer may only reference a non-terminated open membership of the
--- same owner. Application code clears the pointer on terminate; the trigger
--- fails closed if a terminated membership is left as the fence.
-CREATE OR REPLACE FUNCTION bnpl.guard_credit_owner_open_membership() RETURNS trigger
+-- Identity and lifecycle are immutable except for explicit transitions.
+CREATE OR REPLACE FUNCTION bnpl.guard_business_partner_membership() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
-    membership_status text;
+    expected_type text;
+    expected_outcome text;
+    expected_reason text;
 BEGIN
-    IF NEW.open_membership_id IS NULL THEN
-        RETURN NEW;
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status = 'pending' AND NEW.last_decision_id = NEW.eligibility_decision_id THEN
+            RETURN NEW;
+        END IF;
+        IF NEW.status = 'active' AND EXISTS (
+            SELECT 1 FROM decisions d
+            WHERE d.id = NEW.last_decision_id AND d.type = 'credit_scope'
+              AND d.outcome = 'approved' AND d.target_type = 'credit_owner' AND d.target_id = NEW.credit_owner_id
+              AND d.policy_id = 'business-partner-membership' AND d.policy_version = 'v1'
+              AND d.prior_decision_id = NEW.eligibility_decision_id
+              AND 'CREDIT_SCOPE_TRANSFERRED_TO_ORGANIZATIONAL' = ANY(d.reason_codes)
+        ) THEN
+            RETURN NEW;
+        END IF;
+        RAISE EXCEPTION 'initial membership status requires its originating decision' USING ERRCODE = '23514';
+    END IF;
+    IF TG_OP = 'DELETE' OR OLD.status = 'terminated' THEN
+        RAISE EXCEPTION 'membership history is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF (OLD.id, OLD.business_partner_id, OLD.credit_owner_id, OLD.eligibility_decision_id, OLD.created_at)
+        IS DISTINCT FROM
+       (NEW.id, NEW.business_partner_id, NEW.credit_owner_id, NEW.eligibility_decision_id, NEW.created_at) THEN
+        RAISE EXCEPTION 'membership identity is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF NOT (
+        (OLD.status = 'pending' AND NEW.status IN ('active', 'terminated'))
+        OR (OLD.status = 'active' AND NEW.status IN ('suspended', 'pending_termination', 'terminated'))
+        OR (OLD.status = 'suspended' AND NEW.status IN ('active', 'pending_termination', 'terminated'))
+        OR (OLD.status = 'pending_termination' AND (NEW.status = OLD.termination_prior_status OR NEW.status = 'terminated'))
+    ) THEN
+        RAISE EXCEPTION 'invalid membership lifecycle transition' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status = 'pending_termination' AND NEW.termination_prior_status IS DISTINCT FROM OLD.status THEN
+        RAISE EXCEPTION 'termination must record the actual previous status' USING ERRCODE = '23514';
     END IF;
 
-    SELECT m.status INTO membership_status
-    FROM business_partner_memberships m
-    WHERE m.id = NEW.open_membership_id
-      AND m.credit_owner_id = NEW.id;
-
-    IF membership_status IS NULL THEN
-        RAISE EXCEPTION 'open membership fence must reference a membership of the same credit owner'
-            USING ERRCODE = '23514';
+    IF NEW.status = 'terminated' THEN
+        expected_type := 'membership';
+        expected_outcome := 'approved';
+        expected_reason := 'MEMBERSHIP_TERMINATED';
+    ELSIF OLD.status = 'pending' AND NEW.status = 'active' THEN
+        expected_type := 'membership';
+        expected_outcome := 'approved';
+        expected_reason := 'MEMBERSHIP_ACTIVATED';
+    ELSIF OLD.status = 'active' THEN
+        expected_type := 'restriction';
+        expected_outcome := 'restricted';
+        expected_reason := CASE WHEN NEW.status = 'suspended'
+            THEN 'MEMBERSHIP_SUSPENDED' ELSE 'MEMBERSHIP_TERMINATION_REQUESTED' END;
+    ELSIF NEW.status = 'active' THEN
+        expected_type := 'restriction';
+        expected_outcome := 'unrestricted';
+        expected_reason := CASE WHEN OLD.status = 'suspended'
+            THEN 'MEMBERSHIP_REACTIVATED' ELSE 'MEMBERSHIP_TERMINATION_CANCELLED' END;
     END IF;
 
-    IF membership_status = 'terminated' THEN
-        RAISE EXCEPTION 'open membership fence cannot reference a terminated membership'
-            USING ERRCODE = '23514';
+    IF expected_reason IS NOT NULL AND (
+        NEW.last_decision_id IS NOT DISTINCT FROM OLD.last_decision_id OR NOT EXISTS (
+            SELECT 1 FROM decisions d
+            WHERE d.id = NEW.last_decision_id AND d.type = expected_type
+              AND d.outcome = expected_outcome AND d.target_type = 'business_partner_membership' AND d.target_id = NEW.id
+              AND d.policy_id = 'business-partner-membership' AND d.policy_version = 'v1'
+              AND d.prior_decision_id IS NOT DISTINCT FROM OLD.last_decision_id
+              AND expected_reason = ANY(d.reason_codes)
+        )
+    ) THEN
+        RAISE EXCEPTION 'membership transition requires its governed decision' USING ERRCODE = '23514';
     END IF;
-
-    IF membership_status NOT IN ('pending', 'active', 'suspended', 'pending_termination') THEN
-        RAISE EXCEPTION 'open membership fence status % is not open', membership_status
-            USING ERRCODE = '23514';
+    IF expected_reason IS NULL AND NEW.last_decision_id IS DISTINCT FROM OLD.last_decision_id THEN
+        RAISE EXCEPTION 'unchanged purchase restriction cannot replace the last decision' USING ERRCODE = '23514';
     END IF;
 
     RETURN NEW;
 END;
 $body$;
 
-DROP TRIGGER IF EXISTS guard_credit_owner_open_membership ON credit_owners;
-CREATE TRIGGER guard_credit_owner_open_membership BEFORE INSERT OR UPDATE ON credit_owners
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_credit_owner_open_membership();
+CREATE TRIGGER guard_business_partner_membership BEFORE INSERT OR UPDATE OR DELETE
+ON business_partner_memberships FOR EACH ROW EXECUTE FUNCTION bnpl.guard_business_partner_membership();
+
+-- Check both directions after both rows have been updated. The unique partial
+-- index below guarantees that a lookup can return at most one open membership.
+CREATE OR REPLACE FUNCTION bnpl.guard_credit_owner_open_membership() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    owner_id uuid;
+    owner_scope text;
+    owner_pointer uuid;
+    membership_id uuid;
+    membership_status text;
+BEGIN
+    IF TG_TABLE_NAME = 'credit_owners' THEN
+        owner_id := NEW.id;
+    ELSE
+        owner_id := NEW.credit_owner_id;
+    END IF;
+    SELECT o.credit_scope, o.open_membership_id INTO owner_scope, owner_pointer
+    FROM credit_owners o WHERE o.id = owner_id;
+    SELECT m.id, m.status INTO membership_id, membership_status
+    FROM business_partner_memberships m WHERE m.credit_owner_id = owner_id
+       AND m.status IN ('pending', 'active', 'suspended', 'pending_termination');
+
+    IF owner_pointer IS DISTINCT FROM membership_id THEN
+        RAISE EXCEPTION 'credit owner and open membership must identify each other' USING ERRCODE = '23514';
+    END IF;
+    IF (owner_scope IS NOT DISTINCT FROM 'organizational') IS DISTINCT FROM
+       COALESCE(membership_status IN ('active', 'suspended', 'pending_termination'), false) THEN
+        RAISE EXCEPTION 'credit scope does not agree with the membership lifecycle' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END;
+$body$;
+
+CREATE CONSTRAINT TRIGGER guard_credit_owner_open_membership AFTER INSERT OR UPDATE ON credit_owners
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION bnpl.guard_credit_owner_open_membership();
+
+CREATE CONSTRAINT TRIGGER guard_open_membership_credit_owner AFTER INSERT OR UPDATE ON business_partner_memberships
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION bnpl.guard_credit_owner_open_membership();
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_business_partner_memberships_open_credit_owner ON business_partner_memberships (credit_owner_id)
 WHERE
@@ -525,6 +675,16 @@ CREATE TABLE IF NOT EXISTS policy_command_receipts (
     PRIMARY KEY (operation, command_id)
 );
 CREATE INDEX IF NOT EXISTS idx_policy_command_editors ON policy_command_receipts (target_id,actor_id) WHERE operation='edit_draft';
+
+-- Administrative receipts share one command namespace across membership,
+-- eligibility configuration and financing plan commands. Runtime reads and
+-- inserts snapshots, but may not overwrite or delete the original result.
+CREATE TABLE IF NOT EXISTS admin_command_receipts (
+    command_id uuid PRIMARY KEY CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    operation text NOT NULL CHECK (operation ~ '^[a-z][a-z0-9._]{0,95}$'),
+    fingerprint text NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
+    result jsonb NOT NULL CHECK (jsonb_typeof(result) IN ('object','array'))
+);
 
 CREATE TABLE IF NOT EXISTS policy_versions (
     id uuid PRIMARY KEY,
@@ -949,6 +1109,9 @@ VALUES ('default', 'pay_in_installments', 'IRR', 'disabled', 1, 'bnpl', now()),
 CREATE TABLE credit_requests (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     credit_owner_id uuid NOT NULL REFERENCES credit_owners (id),
+    credit_scope text NOT NULL CHECK (credit_scope IN ('personal', 'organizational')),
+    scope_generation bigint NOT NULL CHECK (scope_generation > 0),
+    membership_id uuid,
     customer_id uuid NOT NULL,
     external_customer_id uuid NOT NULL,
     mobile_e164 text NOT NULL CHECK (mobile_e164 ~ '^\+[1-9][0-9]{7,14}$'),
@@ -962,11 +1125,14 @@ CREATE TABLE credit_requests (
     -- NULL means dormant until eligibility or public assessment becomes available.
     queue_source text CHECK (queue_source IN ('new_request', 'eligibility', 'public', 'identity_recheck')),
     next_attempt_at timestamptz,
+    attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 1000000),
     lease_token uuid,
     lease_until timestamptz,
     requested_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     completed_at timestamptz,
+    FOREIGN KEY (membership_id, credit_owner_id) REFERENCES business_partner_memberships (id, credit_owner_id),
+    CHECK ((credit_scope = 'organizational') = (membership_id IS NOT NULL)),
     FOREIGN KEY (credit_owner_id, national_code) REFERENCES credit_owners (id, national_code),
     FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
     FOREIGN KEY (customer_id, external_customer_id) REFERENCES customer_profiles (id, external_customer_id),
@@ -981,6 +1147,77 @@ CREATE UNIQUE INDEX uq_credit_requests_open ON credit_requests (credit_owner_id,
 CREATE INDEX idx_credit_requests_customer ON credit_requests (customer_id, credit_kind, requested_at DESC, id DESC);
 CREATE INDEX idx_credit_requests_due ON credit_requests (next_attempt_at, id) WHERE queue_source IS NOT NULL;
 CREATE INDEX idx_credit_requests_pending ON credit_requests (credit_kind, requested_at, id) WHERE status = 'pending';
+
+
+-- Every request belongs to exactly one scope generation. Production commands
+-- take the owner fence before locking the request. Re-check the binding for a
+-- new request, worker claim, and grant even if a future adapter writes directly.
+CREATE OR REPLACE FUNCTION bnpl.guard_credit_request_scope () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    generation bigint;
+    scope text;
+    membership uuid;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF (OLD.credit_owner_id, OLD.credit_scope, OLD.scope_generation, OLD.membership_id) IS DISTINCT FROM
+           (NEW.credit_owner_id, NEW.credit_scope, NEW.scope_generation, NEW.membership_id) THEN
+            RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_request_scope_immutable',
+                MESSAGE = 'Credit request funding scope cannot change';
+        END IF;
+        IF OLD.status IN ('approved', 'rejected', 'canceled') THEN
+            RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_request_terminal',
+                MESSAGE = 'Terminal credit request cannot change';
+        END IF;
+        -- A retry or scope invalidation does not authorize new credit.
+        IF NEW.status NOT IN ('processing', 'approved') THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    IF TG_OP = 'INSERT' AND NEW.status <> 'pending' THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_request_initial_status',
+            MESSAGE = 'Credit requests must start pending';
+    END IF;
+    SELECT scope_generation, coalesce(credit_scope, 'personal'),
+           CASE WHEN credit_scope = 'organizational' THEN open_membership_id END
+      INTO generation, scope, membership
+      FROM credit_owners WHERE id = NEW.credit_owner_id
+      FOR UPDATE;
+    IF NOT FOUND OR (NEW.scope_generation, NEW.credit_scope, NEW.membership_id)
+                      IS DISTINCT FROM (generation, scope, membership) THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_request_scope_current',
+            MESSAGE = 'Credit request funding scope generation is no longer current';
+    END IF;
+    RETURN NEW;
+END
+$body$;
+
+CREATE TRIGGER credit_requests_enforce_scope
+BEFORE INSERT OR UPDATE ON credit_requests FOR EACH ROW
+EXECUTE FUNCTION bnpl.guard_credit_request_scope ();
+
+CREATE OR REPLACE FUNCTION bnpl.cancel_superseded_credit_requests () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF OLD.scope_generation IS NOT DISTINCT FROM NEW.scope_generation THEN
+        RETURN NEW;
+    END IF;
+    UPDATE credit_requests
+       SET status = 'canceled', reason_code = 'CREDIT_REQUEST_SUPERSEDED',
+           queue_source = NULL, next_attempt_at = NULL, lease_token = NULL, lease_until = NULL,
+           updated_at = greatest(statement_timestamp(), updated_at),
+           completed_at = greatest(statement_timestamp(), updated_at)
+     WHERE credit_owner_id = NEW.id
+       AND scope_generation <> NEW.scope_generation
+       AND status IN ('pending', 'processing');
+    RETURN NEW;
+END
+$body$;
+
+-- No lock inversion: the owner row is already held, then open requests lock.
+CREATE TRIGGER credit_owners_cancel_superseded_requests
+AFTER UPDATE ON credit_owners FOR EACH ROW
+EXECUTE FUNCTION bnpl.cancel_superseded_credit_requests ();
 
 
 -- -----------------------------------------------------------------------------
@@ -1412,6 +1649,9 @@ CREATE TABLE IF NOT EXISTS credit_accounts (
     -- Independently governed financing product for this capacity/exposure row.
     -- Pay-in-four and pay-next-month never share one account balance.
     credit_kind text NOT NULL DEFAULT 'pay_in_installments',
+    credit_scope text NOT NULL,
+    scope_generation bigint NOT NULL CHECK (scope_generation > 0),
+    membership_id uuid NULL,
     limit_amount_minor bigint NOT NULL DEFAULT 0,
     exposure_amount_minor bigint NOT NULL DEFAULT 0,
     status text NOT NULL,
@@ -1424,7 +1664,12 @@ CREATE TABLE IF NOT EXISTS credit_accounts (
     version bigint NOT NULL DEFAULT 1,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT uq_credit_accounts_owner_currency_kind UNIQUE (credit_owner_id, currency, credit_kind),
+    CONSTRAINT uq_credit_accounts_owner_gen_currency_kind UNIQUE (credit_owner_id, scope_generation, currency, credit_kind),
+    CONSTRAINT fk_credit_accounts_membership_owner FOREIGN KEY (membership_id, credit_owner_id)
+        REFERENCES business_partner_memberships (id, credit_owner_id),
+    CONSTRAINT chk_credit_accounts_scope_identity CHECK (
+        (credit_scope = 'personal' AND membership_id IS NULL)
+        OR (credit_scope = 'organizational' AND membership_id IS NOT NULL)),
     CONSTRAINT uq_credit_accounts_id_owner UNIQUE (id, credit_owner_id),
     CONSTRAINT uq_credit_accounts_id_owner_currency UNIQUE (id, credit_owner_id, currency),
     CONSTRAINT fk_credit_accounts_origin_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
@@ -1439,14 +1684,40 @@ CREATE INDEX IF NOT EXISTS idx_credit_accounts_last_limit_decision_id ON credit_
 WHERE
     last_limit_decision_id IS NOT NULL;
 
+-- Match inherited sponsorship and currency without scanning unrelated owners
+-- or trusting the owner's mutable current membership pointer.
+CREATE INDEX IF NOT EXISTS idx_credit_accounts_guarantee_membership_currency
+    ON credit_accounts (membership_id, currency)
+    WHERE credit_scope = 'organizational';
+
 -- Credit account creator cannot spoof a different legal-person owner.
 CREATE OR REPLACE FUNCTION bnpl.set_credit_account_owner () RETURNS trigger
-LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $set_owner$
-DECLARE actual_owner uuid;
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    actual_owner uuid;
+    owner_scope text;
+    owner_generation bigint;
+    owner_membership uuid;
+    membership_status text;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         IF OLD.credit_owner_id IS DISTINCT FROM NEW.credit_owner_id OR OLD.customer_id IS DISTINCT FROM NEW.customer_id THEN
             RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_account_owner_immutable', MESSAGE = 'Credit account owner and origin are immutable';
+        END IF;
+        IF OLD.scope_generation IS DISTINCT FROM NEW.scope_generation OR OLD.credit_scope IS DISTINCT FROM NEW.credit_scope
+            OR OLD.membership_id IS DISTINCT FROM NEW.membership_id OR OLD.credit_kind IS DISTINCT FROM NEW.credit_kind
+            OR OLD.currency IS DISTINCT FROM NEW.currency THEN
+            RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_account_scope_immutable',
+                MESSAGE = 'Credit account period, product and currency are immutable';
+        END IF;
+        IF NEW.status='active' AND (OLD.status IS DISTINCT FROM NEW.status
+            OR OLD.last_limit_decision_id IS DISTINCT FROM NEW.last_limit_decision_id
+            OR OLD.limit_amount_minor IS DISTINCT FROM NEW.limit_amount_minor
+            OR OLD.effective_from IS DISTINCT FROM NEW.effective_from OR OLD.expires_at IS DISTINCT FROM NEW.expires_at)
+            AND NOT EXISTS (SELECT 1 FROM credit_owners WHERE id=NEW.credit_owner_id
+                AND scope_generation=NEW.scope_generation) THEN
+            RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_account_historical_limit',
+                MESSAGE = 'Historical credit account cannot grant a new limit';
         END IF;
         RETURN NEW;
     END IF;
@@ -1454,10 +1725,34 @@ BEGIN
     IF NEW.credit_owner_id IS NOT NULL AND NEW.credit_owner_id <> actual_owner THEN
         RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_account_owner_mismatch', MESSAGE = 'Credit account origin has another legal-person owner';
     END IF;
+    SELECT COALESCE(credit_scope,'personal'), scope_generation, open_membership_id
+    INTO STRICT owner_scope, owner_generation, owner_membership FROM credit_owners
+    WHERE id=actual_owner FOR UPDATE;
+    IF (NEW.credit_scope IS NOT NULL AND NEW.credit_scope <> owner_scope)
+       OR (NEW.scope_generation IS NOT NULL AND NEW.scope_generation <> owner_generation)
+       OR (NEW.membership_id IS NOT NULL AND (owner_scope <> 'organizational'
+            OR NEW.membership_id IS DISTINCT FROM owner_membership)) THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_account_scope_mismatch',
+            MESSAGE = 'Credit account must belong to the current credit generation';
+    END IF;
+    IF owner_scope = 'organizational' THEN
+        SELECT status INTO membership_status FROM business_partner_memberships
+            WHERE id=owner_membership AND credit_owner_id=actual_owner;
+        IF membership_status IS DISTINCT FROM 'active' THEN
+            RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_account_membership_not_active',
+                MESSAGE = 'New organizational credit requires active membership';
+        END IF;
+    ELSIF owner_membership IS NOT NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_account_membership_pending',
+            MESSAGE = 'New personal credit requires no open membership';
+    END IF;
     NEW.credit_owner_id := actual_owner;
+    NEW.credit_scope := owner_scope;
+    NEW.scope_generation := owner_generation;
+    NEW.membership_id := CASE WHEN owner_scope='organizational' THEN owner_membership END;
     RETURN NEW;
 END
-$set_owner$;
+$body$;
 
 CREATE TRIGGER credit_accounts_enforce_owner
 BEFORE INSERT OR UPDATE ON credit_accounts FOR EACH ROW
@@ -1492,8 +1787,19 @@ EXECUTE FUNCTION bnpl.enroll_origin_credit_account ();
 
 -- Enrollment identity is immutable, even for the database owner.
 CREATE OR REPLACE FUNCTION bnpl.guard_credit_enrollment () RETURNS trigger
-LANGUAGE plpgsql SET search_path = bnpl, pg_temp AS $guard_enrollment$
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF EXISTS (
+            SELECT 1 FROM credit_accounts ca JOIN credit_owners co ON co.id=ca.credit_owner_id
+            WHERE ca.id=NEW.credit_account_id AND ca.credit_owner_id=NEW.credit_owner_id
+              AND ca.scope_generation<>co.scope_generation
+        ) THEN
+            RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_enrollment_current_scope',
+                MESSAGE = 'New enrollment requires the current credit generation';
+        END IF;
+        RETURN NEW;
+    END IF;
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'credit_enrollment_immutable', MESSAGE = 'Credit enrollment cannot be deleted';
     END IF;
@@ -1504,9 +1810,9 @@ BEGIN
     END IF;
     RETURN NEW;
 END
-$guard_enrollment$;
+$body$;
 CREATE TRIGGER customer_credit_enrollments_immutable
-BEFORE UPDATE OR DELETE ON customer_credit_enrollments FOR EACH ROW
+BEFORE INSERT OR UPDATE OR DELETE ON customer_credit_enrollments FOR EACH ROW
 EXECUTE FUNCTION bnpl.guard_credit_enrollment ();
 
 -- -----------------------------------------------------------------------------
@@ -2383,6 +2689,7 @@ BEGIN
           JOIN credit_accounts ca ON ca.id = e.credit_account_id
          WHERE e.customer_id = NEW.customer_id
            AND e.credit_owner_id = (SELECT credit_owner_id FROM customer_profiles WHERE id = NEW.customer_id)
+           AND ca.scope_generation = (SELECT scope_generation FROM credit_owners WHERE id=ca.credit_owner_id)
            AND ca.currency = NEW.currency
            -- An unselected Partner Create must acquire the person-level
            -- slot as soon as the CRS-resolved customer is bound. Both product
@@ -4146,6 +4453,7 @@ GRANT SELECT, INSERT ON bnpl.policies TO bnpl;
 -- The owner-bound assignment trigger is the only runtime revision writer.
 GRANT SELECT ON bnpl.policy_family_revisions TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_command_receipts TO bnpl;
+GRANT SELECT, INSERT ON bnpl.admin_command_receipts TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_versions TO bnpl;
 GRANT UPDATE (configuration, conditions, revision, updated_at, updated_by, published_at, published_by) ON bnpl.policy_versions TO bnpl;
 GRANT SELECT, INSERT ON bnpl.decision_reasons TO bnpl;
@@ -4167,7 +4475,7 @@ GRANT SELECT, INSERT ON bnpl.credit_eligibility_mobiles TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_group_memberships TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_allocation_rules TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_requests TO bnpl;
-GRANT UPDATE (status, reason_code, decision_id, allocation_rule_id, queue_source, next_attempt_at, lease_token, lease_until, updated_at, completed_at) ON bnpl.credit_requests TO bnpl;
+GRANT UPDATE (status, reason_code, decision_id, allocation_rule_id, queue_source, next_attempt_at, attempt_count, lease_token, lease_until, updated_at, completed_at) ON bnpl.credit_requests TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.policy_assignment_import_items TO bnpl;
 
@@ -4401,6 +4709,11 @@ GRANT UPDATE (amount_minor, claim_owner, claim_until, financial_settlement_attem
 GRANT EXECUTE ON FUNCTION bnpl.guard_financing_plan_version_update () TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_credit_owner_open_membership () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_membership_eligibility (), bnpl.guard_business_partner_membership () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_credit_owner_scope_generation () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_credit_request_scope (), bnpl.cancel_superseded_credit_requests () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.set_credit_account_owner () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_credit_enrollment () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.financing_plans TO bnpl;
 
@@ -4414,8 +4727,10 @@ GRANT SELECT, INSERT ON bnpl.business_partners TO bnpl;
 
 GRANT UPDATE (display_name, status, updated_at) ON bnpl.business_partners TO bnpl;
 
+GRANT SELECT, INSERT ON bnpl.business_partner_membership_eligibilities TO bnpl;
+
 GRANT SELECT, INSERT ON bnpl.business_partner_memberships TO bnpl;
 
-GRANT UPDATE (status, suspended_at, termination_requested_at, terminated_at, last_decision_id, updated_at) ON bnpl.business_partner_memberships TO bnpl;
+GRANT UPDATE (status, suspended_at, termination_requested_at, termination_prior_status, terminated_at, last_decision_id, updated_at) ON bnpl.business_partner_memberships TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_installment_charge (), bnpl.guard_installment_settlement (), bnpl.guard_payment_attempt_freeze (), bnpl.guard_payment_items (), bnpl.verify_payment_snapshot_commit (), bnpl.reject_claimed_installment_payment_attempt () TO bnpl;

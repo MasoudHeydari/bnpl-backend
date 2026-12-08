@@ -180,6 +180,10 @@ type BusinessPartnerMembership struct {
 	// CreditOwnerID is the legal person holding the membership.
 	CreditOwnerID CreditOwnerID `db:"credit_owner_id" json:"credit_owner_id"`
 
+	// EligibilityDecisionID permanently identifies the one-time approval consumed
+	// by this membership (including its closed history).
+	EligibilityDecisionID DecisionID `db:"eligibility_decision_id" json:"eligibility_decision_id"`
+
 	// Status is the membership lifecycle state.
 	Status BusinessPartnerMembershipStatus `db:"status" json:"status"`
 
@@ -194,6 +198,9 @@ type BusinessPartnerMembership struct {
 
 	// TerminationRequestedAt is when termination was requested, when applicable.
 	TerminationRequestedAt *time.Time `db:"termination_requested_at" json:"termination_requested_at,omitempty"`
+
+	// TerminationPriorStatus is written by the server, not an API command.
+	TerminationPriorStatus *BusinessPartnerMembershipStatus `db:"termination_prior_status" json:"termination_prior_status,omitempty"`
 
 	// TerminatedAt is when the membership was terminated, when applicable.
 	TerminatedAt *time.Time `db:"terminated_at" json:"terminated_at,omitempty"`
@@ -210,4 +217,13 @@ func (m BusinessPartnerMembership) IsOpen() bool { return m.Status.IsOpen() }
 // Only an active membership allows purchases.
 func (m BusinessPartnerMembership) PurchaseAllowed() bool {
 	return m.Status == ActiveBusinessPartnerMembershipStatus
+}
+
+// BusinessPartnerMembershipEligibility binds an immutable Decision to the
+// exact partner and owner, and exposes the membership consuming that approval.
+type BusinessPartnerMembershipEligibility struct {
+	DecisionID        DecisionID                   `db:"decision_id"`
+	BusinessPartnerID BusinessPartnerID            `db:"business_partner_id"`
+	CreditOwnerID     CreditOwnerID                `db:"credit_owner_id"`
+	ConsumedBy        *BusinessPartnerMembershipID `db:"consumed_by"`
 }

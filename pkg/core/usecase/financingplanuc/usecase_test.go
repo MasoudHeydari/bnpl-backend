@@ -39,6 +39,24 @@ type fakeTx struct {
 }
 
 // fakePlans is an in-memory financing plan repository.
+type fakeReceipts map[uuid.UUID]repo.CommandReceipt
+
+func (r fakeReceipts) Read(ctx context.Context, _ repo.Conn, id uuid.UUID) (repo.CommandReceipt, error) {
+	return r.Get(ctx, nil, id)
+}
+func (r fakeReceipts) Lock(context.Context, repo.Tx, uuid.UUID) error { return nil }
+func (r fakeReceipts) Get(_ context.Context, _ repo.Tx, id uuid.UUID) (repo.CommandReceipt, error) {
+	if receipt, ok := r[id]; ok {
+		return receipt, nil
+	}
+
+	return repo.CommandReceipt{}, notFound()
+}
+func (r fakeReceipts) Insert(_ context.Context, _ repo.Tx, receipt repo.CommandReceipt) error {
+	r[receipt.ID] = receipt
+	return nil
+}
+
 type fakePlans struct {
 	plans    map[model.FinancingPlanID]model.FinancingPlan
 	versions map[model.FinancingPlanVersionID]model.FinancingPlanVersion
@@ -270,7 +288,7 @@ func newHarness(t *testing.T) harness {
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	store := newFakePlans()
 
-	uc, err := New(fakePool{}, store, adapterclock.NewFixed(now, time.UTC))
+	uc, err := New(fakePool{}, store, adapterclock.NewFixed(now, time.UTC), fakeReceipts{})
 	require.NoError(t, err)
 
 	return harness{uc: uc, store: store, actor: model.SubjectID(uuid.New()), now: now}
@@ -279,7 +297,7 @@ func newHarness(t *testing.T) harness {
 func (h harness) createPlan(t *testing.T, code string, kind model.CreditKind) model.FinancingPlan {
 	t.Helper()
 
-	plan, err := h.uc.CreatePlan(context.Background(), CreatePlanInput{
+	plan, err := h.uc.CreatePlan(context.Background(), CreatePlanInput{CommandID: uuid.New(), Actor: h.actor,
 		Code:       code,
 		Name:       "Plan " + code,
 		CreditKind: kind,
@@ -297,7 +315,7 @@ func (h harness) publishedVersion(
 ) model.FinancingPlanVersion {
 	t.Helper()
 
-	draft, err := h.uc.CreateVersion(context.Background(), CreateVersionInput{
+	draft, err := h.uc.CreateVersion(context.Background(), CreateVersionInput{CommandID: uuid.New(),
 		PlanID:                 plan.ID,
 		InstallmentCount:       count,
 		InitialPaymentRequired: initial,
@@ -305,7 +323,7 @@ func (h harness) publishedVersion(
 	})
 	require.NoError(t, err)
 
-	published, err := h.uc.PublishVersion(context.Background(), PublishVersionInput{
+	published, err := h.uc.PublishVersion(context.Background(), PublishVersionInput{CommandID: uuid.New(),
 		PlanID:    plan.ID,
 		VersionID: draft.ID,
 		Actor:     h.actor,
@@ -320,13 +338,13 @@ func TestNewRequiresDependencies(t *testing.T) {
 
 	clk := adapterclock.NewFixed(time.Now(), time.UTC)
 
-	_, err := New(nil, newFakePlans(), clk)
+	_, err := New(nil, newFakePlans(), clk, fakeReceipts{})
 	require.Error(t, err)
 
-	_, err = New(fakePool{}, nil, clk)
+	_, err = New(fakePool{}, nil, clk, fakeReceipts{})
 	require.Error(t, err)
 
-	_, err = New(fakePool{}, newFakePlans(), nil)
+	_, err = New(fakePool{}, newFakePlans(), nil, fakeReceipts{})
 	require.Error(t, err)
 }
 
@@ -340,16 +358,16 @@ func TestCreatePlanValidatesAndRejectsDuplicates(t *testing.T) {
 	require.Equal(t, model.DraftFinancingPlanStatus, plan.Status)
 	require.Zero(t, plan.CurrentVersion)
 
-	_, err := h.uc.CreatePlan(ctx, CreatePlanInput{Code: "pay_in_4_upfront", Name: "Again", CreditKind: model.PayInInstallmentsCreditKind})
+	_, err := h.uc.CreatePlan(ctx, CreatePlanInput{CommandID: uuid.New(), Actor: h.actor, Code: "pay_in_4_upfront", Name: "Again", CreditKind: model.PayInInstallmentsCreditKind})
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 
-	_, err = h.uc.CreatePlan(ctx, CreatePlanInput{Code: "Bad Code", Name: "x", CreditKind: model.PayInInstallmentsCreditKind})
+	_, err = h.uc.CreatePlan(ctx, CreatePlanInput{CommandID: uuid.New(), Actor: h.actor, Code: "Bad Code", Name: "x", CreditKind: model.PayInInstallmentsCreditKind})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument))
 
-	_, err = h.uc.CreatePlan(ctx, CreatePlanInput{Code: "ok_code", Name: " ", CreditKind: model.PayInInstallmentsCreditKind})
+	_, err = h.uc.CreatePlan(ctx, CreatePlanInput{CommandID: uuid.New(), Actor: h.actor, Code: "ok_code", Name: " ", CreditKind: model.PayInInstallmentsCreditKind})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument))
 
-	_, err = h.uc.CreatePlan(ctx, CreatePlanInput{Code: "ok_code", Name: "x", CreditKind: "pay_in_4"})
+	_, err = h.uc.CreatePlan(ctx, CreatePlanInput{CommandID: uuid.New(), Actor: h.actor, Code: "ok_code", Name: "x", CreditKind: "pay_in_4"})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument))
 }
 
@@ -360,7 +378,7 @@ func TestCreateVersionDerivesScheduleAndNumbersVersions(t *testing.T) {
 	ctx := context.Background()
 	plan := h.createPlan(t, "pay_in_5_upfront", model.PayInInstallmentsCreditKind)
 
-	first, err := h.uc.CreateVersion(ctx, CreateVersionInput{
+	first, err := h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(),
 		PlanID: plan.ID, InstallmentCount: 5, InitialPaymentRequired: true, Actor: h.actor,
 	})
 	require.NoError(t, err)
@@ -372,23 +390,23 @@ func TestCreateVersionDerivesScheduleAndNumbersVersions(t *testing.T) {
 	require.Len(t, schedule.Installments, 5)
 	require.Equal(t, model.AtPurchaseFinancingDue, schedule.Installments[0].DueKind)
 
-	second, err := h.uc.CreateVersion(ctx, CreateVersionInput{
+	second, err := h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(),
 		PlanID: plan.ID, InstallmentCount: 5, InitialPaymentRequired: false, Actor: h.actor,
 	})
 	require.NoError(t, err)
 	require.Equal(t, 2, second.Version)
 
-	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{
+	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(),
 		PlanID: plan.ID, InstallmentCount: 1, Actor: h.actor,
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument), "count 1 is not installment credit")
 
-	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{
+	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(),
 		PlanID: plan.ID, InstallmentCount: 3, Actor: model.SubjectID{},
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument))
 
-	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{
+	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(),
 		PlanID:           model.FinancingPlanID(uuid.New()),
 		InstallmentCount: 3,
 		Actor:            h.actor,
@@ -423,7 +441,7 @@ func TestPublishVersionIsOneTimeAndImmutable(t *testing.T) {
 	require.Equal(t, h.now, *published.PublishedAt)
 	require.Equal(t, h.actor, *published.PublishedBy)
 
-	_, err := h.uc.PublishVersion(ctx, PublishVersionInput{
+	_, err := h.uc.PublishVersion(ctx, PublishVersionInput{CommandID: uuid.New(),
 		PlanID: plan.ID, VersionID: published.ID, Actor: model.SubjectID(uuid.New()),
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
@@ -440,32 +458,32 @@ func TestActivatePlanRequiresPublishedVersionAndMovesCurrentVersion(t *testing.T
 	ctx := context.Background()
 	plan := h.createPlan(t, "pay_in_4", model.PayInInstallmentsCreditKind)
 
-	draft, err := h.uc.CreateVersion(ctx, CreateVersionInput{
+	draft, err := h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(),
 		PlanID: plan.ID, InstallmentCount: 4, Actor: h.actor,
 	})
 	require.NoError(t, err)
 
-	_, err = h.uc.ActivatePlan(ctx, ActivatePlanInput{PlanID: plan.ID, VersionID: draft.ID})
+	_, err = h.uc.ActivatePlan(ctx, ActivatePlanInput{CommandID: uuid.New(), Actor: h.actor, PlanID: plan.ID, VersionID: draft.ID})
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 	require.ErrorIs(t, err, model.ErrFinancingPlanVersionNotPublished)
 
-	published, err := h.uc.PublishVersion(ctx, PublishVersionInput{
+	published, err := h.uc.PublishVersion(ctx, PublishVersionInput{CommandID: uuid.New(),
 		PlanID: plan.ID, VersionID: draft.ID, Actor: h.actor,
 	})
 	require.NoError(t, err)
 
-	active, err := h.uc.ActivatePlan(ctx, ActivatePlanInput{PlanID: plan.ID, VersionID: published.ID})
+	active, err := h.uc.ActivatePlan(ctx, ActivatePlanInput{CommandID: uuid.New(), Actor: h.actor, PlanID: plan.ID, VersionID: published.ID})
 	require.NoError(t, err)
 	require.Equal(t, model.ActiveFinancingPlanStatus, active.Status)
 	require.Equal(t, 1, active.CurrentVersion)
 
 	second := h.publishedVersion(t, plan, 4, true)
 
-	moved, err := h.uc.ActivatePlan(ctx, ActivatePlanInput{PlanID: plan.ID, VersionID: second.ID})
+	moved, err := h.uc.ActivatePlan(ctx, ActivatePlanInput{CommandID: uuid.New(), Actor: h.actor, PlanID: plan.ID, VersionID: second.ID})
 	require.NoError(t, err)
 	require.Equal(t, 2, moved.CurrentVersion)
 
-	_, err = h.uc.ActivatePlan(ctx, ActivatePlanInput{
+	_, err = h.uc.ActivatePlan(ctx, ActivatePlanInput{CommandID: uuid.New(), Actor: h.actor,
 		PlanID: plan.ID, VersionID: model.FinancingPlanVersionID(uuid.New()),
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound))
@@ -479,22 +497,22 @@ func TestRetirePlanBlocksFurtherChangesAndIsIdempotent(t *testing.T) {
 	plan := h.createPlan(t, "pay_in_3", model.PayInInstallmentsCreditKind)
 	published := h.publishedVersion(t, plan, 3, false)
 
-	_, err := h.uc.ActivatePlan(ctx, ActivatePlanInput{PlanID: plan.ID, VersionID: published.ID})
+	_, err := h.uc.ActivatePlan(ctx, ActivatePlanInput{CommandID: uuid.New(), Actor: h.actor, PlanID: plan.ID, VersionID: published.ID})
 	require.NoError(t, err)
 
-	retired, err := h.uc.RetirePlan(ctx, plan.ID)
+	retired, err := h.uc.RetirePlan(ctx, RetirePlanInput{CommandID: uuid.New(), Actor: h.actor, PlanID: plan.ID})
 	require.NoError(t, err)
 	require.Equal(t, model.RetiredFinancingPlanStatus, retired.Status)
 	require.Equal(t, 1, retired.CurrentVersion)
 
-	again, err := h.uc.RetirePlan(ctx, plan.ID)
+	again, err := h.uc.RetirePlan(ctx, RetirePlanInput{CommandID: uuid.New(), Actor: h.actor, PlanID: plan.ID})
 	require.NoError(t, err)
 	require.Equal(t, retired, again)
 
-	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{PlanID: plan.ID, InstallmentCount: 3, Actor: h.actor})
+	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(), PlanID: plan.ID, InstallmentCount: 3, Actor: h.actor})
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 
-	_, err = h.uc.ActivatePlan(ctx, ActivatePlanInput{PlanID: plan.ID, VersionID: published.ID})
+	_, err = h.uc.ActivatePlan(ctx, ActivatePlanInput{CommandID: uuid.New(), Actor: h.actor, PlanID: plan.ID, VersionID: published.ID})
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 	require.ErrorIs(t, err, model.ErrFinancingPlanRetired)
 }
@@ -559,4 +577,56 @@ func TestGetReturnsPlanWithVersions(t *testing.T) {
 
 	_, err = h.uc.Get(ctx, model.FinancingPlanID(uuid.New()))
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound))
+}
+
+func TestDurableLifecycleCommandsReplayOriginalResults(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	create := CreatePlanInput{CommandID: uuid.New(), Actor: h.actor, Code: "retail_test", Name: "Test Plan", CreditKind: model.PayInInstallmentsCreditKind}
+	plan, err := h.uc.CreatePlan(ctx, create)
+	require.NoError(t, err)
+	draftInput := CreateVersionInput{CommandID: uuid.New(), PlanID: plan.ID, InstallmentCount: 3, Actor: h.actor}
+	draft, err := h.uc.CreateVersion(ctx, draftInput)
+	require.NoError(t, err)
+	publish := PublishVersionInput{CommandID: uuid.New(), PlanID: plan.ID, VersionID: draft.ID, Actor: h.actor}
+	published, err := h.uc.PublishVersion(ctx, publish)
+	require.NoError(t, err)
+	activate := ActivatePlanInput{CommandID: uuid.New(), PlanID: plan.ID, VersionID: published.ID, Actor: h.actor}
+	active, err := h.uc.ActivatePlan(ctx, activate)
+	require.NoError(t, err)
+	second := h.publishedVersion(t, plan, 4, false)
+	moved, err := h.uc.ActivatePlan(ctx, ActivatePlanInput{CommandID: uuid.New(), PlanID: plan.ID, VersionID: second.ID, Actor: h.actor})
+	require.NoError(t, err)
+	activeReplay, err := h.uc.ActivatePlan(ctx, activate)
+	require.NoError(t, err)
+	require.Equal(t, active, activeReplay)
+	require.Equal(t, moved, h.store.plans[plan.ID], "a delayed retry cannot reset current version")
+
+	retire := RetirePlanInput{CommandID: uuid.New(), PlanID: plan.ID, Actor: h.actor}
+	retired, err := h.uc.RetirePlan(ctx, retire)
+	require.NoError(t, err)
+	retiredReplay, err := h.uc.RetirePlan(ctx, retire)
+	require.NoError(t, err)
+	require.Equal(t, retired, retiredReplay)
+
+	draftReplay, err := h.uc.CreateVersion(ctx, draftInput)
+	require.NoError(t, err)
+	require.Equal(t, draft.ID, draftReplay.ID)
+	require.False(t, draftReplay.IsPublished(), "replay is the draft snapshot, not the current publication")
+	publishedReplay, err := h.uc.PublishVersion(ctx, publish)
+	require.NoError(t, err)
+	require.Equal(t, published.ID, publishedReplay.ID)
+	require.Equal(t, published.PublishedAt, publishedReplay.PublishedAt)
+	replayedCreation, err := h.uc.CreatePlan(ctx, create)
+	require.NoError(t, err)
+	require.Equal(t, plan, replayedCreation)
+	require.Len(t, h.store.plans, 1)
+	require.Len(t, h.store.versions, 2)
+
+	differentActor := activate
+	differentActor.Actor = model.SubjectID(uuid.New())
+	_, err = h.uc.ActivatePlan(ctx, differentActor)
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict))
+	_, err = h.uc.RetirePlan(ctx, RetirePlanInput{CommandID: activate.CommandID, PlanID: plan.ID, Actor: h.actor})
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict))
 }

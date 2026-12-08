@@ -112,7 +112,9 @@ type groupRequest struct {
 //	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//
 //	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
@@ -125,6 +127,7 @@ type groupRequest struct {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -149,6 +152,7 @@ type groupRequest struct {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
 //	@Router			/api/v1/admin/credits/groups [get]
 func (rs *resource) ListGroups(c *gin.Context) {
 	out, err := rs.allocation.ListGroups(c.Request.Context())
@@ -166,7 +170,9 @@ func (rs *resource) ListGroups(c *gin.Context) {
 //	@Param			x-auth-subject-id	header		string			true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string			true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string			true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//
 //	@Param			X-Trace-Id			header		string			false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string			false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string			false	"Optional; reused when present otherwise generated. Always returned."
@@ -180,6 +186,7 @@ func (rs *resource) ListGroups(c *gin.Context) {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -204,8 +211,15 @@ func (rs *resource) ListGroups(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
+//	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/credits/groups/{group_code} [put]
 func (rs *resource) PutGroup(c *gin.Context) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
 	a, ok := actor(c)
 	if !ok {
 		return
@@ -214,7 +228,7 @@ func (rs *resource) PutGroup(c *gin.Context) {
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
-	out, err := rs.allocation.PutGroup(c.Request.Context(), c.Param("group_code"), req.Name, *req.Enabled, a)
+	out, err := rs.allocation.PutGroup(c.Request.Context(), commandID, c.Param("group_code"), req.Name, *req.Enabled, a)
 	write(c, out, err)
 }
 
@@ -230,7 +244,9 @@ func (rs *resource) PutGroup(c *gin.Context) {
 //	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//
 //	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
@@ -243,6 +259,7 @@ func (rs *resource) PutGroup(c *gin.Context) {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -267,6 +284,7 @@ func (rs *resource) PutGroup(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
 //	@Router			/api/v1/admin/credits/eligibility [get]
 func (rs *resource) ListEligibility(c *gin.Context) {
 	n, ok := limit(c)
@@ -300,7 +318,9 @@ func (rs *resource) ListEligibility(c *gin.Context) {
 //	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//
 //	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
@@ -313,6 +333,7 @@ func (rs *resource) ListEligibility(c *gin.Context) {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -337,6 +358,7 @@ func (rs *resource) ListEligibility(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
 //	@Router			/api/v1/admin/credits/eligibility/{eligibility_id} [get]
 func (rs *resource) GetEligibility(c *gin.Context) {
 	id, ok := idParam(c, "eligibility_id")
@@ -357,7 +379,9 @@ func (rs *resource) GetEligibility(c *gin.Context) {
 //	@Param			x-auth-subject-id	header		string								true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string								true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string								true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//
 //	@Param			X-Trace-Id			header		string								false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string								false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string								false	"Optional; reused when present otherwise generated. Always returned."
@@ -371,6 +395,7 @@ func (rs *resource) GetEligibility(c *gin.Context) {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -395,8 +420,15 @@ func (rs *resource) GetEligibility(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
+//	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/credits/eligibility [put]
 func (rs *resource) PutEligibility(c *gin.Context) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
 	a, ok := actor(c)
 	if !ok {
 		return
@@ -405,7 +437,7 @@ func (rs *resource) PutEligibility(c *gin.Context) {
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
-	out, err := rs.allocation.ImportEligibility(c.Request.Context(), []creditallocationuc.EligibilityInput{req}, a)
+	out, err := rs.allocation.PutEligibility(c.Request.Context(), commandID, req, a)
 	write(c, out, err)
 }
 
@@ -496,7 +528,9 @@ func bindRuleJSON(c *gin.Context, req any) bool {
 //	@Param			x-auth-subject-id	header		string									true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string									true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string									true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//
 //	@Param			X-Trace-Id			header		string									false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string									false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string									false	"Optional; reused when present otherwise generated. Always returned."
@@ -521,6 +555,7 @@ func bindRuleJSON(c *gin.Context, req any) bool {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -542,8 +577,15 @@ func bindRuleJSON(c *gin.Context, req any) bool {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
+//	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/credits/eligibility/import [post]
 func (rs *resource) ImportEligibility(c *gin.Context) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
 	a, ok := actor(c)
 	if !ok {
 		return
@@ -561,7 +603,7 @@ func (rs *resource) ImportEligibility(c *gin.Context) {
 		jsonBodyError(c, err)
 		return
 	}
-	out, err := rs.allocation.ImportEligibility(c.Request.Context(), rows, a)
+	out, err := rs.allocation.ImportEligibility(c.Request.Context(), commandID, rows, a)
 	write(c, out, err)
 }
 
@@ -574,7 +616,9 @@ func (rs *resource) ImportEligibility(c *gin.Context) {
 //	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//
 //	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
@@ -587,6 +631,7 @@ func (rs *resource) ImportEligibility(c *gin.Context) {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -611,6 +656,7 @@ func (rs *resource) ImportEligibility(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
 //	@Router			/api/v1/admin/credits/allocation/rules [get]
 func (rs *resource) ListRules(c *gin.Context) {
 	out, err := rs.allocation.ListRules(c.Request.Context())
@@ -627,7 +673,9 @@ func (rs *resource) ListRules(c *gin.Context) {
 //	@Param			x-auth-subject-id	header		string							true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string							true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string							true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//
 //	@Param			X-Trace-Id			header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string							false	"Optional; reused when present otherwise generated. Always returned."
@@ -648,6 +696,7 @@ func (rs *resource) ListRules(c *gin.Context) {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -669,6 +718,7 @@ func (rs *resource) ListRules(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
 //	@Router			/api/v1/admin/credits/allocation/rules [put]
 func (rs *resource) PutRule(c *gin.Context) {
 	a, ok := actor(c)
@@ -695,7 +745,9 @@ func (rs *resource) PutRule(c *gin.Context) {
 //	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:requests:read:any)
+//
 //	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
@@ -708,6 +760,7 @@ func (rs *resource) PutRule(c *gin.Context) {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -732,6 +785,7 @@ func (rs *resource) PutRule(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
 //	@Router			/api/v1/admin/credits/requests [get]
 func (rs *resource) ListRequests(c *gin.Context) {
 	n, ok := limit(c)
@@ -760,7 +814,9 @@ func (rs *resource) ListRequests(c *gin.Context) {
 //	@Param			x-auth-subject-id	header		string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string	true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string	true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:read:any)
+//
 //	@Param			X-Trace-Id			header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string	false	"Optional; reused when present otherwise generated. Always returned."
@@ -773,6 +829,7 @@ func (rs *resource) ListRequests(c *gin.Context) {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 200 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 200 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -797,6 +854,7 @@ func (rs *resource) ListRequests(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
 //	@Router			/api/v1/admin/credits/allocation/defaults [get]
 func (rs *resource) ListDefaults(c *gin.Context) {
 	out, err := rs.allocation.ListDefaults(c.Request.Context())
@@ -813,7 +871,9 @@ func (rs *resource) ListDefaults(c *gin.Context) {
 //	@Param			x-auth-subject-id	header		string							true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string							true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id	header		string							true	"Authenticated business-context UUID"									format(uuid)
+//
 // @Param x-auth-permissions header string true "Comma-separated gateway permissions" example(bnpl:credit:allocations:manage:any)
+//
 //	@Param			X-Trace-Id			header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string							false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string							false	"Optional; reused when present otherwise generated. Always returned."
@@ -834,6 +894,7 @@ func (rs *resource) ListDefaults(c *gin.Context) {
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
 //	@Security		PermissionAuth
+//
 // @Header 400 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 400 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 400 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
@@ -855,6 +916,7 @@ func (rs *resource) ListDefaults(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Request-Id "Always set: reuse inbound value or generate"
 // @Header 500 {string} X-Correlation-Id "Always set: reuse inbound value or generate"
+//
 //	@Router			/api/v1/admin/credits/allocation/defaults [put]
 func (rs *resource) PutDefault(c *gin.Context) {
 	a, ok := actor(c)

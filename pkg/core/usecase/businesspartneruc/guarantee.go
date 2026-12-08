@@ -2,27 +2,27 @@ package businesspartneruc
 
 import (
 	"context"
-	"errors"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // ErrGuaranteeRequired reports that a business partner has no active
 // guarantee, or that no guarantee validator has been wired. Callers must fail
 // closed.
-var ErrGuaranteeRequired = errors.New("active guarantee required")
+var ErrGuaranteeRequired = purchasegate.ErrGuaranteeRequired
 
 // GuaranteeValidator is the extension point that proves a business partner has
 // an active guarantee backing organizational credit.
 //
-// Organizational credit activation must call EnsureActiveGuarantee and must not
-// proceed on any error. Callers that raise organizational credit limits must
-// call AssertCapacity for the additional minor units. Implementations may
-// perform I/O and must not be called inside a database transaction.
+// The advisory methods own their connections; transactional authorization
+// uses EnsureActiveGuaranteeTx and must not obtain a second connection.
 type GuaranteeValidator interface {
 	// EnsureActiveGuarantee returns nil only when the business partner has an
 	// active guarantee. Any other outcome, including lookup failure, is an error.
 	EnsureActiveGuarantee(ctx context.Context, businessPartnerID model.BusinessPartnerID) error
+	EnsureActiveGuaranteeTx(context.Context, repo.Tx, model.BusinessPartnerID, model.Currency) error
 
 	// AssertCapacity returns nil only when the partner's effective guarantee can
 	// cover additionalMinor more minor units. A zero amount checks that a
@@ -52,4 +52,9 @@ func (RequireGuarantee) AssertCapacity(
 	uint64,
 ) (model.GuaranteeCapacity, error) {
 	return model.GuaranteeCapacity{}, ErrGuaranteeRequired
+}
+
+// EnsureActiveGuaranteeTx fails closed if no guarantee integration is wired.
+func (RequireGuarantee) EnsureActiveGuaranteeTx(context.Context, repo.Tx, model.BusinessPartnerID, model.Currency) error {
+	return ErrGuaranteeRequired
 }

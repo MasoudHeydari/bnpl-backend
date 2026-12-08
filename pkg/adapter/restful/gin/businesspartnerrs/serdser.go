@@ -60,19 +60,14 @@ type submitMembershipRequest struct {
 
 	// EligibilityDecisionID is an approved eligibility decision for the credit owner.
 	EligibilityDecisionID model.DecisionID `json:"eligibility_decision_id" binding:"required" swaggertype:"string" format:"uuid"`
+
+	// CommandID makes submit safely replayable after the membership changes.
+	CommandID uuid.UUID `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
 }
 
 type commandRequest struct {
 	// CommandID makes the command idempotent; reuse it only to retry the same command.
 	CommandID uuid.UUID `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
-}
-
-type cancelTerminationRequest struct {
-	// CommandID makes the command idempotent.
-	CommandID uuid.UUID `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
-
-	// RestoreStatus is the status the membership returns to.
-	RestoreStatus model.BusinessPartnerMembershipStatus `json:"restore_status" binding:"required,oneof=active suspended" swaggertype:"string" enums:"active,suspended"`
 }
 
 type transferRequest struct {

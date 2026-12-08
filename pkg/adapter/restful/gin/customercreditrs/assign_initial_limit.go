@@ -108,7 +108,7 @@ func (rs *resource) AssignInitialLimit(c *gin.Context) {
 // assignmentMetadata separates request acceptance from actual credit grants.
 // A mixed result uses the strongest successful outcome; each product retains its own status.
 func assignmentMetadata(items []customercredituc.AssignInitialLimitOutput) (int, serdser.SuccessCode, serdser.SuccessMessageKey) {
-	pending, created, active, rejected, mismatch, newPending := false, false, false, false, false, false
+	pending, created, active, rejected, canceled, mismatch, newPending := false, false, false, false, false, false, false
 	for _, item := range items {
 		switch item.Result {
 		case customercredituc.AssignInitialLimitResultCreated:
@@ -118,6 +118,9 @@ func assignmentMetadata(items []customercredituc.AssignInitialLimitOutput) (int,
 		case customercredituc.AssignInitialLimitResultPending:
 			pending = true
 			newPending = newPending || item.RequestCreated
+		case customercredituc.AssignInitialLimitResultCanceled:
+			canceled = true
+
 		case customercredituc.AssignInitialLimitResultDenied:
 			rejected = true
 			mismatch = mismatch || (item.CreditRequest != nil && item.CreditRequest.ReasonCode == model.CreditRequestIdentityMismatchReason)
@@ -139,5 +142,9 @@ func assignmentMetadata(items []customercredituc.AssignInitialLimitOutput) (int,
 	if rejected && !active {
 		return http.StatusOK, serdser.SuccessCodeCreditRequestRejected, serdser.SuccessMessageCreditRequestRejected
 	}
+	if canceled && !active {
+		return http.StatusOK, serdser.SuccessCodeCreditRequestCanceled, serdser.SuccessMessageCreditRequestCanceled
+	}
+
 	return http.StatusOK, serdser.SuccessCodeCustomerInitialCreditLimitAssigned, serdser.SuccessMessageInitialCustomerCreditLimitAlreadyActive
 }

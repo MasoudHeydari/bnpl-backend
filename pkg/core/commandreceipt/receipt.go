@@ -1,0 +1,99 @@
+// Package commandreceipt implements immutable, transaction-scoped administrative replay.
+package commandreceipt
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+// Fingerprint hashes canonical JSON. The caller must include the authenticated
+// actor and every business input (including target) and must not log the payload.
+func Fingerprint(input any) (string, error) {
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return "", fmt.Errorf("encode command fingerprint: %w", err)
+	}
+
+	sum := sha256.Sum256(raw)
+
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// Decode checks that the original operation and intent match before decoding.
+func Decode[T any](receipt repo.CommandReceipt, operation, fingerprint string) (T, error) {
+	var out T
+	if receipt.Operation != operation || receipt.Fingerprint != fingerprint {
+		return out, cerr.IdempotencyConflict(fmt.Errorf("command_id was already used for a different command"))
+	}
+
+	if err := json.Unmarshal(receipt.Result, &out); err != nil {
+		return out, fmt.Errorf("decode committed command result: %w", err)
+	}
+
+	return out, nil
+}
+
+// Save writes the exact result. Call it in the same transaction as the mutation
+// after acquiring the command lock; a failure must abort that transaction.
+func Save[T any](ctx context.Context, store repo.CommandReceipts, tx repo.Tx, id uuid.UUID, operation, fingerprint string, result T) error {
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return fmt.Errorf("encode command result: %w", err)
+	}
+
+	return store.Insert(ctx, tx, repo.CommandReceipt{ID: id, Operation: operation, Fingerprint: fingerprint, Result: raw})
+}
+
+// Run replays a committed operation or records the exact result atomically with
+// a mutation. The command lock precedes domain locks. Failure is not a receipt.
+func Run[T any](
+	ctx context.Context,
+	store repo.CommandReceipts,
+	tx repo.Tx,
+	id uuid.UUID,
+	operation string,
+	intent any,
+	mutate func() (T, error),
+) (T, error) {
+	var zero T
+	if id == uuid.Nil {
+		return zero, cerr.InvalidArgument(fmt.Errorf("command_id is required"))
+	}
+
+	fingerprint, err := Fingerprint(intent)
+	if err != nil {
+		return zero, err
+	}
+
+	if err := store.Lock(ctx, tx, id); err != nil {
+		return zero, err
+	}
+
+	saved, err := store.Get(ctx, tx, id)
+	if err == nil {
+		return Decode[T](saved, operation, fingerprint)
+	}
+
+	if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return zero, err
+	}
+
+	result, err := mutate()
+	if err != nil {
+		return zero, err
+	}
+
+	if err := Save(ctx, store, tx, id, operation, fingerprint, result); err != nil {
+		return zero, err
+	}
+
+	return result, nil
+}

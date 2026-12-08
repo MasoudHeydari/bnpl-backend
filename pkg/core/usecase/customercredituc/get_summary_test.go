@@ -39,6 +39,7 @@ func newSummaryUseCase(
 	installment *mock.Installment,
 	defaultEpisode *mock.DefaultEpisode,
 	customerResolver *mock.CustomerResolver,
+	guaranteeOptions ...purchasegate.OrganizationalGuarantee,
 ) *customercredituc.UseCase {
 	t.Helper()
 
@@ -66,6 +67,11 @@ func newSummaryUseCase(
 		customerResolver = mock.NewCustomerResolver(t)
 	}
 
+	var guarantee purchasegate.OrganizationalGuarantee = purchasegate.AllowOrganizationalGuarantee{}
+	if len(guaranteeOptions) != 0 {
+		guarantee = guaranteeOptions[0]
+	}
+
 	uc, err := customercredituc.New(
 		pool,
 		customerProfile,
@@ -91,10 +97,9 @@ func newSummaryUseCase(
 		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
-		purchasegate.AllowOrganizationalGuarantee{},
+		guarantee,
 	)
 	require.NoError(t, err)
-	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: policy})
 
 	return uc
 }
@@ -157,8 +162,14 @@ func TestGetSummary_ExpiredLimit_ReturnsExpiredNotZeroAssigned(t *testing.T) {
 		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
 			return handler(ctx, tx)
 		}).Once()
+	conn.EXPECT().ReadSnapshot(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, tx)
+		}).Once()
 
-	customerProfile.EXPECT().Tx(tx).Return(customerProfileTx).Once()
+	customerProfile.EXPECT().Tx(tx).Return(customerProfileTx).Twice()
+	customerProfileTx.EXPECT().GetByExternalSubjectID(testifymock.Anything, testifymock.Anything).
+		Return(model.CustomerProfile{ID: profileID, ExternalCustomerID: externalCustomerID, Jurisdiction: model.IRJurisdiction, Status: model.ActiveCustomerStatus}, nil).Once()
 	customerProfileTx.EXPECT().
 		EnsureExists(
 			testifymock.Anything,
@@ -174,34 +185,27 @@ func TestGetSummary_ExpiredLimit_ReturnsExpiredNotZeroAssigned(t *testing.T) {
 		Return(model.CustomerProfile{
 			ID:                 profileID,
 			ExternalCustomerID: externalCustomerID,
+			Jurisdiction:       model.IRJurisdiction,
+			Status:             model.ActiveCustomerStatus,
 			UpdatedAt:          now,
 		}, true, nil).
 		Once()
 
 	creditAccount.EXPECT().Tx(tx).Return(creditAccountTx).Once()
-	creditAccountTx.EXPECT().
-		ExpireDueByCustomerIDAndCurrency(
-			testifymock.Anything,
-			profileID,
-			model.IRRCurrency,
-			now,
-		).
-		Return(nil).
-		Once()
 
 	expiredAccount := model.CreditAccount{
 		ID:               accountID,
 		CustomerID:       profileID,
 		LimitAmountMinor: 5_000_000,
 		Currency:         model.IRRCurrency,
-		Status:           model.ExpiredCreditAccountStatus,
+		Status:           model.ActiveCreditAccountStatus,
 		EffectiveFrom:    effectiveFrom,
 		ExpiresAt:        &expiredAt,
 		UpdatedAt:        now,
 	}
 
 	creditAccountTx.EXPECT().
-		GetByCustomerIDAndCurrency(testifymock.Anything, profileID, model.IRRCurrency).
+		GetByCustomerIDCurrencyAndKind(testifymock.Anything, profileID, model.IRRCurrency, model.PayInInstallmentsCreditKind).
 		Return(expiredAccount, nil).
 		Once()
 
@@ -264,6 +268,30 @@ func TestGetSummary_ExpiredLimit_ReturnsExpiredNotZeroAssigned(t *testing.T) {
 
 func TestGetSummary_ActiveLimit_UsesInternalCustomerIDNotExternal(t *testing.T) {
 	t.Parallel()
+	assertGetActiveSummary(t, nil, false, false)
+}
+
+func TestGetAllSummaries_IndependentOfOriginationPolicyAndMissingGuarantee(t *testing.T) {
+	t.Parallel()
+	assertGetActiveSummary(t, purchasegate.ErrGuaranteeRequired, true, false)
+}
+
+func TestGetSummary_TechnicalGuaranteeFailureIsNotAnAbsentAccount(t *testing.T) {
+	t.Parallel()
+	assertGetActiveSummary(t, errors.New("temporary database failure"), false, true)
+}
+
+type testSummaryGuarantee struct {
+	purchasegate.AllowOrganizationalGuarantee
+	read func(context.Context, repo.Tx, model.CreditOwnerID, model.Currency, time.Time) error
+}
+
+func (g testSummaryGuarantee) ReadForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, at time.Time) error {
+	return g.read(ctx, tx, owner, currency, at)
+}
+
+func assertGetActiveSummary(t *testing.T, guaranteeErr error, all, technical bool) {
+	t.Helper()
 
 	pool := mock.NewPool(t)
 	conn := mock.NewConn(t)
@@ -293,7 +321,13 @@ func TestGetSummary_ActiveLimit_UsesInternalCustomerIDNotExternal(t *testing.T) 
 		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
 			return handler(ctx, tx)
 		}).Once()
-	customerProfile.EXPECT().Tx(tx).Return(customerProfileTx).Once()
+	conn.EXPECT().ReadSnapshot(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, tx)
+		}).Once()
+	customerProfile.EXPECT().Tx(tx).Return(customerProfileTx).Twice()
+	customerProfileTx.EXPECT().GetByExternalSubjectID(testifymock.Anything, testifymock.Anything).
+		Return(model.CustomerProfile{ID: profileID, ExternalCustomerID: externalCustomerID, Jurisdiction: model.IRJurisdiction, Status: model.ActiveCustomerStatus}, nil).Once()
 	customerProfileTx.EXPECT().
 		EnsureExists(
 			testifymock.Anything,
@@ -309,15 +343,13 @@ func TestGetSummary_ActiveLimit_UsesInternalCustomerIDNotExternal(t *testing.T) 
 		Return(model.CustomerProfile{
 			ID:                 profileID,
 			ExternalCustomerID: externalCustomerID,
+			Jurisdiction:       model.IRJurisdiction,
+			Status:             model.ActiveCustomerStatus,
 			UpdatedAt:          now,
 		}, false, nil).
 		Once()
 
 	creditAccount.EXPECT().Tx(tx).Return(creditAccountTx).Once()
-	creditAccountTx.EXPECT().
-		ExpireDueByCustomerIDAndCurrency(testifymock.Anything, profileID, model.IRRCurrency, now).
-		Return(nil).
-		Once()
 
 	activeAccount := model.CreditAccount{
 		ID:                  accountID,
@@ -332,7 +364,7 @@ func TestGetSummary_ActiveLimit_UsesInternalCustomerIDNotExternal(t *testing.T) 
 	}
 
 	creditAccountTx.EXPECT().
-		GetByCustomerIDAndCurrency(testifymock.Anything, profileID, model.IRRCurrency).
+		GetByCustomerIDCurrencyAndKind(testifymock.Anything, profileID, model.IRRCurrency, model.PayInInstallmentsCreditKind).
 		Return(activeAccount, nil).
 		Once()
 
@@ -364,9 +396,23 @@ func TestGetSummary_ActiveLimit_UsesInternalCustomerIDNotExternal(t *testing.T) 
 		Return(nil, nil).
 		Once()
 
+	if all && !technical {
+		creditAccountTx.EXPECT().
+			GetByCustomerIDCurrencyAndKind(testifymock.Anything, profileID, model.IRRCurrency, model.PayNextMonthCreditKind).
+			Return(model.CreditAccount{}, cerr.ResourceNotFound(errors.New("monthly credit not assigned"))).Once()
+	}
+
 	customerResolver := mock.NewCustomerResolver(t)
 	expectSummaryResolveActive(t, customerResolver, externalCustomerID)
 
+	guaranteeReads := 0
+	guarantee := testSummaryGuarantee{read: func(_ context.Context, gotTx repo.Tx, _ model.CreditOwnerID, currency model.Currency, at time.Time) error {
+		guaranteeReads++
+		require.Same(t, tx, gotTx)
+		require.Equal(t, model.IRRCurrency, currency)
+		require.Equal(t, now, at)
+		return guaranteeErr
+	}}
 	uc := newSummaryUseCase(
 		t,
 		pool,
@@ -379,17 +425,45 @@ func TestGetSummary_ActiveLimit_UsesInternalCustomerIDNotExternal(t *testing.T) 
 		installment,
 		defaultEpisode,
 		customerResolver,
+		guarantee,
 	)
+	input := customercredituc.Input{SubjectID: model.SubjectID(uuid.New()), MobileE164: summaryTestMobileE164}
+	var out customercredituc.Output
+	var err error
+	if all {
+		var combined customercredituc.AllSummariesOutput
+		combined, err = uc.GetAllSummaries(context.Background(), input)
+		require.NoError(t, err)
+		require.Len(t, combined.Credits, 2)
+		require.Equal(t, customercredituc.AllCreditPartiallyAssigned, combined.Status)
+		out = combined.Credits[0]
+		require.Equal(t, model.PayInInstallmentsCreditKind, out.CreditKind)
+		require.Equal(t, model.PayNextMonthCreditKind, combined.Credits[1].CreditKind)
+		require.Equal(t, customercredituc.SummaryStatusNotAssigned, combined.Credits[1].Status)
+	} else {
+		out, err = uc.GetSummary(context.Background(), input)
+	}
 
-	out, err := uc.GetSummary(context.Background(), customercredituc.Input{
-		SubjectID:  model.SubjectID(uuid.New()),
-		MobileE164: summaryTestMobileE164,
-	})
+	require.Equal(t, 1, guaranteeReads)
+	if technical {
+		require.ErrorIs(t, err, guaranteeErr)
+		return
+	}
+
 	require.NoError(t, err)
 	require.Equal(t, customercredituc.SummaryStatusActive, out.Status)
 	require.Equal(t, profileID, out.CustomerID)
 	require.Equal(t, uint64(90_000_000), out.LimitAmountMinor)
-	require.Equal(t, uint64(80_000_000), out.AvailableAmountMinor)
+	require.Equal(t, uint64(80_000_000), out.RemainingAmountMinor)
+	if guaranteeErr != nil {
+		require.False(t, out.PurchaseAllowed)
+		require.Zero(t, out.SpendableAmountMinor)
+		require.Equal(t, purchasegate.PublicReason, out.CreditUsage.Reason)
+	} else {
+		require.Equal(t, uint64(80_000_000), out.AvailableAmountMinor)
+		require.True(t, out.PurchaseAllowed)
+	}
+
 	require.NotEqual(t, customercredituc.SummaryStatusNotAssigned, out.Status)
 	require.NotEqual(t, model.CustomerID(externalCustomerID), out.CustomerID)
 }
@@ -431,7 +505,13 @@ func TestGetSummary_NoLimit_ReturnsNotAssigned(t *testing.T) {
 		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
 			return handler(ctx, tx)
 		}).Once()
-	customerProfile.EXPECT().Tx(tx).Return(customerProfileTx).Once()
+	conn.EXPECT().ReadSnapshot(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, tx)
+		}).Once()
+	customerProfile.EXPECT().Tx(tx).Return(customerProfileTx).Twice()
+	customerProfileTx.EXPECT().GetByExternalSubjectID(testifymock.Anything, testifymock.Anything).
+		Return(model.CustomerProfile{ID: profileID, ExternalCustomerID: externalCustomerID, Jurisdiction: model.IRJurisdiction, Status: model.ActiveCustomerStatus}, nil).Once()
 	customerProfileTx.EXPECT().
 		EnsureExists(
 			testifymock.Anything,
@@ -447,17 +527,15 @@ func TestGetSummary_NoLimit_ReturnsNotAssigned(t *testing.T) {
 		Return(model.CustomerProfile{
 			ID:                 profileID,
 			ExternalCustomerID: externalCustomerID,
+			Jurisdiction:       model.IRJurisdiction,
+			Status:             model.ActiveCustomerStatus,
 			UpdatedAt:          now,
 		}, true, nil).
 		Once()
 
 	creditAccount.EXPECT().Tx(tx).Return(creditAccountTx).Once()
 	creditAccountTx.EXPECT().
-		ExpireDueByCustomerIDAndCurrency(testifymock.Anything, profileID, model.IRRCurrency, now).
-		Return(nil).
-		Once()
-	creditAccountTx.EXPECT().
-		GetByCustomerIDAndCurrency(testifymock.Anything, profileID, model.IRRCurrency).
+		GetByCustomerIDCurrencyAndKind(testifymock.Anything, profileID, model.IRRCurrency, model.PayInInstallmentsCreditKind).
 		Return(model.CreditAccount{}, cerr.ResourceNotFound(errors.New("none"))).
 		Once()
 

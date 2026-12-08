@@ -3,7 +3,6 @@ package businesspartnermembershipuc
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,78 +18,7 @@ const (
 
 	// decisionPolicyVersion is the membership lifecycle rule version.
 	decisionPolicyVersion = "v1"
-
-	// fingerprintVersion namespaces the idempotency fingerprint material.
-	fingerprintVersion = "business-partner-membership:v1:"
 )
-
-// command identifies one idempotent management command.
-type command struct {
-	// action is the stable command name (for example "activate").
-	action string
-
-	// targetID is the entity the command applies to.
-	targetID uuid.UUID
-
-	// commandID is the caller-supplied idempotency token.
-	commandID uuid.UUID
-
-	// parts are the material inputs hashed into the fingerprint.
-	parts []string
-}
-
-// identity returns the Decision idempotency key and fingerprint.
-func (uc *UseCase) identity(c command) (string, string, error) {
-	const op = "businesspartnermembershipuc.UseCase.identity"
-
-	if c.commandID == uuid.Nil {
-		return "", "", cerr.InvalidArgument(fmt.Errorf("%s: command id is required", op))
-	}
-
-	key := "membership:" + c.action + ":" + c.targetID.String() + ":" + c.commandID.String()
-
-	raw := fingerprintVersion + c.action + "|" + c.targetID.String() + "|" + strings.Join(c.parts, "|")
-
-	value, err := uc.fingerprintHasher.Hash(raw)
-	if err != nil {
-		return "", "", fmt.Errorf("%s: hash fingerprint: %w", op, err)
-	}
-
-	err = value.Validate()
-	if err != nil {
-		return "", "", fmt.Errorf("%s: validate fingerprint: %w", op, err)
-	}
-
-	return key, value.String(), nil
-}
-
-// findReplay returns the Decision already recorded for a command key. A
-// recorded Decision with a different fingerprint is an idempotency conflict.
-func findReplay(
-	ctx context.Context,
-	decisionQ repo.DecisionTxQueryer,
-	key string,
-	fingerprint string,
-) (model.Decision, bool, error) {
-	const op = "businesspartnermembershipuc.findReplay"
-
-	existing, err := decisionQ.GetByIdempotencyKey(ctx, key)
-	if err != nil {
-		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return model.Decision{}, false, nil
-		}
-
-		return model.Decision{}, false, fmt.Errorf("%s: load decision: %w", op, err)
-	}
-
-	if existing.IdempotencyFingerprint != fingerprint {
-		return model.Decision{}, false, idempotencyConflict(
-			fmt.Errorf("%s: command id reused with different inputs", op),
-		)
-	}
-
-	return existing, true, nil
-}
 
 // idempotencyConflict reports a command id reused with different inputs.
 func idempotencyConflict(cause error) error {
@@ -220,6 +148,12 @@ func (uc *UseCase) lockMembership(
 		return lockedMembership{}, fmt.Errorf("%s: lock credit owner: %w", op, err)
 	}
 
+	// Capacity release and check paths use the same partner fence. A hold,
+	// cancellation or release must remain possible for an inactive partner.
+	if _, err := uc.partners.Tx(tx).LockByID(ctx, businessPartnerID); err != nil {
+		return lockedMembership{}, fmt.Errorf("%s: lock business partner: %w", op, err)
+	}
+
 	membership, err := membershipQ.LockByID(ctx, membershipID)
 	if err != nil {
 		return lockedMembership{}, fmt.Errorf("%s: lock membership: %w", op, err)
@@ -249,11 +183,12 @@ func transitionError(
 func openObligationsError(op string, obligations model.CreditOwnerObligations) error {
 	return cerr.Conflict(
 		fmt.Errorf(
-			"%s: credit owner has open obligations (contracts=%d installments=%d payment_attempts=%d checkout_claims=%d)",
+			"%s: credit owner has open obligations (contracts=%d installments=%d payment_attempts=%d repayment_batches=%d checkout_claims=%d)",
 			op,
 			obligations.OpenContracts,
 			obligations.UnpaidInstallments,
 			obligations.OpenPaymentAttempts,
+			obligations.OpenRepaymentBatches,
 			obligations.UnreleasedCheckoutClaims,
 		),
 	)
@@ -289,4 +224,32 @@ func personalScope() *model.CreditScope {
 	scope := model.PersonalCreditScope
 
 	return &scope
+}
+
+func requireEligibility(
+	ctx context.Context,
+	memberships repo.BusinessPartnerMembershipTxQueryer,
+	decision model.DecisionID,
+	partner model.BusinessPartnerID,
+	owner model.CreditOwnerID,
+	membership model.BusinessPartnerMembershipID,
+) error {
+	binding, err := memberships.GetEligibility(ctx, decision)
+	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return fmt.Errorf("load partner membership eligibility: %w", err)
+	}
+
+	if err != nil || binding.DecisionID != decision || binding.BusinessPartnerID != partner || binding.CreditOwnerID != owner {
+		return cerr.Conflict(fmt.Errorf("approved eligibility for this credit owner and business partner is required"))
+	}
+
+	if membership.IsZero() {
+		if binding.ConsumedBy != nil {
+			return cerr.Conflict(fmt.Errorf("eligibility approval already consumed"))
+		}
+	} else if binding.ConsumedBy == nil || *binding.ConsumedBy != membership {
+		return cerr.Conflict(fmt.Errorf("eligibility was not consumed by this membership"))
+	}
+
+	return nil
 }

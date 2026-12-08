@@ -70,7 +70,7 @@ INSERT INTO credit_accounts (customer_id, currency, credit_kind, status, effecti
 VALUES ($1, 'IRR', 'pay_in_installments', 'active', now())`, secondCustomerID)
 	var duplicateCredit *pgconn.PgError
 	require.ErrorAs(t, err, &duplicateCredit)
-	require.Equal(t, "uq_credit_accounts_owner_currency_kind", duplicateCredit.ConstraintName)
+	require.Equal(t, "uq_credit_accounts_owner_gen_currency_kind", duplicateCredit.ConstraintName)
 
 	// B explicitly requests access to the existing person credit.
 	f.exec(

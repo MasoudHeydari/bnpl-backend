@@ -174,17 +174,30 @@ func (rs *resource) list(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
+//	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/financing/plans [post]
 func (rs *resource) create(c *gin.Context) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return
+	}
+
 	var req createPlanRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
 
 	plan, err := rs.uc.CreatePlan(c.Request.Context(), financingplanuc.CreatePlanInput{
+		CommandID:  commandID,
 		Code:       req.Code,
 		Name:       req.Name,
 		CreditKind: req.CreditKind,
+		Actor:      actor,
 	})
 	if err != nil {
 		serdser.SerErr(c, err)
@@ -309,8 +322,14 @@ func (rs *resource) get(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
+//	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/financing/plans/{plan_id}/versions [post]
 func (rs *resource) createVersion(c *gin.Context) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
 	planID, ok := planIDParam(c)
 	if !ok {
 		return
@@ -327,6 +346,7 @@ func (rs *resource) createVersion(c *gin.Context) {
 	}
 
 	version, err := rs.uc.CreateVersion(c.Request.Context(), financingplanuc.CreateVersionInput{
+		CommandID:              commandID,
 		PlanID:                 planID,
 		InstallmentCount:       req.InstallmentCount,
 		InitialPaymentRequired: req.InitialPaymentRequired,
@@ -461,8 +481,14 @@ func (rs *resource) getVersion(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
+//	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/publish [post]
 func (rs *resource) publish(c *gin.Context) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
 	planID, ok := planIDParam(c)
 	if !ok {
 		return
@@ -479,6 +505,7 @@ func (rs *resource) publish(c *gin.Context) {
 	}
 
 	version, err := rs.uc.PublishVersion(c.Request.Context(), financingplanuc.PublishVersionInput{
+		CommandID: commandID,
 		PlanID:    planID,
 		VersionID: versionID,
 		Actor:     actor,
@@ -541,8 +568,19 @@ func (rs *resource) publish(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
+//	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/activate [post]
 func (rs *resource) activate(c *gin.Context) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return
+	}
+
 	planID, ok := planIDParam(c)
 	if !ok {
 		return
@@ -554,8 +592,10 @@ func (rs *resource) activate(c *gin.Context) {
 	}
 
 	plan, err := rs.uc.ActivatePlan(c.Request.Context(), financingplanuc.ActivatePlanInput{
+		CommandID: commandID,
 		PlanID:    planID,
 		VersionID: versionID,
+		Actor:     actor,
 	})
 	if err != nil {
 		serdser.SerErr(c, err)
@@ -614,14 +654,25 @@ func (rs *resource) activate(c *gin.Context) {
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
+//	@Param			Idempotency-Key	header	string	true	"Canonical nonzero command UUID; reuse on retries"	format(uuid)
 //	@Router			/api/v1/admin/financing/plans/{plan_id}/retire [post]
 func (rs *resource) retire(c *gin.Context) {
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return
+	}
+
 	planID, ok := planIDParam(c)
 	if !ok {
 		return
 	}
 
-	plan, err := rs.uc.RetirePlan(c.Request.Context(), planID)
+	plan, err := rs.uc.RetirePlan(c.Request.Context(), financingplanuc.RetirePlanInput{CommandID: commandID, Actor: actor, PlanID: planID})
 	if err != nil {
 		serdser.SerErr(c, err)
 

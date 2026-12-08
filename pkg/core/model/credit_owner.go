@@ -67,7 +67,7 @@ func (id CreditOwnerID) Value() (driver.Value, error) { return uuid.UUID(id).Val
 // CreditOwner represents an Iranian legal person and is never the identity
 // used for account-level permissions, installment reads, or repayments.
 //
-// CreditScope and OpenMembershipID are the only mutable columns. They persist
+// CreditScope, ScopeGeneration and OpenMembershipID persist
 // the single valid credit scope of the owner and the fence to its open
 // business partner membership. Neither is exposed on public customer APIs.
 type CreditOwner struct {
@@ -79,6 +79,9 @@ type CreditOwner struct {
 	// explicit scope was ever assigned; such an owner draws from personal
 	// credit while it has no open membership.
 	CreditScope *CreditScope `db:"credit_scope" json:"-"`
+
+	// ScopeGeneration identifies the effective allocation period.
+	ScopeGeneration int64 `db:"scope_generation" json:"-"`
 
 	// OpenMembershipID references the owner's open business partner
 	// membership, when one exists. It is non-nil while the membership is
@@ -99,6 +102,9 @@ type CreditOwnerCreditState struct {
 	// ActiveScope is the scope credit currently draws from. Nil means the
 	// credit owner has no explicit scope assignment yet.
 	ActiveScope *CreditScope `db:"credit_scope"`
+
+	// ScopeGeneration is read from the locked owner row for governed writes.
+	ScopeGeneration int64 `db:"scope_generation"`
 
 	// OpenMembershipID references the credit owner's open business partner
 	// membership, when one exists.

@@ -54,42 +54,57 @@ Base path: `/api/v1/admin/business/partners/{business_partner_id}/memberships`
 | --- | --- | --- |
 | List | `GET .../memberships` | Empty list → `200` with `[]` |
 | Approve eligibility | `POST .../memberships/eligibility` | Records an approved eligibility `Decision` targeting `credit_owner`; requires `credit_owner_id` + `command_id` |
-| Submit | `POST .../memberships` | Creates `pending`; requires `credit_owner_id` + approved eligibility `decision_id` |
+| Submit | `POST .../memberships` | Creates `pending`; requires `credit_owner_id`, `eligibility_decision_id`, and `command_id` |
 | Activate | `POST .../{membership_id}/activate` | `pending` → `active`; sets organizational scope; expires personal accounts |
 | Suspend | `POST .../{membership_id}/suspend` | `active` → `suspended` |
 | Reactivate | `POST .../{membership_id}/reactivate` | `suspended` → `active` |
 | Request termination | `POST .../{membership_id}/request-termination` | → `pending_termination` |
-| Cancel termination | `POST .../{membership_id}/cancel-termination` | → prior `active` or `suspended` |
+| Cancel termination | `POST .../{membership_id}/cancel-termination` | → server-recorded prior `active` or `suspended`; no `restore_status` input |
 | Terminate | `POST .../{membership_id}/terminate` | → `terminated` when obligations clear |
 | Transfer scope | `POST .../transfer-to-organizational` | Personal → organizational when no open membership yet; separate eligibility decision |
 
-Management commands that mutate status carry a client **`command_id`** (UUID) for
-idempotency; replays return the stored outcome (`Output.Replayed`).
+All nine commands require a client **`command_id`** (UUID), including
+approval, submission, request, and cancellation. The durable receipt hashes
+the actor, partner, action, target, and other material inputs and stores the
+exact original result. A repeated command returns that result, not a relabelled
+version of the current membership. Changed inputs conflict. An authorization
+check still applies on replay. A recorded denial about open obligations is
+replayed from its stored outcome; technical failures are not receipts.
+
+Eligibility is bound to the exact **CreditOwner and BusinessPartner** and is
+consumed by one membership, even after termination. A fresh approval is needed
+for a future membership. Admins cannot supply the prior status of a termination
+request: entering the drain captures the actual current status; cancellation
+restores it and clears the request metadata atomically.
 
 ## Preconditions (fail closed)
 
-Before activation or scope transfer, outside the DB transaction:
+Eligibility approval, activation, transfer, and reactivation check Identity
+outside the database transaction. A successful replay skips that check. Before
+committing, the use case revalidates the BNPL partner and its guarantee under
+the same partner fence used for capacity changes. Cancellation restoring an
+active state also rechecks local validity. Row fences are acquired in order:
+command, owner, partner, membership; credit-account mutation follows those
+fences. No Identity call occurs inside a transaction.
 
-1. **Identity organization** for the partner remains valid (partner create-time
-   validation; partner must be `active`).
-2. **Guarantee**: `EnsureActiveGuarantee` must succeed (see
-   [`business-partner-integration.md`](business-partner-integration.md)).
-3. **Open obligations** on the credit owner must be zero for activation,
-   termination, and scope transfer.
-
-Inside the transaction: row locks on membership and credit owner, decision replay
-fingerprints, and atomic persistence of membership + scope + decisions.
+Open obligations block activation, transfer, and termination. Release and
+repayment do not depend on achieving a newly active membership. Membership
+identity and state progression are guarded in PostgreSQL. At commit the
+partial unique index and reciprocal deferred checks allow exactly one
+matching open membership, aligned with the owner's current scope. Closed
+memberships and their original eligibility cannot be rewritten.
 
 ## Decisions recorded
 
 | Transition | Decision type | Typical outcome / reason |
 | --- | --- | --- |
-| Submit membership | `eligibility` | approved / denied |
-| Activate | `eligibility` | approved (`MEMBERSHIP_ACTIVATED`) |
+| Approve eligibility | `eligibility` | approved for the exact owner and partner |
+| Submit membership | no new Decision | consumes the existing approval |
+| Activate | `membership` | approved (`MEMBERSHIP_ACTIVATED`) |
 | Activate denied (obligations) | `membership` | denied (`MEMBERSHIP_ACTIVATION_DENIED_OPEN_OBLIGATIONS`) |
 | Suspend | `restriction` | `restricted` (`MEMBERSHIP_SUSPENDED`) |
 | Reactivate | `restriction` | `unrestricted` (`MEMBERSHIP_REACTIVATED`) |
-| Request / cancel termination | (status-only commands) | no Decision on some paths; membership decisions for terminal states |
+| Request / cancel termination from or to active | `restriction` | `restricted` / `unrestricted`; suspended-only moves leave purchase permission unchanged |
 | Terminate | `membership` | approved (`MEMBERSHIP_TERMINATED`, account expiry reasons) |
 | Terminate denied (obligations) | `membership` | denied (`MEMBERSHIP_TERMINATION_DENIED_OPEN_OBLIGATIONS`) |
 | Scope transfer | `credit_scope` | approved / denied (`CREDIT_SCOPE_*` reasons) |
@@ -116,3 +131,12 @@ Implementation: `pkg/core/usecase/businesspartnermembershipuc` (`submit`,
 
 Tests rely on `guaranteefixture` and Identity noop/grpc fakes; integration tests
 lock obligation counting against real Postgres where present.
+## خلاصهٔ عملیاتی
+
+هر فرمان عضویت `command_id` مستقل دارد. تکرار همان فرمان با همان مدیر و
+ورودی‌ها، نتیجهٔ ثبت‌شدهٔ همان فرمان را برمی‌گرداند؛ وضعیت فعلی عضویت را
+به جای پاسخ قبلی نمی‌نشاند. تأیید صلاحیت فقط برای همان شخص و همان شریک
+معتبر است، یک بار مصرف می‌شود و بعد از خاتمه هم آزاد نمی‌شود. لغو خاتمه
+فقط وضعیت ثبت‌شده پیش از درخواست را برمی‌گرداند و تعلیق را رفع نمی‌کند.
+اعتبارسنجی هویت بیرون تراکنش است، اما فعال‌بودن شریک و اعتبار ضمانت پیش از
+ثبت، زیر قفل همان شریک دوباره بررسی می‌شود.

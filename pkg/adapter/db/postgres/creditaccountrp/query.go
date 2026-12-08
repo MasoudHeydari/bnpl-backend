@@ -18,6 +18,9 @@ const creditAccountColumns = `
 	credit_owner_id,
 	currency,
 	credit_kind,
+	credit_scope,
+	scope_generation,
+	membership_id,
 	limit_amount_minor,
 	exposure_amount_minor,
 	status,
@@ -29,6 +32,12 @@ const creditAccountColumns = `
 	created_at,
 	updated_at
 `
+
+// A generation mismatch always removes an account from current-capacity
+// lookups; explicit account IDs continue to serve immutable obligations.
+const currentAccountGeneration = `scope_generation = (
+    SELECT co.scope_generation FROM credit_owners co WHERE co.id=credit_accounts.credit_owner_id
+)`
 
 const creditTransactionColumns = `
 	id,
@@ -66,6 +75,7 @@ func GetByCustomerIDAndCurrency[Q postgres.Queryer](
 	const query = `SELECT` + creditAccountColumns + `
 FROM credit_accounts
 WHERE id IN (SELECT credit_account_id FROM customer_credit_enrollments WHERE customer_id = $1)
+  AND ` + currentAccountGeneration + `
   AND currency = $2
   AND credit_kind = 'pay_in_installments'
 `
@@ -121,6 +131,7 @@ func LockByCustomerIDAndCurrency[Q postgres.Queryer](
 	const query = `SELECT` + creditAccountColumns + `
 FROM credit_accounts
 WHERE id IN (SELECT credit_account_id FROM customer_credit_enrollments WHERE customer_id = $1)
+  AND ` + currentAccountGeneration + `
   AND currency = $2
   AND credit_kind = 'pay_in_installments'
 FOR UPDATE
@@ -189,7 +200,7 @@ RETURNING` + creditAccountColumns
 		updatedAt,
 	)
 	if err != nil {
-		if postgres.IsUniqueViolation(err, "uq_credit_accounts_owner_currency_kind") {
+		if postgres.IsUniqueViolation(err, "uq_credit_accounts_owner_gen_currency_kind") {
 			return model.CreditAccount{}, cerr.Conflict(
 				fmt.Errorf("credit account already exists for credit owner, currency, and kind"),
 				map[string]any{"customer_id": customerID, "currency": currency},
@@ -223,7 +234,7 @@ SET
 	revoked_at = NULL,
 	version = version + 1,
 	updated_at = $6
-WHERE id = $1
+WHERE id = $1 AND ` + currentAccountGeneration + `
 RETURNING` + creditAccountColumns
 
 	return postgres.QueryOne[model.CreditAccount](
@@ -254,6 +265,7 @@ SET
 	version = version + 1,
 	updated_at = $3
 WHERE id IN (SELECT credit_account_id FROM customer_credit_enrollments WHERE customer_id=$1)
+  AND ` + currentAccountGeneration + `
   AND currency = $2
   AND credit_kind = 'pay_in_installments'
   AND status = 'active'

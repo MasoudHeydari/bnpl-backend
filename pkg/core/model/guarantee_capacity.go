@@ -3,7 +3,6 @@ package model
 import (
 	"errors"
 	"fmt"
-	"math"
 	"time"
 )
 
@@ -58,54 +57,11 @@ func ComputeGuaranteeCapacity(
 	accounts []CreditAccount,
 	at time.Time,
 ) (GuaranteeCapacity, error) {
-	const op = "model.ComputeGuaranteeCapacity"
-
-	if !currency.IsValid() {
-		return GuaranteeCapacity{}, fmt.Errorf("%s: %w: unknown currency %q", op, ErrInvalidGuaranteeCapacity, currency)
+	projected := make([]GuaranteeAccountCommitment, len(accounts))
+	for i, account := range accounts {
+		projected[i] = GuaranteeAccountCommitment{CreditAccount: account, CurrentAttribution: true}
 	}
-
-	err := ValidateNonNegativeAmountMinor(guaranteedLimitMinor)
-	if err != nil {
-		return GuaranteeCapacity{}, fmt.Errorf("%s: %w: guaranteed limit: %w", op, ErrInvalidGuaranteeCapacity, err)
-	}
-
-	var used uint64
-
-	for _, account := range accounts {
-		if account.Currency != currency {
-			return GuaranteeCapacity{}, fmt.Errorf(
-				"%s: %w: account %s currency %q differs from %q",
-				op,
-				ErrInvalidGuaranteeCapacity,
-				account.ID,
-				account.Currency,
-				currency,
-			)
-		}
-
-		reserved := account.ExposureAmountMinor
-		if account.IsUsableAt(at) && account.LimitAmountMinor > reserved {
-			reserved = account.LimitAmountMinor
-		}
-
-		if used > math.MaxUint64-reserved {
-			return GuaranteeCapacity{}, fmt.Errorf("%s: %w", op, ErrAmountMinorOverflow)
-		}
-
-		used += reserved
-	}
-
-	var remaining uint64
-	if guaranteedLimitMinor > used {
-		remaining = guaranteedLimitMinor - used
-	}
-
-	return GuaranteeCapacity{
-		Currency:        currency,
-		GuaranteedLimit: guaranteedLimitMinor,
-		Used:            used,
-		Remaining:       remaining,
-	}, nil
+	return ComputeProjectedGuaranteeCapacity(guaranteedLimitMinor, currency, projected, at, nil)
 }
 
 // GuaranteeCapacity computes the capacity of this guarantee agreement against

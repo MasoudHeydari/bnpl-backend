@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -11,6 +13,12 @@ import (
 
 // ActivatePlanInput identifies the published version a plan should use.
 type ActivatePlanInput struct {
+	// CommandID is the stable UUID of this mutation.
+	CommandID uuid.UUID
+
+	// Actor is the authenticated administrator.
+	Actor model.SubjectID
+
 	// PlanID identifies the plan.
 	PlanID model.FinancingPlanID
 
@@ -28,54 +36,48 @@ func (uc *UseCase) ActivatePlan(
 ) (model.FinancingPlan, error) {
 	const op = "financingplanuc.UseCase.ActivatePlan"
 
-	if input.PlanID.IsZero() || input.VersionID.IsZero() {
-		return model.FinancingPlan{}, cerr.InvalidArgument(
-			fmt.Errorf("%s: plan id and version id are required", op),
-		)
-	}
+	return runCommand(ctx, uc, input.CommandID, input.Actor, "finance.plan.activate", input,
+		func(ctx context.Context, tx repo.Tx, activated *model.FinancingPlan) error {
+			if input.PlanID.IsZero() || input.VersionID.IsZero() {
+				return cerr.InvalidArgument(
+					fmt.Errorf("%s: plan id and version id are required", op),
+				)
+			}
 
-	var activated model.FinancingPlan
+			plansQ := uc.plans.Tx(tx)
 
-	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		plansQ := uc.plans.Tx(tx)
+			plan, err := plansQ.LockByID(ctx, input.PlanID)
+			if err != nil {
+				return fmt.Errorf("%s: lock plan: %w", op, err)
+			}
 
-		plan, err := plansQ.LockByID(ctx, input.PlanID)
-		if err != nil {
-			return fmt.Errorf("%s: lock plan: %w", op, err)
-		}
+			version, err := plansQ.GetVersion(ctx, plan.ID, input.VersionID)
+			if err != nil {
+				return fmt.Errorf("%s: get version: %w", op, err)
+			}
 
-		version, err := plansQ.GetVersion(ctx, plan.ID, input.VersionID)
-		if err != nil {
-			return fmt.Errorf("%s: get version: %w", op, err)
-		}
+			next, err := plan.ActivateVersion(version, uc.clock.Now())
+			if err != nil {
+				return mapDomainError(fmt.Errorf("%s: %w", op, err))
+			}
 
-		next, err := plan.ActivateVersion(version, uc.clock.Now())
-		if err != nil {
-			return mapDomainError(fmt.Errorf("%s: %w", op, err))
-		}
+			if next == plan {
+				*activated = plan
 
-		if next == plan {
-			activated = plan
+				return nil
+			}
+
+			*activated, err = plansQ.UpdateLifecycle(
+				ctx,
+				plan.ID,
+				next.Status,
+				next.CurrentVersion,
+				next.UpdatedAt,
+			)
+			if err != nil {
+				return fmt.Errorf("%s: update plan lifecycle: %w", op, err)
+			}
 
 			return nil
-		}
-
-		activated, err = plansQ.UpdateLifecycle(
-			ctx,
-			plan.ID,
-			next.Status,
-			next.CurrentVersion,
-			next.UpdatedAt,
-		)
-		if err != nil {
-			return fmt.Errorf("%s: update plan lifecycle: %w", op, err)
-		}
-
-		return nil
-	})
-	if err != nil {
-		return model.FinancingPlan{}, err
-	}
-
-	return activated, nil
+		})
 }

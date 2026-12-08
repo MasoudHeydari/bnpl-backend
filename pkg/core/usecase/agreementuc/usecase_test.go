@@ -20,7 +20,7 @@ import (
 func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 	h := newHarness(t)
 
-	_, err := New(nil, h.agreements, h.authorities, h.decisions, h.store, h.renderer, nil, nil, nil, "")
+	_, err := New(nil, h.agreements, &fakeGuaranteeAccounts{}, h.authorities, h.decisions, h.store, h.renderer, nil, nil, nil, "")
 	require.Error(t, err)
 
 	disabled := newMemoryStore()
@@ -29,6 +29,7 @@ func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 	_, err = New(
 		fakePool{},
 		h.agreements,
+		&fakeGuaranteeAccounts{},
 		h.authorities,
 		h.decisions,
 		disabled,
@@ -44,6 +45,7 @@ func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 	_, err = New(
 		fakePool{},
 		h.agreements,
+		&fakeGuaranteeAccounts{},
 		h.authorities,
 		h.decisions,
 		disabled,

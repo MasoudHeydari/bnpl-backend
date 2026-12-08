@@ -46,3 +46,13 @@ func (noExistingSharedCreditTx) EnrollCustomer(
 ) (bool, error) {
 	return false, errors.New("unexpected enrollment: grant is not found")
 }
+
+// personalRequestOwners represents a fully resolved first-generation owner
+// in isolated credit request tests. Production uses the Postgres owner row.
+type personalRequestOwners struct{ repo.CreditOwner }
+type personalRequestOwnerTx struct{ repo.CreditOwnerTxQueryer }
+
+func (personalRequestOwners) Tx(repo.Tx) repo.CreditOwnerTxQueryer { return personalRequestOwnerTx{} }
+func (personalRequestOwnerTx) LockCreditState(_ context.Context, id model.CreditOwnerID) (model.CreditOwnerCreditState, error) {
+	return model.CreditOwnerCreditState{CreditOwnerID: id, ScopeGeneration: 1}, nil
+}

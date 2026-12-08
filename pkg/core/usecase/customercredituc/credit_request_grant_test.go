@@ -196,6 +196,7 @@ func (g *grantingCreditAllocation) ClaimRequest(_ context.Context, id model.Cred
 
 	token := uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
 	g.request.Status = model.ProcessingCreditRequestStatus
+	g.request.AttemptCount++
 	g.request.LeaseToken = &token
 	g.request.LeaseUntil = &until
 	g.request.UpdatedAt = now
@@ -463,6 +464,7 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	)
 	require.NoError(t, err)
 	require.NoError(t, uc.WithManagedPolicies(runtime))
+	require.NoError(t, uc.WithCreditOwners(personalRequestOwners{}))
 
 	output, err := uc.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{
 		SubjectID:  model.SubjectID(uuid.New()),

@@ -143,6 +143,7 @@ func (d assignInitialLimitDeps) newUseCase() *customercredituc.UseCase {
 		panic(err)
 	}
 
+	require.NoError(d.t, uc.WithCreditOwners(personalRequestOwners{}))
 	return uc
 }
 

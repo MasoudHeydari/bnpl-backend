@@ -15,4 +15,7 @@ const (
 
 	// AssignInitialLimitResultDenied indicates a denied credit limit decision was created or replayed.
 	AssignInitialLimitResultDenied AssignInitialLimitResult = "denied"
+
+	// AssignInitialLimitResultCanceled is a terminal request, not a credit denial.
+	AssignInitialLimitResultCanceled AssignInitialLimitResult = "canceled"
 )

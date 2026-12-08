@@ -39,7 +39,9 @@ func (uc *UseCase) lockCreditOwnerForAssignment(
 
 // enrollExistingSharedCredit is exclusively used by authenticated credit
 // initiation. It grants only per-account access and cannot increase the shared
-// limit; GET and merchant Checkout never call it.
+// limit; GET and merchant Checkout never call it. The caller holds the
+// allocation configuration and credit-owner fences through this transaction;
+// strategy is the effective allocation rule resolved under those fences.
 func (uc *UseCase) enrollExistingSharedCredit(
 	ctx context.Context,
 	tx repo.Tx,
@@ -47,6 +49,7 @@ func (uc *UseCase) enrollExistingSharedCredit(
 	currency model.Currency,
 	kind model.CreditKind,
 	now time.Time,
+	strategy model.CreditAllocationStrategy,
 ) (*AssignInitialLimitOutput, error) {
 	const op = "customercredituc.UseCase.enrollExistingSharedCredit"
 	if profile.CreditOwnerID.IsZero() {
@@ -64,6 +67,31 @@ func (uc *UseCase) enrollExistingSharedCredit(
 
 	if !allowed {
 		return nil, purchasegate.NewBlockedError(reason)
+	}
+
+	if strategy == model.DenyCreditAllocationStrategy {
+		// An explicit denial only permits returning already usable credit for
+		// this exact enrolled profile in the current scope. No enrollment
+		// write is attempted, not even an idempotent INSERT.
+		accountQ := uc.creditAccount.Tx(tx)
+		account, err := accountQ.LockByCustomerIDCurrencyAndKind(ctx, profile.ID, currency, kind)
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return nil, nil
+		}
+
+		if err != nil {
+			return nil, fmt.Errorf("%s: load enrolled credit: %w", op, err)
+		}
+
+		if account.CreditOwnerID != profile.CreditOwnerID {
+			return nil, cerr.InternalError(fmt.Errorf("%s: enrolled account owner mismatch", op))
+		}
+
+		if !account.IsUsableAt(now) {
+			return nil, nil
+		}
+
+		return uc.existingSharedCreditOutput(ctx, tx, profile.ID, account)
 	}
 
 	sharedCreditQ := uc.sharedCredit.Tx(tx)
@@ -101,6 +129,15 @@ func (uc *UseCase) enrollExistingSharedCredit(
 		return nil, fmt.Errorf("%s: enroll account: %w", op, err)
 	}
 
+	return uc.existingSharedCreditOutput(ctx, tx, profile.ID, account)
+}
+
+func (uc *UseCase) existingSharedCreditOutput(
+	ctx context.Context,
+	tx repo.Tx,
+	customerID model.CustomerID,
+	account model.CreditAccount,
+) (*AssignInitialLimitOutput, error) {
 	decisionQ := uc.decision.Tx(tx)
 	output, err := uc.outputFromExistingCreditAccount(ctx, decisionQ, account)
 	if err != nil {
@@ -110,12 +147,12 @@ func (uc *UseCase) enrollExistingSharedCredit(
 	output.Result = AssignInitialLimitResultAlreadyAssigned
 	// Another account may reuse person-level capacity, not the originating
 	// account's credit assessment explanations or private decision reasons.
-	if account.CustomerID != profile.ID {
+	if account.CustomerID != customerID {
 		output.Decision.ReasonCodes = nil
 	}
 
 	if output.CreditLimit != nil {
-		output.CreditLimit.CustomerID = profile.ID
+		output.CreditLimit.CustomerID = customerID
 	}
 
 	return &output, nil

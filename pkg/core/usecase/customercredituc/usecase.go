@@ -55,6 +55,7 @@ type UseCase struct {
 	policyAssignment       repo.PolicyAssignment
 	sharedCredit           repo.SharedCredit
 	creditAllocation       repo.CreditAllocation
+	creditOwners           repo.CreditOwner
 	initialLimitPolicies   *initialcreditlimit.Registry
 	defaultInitialLimitRef policy.Ref
 	monthlyLimitRef        policy.Ref
@@ -247,4 +248,15 @@ func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) erro
 // managed runtime; production wiring must use WithManagedPolicies.
 func (uc *UseCase) WithInitialCreditSource(source InitialCreditSource) {
 	uc.initialCredit = source
+}
+
+// WithCreditOwners installs the scope-generation fence before requests can be
+// submitted or processed. Allocation never infers it from a lease or profile.
+func (uc *UseCase) WithCreditOwners(owners repo.CreditOwner) error {
+	if owners == nil {
+		return fmt.Errorf("customer credit requires the credit owner scope repository")
+	}
+
+	uc.creditOwners = owners
+	return nil
 }

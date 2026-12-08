@@ -283,6 +283,11 @@ func (rs *resource) submit(c *gin.Context) {
 		return
 	}
 
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return
+	}
+
 	var req submitMembershipRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
@@ -292,6 +297,8 @@ func (rs *resource) submit(c *gin.Context) {
 		BusinessPartnerID:     partnerID,
 		CreditOwnerID:         req.CreditOwnerID,
 		EligibilityDecisionID: req.EligibilityDecisionID,
+		CommandID:             req.CommandID,
+		ActorID:               actor,
 	})
 	if err != nil {
 		serdser.SerErr(c, err)
@@ -607,13 +614,13 @@ func (rs *resource) requestTermination(c *gin.Context) {
 // cancelTermination handles POST /api/v1/admin/business/partners/{id}/memberships/{membership_id}/cancel-termination.
 //
 //	@Summary		Cancel a termination request
-//	@Description	Restores a pending_termination membership to the explicit prior status (active or suspended). Requires bnpl:businesspartners:memberships:manage:any.
+//	@Description	Restores a pending_termination membership to the server-recorded prior status (active or suspended). Requires bnpl:businesspartners:memberships:manage:any.
 //	@Tags			Business Partners Admin
 //	@Accept			json
 //	@Produce		json
 //	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
 //	@Param			membership_id	path	string	true	"Membership UUID"	format(uuid)
-//	@Param			request	body	cancelTerminationRequest	true	"Cancel termination request"
+//	@Param			request	body	commandRequest	true	"Cancel termination request"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated administrator subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -671,19 +678,16 @@ func (rs *resource) cancelTermination(c *gin.Context) {
 		return
 	}
 
-	var req cancelTerminationRequest
+	var req commandRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
 
-	output, err := rs.membershipUC.CancelTermination(c.Request.Context(), businesspartnermembershipuc.CancelTerminationInput{
-		MembershipInput: businesspartnermembershipuc.MembershipInput{
-			BusinessPartnerID: partnerID,
-			MembershipID:      membershipID,
-			CommandID:         req.CommandID,
-			ActorID:           actor,
-		},
-		RestoreStatus: req.RestoreStatus,
+	output, err := rs.membershipUC.CancelTermination(c.Request.Context(), businesspartnermembershipuc.MembershipInput{
+		BusinessPartnerID: partnerID,
+		MembershipID:      membershipID,
+		CommandID:         req.CommandID,
+		ActorID:           actor,
 	})
 	if err != nil {
 		serdser.SerErr(c, err)

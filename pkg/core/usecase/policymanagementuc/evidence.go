@@ -358,6 +358,34 @@ func (r *Runtime) recordEvidence(ctx context.Context, tx repo.Tx, d model.Decisi
 	return nil
 }
 
+// RecordCreditAllocationDenial records an explicit, versioned allocation rule
+// denial. Allocation rules are not managed policy assignments; preserving the
+// real rule version avoids fabricating a Dynamic Policy candidate.
+func (r *Runtime) RecordCreditAllocationDenial(ctx context.Context, tx repo.Tx, d model.Decision, request model.CreditRequest, rule model.CreditAllocationRule) error {
+	version := fmt.Sprint(rule.Version)
+	if r == nil || rule.Strategy != model.DenyCreditAllocationStrategy || rule.ID.IsZero() || rule.Version < 1 ||
+		d.PolicyID != rule.ID.String() || d.PolicyVersion != version || d.Outcome != model.DeniedDecisionOutcome ||
+		len(d.ReasonCodes) != 1 || d.ReasonCodes[0] != model.CreditRequestAllocationDeniedReason ||
+		request.CreditKind != rule.CreditKind || request.Currency != rule.Currency {
+		return fmt.Errorf("explicit allocation denial requires its evaluated rule")
+	}
+
+	at := d.DecidedAt.UTC()
+	raw, err := json.Marshal(map[string]any{
+		"allocation_rule_id": rule.ID, "allocation_rule_version": rule.Version, "allocation_scope": rule.Scope,
+		"credit_kind": request.CreditKind, "currency": request.Currency, "request_id": request.ID,
+		"evaluation_timestamp": at, "reason_codes": d.ReasonCodes,
+	})
+	if err != nil {
+		return err
+	}
+
+	return r.store.Tx(tx).InsertDecisionReason(ctx, model.DecisionReason{
+		DecisionID: d.ID, Sequence: 1, Code: d.ReasonCodes[0], RuleCode: "credit_allocation",
+		RuleVersion: version, Outcome: "failed", Evidence: raw, CreatedAt: at,
+	})
+}
+
 // DecisionEvidence returns only recorded evidence for an existing decision.
 // The HTTP resource requires the existing DecisionsReadAny permission.
 func (uc *UseCase) DecisionEvidence(ctx context.Context, id model.DecisionID) (out []model.DecisionReason, err error) {

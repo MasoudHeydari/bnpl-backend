@@ -109,7 +109,13 @@ draft | active --retire--> retired (terminal)
 | POST | `/admin/financing/plans/{plan_id}/retire` | manage |
 
 Actors come from the authenticated context (`x-auth-subject-id`), never from
-bodies. An empty list is `200` with `plans: []`. See the frontend note in
+bodies. Every mutation above requires a canonical nonzero UUID in
+`Idempotency-Key`. Command receipt lookup is fenced before plan row locks.
+Publication, activation, retirement and draft creation save their exact result
+in the same transaction. An exact retry is independent of later plan state.
+In particular, retrying an earlier activation cannot reset the current version;
+an intentional move to another still-eligible published version requires a new
+key. Conflicting reuse returns `409 IDEMPOTENCY_CONFLICT`. An empty list is `200` with `plans: []`. See the frontend note in
 [`doc/frontend/financing-plan.fa.md`](../frontend/financing-plan.fa.md).
 
 The gateway route allow-list does not enumerate individual admin routes in this

@@ -6,32 +6,30 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-// GuaranteeCreditAccountQueryer defines the read-only credit account view
-// needed to compute how much of a business partner's organizational credit
-// guarantee is committed.
+// GuaranteeCreditAccountQueryer reads the immutable account attribution and
+// pending exposure in one statement, independent of current enrollment.
 type GuaranteeCreditAccountQueryer interface {
-	// ListOrganizationalByBusinessPartner returns the credit accounts in the
-	// given currency that draw on the business partner's guarantee: accounts of
-	// credit owners with an open membership in the partner whose active credit
-	// scope is organizational. Every credit kind is included. An empty result
-	// is not an error.
 	ListOrganizationalByBusinessPartner(
-		ctx context.Context,
-		businessPartnerID model.BusinessPartnerID,
-		currency model.Currency,
-	) ([]model.CreditAccount, error)
+		context.Context,
+		model.BusinessPartnerID,
+		model.Currency,
+	) ([]model.GuaranteeAccountCommitment, error)
 }
 
-// GuaranteeCreditAccountConnQueryer exposes guarantee credit account reads on
-// a connection.
 type GuaranteeCreditAccountConnQueryer interface {
-	// GuaranteeCreditAccountQueryer provides shared query operations.
 	GuaranteeCreditAccountQueryer
 }
 
-// GuaranteeCreditAccount reads the credit accounts backed by organizational
-// credit guarantees.
+// GuaranteeCreditAccountTxQueryer reads sponsored commitments in the caller transaction.
+type GuaranteeCreditAccountTxQueryer interface {
+	GuaranteeCreditAccountQueryer
+	// LockBusinessPartner is the same row fence used by membership lifecycle
+	// writers. It must precede Agreement, Policy Family and CreditAccount locks.
+	LockBusinessPartner(context.Context, model.BusinessPartnerID) (model.BusinessPartner, error)
+	GetBusinessPartner(context.Context, model.BusinessPartnerID) (model.BusinessPartner, error)
+}
+
 type GuaranteeCreditAccount interface {
-	// Conn binds the repository to a non-transactional connection scope.
 	Conn(Conn) GuaranteeCreditAccountConnQueryer
+	Tx(Tx) GuaranteeCreditAccountTxQueryer
 }

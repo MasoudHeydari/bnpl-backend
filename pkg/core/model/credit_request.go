@@ -74,31 +74,64 @@ const (
 	IdentityRecheckCreditRequestQueueSource CreditRequestQueueSource = "identity_recheck"
 )
 
-const CreditRequestIdentityMismatchReason = "CREDIT_REQUEST_IDENTITY_MISMATCH"
+// Stable result reasons for the credit-request state machine.
+const (
+	CreditRequestIdentityMismatchReason = "CREDIT_REQUEST_IDENTITY_MISMATCH"
+	CreditRequestSupersededReason       = "CREDIT_REQUEST_SUPERSEDED"
+	CreditRequestAllocationDeniedReason = "CREDIT_ALLOCATION_DENIED"
+	//nolint:gosec // Stable business reason code, not a credential.
+	CreditRequestGuaranteeMissingReason     = "GUARANTEE_REQUIRED"
+	CreditRequestCapacityUnavailableReason  = "GUARANTEE_CAPACITY_EXCEEDED"
+	CreditRequestMembershipRestrictedReason = "MEMBERSHIP_RESTRICTED"
+	//nolint:gosec // Stable business reason code, not a credential.
+	CreditRequestPolicyUnconfiguredReason = "POLICY_NOT_CONFIGURED"
+	CreditRequestTechnicalRetryReason     = "TECHNICAL_RETRY"
+)
 
 // CreditRequest retains the immutable identity snapshot from submission.
 // Never replace it with a later mobile or expose it in a customer response.
 // A lease fences workers after crashes; only its holder can finalize a grant.
 type CreditRequest struct {
-	ID                 CreditRequestID           `db:"id"`
-	CreditOwnerID      CreditOwnerID             `db:"credit_owner_id"`
-	CustomerID         CustomerID                `db:"customer_id"`
-	ExternalCustomerID ExternalCustomerID        `db:"external_customer_id"`
-	MobileE164         string                    `db:"mobile_e164"`
-	NationalCode       string                    `db:"national_code"`
-	CreditKind         CreditKind                `db:"credit_kind"`
-	Currency           Currency                  `db:"currency"`
-	Status             CreditRequestStatus       `db:"status"`
-	ReasonCode         string                    `db:"reason_code"`
-	DecisionID         *DecisionID               `db:"decision_id"`
-	AllocationRuleID   *CreditAllocationRuleID   `db:"allocation_rule_id"`
-	QueueSource        *CreditRequestQueueSource `db:"queue_source"`
-	NextAttemptAt      *time.Time                `db:"next_attempt_at"`
-	LeaseToken         *uuid.UUID                `db:"lease_token"`
-	LeaseUntil         *time.Time                `db:"lease_until"`
-	RequestedAt        time.Time                 `db:"requested_at"`
-	UpdatedAt          time.Time                 `db:"updated_at"`
-	CompletedAt        *time.Time                `db:"completed_at"`
+	ID                 CreditRequestID              `db:"id"`
+	CreditOwnerID      CreditOwnerID                `db:"credit_owner_id"`
+	Scope              CreditScope                  `db:"credit_scope" json:"-"`
+	ScopeGeneration    int64                        `db:"scope_generation" json:"-"`
+	MembershipID       *BusinessPartnerMembershipID `db:"membership_id" json:"-"`
+	CustomerID         CustomerID                   `db:"customer_id"`
+	ExternalCustomerID ExternalCustomerID           `db:"external_customer_id"`
+	MobileE164         string                       `db:"mobile_e164"`
+	NationalCode       string                       `db:"national_code"`
+	CreditKind         CreditKind                   `db:"credit_kind"`
+	Currency           Currency                     `db:"currency"`
+	Status             CreditRequestStatus          `db:"status"`
+	ReasonCode         string                       `db:"reason_code"`
+	DecisionID         *DecisionID                  `db:"decision_id"`
+	AllocationRuleID   *CreditAllocationRuleID      `db:"allocation_rule_id"`
+	QueueSource        *CreditRequestQueueSource    `db:"queue_source"`
+	NextAttemptAt      *time.Time                   `db:"next_attempt_at"`
+	LeaseToken         *uuid.UUID                   `db:"lease_token"`
+	LeaseUntil         *time.Time                   `db:"lease_until"`
+	AttemptCount       int                          `db:"attempt_count" json:"-"`
+	RequestedAt        time.Time                    `db:"requested_at"`
+	UpdatedAt          time.Time                    `db:"updated_at"`
+	CompletedAt        *time.Time                   `db:"completed_at"`
+}
+
+// CreditRequestScope returns the current funding scope, its immutable
+// generation, and the organizational membership identity, if applicable.
+func (s CreditOwnerCreditState) CreditRequestScope() (CreditScope, int64, *BusinessPartnerMembershipID) {
+	if s.IsOrganizational() {
+		return OrganizationalCreditScope, s.ScopeGeneration, s.OpenMembershipID
+	}
+
+	return PersonalCreditScope, s.ScopeGeneration, nil
+}
+
+// IsInScope reports whether the request belongs to the owner allocation period.
+func (r CreditRequest) IsInScope(s CreditOwnerCreditState) bool {
+	scope, generation, membership := s.CreditRequestScope()
+	return s.CreditOwnerID == r.CreditOwnerID && r.Scope == scope && r.ScopeGeneration == generation &&
+		(r.MembershipID == nil && membership == nil || r.MembershipID != nil && membership != nil && *r.MembershipID == *membership)
 }
 
 // CreditRequestSummary deliberately omits identity, queue and rule data.
@@ -112,7 +145,7 @@ type CreditRequestSummary struct {
 func (r CreditRequest) Summary() CreditRequestSummary {
 	// Internal eligibility and dependency reasons are never shown as denial.
 	reason := ""
-	if r.Status == RejectedCreditRequestStatus {
+	if r.Status == RejectedCreditRequestStatus || r.Status == CanceledCreditRequestStatus && r.ReasonCode == CreditRequestSupersededReason {
 		reason = r.ReasonCode
 	}
 	return CreditRequestSummary{ID: r.ID, Status: r.Status, ReasonCode: reason, RequestedAt: r.RequestedAt}

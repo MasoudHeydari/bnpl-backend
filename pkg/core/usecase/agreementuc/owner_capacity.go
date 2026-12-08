@@ -3,6 +3,7 @@ package agreementuc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
@@ -11,110 +12,107 @@ import (
 
 var _ purchasegate.OrganizationalGuarantee = (*OwnerCapacityChecker)(nil)
 
-// OwnerCapacityChecker asserts guarantee capacity for credit owners that
-// currently draw organizational credit. Non-organizational owners are skipped.
-//
-// It implements purchasegate.OrganizationalGuarantee. Capacity reads run on
-// their own connections outside the caller's transaction (same TOCTOU posture
-// as EnsureActiveGuarantee); callers that raise limits should still hold the
-// credit-owner lock around the subsequent write.
+// OwnerCapacityChecker uses the caller transaction, including membership
+// attribution, guarantee snapshot and the origination mutation.
 type OwnerCapacityChecker struct {
-	pool         repo.Pool
-	owners       repo.CreditOwner
-	memberships  repo.BusinessPartnerMembership
-	guarantees   *GuaranteeValidator
+	owners      repo.CreditOwner
+	memberships repo.BusinessPartnerMembership
+	guarantees  *GuaranteeValidator
 }
 
-// NewOwnerCapacityChecker constructs an owner-scoped guarantee capacity checker.
-func NewOwnerCapacityChecker(
-	pool repo.Pool,
-	owners repo.CreditOwner,
-	memberships repo.BusinessPartnerMembership,
-	guarantees *GuaranteeValidator,
-) (*OwnerCapacityChecker, error) {
-	const op = "agreementuc.NewOwnerCapacityChecker"
-
-	if pool == nil {
-		return nil, fmt.Errorf("%s: pool is required", op)
+// NewOwnerCapacityChecker wires owner state, membership and guarantee persistence.
+func NewOwnerCapacityChecker(owners repo.CreditOwner, memberships repo.BusinessPartnerMembership, guarantees *GuaranteeValidator) (*OwnerCapacityChecker, error) {
+	if owners == nil || memberships == nil || guarantees == nil {
+		return nil, fmt.Errorf("agreementuc.NewOwnerCapacityChecker: owner, membership and guarantee dependencies are required")
 	}
-
-	if owners == nil {
-		return nil, fmt.Errorf("%s: credit owner repository is required", op)
-	}
-
-	if memberships == nil {
-		return nil, fmt.Errorf("%s: business partner membership repository is required", op)
-	}
-
-	if guarantees == nil {
-		return nil, fmt.Errorf("%s: guarantee validator is required", op)
-	}
-
-	return &OwnerCapacityChecker{
-		pool:        pool,
-		owners:      owners,
-		memberships: memberships,
-		guarantees:  guarantees,
-	}, nil
+	return &OwnerCapacityChecker{owners: owners, memberships: memberships, guarantees: guarantees}, nil
 }
 
-// AssertForOwner requires spare guarantee capacity when the owner is
-// organizational. Personal-scope owners always succeed.
-func (c *OwnerCapacityChecker) AssertForOwner(
-	ctx context.Context,
-	creditOwnerID model.CreditOwnerID,
-	additionalMinor uint64,
-) error {
-	const op = "agreementuc.OwnerCapacityChecker.AssertForOwner"
+// FenceForOwner acquires the common sponsor fence for the owner.
+func (c *OwnerCapacityChecker) FenceForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID) error {
+	_, err := c.membership(ctx, tx, owner, true, false)
+	return err
+}
 
-	if creditOwnerID.IsZero() {
-		return fmt.Errorf("%s: credit owner id is required", op)
-	}
+// AssertForOwner verifies current sponsored commitment against its ceiling.
+func (c *OwnerCapacityChecker) AssertForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, at time.Time) error {
+	return c.check(ctx, tx, owner, currency, at, true, nil)
+}
 
-	var (
-		state   model.CreditOwnerCreditState
-		partner model.BusinessPartnerID
-	)
+// ReadForOwner checks coverage in a caller-supplied read snapshot.
+func (c *OwnerCapacityChecker) ReadForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, at time.Time) error {
+	return c.check(ctx, tx, owner, currency, at, false, nil)
+}
 
-	err := c.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		ownerQ := c.owners.Conn(conn)
+// AssertForLimit verifies a proposed limit against the remaining capacity.
+func (c *OwnerCapacityChecker) AssertForLimit(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, prior model.CreditAccountID, limit uint64, at time.Time) error {
+	return c.check(ctx, tx, owner, currency, at, true, &limitChange{previousID: prior, amount: limit})
+}
 
-		loaded, err := ownerQ.GetCreditState(ctx, creditOwnerID)
-		if err != nil {
-			return fmt.Errorf("%s: load credit owner state: %w", op, err)
-		}
-
-		state = loaded
-		if !state.IsOrganizational() {
-			return nil
-		}
-
-		if !state.HasOpenMembership() {
-			return fmt.Errorf("%s: organizational scope without open membership", op)
-		}
-
-		membershipQ := c.memberships.Conn(conn)
-		membership, err := membershipQ.GetByID(ctx, *state.OpenMembershipID)
-		if err != nil {
-			return fmt.Errorf("%s: load open membership: %w", op, err)
-		}
-
-		partner = membership.BusinessPartnerID
-
-		return nil
-	})
-	if err != nil {
+func (c *OwnerCapacityChecker) check(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, at time.Time, lock bool, change *limitChange) error {
+	m, err := c.membership(ctx, tx, owner, lock, true)
+	if err != nil || m == nil {
 		return err
 	}
 
-	if !state.IsOrganizational() {
-		return nil
+	if lock {
+		// Waiting for another member's transaction must not grandfather an
+		// agreement that expired before we acquired the governing fence.
+		at = c.guarantees.clock.Now()
 	}
 
-	_, err = c.guarantees.AssertCapacity(ctx, partner, additionalMinor)
+	_, err = c.guarantees.capacityTx(ctx, tx, m.BusinessPartnerID, currency, at, change)
+	return err
+}
+
+func (c *OwnerCapacityChecker) membership(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, lock, requireActive bool) (*model.BusinessPartnerMembership, error) {
+	ownerQ := c.owners.Tx(tx)
+	var state model.CreditOwnerCreditState
+	var err error
+	if lock {
+		state, err = ownerQ.LockCreditState(ctx, owner)
+	} else {
+		state, err = ownerQ.GetCreditState(ctx, owner)
+	}
+
+	if err != nil || !state.IsOrganizational() {
+		return nil, err
+	}
+
+	if !state.HasOpenMembership() {
+		return nil, fmt.Errorf("organizational owner has no open membership")
+	}
+
+	m, err := c.memberships.Tx(tx).GetByID(ctx, *state.OpenMembershipID)
 	if err != nil {
-		return fmt.Errorf("%s: assert capacity: %w", op, err)
+		return nil, err
 	}
 
-	return nil
+	if m.CreditOwnerID != owner || m.ID != *state.OpenMembershipID {
+		return nil, fmt.Errorf("organizational membership disagrees with owner fence")
+	}
+
+	if requireActive && m.Status != model.ActiveBusinessPartnerMembershipStatus {
+		return nil, purchasegate.ErrGuaranteeMembershipRestricted
+	}
+
+	partnerQ := c.guarantees.accounts.Tx(tx)
+	var partner model.BusinessPartner
+	switch {
+	case lock:
+		partner, err = partnerQ.LockBusinessPartner(ctx, m.BusinessPartnerID)
+
+	case requireActive:
+		partner, err = partnerQ.GetBusinessPartner(ctx, m.BusinessPartnerID)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if requireActive && partner.Status != model.ActiveBusinessPartnerStatus {
+		return nil, purchasegate.ErrGuaranteeMembershipRestricted
+	}
+
+	return &m, nil
 }
