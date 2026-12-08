@@ -78,7 +78,7 @@ BEGIN
 END;
 $authority$;
 
-CREATE OR REPLACE FUNCTION seed_test_merchant_agreement(mid uuid, aid uuid) RETURNS void
+CREATE OR REPLACE FUNCTION seed_test_merchant_agreement(mid uuid, aid uuid, terms jsonb DEFAULT '{}'::jsonb) RETURNS void
 LANGUAGE plpgsql AS $seed$
 DECLARE
     actor constant uuid := 'a1111111-1111-4111-8111-111111111001';
@@ -92,7 +92,7 @@ BEGIN
         document_storage_key, document_sha256
     ) VALUES (
         aid, 'merchant_cooperation', 'a1111111-1111-4111-8111-111111111101', 1, 'merchant', mid,
-        'pending_acceptance', '{}'::jsonb, '{}'::jsonb, actor, at_time, at_time, at_time,
+        'pending_acceptance', '{}'::jsonb, terms, actor, at_time, at_time, at_time,
         'fixtures/' || aid::text || '.pdf', document_hash
     );
 
@@ -110,3 +110,6 @@ $seed$;
 // InsertMerchantAgreementSQL creates an issued, accepted and active synthetic
 // merchant cooperation agreement for $1 (profile) and $2 (agreement ID).
 const InsertMerchantAgreementSQL = `SELECT seed_test_merchant_agreement($1, $2)`
+
+// InsertTypedMerchantAgreementSQL adds the exact signed commercial snapshot as $3.
+const InsertTypedMerchantAgreementSQL = `SELECT seed_test_merchant_agreement($1, $2, $3::jsonb)`

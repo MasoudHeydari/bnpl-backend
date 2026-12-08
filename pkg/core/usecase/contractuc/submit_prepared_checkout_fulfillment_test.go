@@ -20,6 +20,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 type submitPreparedFulfillmentDeps struct {
@@ -98,12 +99,14 @@ func (d submitPreparedFulfillmentDeps) useCase(t *testing.T) *UseCase {
 		lognoop.New(),
 		metricsnoop.New(),
 		false,
-		AllowAllNewCreditUsage{},
+		contractfixture.PersonalCreditUsage{},
 		newTestObserver(t),
+		testManagedPolicies(t, d.clock),
+		contractfixture.Admission{},
+		contractfixture.Settlement{},
+		contractfixture.NoHostedCheckout{},
 	)
 	require.NoError(t, err)
-
-	wireManagedPolicies(t, uc, d.clock)
 
 	return uc
 }

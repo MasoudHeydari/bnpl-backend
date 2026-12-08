@@ -201,11 +201,9 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 			return fmt.Errorf("%s: resolve decision checkout policy: %w", op, err)
 		}
 
-		if uc.merchantAdmission != nil {
-			// Store a preflight denial instead of returning immediately: another
-			// transaction may already have originated this exact Decision.
-			admission, input.admissionErr = uc.admissionCandidate(ctx, conn, input)
-		}
+		// Store a preflight denial instead of returning immediately: another
+		// transaction may already have originated this exact Decision.
+		admission, input.admissionErr = uc.admissionCandidate(ctx, conn, input)
 
 		return nil
 	})

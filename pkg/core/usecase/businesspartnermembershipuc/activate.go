@@ -49,7 +49,7 @@ func (uc *UseCase) Activate(ctx context.Context, input MembershipInput) (Output,
 			ownerQ := uc.creditOwners.Tx(tx)
 			obligations, err := ownerQ.CountOpenObligations(ctx, membership.CreditOwnerID)
 			if err != nil {
-				return receiptResult{}, fmt.Errorf("count open obligations: %w", err)
+				return receiptResult{}, fmt.Errorf("%s: count open obligations: %w", op, err)
 			}
 
 			now := uc.clock.Now().UTC()
@@ -75,7 +75,7 @@ func (uc *UseCase) Activate(ctx context.Context, input MembershipInput) (Output,
 			}
 
 			if _, err := ownerQ.ExpireCreditAccounts(ctx, membership.CreditOwnerID, now); err != nil {
-				return receiptResult{}, fmt.Errorf("expire credit accounts: %w", err)
+				return receiptResult{}, fmt.Errorf("%s: expire credit accounts: %w", op, err)
 			}
 
 			updated, err := membershipQ.UpdateStatus(
@@ -108,6 +108,8 @@ func (uc *UseCase) Activate(ctx context.Context, input MembershipInput) (Output,
 // scope-changing transaction. The receipt pins the membership created here,
 // even after it terminates and the same owner opens a different membership.
 func (uc *UseCase) Transfer(ctx context.Context, input TransferInput) (Output, error) {
+	const op = "businesspartnermembershipuc.UseCase.Transfer"
+
 	c := membershipCommand{ID: input.CommandID, Actor: input.ActorID, Partner: input.BusinessPartnerID, Target: input.CreditOwnerID.UUID(), Eligibility: input.EligibilityDecisionID}
 	if input.EligibilityDecisionID.IsZero() {
 		return Output{}, cerr.InvalidArgument(fmt.Errorf("eligibility decision is required"))
@@ -123,7 +125,7 @@ func (uc *UseCase) Transfer(ctx context.Context, input TransferInput) (Output, e
 			membershipQ := uc.memberships.Tx(tx)
 			state, err := ownerQ.LockCreditState(ctx, input.CreditOwnerID)
 			if err != nil {
-				return receiptResult{}, fmt.Errorf("lock credit owner: %w", err)
+				return receiptResult{}, fmt.Errorf("%s: lock credit owner: %w", op, err)
 			}
 
 			if state.HasOpenMembership() || state.IsOrganizational() {
@@ -147,7 +149,7 @@ func (uc *UseCase) Transfer(ctx context.Context, input TransferInput) (Output, e
 
 			obligations, err := ownerQ.CountOpenObligations(ctx, input.CreditOwnerID)
 			if err != nil {
-				return receiptResult{}, fmt.Errorf("count open obligations: %w", err)
+				return receiptResult{}, fmt.Errorf("%s: count open obligations: %w", op, err)
 			}
 
 			now := uc.clock.Now().UTC()
@@ -173,7 +175,7 @@ func (uc *UseCase) Transfer(ctx context.Context, input TransferInput) (Output, e
 			}
 
 			if _, err := ownerQ.ExpireCreditAccounts(ctx, input.CreditOwnerID, now); err != nil {
-				return receiptResult{}, fmt.Errorf("expire credit accounts: %w", err)
+				return receiptResult{}, fmt.Errorf("%s: expire credit accounts: %w", op, err)
 			}
 
 			membership, err := membershipQ.Insert(

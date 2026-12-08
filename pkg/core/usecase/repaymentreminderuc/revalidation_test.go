@@ -415,9 +415,10 @@ func (h *ordinaryHarness) dispatch(t *testing.T) repaymentreminderuc.DispatchOut
 		"dpay.ir",
 		"https://app.example/repayments",
 		10,
+		managedPolicyFixture(t, adapterclock.NewFixed(h.now, time.UTC)),
+		stubDefaultNotice{},
 	)
 	require.NoError(t, err)
-	wireManagedPolicies(t, uc, adapterclock.NewFixed(h.now, time.UTC))
 
 	out, err := uc.Dispatch(context.Background())
 	require.NoError(t, err)
@@ -643,10 +644,10 @@ func (h *defaultHarness) dispatch(t *testing.T) repaymentreminderuc.DispatchOutp
 		"dpay.ir",
 		"https://app.example/repayments",
 		10,
+		managedPolicyFixture(t, adapterclock.NewFixed(now, time.UTC)),
+		h.notice,
 	)
 	require.NoError(t, err)
-	wireManagedPolicies(t, uc, adapterclock.NewFixed(now, time.UTC))
-	uc.WithDefaultNotifications(h.notice)
 
 	out, err := uc.Dispatch(context.Background())
 	require.NoError(t, err)

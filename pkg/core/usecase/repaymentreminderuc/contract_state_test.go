@@ -22,6 +22,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
 type stubDefaultNotice struct {
@@ -70,8 +71,19 @@ func TestDispatch_PersistsOrdinaryReminderWhenContractActive(t *testing.T) {
 	require.Equal(t, 0, out.SkippedCount)
 }
 
-func TestDispatch_DefaultNoticeIndependentOfCancelingContract(t *testing.T) {
+func TestDispatch_DefaultNoticeIndependentOfCancelingContractAndOrdinaryPolicy(t *testing.T) {
 	t.Parallel()
+
+	t.Run("ordinary policy configured", func(t *testing.T) {
+		assertDefaultNoticeForCancelingContract(t, true)
+	})
+	t.Run("ordinary policy missing", func(t *testing.T) {
+		assertDefaultNoticeForCancelingContract(t, false)
+	})
+}
+
+func assertDefaultNoticeForCancelingContract(t *testing.T, ordinaryPolicyConfigured bool) {
+	t.Helper()
 
 	loc := time.UTC
 	now := time.Date(2026, time.March, 10, 10, 0, 0, 0, loc)
@@ -170,20 +182,24 @@ func TestDispatch_DefaultNoticeIndependentOfCancelingContract(t *testing.T) {
 		Return(model.Decision{ID: decisionID, PolicyID: v1Ref.ID, PolicyVersion: v1Ref.Version}, nil).
 		Maybe()
 
-	// Ordinary path: canceling contract suppresses DueToday without locking the
-	// installment after Contract.LockByID returns a non-active status.
-	installmentTxQ.EXPECT().
-		GetByID(testifymock.Anything, installmentID).
-		Return(installmentRow, nil).
-		Once()
-	contractTxQ.EXPECT().
-		LockByID(testifymock.Anything, contractID).
-		Return(model.Contract{
-			ID:         contractID,
-			CustomerID: customerID,
-			Status:     model.CancelingContractStatus,
-		}, nil).
-		Once()
+	expectedReminders := 1
+	if ordinaryPolicyConfigured {
+		expectedReminders++
+		// Ordinary path: canceling contract suppresses DueToday without locking the
+		// installment after Contract.LockByID returns a non-active status.
+		installmentTxQ.EXPECT().
+			GetByID(testifymock.Anything, installmentID).
+			Return(installmentRow, nil).
+			Once()
+		contractTxQ.EXPECT().
+			LockByID(testifymock.Anything, contractID).
+			Return(model.Contract{
+				ID:         contractID,
+				CustomerID: customerID,
+				Status:     model.CancelingContractStatus,
+			}, nil).
+			Once()
+	}
 
 	// Default path: customer lock is inside stub; installment lock only.
 	installmentTxQ.EXPECT().
@@ -194,7 +210,7 @@ func TestDispatch_DefaultNoticeIndependentOfCancelingContract(t *testing.T) {
 	reminderTxQ.EXPECT().
 		GetByNotificationIdempotencyKey(testifymock.Anything, testifymock.Anything).
 		Return(model.RepaymentReminder{}, cerr.ResourceNotFound(nil)).
-		Times(2)
+		Times(expectedReminders)
 
 	shortLinkTxQ.EXPECT().
 		Create(testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything).
@@ -242,6 +258,12 @@ func TestDispatch_DefaultNoticeIndependentOfCancelingContract(t *testing.T) {
 	)
 	require.NoError(t, err)
 
+	clk := adapterclock.NewFixed(now, loc)
+	runtime := managedpolicyfixture.NewRuntime(t, clk)
+	if ordinaryPolicyConfigured {
+		runtime = managedPolicyFixture(t, clk)
+	}
+
 	uc, err := repaymentreminderuc.New(
 		pool,
 		installment,
@@ -259,16 +281,16 @@ func TestDispatch_DefaultNoticeIndependentOfCancelingContract(t *testing.T) {
 		"dpay.ir",
 		"https://app.example/repayments",
 		10,
+		runtime,
+		stubDefaultNotice{
+			eligibility: notificationv1.Eligibility{
+				Eligible:       true,
+				EpisodeID:      episodeID,
+				InstallmentIDs: []model.InstallmentID{installmentID},
+			},
+		},
 	)
 	require.NoError(t, err)
-	wireManagedPolicies(t, uc, adapterclock.NewFixed(now, loc))
-	uc.WithDefaultNotifications(stubDefaultNotice{
-		eligibility: notificationv1.Eligibility{
-			Eligible:       true,
-			EpisodeID:      episodeID,
-			InstallmentIDs: []model.InstallmentID{installmentID},
-		},
-	})
 
 	out, err := uc.Dispatch(context.Background())
 	require.NoError(t, err)
@@ -466,9 +488,10 @@ func dispatchOrdinaryReminder(
 		"dpay.ir",
 		"https://app.example/repayments",
 		10,
+		managedPolicyFixture(t, adapterclock.NewFixed(now, loc)),
+		stubDefaultNotice{},
 	)
 	require.NoError(t, err)
-	wireManagedPolicies(t, uc, adapterclock.NewFixed(now, loc))
 
 	out, err := uc.Dispatch(context.Background())
 	require.NoError(t, err)

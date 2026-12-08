@@ -4,6 +4,7 @@ package merchantsettlementuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantcommissionrp"
@@ -107,7 +109,13 @@ func newPGSettlementFixture(t *testing.T, settlementJSON string) *pgSettlementFi
 ) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
 SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, f.customer, uuid.New(), uuid.New())
 	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'settlement-it','active','low',12,'IR')`, f.merchant, uuid.New())
-	f.exec(t, agreementfixture.InsertMerchantAgreementSQL, f.merchant, f.agreementID)
+	f.exec(
+		t,
+		agreementfixture.InsertTypedMerchantAgreementSQL,
+		f.merchant,
+		f.agreementID,
+		string(fixtureSignedTerms(t, f.policies, f.activatedAt)),
+	)
 	f.exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',now())`, f.account, f.customer)
 
 	return f
@@ -196,6 +204,11 @@ func (f *pgSettlementFixture) contract(t *testing.T) model.Contract {
 		Status:                         model.ActiveContractStatus,
 		FinancialMerchantEntitlementID: &entitlement,
 		ActivatedAt:                    &activatedAt,
+		AgreementID:                    model.AgreementID(f.agreementID),
+		AgreementTemplateID:            settlementFixtureTemplateID,
+		AgreementTemplateVersion:       agreementfixture.TemplateVersion,
+		FinancingPlanCode:              "pay_in_4_upfront",
+		FinancingPlanVersionID:         settlementFixturePlanVersionID,
 	}
 }
 
@@ -210,6 +223,9 @@ func (f *pgSettlementFixture) useCase(t *testing.T, owner string, client extmerc
 		contractrp.New(),
 		merchantprofilerp.New(),
 		checkoutdecisionallocationrp.New(),
+		agreementrp.New(),
+		f.policies,
+		f.policies,
 		f.policies,
 		client,
 		f.clock,
@@ -860,5 +876,44 @@ func TestPostgreSQLCommissionQuote_PolicyChangeBetweenRetriesKeepsPinnedActivati
 	plan := f.plan(t, contract.ID)
 	require.Equal(t, uint64(97_000_000), plan.NetSettlementAmountMinor)
 	require.Equal(t, "v1", plan.PolicyVersion)
+	require.Len(t, f.installments(t, contract.ID), 1)
+}
+
+func TestPostgreSQLCommissionQuote_SignedHistoricalTermsAndTechnicalFailure(t *testing.T) {
+	f := newPGSettlementFixture(t, settlementAzarFifth)
+	uc := f.useCase(t, "worker-a", f.client)
+	contract := f.contract(t)
+
+	// A store failure must not pin different financial terms even when the
+	// originally signed rules are still available.
+	policyStoreErr := errors.New("settlement policy store temporarily unavailable")
+	f.policies.settlementFailure = cerr.ServiceUnavailable(policyStoreErr)
+
+	_, err := uc.QuoteActivation(f.ctx, contract)
+	require.ErrorIs(t, err, policyStoreErr)
+	require.Empty(t, f.policies.historicalCommissionLoaded)
+
+	var pinCount int
+	require.NoError(t, f.pool.Pool.QueryRow(
+		f.ctx,
+		`SELECT count(*) FROM merchant_commission_quotes WHERE contract_id = $1`,
+		contract.ID,
+	).Scan(&pinCount))
+	require.Zero(t, pinCount)
+
+	// Old obligations continue even after the signed and previously governing
+	// agreement expires and both current assignments are withdrawn.
+	f.exec(t, `UPDATE agreements SET status = 'expired' WHERE id = $1`, contract.AgreementID)
+	f.policies.settlementFailure = nil
+	f.policies.withdrawn = true
+
+	quote, err := uc.QuoteActivation(f.ctx, contract)
+	require.NoError(t, err)
+	require.Equal(t, uint64(3_000_000), quote.MerchantTransactionFeeAmountMinor())
+	require.Equal(t, "v1", quote.CommissionPolicy.Version)
+	require.Equal(t, "v1", quote.SettlementPolicy.Version)
+
+	f.activate(t, uc, contract)
+	require.Equal(t, uint64(97_000_000), f.plan(t, contract.ID).NetSettlementAmountMinor)
 	require.Len(t, f.installments(t, contract.ID), 1)
 }

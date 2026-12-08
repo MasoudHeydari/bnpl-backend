@@ -264,3 +264,167 @@ b2522a54c0bfe64866a0e725fd271767d5e337e6cbdb8500493ab9d582464b2f  .cursor/rules/
 6fb32e1298b4a29caa1262c8df17d3a3e55d5fcae3d50604c04eda8e733a5362  .cursor/rules/switch-case-spacing.mdc
 d0e67af804d6d3aca5032b24bd29fdf36a0b153afc5cacc81a72b028ce0dd848  .cursor/rules/test-verification.mdc
 ```
+
+## اصلاح نهایی فاز سوم (P3-R01 تا P3-R05)
+
+مبنا `4fd7c62d` روی شاخهٔ `feat/person-shared-credit-v1-20261124` است. وضعیت این بخش مربوط به همین دور است و نتیجهٔ تاریخی بخش‌های قبل را تغییر نمی‌دهد. در این دور Phase 4، Stage، Commit، Push یا استقرار Production انجام نشد.
+
+### یافته‌ها، علت و اصلاح
+
+| شناسه | علت و اصلاح | مسیر شاهد |
+| --- | --- | --- |
+| P3-R01 | نبود کنترل پذیرنده قبلاً به خواندن صرف پروفایل منجر می‌شد. `contractuc.New` اکنون پذیرش معتبر را الزامی می‌کند. بررسی اولیه خارج تراکنش و کنترل نهایی زیر Fence همان تراکنش است؛ بازپخش و تعهد تاریخی نیازمند پذیرش جدید نیستند. | `contractuc/{usecase,merchant_admission,create_contract}.go`، `merchantadmission/guard.go` و آزمون مسیر واقعی Prepare و Fence. |
+| P3-R02 | تسویه می‌توانست بدون مخزن توافق‌نامه بر سیاست جاری تکیه کند. سازنده اکنون توافق‌نامه و سه نقش ارزیابی جاری، کمیسیون تاریخی و تسویهٔ تاریخی را الزامی می‌کند. توافق‌نامهٔ پذیرفته‌شدهٔ همان تعهد با شناسهٔ توافق، قالب، پذیرنده، ارز، طرح و کانال تطبیق داده می‌شود. خطای فنی به نرخ دیگری منجر نمی‌شود؛ فقط نبود/رد مشخص سیاست یا خروج از حدود امضاشده مسیر ارزیابی نسخهٔ تاریخی را باز می‌کند. مبلغ ثبت‌شده پیش از نیاز به ارزیابی دوباره بازپخش می‌شود. | `merchantsettlementuc/{usecase,agreement_terms,activation}.go`، آزمون‌های سازنده و خطای فنی و بازپخش و آزمون واقعی تسویه با شرایط امضاشده. |
+| P3-R03 | کنترل ضمانت به وجود اختیاری قابلیت در زمان اجرا وابسته بود. قرارداد و دروازهٔ اعتبار اکنون Resolver را در سطح نوع اجباری می‌کنند. اعتبار شخصی می‌تواند به‌درستی بدون ضمانت باشد؛ اعتبار سازمانی نیازمند ضمانت معتبر و منطبق در همان تراکنش تعهد جدید است. تعهد تاریخی به ضمانت اولیه‌اش متصل می‌ماند. | `contractuc/{credit_usage_guard,merchant_admission}.go`، `purchasegate/guard.go` و آزمون‌های شواهد ضمانت و تراکنش. |
+| P3-R04 | Runtime و بعضی همکاری‌های ضروری بعد از ساخت تزریق می‌شدند. Runtime اکنون مخزن تخصیص Checkout و تاریخچهٔ طرح را در سازنده می‌گیرد و بررسی می‌کند؛ حلقهٔ تزریق و setterهای ضروری حذف شدند. پیش‌نمایش از طرح مالی واقعیِ سیاست جاری می‌خواند، نه پیش‌فرض کامپایل‌شده. سقف مالی در زمان اعطای اعتبار همچنان از Policy جاری می‌آید. لغو به هماهنگ‌کنندهٔ تسویه و قفل مشتری، و مشارکت پذیرنده به توافق‌نامه و نویسندهٔ وضعیت نیاز دارد. | `cmd/bnpl/bootstrap/usecase.go`، کارخانه‌های Config و پکیج‌های `policymanagementuc`، `creditallocationuc`، `contractuc`، `merchantparticipationuc`، `checkoutsessionuc`، `decisionuc`، `customercredituc`، `collectionsuc`، `installmentlifecycleuc` و `repaymentreminderuc`. |
+| P3-R05 | سازنده‌های فشرده، خطای ترکیبی مبهم، Queryer توکار و خطای داخلی بدون شناسه در دامنهٔ سه فاز اصلاح شد. کد خطای عمومی و نوع شناسه‌ها حفظ شد. | `agreementuc`، `merchantadmission`، `merchanteligibilityuc`، `merchantparticipationuc`، `commandreceipt` و `businesspartnermembershipuc`. |
+
+### فهرست وابستگی‌ها و استثناها
+
+- **الزامی برای کسب‌وکار و امنیت:** پذیرش نهایی، توافق‌نامه و نویسندهٔ وضعیت مشارکت پذیرنده، Runtime جاری و مخزن تاریخچهٔ Checkout. نبود سیاست لازم، تعهد جدید را می‌بندد نه بازپخش تعهد گذشته. اجرای مرجع تاریخی ثبت‌شده، جایگزین ضمنی سیاست جاری نیست.
+- **الزامی مالی:** Resolver ضمانت، توافق‌نامهٔ پذیرفته‌شده برای تسویهٔ مشمول محاسبه، ارزیاب‌های مستقل تاریخی، هماهنگ‌کنندهٔ تسویه برای قرارداد و لغو، ارزیاب اعلان و قفل مشتری در لغو. خطای فنی نرخ دیگری انتخاب نمی‌کند. Financial Core مرجع حقیقت مالی است.
+- **یک استثنای صریح در ساخت:** انقضای قرارداد باید نشست Checkout را در همان تراکنش هماهنگ کند، درحالی‌که Checkout نیز برای ایجاد قرارداد به Contract وابسته است. پیوند یک‌بار و به‌صورت کنترل‌شده برقرار می‌شود و قبل از خروج از Bootstrap بررسی می‌گردد؛ پیوند وصل‌نشده خطا برمی‌گرداند، نه موفقیت خالی. ترتیب قفل‌ها عوض نشده و این ممیزی مدعی نبود بن‌بست در تمام مسیرهای قبلی نیست.
+- **اختیاریِ واقعی:** مشاهده‌گر رخدادهایی که نبودشان نتیجهٔ تراکنش یا پول را عوض نمی‌کند و کش داخلی با Fence نسخهٔ پایدار. خاموش‌بودن صریح قابلیت‌های حسابداری جای خالی Dependency را پر نمی‌کند. محدودیت قبلی دستورهای بازپرداخت دسته‌ای به‌صورت خطای بسته باقی مانده، نه نرخ جایگزین. Fixture آزمایشی در Bootstrap عملیاتی به کار نرفته است.
+- `AGENTS.md` و هر ۱۸ فایل قواعد Cursor به‌صورت بازگشتی و نمونه‌های موجود پروژه بررسی شدند. برای پاس‌کردن آزمون، Rule، تنظیم Linter، Git Hook یا کد تولیدشده دست‌کاری نشد.
+
+### فهرست تغییرات سورس محلی
+
+SHA-256 پچ Go: `d5d86568c02d72e6ef8352cc32c9abce69f2207bc0671a9de093271368aa2470`. علامت M تغییر، D حذف، و A (local) فایل جدید Stageنشده است.
+
+```text
+M	cmd/bnpl/bootstrap/usecase.go
+M	cmd/bnpl/bootstrap/usecase_test.go
+M	pkg/adapter/config/load.go
+M	pkg/adapter/config/merchant_settlement.go
+M	pkg/adapter/config/usecase.go
+M	pkg/adapter/config/usecase_test.go
+M	pkg/adapter/db/postgres/commandreceiptrp/admin_lifecycle_integration_test.go
+M	pkg/adapter/db/postgres/commandreceiptrp/phase3_merchant_integration_test.go
+M	pkg/core/commandreceipt/receipt.go
+M	pkg/core/merchantadmission/guard.go
+M	pkg/core/model/agreement_terms.go
+M	pkg/core/purchasegate/gate_test.go
+M	pkg/core/purchasegate/guard.go
+M	pkg/core/usecase/agreementuc/accept.go
+M	pkg/core/usecase/agreementuc/generate.go
+M	pkg/core/usecase/agreementuc/generation_document.go
+M	pkg/core/usecase/agreementuc/generation_source.go
+M	pkg/core/usecase/agreementuc/guarantee.go
+M	pkg/core/usecase/agreementuc/guarantee_test.go
+M	pkg/core/usecase/agreementuc/lifecycle.go
+M	pkg/core/usecase/agreementuc/owner_capacity.go
+M	pkg/core/usecase/agreementuc/replacement.go
+M	pkg/core/usecase/agreementuc/signing_authority.go
+M	pkg/core/usecase/agreementuc/usecase.go
+M	pkg/core/usecase/businesspartnermembershipuc/activate.go
+M	pkg/core/usecase/businesspartnermembershipuc/approve_eligibility.go
+M	pkg/core/usecase/businesspartnermembershipuc/common.go
+M	pkg/core/usecase/businesspartnermembershipuc/receipt.go
+M	pkg/core/usecase/businesspartnermembershipuc/submit.go
+M	pkg/core/usecase/businesspartnermembershipuc/termination.go
+M	pkg/core/usecase/checkoutsessionuc/credit_kinds_preview.go
+M	pkg/core/usecase/checkoutsessionuc/credit_kinds_preview_test.go
+D	pkg/core/usecase/checkoutsessionuc/harness_credit_account_test.go
+M	pkg/core/usecase/checkoutsessionuc/harness_test.go
+M	pkg/core/usecase/checkoutsessionuc/usecase.go
+M	pkg/core/usecase/checkoutsessionuc/usecase_test.go
+M	pkg/core/usecase/collectionsuc/credit_guard_test.go
+M	pkg/core/usecase/collectionsuc/fingerprint.go
+M	pkg/core/usecase/collectionsuc/fingerprint_test.go
+M	pkg/core/usecase/collectionsuc/lifecycle_integration_test.go
+M	pkg/core/usecase/collectionsuc/usecase.go
+M	pkg/core/usecase/contractuc/atomic_activation_integration_test.go
+M	pkg/core/usecase/contractuc/cancel_test.go
+M	pkg/core/usecase/contractuc/cancellation_saga.go
+M	pkg/core/usecase/contractuc/checkout_payment_session_recovery_test.go
+M	pkg/core/usecase/contractuc/create_contract.go
+M	pkg/core/usecase/contractuc/credit_usage_guard.go
+M	pkg/core/usecase/contractuc/expire_payment_pending_test.go
+M	pkg/core/usecase/contractuc/fee_aware_activation_integration_test.go
+M	pkg/core/usecase/contractuc/hosted_checkout_sync.go
+M	pkg/core/usecase/contractuc/managed_policies_test.go
+M	pkg/core/usecase/contractuc/merchant_admission.go
+M	pkg/core/usecase/contractuc/merchant_admission_integration_test.go
+M	pkg/core/usecase/contractuc/merchant_entitlement_test.go
+M	pkg/core/usecase/contractuc/merchant_settlement.go
+M	pkg/core/usecase/contractuc/origination_test.go
+M	pkg/core/usecase/contractuc/submit_prepared_checkout_fulfillment_test.go
+M	pkg/core/usecase/contractuc/usecase.go
+M	pkg/core/usecase/contractuc/usecase_test.go
+M	pkg/core/usecase/creditallocationuc/rule.go
+M	pkg/core/usecase/creditallocationuc/rule_bench_test.go
+M	pkg/core/usecase/creditallocationuc/rule_test.go
+M	pkg/core/usecase/creditallocationuc/usecase.go
+M	pkg/core/usecase/customercredituc/assess.go
+M	pkg/core/usecase/customercredituc/assessor_test.go
+M	pkg/core/usecase/customercredituc/assign_initial_limit_test.go
+M	pkg/core/usecase/customercredituc/credit_request.go
+M	pkg/core/usecase/customercredituc/credit_request_deny_enrollment_integration_test.go
+M	pkg/core/usecase/customercredituc/credit_request_grant_test.go
+M	pkg/core/usecase/customercredituc/credit_request_rule_test.go
+M	pkg/core/usecase/customercredituc/credit_request_scope_integration_test.go
+M	pkg/core/usecase/customercredituc/get_summary_test.go
+M	pkg/core/usecase/customercredituc/usecase.go
+M	pkg/core/usecase/decisionuc/create_test.go
+M	pkg/core/usecase/decisionuc/fingerprint_test.go
+M	pkg/core/usecase/decisionuc/revalidate_test.go
+M	pkg/core/usecase/decisionuc/usecase.go
+M	pkg/core/usecase/decisionuc/usecase_test.go
+D	pkg/core/usecase/installmentlifecycleuc/managed_policies_test.go
+M	pkg/core/usecase/installmentlifecycleuc/mark_due_overdue_test.go
+M	pkg/core/usecase/installmentlifecycleuc/usecase.go
+M	pkg/core/usecase/merchanteligibilityuc/catalog.go
+M	pkg/core/usecase/merchanteligibilityuc/financing.go
+M	pkg/core/usecase/merchanteligibilityuc/usecase.go
+M	pkg/core/usecase/merchanteligibilityuc/usecase_test.go
+M	pkg/core/usecase/merchantparticipationuc/activation.go
+M	pkg/core/usecase/merchantparticipationuc/harness_test.go
+M	pkg/core/usecase/merchantparticipationuc/reference.go
+M	pkg/core/usecase/merchantparticipationuc/usecase.go
+M	pkg/core/usecase/merchantparticipationuc/usecase_test.go
+M	pkg/core/usecase/merchantsettlementuc/activation.go
+M	pkg/core/usecase/merchantsettlementuc/activation_test.go
+M	pkg/core/usecase/merchantsettlementuc/agreement_terms.go
+M	pkg/core/usecase/merchantsettlementuc/agreement_terms_test.go
+D	pkg/core/usecase/merchantsettlementuc/disabled.go
+M	pkg/core/usecase/merchantsettlementuc/harness_test.go
+M	pkg/core/usecase/merchantsettlementuc/settlement_integration_test.go
+M	pkg/core/usecase/merchantsettlementuc/usecase.go
+M	pkg/core/usecase/policymanagementuc/checkout_history.go
+M	pkg/core/usecase/policymanagementuc/evaluator_execution_integration_test.go
+M	pkg/core/usecase/policymanagementuc/evaluator_execution_test.go
+M	pkg/core/usecase/policymanagementuc/evidence_test.go
+M	pkg/core/usecase/policymanagementuc/initial_credit_test.go
+M	pkg/core/usecase/policymanagementuc/lifecycle_integration_test.go
+M	pkg/core/usecase/policymanagementuc/runtime.go
+M	pkg/core/usecase/policymanagementuc/simulation_composition_integration_test.go
+M	pkg/core/usecase/repaymentreminderuc/contract_state_test.go
+M	pkg/core/usecase/repaymentreminderuc/dispatch_test.go
+M	pkg/core/usecase/repaymentreminderuc/managed_policies_test.go
+M	pkg/core/usecase/repaymentreminderuc/revalidation_test.go
+M	pkg/core/usecase/repaymentreminderuc/schema_v2_test.go
+M	pkg/core/usecase/repaymentreminderuc/usecase.go
+M	test/e2e/confirm_saga_harness_test.go
+M	test/support/agreementfixture/seed.go
+M	test/support/managedpolicyfixture/options.go
+A (local)	pkg/core/usecase/agreementuc/generation_source_test.go
+A (local)	pkg/core/usecase/contractuc/hosted_checkout_sync_test.go
+A (local)	pkg/core/usecase/contractuc/merchant_admission_test.go
+A (local)	pkg/core/usecase/creditallocationuc/usecase_test.go
+A (local)	pkg/core/usecase/decisionuc/financing_plan_preview.go
+A (local)	pkg/core/usecase/policymanagementuc/runtime_dependencies_test.go
+A (local)	test/support/contractfixture/contractfixture.go
+A (local)	test/support/contractfixture/dependencies.go
+```
+
+### راستی‌آزمایی روی نسخهٔ تثبیت‌شده
+
+- بیلدهای Development و Production هر دو با کد خروج ۰. سیم‌کشی صحیح Bootstrap و متوقف‌کردن ساخت در نبود مخزن تاریخچهٔ الزامی در آزمون‌ها بررسی شد.
+- `make test-all` با کد خروج ۰: ۳٬۴۰۴ آزمون عادی، همه پاس و بدون پرش. گزارش اجرای یکپارچه ۳٬۶۶۶ مورد داشت: ۳٬۶۶۴ پاس، ۲ پرش، صفر شکست. فقط `TestPhase3EffectiveAgreementReadLoad` و `TestPostgreSQLPhase2CreditReadLoad` اجرا نشدند؛ هر دو آزمون بارِ اختیاری‌اند. شمارش دو نوبت هم‌پوشانی دارد و نباید جمعِ آزمون‌های یکتا تلقی شود.
+- چهار آزمون هدفمند روی PostgreSQL واقعی پاس شدند: پذیرش نهایی در شش ترکیب از دو مدل تأمین مالی و سه کانال؛ فعال‌سازی با کارمزد و جدایی مواجههٔ اعتباری؛ تثبیت نرخ تاریخی تسویه و عدم جایگزینی در خطای فنی؛ و حفظ Enrollment قبلی، منع Enrollment جدید در Deny و امکان تمدید پس از Allow در Option A. کنترل‌های ناوردایی و سطح دسترسی پایگاه و رسید فرمان در مجموعهٔ یکپارچه اجرا شدند.
+- چهار آزمون واقعی PDF پاس شدند: سند فارسی چندصفحه‌ای، مسدودسازی دریافت منبع بیرونی، مهلت زمانی و تولید بصری توافق‌نامهٔ پذیرنده و ضامن. پرش گذرای رندرر در نامزد قبلی به‌عنوان پاس شمرده نشد؛ آزمون هدفمند جدا و اجرای نهایی بدون پرش PDF بودند.
+- PostgreSQL نسخهٔ ۱۸٫۷، مقدار `io_method=sync` از خط فرمان، پیش‌فرض `worker` و دامنهٔ `postmaster` را گزارش کرد. این تنظیم فقط روی نمونهٔ موقت محلی بود، نه تنظیم Production. رندر نیز روی Gotenberg موقت نسخهٔ ۸٫۲۰٫۱ انجام شد.
+- فرمت Go و whitespace Git بدون ایراد. Graphify نمودار کد را بازسازی کرد؛ هفت ورودی SQL به‌دلیل نبود مفسر اختیاری آن وارد نمودار نشدند. آزمون PostgreSQL مستقل و واقعی بود.
+- Lint خطوط تغییریافته با تگ‌های Development و Integration: ۰ ایراد، کد خروج ۰. Lint کل ریپو: کد خروج ۱، چون ۱٬۵۳۸ ایراد قدیمی باقی است. از خط مبنای تمیز `4fd7c62d` با ۱٬۵۵۵ ایراد، ۱٬۵۳۸ مورد به‌طور دقیق با فایل، Linter، پیام، خط و ستون منطبق و ۱۷ مورد دیگر گزارش نشدند. ایراد تازه‌ای پیدا نشد.
+- کامپایل آزمایشیِ مجموعهٔ اختیاری E2E هم در نسخهٔ مبنا و هم در نسخهٔ کار به Fixtureهای قدیمی مانند `StartExternal` و `CreatePartnerOutput.Offer` برخورد. سیم‌کشی سازنده‌های در دامنه اصلاح شد. اجرای E2E کامل یا Financial Core زنده تأیید نشده است.
+- Race Detector هدفمند با PostgreSQL: کد خروج ۰ در ۱۱ پکیج؛ از ۱٬۰۲۳ مورد، ۱٬۰۲۲ پاس و یک آزمون بارِ اختیاری فاز دوم اجرا نشد. هیچ شکست یا Race گزارش نشد. نسخهٔ محلی آمادهٔ بازبینی مستقل فاز سوم است؛ این نتیجه تأیید مستقل یا مجوز شروع فاز چهارم نیست.

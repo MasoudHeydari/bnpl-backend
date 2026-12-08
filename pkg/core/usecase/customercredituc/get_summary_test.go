@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
+
 	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
 
 	"github.com/google/uuid"
@@ -17,9 +19,6 @@ import (
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
-	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
@@ -32,7 +31,6 @@ func newSummaryUseCase(
 	pool *mock.Pool,
 	customerProfile *mock.CustomerProfile,
 	creditAccount *mock.CreditAccount,
-	policyAssignment *mock.PolicyAssignment,
 	clk *mock.Clock,
 	decision *mock.Decision,
 	customerRestriction *mock.CustomerRestriction,
@@ -42,10 +40,6 @@ func newSummaryUseCase(
 	guaranteeOptions ...purchasegate.OrganizationalGuarantee,
 ) *customercredituc.UseCase {
 	t.Helper()
-
-	policy := initialcreditlimitv1.New()
-	registry, err := initialcreditlimit.NewRegistry(policy)
-	require.NoError(t, err)
 
 	if decision == nil {
 		decision = mock.NewDecision(t)
@@ -85,20 +79,17 @@ func newSummaryUseCase(
 		sha256fingerprint.New(),
 		mock.NewCreditAssessmentClient(t),
 		customerResolver,
-		policyAssignment,
-		registry,
-		policy.Ref(),
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		collectionsv2.New(time.UTC),
 		newTestObserver(t),
 		noExistingSharedCredit{},
 		disabledCreditAllocation{},
-		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
 		guarantee,
 		personalRequestOwners{},
+		managedpolicyfixture.NewRuntime(t, clk),
 	)
 	require.NoError(t, err)
 
@@ -134,7 +125,6 @@ func TestGetSummary_ExpiredLimit_ReturnsExpiredNotZeroAssigned(t *testing.T) {
 	customerProfileTx := mock.NewCustomerProfileTxQueryer(t)
 	creditAccount := mock.NewCreditAccount(t)
 	creditAccountTx := mock.NewCreditAccountProductTxQueryer(t)
-	policyAssignment := mock.NewPolicyAssignment(t)
 
 	externalCustomerID := model.ExternalCustomerID(uuid.New())
 	profileID := model.CustomerID(uuid.New())
@@ -246,7 +236,6 @@ func TestGetSummary_ExpiredLimit_ReturnsExpiredNotZeroAssigned(t *testing.T) {
 		pool,
 		customerProfile,
 		creditAccount,
-		policyAssignment,
 		clk,
 		nil,
 		customerRestriction,
@@ -309,7 +298,6 @@ func assertGetActiveSummary(t *testing.T, guaranteeErr error, all, technical boo
 	customerProfileTx := mock.NewCustomerProfileTxQueryer(t)
 	creditAccount := mock.NewCreditAccount(t)
 	creditAccountTx := mock.NewCreditAccountProductTxQueryer(t)
-	policyAssignment := mock.NewPolicyAssignment(t)
 
 	externalCustomerID := model.ExternalCustomerID(uuid.MustParse("11111111-1111-4111-8111-111111111111"))
 	profileID := model.CustomerID(uuid.MustParse("22222222-2222-4222-8222-222222222222"))
@@ -425,7 +413,6 @@ func assertGetActiveSummary(t *testing.T, guaranteeErr error, all, technical boo
 		pool,
 		customerProfile,
 		creditAccount,
-		policyAssignment,
 		clk,
 		nil,
 		customerRestriction,
@@ -487,7 +474,6 @@ func TestGetSummary_NoLimit_ReturnsNotAssigned(t *testing.T) {
 	customerProfileTx := mock.NewCustomerProfileTxQueryer(t)
 	creditAccount := mock.NewCreditAccount(t)
 	creditAccountTx := mock.NewCreditAccountProductTxQueryer(t)
-	policyAssignment := mock.NewPolicyAssignment(t)
 
 	externalCustomerID := model.ExternalCustomerID(uuid.New())
 	profileID := model.CustomerID(uuid.New())
@@ -554,7 +540,6 @@ func TestGetSummary_NoLimit_ReturnsNotAssigned(t *testing.T) {
 		pool,
 		customerProfile,
 		creditAccount,
-		policyAssignment,
 		clk,
 		nil,
 		nil,

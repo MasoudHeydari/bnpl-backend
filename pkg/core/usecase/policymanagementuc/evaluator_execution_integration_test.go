@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
@@ -16,7 +18,6 @@ import (
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
-	"github.com/stretchr/testify/require"
 )
 
 // A rollout overlapping real PostgreSQL assignments and a draft proves that
@@ -56,7 +57,7 @@ func TestPostgreSQLPolicyMaker_VersionedCollectionsExecution(t *testing.T) {
 		registry,
 	)
 	require.NoError(t, err)
-	f.runtime, err = policymanagementuc.NewRuntime(f.store, registry, f.clock)
+	f.runtime, err = newPostgresPolicyRuntime(t, f.store, registry, f.clock)
 	require.NoError(t, err)
 
 	currentFee := func() (uint64, error) {

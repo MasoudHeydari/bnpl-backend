@@ -143,7 +143,14 @@ type limitChange struct {
 	amount     uint64
 }
 
-func (v *GuaranteeValidator) capacityTx(ctx context.Context, tx repo.Tx, partner model.BusinessPartnerID, currency model.Currency, at time.Time, change *limitChange) (model.GuaranteeCapacity, error) {
+func (v *GuaranteeValidator) capacityTx(
+	ctx context.Context,
+	tx repo.Tx,
+	partner model.BusinessPartnerID,
+	currency model.Currency,
+	at time.Time,
+	change *limitChange,
+) (model.GuaranteeCapacity, error) {
 	const op = "agreementuc.GuaranteeValidator.capacityTx"
 	if partner.IsZero() {
 		return model.GuaranteeCapacity{}, fmt.Errorf("%s: missing partner: %w", op, businesspartneruc.ErrGuaranteeRequired)
@@ -224,7 +231,13 @@ func (v *GuaranteeValidator) capacityTx(ctx context.Context, tx repo.Tx, partner
 
 // effectiveGuarantee resolves the only current legal instrument in this
 // currency. Invalid or ambiguous state must never fall back to another row.
-func (v *GuaranteeValidator) effectiveGuarantee(ctx context.Context, tx repo.Tx, partner model.BusinessPartnerID, currency model.Currency, at time.Time) (model.Agreement, error) {
+func (v *GuaranteeValidator) effectiveGuarantee(
+	ctx context.Context,
+	tx repo.Tx,
+	partner model.BusinessPartnerID,
+	currency model.Currency,
+	at time.Time,
+) (model.Agreement, error) {
 	const op = "agreementuc.GuaranteeValidator.effectiveGuarantee"
 	q := v.agreements.Tx(tx)
 	candidates, err := q.ListEffectiveForBusinessPartner(ctx, partner, model.OrganizationalCreditGuaranteeAgreementType, at)

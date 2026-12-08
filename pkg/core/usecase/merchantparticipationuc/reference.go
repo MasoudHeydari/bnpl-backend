@@ -129,15 +129,17 @@ func (uc *UseCase) rememberReference(ctx context.Context, observe func(context.C
 }
 
 func commercialReferenceError(err error) error {
+	const op = "merchantparticipationuc.commercialReferenceError"
+
 	switch {
 	case errors.Is(err, merchant.ErrReferenceNotFound):
-		return cerr.ResourceNotFound(fmt.Errorf("commercial reference not found: %w", err))
+		return cerr.ResourceNotFound(fmt.Errorf("%s: commercial reference not found: %w", op, err))
 
 	case errors.Is(err, merchant.ErrBlocked):
-		return cerr.Conflict(fmt.Errorf("commercial reference rejected: %w", err))
+		return cerr.Conflict(fmt.Errorf("%s: commercial reference rejected: %w", op, err))
 
 	default:
-		return cerr.ExternalServiceUnavailable(fmt.Errorf("commercial reference temporarily unavailable: %w", err))
+		return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: commercial reference temporarily unavailable: %w", op, err))
 	}
 }
 

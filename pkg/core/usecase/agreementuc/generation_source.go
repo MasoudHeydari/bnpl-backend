@@ -61,19 +61,57 @@ func NewAuthoritativeGenerationSource(
 ) (*AuthoritativeGenerationSource, error) {
 	const op = "agreementuc.NewAuthoritativeGenerationSource"
 
-	if pool == nil || profiles == nil || partners == nil || plans == nil ||
-		merchantRefs == nil || identities == nil || policies == nil || clk == nil {
-		return nil, fmt.Errorf("%s: authoritative agreement generation dependencies are required", op)
+	if pool == nil {
+		return nil, fmt.Errorf("%s: pool is required", op)
 	}
 
-	return &AuthoritativeGenerationSource{pool: pool, profiles: profiles, partners: partners,
-		plans: plans, merchant: merchantRefs, identity: identities, policies: policies, issuer: issuer, clock: clk}, nil
+	if profiles == nil {
+		return nil, fmt.Errorf("%s: merchant profile repository is required", op)
+	}
+
+	if partners == nil {
+		return nil, fmt.Errorf("%s: business partner repository is required", op)
+	}
+
+	if plans == nil {
+		return nil, fmt.Errorf("%s: financing plan repository is required", op)
+	}
+
+	if merchantRefs == nil {
+		return nil, fmt.Errorf("%s: merchant reference client is required", op)
+	}
+
+	if identities == nil {
+		return nil, fmt.Errorf("%s: organization reference client is required", op)
+	}
+
+	if policies == nil {
+		return nil, fmt.Errorf("%s: managed agreement policies is required", op)
+	}
+
+	if clk == nil {
+		return nil, fmt.Errorf("%s: clock is required", op)
+	}
+
+	return &AuthoritativeGenerationSource{
+		pool:     pool,
+		profiles: profiles,
+		partners: partners,
+		plans:    plans,
+		merchant: merchantRefs,
+		identity: identities,
+		policies: policies,
+		issuer:   issuer,
+		clock:    clk,
+	}, nil
 }
 
 // ResolveParties reads the BNPL identity link, releases its connection, then
 // reads the relevant Merchant or Identity authority. No remote claim is copied
 // from an HTTP body, or inferred from a locally cached display name.
 func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in GenerateInput) (model.AgreementPartySnapshot, error) {
+	const op = "agreementuc.AuthoritativeGenerationSource.ResolveParties"
+
 	if err := s.issuer.Validate(); err != nil {
 		return model.AgreementPartySnapshot{}, cerr.ServiceUnavailable(errors.New("agreement issuer legal identity is not configured"))
 	}
@@ -103,27 +141,37 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 	if in.AgreementType == model.MerchantCooperationAgreementType {
 		ref, err := s.merchant.GetMerchant(ctx, merchantID)
 		if err != nil {
-			return model.AgreementPartySnapshot{}, cerr.ServiceUnavailable(fmt.Errorf("read merchant legal reference: %w", err))
+			return model.AgreementPartySnapshot{}, cerr.ServiceUnavailable(fmt.Errorf("%s: read merchant legal reference: %w", op, err))
 		}
 
 		if ref.MerchantID != merchantID || !ref.CommercialStatus.IsValid() {
 			return model.AgreementPartySnapshot{}, cerr.Conflict(errors.New("merchant legal reference does not match agreement party"))
 		}
 
-		facts = model.AgreementPartyFacts{LegalName: ref.LegalName, RegistrationID: ref.RegistrationID,
-			ExternalID: ref.MerchantID.String(), Source: "merchant_reference", SourceRevision: ref.AggregateVersion}
+		facts = model.AgreementPartyFacts{
+			LegalName:      ref.LegalName,
+			RegistrationID: ref.RegistrationID,
+			ExternalID:     ref.MerchantID.String(),
+			Source:         "merchant_reference",
+			SourceRevision: ref.AggregateVersion,
+		}
 	} else {
 		ref, err := s.identity.GetOrganization(ctx, orgID)
 		if err != nil {
-			return model.AgreementPartySnapshot{}, cerr.ServiceUnavailable(fmt.Errorf("read organization legal reference: %w", err))
+			return model.AgreementPartySnapshot{}, cerr.ServiceUnavailable(fmt.Errorf("%s: read organization legal reference: %w", op, err))
 		}
 
 		if ref.ExternalID != orgID || ref.Status != identityorg.StatusActive {
 			return model.AgreementPartySnapshot{}, cerr.Conflict(errors.New("organization legal reference does not match an active guarantor"))
 		}
 
-		facts = model.AgreementPartyFacts{LegalName: ref.LegalName, RegistrationID: ref.RegistrationID,
-			ExternalID: ref.ExternalID.String(), Source: "identity_organization", SourceRevision: ref.AggregateVersion}
+		facts = model.AgreementPartyFacts{
+			LegalName:      ref.LegalName,
+			RegistrationID: ref.RegistrationID,
+			ExternalID:     ref.ExternalID.String(),
+			Source:         "identity_organization",
+			SourceRevision: ref.AggregateVersion,
+		}
 	}
 
 	if err := facts.Validate(); err != nil {
@@ -131,7 +179,10 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 	}
 
 	return model.AgreementPartySnapshot{
-		Schema: model.AgreementSnapshotVersion, Name: facts.LegalName, Counterparty: facts, Issuer: s.issuer,
+		Schema:       model.AgreementSnapshotVersion,
+		Name:         facts.LegalName,
+		Counterparty: facts,
+		Issuer:       s.issuer,
 	}, nil
 }
 
@@ -139,6 +190,8 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 // current managed policy for each plan/channel combination. There are no live
 // Merchant or Identity calls within the generation transaction.
 func (s *AuthoritativeGenerationSource) MerchantCommercialTerms(ctx context.Context, tx repo.Tx, in GenerateInput, party model.AgreementPartySnapshot) (model.MerchantAgreementTerms, error) {
+	const op = "agreementuc.AuthoritativeGenerationSource.MerchantCommercialTerms"
+
 	profileQ := s.profiles.Tx(tx)
 	profile, err := profileQ.GetByID(ctx, *in.MerchantProfileID)
 	if err != nil {
@@ -184,7 +237,7 @@ func (s *AuthoritativeGenerationSource) MerchantCommercialTerms(ctx context.Cont
 				MerchantProfileID: profile.ID, PurchaseChannel: channel, FinancingPlanCode: plan.Code,
 			})
 			if err != nil {
-				return model.MerchantAgreementTerms{}, cerr.ServiceUnavailable(fmt.Errorf("resolve merchant agreement commission: %w", err))
+				return model.MerchantAgreementTerms{}, cerr.ServiceUnavailable(fmt.Errorf("%s: resolve merchant agreement commission: %w", op, err))
 			}
 
 			current, err := commission.Evaluate(channel)
@@ -202,10 +255,18 @@ func (s *AuthoritativeGenerationSource) MerchantCommercialTerms(ctx context.Cont
 			}
 
 			terms.Rows = append(terms.Rows, model.MerchantAgreementCommercialRow{
-				PlanID: id, PlanVersionID: version.ID, PlanVersion: version.Version, PlanCode: plan.Code,
-				InstallmentCount: version.InstallmentCount, InitialPaymentRequired: version.InitialPaymentRequired,
-				Schedule: schedule, Channel: channel, CommissionAtIssueBPS: current.RateBPS, CommissionMinBPS: min,
-				CommissionMaxBPS: max, CommissionPolicy: model.AgreementPolicyRef(commissionRef),
+				PlanID:                 id,
+				PlanVersionID:          version.ID,
+				PlanVersion:            version.Version,
+				PlanCode:               plan.Code,
+				InstallmentCount:       version.InstallmentCount,
+				InitialPaymentRequired: version.InitialPaymentRequired,
+				Schedule:               schedule,
+				Channel:                channel,
+				CommissionAtIssueBPS:   current.RateBPS,
+				CommissionMinBPS:       min,
+				CommissionMaxBPS:       max,
+				CommissionPolicy:       model.AgreementPolicyRef(commissionRef),
 			})
 		}
 
@@ -213,7 +274,7 @@ func (s *AuthoritativeGenerationSource) MerchantCommercialTerms(ctx context.Cont
 			MerchantProfileID: profile.ID, FinancingPlanCode: plan.Code,
 		})
 		if err != nil {
-			return model.MerchantAgreementTerms{}, cerr.ServiceUnavailable(fmt.Errorf("resolve merchant agreement settlement: %w", err))
+			return model.MerchantAgreementTerms{}, cerr.ServiceUnavailable(fmt.Errorf("%s: resolve merchant agreement settlement: %w", op, err))
 		}
 
 		// The relative schedule components, not these sample computed dates,
@@ -229,13 +290,18 @@ func (s *AuthoritativeGenerationSource) MerchantCommercialTerms(ctx context.Cont
 			terms.Rows[i].SettlementPolicy = model.AgreementPolicyRef(settleRef)
 			terms.Rows[i].SettlementSchedule = settlement
 		}
-
 	}
 
 	return terms, terms.Validate()
 }
 
-func snapshotJSON(ctx context.Context, tx repo.Tx, source GenerationSource, in GenerateInput, parties model.AgreementPartySnapshot) (json.RawMessage, json.RawMessage, error) {
+func snapshotJSON(
+	ctx context.Context,
+	tx repo.Tx,
+	source GenerationSource,
+	in GenerateInput,
+	parties model.AgreementPartySnapshot,
+) (json.RawMessage, json.RawMessage, error) {
 	if err := parties.Validate(); err != nil {
 		return nil, nil, cerr.ServiceUnavailable(err)
 	}

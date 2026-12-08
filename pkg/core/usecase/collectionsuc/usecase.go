@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -57,8 +58,13 @@ func New(
 	batchSize int,
 	policies *collections.Registry,
 	sharedCredit repo.SharedCredit,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*UseCase, error) {
 	const op = "collectionsuc.New"
+
+	if err := managedRuntime.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: managed policy runtime is required: %w", op, err)
+	}
 
 	if policies == nil {
 		return nil, fmt.Errorf("%s: collections policies are required", op)
@@ -125,6 +131,7 @@ func New(
 	}
 
 	return &UseCase{
+		managedRuntime:      managedRuntime,
 		pool:                pool,
 		customerProfile:     customerProfile,
 		sharedCredit:        sharedCredit,
@@ -157,18 +164,4 @@ func (uc *UseCase) nextUUID() (uuid.UUID, error) {
 		return uuid.Nil, cerr.InternalError(fmt.Errorf("collections identifier generator returned invalid UUID"))
 	}
 	return id, nil
-}
-
-// WithManagedPolicies wires the mandatory shared policy runtime before serving
-// requests. A nil runtime is a wiring error; methods never re-check it.
-func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
-	const op = "collectionsuc.UseCase.WithManagedPolicies"
-
-	if runtime == nil {
-		return fmt.Errorf("%s: managed policy runtime is required", op)
-	}
-
-	uc.managedRuntime = runtime
-
-	return nil
 }

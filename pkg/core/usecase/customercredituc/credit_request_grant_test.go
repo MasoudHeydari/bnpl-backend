@@ -20,9 +20,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
-	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
-	initialcreditlimitv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
@@ -251,23 +248,6 @@ func (g *grantingCreditAllocation) ListPendingRequests(context.Context, model.Cr
 	return nil, nil
 }
 
-// fixedInitialCreditSource is a deterministic test-only InitialCreditSource
-// standing in for the database-backed managed runtime.
-type fixedInitialCreditSource struct {
-	selected initialcreditlimit.Policy
-}
-
-func (s fixedInitialCreditSource) CurrentInitialCredit(
-	context.Context,
-	repo.Tx,
-	model.CreditKind,
-	model.Currency,
-	model.CreditAllocationScope,
-	model.CreditOwnerID,
-) (initialcreditlimit.Policy, error) {
-	return s.selected, nil
-}
-
 func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T) {
 	t.Parallel()
 
@@ -287,11 +267,6 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		amount:    amount,
 	}
 
-	installmentPolicy := initialcreditlimitv1.New()
-	monthlyPolicy := initialcreditlimitv3.New()
-	registry, err := initialcreditlimit.NewRegistry(installmentPolicy, monthlyPolicy)
-	require.NoError(t, err)
-
 	pool := mock.NewPool(t)
 	conn := mock.NewConn(t)
 	tx := mock.NewTx(t)
@@ -303,7 +278,6 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	decisionTx := mock.NewDecisionTxQueryer(t)
 	outbox := mock.NewOutbox(t)
 	outboxTx := mock.NewOutboxTxQueryer(t)
-	policyAssignment := mock.NewPolicyAssignment(t)
 	idGenerator := mock.NewIdentifierGenerator(t)
 	customerResolver := mock.NewCustomerResolver(t)
 	clk := adapterclock.NewFixed(now, time.UTC)
@@ -448,23 +422,19 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		sha256fingerprint.New(),
 		mock.NewCreditAssessmentClient(t),
 		customerResolver,
-		policyAssignment,
-		registry,
-		installmentPolicy.Ref(),
 		"bnpl.audit.events.v1",
 		idGenerator,
 		collectionsv2.New(time.UTC),
 		newTestObserver(t),
 		noExistingSharedCredit{},
 		allocation,
-		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
 		purchasegate.AllowOrganizationalGuarantee{},
 		personalRequestOwners{},
+		runtime,
 	)
 	require.NoError(t, err)
-	require.NoError(t, uc.WithManagedPolicies(runtime))
 
 	output, err := uc.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{
 		SubjectID:  model.SubjectID(uuid.New()),

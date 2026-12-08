@@ -265,14 +265,22 @@ func (uc *UseCase) reserveGeneration(ctx context.Context, in GenerateInput, fing
 }
 
 func (uc *UseCase) createGenerationDraft(
-	ctx context.Context, tx repo.Tx, q repo.AgreementTxQueryer,
-	in GenerateInput, fingerprint string, facts model.AgreementPartySnapshot,
+	ctx context.Context,
+	tx repo.Tx,
+	q repo.AgreementTxQueryer,
+	in GenerateInput,
+	fingerprint string,
+	facts model.AgreementPartySnapshot,
 ) (model.Agreement, error) {
 	candidate := model.Agreement{
-		AgreementType: in.AgreementType, PartyType: in.AgreementType.PartyType(),
-		MerchantProfileID: in.MerchantProfileID, BusinessPartnerID: in.BusinessPartnerID,
-		GuaranteedLimitCurrency: in.GuaranteedLimitCurrency, ValidFrom: in.ValidFrom,
-		ChangeKind: in.ChangeKind, PredecessorID: in.PredecessorID,
+		AgreementType:           in.AgreementType,
+		PartyType:               in.AgreementType.PartyType(),
+		MerchantProfileID:       in.MerchantProfileID,
+		BusinessPartnerID:       in.BusinessPartnerID,
+		GuaranteedLimitCurrency: in.GuaranteedLimitCurrency,
+		ValidFrom:               in.ValidFrom,
+		ChangeKind:              in.ChangeKind,
+		PredecessorID:           in.PredecessorID,
 	}
 	if err := uc.validateAgreementLineage(ctx, tx, candidate); err != nil {
 		return model.Agreement{}, err
@@ -304,14 +312,26 @@ func (uc *UseCase) createGenerationDraft(
 	}
 
 	return q.Create(ctx, repo.CreateAgreementParams{
-		AgreementType: in.AgreementType, TemplateID: template.ID, TemplateVersion: template.CurrentVersion,
-		PartyType: in.AgreementType.PartyType(), Status: model.DraftAgreementStatus,
-		MerchantProfileID: in.MerchantProfileID, BusinessPartnerID: in.BusinessPartnerID,
-		ChangeKind: in.ChangeKind, PredecessorID: in.PredecessorID,
-		GenerationCommandID: &in.CommandID, GenerationFingerprint: fingerprint,
-		PartySnapshot: party, TermsSnapshot: terms, GuaranteedLimitMinor: in.GuaranteedLimitMinor,
-		GuaranteedLimitCurrency: in.GuaranteedLimitCurrency, ValidFrom: in.ValidFrom, ValidTo: in.ValidTo,
-		RequiredAcceptanceCount: in.RequiredAcceptanceCount, CreatedBy: in.Actor, CreatedAt: uc.clock.Now().UTC(),
+		AgreementType:           in.AgreementType,
+		TemplateID:              template.ID,
+		TemplateVersion:         template.CurrentVersion,
+		PartyType:               in.AgreementType.PartyType(),
+		Status:                  model.DraftAgreementStatus,
+		MerchantProfileID:       in.MerchantProfileID,
+		BusinessPartnerID:       in.BusinessPartnerID,
+		ChangeKind:              in.ChangeKind,
+		PredecessorID:           in.PredecessorID,
+		GenerationCommandID:     &in.CommandID,
+		GenerationFingerprint:   fingerprint,
+		PartySnapshot:           party,
+		TermsSnapshot:           terms,
+		GuaranteedLimitMinor:    in.GuaranteedLimitMinor,
+		GuaranteedLimitCurrency: in.GuaranteedLimitCurrency,
+		ValidFrom:               in.ValidFrom,
+		ValidTo:                 in.ValidTo,
+		RequiredAcceptanceCount: in.RequiredAcceptanceCount,
+		CreatedBy:               in.Actor,
+		CreatedAt:               uc.clock.Now().UTC(),
 	})
 }
 
@@ -336,7 +356,13 @@ func (uc *UseCase) loadGenerationReceipt(ctx context.Context, tx repo.Tx, id uui
 	return &out, nil
 }
 
-func (uc *UseCase) finalizeGeneration(ctx context.Context, id uuid.UUID, fingerprint string, reservation generation, document storedDocument) (Output, error) {
+func (uc *UseCase) finalizeGeneration(
+	ctx context.Context,
+	id uuid.UUID,
+	fingerprint string,
+	reservation generation,
+	document storedDocument,
+) (Output, error) {
 	var out Output
 	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
 		if err := uc.commandReceipts.Lock(ctx, tx, id); err != nil {
@@ -372,8 +398,11 @@ func (uc *UseCase) finalizeGeneration(ctx context.Context, id uuid.UUID, fingerp
 
 		now := uc.clock.Now().UTC()
 		_, err = q.UpdateDocument(ctx, repo.UpdateAgreementDocumentParams{
-			ID: draft.ID, DocumentStorageKey: document.storageKey, DocumentSHA256: document.sha256,
-			DocumentContentType: pdfContentType, UpdatedAt: now,
+			ID:                  draft.ID,
+			DocumentStorageKey:  document.storageKey,
+			DocumentSHA256:      document.sha256,
+			DocumentContentType: pdfContentType,
+			UpdatedAt:           now,
 		})
 		if err != nil {
 			return err

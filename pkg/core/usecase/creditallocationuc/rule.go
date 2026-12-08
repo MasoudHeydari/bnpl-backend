@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -20,7 +21,7 @@ type RuleInput struct {
 	FixedAmountMinor uint64                         `json:"fixed_amount_minor"`
 }
 
-func (uc *UseCase) validateRule(input RuleInput) error {
+func validateRule(input RuleInput) error {
 	if err := validateCurrency(input.Currency); err != nil {
 		return err
 	}
@@ -45,11 +46,9 @@ func (uc *UseCase) validateRule(input RuleInput) error {
 	}
 	switch input.Strategy {
 	case model.FixedLimitCreditAllocationStrategy:
-		terms := uc.installments.Terms()
-		if input.CreditKind == model.PayNextMonthCreditKind {
-			terms = uc.monthly.Terms()
-		}
-		if model.ValidatePositiveAmountMinor(input.FixedAmountMinor) != nil || (!uc.managedTerms && input.FixedAmountMinor > terms.MaxAmountMinor) {
+		// Rule authoring validates storage bounds; the grant transaction
+		// enforces the applicable Policy Maker ceiling under its family fence.
+		if model.ValidatePositiveAmountMinor(input.FixedAmountMinor) != nil {
 			return invalidInput("fixed_amount_minor")
 		}
 	case model.DisabledCreditAllocationStrategy, model.DenyCreditAllocationStrategy, model.InheritCreditAllocationStrategy:
@@ -75,7 +74,7 @@ func (uc *UseCase) PutRule(ctx context.Context, input RuleInput, actor string) (
 }
 
 func (uc *UseCase) putRule(ctx context.Context, input RuleInput, actor string) (model.CreditAllocationRule, error) {
-	if err := uc.validateRule(input); err != nil {
+	if err := validateRule(input); err != nil {
 		return model.CreditAllocationRule{}, err
 	}
 	if !validActor(actor) {

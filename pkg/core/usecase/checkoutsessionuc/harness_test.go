@@ -26,6 +26,7 @@ import (
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutorigin"
 	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutverification/v1"
@@ -36,6 +37,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
@@ -125,6 +127,19 @@ type fakeDecisionCreator struct {
 	revalidateCalls  []decisionuc.RevalidateCheckoutOfferInput
 	revalidateOutput decisionuc.RevalidateCheckoutOfferOutput
 	revalidateErr    error
+	preview          func(decisionuc.CheckoutFinancingPreviewInput) (checkout.Policy, error)
+}
+
+func (f *fakeDecisionCreator) PreviewCheckoutFinancingPolicy(
+	_ context.Context,
+	_ repo.Tx,
+	input decisionuc.CheckoutFinancingPreviewInput,
+) (checkout.Policy, error) {
+	if f.preview != nil {
+		return f.preview(input)
+	}
+
+	return nil, policymanagementuc.ErrNoEligibleCheckoutFinancingPlan
 }
 
 func (f *fakeDecisionCreator) Create(
@@ -172,28 +187,28 @@ type harness struct {
 	conn *mock.Conn
 	tx   *mock.Tx
 
-	sessionTx  *mock.CheckoutSessionTxQueryer
-	merchantTx *mock.MerchantProfileTxQueryer
-	merchantCQ *mock.MerchantProfileConnQueryer
-	branchTx   *mock.MerchantOutletTxQueryer
-	branchCQ   *mock.MerchantOutletConnQueryer
-	customerTx      *mock.CustomerProfileTxQueryer
-	customerCQ      *mock.CustomerProfileConnQueryer
-	sessionCQ       *mock.CheckoutSessionConnQueryer
-	decisionCQ      *mock.DecisionConnQueryer
-	decisionTx      *mock.DecisionTxQueryer
-	allocationCQ    *mock.CheckoutDecisionAllocationConnQueryer
-	installCQ       *mock.InstallmentConnQueryer
-	chargeCQ        *mock.InstallmentChargeConnQueryer
-	outboxTx        *mock.OutboxTxQueryer
-	contractTx      *mock.ContractTxQueryer
-	contractCQ      *mock.ContractConnQueryer
-	attemptTx       *mock.PaymentAttemptTxQueryer
-	attemptCQ       *mock.PaymentAttemptConnQueryer
-	installTx       *mock.InstallmentTxQueryer
-	chargeTx        *mock.InstallmentChargeTxQueryer
-	contracts       *fakeContractCreator
-	decisions       *fakeDecisionCreator
+	sessionTx    *mock.CheckoutSessionTxQueryer
+	merchantTx   *mock.MerchantProfileTxQueryer
+	merchantCQ   *mock.MerchantProfileConnQueryer
+	branchTx     *mock.MerchantOutletTxQueryer
+	branchCQ     *mock.MerchantOutletConnQueryer
+	customerTx   *mock.CustomerProfileTxQueryer
+	customerCQ   *mock.CustomerProfileConnQueryer
+	sessionCQ    *mock.CheckoutSessionConnQueryer
+	decisionCQ   *mock.DecisionConnQueryer
+	decisionTx   *mock.DecisionTxQueryer
+	allocationCQ *mock.CheckoutDecisionAllocationConnQueryer
+	installCQ    *mock.InstallmentConnQueryer
+	chargeCQ     *mock.InstallmentChargeConnQueryer
+	outboxTx     *mock.OutboxTxQueryer
+	contractTx   *mock.ContractTxQueryer
+	contractCQ   *mock.ContractConnQueryer
+	attemptTx    *mock.PaymentAttemptTxQueryer
+	attemptCQ    *mock.PaymentAttemptConnQueryer
+	installTx    *mock.InstallmentTxQueryer
+	chargeTx     *mock.InstallmentChargeTxQueryer
+	contracts    *fakeContractCreator
+	decisions    *fakeDecisionCreator
 
 	identity             *mock.CustomerResolver
 	identityErr          error
@@ -249,33 +264,33 @@ func newHarness(t *testing.T) *harness {
 	)
 
 	h := &harness{
-		t:               t,
-		ctx:             context.Background(),
-		now:             now,
-		pool:            mock.NewPool(t),
-		conn:            mock.NewConn(t),
-		tx:              mock.NewTx(t),
-		sessionTx:       mock.NewCheckoutSessionTxQueryer(t),
-		merchantTx:      mock.NewMerchantProfileTxQueryer(t),
-		merchantCQ:      mock.NewMerchantProfileConnQueryer(t),
-		branchTx:        mock.NewMerchantOutletTxQueryer(t),
-		branchCQ:        mock.NewMerchantOutletConnQueryer(t),
-		customerTx:      mock.NewCustomerProfileTxQueryer(t),
-		customerCQ:      mock.NewCustomerProfileConnQueryer(t),
-		sessionCQ:       mock.NewCheckoutSessionConnQueryer(t),
-		decisionCQ:      mock.NewDecisionConnQueryer(t),
-		decisionTx:      mock.NewDecisionTxQueryer(t),
-		allocationCQ:    mock.NewCheckoutDecisionAllocationConnQueryer(t),
-		installCQ:       mock.NewInstallmentConnQueryer(t),
-		chargeCQ:        mock.NewInstallmentChargeConnQueryer(t),
-		outboxTx:        mock.NewOutboxTxQueryer(t),
-		contractTx:      mock.NewContractTxQueryer(t),
-		contractCQ:      mock.NewContractConnQueryer(t),
-		attemptTx:       mock.NewPaymentAttemptTxQueryer(t),
-		attemptCQ:       mock.NewPaymentAttemptConnQueryer(t),
-		installTx:       mock.NewInstallmentTxQueryer(t),
-		chargeTx:        mock.NewInstallmentChargeTxQueryer(t),
-		contracts:       &fakeContractCreator{},
+		t:            t,
+		ctx:          context.Background(),
+		now:          now,
+		pool:         mock.NewPool(t),
+		conn:         mock.NewConn(t),
+		tx:           mock.NewTx(t),
+		sessionTx:    mock.NewCheckoutSessionTxQueryer(t),
+		merchantTx:   mock.NewMerchantProfileTxQueryer(t),
+		merchantCQ:   mock.NewMerchantProfileConnQueryer(t),
+		branchTx:     mock.NewMerchantOutletTxQueryer(t),
+		branchCQ:     mock.NewMerchantOutletConnQueryer(t),
+		customerTx:   mock.NewCustomerProfileTxQueryer(t),
+		customerCQ:   mock.NewCustomerProfileConnQueryer(t),
+		sessionCQ:    mock.NewCheckoutSessionConnQueryer(t),
+		decisionCQ:   mock.NewDecisionConnQueryer(t),
+		decisionTx:   mock.NewDecisionTxQueryer(t),
+		allocationCQ: mock.NewCheckoutDecisionAllocationConnQueryer(t),
+		installCQ:    mock.NewInstallmentConnQueryer(t),
+		chargeCQ:     mock.NewInstallmentChargeConnQueryer(t),
+		outboxTx:     mock.NewOutboxTxQueryer(t),
+		contractTx:   mock.NewContractTxQueryer(t),
+		contractCQ:   mock.NewContractConnQueryer(t),
+		attemptTx:    mock.NewPaymentAttemptTxQueryer(t),
+		attemptCQ:    mock.NewPaymentAttemptConnQueryer(t),
+		installTx:    mock.NewInstallmentTxQueryer(t),
+		chargeTx:     mock.NewInstallmentChargeTxQueryer(t),
+		contracts:    &fakeContractCreator{},
 		decisions: &fakeDecisionCreator{
 			revalidateOutput: decisionuc.RevalidateCheckoutOfferOutput{StillHonorable: true},
 		},
@@ -306,30 +321,30 @@ func newHarness(t *testing.T) *harness {
 	h.branchTx.EXPECT().
 		GetByID(testifymock.Anything, h.branchID).
 		Return(model.MerchantOutlet{
-			ID:                   h.branchID,
-			MerchantProfileID:    h.merchantPID,
-			ExternalMerchantID:   h.merchantID,
-			ExternalOutletID:     h.storeID,
-			Status:               model.ActiveOutletStatus,
+			ID:                 h.branchID,
+			MerchantProfileID:  h.merchantPID,
+			ExternalMerchantID: h.merchantID,
+			ExternalOutletID:   h.storeID,
+			Status:             model.ActiveOutletStatus,
 		}, nil).
 		Maybe()
 	h.branchCQ.EXPECT().
 		GetByOutletID(testifymock.Anything, h.storeID).
 		Return(model.MerchantOutlet{
-			ID:                   h.branchID,
-			MerchantProfileID:    h.merchantPID,
-			ExternalMerchantID:   h.merchantID,
-			Status:               model.ActiveOutletStatus,
+			ID:                 h.branchID,
+			MerchantProfileID:  h.merchantPID,
+			ExternalMerchantID: h.merchantID,
+			Status:             model.ActiveOutletStatus,
 		}, nil).
 		Maybe()
 	h.branchCQ.EXPECT().
 		GetByID(testifymock.Anything, h.branchID).
 		Return(model.MerchantOutlet{
-			ID:                   h.branchID,
-			MerchantProfileID:    h.merchantPID,
-			ExternalMerchantID:   h.merchantID,
-			ExternalOutletID:     h.storeID,
-			Status:               model.ActiveOutletStatus,
+			ID:                 h.branchID,
+			MerchantProfileID:  h.merchantPID,
+			ExternalMerchantID: h.merchantID,
+			ExternalOutletID:   h.storeID,
+			Status:             model.ActiveOutletStatus,
 		}, nil).
 		Maybe()
 
@@ -403,11 +418,11 @@ func newHarness(t *testing.T) *harness {
 		Maybe()
 	customerRepo.EXPECT().Tx(h.tx).Return(h.customerTx).Maybe()
 	customerRepo.EXPECT().Conn(h.conn).Return(h.customerCQ).Maybe()
-	h.installCQ.EXPECT().
+	h.installTx.EXPECT().
 		ListDueUnpaidByCustomerID(testifymock.Anything, testifymock.Anything, testifymock.Anything).
 		Return(nil, nil).
 		Maybe()
-	h.installCQ.EXPECT().
+	h.installTx.EXPECT().
 		HasDueUnpaidForCreditOwner(testifymock.Anything, testifymock.Anything, testifymock.Anything).
 		Return(false, nil).
 		Maybe()
@@ -474,11 +489,19 @@ func newHarness(t *testing.T) *harness {
 
 	checkoutObserver := newAllowAllCheckoutObserver(t)
 
-	creditAccountRepo := &harnessCreditAccountRepo{conn: mock.NewCreditAccountConnQueryer(t)}
+	creditAccountRepo := mock.NewCreditAccount(t)
+	creditAccountRepo.EXPECT().Tx(h.tx).Return(mock.NewCreditAccountProductTxQueryer(t)).Maybe()
 
-	policyAssignmentRepo := mock.NewPolicyAssignment(t)
+	// Checkout policy calls use the same mandatory runtime in fixtures.
+	managedRuntime := managedpolicyfixture.NewRuntime(
+		t,
+		adapterclock.NewFixed(now, time.UTC),
+		managedpolicyfixture.WithCheckout(checkoutPolicies, checkoutcatalog.DefaultRef()),
+		managedpolicyfixture.WithCollections(time.UTC),
+	)
 
 	h.uc = &UseCase{
+		managedRuntime:             managedRuntime,
 		pool:                       h.pool,
 		checkoutSession:            sessionRepo,
 		merchantProfile:            merchantRepo,
@@ -492,7 +515,6 @@ func newHarness(t *testing.T) *harness {
 		decisionRepo:               decisionRepo,
 		checkoutDecisionAllocation: allocationRepo,
 		checkoutPolicies:           checkoutPolicies,
-		policyAssignment:           policyAssignmentRepo,
 		decision:                   h.decisions,
 		contractUC:                 h.contracts,
 		lifecycle:                  lifecycle,
@@ -515,15 +537,6 @@ func newHarness(t *testing.T) *harness {
 		observer:                   checkoutObserver,
 		purchaseGate:               purchasegate.AllowAll{},
 	}
-
-	// Credit-kind preview resolves current checkout terms through the managed
-	// Runtime. The fixture explicitly seeds the compiled default terms.
-	require.NoError(t, h.uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(
-		t,
-		adapterclock.NewFixed(now, time.UTC),
-		managedpolicyfixture.WithCheckout(checkoutPolicies, checkoutcatalog.DefaultRef()),
-		managedpolicyfixture.WithCollections(time.UTC),
-	)))
 
 	// Preview fences managed policy membership inside a transaction.
 	h.conn.EXPECT().
@@ -638,8 +651,6 @@ func (h *harness) expectExternalConfirmPreflight(session model.CheckoutSession) 
 
 // expectPool registers connCalls Pool.Conn invocations that never open a
 // transaction plus txCalls Pool.Conn invocations that immediately open one.
-
-
 
 func (h *harness) expectPool(connCalls int, txCalls int) {
 	h.t.Helper()
@@ -944,7 +955,6 @@ func (h *harness) expectOTPContinuationDepsWithAttempt(
 	).Return(attempt, nil).Once()
 	h.attemptTx.EXPECT().LockByIDWithItems(h.ctx, attempt.ID).Return(attempt, nil).Once()
 }
-
 
 func (h *harness) approvedDecisionExpiresAt() time.Time {
 	return h.now.Add(time.Hour)

@@ -25,8 +25,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	initialv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
-	initialv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/creditallocationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
@@ -163,8 +161,6 @@ func TestEligibilityBatchReplayPreservesGroupHistoryAndAppendOnlyAudit(t *testin
 		pool,
 		creditallocationrp.New(),
 		clock,
-		initialv1.New(),
-		initialv3.New(),
 		outboxrp.New(),
 		uuidgen.New(),
 		destination,
@@ -289,8 +285,6 @@ func TestEligibilityBatchRollbackHasNeitherFirstRowNorReceipt(t *testing.T) {
 		pool,
 		creditallocationrp.New(),
 		clock,
-		initialv1.New(),
-		initialv3.New(),
 		outboxrp.New(),
 		uuidgen.New(),
 		destination,

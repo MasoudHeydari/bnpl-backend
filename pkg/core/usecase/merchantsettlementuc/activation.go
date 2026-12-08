@@ -171,7 +171,13 @@ func (uc *UseCase) assessCurrentQuote(
 		Currency:          contract.Currency,
 	}
 
-	evaluation, commissionRef, settlementRef, err := uc.signedQuotePolicies(ctx, tx, contract, quote)
+	evaluation, commissionRef, settlementRef, err := uc.signedQuotePolicies(
+		ctx,
+		tx,
+		contract,
+		allocation.FinancingPlanID,
+		quote,
+	)
 	if err != nil {
 		return ActivationQuote{}, fmt.Errorf("%s: resolve signed merchant policies: %w", op, err)
 	}
@@ -218,7 +224,7 @@ func (uc *UseCase) replayPinnedQuote(
 
 	settlementRef := policy.Ref{ID: pinned.SettlementPolicyID, Version: pinned.SettlementPolicyVersion}
 
-	settlement, err := uc.policies.HistoricalMerchantSettlement(ctx, tx, settlementRef)
+	settlement, err := uc.historicalSettlement.HistoricalMerchantSettlement(ctx, tx, settlementRef)
 	if err != nil {
 		return ActivationQuote{}, cerr.ServiceUnavailable(
 			fmt.Errorf("%s: load pinned merchant settlement: %w", op, err),

@@ -20,6 +20,7 @@ import (
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	settlementpolicy "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -853,28 +854,36 @@ func (q installmentQ) UpdateStatus(
 // ---- policies ----
 
 // fakePolicies serves one current version per merchant family and keeps every
-// published settlement version addressable by exact reference, like the
+// published version addressable by exact reference, like the
 // managed policy runtime.
 type fakePolicies struct {
 	t *testing.T
 
-	commission    merchantcommission.Policy
-	commissionRef policy.Ref
-	settlement    settlementpolicy.Policy
-	settlementRef policy.Ref
-	history       map[policy.Ref]settlementpolicy.Policy
-	withdrawn     bool
+	commission        merchantcommission.Policy
+	commissionRef     policy.Ref
+	settlement        settlementpolicy.Policy
+	settlementRef     policy.Ref
+	history           map[policy.Ref]settlementpolicy.Policy
+	commissionHistory map[policy.Ref]merchantcommission.Policy
+	withdrawn         bool
+	currentFailure    error
+	settlementFailure error
 
-	calls            int
-	commissionQuery  policymanagementuc.MerchantCommissionQuery
-	settlementQuery  policymanagementuc.MerchantSettlementQuery
-	historicalLoaded []policy.Ref
+	calls                      int
+	commissionQuery            policymanagementuc.MerchantCommissionQuery
+	settlementQuery            policymanagementuc.MerchantSettlementQuery
+	historicalLoaded           []policy.Ref
+	historicalCommissionLoaded []policy.Ref
 }
 
 func newFakePolicies(t *testing.T, commissionJSON, settlementJSON string) *fakePolicies {
 	t.Helper()
 
-	p := &fakePolicies{t: t, history: map[policy.Ref]settlementpolicy.Policy{}}
+	p := &fakePolicies{
+		t:                 t,
+		history:           make(map[policy.Ref]settlementpolicy.Policy),
+		commissionHistory: make(map[policy.Ref]merchantcommission.Policy),
+	}
 	p.publish("v1", commissionJSON, settlementJSON)
 
 	return p
@@ -896,6 +905,7 @@ func (p *fakePolicies) publish(version, commissionJSON, settlementJSON string) {
 	p.commission = commission
 	p.settlement = settlement
 	p.history[p.settlementRef] = settlement
+	p.commissionHistory[p.commissionRef] = commission
 	p.withdrawn = false
 }
 
@@ -907,8 +917,12 @@ func (p *fakePolicies) CurrentMerchantCommission(
 	p.calls++
 	p.commissionQuery = query
 
+	if p.currentFailure != nil {
+		return nil, policy.Ref{}, p.currentFailure
+	}
+
 	if p.withdrawn {
-		return merchantcommission.Policy{}, policy.Ref{}, cerr.ServiceUnavailable(errors.New("no merchant commission"))
+		return nil, policy.Ref{}, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
 	}
 
 	return p.commission, p.commissionRef, nil
@@ -921,11 +935,29 @@ func (p *fakePolicies) CurrentMerchantSettlement(
 ) (settlementpolicy.Evaluator, policy.Ref, error) {
 	p.settlementQuery = query
 
+	if p.settlementFailure != nil {
+		return nil, policy.Ref{}, p.settlementFailure
+	}
+
 	if p.withdrawn {
-		return settlementpolicy.Policy{}, policy.Ref{}, cerr.ServiceUnavailable(errors.New("no merchant settlement"))
+		return nil, policy.Ref{}, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
 	}
 
 	return p.settlement, p.settlementRef, nil
+}
+
+func (p *fakePolicies) HistoricalMerchantCommission(
+	_ context.Context,
+	_ repo.Queryer,
+	ref policy.Ref,
+) (merchantcommission.Evaluator, error) {
+	p.historicalCommissionLoaded = append(p.historicalCommissionLoaded, ref)
+	commission, ok := p.commissionHistory[ref]
+	if !ok {
+		return nil, notFound()
+	}
+
+	return commission, nil
 }
 
 func (p *fakePolicies) HistoricalMerchantSettlement(
@@ -1075,12 +1107,13 @@ const (
 )
 
 type harness struct {
-	t        *testing.T
-	store    *store
-	clock    *testClock
-	client   *fakeClient
-	policies *fakePolicies
-	contract model.Contract
+	t         *testing.T
+	store     *store
+	clock     *testClock
+	client    *fakeClient
+	policies  *fakePolicies
+	agreement *signedFixtureRepo
+	contract  model.Contract
 }
 
 func defaultSettings(owner string) Settings {
@@ -1109,7 +1142,7 @@ func newHarness(t *testing.T, settlementJSON string) *harness {
 	s.merchants[merchant.ID] = merchant
 
 	entitlement := testEntitlementID
-	planCode := string(model.PayIn4RepaymentPlan)
+	planCode := "pay_in_4_upfront"
 	contract := model.Contract{
 		ID:                             model.ContractID(uuid.New()),
 		DecisionID:                     model.DecisionID(uuid.New()),
@@ -1120,6 +1153,9 @@ func newHarness(t *testing.T, settlementJSON string) *harness {
 		FinancialMerchantEntitlementID: &entitlement,
 		ActivatedAt:                    &activatedAt,
 		FinancingPlanCode:              planCode,
+		AgreementID:                    model.AgreementID(uuid.New()),
+		AgreementTemplateID:            settlementFixtureTemplateID,
+		AgreementTemplateVersion:       1,
 	}
 	s.contracts[contract.ID] = contract
 	s.allocations[contract.DecisionID] = model.CheckoutDecisionAllocation{
@@ -1128,15 +1164,29 @@ func newHarness(t *testing.T, settlementJSON string) *harness {
 		PurchaseChannel:   model.POSPurchaseChannel,
 		InstallmentCount:  4,
 		FinancingPlanCode: planCode,
+		FinancingPlanID:   settlementFixturePlanID,
 	}
 
+	policies := newFakePolicies(t, commissionThreePercent, settlementJSON)
+	agreement := &signedFixtureRepo{value: model.Agreement{
+		ID:                contract.AgreementID,
+		TemplateID:        contract.AgreementTemplateID,
+		TemplateVersion:   contract.AgreementTemplateVersion,
+		MerchantProfileID: &merchant.ID,
+		AgreementType:     model.MerchantCooperationAgreementType,
+		Status:            model.ActiveAgreementStatus,
+		GoverningSince:    &activatedAt,
+		TermsSnapshot:     fixtureSignedTerms(t, policies, activatedAt),
+	}}
+
 	return &harness{
-		t:        t,
-		store:    s,
-		clock:    newTestClock(activatedAt),
-		client:   newFakeClient(),
-		policies: newFakePolicies(t, commissionThreePercent, settlementJSON),
-		contract: contract,
+		t:         t,
+		store:     s,
+		clock:     newTestClock(activatedAt),
+		client:    newFakeClient(),
+		policies:  policies,
+		agreement: agreement,
+		contract:  contract,
 	}
 }
 
@@ -1151,6 +1201,9 @@ func (h *harness) useCase(settings Settings) *UseCase {
 		contractRepo{s: h.store},
 		merchantRepo{s: h.store},
 		allocationRepo{s: h.store},
+		h.agreement,
+		h.policies,
+		h.policies,
 		h.policies,
 		h.client,
 		h.clock,

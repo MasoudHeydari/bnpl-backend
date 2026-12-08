@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
@@ -133,7 +135,13 @@ func NewRuntimeWithStore(t testing.TB, clk clock.Clock, opts ...Option) (*policy
 		t.Fatalf("managedpolicyfixture: registry: %v", err)
 	}
 
-	runtime, err := policymanagementuc.NewRuntime(store, registry, clk)
+	runtime, err := policymanagementuc.NewRuntime(
+		store,
+		registry,
+		clk,
+		mock.NewCheckoutDecisionAllocation(t),
+		financingplanrp.New(),
+	)
 	if err != nil {
 		t.Fatalf("managedpolicyfixture: runtime: %v", err)
 	}

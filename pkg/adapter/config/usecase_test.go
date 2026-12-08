@@ -19,10 +19,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
 func TestOutboxPublisher_newUseCase(t *testing.T) {
@@ -159,8 +160,12 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 			lognoop.New(),
 			metricsnoop.New(),
 			ContractCancellationSaga{},
-			contractuc.AllowAllNewCreditUsage{},
+			contractfixture.PersonalCreditUsage{},
 			newTestContractObserver(t),
+			managedpolicyfixture.NewRuntime(t, clock),
+			contractfixture.Admission{},
+			contractfixture.Settlement{},
+			contractfixture.NoHostedCheckout{},
 		)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "must not exceed")
@@ -180,6 +185,8 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 			clock,
 			time.Second,
 			time.Minute,
+			contractfixture.Settlement{},
+			mock.NewCustomerProfile(t),
 		)
 		require.NoError(t, err)
 
@@ -214,8 +221,12 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 			lognoop.New(),
 			metricsnoop.New(),
 			ContractCancellationSaga{},
-			contractuc.AllowAllNewCreditUsage{},
+			contractfixture.PersonalCreditUsage{},
 			newTestContractObserver(t),
+			managedpolicyfixture.NewRuntime(t, clock),
+			contractfixture.Admission{},
+			contractfixture.Settlement{},
+			contractfixture.NoHostedCheckout{},
 		)
 		require.NoError(t, err)
 		require.NotNil(t, uc)
@@ -232,9 +243,6 @@ func TestCustomerCredit_newUseCase(t *testing.T) {
 	clock := mock.NewClock(t)
 	client := mock.NewCreditAssessmentClient(t)
 
-	initialLimitPolicies, err := initialcreditcatalog.NewRegistry()
-	require.NoError(t, err)
-
 	uc, err := (CustomerCredit{}).newUseCase(
 		pool,
 		customerProfile,
@@ -248,20 +256,17 @@ func TestCustomerCredit_newUseCase(t *testing.T) {
 		sha256fingerprint.New(),
 		client,
 		mock.NewCustomerResolver(t),
-		mock.NewPolicyAssignment(t),
-		initialLimitPolicies,
-		initialcreditcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		collectionsv2.New(time.UTC),
 		newTestCustomerCreditObserver(t),
 		creditaccountrp.NewSharedCredit(),
 		creditallocationrp.New(),
-		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
 		purchasegate.AllowOrganizationalGuarantee{},
 		creditownerrp.New(),
+		managedpolicyfixture.NewRuntime(t, clock),
 	)
 	require.NoError(t, err)
 	require.NotNil(t, uc)
@@ -331,14 +336,12 @@ func TestDecision_newUseCase_WiresCheckoutPolicy(t *testing.T) {
 		newCfgStubFinancingPlan(),
 		cfgStubAgreement{},
 		mock.NewCheckoutDecisionAllocation(t),
-		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
 		mock.NewInstallmentCharge(t),
 		mock.NewOutbox(t),
 		mock.NewClock(t),
 		sha256fingerprint.New(),
 		checkoutPolicies,
-		checkoutcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		idGen,
 		mustTestJurisdictions(t),
@@ -347,6 +350,7 @@ func TestDecision_newUseCase_WiresCheckoutPolicy(t *testing.T) {
 		merchantnoop.NewReferenceClient(),
 		mock.NewMerchantReferenceVersions(t),
 		newTestDecisionObserver(t),
+		managedpolicyfixture.NewRuntime(t, mock.NewClock(t)),
 	)
 	require.NoError(t, err)
 	require.NotNil(t, uc)

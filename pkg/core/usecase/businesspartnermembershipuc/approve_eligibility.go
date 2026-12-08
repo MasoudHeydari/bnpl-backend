@@ -11,6 +11,8 @@ import (
 // ApproveEligibility records a one-use approval for this exact owner/partner
 // pair. There is intentionally no implicit expiry; the Decision is immutable.
 func (uc *UseCase) ApproveEligibility(ctx context.Context, input ApproveEligibilityInput) (Output, error) {
+	const op = "businesspartnermembershipuc.UseCase.ApproveEligibility"
+
 	c := membershipCommand{ID: input.CommandID, Actor: input.ActorID, Partner: input.BusinessPartnerID, Target: input.CreditOwnerID.UUID()}
 	return uc.runCommand(
 		ctx,
@@ -20,7 +22,7 @@ func (uc *UseCase) ApproveEligibility(ctx context.Context, input ApproveEligibil
 		func(ctx context.Context, tx repo.Tx, id decisionIdentity) (receiptResult, error) {
 			creditOwnersQ := uc.creditOwners.Tx(tx)
 			if _, err := creditOwnersQ.LockCreditState(ctx, input.CreditOwnerID); err != nil {
-				return receiptResult{}, fmt.Errorf("lock credit owner: %w", err)
+				return receiptResult{}, fmt.Errorf("%s: lock credit owner: %w", op, err)
 			}
 
 			if err := uc.partnerValidator.ValidatePartnerForCreditTx(ctx, tx, input.BusinessPartnerID); err != nil {

@@ -26,8 +26,10 @@ import (
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -37,6 +39,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/sagaexecutoruc"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
@@ -174,32 +177,6 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	decisionObserver, err := observer.NewDecision(infra.Logger)
 	require.NoError(t, err)
 
-	decisionUC, err := cfg.NewDecisionUseCase(
-		pool,
-		repos.Decision,
-		repos.CustomerProfile,
-		repos.CreditAccount,
-		repos.MerchantProfile,
-		repos.MerchantOutlet,
-		repos.CheckoutDecisionAllocation,
-		repos.PolicyAssignment,
-		repos.Installment,
-		repos.InstallmentCharge,
-		repos.Outbox,
-		fixedClock,
-		infra.FingerprintHasher,
-		checkoutPolicies,
-		checkoutcatalog.DefaultRef(),
-		infra.IdentifierGenerator,
-		jurisdictions,
-		businessMetrics,
-		decisionuc.AllowAllNewCreditUsage{},
-		allowNewCheckoutReference{},
-		repos.MerchantReferenceVersions,
-		decisionObserver,
-	)
-	require.NoError(t, err)
-
 	// Dev/test uses an explicit fixture Runtime seeded with the compiled
 	// terms; production wiring is database-backed and never falls back.
 	managedRuntime := managedpolicyfixture.NewRuntime(
@@ -208,8 +185,37 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		managedpolicyfixture.WithCheckout(checkoutPolicies, checkoutcatalog.DefaultRef()),
 		managedpolicyfixture.WithCollections(fixedClock.BusinessLocation()),
 	)
-	require.NoError(t, decisionUC.WithManagedPolicies(managedRuntime))
 
+	decisionUC, err := cfg.NewDecisionUseCase(
+		pool,
+		repos.Decision,
+		repos.CustomerProfile,
+		repos.CreditAccount,
+		repos.MerchantProfile,
+		repos.MerchantOutlet,
+		repos.MerchantFinancingEligibility,
+		repos.MerchantPurchaseChannelEligibility,
+		repos.FinancingPlan,
+		repos.Agreement,
+		repos.CheckoutDecisionAllocation,
+		repos.Installment,
+		repos.InstallmentCharge,
+		repos.Outbox,
+		fixedClock,
+		infra.FingerprintHasher,
+		checkoutPolicies,
+		infra.IdentifierGenerator,
+		jurisdictions,
+		businessMetrics,
+		decisionuc.AllowAllNewCreditUsage{},
+		allowNewCheckoutReference{},
+		repos.MerchantReferenceVersions,
+		decisionObserver,
+		managedRuntime,
+	)
+	require.NoError(t, err)
+
+	settlement := contractfixture.Settlement{}
 	cancellationClient := extcontractcancellationnoop.New()
 	cancellationSagaDefinition, err := cfg.NewContractCancellationSagaDefinition(
 		pool,
@@ -217,6 +223,8 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		repos.CreditAccount,
 		cancellationClient,
 		fixedClock,
+		settlement,
+		repos.CustomerProfile,
 	)
 	require.NoError(t, err)
 
@@ -231,6 +239,21 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	contractObserver, err := observer.NewContract(infra.Logger)
 	require.NoError(t, err)
 
+	admission, err := merchantadmission.New(
+		repos.MerchantProfile,
+		repos.MerchantOutlet,
+		repos.FinancingPlan,
+		repos.MerchantFinancingEligibility,
+		repos.MerchantPurchaseChannelEligibility,
+		repos.Agreement,
+		repos.MerchantReferenceVersions,
+		allowNewCheckoutReference{},
+		fixedClock,
+		managedRuntime,
+	)
+	require.NoError(t, err)
+
+	hostedExpiry := contractuc.NewHostedCheckoutExpiryLink()
 	contractUC, err := cfg.NewContractUseCase(
 		pool,
 		repos.CustomerProfile,
@@ -246,6 +269,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		fc,
 		cancellationClient,
 		repos.Outbox,
+		repos.CheckoutSession,
 		fixedClock,
 		infra.IdentifierGenerator,
 		repos.Saga,
@@ -254,11 +278,14 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		jurisdictions,
 		infra.Logger,
 		businessMetrics,
-		contractuc.AllowAllNewCreditUsage{},
+		contractfixture.PersonalCreditUsage{},
 		contractObserver,
+		managedRuntime,
+		admission,
+		settlement,
+		hostedExpiry,
 	)
 	require.NoError(t, err)
-	require.NoError(t, contractUC.WithManagedPolicies(managedRuntime))
 
 	lifecycle, err := checkoutsessionuc.NewLifecycleOutbox(
 		repos.MerchantProfile,
@@ -339,7 +366,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		repos.Decision,
 		repos.CheckoutDecisionAllocation,
 		checkoutPolicies,
-		repos.PolicyAssignment,
+		managedRuntime,
 		decisionUC,
 		contractUC,
 		repos.Outbox,
@@ -354,12 +381,12 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		repos.Saga,
 		sagaExecutor,
 		confirmationSagaDefinition,
+		purchasegate.AllowAll{},
 		checkoutSessionObserver,
 	)
 	require.NoError(t, err)
-	require.NoError(t, checkoutUC.WithManagedPolicies(managedRuntime))
-
-	contractUC.SetHostedCheckoutSync(checkoutUC)
+	require.NoError(t, hostedExpiry.Bind(checkoutUC))
+	require.NoError(t, hostedExpiry.Validate())
 
 	paymentResultObserver, err := observer.NewFinancialCorePaymentResult(infra.Logger)
 	require.NoError(t, err)

@@ -2,9 +2,13 @@ package customercredituc_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 
 	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
 
@@ -19,7 +23,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	corepolicy "github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
 	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -30,14 +33,11 @@ func newAssessUseCase(
 	t *testing.T,
 	client *mock.CreditAssessmentClient,
 	pool *mock.Pool,
-	policyAssignment *mock.PolicyAssignment,
-	registry *initialcreditlimit.Registry,
-	defaultRef corepolicy.Ref,
-	selected initialcreditlimit.Policy,
-) *customercredituc.UseCase {
+	runtime *policymanagementuc.Runtime,
+) (*customercredituc.UseCase, error) {
 	t.Helper()
 
-	uc, err := customercredituc.New(
+	return customercredituc.New(
 		pool,
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
@@ -46,38 +46,60 @@ func newAssessUseCase(
 		mock.NewInstallment(t),
 		mock.NewDefaultEpisode(t),
 		mock.NewOutbox(t),
-		adapterclock.NewFixed(time.Date(
-			2026,
-			7,
-			22,
-			12,
-			0,
-			0,
-			0,
-			time.UTC,
-		), time.UTC),
+		adapterclock.NewFixed(assessTestNow, time.UTC),
 		sha256fingerprint.New(),
 		client,
 		mock.NewCustomerResolver(t),
-		policyAssignment,
-		registry,
-		defaultRef,
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		collectionsv2.New(time.UTC),
 		newTestObserver(t),
 		noExistingSharedCredit{},
 		disabledCreditAllocation{},
-		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
 		purchasegate.AllowOrganizationalGuarantee{},
 		personalRequestOwners{},
+		runtime,
 	)
-	require.NoError(t, err)
-	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: selected})
+}
 
-	return uc
+var assessTestNow = time.Date(2026, 7, 22, 12, 0, 0, 0, time.UTC)
+
+func managedAssessPolicyFixture(t *testing.T, ref corepolicy.Ref, terms initialcreditlimit.Terms) *policymanagementuc.Runtime {
+	t.Helper()
+
+	configuration, err := json.Marshal(initialcreditlimit.Configuration{
+		DefaultAmountMinor: terms.DefaultAmountMinor,
+		MaxAmountMinor:     terms.MaxAmountMinor,
+		ValidDays:          uint(terms.ValidFor / (24 * time.Hour)),
+	})
+	require.NoError(t, err)
+
+	return managedpolicyfixture.NewRuntime(
+		t,
+		adapterclock.NewFixed(assessTestNow, time.UTC),
+		managedpolicyfixture.WithCandidate(managedpolicyfixture.Candidate{
+			Family:        initialcreditlimit.FamilyCode,
+			PolicyID:      ref.ID,
+			Version:       ref.Version,
+			Configuration: configuration,
+		}),
+	)
+}
+
+func TestNew_RequiresManagedPolicyRuntime(t *testing.T) {
+	t.Parallel()
+
+	for _, runtime := range []*policymanagementuc.Runtime{nil, {}} {
+		_, err := newAssessUseCase(
+			t,
+			mock.NewCreditAssessmentClient(t),
+			mock.NewPool(t),
+			runtime,
+		)
+		require.ErrorContains(t, err, "managed policy runtime is required")
+	}
 }
 
 func expectAssessConnTx(
@@ -111,15 +133,7 @@ func TestAssessInitialLimit_UsesInjectedPolicyRef(t *testing.T) {
 		MaxAmountMinor:     1_000,
 		Currency:           model.IRRCurrency,
 		ValidFor:           24 * time.Hour,
-		ApprovalReasonCode: "DISTINGUISHABLE_REASON",
 	}
-
-	policy := mock.NewInitialCreditLimitPolicy(t)
-	policy.EXPECT().Ref().Return(ref)
-	policy.EXPECT().Terms().Return(terms).Once()
-
-	registry, err := initialcreditlimit.NewRegistry(policy)
-	require.NoError(t, err)
 
 	pool := mock.NewPool(t)
 	expectAssessConnTx(t, pool, 1)
@@ -128,15 +142,13 @@ func TestAssessInitialLimit_UsesInjectedPolicyRef(t *testing.T) {
 	client.EXPECT().FetchSignals(testifymock.Anything, testifymock.Anything).
 		Return(creditassessment.FetchSignalsResult{}, nil).Once()
 
-	uc := newAssessUseCase(
+	uc, err := newAssessUseCase(
 		t,
 		client,
 		pool,
-		mock.NewPolicyAssignment(t),
-		registry,
-		ref,
-		policy,
+		managedAssessPolicyFixture(t, ref, terms),
 	)
+	require.NoError(t, err)
 
 	result, err := uc.AssessInitialLimit(context.Background(), customercredituc.InitialLimitAssessmentInput{
 		CustomerID:         model.CustomerID(uuid.New()),
@@ -156,15 +168,15 @@ func TestAssessInitialLimit_UsesInjectedPolicyRef(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "distinguishable_policy_id", result.PolicyID)
 	require.Equal(t, "v42", result.PolicyVersion)
-	require.Equal(t, "DISTINGUISHABLE_REASON", result.ReasonCodes[0])
+	require.Equal(t, []string{"INITIAL_CREDIT_LIMIT_POLICY_APPROVED"}, result.ReasonCodes)
+	require.Equal(t, terms.DefaultAmountMinor, result.AmountMinor)
+	require.Equal(t, terms.ValidFor, result.ValidFor)
 }
 
 func TestAssessInitialLimit_DeterministicAgainstRealPolicy(t *testing.T) {
 	t.Parallel()
 
 	policy := initialcreditlimitv1.New()
-	registry, err := initialcreditlimit.NewRegistry(policy)
-	require.NoError(t, err)
 
 	terms := policy.Terms()
 
@@ -175,15 +187,13 @@ func TestAssessInitialLimit_DeterministicAgainstRealPolicy(t *testing.T) {
 	client.EXPECT().FetchSignals(testifymock.Anything, testifymock.Anything).
 		Return(creditassessment.FetchSignalsResult{}, nil).Twice()
 
-	uc := newAssessUseCase(
+	uc, err := newAssessUseCase(
 		t,
 		client,
 		pool,
-		mock.NewPolicyAssignment(t),
-		registry,
-		policy.Ref(),
-		policy,
+		managedAssessPolicyFixture(t, policy.Ref(), policy.Terms()),
 	)
+	require.NoError(t, err)
 
 	input := customercredituc.InitialLimitAssessmentInput{
 		CustomerID:         model.CustomerID(uuid.New()),
@@ -218,8 +228,6 @@ func TestAssessInitialLimit_PropagatesClientError(t *testing.T) {
 	t.Parallel()
 
 	policy := initialcreditlimitv1.New()
-	registry, err := initialcreditlimit.NewRegistry(policy)
-	require.NoError(t, err)
 
 	pool := mock.NewPool(t)
 	expectAssessConnTx(t, pool, 1)
@@ -228,15 +236,13 @@ func TestAssessInitialLimit_PropagatesClientError(t *testing.T) {
 	client.EXPECT().FetchSignals(testifymock.Anything, testifymock.Anything).
 		Return(creditassessment.FetchSignalsResult{}, errors.New("bureau unavailable")).Once()
 
-	uc := newAssessUseCase(
+	uc, err := newAssessUseCase(
 		t,
 		client,
 		pool,
-		mock.NewPolicyAssignment(t),
-		registry,
-		policy.Ref(),
-		policy,
+		managedAssessPolicyFixture(t, policy.Ref(), policy.Terms()),
 	)
+	require.NoError(t, err)
 
 	_, err = uc.AssessInitialLimit(context.Background(), customercredituc.InitialLimitAssessmentInput{
 		CustomerID:         model.CustomerID(uuid.New()),

@@ -44,7 +44,7 @@ func TestPostgreSQLPolicyMaker_CompositionRuntimeSimulationAndReorder(t *testing
 				reg,
 			)
 			require.NoError(t, err)
-			f.runtime, err = policymanagementuc.NewRuntime(f.store, reg, f.clock)
+			f.runtime, err = newPostgresPolicyRuntime(t, f.store, reg, f.clock)
 			require.NoError(t, err)
 			owner := f.seedOwner(t)
 			_, allow := f.newPublished(t, family.Code, reminderConfig)

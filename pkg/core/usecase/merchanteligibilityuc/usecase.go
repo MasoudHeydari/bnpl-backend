@@ -71,8 +71,16 @@ func New(
 		return nil, fmt.Errorf("%s: clock is required", op)
 	}
 
-	if agreements == nil || commandReceipts == nil || managed == nil {
-		return nil, fmt.Errorf("%s: agreement, command receipts and managed policy are required", op)
+	if agreements == nil {
+		return nil, fmt.Errorf("%s: agreement repository is required", op)
+	}
+
+	if commandReceipts == nil {
+		return nil, fmt.Errorf("%s: command receipts repository is required", op)
+	}
+
+	if managed == nil {
+		return nil, fmt.Errorf("%s: managed policy repository is required", op)
 	}
 
 	return &UseCase{

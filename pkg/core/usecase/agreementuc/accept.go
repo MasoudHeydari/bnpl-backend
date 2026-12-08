@@ -186,21 +186,35 @@ func (uc *UseCase) acceptLocked(ctx context.Context, tx repo.Tx, in AcceptInput,
 	}
 
 	evidence, err := json.Marshal(acceptanceEvidence{
-		Version: 1, Actor: auth.SubjectID, Subject: auth.SubjectID,
-		AuthenticatedTenant: optionalTenant(auth.TenantID), AuthenticatedContext: optionalContext(auth.ContextID),
-		AuthSource: "trusted_gateway", PartyType: agreement.PartyType, PartyID: in.partyID,
-		AgreementID: agreement.ID, TemplateVersion: agreement.TemplateVersion, DocumentSHA256: agreement.DocumentSHA256,
-		AuthorityID: authority.ID, AuthorityEvidenceSHA256: authority.EvidenceSHA256, AuthorityApprovalDecisionID: authority.LastDecisionID, AcceptedAt: now,
-		CorrelationID: uuid.New(),
+		Version:                     1,
+		Actor:                       auth.SubjectID,
+		Subject:                     auth.SubjectID,
+		AuthenticatedTenant:         optionalTenant(auth.TenantID),
+		AuthenticatedContext:        optionalContext(auth.ContextID),
+		AuthSource:                  "trusted_gateway",
+		PartyType:                   agreement.PartyType,
+		PartyID:                     in.partyID,
+		AgreementID:                 agreement.ID,
+		TemplateVersion:             agreement.TemplateVersion,
+		DocumentSHA256:              agreement.DocumentSHA256,
+		AuthorityID:                 authority.ID,
+		AuthorityEvidenceSHA256:     authority.EvidenceSHA256,
+		AuthorityApprovalDecisionID: authority.LastDecisionID,
+		AcceptedAt:                  now,
+		CorrelationID:               uuid.New(),
 	})
 	if err != nil {
 		return Output{}, fmt.Errorf("%s: encode trusted evidence: %w", op, err)
 	}
 
 	accepted, err := q.CreateAcceptance(ctx, model.AgreementAcceptance{
-		AgreementID: agreement.ID, SignerSubjectID: auth.SubjectID, SigningAuthorityID: authority.ID,
-		DocumentSHA256: agreement.DocumentSHA256, TemplateVersion: agreement.TemplateVersion, AcceptedAt: now,
-		Evidence: evidence,
+		AgreementID:        agreement.ID,
+		SignerSubjectID:    auth.SubjectID,
+		SigningAuthorityID: authority.ID,
+		DocumentSHA256:     agreement.DocumentSHA256,
+		TemplateVersion:    agreement.TemplateVersion,
+		AcceptedAt:         now,
+		Evidence:           evidence,
 	})
 	if err != nil {
 		return Output{}, fmt.Errorf("%s: create acceptance: %w", op, err)

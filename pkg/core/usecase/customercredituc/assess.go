@@ -20,7 +20,7 @@ func (uc *UseCase) AssessInitialLimit(
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			var e error
-			selected, e = uc.initialCredit.CurrentInitialCredit(
+			selected, e = uc.managedRuntime.CurrentInitialCredit(
 				ctx,
 				tx,
 				model.PayInInstallmentsCreditKind,

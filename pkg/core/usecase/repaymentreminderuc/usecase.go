@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -28,13 +29,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
 )
 
-// UseCase evaluates installment due schedules and persists every independently
-// eligible reminder SMS request via the transactional outbox. Aggregation and
-// customer-day SMS ceilings are forbidden; semantic idempotency keys dedupe.
+// DefaultNoticeEvaluator provides collections-episode notice eligibility.
 type DefaultNoticeEvaluator interface {
 	DefaultNoticeOnTx(context.Context, repo.Tx, model.CustomerID, time.Time) (notificationv1.Eligibility, error)
 }
 
+// UseCase evaluates installment due schedules and persists independently
+// eligible reminder SMS requests via the transactional outbox.
 type UseCase struct {
 	defaultNotice        DefaultNoticeEvaluator
 	pool                 repo.Pool
@@ -75,8 +76,18 @@ func New(
 	publicHost string,
 	repaymentDestination string,
 	batchSize int,
+	managedRuntime *policymanagementuc.Runtime,
+	defaultNotice DefaultNoticeEvaluator,
 ) (*UseCase, error) {
 	const op = "repaymentreminderuc.New"
+
+	if err := managedRuntime.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: managed policy runtime is required: %w", op, err)
+	}
+
+	if missingDefaultNoticeEvaluator(defaultNotice) {
+		return nil, fmt.Errorf("%s: default notice evaluator is required", op)
+	}
 
 	if pool == nil {
 		return nil, fmt.Errorf("%s: pool is required", op)
@@ -147,6 +158,8 @@ func New(
 	}
 
 	return &UseCase{
+		managedRuntime:       managedRuntime,
+		defaultNotice:        defaultNotice,
 		pool:                 pool,
 		installment:          installment,
 		contract:             contract,
@@ -163,8 +176,22 @@ func New(
 		publicHost:           strings.TrimSpace(strings.TrimSuffix(publicHost, "/")),
 		repaymentDestination: strings.TrimSpace(repaymentDestination),
 		batchSize:            batchSize,
-		maxReminderLeadDays:  maxLead,
+		maxReminderLeadDays:  max(maxLead, configuredcheckout.MaxReminderLeadDays),
 	}, nil
+}
+
+func missingDefaultNoticeEvaluator(evaluator DefaultNoticeEvaluator) bool {
+	value := reflect.ValueOf(evaluator)
+	switch value.Kind() {
+	case reflect.Invalid:
+		return true
+
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+
+	default:
+		return false
+	}
 }
 
 // DispatchOutput reports one reminder dispatch run.
@@ -466,10 +493,6 @@ func (uc *UseCase) loadEligibleNotifications(
 				decisions = selected.EvaluateAll(nowLocal, businessDate, facts)
 			}
 
-			if uc.defaultNotice == nil {
-				return nil
-			}
-
 			// Reserved remains informational for observability inside
 			// DefaultNoticeOnTx; it must not suppress independently eligible
 			// ordinary reminders. Each Default-triggering installment gets its
@@ -544,7 +567,7 @@ func (uc *UseCase) notificationStillEligible(
 	businessDate := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, loc)
 
 	if decision.ReminderType == model.DefaultReminderType {
-		if uc.defaultNotice == nil || decision.EpisodeID == nil {
+		if decision.EpisodeID == nil {
 			return false, nil
 		}
 
@@ -912,32 +935,6 @@ func parseReminderID(raw string) (model.RepaymentReminderID, error) {
 	}
 
 	return model.RepaymentReminderID(id), nil
-}
-
-// WithDefaultNotifications wires episode-scoped Default notices as independent
-// notifications alongside ordinary reminders. Default eligibility never imposes
-// a customer-day SMS ceiling or suppresses other eligible installment messages.
-func (uc *UseCase) WithDefaultNotifications(e DefaultNoticeEvaluator) *UseCase {
-	uc.defaultNotice = e
-	return uc
-}
-
-// WithManagedPolicies is called during bootstrap, before the task is started.
-// The runtime is mandatory; a nil runtime is a wiring error.
-func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
-	const op = "repaymentreminderuc.UseCase.WithManagedPolicies"
-
-	if runtime == nil {
-		return fmt.Errorf("%s: managed policy runtime is required", op)
-	}
-
-	uc.managedRuntime = runtime
-
-	if uc.maxReminderLeadDays < configuredcheckout.MaxReminderLeadDays {
-		uc.maxReminderLeadDays = configuredcheckout.MaxReminderLeadDays
-	}
-
-	return nil
 }
 
 func (uc *UseCase) reminderPolicy(ctx context.Context, tx repo.Tx) (reminderv1.Evaluator, bool, error) {

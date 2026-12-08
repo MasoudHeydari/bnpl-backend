@@ -55,18 +55,7 @@ func TestRevalidateCheckoutOffer_UsesPersistedPolicySnapshotNotActiveAssignment(
 	h := newRevalidateHarness(t)
 	h.wireProfilesAndCredit(200_000)
 
-	// Revalidation must not consult the active policy assignment table.
-	h.assignment.AssertNotCalled(
-		t,
-		"Conn",
-		testifymock.Anything,
-	)
-	h.assignment.AssertNotCalled(
-		t,
-		"Tx",
-		testifymock.Anything,
-	)
-
+	// The runtime fixture has no current checkout policy assignment.
 	got, err := h.uc.RevalidateCheckoutOffer(h.ctx, decisionuc.RevalidateCheckoutOfferInput{
 		DecisionID: h.decisionID,
 	})
@@ -94,7 +83,6 @@ type revalidateHarness struct {
 	branchTQ     *mock.MerchantOutletTxQueryer
 	credit       *mock.CreditAccount
 	creditTQ     *mock.CreditAccountProductTxQueryer
-	assignment   *mock.PolicyAssignment
 	decisionID   model.DecisionID
 	customerID   model.CustomerID
 	profileID    model.ExternalCustomerID
@@ -136,7 +124,6 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		branchTQ:     mock.NewMerchantOutletTxQueryer(t),
 		credit:       mock.NewCreditAccount(t),
 		creditTQ:     mock.NewCreditAccountProductTxQueryer(t),
-		assignment:   mock.NewPolicyAssignment(t),
 		decisionID:   model.DecisionID(uuid.New()),
 		customerID:   model.CustomerID(uuid.New()),
 		profileID:    model.ExternalCustomerID(uuid.New()),
@@ -166,14 +153,12 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		decisionuc.StubFinancingPlanCatalog(),
 		decisionuc.StubAgreementRepo(),
 		h.allocation,
-		h.assignment,
 		installment,
 		charge,
 		outbox,
 		adapterclock.NewFixed(now, time.UTC),
 		sha256fingerprint.New(),
 		registry,
-		checkoutcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		idGen,
 		mustTestJurisdictions(t),
@@ -182,9 +167,9 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		decisionuc.AllowNewCheckoutReference{},
 		merchantversions.New(),
 		newTestObserver(t),
+		managedpolicyfixture.NewRuntime(t, adapterclock.NewFixed(now, time.UTC)),
 	)
 	require.NoError(t, err)
-	require.NoError(t, uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, adapterclock.NewFixed(now, time.UTC))))
 	h.uc = uc
 
 	return h

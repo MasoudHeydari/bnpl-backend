@@ -39,7 +39,7 @@ type Guard struct {
 	inner      UsageGuard
 	owners     repo.CreditOwner
 	profiles   repo.CustomerProfile
-	guarantees OrganizationalGuarantee
+	guarantees CheckoutOrganizationalGuarantee
 }
 
 // NewGuard constructs a Guard.
@@ -48,7 +48,7 @@ func NewGuard(
 	inner UsageGuard,
 	owners repo.CreditOwner,
 	profiles repo.CustomerProfile,
-	guarantees OrganizationalGuarantee,
+	guarantees CheckoutOrganizationalGuarantee,
 ) (*Guard, error) {
 	const op = "purchasegate.NewGuard"
 
@@ -162,7 +162,11 @@ type GuaranteeEvidenceResolver interface {
 	ResolveGuaranteeForCheckout(context.Context, repo.Tx, model.CustomerID, model.Currency, time.Time) (*model.AgreementID, error)
 }
 
-type ownerGuaranteeEvidenceResolver interface {
+// CheckoutOrganizationalGuarantee checks capacity and returns governing
+// evidence through the same caller-owned checkout transaction.
+type CheckoutOrganizationalGuarantee interface {
+	OrganizationalGuarantee
+
 	ResolveForOwner(context.Context, repo.Tx, model.CreditOwnerID, model.Currency) (*model.AgreementID, error)
 }
 
@@ -177,18 +181,13 @@ func (g *Guard) ResolveGuaranteeForCheckout(
 	currency model.Currency,
 	_ time.Time,
 ) (*model.AgreementID, error) {
-	ownersQ2 := g.owners.Tx(tx)
-	state, err := ownersQ2.LockCreditStateByCustomer(ctx, customerID)
+	ownersQ := g.owners.Tx(tx)
+	state, err := ownersQ.LockCreditStateByCustomer(ctx, customerID)
 	if err != nil || !state.IsOrganizational() {
 		return nil, err
 	}
 
-	resolver, ok := g.guarantees.(ownerGuaranteeEvidenceResolver)
-	if !ok {
-		return nil, fmt.Errorf("organizational guarantee evidence resolver is required")
-	}
-
-	id, err := resolver.ResolveForOwner(ctx, tx, state.CreditOwnerID, currency)
+	id, err := g.guarantees.ResolveForOwner(ctx, tx, state.CreditOwnerID, currency)
 	switch {
 	case errors.Is(err, ErrGuaranteeRequired):
 		return nil, NewBlockedError(ReasonGuaranteeMissing)

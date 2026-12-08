@@ -179,13 +179,15 @@ func (a Agreement) RequireMerchantPlan(channel PurchaseChannel, currency Currenc
 
 // MerchantTerms returns validation-checked immutable commercial terms.
 func (a Agreement) MerchantTerms() (MerchantAgreementTerms, error) {
+	const op = "model.Agreement.MerchantTerms"
+
 	if a.AgreementType != MerchantCooperationAgreementType {
 		return MerchantAgreementTerms{}, errors.New("not a merchant cooperation agreement")
 	}
 
 	var terms MerchantAgreementTerms
 	if err := json.Unmarshal(a.TermsSnapshot, &terms); err != nil {
-		return MerchantAgreementTerms{}, fmt.Errorf("decode merchant agreement terms: %w", err)
+		return MerchantAgreementTerms{}, fmt.Errorf("%s: decode merchant agreement terms: %w", op, err)
 	}
 
 	return terms, terms.Validate()

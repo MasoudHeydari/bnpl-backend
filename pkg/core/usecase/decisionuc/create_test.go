@@ -56,7 +56,6 @@ type createDeps struct {
 	merchantOutletTx    *mock.MerchantOutletTxQueryer
 	allocation          *mock.CheckoutDecisionAllocation
 	allocationTx        *mock.CheckoutDecisionAllocationTxQueryer
-	policyAssignment    *mock.PolicyAssignment
 	policyStore         *managedpolicyfixture.Store
 	policyRuntime       *policymanagementuc.Runtime
 	installment         *mock.Installment
@@ -100,7 +99,6 @@ func newCreateDeps(t *testing.T, now time.Time) createDeps {
 		merchantOutletTx:    mock.NewMerchantOutletTxQueryer(t),
 		allocation:          mock.NewCheckoutDecisionAllocation(t),
 		allocationTx:        mock.NewCheckoutDecisionAllocationTxQueryer(t),
-		policyAssignment:    mock.NewPolicyAssignment(t),
 		installment:         mock.NewInstallment(t),
 		installmentTx:       mock.NewInstallmentTxQueryer(t),
 		installmentCharge:   mock.NewInstallmentCharge(t),
@@ -136,39 +134,6 @@ func (d *createDeps) newUseCaseWithCreditGuard(t *testing.T, guard decisionuc.Ne
 		reference = d.reference
 	}
 
-	uc, err := decisionuc.New(
-		d.pool,
-		d.decision,
-		d.customerProfile,
-		d.creditAccount,
-		d.merchantProfile,
-		d.merchantOutlet,
-		decisionuc.StubMerchantFinancingEligibility(),
-		decisionuc.StubMerchantPurchaseChannelEligibility(),
-		decisionuc.StubFinancingPlanCatalog(),
-		decisionuc.StubAgreementRepo(),
-		d.allocation,
-		d.policyAssignment,
-		d.installment,
-		d.installmentCharge,
-		d.outbox,
-		d.clock,
-		sha256fingerprint.New(),
-		registry,
-		checkoutcatalog.DefaultRef(),
-		"bnpl.audit.events.v1",
-		d.idGenerator,
-		jurisdictions,
-		metricsnoop.New(),
-		guard,
-		reference,
-		merchantversions.New(),
-		newTestObserver(t),
-	)
-	if err != nil {
-		panic(err)
-	}
-
 	firstFee := model.RateBPS(0)
 	subsequentFee := model.RateBPS(0)
 	if d.customerFee != nil {
@@ -185,7 +150,34 @@ func (d *createDeps) newUseCaseWithCreditGuard(t *testing.T, guard decisionuc.Ne
 	runtime, store := managedpolicyfixture.NewRuntimeWithStore(t, d.clock, managedOptions...)
 	d.policyStore = store
 	d.policyRuntime = runtime
-	err = uc.WithManagedPolicies(runtime)
+	uc, err := decisionuc.New(
+		d.pool,
+		d.decision,
+		d.customerProfile,
+		d.creditAccount,
+		d.merchantProfile,
+		d.merchantOutlet,
+		decisionuc.StubMerchantFinancingEligibility(),
+		decisionuc.StubMerchantPurchaseChannelEligibility(),
+		decisionuc.StubFinancingPlanCatalog(),
+		decisionuc.StubAgreementRepo(),
+		d.allocation,
+		d.installment,
+		d.installmentCharge,
+		d.outbox,
+		d.clock,
+		sha256fingerprint.New(),
+		registry,
+		"bnpl.audit.events.v1",
+		d.idGenerator,
+		jurisdictions,
+		metricsnoop.New(),
+		guard,
+		reference,
+		merchantversions.New(),
+		newTestObserver(t),
+		runtime,
+	)
 	if err != nil {
 		panic(err)
 	}

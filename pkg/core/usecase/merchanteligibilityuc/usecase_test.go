@@ -13,6 +13,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
 
@@ -33,6 +34,67 @@ func TestNewRequiresDependencies(t *testing.T) {
 		nil,
 	)
 	require.ErrorContains(t, err, "pool is required")
+}
+
+func TestNewRequiresCommercialEvidenceRepositories(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		agreements repo.Agreement
+		receipts   repo.CommandReceipts
+		evidence   repo.ManagedPolicy
+		want       string
+	}{
+		{
+			name:       "all present",
+			agreements: noFinancingAgreement{},
+			receipts:   newTestCommandReceipts(),
+			evidence:   noFinancingPolicy{},
+		},
+		{
+			name:     "missing agreement repository",
+			receipts: newTestCommandReceipts(),
+			evidence: noFinancingPolicy{},
+			want:     "agreement repository is required",
+		},
+		{
+			name:       "missing receipts repository",
+			agreements: noFinancingAgreement{},
+			evidence:   noFinancingPolicy{},
+			want:       "command receipts repository is required",
+		},
+		{
+			name:       "missing policy repository",
+			agreements: noFinancingAgreement{},
+			receipts:   newTestCommandReceipts(),
+			want:       "managed policy repository is required",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uc, err := merchanteligibilityuc.New(
+				mock.NewPool(t),
+				mock.NewMerchantProfile(t),
+				newFakePlans(),
+				newFakeFinancing(),
+				newFakeChannels(),
+				mock.NewDecision(t),
+				sha256fingerprint.New(),
+				adapterclock.NewFixed(time.Unix(0, 0), time.UTC),
+				tc.agreements,
+				tc.receipts,
+				tc.evidence,
+			)
+			if tc.want != "" {
+				require.ErrorContains(t, err, tc.want)
+				require.Nil(t, uc)
+				return
+			}
+
+			require.NoError(t, err)
+			require.NotNil(t, uc)
+		})
+	}
 }
 
 func TestListCatalog_Pay4RequestableMonthlyVisibleOnly(t *testing.T) {

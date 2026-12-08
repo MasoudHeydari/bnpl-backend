@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -13,6 +14,8 @@ import (
 // person before customer/contract rows; then check current restrictions before
 // a new commitment. Replays of existing commitments stay idempotent.
 type NewCreditUsageGuard interface {
+	purchasegate.GuaranteeEvidenceResolver
+
 	LockCreditOwnerForCheckout(
 		ctx context.Context,
 		tx repo.Tx,
@@ -28,26 +31,4 @@ type NewCreditUsageGuard interface {
 	) error
 }
 
-// AllowAllNewCreditUsage is a no-op guard for tests that do not exercise
-// collections restrictions.
-type AllowAllNewCreditUsage struct{}
-
-// LockCreditOwnerForCheckout is a no-op only for isolated contract tests.
-func (AllowAllNewCreditUsage) LockCreditOwnerForCheckout(
-	context.Context,
-	repo.Tx,
-	model.ExternalSubjectID,
-) error {
-	return nil
-}
-
-// AssertNewCreditAllowed always allows new credit usage.
-func (AllowAllNewCreditUsage) AssertNewCreditAllowed(
-	context.Context,
-	repo.Tx,
-	model.CustomerID,
-	model.Currency,
-	time.Time,
-) error {
-	return nil
-}
+var _ NewCreditUsageGuard = (*purchasegate.Guard)(nil)

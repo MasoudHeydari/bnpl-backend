@@ -16,7 +16,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalIDs(t *testing.T) {
@@ -162,7 +162,7 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 		installment:           installmentRepo,
 		checkoutPaymentClient: checkoutClient,
 		clock:                 adapterclock.NewFixed(now, time.UTC),
-		merchantSettlement:    merchantsettlementuc.Disabled{},
+		merchantSettlement:    contractfixture.Settlement{},
 	}
 
 	err := uc.EnsureMerchantEntitlement(ctx, contractID)
@@ -283,7 +283,7 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 		checkoutPolicies:      checkoutPolicies,
 		installment:           installmentRepo,
 		checkoutPaymentClient: checkoutClient,
-		merchantSettlement:    merchantsettlementuc.Disabled{},
+		merchantSettlement:    contractfixture.Settlement{},
 	}
 
 	_, err := uc.recordMerchantEntitlement(ctx, contractID, model.PaymentPendingContractStatus)

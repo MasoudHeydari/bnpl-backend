@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -41,12 +42,77 @@ type runtimeSnapshot struct {
 	snapshot *dynamicpolicy.Snapshot
 }
 
-func NewRuntime(store repo.ManagedPolicy, registry *dynamicpolicy.Registry, clk clock.Clock) (*Runtime, error) {
-	if store == nil || registry == nil || clk == nil {
-		return nil, fmt.Errorf("managed runtime requires store, registry and clock")
+// NewRuntime constructs the managed policy runtime with its immutable checkout stores.
+func NewRuntime(
+	store repo.ManagedPolicy,
+	registry *dynamicpolicy.Registry,
+	clk clock.Clock,
+	allocations repo.CheckoutDecisionAllocation,
+	plans repo.FinancingPlan,
+) (*Runtime, error) {
+	runtime := &Runtime{
+		store:    store,
+		registry: registry,
+		clock:    clk,
+		cache:    make(map[string]runtimeSnapshot),
+		history:  make(map[historicalKey]model.ManagedPolicyVersion),
+		checkoutHistory: checkoutHistory{
+			allocations: allocations,
+			plans:       plans,
+		},
+	}
+	if err := runtime.Validate(); err != nil {
+		return nil, err
 	}
 
-	return &Runtime{store: store, registry: registry, clock: clk, cache: make(map[string]runtimeSnapshot), history: make(map[historicalKey]model.ManagedPolicyVersion)}, nil
+	return runtime, nil
+}
+
+// Validate rejects an uninitialized runtime during use-case construction.
+func (r *Runtime) Validate() error {
+	const op = "policymanagementuc.Runtime.Validate"
+
+	if r == nil {
+		return fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	if missingRuntimeDependency(r.store) {
+		return fmt.Errorf("%s: managed policy repository is required", op)
+	}
+
+	if r.registry == nil {
+		return fmt.Errorf("%s: evaluator registry is required", op)
+	}
+
+	if missingRuntimeDependency(r.clock) {
+		return fmt.Errorf("%s: clock is required", op)
+	}
+
+	if missingRuntimeDependency(r.checkoutHistory.allocations) {
+		return fmt.Errorf("%s: checkout decision allocation repository is required", op)
+	}
+
+	if missingRuntimeDependency(r.checkoutHistory.plans) {
+		return fmt.Errorf("%s: financing plan repository is required", op)
+	}
+
+	return nil
+}
+
+// Interface dependencies can hold a typed nil even when the interface is non-nil.
+func missingRuntimeDependency(dependency any) bool {
+	if dependency == nil {
+		return true
+	}
+
+	value := reflect.ValueOf(dependency)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+
+	default:
+		return false
+	}
 }
 
 // Resolve holds a shared family lock until the enclosing transaction commits.

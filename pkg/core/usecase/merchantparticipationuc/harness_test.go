@@ -114,6 +114,8 @@ func newHarness(t *testing.T, destination string) *harness {
 		commandreceiptfixture.New(),
 		&fakeReferenceVersions{},
 		&fakeEvidence{},
+		&unexpectedAgreementRepository{},
+		&unexpectedParticipationStatusWriter{},
 	)
 	require.NoError(t, err)
 
@@ -576,3 +578,27 @@ type fakeEvidence struct {
 
 func (f *fakeEvidence) Tx(repo.Tx) repo.ManagedPolicyTx                                { return f }
 func (*fakeEvidence) InsertDecisionReason(context.Context, model.DecisionReason) error { return nil }
+
+// Activation uses real PostgreSQL repositories in the integration suite.
+// Other operations must not touch these activation-only dependencies.
+type unexpectedAgreementRepository struct{}
+
+func (*unexpectedAgreementRepository) Conn(repo.Conn) repo.AgreementConnQueryer {
+	panic("unexpected agreement repository connection")
+}
+
+func (*unexpectedAgreementRepository) Tx(repo.Tx) repo.AgreementTxQueryer {
+	panic("unexpected agreement repository transaction")
+}
+
+type unexpectedParticipationStatusWriter struct{}
+
+func (*unexpectedParticipationStatusWriter) ChangeParticipationStatus(
+	context.Context,
+	repo.Tx,
+	model.MerchantProfileID,
+	model.MerchantStatus,
+	time.Time,
+) (model.MerchantProfile, error) {
+	panic("unexpected participation status write")
+}

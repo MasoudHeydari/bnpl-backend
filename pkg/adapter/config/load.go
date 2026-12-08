@@ -40,10 +40,8 @@ import (
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	coreobjectstorage "github.com/parstis/bnpl-backend/pkg/core/objectstorage"
 	corepdf "github.com/parstis/bnpl-backend/pkg/core/pdf"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
@@ -65,6 +63,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/outboxpublisheruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptexpirationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptreconciliationuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/sagaexecutoruc"
 )
 
@@ -284,7 +283,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 	decisionRepo repo.Decision,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	checkoutPolicies *checkout.Registry,
-	policyAssignment repo.PolicyAssignment,
+	managedRuntime *policymanagementuc.Runtime,
 	decision *decisionuc.UseCase,
 	contractUC *contractuc.UseCase,
 	outbox repo.Outbox,
@@ -326,7 +325,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 		decisionRepo,
 		checkoutDecisionAllocation,
 		checkoutPolicies,
-		policyAssignment,
+		managedRuntime,
 		decision,
 		contractUC,
 		outbox,
@@ -458,14 +457,12 @@ func (c *Config) NewDecisionUseCase(
 	financingPlan repo.FinancingPlan,
 	agreement repo.Agreement,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
-	policyAssignment repo.PolicyAssignment,
 	installment repo.Installment,
 	installmentCharge repo.InstallmentCharge,
 	outbox repo.Outbox,
 	clk clock.Clock,
 	fingerprintHasher fingerprint.Hasher,
 	checkoutPolicies *checkout.Registry,
-	defaultCheckoutPolicyRef policy.Ref,
 	idGenerator identifier.Generator,
 	jurisdictions domaincapability.OriginationJurisdictions,
 	businessMetrics coremetrics.BusinessMetrics,
@@ -473,6 +470,7 @@ func (c *Config) NewDecisionUseCase(
 	reference merchant.ReferenceClient,
 	versions repo.MerchantReferenceVersions,
 	observer decisionuc.Observer,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*decisionuc.UseCase, error) {
 	return c.Usecases.Decision.newUseCase(
 		pool,
@@ -486,14 +484,12 @@ func (c *Config) NewDecisionUseCase(
 		financingPlan,
 		agreement,
 		checkoutDecisionAllocation,
-		policyAssignment,
 		installment,
 		installmentCharge,
 		outbox,
 		clk,
 		fingerprintHasher,
 		checkoutPolicies,
-		defaultCheckoutPolicyRef,
 		c.AuditEventsTopic(),
 		idGenerator,
 		jurisdictions,
@@ -502,6 +498,7 @@ func (c *Config) NewDecisionUseCase(
 		reference,
 		versions,
 		observer,
+		managedRuntime,
 	)
 }
 
@@ -515,6 +512,7 @@ func (c *Config) NewInstallmentLifecycleUseCase(
 	idGenerator identifier.Generator,
 	businessMetrics coremetrics.BusinessMetrics,
 	observer installmentlifecycleuc.Observer,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*installmentlifecycleuc.UseCase, error) {
 	return c.Usecases.Installment.newLifecycleUseCase(
 		pool,
@@ -526,6 +524,7 @@ func (c *Config) NewInstallmentLifecycleUseCase(
 		idGenerator,
 		businessMetrics,
 		observer,
+		managedRuntime,
 	)
 }
 
@@ -603,6 +602,8 @@ func (c *Config) NewContractCancellationSagaDefinition(
 	creditAccount repo.CreditAccount,
 	client extcontractcancellation.Client,
 	clk clock.Clock,
+	merchantSettlement contractuc.MerchantSettlementPlanner,
+	customerProfile repo.CustomerProfile,
 ) (saga.Definition, error) {
 	return newCancellationSagaDefinition(
 		pool,
@@ -611,6 +612,8 @@ func (c *Config) NewContractCancellationSagaDefinition(
 		client,
 		clk,
 		c.Usecases.Sagas.ContractCancellation,
+		merchantSettlement,
+		customerProfile,
 	)
 }
 
@@ -647,6 +650,10 @@ func (c *Config) NewContractUseCase(
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard contractuc.NewCreditUsageGuard,
 	observer contractuc.Observer,
+	managedRuntime *policymanagementuc.Runtime,
+	merchantAdmission contractuc.MerchantAdmission,
+	merchantSettlement contractuc.MerchantSettlementPlanner,
+	hostedCheckoutSync contractuc.HostedCheckoutSync,
 ) (*contractuc.UseCase, error) {
 	notificationCommandsTopic := strings.TrimSpace(c.Infrastructure.Messaging.Kafka.Topics.NotificationCommands)
 	if notificationCommandsTopic == "" {
@@ -683,6 +690,10 @@ func (c *Config) NewContractUseCase(
 		c.Usecases.Sagas.ContractCancellation,
 		newCreditUsageGuard,
 		observer,
+		managedRuntime,
+		merchantAdmission,
+		merchantSettlement,
+		hostedCheckoutSync,
 	)
 }
 
@@ -828,19 +839,16 @@ func (c *Config) NewCustomerCreditUseCase(
 	fingerprintHasher fingerprint.Hasher,
 	creditAssessmentClient extcreditassessment.Client,
 	customerResolver extcustomer.Resolver,
-	policyAssignment repo.PolicyAssignment,
-	initialLimitPolicies *initialcreditlimit.Registry,
-	defaultInitialLimitRef policy.Ref,
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,
 	observer customercredituc.Observer,
 	sharedCredit repo.SharedCredit,
 	creditAllocation repo.CreditAllocation,
-	monthlyLimitRef policy.Ref,
 	logger corelog.Logger,
 	purchaseGate purchasegate.Decider,
 	orgGuarantee purchasegate.OrganizationalGuarantee,
 	creditOwners repo.CreditOwner,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*customercredituc.UseCase, error) {
 	return c.Usecases.CustomerCredit.newUseCase(
 		pool,
@@ -855,20 +863,17 @@ func (c *Config) NewCustomerCreditUseCase(
 		fingerprintHasher,
 		creditAssessmentClient,
 		customerResolver,
-		policyAssignment,
-		initialLimitPolicies,
-		defaultInitialLimitRef,
 		c.AuditEventsTopic(),
 		idGenerator,
 		collectionsPolicy,
 		observer,
 		sharedCredit,
 		creditAllocation,
-		monthlyLimitRef,
 		logger,
 		purchaseGate,
 		orgGuarantee,
 		creditOwners,
+		managedRuntime,
 	)
 }
 

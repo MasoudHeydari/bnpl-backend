@@ -3,6 +3,7 @@ package merchantsettlementuc
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -32,9 +33,27 @@ type PolicyResolver interface {
 		tx repo.Tx,
 		query policymanagementuc.MerchantSettlementQuery,
 	) (settlementpolicy.Evaluator, policy.Ref, error)
+}
 
-	// HistoricalMerchantSettlement loads the exact merchant_settlement
-	// version a pinned quote references, independent of current assignments.
+// AgreementRepository binds reads of the original accepted instrument to the
+// caller's transaction. It does not resolve the current merchant agreement.
+type AgreementRepository interface {
+	Tx(repo.Tx) repo.AgreementTxQueryer
+}
+
+// HistoricalCommissionEvaluator loads the exact accepted version independently
+// of current assignments.
+type HistoricalCommissionEvaluator interface {
+	HistoricalMerchantCommission(
+		ctx context.Context,
+		q repo.Queryer,
+		ref policy.Ref,
+	) (merchantcommission.Evaluator, error)
+}
+
+// HistoricalSettlementEvaluator loads the exact settlement schedule referenced
+// by the accepted agreement or by an existing quote.
+type HistoricalSettlementEvaluator interface {
 	HistoricalMerchantSettlement(
 		ctx context.Context,
 		q repo.Queryer,
@@ -73,8 +92,9 @@ type Settings struct {
 
 // UseCase owns merchant commission, settlement plans, and settlement payout.
 type UseCase struct {
-	agreement                  repo.Agreement
-	historicalCommission       historicalAgreementCommission
+	agreement                  AgreementRepository
+	historicalCommission       HistoricalCommissionEvaluator
+	historicalSettlement       HistoricalSettlementEvaluator
 	pool                       repo.Pool
 	commission                 repo.MerchantCommission
 	plan                       repo.MerchantSettlementPlan
@@ -100,7 +120,10 @@ func New(
 	contract repo.Contract,
 	merchantProfile repo.MerchantProfile,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
+	agreement AgreementRepository,
 	policies PolicyResolver,
+	historicalCommission HistoricalCommissionEvaluator,
+	historicalSettlement HistoricalSettlementEvaluator,
 	client extmerchantsettlement.Client,
 	clk clock.Clock,
 	logger log.Logger,
@@ -112,16 +135,44 @@ func New(
 		return nil, fmt.Errorf("%s: pool is required", op)
 	}
 
-	if commission == nil || plan == nil || installment == nil {
-		return nil, fmt.Errorf("%s: commission, plan, and installment repositories are required", op)
+	if commission == nil {
+		return nil, fmt.Errorf("%s: commission repository is required", op)
 	}
 
-	if contract == nil || merchantProfile == nil || checkoutDecisionAllocation == nil {
-		return nil, fmt.Errorf("%s: contract, merchant profile, and allocation repositories are required", op)
+	if plan == nil {
+		return nil, fmt.Errorf("%s: settlement plan repository is required", op)
 	}
 
-	if policies == nil {
-		return nil, fmt.Errorf("%s: policy resolver is required", op)
+	if installment == nil {
+		return nil, fmt.Errorf("%s: settlement installment repository is required", op)
+	}
+
+	if contract == nil {
+		return nil, fmt.Errorf("%s: contract repository is required", op)
+	}
+
+	if merchantProfile == nil {
+		return nil, fmt.Errorf("%s: merchant profile repository is required", op)
+	}
+
+	if checkoutDecisionAllocation == nil {
+		return nil, fmt.Errorf("%s: checkout allocation repository is required", op)
+	}
+
+	if nilDependency(agreement) {
+		return nil, fmt.Errorf("%s: agreement repository is required", op)
+	}
+
+	if nilDependency(policies) {
+		return nil, fmt.Errorf("%s: current policy resolver is required", op)
+	}
+
+	if nilDependency(historicalCommission) {
+		return nil, fmt.Errorf("%s: historical commission evaluator is required", op)
+	}
+
+	if nilDependency(historicalSettlement) {
+		return nil, fmt.Errorf("%s: historical settlement evaluator is required", op)
 	}
 
 	if client == nil {
@@ -165,10 +216,29 @@ func New(
 		contract:                   contract,
 		merchantProfile:            merchantProfile,
 		checkoutDecisionAllocation: checkoutDecisionAllocation,
+		agreement:                  agreement,
 		policies:                   policies,
+		historicalCommission:       historicalCommission,
+		historicalSettlement:       historicalSettlement,
 		client:                     client,
 		clock:                      clk,
 		logger:                     logger,
 		settings:                   settings,
 	}, nil
+}
+
+// nilDependency detects a typed nil held in a non-nil dependency interface.
+func nilDependency(dependency any) bool {
+	value := reflect.ValueOf(dependency)
+
+	switch value.Kind() {
+	case reflect.Invalid:
+		return true
+
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+
+	default:
+		return false
+	}
 }

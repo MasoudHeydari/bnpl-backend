@@ -16,16 +16,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// WithActivationRepositories wires the legal agreement and scoped profile writer.
-func (uc *UseCase) WithActivationRepositories(agreements repo.Agreement, writer repo.MerchantParticipationStatusWriter) error {
-	if agreements == nil || writer == nil {
-		return fmt.Errorf("merchant activation requires an agreement and participation writer")
-	}
-
-	uc.agreements, uc.statusWriter = agreements, writer
-	return nil
-}
-
 // ActivationInput is a trusted operator command for an approved participation.
 type ActivationInput struct {
 	Auth      permission.AuthContext
@@ -65,10 +55,6 @@ func (uc *UseCase) changeParticipationStatus(ctx context.Context, input Activati
 
 	if err := model.ValidateDecisionReasonCodes(input.ReasonCodes); err != nil {
 		return ReviewOutput{}, cerr.InvalidArgument(err)
-	}
-
-	if uc.statusWriter == nil || uc.agreements == nil {
-		return ReviewOutput{}, cerr.ServiceUnavailable(fmt.Errorf("merchant participation lifecycle is not configured"))
 	}
 
 	reasons := append([]string(nil), input.ReasonCodes...)

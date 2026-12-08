@@ -39,6 +39,8 @@ func (uc *UseCase) runCommand(
 	verifyExternal bool,
 	mutate func(context.Context, repo.Tx, decisionIdentity) (receiptResult, error),
 ) (Output, error) {
+	const op = "businesspartnermembershipuc.UseCase.runCommand"
+
 	if c.ID == uuid.Nil || c.Actor == uuid.Nil || c.Partner.IsZero() || c.Target == uuid.Nil {
 		return Output{}, cerr.InvalidArgument(fmt.Errorf("command_id, authenticated actor, business partner and command target are required"))
 	}
@@ -103,7 +105,7 @@ func (uc *UseCase) runCommand(
 				return respond(result, true)
 			}
 
-			return Output{}, fmt.Errorf("verify business partner outside transaction: %w", err)
+			return Output{}, fmt.Errorf("%s: verify business partner outside transaction: %w", op, err)
 		}
 	}
 

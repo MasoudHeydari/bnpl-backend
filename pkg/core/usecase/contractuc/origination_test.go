@@ -16,12 +16,14 @@ import (
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
 	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 type originationDeps struct {
@@ -29,6 +31,7 @@ type originationDeps struct {
 	conn                 *mock.Conn
 	tx                   *mock.Tx
 	customerProfile      *mock.CustomerProfile
+	customerProfileCQ    *mock.CustomerProfileConnQueryer
 	customerProfileTx    *mock.CustomerProfileTxQueryer
 	merchantProfile      *mock.MerchantProfile
 	merchantProfileTx    *mock.MerchantProfileTxQueryer
@@ -41,6 +44,7 @@ type originationDeps struct {
 	contractTx           *mock.ContractTxQueryer
 	contractCQ           *mock.ContractConnQueryer
 	allocation           *mock.CheckoutDecisionAllocation
+	allocationCQ         *mock.CheckoutDecisionAllocationConnQueryer
 	allocationTx         *mock.CheckoutDecisionAllocationTxQueryer
 	installment          *mock.Installment
 	installmentTx        *mock.InstallmentTxQueryer
@@ -64,6 +68,7 @@ func newOriginationDeps(t *testing.T, now time.Time) originationDeps {
 		conn:                 mock.NewConn(t),
 		tx:                   mock.NewTx(t),
 		customerProfile:      mock.NewCustomerProfile(t),
+		customerProfileCQ:    mock.NewCustomerProfileConnQueryer(t),
 		customerProfileTx:    mock.NewCustomerProfileTxQueryer(t),
 		merchantProfile:      mock.NewMerchantProfile(t),
 		merchantProfileTx:    mock.NewMerchantProfileTxQueryer(t),
@@ -76,6 +81,7 @@ func newOriginationDeps(t *testing.T, now time.Time) originationDeps {
 		contractTx:           mock.NewContractTxQueryer(t),
 		contractCQ:           mock.NewContractConnQueryer(t),
 		allocation:           mock.NewCheckoutDecisionAllocation(t),
+		allocationCQ:         mock.NewCheckoutDecisionAllocationConnQueryer(t),
 		allocationTx:         mock.NewCheckoutDecisionAllocationTxQueryer(t),
 		installment:          mock.NewInstallment(t),
 		installmentTx:        mock.NewInstallmentTxQueryer(t),
@@ -139,12 +145,14 @@ func (d originationDeps) newUseCase(t *testing.T) *UseCase {
 		lognoop.New(),
 		metricsnoop.New(),
 		false,
-		AllowAllNewCreditUsage{},
+		contractfixture.PersonalCreditUsage{},
 		newTestObserver(t),
+		testManagedPolicies(t, d.clock),
+		d.merchantAdmissionFixture(),
+		contractfixture.Settlement{},
+		contractfixture.NoHostedCheckout{},
 	)
 	require.NoError(t, err)
-
-	wireManagedPolicies(t, uc, d.clock)
 
 	return uc
 }
@@ -166,6 +174,43 @@ func (d originationDeps) expectDecisionPolicyConn(
 		PolicyID:      policyID,
 		PolicyVersion: policyVersion,
 	}, nil).Once()
+}
+
+func (d originationDeps) merchantAdmissionFixture() contractfixture.Admission {
+	return contractfixture.Admission{
+		Outlet: func(_ context.Context, _ repo.Conn, allocation model.CheckoutDecisionAllocation) (model.MerchantOutlet, error) {
+			return model.MerchantOutlet{MerchantProfileID: allocation.MerchantProfileID}, nil
+		},
+		Fresh: func(context.Context, model.MerchantOutlet, model.PurchaseChannel) (extmerchant.AdmissionEvidence, error) {
+			return extmerchant.AdmissionEvidence{}, nil
+		},
+		Check: func(ctx context.Context, tx repo.Tx, allocation model.CheckoutDecisionAllocation, _ extmerchant.AdmissionEvidence) (model.MerchantProfile, error) {
+			profilesQ := d.merchantProfile.Tx(tx)
+			return profilesQ.GetByID(ctx, allocation.MerchantProfileID)
+		},
+	}
+}
+
+func (d originationDeps) expectInitialAdmissionCandidate(
+	ctx context.Context,
+	decisionID model.DecisionID,
+	subjectID model.ExternalSubjectID,
+	customerID model.CustomerID,
+	allocation model.CheckoutDecisionAllocation,
+) {
+	d.contract.EXPECT().Conn(d.conn).Return(d.contractCQ).Once()
+	d.contractCQ.EXPECT().GetByDecisionID(ctx, decisionID).
+		Return(model.Contract{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
+	d.customerProfile.EXPECT().Conn(d.conn).Return(d.customerProfileCQ).Once()
+	d.customerProfileCQ.EXPECT().GetByExternalSubjectID(ctx, subjectID).
+		Return(model.CustomerProfile{ID: customerID}, nil).Once()
+	d.allocation.EXPECT().Conn(d.conn).Return(d.allocationCQ).Once()
+	d.allocationCQ.EXPECT().GetByDecisionID(ctx, decisionID).Return(allocation, nil).Once()
+}
+
+func (d originationDeps) expectExistingAdmissionCandidate(ctx context.Context, decisionID model.DecisionID) {
+	d.contract.EXPECT().Conn(d.conn).Return(d.contractCQ).Once()
+	d.contractCQ.EXPECT().GetByDecisionID(ctx, decisionID).Return(model.Contract{DecisionID: decisionID}, nil).Once()
 }
 
 func (d originationDeps) expectPaymentPendingTxBindings(ctx context.Context) {
@@ -275,6 +320,19 @@ func TestPrepareCheckoutContract_PaymentBased_NewContractBlockedWhenOriginationD
 
 	v1 := checkoutv1.New().Ref()
 	deps.expectDecisionPolicyConn(ctx, decisionID, v1.ID, v1.Version)
+	witness := model.CheckoutDecisionAllocation{
+		DecisionID:        decisionID,
+		CustomerID:        customerID,
+		MerchantProfileID: merchantProfileID,
+		PurchaseChannel:   model.OnlinePurchaseChannel,
+	}
+	deps.expectInitialAdmissionCandidate(
+		ctx,
+		decisionID,
+		externalSubjectID,
+		customerID,
+		witness,
+	)
 	deps.expectPaymentPendingTxBindings(ctx)
 
 	deps.customerProfileTx.EXPECT().
@@ -388,6 +446,7 @@ func TestPrepareCheckoutContract_PaymentBased_ExistingContractReplayAfterOrigina
 
 	v1 := checkoutv1.New().Ref()
 	deps.expectDecisionPolicyConn(ctx, decisionID, v1.ID, v1.Version)
+	deps.expectExistingAdmissionCandidate(ctx, decisionID)
 	deps.expectPaymentPendingTxBindings(ctx)
 
 	deps.customerProfileTx.EXPECT().
@@ -518,6 +577,13 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 
 	v1 := checkoutv1.New().Ref()
 	deps.expectDecisionPolicyConn(ctx, decisionID, v1.ID, v1.Version)
+	deps.expectInitialAdmissionCandidate(
+		ctx,
+		decisionID,
+		externalSubjectID,
+		customerID,
+		allocation,
+	)
 	deps.expectPaymentPendingTxBindings(ctx)
 
 	deps.customerProfileTx.EXPECT().
@@ -627,6 +693,19 @@ func TestPrepareCheckoutContract_MerchantFunding_NewContractBlockedWhenOriginati
 
 	v2 := checkoutv2.New().Ref()
 	deps.expectDecisionPolicyConn(ctx, decisionID, v2.ID, v2.Version)
+	witness := model.CheckoutDecisionAllocation{
+		DecisionID:        decisionID,
+		CustomerID:        customerID,
+		MerchantProfileID: merchantProfileID,
+		PurchaseChannel:   model.OnlinePurchaseChannel,
+	}
+	deps.expectInitialAdmissionCandidate(
+		ctx,
+		decisionID,
+		externalSubjectID,
+		customerID,
+		witness,
+	)
 	deps.expectMerchantFundingTxBindings(ctx)
 
 	deps.customerProfileTx.EXPECT().
@@ -701,6 +780,7 @@ func TestPrepareCheckoutContract_MerchantFunding_ExistingContractResumeAfterOrig
 
 	v2 := checkoutv2.New().Ref()
 	deps.expectDecisionPolicyConn(ctx, decisionID, v2.ID, v2.Version)
+	deps.expectExistingAdmissionCandidate(ctx, decisionID)
 	deps.expectMerchantFundingTxBindings(ctx)
 
 	existing := model.Contract{

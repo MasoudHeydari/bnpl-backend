@@ -227,6 +227,14 @@ func (q personalCreditOwnersQ) LockCreditStateByCustomer(ctx context.Context, id
 
 type unusedProfiles struct{ repo.CustomerProfile }
 
+type unusedCheckoutGuarantee struct {
+	purchasegate.AllowOrganizationalGuarantee
+}
+
+func (unusedCheckoutGuarantee) ResolveForOwner(context.Context, repo.Tx, model.CreditOwnerID, model.Currency) (*model.AgreementID, error) {
+	return nil, errors.New("unexpected organizational guarantee lookup")
+}
+
 func (personalCreditOwnersQ) SetCreditScope(context.Context, model.CreditOwnerID, *model.CreditScope, *model.BusinessPartnerMembershipID) error {
 	return errors.New("unexpected SetCreditScope")
 }
@@ -245,7 +253,7 @@ func TestGuardSuspendedMembershipBlocksBeforeInnerGuard(t *testing.T) {
 		inner,
 		personalCreditOwners{},
 		unusedProfiles{},
-		purchasegate.AllowOrganizationalGuarantee{},
+		unusedCheckoutGuarantee{},
 	)
 	require.NoError(t, err)
 
@@ -277,7 +285,7 @@ func TestGuardReactivatedMembershipKeepsCollectionsRestriction(t *testing.T) {
 		inner,
 		personalCreditOwners{},
 		unusedProfiles{},
-		purchasegate.AllowOrganizationalGuarantee{},
+		unusedCheckoutGuarantee{},
 	)
 	require.NoError(t, err)
 
@@ -301,7 +309,7 @@ func TestNewGuardRequiresDependencies(t *testing.T) {
 		&fakeInner{},
 		personalCreditOwners{},
 		unusedProfiles{},
-		purchasegate.AllowOrganizationalGuarantee{},
+		unusedCheckoutGuarantee{},
 	)
 	require.Error(t, err)
 
@@ -310,7 +318,7 @@ func TestNewGuardRequiresDependencies(t *testing.T) {
 		nil,
 		personalCreditOwners{},
 		unusedProfiles{},
-		purchasegate.AllowOrganizationalGuarantee{},
+		unusedCheckoutGuarantee{},
 	)
 	require.Error(t, err)
 
@@ -319,7 +327,7 @@ func TestNewGuardRequiresDependencies(t *testing.T) {
 		&fakeInner{},
 		nil,
 		unusedProfiles{},
-		purchasegate.AllowOrganizationalGuarantee{},
+		unusedCheckoutGuarantee{},
 	)
 	require.Error(t, err)
 

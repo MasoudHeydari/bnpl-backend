@@ -31,7 +31,8 @@ func (uc *UseCase) generateFingerprint(canonicalData []byte) (string, error) {
 func (uc *UseCase) openDecisionFingerprint(
 	customerID model.CustomerID,
 	triggerInstallmentIDs []model.InstallmentID,
-	governing ...string,
+	policyID string,
+	policyVersion string,
 ) (string, error) {
 	ids := make([]string, 0, len(triggerInstallmentIDs))
 	for _, id := range triggerInstallmentIDs {
@@ -40,12 +41,8 @@ func (uc *UseCase) openDecisionFingerprint(
 
 	sort.Strings(ids)
 
-	id, version := uc.policies.Current.ID(), uc.policies.Current.Version()
-	if len(governing) == 2 {
-		id, version = governing[0], governing[1]
-	}
 	raw := strings.Join([]string{
-		id, version,
+		policyID, policyVersion,
 		customerID.String(),
 		strings.Join(ids, ","),
 	}, "|")
@@ -56,14 +53,11 @@ func (uc *UseCase) openDecisionFingerprint(
 func (uc *UseCase) recoverDecisionFingerprint(
 	episodeID model.DefaultEpisodeID,
 	priorDecisionID model.DecisionID,
-	governing ...string,
+	policyID string,
+	policyVersion string,
 ) (string, error) {
-	id, version := uc.policies.Current.ID(), uc.policies.Current.Version()
-	if len(governing) == 2 {
-		id, version = governing[0], governing[1]
-	}
 	raw := strings.Join([]string{
-		id, version,
+		policyID, policyVersion,
 		"recover",
 		episodeID.String(),
 		priorDecisionID.String(),

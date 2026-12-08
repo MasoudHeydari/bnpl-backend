@@ -16,9 +16,11 @@ import (
 // Fingerprint hashes canonical JSON. The caller must include the authenticated
 // actor and every business input (including target) and must not log the payload.
 func Fingerprint(input any) (string, error) {
+	const op = "commandreceipt.Fingerprint"
+
 	raw, err := json.Marshal(input)
 	if err != nil {
-		return "", fmt.Errorf("encode command fingerprint: %w", err)
+		return "", fmt.Errorf("%s: encode command fingerprint: %w", op, err)
 	}
 
 	sum := sha256.Sum256(raw)
@@ -28,13 +30,15 @@ func Fingerprint(input any) (string, error) {
 
 // Decode checks that the original operation and intent match before decoding.
 func Decode[T any](receipt repo.CommandReceipt, operation, fingerprint string) (T, error) {
+	const op = "commandreceipt.Decode"
+
 	var out T
 	if receipt.Operation != operation || receipt.Fingerprint != fingerprint {
 		return out, cerr.IdempotencyConflict(fmt.Errorf("command_id was already used for a different command"))
 	}
 
 	if err := json.Unmarshal(receipt.Result, &out); err != nil {
-		return out, fmt.Errorf("decode committed command result: %w", err)
+		return out, fmt.Errorf("%s: decode committed command result: %w", op, err)
 	}
 
 	return out, nil
@@ -43,9 +47,11 @@ func Decode[T any](receipt repo.CommandReceipt, operation, fingerprint string) (
 // Save writes the exact result. Call it in the same transaction as the mutation
 // after acquiring the command lock; a failure must abort that transaction.
 func Save[T any](ctx context.Context, store repo.CommandReceipts, tx repo.Tx, id uuid.UUID, operation, fingerprint string, result T) error {
+	const op = "commandreceipt.Save"
+
 	raw, err := json.Marshal(result)
 	if err != nil {
-		return fmt.Errorf("encode command result: %w", err)
+		return fmt.Errorf("%s: encode command result: %w", op, err)
 	}
 
 	return store.Insert(ctx, tx, repo.CommandReceipt{ID: id, Operation: operation, Fingerprint: fingerprint, Result: raw})

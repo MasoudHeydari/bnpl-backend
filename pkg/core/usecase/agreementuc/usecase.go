@@ -92,8 +92,16 @@ func New(
 		return nil, fmt.Errorf("%s: clock is required", op)
 	}
 
-	if merchantProfiles == nil || commandReceipts == nil || generationSource == nil {
-		return nil, fmt.Errorf("%s: merchant profiles, command receipts, and generation source are required", op)
+	if merchantProfiles == nil {
+		return nil, fmt.Errorf("%s: merchant profile repository is required", op)
+	}
+
+	if commandReceipts == nil {
+		return nil, fmt.Errorf("%s: command receipts repository is required", op)
+	}
+
+	if generationSource == nil {
+		return nil, fmt.Errorf("%s: agreement generation source is required", op)
 	}
 
 	if env == model.ProductionRuntimeEnvironment && objectstorage.IsDisabled(store) {

@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -183,10 +186,19 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 		return err
 	}))
 
+	// Keep the initial-credit policy effective throughout. The separate allocation
+	// rule alone changes from Deny to Allow and controls whether renewal proceeds.
+	seedCreditRequestTestInitialPolicy(t, ctx, pool, now)
 	clock := adapterclock.NewFixed(now, time.UTC)
 	registry, err := dynamicpolicy.NewRegistry(initialcreditlimit.Family())
 	require.NoError(t, err)
-	runtime, err := policymanagementuc.NewRuntime(managedpolicyrp.New(), registry, clock)
+	runtime, err := policymanagementuc.NewRuntime(
+		managedpolicyrp.New(),
+		registry,
+		clock,
+		checkoutdecisionallocationrp.New(),
+		financingplanrp.New(),
+	)
 	require.NoError(t, err)
 	gate, err := purchasegate.New(owners)
 	require.NoError(t, err)
@@ -394,7 +406,6 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 
 	allowedRule, err := putRule(model.FixedLimitCreditAllocationStrategy, 3, 1250)
 	require.NoError(t, err)
-	uc.initialCredit = requestTestInitialCredit{}
 	uc.outbox, uc.idGenerator, uc.auditDestination = outboxrp.New(), enrollmentDecisionIDs{}, "bnpl.audit.events.v1"
 	approved := submit(profiles[0])
 	require.Equal(t, AssignInitialLimitResultCreated, approved.Result)

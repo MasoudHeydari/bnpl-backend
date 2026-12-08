@@ -6,11 +6,22 @@ import (
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
+
+// MerchantAdmission refreshes external references before a transaction and
+// checks current eligibility under the same transaction as the first Contract.
+type MerchantAdmission interface {
+	Validate() error
+	OutletForPreflight(context.Context, repo.Conn, model.CheckoutDecisionAllocation) (model.MerchantOutlet, error)
+	Preflight(context.Context, model.MerchantOutlet, model.PurchaseChannel) (extmerchant.AdmissionEvidence, error)
+	RequireCurrent(context.Context, repo.Tx, model.CheckoutDecisionAllocation, extmerchant.AdmissionEvidence) (model.MerchantProfile, error)
+}
+
+var _ MerchantAdmission = (*merchantadmission.Guard)(nil)
 
 type candidateAdmission struct {
 	outlet   model.MerchantOutlet
@@ -26,6 +37,8 @@ func (uc *UseCase) admissionCandidate(
 	conn repo.Conn,
 	input CreateContractInput,
 ) (candidateAdmission, error) {
+	const op = "contractuc.UseCase.admissionCandidate"
+
 	contractQ := uc.contract.Conn(conn)
 	_, err := contractQ.GetByDecisionID(ctx, input.DecisionID)
 	if err == nil {
@@ -33,7 +46,7 @@ func (uc *UseCase) admissionCandidate(
 	}
 
 	if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return candidateAdmission{}, fmt.Errorf("peek existing contract before merchant admission: %w", err)
+		return candidateAdmission{}, fmt.Errorf("%s: peek existing contract before merchant admission: %w", op, err)
 	}
 
 	profileQ := uc.customerProfile.Conn(conn)
@@ -68,33 +81,23 @@ func (uc *UseCase) requireMerchantAdmission(
 	input CreateContractInput,
 	allocation model.CheckoutDecisionAllocation,
 ) (model.MerchantProfile, error) {
-	if uc.merchantAdmission == nil {
-		// Isolated use-case fixtures predate final merchant admission. Runtime
-		// composition always installs the required concrete guard.
-		merchantQ := uc.merchantProfile.Tx(tx)
-
-		return merchantQ.GetByID(ctx, allocation.MerchantProfileID)
-	}
-
 	if input.admissionErr != nil {
 		return model.MerchantProfile{}, input.admissionErr
 	}
 
-	if guarantees, ok := uc.newCreditUsageGuard.(purchasegate.GuaranteeEvidenceResolver); ok {
-		guaranteeID, err := guarantees.ResolveGuaranteeForCheckout(
-			ctx,
-			tx,
-			allocation.CustomerID,
-			allocation.Currency,
-			uc.clock.Now().UTC(),
-		)
-		if err != nil {
-			return model.MerchantProfile{}, err
-		}
+	guaranteeID, err := uc.newCreditUsageGuard.ResolveGuaranteeForCheckout(
+		ctx,
+		tx,
+		allocation.CustomerID,
+		allocation.Currency,
+		uc.clock.Now().UTC(),
+	)
+	if err != nil {
+		return model.MerchantProfile{}, err
+	}
 
-		if !model.SameOptionalAgreementID(allocation.GuaranteeAgreementID, guaranteeID) {
-			return model.MerchantProfile{}, cerr.Conflict(fmt.Errorf("offer sponsor agreement no longer governs new checkout: %w", merchantadmission.ErrDenied))
-		}
+	if !model.SameOptionalAgreementID(allocation.GuaranteeAgreementID, guaranteeID) {
+		return model.MerchantProfile{}, cerr.Conflict(fmt.Errorf("offer sponsor agreement no longer governs new checkout: %w", merchantadmission.ErrDenied))
 	}
 
 	return uc.merchantAdmission.RequireCurrent(ctx, tx, allocation, input.admissionEvidence)

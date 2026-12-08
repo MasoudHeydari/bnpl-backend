@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -29,7 +32,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
-	initialv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -50,12 +52,26 @@ func (g requestTestGuarantee) AssertForLimit(context.Context, repo.Tx, model.Cre
 	return g.failure
 }
 
-type requestTestInitialCredit struct {
-	failure error
-}
+// seedCreditRequestTestInitialPolicy supplies a real published policy, so the
+// grant writes the same managed decision provenance as production.
+func seedCreditRequestTestInitialPolicy(t *testing.T, ctx context.Context, pool *postgres.Pool, now time.Time) {
+	t.Helper()
 
-func (s requestTestInitialCredit) CurrentInitialCredit(context.Context, repo.Tx, model.CreditKind, model.Currency, model.CreditAllocationScope, model.CreditOwnerID) (initialcreditlimit.Policy, error) {
-	return initialv1.New(), s.failure
+	_, err := pool.Exec(ctx, `WITH ids AS (SELECT gen_random_uuid() AS id, gen_random_uuid() AS actor),
+p AS (
+  INSERT INTO policies(id,family,code,name,created_by,created_at)
+  SELECT id,$1,'credit_request_fixture','Test initial credit',actor,$2 FROM ids RETURNING id,created_by
+), v AS (
+  INSERT INTO policy_versions(id,policy_id,version,revision,schema_version,evaluator_version,configuration,created_by,created_at,updated_at,updated_by,published_at,published_by)
+  SELECT id,id,1,2,1,'v1','{"default_amount_minor":100000000,"max_amount_minor":2000000000,"valid_days":365}'::jsonb,created_by,$2,$2,created_by,$2,created_by FROM p RETURNING id,created_by
+), a AS (
+  INSERT INTO policy_assignments(managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,valid_from,created_by,created_at,updated_at)
+  SELECT id,$1,id::text,'1','global','*',$2,created_by::text,$2,$2 FROM v RETURNING policy_family
+)
+INSERT INTO policy_family_revisions(family,revision)
+SELECT policy_family,1 FROM a
+ON CONFLICT(family) DO UPDATE SET revision=policy_family_revisions.revision+1`, initialcreditlimit.FamilyCode, now)
+	require.NoError(t, err)
 }
 
 func newCreditRequestTestPool(t *testing.T, ctx context.Context) *postgres.Pool {
@@ -183,9 +199,20 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 		}))
 		return out
 	}
+	runtimeClock := now
+	registry, err := dynamicpolicy.NewRegistry(initialcreditlimit.Family())
+	require.NoError(t, err)
+	runtime, err := policymanagementuc.NewRuntime(
+		managedpolicyrp.New(),
+		registry,
+		adapterclock.NewFixed(now, time.UTC),
+		checkoutdecisionallocationrp.New(),
+		financingplanrp.New(),
+	)
+	require.NoError(t, err)
 	uc := UseCase{
 		pool: pool, creditAllocation: requestStore, creditOwners: ownerStore, customerProfile: identityRepo,
-		clock: adapterclock.NewFixed(now, time.UTC),
+		clock: adapterclock.NewFixed(now, time.UTC), managedRuntime: runtime,
 	}
 	orig := insert()
 	require.Equal(t, int64(1), orig.ScopeGeneration)
@@ -427,18 +454,22 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 		return extcustomer.ResolveByMobileOutput{ExternalCustomerID: external, NationalCode: identity, Status: extcustomer.ActiveStatus}, nil
 	})
 	tests := []struct {
-		name, reason                    string
-		policyFailure, guaranteeFailure error
+		name, reason     string
+		configurePolicy  bool
+		guaranteeFailure error
 	}{
-		{name: "missing initial policy", reason: model.CreditRequestPolicyUnconfiguredReason, policyFailure: cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)},
-		{name: "missing guarantee", reason: model.CreditRequestGuaranteeMissingReason, guaranteeFailure: purchasegate.ErrGuaranteeRequired},
+		{name: "missing initial policy", reason: model.CreditRequestPolicyUnconfiguredReason},
+		{name: "missing guarantee", reason: model.CreditRequestGuaranteeMissingReason, configurePolicy: true, guaranteeFailure: purchasegate.ErrGuaranteeRequired},
 		{name: "replenishable capacity", reason: model.CreditRequestCapacityUnavailableReason, guaranteeFailure: purchasegate.ErrGuaranteeCapacityExceeded},
 		{name: "technical failure", reason: model.CreditRequestTechnicalRetryReason, guaranteeFailure: errors.New("fixture capacity store interrupted")},
 	}
 	for _, tc := range tests {
 		now = read(org.ID).NextAttemptAt.Add(time.Second)
 		uc.clock = adapterclock.NewFixed(now, time.UTC)
-		uc.initialCredit = requestTestInitialCredit{failure: tc.policyFailure}
+		if tc.configurePolicy {
+			seedCreditRequestTestInitialPolicy(t, ctx, pool, runtimeClock)
+		}
+
 		uc.orgGuarantee = requestTestGuarantee{failure: tc.guaranteeFailure}
 		_, err = uc.processCreditRequest(ctx, org.ID)
 		if tc.reason == model.CreditRequestTechnicalRetryReason {
@@ -459,10 +490,6 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 	now = read(org.ID).NextAttemptAt.Add(time.Second)
 	uc.clock = adapterclock.NewFixed(now, time.UTC)
 	uc.decision, uc.fingerprintHasher = decisions, sha256fingerprint.New()
-	registry, err := dynamicpolicy.NewRegistry(initialcreditlimit.Family())
-	require.NoError(t, err)
-	uc.managedRuntime, err = policymanagementuc.NewRuntime(managedpolicyrp.New(), registry, uc.clock)
-	require.NoError(t, err)
 	out, err = uc.processCreditRequest(ctx, org.ID)
 	require.NoError(t, err)
 	require.NotNil(t, out.CreditRequest)

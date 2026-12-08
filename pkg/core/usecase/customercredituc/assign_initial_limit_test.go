@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
+
 	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
 
 	"github.com/google/uuid"
@@ -21,9 +23,6 @@ import (
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
-	initialcreditlimitv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -40,58 +39,44 @@ func testRequestContext() context.Context {
 }
 
 type assignInitialLimitDeps struct {
-	t                  *testing.T
-	pool               *mock.Pool
-	conn               *mock.Conn
-	tx                 *mock.Tx
-	customerProfile    *mock.CustomerProfile
-	customerProfileTx  *mock.CustomerProfileTxQueryer
-	creditAccount      *mock.CreditAccount
-	creditAccountTx    *mock.CreditAccountProductTxQueryer
-	decision           *mock.Decision
-	decisionTx         *mock.DecisionTxQueryer
-	outbox             *mock.Outbox
-	outboxTx           *mock.OutboxTxQueryer
-	policyAssignment   *mock.PolicyAssignment
-	policyAssignmentTx *mock.PolicyAssignmentTxQueryer
-	idGenerator        *mock.IdentifierGenerator
-	creditAssessment   *mock.CreditAssessmentClient
-	customerResolver   *mock.CustomerResolver
-	clock              adapterclock.Fixed
-	registry           *initialcreditlimit.Registry
-	defaultPolicy      initialcreditlimit.Policy
+	t                 *testing.T
+	pool              *mock.Pool
+	conn              *mock.Conn
+	tx                *mock.Tx
+	customerProfile   *mock.CustomerProfile
+	customerProfileTx *mock.CustomerProfileTxQueryer
+	creditAccount     *mock.CreditAccount
+	creditAccountTx   *mock.CreditAccountProductTxQueryer
+	decision          *mock.Decision
+	decisionTx        *mock.DecisionTxQueryer
+	outbox            *mock.Outbox
+	outboxTx          *mock.OutboxTxQueryer
+	idGenerator       *mock.IdentifierGenerator
+	creditAssessment  *mock.CreditAssessmentClient
+	customerResolver  *mock.CustomerResolver
+	clock             adapterclock.Fixed
 }
 
 func newAssignInitialLimitDeps(t *testing.T, now time.Time) assignInitialLimitDeps {
 	t.Helper()
 
-	policy := initialcreditlimitv1.New()
-	registry, err := initialcreditlimit.NewRegistry(policy)
-	if err != nil {
-		panic(err)
-	}
-
 	return assignInitialLimitDeps{
-		t:                  t,
-		pool:               mock.NewPool(t),
-		conn:               mock.NewConn(t),
-		tx:                 mock.NewTx(t),
-		customerProfile:    mock.NewCustomerProfile(t),
-		customerProfileTx:  mock.NewCustomerProfileTxQueryer(t),
-		creditAccount:      mock.NewCreditAccount(t),
-		creditAccountTx:    mock.NewCreditAccountProductTxQueryer(t),
-		decision:           mock.NewDecision(t),
-		decisionTx:         mock.NewDecisionTxQueryer(t),
-		outbox:             mock.NewOutbox(t),
-		outboxTx:           mock.NewOutboxTxQueryer(t),
-		policyAssignment:   mock.NewPolicyAssignment(t),
-		policyAssignmentTx: mock.NewPolicyAssignmentTxQueryer(t),
-		idGenerator:        mock.NewIdentifierGenerator(t),
-		creditAssessment:   mock.NewCreditAssessmentClient(t),
-		customerResolver:   mock.NewCustomerResolver(t),
-		clock:              adapterclock.NewFixed(now, time.UTC),
-		registry:           registry,
-		defaultPolicy:      policy,
+		t:                 t,
+		pool:              mock.NewPool(t),
+		conn:              mock.NewConn(t),
+		tx:                mock.NewTx(t),
+		customerProfile:   mock.NewCustomerProfile(t),
+		customerProfileTx: mock.NewCustomerProfileTxQueryer(t),
+		creditAccount:     mock.NewCreditAccount(t),
+		creditAccountTx:   mock.NewCreditAccountProductTxQueryer(t),
+		decision:          mock.NewDecision(t),
+		decisionTx:        mock.NewDecisionTxQueryer(t),
+		outbox:            mock.NewOutbox(t),
+		outboxTx:          mock.NewOutboxTxQueryer(t),
+		idGenerator:       mock.NewIdentifierGenerator(t),
+		creditAssessment:  mock.NewCreditAssessmentClient(t),
+		customerResolver:  mock.NewCustomerResolver(t),
+		clock:             adapterclock.NewFixed(now, time.UTC),
 	}
 }
 
@@ -125,36 +110,23 @@ func (d assignInitialLimitDeps) newUseCase() *customercredituc.UseCase {
 		sha256fingerprint.New(),
 		d.creditAssessment,
 		d.customerResolver,
-		d.policyAssignment,
-		d.registry,
-		d.defaultPolicy.Ref(),
 		"bnpl.audit.events.v1",
 		d.idGenerator,
 		collectionsv2.New(time.UTC),
 		newTestObserver(d.t),
 		noExistingSharedCredit{},
 		disabledCreditAllocation{},
-		initialcreditcatalog.MonthlyRef(),
 		mock.NewLogger(d.t),
 		purchasegate.AllowAll{},
 		purchasegate.AllowOrganizationalGuarantee{},
 		personalRequestOwners{},
+		managedpolicyfixture.NewRuntime(d.t, d.clock),
 	)
 	if err != nil {
 		panic(err)
 	}
 
 	return uc
-}
-
-func (d assignInitialLimitDeps) expectPolicyAssignmentDefault(ctx context.Context) {
-	d.policyAssignment.EXPECT().Tx(d.tx).Return(d.policyAssignmentTx).Once()
-	d.policyAssignmentTx.EXPECT().GetActiveForCustomerOrOwner(
-		ctx,
-		testifymock.Anything,
-		model.InitialCreditLimitPolicyFamily,
-		testifymock.Anything,
-	).Return(model.PolicyAssignment{}, cerr.ResourceNotFound(errors.New("missing"))).Once()
 }
 
 func (d assignInitialLimitDeps) expectFetchSignals(ctx context.Context) {

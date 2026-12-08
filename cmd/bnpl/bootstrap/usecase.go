@@ -22,7 +22,6 @@ import (
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
-	initialcreditcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
@@ -213,6 +212,42 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.DependencyChecker,
 	)
 
+	policyRegistry, err := dynamicpolicy.NewRegistry(
+		merchantprovisioningv1.Family(),
+		initialcreditlimit.Family(),
+		reminderv1.Family(),
+		configuredcheckout.Family(),
+		collectionsv3.Family(),
+		merchantcommission.Family(),
+		customerfinancingfee.Family(),
+		merchantsettlement.Family(),
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: build managed policy registry: %w", op, err)
+	}
+
+	policyManagement, err := policymanagementuc.New(
+		a.Pool,
+		a.Repos.ManagedPolicy,
+		a.Repos.Decision,
+		a.Infrastructure.Clock,
+		policyRegistry,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct policy management: %w", op, err)
+	}
+
+	managedRuntime, err := policymanagementuc.NewRuntime(
+		a.Repos.ManagedPolicy,
+		policyRegistry,
+		a.Infrastructure.Clock,
+		a.Repos.CheckoutDecisionAllocation,
+		a.Repos.FinancingPlan,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct managed runtime: %w", op, err)
+	}
+
 	checkoutPolicies, err := checkoutcatalog.NewRegistry()
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize checkout policy registry: %w", op, err)
@@ -261,6 +296,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		collectionsBatchSize,
 		collectionsPolicies,
 		sharedCreditRepo,
+		managedRuntime,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize collections use case: %w", op, err)
@@ -315,9 +351,50 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize decision observer: %w", op, err)
 	}
 
-	admissionReference, err := merchant.NewTrackingReference(a.External.MerchantReferenceClient, a.Pool, a.Repos.MerchantReferenceVersions)
+	admissionReference, err := merchant.NewTrackingReference(
+		a.External.MerchantReferenceClient,
+		a.Pool,
+		a.Repos.MerchantReferenceVersions,
+	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct tracking reference: %w", op, err)
+	}
+
+	finalMerchantAdmission, err := merchantadmission.New(
+		a.Repos.MerchantProfile,
+		a.Repos.MerchantOutlet,
+		a.Repos.FinancingPlan,
+		a.Repos.MerchantFinancingEligibility,
+		a.Repos.MerchantPurchaseChannelEligibility,
+		a.Repos.Agreement,
+		a.Repos.MerchantReferenceVersions,
+		admissionReference,
+		a.Infrastructure.Clock,
+		managedRuntime,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: configure final merchant admission: %w", op, err)
+	}
+
+	merchantSettlementUseCase, err := a.Config.NewMerchantSettlementUseCase(
+		a.Pool,
+		a.Repos.MerchantCommission,
+		a.Repos.MerchantSettlementPlan,
+		a.Repos.MerchantSettlementInstallment,
+		a.Repos.Contract,
+		a.Repos.MerchantProfile,
+		a.Repos.CheckoutDecisionAllocation,
+		a.Repos.Agreement,
+		managedRuntime,
+		managedRuntime,
+		managedRuntime,
+		a.External.MerchantSettlementClient,
+		a.Infrastructure.Clock,
+		a.Infrastructure.Logger,
+		a.Infrastructure.IdentifierGenerator,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct merchant settlement use case: %w", op, err)
 	}
 
 	decisionUseCase, err := a.Config.NewDecisionUseCase(
@@ -332,14 +409,12 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.FinancingPlan,
 		a.Repos.Agreement,
 		a.Repos.CheckoutDecisionAllocation,
-		a.Repos.PolicyAssignment,
 		a.Repos.Installment,
 		a.Repos.InstallmentCharge,
 		a.Repos.Outbox,
 		a.Infrastructure.Clock,
 		a.Infrastructure.FingerprintHasher,
 		checkoutPolicies,
-		checkoutcatalog.DefaultRef(),
 		a.Infrastructure.IdentifierGenerator,
 		jurisdictions,
 		a.Infrastructure.Metrics,
@@ -347,6 +422,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		admissionReference,
 		a.Repos.MerchantReferenceVersions,
 		decisionObserver,
+		managedRuntime,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize decision use case: %w", op, err)
@@ -366,6 +442,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.IdentifierGenerator,
 		a.Infrastructure.Metrics,
 		installmentLifecycleObserver,
+		managedRuntime,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize installment lifecycle use case: %w", op, err)
@@ -415,13 +492,12 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.CreditAccount,
 		a.External.ContractCancellationClient,
 		a.Infrastructure.Clock,
+		merchantSettlementUseCase,
+		a.Repos.CustomerProfile,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize contract cancellation saga definition: %w", op, err)
 	}
-
-	cancellationSagaDefinition = cancellationSagaDefinition.(*contractuc.CancellationSagaDefinition).
-		WithCustomerSynchronization(a.Repos.CustomerProfile)
 
 	// Temporary executor covers cancellation until the confirmation definition
 	// is constructed (it depends on contractUC). Both definitions share the
@@ -441,6 +517,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize contract observer: %w", op, err)
 	}
 
+	hostedExpiry := contractuc.NewHostedCheckoutExpiryLink()
 	contractUseCase, err := a.Config.NewContractUseCase(
 		a.Pool,
 		a.Repos.CustomerProfile,
@@ -467,6 +544,10 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.Metrics,
 		usageGuard,
 		contractObserver,
+		managedRuntime,
+		finalMerchantAdmission,
+		merchantSettlementUseCase,
+		hostedExpiry,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize contract use case: %w", op, err)
@@ -540,7 +621,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.Decision,
 		a.Repos.CheckoutDecisionAllocation,
 		checkoutPolicies,
-		a.Repos.PolicyAssignment,
+		managedRuntime,
 		decisionUseCase,
 		contractUseCase,
 		a.Repos.Outbox,
@@ -562,9 +643,17 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize checkout session use case: %w", op, err)
 	}
 
-	// Wire after both use cases exist to avoid an import cycle while keeping
-	// payment_pending expiry and hosted checkout session state aligned.
-	contractUseCase.SetHostedCheckoutSync(checkoutSessionUseCase)
+	// Contract expiry and hosted checkout cleanup share one transaction.
+	// Complete the one-shot composition link before publishing either use case.
+	err = hostedExpiry.Bind(checkoutSessionUseCase)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: bind hosted checkout expiry: %w", op, err)
+	}
+
+	err = hostedExpiry.Validate()
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: validate hosted checkout expiry: %w", op, err)
+	}
 
 	paymentResultObserver, err := observer.NewFinancialCorePaymentResult(a.Infrastructure.Logger)
 	if err != nil {
@@ -659,11 +748,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize payment attempt expiration use case: %w", op, err)
 	}
 
-	initialCreditLimitPolicies, err := initialcreditcatalog.NewRegistry()
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: initialize initial credit limit policy registry: %w", op, err)
-	}
-
 	customerCreditObserver, err := observer.NewCustomerCredit(a.Infrastructure.Logger)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize customer credit observer: %w", op, err)
@@ -682,40 +766,25 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.FingerprintHasher,
 		a.External.CreditAssessmentClient,
 		a.External.CustomerResolver,
-		a.Repos.PolicyAssignment,
-		initialCreditLimitPolicies,
-		initialcreditcatalog.DefaultRef(),
 		a.Infrastructure.IdentifierGenerator,
 		collectionsPolicies.Current,
 		customerCreditObserver,
 		sharedCreditRepo,
 		a.Repos.CreditAllocation,
-		initialcreditcatalog.MonthlyRef(),
 		a.Infrastructure.Logger,
 		purchaseGate,
 		ownerCapacityChecker,
 		a.Repos.CreditOwner,
+		managedRuntime,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize customer credit use case: %w", op, err)
-	}
-
-	installmentLimitPolicy, err := initialCreditLimitPolicies.Resolve(initialcreditcatalog.DefaultRef())
-	if err != nil {
-		return UseCases{}, err
-	}
-
-	monthlyLimitPolicy, err := initialCreditLimitPolicies.Resolve(initialcreditcatalog.MonthlyRef())
-	if err != nil {
-		return UseCases{}, err
 	}
 
 	creditAllocationUseCase, err := creditallocationuc.New(
 		a.Pool,
 		a.Repos.CreditAllocation,
 		a.Infrastructure.Clock,
-		installmentLimitPolicy,
-		monthlyLimitPolicy,
 		a.Repos.Outbox,
 		a.Infrastructure.IdentifierGenerator,
 		a.Config.AuditEventsTopic(),
@@ -834,12 +903,12 @@ func (a *App) NewUseCases() (UseCases, error) {
 		publicHost,
 		repaymentDestination,
 		repaymentBatchSize,
+		managedRuntime,
+		collectionsUseCase,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize repayment reminder use case: %w", op, err)
 	}
-
-	repaymentReminderUseCase.WithDefaultNotifications(collectionsUseCase)
 
 	postedApplier, err := repaymentbatchuc.NewDefaultPostedApplier(
 		a.Repos.CustomerProfile,
@@ -894,25 +963,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 	// authoritative BNPL-facing provisioning contract that returns those
 	// fields for an existing entitlement.
 
-	policyRegistry, err := dynamicpolicy.NewRegistry(
-		merchantprovisioningv1.Family(),
-		initialcreditlimit.Family(),
-		reminderv1.Family(),
-		configuredcheckout.Family(),
-		collectionsv3.Family(),
-		merchantcommission.Family(),
-		customerfinancingfee.Family(),
-		merchantsettlement.Family(),
-	)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: build managed policy registry: %w", op, err)
-	}
-
-	policyManagement, err := policymanagementuc.New(a.Pool, a.Repos.ManagedPolicy, a.Repos.Decision, a.Infrastructure.Clock, policyRegistry)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: construct policy management: %w", op, err)
-	}
-
 	financingPlanUseCase, err := financingplanuc.New(a.Pool, a.Repos.FinancingPlan, a.Infrastructure.Clock, commandreceiptrp.New())
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct financing plan use case: %w", op, err)
@@ -932,11 +982,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize agreement pdf renderer: %w", op, err)
 	}
 
-	managedRuntime, err := policymanagementuc.NewRuntime(a.Repos.ManagedPolicy, policyRegistry, a.Infrastructure.Clock)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: construct managed runtime: %w", op, err)
-	}
-
 	generationSource, err := agreementuc.NewAuthoritativeGenerationSource(
 		a.Pool,
 		a.Repos.MerchantProfile,
@@ -950,10 +995,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct agreement generation source: %w", op, err)
-	}
-
-	if err = managedRuntime.WithCheckoutHistory(a.Repos.CheckoutDecisionAllocation, a.Repos.FinancingPlan); err != nil {
-		return UseCases{}, fmt.Errorf("%s: wire checkout policy history: %w", op, err)
 	}
 
 	// agreementuc.New rejects a disabled object store in production, so
@@ -1030,85 +1071,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct business partner obligation use case: %w", op, err)
 	}
 
-	finalMerchantAdmission, err := merchantadmission.New(
-		a.Repos.MerchantProfile,
-		a.Repos.MerchantOutlet,
-		a.Repos.FinancingPlan,
-		a.Repos.MerchantFinancingEligibility,
-		a.Repos.MerchantPurchaseChannelEligibility,
-		a.Repos.Agreement,
-		a.Repos.MerchantReferenceVersions,
-		admissionReference,
-		a.Infrastructure.Clock,
-		managedRuntime,
-	)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: configure final merchant admission: %w", op, err)
-	}
-
-	if err := contractUseCase.WithMerchantAdmission(finalMerchantAdmission); err != nil {
-		return UseCases{}, fmt.Errorf("%s: wire final merchant admission: %w", op, err)
-	}
-
-	// The managed policy runtime is mandatory. A use case that cannot be wired
-	// is a configuration error at startup, never a silent compiled fallback.
-	for _, wire := range []struct {
-		name string
-		with func(*policymanagementuc.Runtime) error
-	}{
-		{name: "collections", with: collectionsUseCase.WithManagedPolicies},
-		{name: "installment lifecycle", with: installmentLifecycleUseCase.WithManagedPolicies},
-		{name: "customer credit", with: customerCreditUseCase.WithManagedPolicies},
-		{name: "decision", with: decisionUseCase.WithManagedPolicies},
-		{name: "contract", with: contractUseCase.WithManagedPolicies},
-		{name: "checkout session", with: checkoutSessionUseCase.WithManagedPolicies},
-		{name: "repayment reminder", with: repaymentReminderUseCase.WithManagedPolicies},
-	} {
-		err = wire.with(managedRuntime)
-		if err != nil {
-			return UseCases{}, fmt.Errorf("%s: wire managed policies for %s: %w", op, wire.name, err)
-		}
-	}
-
-	creditAllocationUseCase.UseManagedTerms()
-
-	merchantSettlementUseCase, err := a.Config.NewMerchantSettlementUseCase(
-		a.Pool,
-		a.Repos.MerchantCommission,
-		a.Repos.MerchantSettlementPlan,
-		a.Repos.MerchantSettlementInstallment,
-		a.Repos.Contract,
-		a.Repos.MerchantProfile,
-		a.Repos.CheckoutDecisionAllocation,
-		managedRuntime,
-		a.External.MerchantSettlementClient,
-		a.Infrastructure.Clock,
-		a.Infrastructure.Logger,
-		a.Infrastructure.IdentifierGenerator,
-	)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: construct merchant settlement use case: %w", op, err)
-	}
-
-	if err = merchantSettlementUseCase.WithAgreementTerms(a.Repos.Agreement, managedRuntime); err != nil {
-		return UseCases{}, fmt.Errorf("%s: wire signed terms into merchant settlement: %w", op, err)
-	}
-
-	// Activation and cancellation share one settlement instance; the
-	// cancellation definition is the same pointer registered with the executor.
-	if err = contractUseCase.WithMerchantSettlement(merchantSettlementUseCase); err != nil {
-		return UseCases{}, fmt.Errorf("%s: wire merchant settlement for contract: %w", op, err)
-	}
-
-	cancellationDefinition, ok := cancellationSagaDefinition.(*contractuc.CancellationSagaDefinition)
-	if !ok {
-		return UseCases{}, fmt.Errorf("%s: unexpected contract cancellation saga definition type", op)
-	}
-
-	if _, err = cancellationDefinition.WithMerchantSettlement(merchantSettlementUseCase); err != nil {
-		return UseCases{}, fmt.Errorf("%s: wire merchant settlement for contract cancellation: %w", op, err)
-	}
-
 	merchantSettlementReader, err := merchantsettlementuc.NewReader(
 		a.Pool,
 		a.Repos.MerchantCommission,
@@ -1148,13 +1110,11 @@ func (a *App) NewUseCases() (UseCases, error) {
 		commandreceiptrp.New(),
 		a.Repos.MerchantReferenceVersions,
 		a.Repos.ManagedPolicy,
+		a.Repos.Agreement,
+		merchantprofilerp.New(),
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct merchant participation use case: %w", op, err)
-	}
-
-	if err = merchantParticipationUseCase.WithActivationRepositories(a.Repos.Agreement, merchantprofilerp.New()); err != nil {
-		return UseCases{}, fmt.Errorf("%s: wire merchant participation lifecycle: %w", op, err)
 	}
 
 	merchantEligibilityUseCase, err := merchanteligibilityuc.New(

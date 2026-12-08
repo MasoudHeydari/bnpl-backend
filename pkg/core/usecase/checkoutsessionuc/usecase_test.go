@@ -31,6 +31,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
@@ -48,7 +50,7 @@ type newDeps struct {
 	decisionRepo               repo.Decision
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation
 	checkoutPolicies           *checkout.Registry
-	policyAssignment           repo.PolicyAssignment
+	managedRuntime             *policymanagementuc.Runtime
 	decision                   *decisionuc.UseCase
 	contractUC                 *contractuc.UseCase
 	outbox                     repo.Outbox
@@ -168,6 +170,7 @@ func newTestDeps(t *testing.T) newDeps {
 		decisionRepo:               mock.NewDecision(t),
 		checkoutDecisionAllocation: mock.NewCheckoutDecisionAllocation(t),
 		checkoutPolicies:           checkoutPolicies,
+		managedRuntime:             managedpolicyfixture.NewRuntime(t, mock.NewClock(t)),
 		decision:                   &decisionuc.UseCase{},
 		contractUC:                 &contractuc.UseCase{},
 		outbox:                     mock.NewOutbox(t),
@@ -195,11 +198,6 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		creditAccount = mock.NewCreditAccount(t)
 	}
 
-	policyAssignment := d.policyAssignment
-	if policyAssignment == nil {
-		policyAssignment = mock.NewPolicyAssignment(t)
-	}
-
 	return New(
 		d.pool,
 		d.checkoutSession,
@@ -214,7 +212,7 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		d.decisionRepo,
 		d.checkoutDecisionAllocation,
 		d.checkoutPolicies,
-		policyAssignment,
+		d.managedRuntime,
 		d.decision,
 		d.contractUC,
 		d.outbox,
@@ -310,6 +308,28 @@ func TestNew_ConstructsWithValidDependencies(t *testing.T) {
 	uc, err := newTestDeps(t).newUseCase(t)
 	require.NoError(t, err)
 	require.NotNil(t, uc)
+}
+
+func TestNew_RequiresValidManagedPolicyRuntime(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		runtime *policymanagementuc.Runtime
+	}{
+		{name: "missing"},
+		{name: "uninitialized", runtime: &policymanagementuc.Runtime{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := newTestDeps(t)
+			deps.managedRuntime = tc.runtime
+
+			uc, err := deps.newUseCase(t)
+
+			require.ErrorContains(t, err, "validate managed policy runtime")
+			require.Nil(t, uc)
+		})
+	}
 }
 
 func TestNew_RequiresCheckoutURLBuilder(t *testing.T) {

@@ -113,7 +113,7 @@ func TestQuoteActivation_PassesFinancingPlanCodeToBothPolicies(t *testing.T) {
 	quote, err := uc.QuoteActivation(context.Background(), h.contract)
 	require.NoError(t, err)
 
-	planCode := string(model.PayIn4RepaymentPlan)
+	planCode := h.contract.FinancingPlanCode
 	require.Equal(t, planCode, quote.FinancingPlanCode)
 	require.Equal(t, planCode, h.policies.commissionQuery.FinancingPlanCode)
 	require.Equal(t, model.POSPurchaseChannel, h.policies.commissionQuery.PurchaseChannel)
@@ -173,11 +173,12 @@ func TestQuoteActivation_WithdrawnCurrentPolicyDoesNotBreakPinnedActivation(t *t
 	require.Contains(t, h.policies.historicalLoaded, first.SettlementPolicy)
 }
 
-func TestQuoteActivation_MissingCurrentPolicyFailsClosedWithoutPin(t *testing.T) {
+func TestQuoteActivation_MissingCurrentAndHistoricalPolicyFailsClosedWithoutPin(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t, settlementAzarFifth)
 	h.policies.withdrawn = true
+	delete(h.policies.commissionHistory, h.policies.commissionRef)
 	uc := h.useCase(defaultSettings("worker-a"))
 
 	_, err := uc.QuoteActivation(context.Background(), h.contract)
@@ -219,6 +220,9 @@ func TestNew_RejectsFinancialCoreFeeWithoutAssessment(t *testing.T) {
 		contractRepo{s: h.store},
 		merchantRepo{s: h.store},
 		allocationRepo{s: h.store},
+		h.agreement,
+		h.policies,
+		h.policies,
 		h.policies,
 		h.client,
 		h.clock,

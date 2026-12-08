@@ -17,7 +17,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
+	"github.com/parstis/bnpl-backend/test/support/commandreceiptfixture"
 )
 
 func TestNewRequiresDependencies(t *testing.T) {
@@ -37,8 +39,77 @@ func TestNewRequiresDependencies(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
+		nil,
 	)
 	require.ErrorContains(t, err, "pool is required")
+}
+
+func TestNewRequiresActivationRepositories(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		agreements repo.Agreement
+		writer     repo.MerchantParticipationStatusWriter
+		want       string
+	}{
+		{
+			name:       "both present",
+			agreements: &unexpectedAgreementRepository{},
+			writer:     &unexpectedParticipationStatusWriter{},
+		},
+		{
+			name:   "missing agreement repository",
+			writer: &unexpectedParticipationStatusWriter{},
+			want:   "agreement repository is required",
+		},
+		{
+			name:       "typed nil agreement repository",
+			agreements: (*unexpectedAgreementRepository)(nil),
+			writer:     &unexpectedParticipationStatusWriter{},
+			want:       "agreement repository is required",
+		},
+		{
+			name:       "missing status writer",
+			agreements: &unexpectedAgreementRepository{},
+			want:       "participation status writer is required",
+		},
+		{
+			name:       "typed nil status writer",
+			agreements: &unexpectedAgreementRepository{},
+			writer:     (*unexpectedParticipationStatusWriter)(nil),
+			want:       "participation status writer is required",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uc, err := merchantparticipationuc.New(
+				mock.NewPool(t),
+				newFakeRequests(),
+				mock.NewMerchantProfile(t),
+				mock.NewDecision(t),
+				mock.NewOutbox(t),
+				&fakeReference{},
+				sha256fingerprint.New(),
+				&fakeIDs{},
+				adapterclock.NewFixed(time.Unix(0, 0), time.UTC),
+				"",
+				commandreceiptfixture.New(),
+				&fakeReferenceVersions{},
+				&fakeEvidence{},
+				tc.agreements,
+				tc.writer,
+			)
+			if tc.want != "" {
+				require.ErrorContains(t, err, tc.want)
+				require.Nil(t, uc)
+				return
+			}
+
+			require.NoError(t, err)
+			require.NotNil(t, uc)
+		})
+	}
 }
 
 func TestSubmit_UsesMerchantFromAuthAndSnapshotsReference(t *testing.T) {

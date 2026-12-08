@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
@@ -23,7 +25,9 @@ func newInitialCreditRuntime(t *testing.T) *Runtime {
 	runtime, err := NewRuntime(
 		stubPolicies{},
 		registry,
-		adapterclock.NewFixed(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), nil),
+		adapterclock.NewFixed(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC), nil),
+		checkoutdecisionallocationrp.New(),
+		financingplanrp.New(),
 	)
 	require.NoError(t, err)
 

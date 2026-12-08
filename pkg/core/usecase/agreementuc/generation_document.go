@@ -45,11 +45,22 @@ func generationSnapshotDigest(reservation generation) (string, error) {
 		Fingerprint string
 	}{
 		Draft: model.Agreement{
-			ID: draft.ID, AgreementType: draft.AgreementType, TemplateID: draft.TemplateID, TemplateVersion: draft.TemplateVersion,
-			PartyType: draft.PartyType, MerchantProfileID: draft.MerchantProfileID, BusinessPartnerID: draft.BusinessPartnerID,
-			ChangeKind: draft.ChangeKind, PredecessorID: draft.PredecessorID, CreatedAt: draft.CreatedAt, CreatedBy: draft.CreatedBy,
-			GuaranteedLimitMinor: draft.GuaranteedLimitMinor, GuaranteedLimitCurrency: draft.GuaranteedLimitCurrency,
-			ValidFrom: draft.ValidFrom, ValidTo: draft.ValidTo, RequiredAcceptanceCount: draft.RequiredAcceptanceCount,
+			ID:                      draft.ID,
+			AgreementType:           draft.AgreementType,
+			TemplateID:              draft.TemplateID,
+			TemplateVersion:         draft.TemplateVersion,
+			PartyType:               draft.PartyType,
+			MerchantProfileID:       draft.MerchantProfileID,
+			BusinessPartnerID:       draft.BusinessPartnerID,
+			ChangeKind:              draft.ChangeKind,
+			PredecessorID:           draft.PredecessorID,
+			CreatedAt:               draft.CreatedAt,
+			CreatedBy:               draft.CreatedBy,
+			GuaranteedLimitMinor:    draft.GuaranteedLimitMinor,
+			GuaranteedLimitCurrency: draft.GuaranteedLimitCurrency,
+			ValidFrom:               draft.ValidFrom,
+			ValidTo:                 draft.ValidTo,
+			RequiredAcceptanceCount: draft.RequiredAcceptanceCount,
 		},
 		Party: party, Terms: terms, Code: reservation.template.Code, Body: reservation.version.HTMLBody, Fingerprint: draft.GenerationFingerprint,
 	})
@@ -121,13 +132,15 @@ func (uc *UseCase) renderAndStore(ctx context.Context, reservation generation) (
 }
 
 func (uc *UseCase) readReservedArtifact(ctx context.Context, key, snapshotDigest string) (storedDocument, error) {
+	const op = "agreementuc.UseCase.readReservedArtifact"
+
 	body, info, err := uc.store.Get(ctx, key)
 	if errors.Is(err, objectstorage.ErrNotFound) {
 		return storedDocument{}, err
 	}
 
 	if err != nil {
-		return storedDocument{}, cerr.ServiceUnavailable(fmt.Errorf("read reserved agreement artifact: %w", err))
+		return storedDocument{}, cerr.ServiceUnavailable(fmt.Errorf("%s: read reserved agreement artifact: %w", op, err))
 	}
 
 	defer func() { _ = body.Close() }()
@@ -139,7 +152,7 @@ func (uc *UseCase) readReservedArtifact(ctx context.Context, key, snapshotDigest
 
 	content, err := io.ReadAll(io.LimitReader(body, MaxDocumentBytes+1))
 	if err != nil {
-		return storedDocument{}, cerr.ServiceUnavailable(fmt.Errorf("read reserved agreement bytes: %w", err))
+		return storedDocument{}, cerr.ServiceUnavailable(fmt.Errorf("%s: read reserved agreement bytes: %w", op, err))
 	}
 
 	hash := sha256.Sum256(content)

@@ -18,6 +18,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 type checkoutSessionDeps struct {
@@ -106,14 +107,16 @@ func (d checkoutSessionDeps) newUseCase(t *testing.T) *UseCase {
 		lognoop.New(),
 		metricsnoop.New(),
 		false,
-		AllowAllNewCreditUsage{},
+		contractfixture.PersonalCreditUsage{},
 		newTestObserver(t),
+		testManagedPolicies(t, d.clock),
+		contractfixture.Admission{},
+		contractfixture.Settlement{},
+		contractfixture.NoHostedCheckout{},
 	)
 	if err != nil {
 		panic(err)
 	}
-
-	wireManagedPolicies(t, uc, d.clock)
 
 	return uc
 }

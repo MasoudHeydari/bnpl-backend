@@ -2,6 +2,7 @@ package merchantparticipationuc
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -49,6 +50,8 @@ func New(
 	commandReceipts repo.CommandReceipts,
 	versions repo.MerchantReferenceVersions,
 	evidence repo.ManagedPolicy,
+	agreements repo.Agreement,
+	statusWriter repo.MerchantParticipationStatusWriter,
 ) (*UseCase, error) {
 	const op = "merchantparticipationuc.New"
 
@@ -88,11 +91,29 @@ func New(
 		return nil, fmt.Errorf("%s: clock is required", op)
 	}
 
-	if commandReceipts == nil || versions == nil || evidence == nil {
-		return nil, fmt.Errorf("%s: command receipts, commercial versions, and Decision evidence are required", op)
+	if commandReceipts == nil {
+		return nil, fmt.Errorf("%s: command receipts are required", op)
+	}
+
+	if versions == nil {
+		return nil, fmt.Errorf("%s: commercial reference versions are required", op)
+	}
+
+	if evidence == nil {
+		return nil, fmt.Errorf("%s: decision evidence is required", op)
+	}
+
+	if missingActivationRepository(agreements) {
+		return nil, fmt.Errorf("%s: agreement repository is required", op)
+	}
+
+	if missingActivationRepository(statusWriter) {
+		return nil, fmt.Errorf("%s: participation status writer is required", op)
 	}
 
 	return &UseCase{
+		agreements:              agreements,
+		statusWriter:            statusWriter,
 		commandReceipts:         commandReceipts,
 		versions:                versions,
 		evidence:                evidence,
@@ -107,4 +128,19 @@ func New(
 		clock:                   clk,
 		notificationDestination: notificationDestination,
 	}, nil
+}
+
+func missingActivationRepository(dependency any) bool {
+	if dependency == nil {
+		return true
+	}
+
+	value := reflect.ValueOf(dependency)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+
+	default:
+		return false
+	}
 }

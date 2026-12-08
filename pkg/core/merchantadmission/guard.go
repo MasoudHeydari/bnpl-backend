@@ -50,15 +50,67 @@ func New(
 	clk clock.Clock,
 	terms TermsVerifier,
 ) (*Guard, error) {
-	if merchants == nil || outlets == nil || plans == nil || financing == nil ||
-		channels == nil || agreements == nil || versions == nil || reference == nil || clk == nil || terms == nil {
-		return nil, errors.New("merchant admission dependencies are required")
+	guard := &Guard{
+		merchants:  merchants,
+		outlets:    outlets,
+		plans:      plans,
+		financing:  financing,
+		channels:   channels,
+		agreements: agreements,
+		versions:   versions,
+		reference:  reference,
+		clock:      clk,
+		terms:      terms,
 	}
 
-	return &Guard{
-		merchants: merchants, outlets: outlets, plans: plans, financing: financing,
-		channels: channels, agreements: agreements, versions: versions, reference: reference, clock: clk, terms: terms,
-	}, nil
+	if err := guard.Validate(); err != nil {
+		return nil, err
+	}
+
+	return guard, nil
+}
+
+// Validate rejects an unconfigured guard during consumer construction.
+func (g *Guard) Validate() error {
+	const op = "merchantadmission.Guard.Validate"
+
+	switch {
+	case g == nil:
+		return fmt.Errorf("%s: guard is required", op)
+
+	case g.merchants == nil:
+		return fmt.Errorf("%s: merchant profile repository is required", op)
+
+	case g.outlets == nil:
+		return fmt.Errorf("%s: merchant outlet repository is required", op)
+
+	case g.plans == nil:
+		return fmt.Errorf("%s: financing plan repository is required", op)
+
+	case g.financing == nil:
+		return fmt.Errorf("%s: merchant financing eligibility repository is required", op)
+
+	case g.channels == nil:
+		return fmt.Errorf("%s: merchant purchase channel repository is required", op)
+
+	case g.agreements == nil:
+		return fmt.Errorf("%s: agreement repository is required", op)
+
+	case g.versions == nil:
+		return fmt.Errorf("%s: reference versions repository is required", op)
+
+	case g.reference == nil:
+		return fmt.Errorf("%s: reference client is required", op)
+
+	case g.clock == nil:
+		return fmt.Errorf("%s: clock is required", op)
+
+	case g.terms == nil:
+		return fmt.Errorf("%s: commercial terms verifier is required", op)
+
+	default:
+		return nil
+	}
 }
 
 // OutletForPreflight reads the allocation's exact merchant outlet on a

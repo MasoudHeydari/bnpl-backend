@@ -43,7 +43,8 @@ func (uc *UseCase) RequestFinancing(ctx context.Context, input RequestFinancingI
 		"merchant.financing.request",
 		intent,
 		func(ctx context.Context, tx repo.Tx) (FinancingOutput, error) {
-			profileQ, planQ := uc.merchantProfile.Tx(tx), uc.financingPlan.Tx(tx)
+			profileQ := uc.merchantProfile.Tx(tx)
+			planQ := uc.financingPlan.Tx(tx)
 			profile, err := profileQ.LockByMerchantID(ctx, merchant)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -312,6 +313,8 @@ func recordFinancingDecisionEvidence(
 	version model.FinancingPlanVersion,
 	next model.EligibilityStatus,
 ) error {
+	const op = "merchanteligibilityuc.recordFinancingDecisionEvidence"
+
 	if version.ID != row.FinancingPlanVersionID || version.PlanID != row.FinancingPlanID || !version.IsPublished() {
 		return fmt.Errorf("eligibility evidence requires the exact published plan version")
 	}
@@ -346,7 +349,7 @@ func recordFinancingDecisionEvidence(
 			DecisionID: d.ID, Sequence: i + 1, Code: code, RuleCode: "merchant_financing_version",
 			RuleVersion: decisionPolicyVersion, Outcome: outcome, Evidence: raw, CreatedAt: d.DecidedAt.UTC(),
 		}); err != nil {
-			return fmt.Errorf("persist exact financing eligibility evidence: %w", err)
+			return fmt.Errorf("%s: persist exact financing eligibility evidence: %w", op, err)
 		}
 	}
 

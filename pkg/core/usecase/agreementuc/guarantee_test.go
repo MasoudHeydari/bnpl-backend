@@ -11,6 +11,7 @@ import (
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
 )
 
@@ -195,3 +196,55 @@ func TestNewGuaranteeValidatorValidatesDependencies(t *testing.T) {
 	_, err = NewGuaranteeValidator(fakePool{}, h.agreements, &fakeGuaranteeAccounts{}, nil)
 	require.Error(t, err)
 }
+
+func TestNewOwnerCapacityCheckerValidatesDependencies(t *testing.T) {
+	fixture := newGuaranteeFixture(t)
+
+	for _, tc := range []struct {
+		name        string
+		owners      repo.CreditOwner
+		memberships repo.BusinessPartnerMembership
+		guarantees  *GuaranteeValidator
+		want        string
+	}{
+		{
+			name:        "all present",
+			owners:      unusedCapacityOwners{},
+			memberships: unusedCapacityMemberships{},
+			guarantees:  fixture.validator,
+		},
+		{
+			name:        "missing credit owner repository",
+			memberships: unusedCapacityMemberships{},
+			guarantees:  fixture.validator,
+			want:        "credit owner repository is required",
+		},
+		{
+			name:       "missing membership repository",
+			owners:     unusedCapacityOwners{},
+			guarantees: fixture.validator,
+			want:       "business partner membership repository is required",
+		},
+		{
+			name:        "missing guarantee validator",
+			owners:      unusedCapacityOwners{},
+			memberships: unusedCapacityMemberships{},
+			want:        "guarantee validator is required",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checker, err := NewOwnerCapacityChecker(tc.owners, tc.memberships, tc.guarantees)
+			if tc.want != "" {
+				require.ErrorContains(t, err, tc.want)
+				require.Nil(t, checker)
+				return
+			}
+
+			require.NoError(t, err)
+			require.NotNil(t, checker)
+		})
+	}
+}
+
+type unusedCapacityOwners struct{ repo.CreditOwner }
+type unusedCapacityMemberships struct{ repo.BusinessPartnerMembership }

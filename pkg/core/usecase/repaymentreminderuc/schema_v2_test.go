@@ -20,8 +20,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
-	defaultnotificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/defaultnotification/v1"
 	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
+	defaultnotificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/defaultnotification/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
@@ -284,9 +284,10 @@ func dispatchAndCapturePayload(
 		"dpay.ir",
 		"https://app.example/repayments",
 		10,
+		managedPolicyFixture(t, adapterclock.NewFixed(now, loc)),
+		stubDefaultNotice{},
 	)
 	require.NoError(t, err)
-	wireManagedPolicies(t, uc, adapterclock.NewFixed(now, loc))
 
 	out, err := uc.Dispatch(ctx)
 	require.NoError(t, err)

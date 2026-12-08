@@ -98,3 +98,15 @@ The earlier disposable PostgreSQL 18.7 fixture stalled on forced test-database c
 - Future task gate: read applicable local rules and analogous in-repository implementations before changing code. Verify business correctness, architecture and coding conventions before reporting completion.
 
 [Full conformance and Lint evidence](coding-standards-conformance.md).
+
+## Final Phase 3 corrective pass (P3-R01–P3-R05)
+
+The mandatory dependency and historical-servicing gaps found on `4fd7c62d` received a corrective implementation on the same local branch. The root causes, wiring, fixture changes, residual one-shot hosted-expiry exception, and per-file inventory are in the [English conformance report](coding-standards-conformance.md#final-phase-3-corrective-pass-p3-r01p3-r05). Do not treat the previous verification table as proof of the new worktree.
+
+- **P3-R01/R03:** first origination requires both merchant admission and guarantee resolution under the established fence; historical replay remains separate.
+- **P3-R02:** assessment uses immutable accepted contract terms and exact historical evaluators where applicable. A technical error cannot change the financial rate and a retry cannot replace a pinned quote.
+- **P3-R04/R05:** mandatory policy runtime and business ports move to validated construction. Historical policy references, cancellation and customer lock ordering, Option A, and transaction/error contracts remain in scope for verification.
+
+**Verification on the final local source:** both builds and `make test-all` exit 0 (3,404 normal passes; 3,664 integration passes, 2 opt-in load skips). PostgreSQL Race across 11 packages exits 0 (1,022 passes, 1 opt-in load skip). All four real PDF checks pass. Changed-line lint is clean; full repository lint still exits 1, with 1,538 of the 1,555 inherited diagnostics and zero new diagnostics. See the conformance report for the wiring exception, full evidence, and the already-present optional E2E compile limitations.
+
+**Acceptance:** P3-R01–P3-R05 have implementation and local verification evidence. This candidate is ready for independent Phase 3 review, not independently approved. No Phase 4, commit, push, or staging operation by this corrective pass.

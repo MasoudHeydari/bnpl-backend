@@ -80,6 +80,8 @@ func (uc *UseCase) activateAcceptedAgreement(
 	decisionID model.DecisionID,
 	now time.Time,
 ) (model.Agreement, error) {
+	const op = "agreementuc.UseCase.activateAcceptedAgreement"
+
 	if successor.Status != model.PendingAcceptanceAgreementStatus ||
 		(successor.ValidFrom != nil && now.Before(*successor.ValidFrom)) ||
 		(successor.ValidTo != nil && !now.Before(*successor.ValidTo)) {
@@ -98,7 +100,7 @@ func (uc *UseCase) activateAcceptedAgreement(
 			ctx, *successor.BusinessPartnerID, successor.GuaranteedLimitCurrency,
 		)
 		if err != nil {
-			return model.Agreement{}, fmt.Errorf("read legal guarantee commitments at cutover: %w", err)
+			return model.Agreement{}, fmt.Errorf("%s: read legal guarantee commitments at cutover: %w", op, err)
 		}
 
 		// Lower capacity is lawful for new purchases only. Prior contracts
@@ -111,13 +113,13 @@ func (uc *UseCase) activateAcceptedAgreement(
 			now,
 			nil,
 		); err != nil {
-			return model.Agreement{}, fmt.Errorf("validate legal guarantee commitments at cutover: %w", err)
+			return model.Agreement{}, fmt.Errorf("%s: validate legal guarantee commitments at cutover: %w", op, err)
 		}
 	}
 
 	if current != nil {
 		if err := q.Supersede(ctx, current.ID, now); err != nil {
-			return model.Agreement{}, fmt.Errorf("retire predecessor governance: %w", err)
+			return model.Agreement{}, fmt.Errorf("%s: retire predecessor governance: %w", op, err)
 		}
 	}
 

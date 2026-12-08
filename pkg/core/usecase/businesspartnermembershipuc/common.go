@@ -224,9 +224,11 @@ func requireEligibility(
 	owner model.CreditOwnerID,
 	membership model.BusinessPartnerMembershipID,
 ) error {
+	const op = "businesspartnermembershipuc.requireEligibility"
+
 	binding, err := memberships.GetEligibility(ctx, decision)
 	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return fmt.Errorf("load partner membership eligibility: %w", err)
+		return fmt.Errorf("%s: load partner membership eligibility: %w", op, err)
 	}
 
 	if err != nil || binding.DecisionID != decision || binding.BusinessPartnerID != partner || binding.CreditOwnerID != owner {

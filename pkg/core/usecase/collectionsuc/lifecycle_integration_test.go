@@ -11,7 +11,10 @@ import (
 	"os"
 	"strings"
 
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
+
 	"github.com/gin-gonic/gin"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/inboxrp"
@@ -40,6 +43,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/collectionscaserp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
@@ -63,7 +68,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptreconciliationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
-	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 )
@@ -146,9 +150,9 @@ func newCollectionsFixture(t *testing.T, locations ...*time.Location) *collectio
 		10,
 		currentTestPolicies(location),
 		creditaccountrp.NewSharedCredit(),
+		managedpolicyfixture.NewRuntime(t, clk),
 	)
 	require.NoError(t, err)
-	require.NoError(t, uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, clk)))
 	exec := func(t *testing.T, sql string, args ...any) {
 		t.Helper()
 		_, e := pool.Pool.Exec(ctx, sql, args...)
@@ -343,9 +347,27 @@ func TestPostgreSQLCollections_ReminderAtomicDispatch(t *testing.T) {
 	build := func(outbox repo.Outbox) *repaymentreminderuc.UseCase {
 		checkoutPolicies, regErr := checkoutcatalog.NewRegistry()
 		require.NoError(t, regErr)
-		reminder, e := repaymentreminderuc.New(pool, installmentrp.New(), contractrp.New(), repaymentreminderrp.New(), paymentattemptrp.New(), decisionrp.New(), checkoutPolicies, outbox, links, clk, uuidgen.New(), metricsnoop.New(), "bnpl.notifications.v1", "s.example.com", "https://pay.example.com/installments", 10)
+		reminder, e := repaymentreminderuc.New(
+			pool,
+			installmentrp.New(),
+			contractrp.New(),
+			repaymentreminderrp.New(),
+			paymentattemptrp.New(),
+			decisionrp.New(),
+			checkoutPolicies,
+			outbox,
+			links,
+			clk,
+			uuidgen.New(),
+			metricsnoop.New(),
+			"bnpl.notifications.v1",
+			"s.example.com",
+			"https://pay.example.com/installments",
+			10,
+			managedpolicyfixture.NewRuntime(t, clk, managedpolicyfixture.WithReminder()),
+			f.uc,
+		)
 		require.NoError(t, e)
-		require.NoError(t, reminder.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, clk, managedpolicyfixture.WithReminder())))
 		return reminder
 	}
 	initialLinks := scalar(t, `SELECT count(*) FROM short_links`)
@@ -510,10 +532,28 @@ func (f *collectionsFixture) reminders(t *testing.T, at time.Time, outbox repo.O
 	require.NoError(t, e)
 	checkoutPolicies, regErr := checkoutcatalog.NewRegistry()
 	require.NoError(t, regErr)
-	reminders, e := repaymentreminderuc.New(f.pool, installmentrp.New(), contractrp.New(), repaymentreminderrp.New(), paymentattemptrp.New(), decisionrp.New(), checkoutPolicies, outbox, links, clk, uuidgen.New(), metricsnoop.New(), "bnpl.notifications.v1", "s.example.com", "https://pay.example.com/installments", 10)
+	reminders, e := repaymentreminderuc.New(
+		f.pool,
+		installmentrp.New(),
+		contractrp.New(),
+		repaymentreminderrp.New(),
+		paymentattemptrp.New(),
+		decisionrp.New(),
+		checkoutPolicies,
+		outbox,
+		links,
+		clk,
+		uuidgen.New(),
+		metricsnoop.New(),
+		"bnpl.notifications.v1",
+		"s.example.com",
+		"https://pay.example.com/installments",
+		10,
+		managedpolicyfixture.NewRuntime(t, clk, managedpolicyfixture.WithReminder()),
+		f.uc,
+	)
 	require.NoError(t, e)
-	require.NoError(t, reminders.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, clk, managedpolicyfixture.WithReminder())))
-	return reminders.WithDefaultNotifications(f.uc)
+	return reminders
 }
 
 func TestPostgreSQLRepaymentReminder_DefaultNotification(t *testing.T) {
@@ -787,9 +827,18 @@ func TestPostgreSQLCollections_AuthoritativeCancellationSaga(t *testing.T) {
 			f.exec(t, `UPDATE contracts SET status='canceling',cancellation_idempotency_key='test',cancellation_reason='customer_requested',cancellation_request_fingerprint=$2,cancellation_requested_at=$3,cancellation_financial_core_idempotency_key='test',cancellation_tenant_id=$4,cancellation_context_id=$5 WHERE customer_id=$1`, customer, "sha256:"+fmt.Sprintf("%064x", 1), f.now, uuid.New(), uuid.New())
 			var contract model.ContractID
 			require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT contract_id FROM installments WHERE id=$1`, installment).Scan(&contract))
-			definition, e := contractuc.NewCancellationSagaDefinition(f.pool, contractrp.New(), creditaccountrp.New(), cancellationClient{accepted}, f.clk, time.Second, time.Minute)
+			definition, e := contractuc.NewCancellationSagaDefinition(
+				f.pool,
+				contractrp.New(),
+				creditaccountrp.New(),
+				cancellationClient{accepted},
+				f.clk,
+				time.Second,
+				time.Minute,
+				contractfixture.Settlement{},
+				customerprofilerp.New(),
+			)
 			require.NoError(t, e)
-			definition.WithCustomerSynchronization(customerprofilerp.New())
 			subjectType, subjectID := "contract", contract.String()
 			instance := model.SagaInstance{SubjectType: &subjectType, SubjectID: &subjectID}
 			step, ok := definition.Step("contract_cancellation_external_request")
@@ -861,7 +910,9 @@ func TestPostgreSQLCollections_ReconciledSettlementTriggersRecovery(t *testing.T
 
 func TestPostgreSQLCollections_HistoricalPolicyRemainsV1(t *testing.T) {
 	f := newCollectionsFixture(t)
-	f.uc.policies = legacyTestPoliciesForUnit()
+	historical, err := collections.NewRegistry(collectionsv1.New())
+	require.NoError(t, err)
+	f.uc.policies = historical
 	customer, installment := f.seed(t)
 	// Seed stamps current (v3) identity; rewrite to a historical v1 snapshot so
 	// opening/recovery stay pinned to the legacy rule under test.

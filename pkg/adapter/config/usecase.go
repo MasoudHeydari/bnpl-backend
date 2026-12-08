@@ -22,9 +22,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
 	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
@@ -44,6 +42,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/outboxpublisheruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptexpirationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptreconciliationuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // Usecases groups configuration sections used to build application-layer
@@ -213,14 +212,12 @@ func (Decision) newUseCase(
 	financingPlan repo.FinancingPlan,
 	agreement repo.Agreement,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
-	policyAssignment repo.PolicyAssignment,
 	installment repo.Installment,
 	installmentCharge repo.InstallmentCharge,
 	outbox repo.Outbox,
 	clk clock.Clock,
 	fingerprintHasher fingerprint.Hasher,
 	checkoutPolicies *checkout.Registry,
-	defaultCheckoutPolicyRef policy.Ref,
 	auditDestination string,
 	idGenerator identifier.Generator,
 	jurisdictions domaincapability.OriginationJurisdictions,
@@ -229,6 +226,7 @@ func (Decision) newUseCase(
 	reference merchant.ReferenceClient,
 	versions repo.MerchantReferenceVersions,
 	observer decisionuc.Observer,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*decisionuc.UseCase, error) {
 	return decisionuc.New(
 		pool,
@@ -242,14 +240,12 @@ func (Decision) newUseCase(
 		financingPlan,
 		agreement,
 		checkoutDecisionAllocation,
-		policyAssignment,
 		installment,
 		installmentCharge,
 		outbox,
 		clk,
 		fingerprintHasher,
 		checkoutPolicies,
-		defaultCheckoutPolicyRef,
 		auditDestination,
 		idGenerator,
 		jurisdictions,
@@ -258,6 +254,7 @@ func (Decision) newUseCase(
 		reference,
 		versions,
 		observer,
+		managedRuntime,
 	)
 }
 
@@ -361,7 +358,7 @@ func (c CheckoutSession) newUseCase(
 	decisionRepo repo.Decision,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	checkoutPolicies *checkout.Registry,
-	policyAssignment repo.PolicyAssignment,
+	managedRuntime *policymanagementuc.Runtime,
 	decision *decisionuc.UseCase,
 	contractUC *contractuc.UseCase,
 	outbox repo.Outbox,
@@ -408,7 +405,7 @@ func (c CheckoutSession) newUseCase(
 		decisionRepo,
 		checkoutDecisionAllocation,
 		checkoutPolicies,
-		policyAssignment,
+		managedRuntime,
 		decision,
 		contractUC,
 		outbox,
@@ -496,6 +493,7 @@ func (i Installment) newLifecycleUseCase(
 	idGenerator identifier.Generator,
 	businessMetrics coremetrics.BusinessMetrics,
 	observer installmentlifecycleuc.Observer,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*installmentlifecycleuc.UseCase, error) {
 	return installmentlifecycleuc.New(
 		pool,
@@ -510,6 +508,7 @@ func (i Installment) newLifecycleUseCase(
 		i.AssessLateFeeBatchSize,
 		businessMetrics,
 		observer,
+		managedRuntime,
 	)
 }
 
@@ -602,6 +601,10 @@ func (c Contract) newUseCase(
 	sagaConfig ContractCancellationSaga,
 	newCreditUsageGuard contractuc.NewCreditUsageGuard,
 	observer contractuc.Observer,
+	managedRuntime *policymanagementuc.Runtime,
+	merchantAdmission contractuc.MerchantAdmission,
+	merchantSettlement contractuc.MerchantSettlementPlanner,
+	hostedCheckoutSync contractuc.HostedCheckoutSync,
 ) (*contractuc.UseCase, error) {
 	sagaConfig.ApplyDefaults()
 
@@ -638,6 +641,10 @@ func (c Contract) newUseCase(
 		c.CreditDebitedNotification.Enabled,
 		newCreditUsageGuard,
 		observer,
+		managedRuntime,
+		merchantAdmission,
+		merchantSettlement,
+		hostedCheckoutSync,
 	)
 }
 
@@ -648,6 +655,8 @@ func newCancellationSagaDefinition(
 	client extcontractcancellation.Client,
 	clk clock.Clock,
 	sagaConfig ContractCancellationSaga,
+	merchantSettlement contractuc.MerchantSettlementPlanner,
+	customerProfile repo.CustomerProfile,
 ) (saga.Definition, error) {
 	sagaConfig.ApplyDefaults()
 	return contractuc.NewCancellationSagaDefinition(
@@ -658,6 +667,8 @@ func newCancellationSagaDefinition(
 		clk,
 		sagaConfig.RetryBaseDelay,
 		sagaConfig.RetryMaxDelay,
+		merchantSettlement,
+		customerProfile,
 	)
 }
 
@@ -720,20 +731,17 @@ func (CustomerCredit) newUseCase(
 	fingerprintHasher fingerprint.Hasher,
 	creditAssessmentClient extcreditassessment.Client,
 	customerResolver extcustomer.Resolver,
-	policyAssignment repo.PolicyAssignment,
-	initialLimitPolicies *initialcreditlimit.Registry,
-	defaultInitialLimitRef policy.Ref,
 	auditDestination string,
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,
 	observer customercredituc.Observer,
 	sharedCredit repo.SharedCredit,
 	creditAllocation repo.CreditAllocation,
-	monthlyLimitRef policy.Ref,
 	logger log.Logger,
 	purchaseGate purchasegate.Decider,
 	orgGuarantee purchasegate.OrganizationalGuarantee,
 	creditOwners repo.CreditOwner,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*customercredituc.UseCase, error) {
 	return customercredituc.New(
 		pool,
@@ -748,20 +756,17 @@ func (CustomerCredit) newUseCase(
 		fingerprintHasher,
 		creditAssessmentClient,
 		customerResolver,
-		policyAssignment,
-		initialLimitPolicies,
-		defaultInitialLimitRef,
 		auditDestination,
 		idGenerator,
 		collectionsPolicy,
 		observer,
 		sharedCredit,
 		creditAllocation,
-		monthlyLimitRef,
 		logger,
 		purchaseGate,
 		orgGuarantee,
 		creditOwners,
+		managedRuntime,
 	)
 }
 

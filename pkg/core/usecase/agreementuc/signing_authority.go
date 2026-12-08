@@ -64,6 +64,8 @@ func authorityAdmin(ctx context.Context, perms ...permission.Permission) (author
 // SubmitSigningAuthority freezes a complete version in pending review. Storage
 // remains private. Uploads use content addressing so retries never overwrite evidence.
 func (uc *UseCase) SubmitSigningAuthority(ctx context.Context, in SubmitAuthorityInput) (model.SigningAuthority, error) {
+	const op = "agreementuc.UseCase.SubmitSigningAuthority"
+
 	actor, err := authorityAdmin(ctx, permission.SigningAuthoritiesManageAny)
 	if err != nil {
 		return model.SigningAuthority{}, err
@@ -97,11 +99,20 @@ func (uc *UseCase) SubmitSigningAuthority(ctx context.Context, in SubmitAuthorit
 	document := in.EvidenceDocument
 	in.EvidenceDocument = nil
 	draft := model.SigningAuthority{
-		SubjectID: in.Signer, PartyType: in.PartyType, PartyID: in.PartyID, Title: in.Title,
-		Scope: raw, ValidFrom: in.ValidFrom, ValidTo: in.ValidTo,
-		EvidenceReference: in.EvidenceReference, EvidenceSource: in.EvidenceSource, EvidenceSHA256: digest,
-		EvidenceStorageKey: key, SubmittedBy: &actor.Subject, SupersedesID: in.SupersedesID,
-		Status: model.PendingReviewSigningAuthorityStatus,
+		SubjectID:          in.Signer,
+		PartyType:          in.PartyType,
+		PartyID:            in.PartyID,
+		Title:              in.Title,
+		Scope:              raw,
+		ValidFrom:          in.ValidFrom,
+		ValidTo:            in.ValidTo,
+		EvidenceReference:  in.EvidenceReference,
+		EvidenceSource:     in.EvidenceSource,
+		EvidenceSHA256:     digest,
+		EvidenceStorageKey: key,
+		SubmittedBy:        &actor.Subject,
+		SupersedesID:       in.SupersedesID,
+		Status:             model.PendingReviewSigningAuthorityStatus,
 	}
 	if err := draft.Validate(); err != nil {
 		return model.SigningAuthority{}, cerr.InvalidArgument(err)
@@ -133,7 +144,7 @@ func (uc *UseCase) SubmitSigningAuthority(ctx context.Context, in SubmitAuthorit
 			ContentType: pdfContentType, Metadata: map[string]string{"sha256": digest},
 		},
 	); err != nil && !errors.Is(err, objectstorage.ErrExists) {
-		return model.SigningAuthority{}, cerr.ServiceUnavailable(fmt.Errorf("store supporting document: %w", err))
+		return model.SigningAuthority{}, cerr.ServiceUnavailable(fmt.Errorf("%s: store supporting document: %w", op, err))
 	}
 
 	if _, err := uc.readAuthorityEvidence(ctx, draft); err != nil {
@@ -167,10 +178,20 @@ func (uc *UseCase) SubmitSigningAuthority(ctx context.Context, in SubmitAuthorit
 			}
 
 			return q.Create(ctx, repo.CreateSigningAuthorityParams{
-				SubjectID: in.Signer, PartyType: in.PartyType, PartyID: in.PartyID, Title: in.Title, Scope: raw,
-				EvidenceReference: in.EvidenceReference, EvidenceStorageKey: key, EvidenceSHA256: digest,
-				EvidenceSource: in.EvidenceSource, SubmittedBy: &actor.Subject, SupersedesID: in.SupersedesID,
-				ValidFrom: in.ValidFrom, ValidTo: in.ValidTo, CreatedAt: now,
+				SubjectID:          in.Signer,
+				PartyType:          in.PartyType,
+				PartyID:            in.PartyID,
+				Title:              in.Title,
+				Scope:              raw,
+				EvidenceReference:  in.EvidenceReference,
+				EvidenceStorageKey: key,
+				EvidenceSHA256:     digest,
+				EvidenceSource:     in.EvidenceSource,
+				SubmittedBy:        &actor.Subject,
+				SupersedesID:       in.SupersedesID,
+				ValidFrom:          in.ValidFrom,
+				ValidTo:            in.ValidTo,
+				CreatedAt:          now,
 			})
 		},
 	)
@@ -266,7 +287,13 @@ func (a SigningAuthorityAction) valid() bool {
 	}
 }
 
-func (uc *UseCase) reviewAuthorityLocked(ctx context.Context, tx repo.Tx, actor model.SubjectID, expected model.SigningAuthority, action SigningAuthorityAction) (model.SigningAuthority, error) {
+func (uc *UseCase) reviewAuthorityLocked(
+	ctx context.Context,
+	tx repo.Tx,
+	actor model.SubjectID,
+	expected model.SigningAuthority,
+	action SigningAuthorityAction,
+) (model.SigningAuthority, error) {
 	q := uc.signingAuthorities.Tx(tx)
 	ids := []model.SigningAuthorityID{expected.ID}
 	if action == ApproveSigningAuthority && expected.SupersedesID != nil {
@@ -297,7 +324,12 @@ func (uc *UseCase) reviewAuthorityLocked(ctx context.Context, tx repo.Tx, actor 
 		}
 
 		return q.UpdateReview(ctx, repo.UpdateSigningAuthorityReviewParams{
-			ID: authority.ID, Status: authority.Status, ReviewedBy: actor, ReviewedAt: now, UpdatedAt: now, ValidateEvidence: true,
+			ID:               authority.ID,
+			Status:           authority.Status,
+			ReviewedBy:       actor,
+			ReviewedAt:       now,
+			UpdatedAt:        now,
+			ValidateEvidence: true,
 		})
 	}
 
@@ -409,8 +441,16 @@ func authorityReviewTransition(a model.SigningAuthority, action SigningAuthority
 	return next, outcome, reason, nil
 }
 
-func (uc *UseCase) recordAuthorityReview(ctx context.Context, tx repo.Tx, actor model.SubjectID, a model.SigningAuthority,
-	next model.SigningAuthorityStatus, outcome model.DecisionOutcome, reason string, now time.Time) (model.SigningAuthority, error) {
+func (uc *UseCase) recordAuthorityReview(
+	ctx context.Context,
+	tx repo.Tx,
+	actor model.SubjectID,
+	a model.SigningAuthority,
+	next model.SigningAuthorityStatus,
+	outcome model.DecisionOutcome,
+	reason string,
+	now time.Time,
+) (model.SigningAuthority, error) {
 	var decisionID *model.DecisionID
 	if outcome != "" {
 		actorID := actor.UUID()
@@ -449,7 +489,12 @@ func (uc *UseCase) recordAuthorityReview(ctx context.Context, tx repo.Tx, actor 
 
 	signingAuthoritiesQ := uc.signingAuthorities.Tx(tx)
 	return signingAuthoritiesQ.UpdateReview(ctx, repo.UpdateSigningAuthorityReviewParams{
-		ID: a.ID, Status: next, ReviewedBy: actor, ReviewedAt: now, UpdatedAt: now, LastDecisionID: decisionID,
+		ID:             a.ID,
+		Status:         next,
+		ReviewedBy:     actor,
+		ReviewedAt:     now,
+		UpdatedAt:      now,
+		LastDecisionID: decisionID,
 	})
 }
 
@@ -511,19 +556,21 @@ func (uc *UseCase) GetSigningAuthorityDocument(ctx context.Context, id model.Sig
 }
 
 func (uc *UseCase) readAuthorityEvidence(ctx context.Context, a model.SigningAuthority) ([]byte, error) {
+	const op = "agreementuc.UseCase.readAuthorityEvidence"
+
 	if len(a.EvidenceSHA256) != 64 || a.EvidenceStorageKey != model.SigningAuthorityEvidenceKey(a.EvidenceSHA256) {
 		return nil, cerr.ResourceNotFound(fmt.Errorf("authority version has no verified evidence location"))
 	}
 
 	body, _, err := uc.store.Get(ctx, a.EvidenceStorageKey)
 	if err != nil {
-		return nil, cerr.ServiceUnavailable(fmt.Errorf("read supporting document: %w", err))
+		return nil, cerr.ServiceUnavailable(fmt.Errorf("%s: read supporting document: %w", op, err))
 	}
 
 	defer func() { _ = body.Close() }()
 	content, err := io.ReadAll(io.LimitReader(body, MaxSigningAuthorityEvidenceBytes+1))
 	if err != nil {
-		return nil, cerr.ServiceUnavailable(fmt.Errorf("read supporting document: %w", err))
+		return nil, cerr.ServiceUnavailable(fmt.Errorf("%s: read supporting document: %w", op, err))
 	}
 
 	digest := sha256.Sum256(content)

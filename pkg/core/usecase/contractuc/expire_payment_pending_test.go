@@ -18,6 +18,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 type expirePaymentPendingDeps struct {
@@ -119,14 +120,16 @@ func (d expirePaymentPendingDeps) newUseCase(t *testing.T, grace time.Duration, 
 		lognoop.New(),
 		metricsnoop.New(),
 		false,
-		AllowAllNewCreditUsage{},
+		contractfixture.PersonalCreditUsage{},
 		newTestObserver(t),
+		testManagedPolicies(t, d.clock),
+		contractfixture.Admission{},
+		contractfixture.Settlement{},
+		contractfixture.NoHostedCheckout{},
 	)
 	if err != nil {
 		panic(err)
 	}
-
-	wireManagedPolicies(t, uc, d.clock)
 
 	return uc
 }

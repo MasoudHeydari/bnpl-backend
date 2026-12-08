@@ -12,6 +12,8 @@ import (
 // Submit creates a pending membership and consumes its exact eligibility.
 // The durable receipt, not the current status, makes a replay idempotent.
 func (uc *UseCase) Submit(ctx context.Context, input SubmitInput) (Output, error) {
+	const op = "businesspartnermembershipuc.UseCase.Submit"
+
 	c := membershipCommand{ID: input.CommandID, Actor: input.ActorID, Partner: input.BusinessPartnerID, Target: input.CreditOwnerID.UUID(), Eligibility: input.EligibilityDecisionID}
 	if input.EligibilityDecisionID.IsZero() {
 		return Output{}, cerr.InvalidArgument(fmt.Errorf("eligibility decision is required"))
@@ -27,13 +29,13 @@ func (uc *UseCase) Submit(ctx context.Context, input SubmitInput) (Output, error
 			membershipQ := uc.memberships.Tx(tx)
 			state, err := ownerQ.LockCreditState(ctx, input.CreditOwnerID)
 			if err != nil {
-				return receiptResult{}, fmt.Errorf("lock credit owner: %w", err)
+				return receiptResult{}, fmt.Errorf("%s: lock credit owner: %w", op, err)
 			}
 
 			partnersQ := uc.partners.Tx(tx)
 			partner, err := partnersQ.LockByID(ctx, input.BusinessPartnerID)
 			if err != nil {
-				return receiptResult{}, fmt.Errorf("lock business partner: %w", err)
+				return receiptResult{}, fmt.Errorf("%s: lock business partner: %w", op, err)
 			}
 
 			if partner.Status != model.ActiveBusinessPartnerStatus {

@@ -9,6 +9,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
@@ -152,7 +154,13 @@ func TestDecisionEvidence_RecordsEveryContributingMatchOrDenial(t *testing.T) {
 				}))
 			}
 
-			runtime, err := policymanagementuc.NewRuntime(store, registry, adapterclock.NewFixed(now, time.UTC))
+			runtime, err := policymanagementuc.NewRuntime(
+				store,
+				registry,
+				adapterclock.NewFixed(now, time.UTC),
+				checkoutdecisionallocationrp.New(),
+				financingplanrp.New(),
+			)
 			require.NoError(t, err)
 			selection, err := runtime.Select(ctx, fixtureTx, family.Code, nil)
 			require.NoError(t, err)

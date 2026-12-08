@@ -20,7 +20,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/managedpolicyrp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -173,7 +175,7 @@ func newPolicyFixtureWithTimeout(t *testing.T, timeout time.Duration) *policyFix
 	uc, err := policymanagementuc.New(pool, store, decisionrp.New(), clk, registry)
 	require.NoError(t, err)
 
-	runtime, err := policymanagementuc.NewRuntime(store, registry, clk)
+	runtime, err := newPostgresPolicyRuntime(t, store, registry, clk)
 	require.NoError(t, err)
 
 	return &policyFixture{
@@ -187,6 +189,23 @@ func newPolicyFixtureWithTimeout(t *testing.T, timeout time.Duration) *policyFix
 		clock:    clk,
 		store:    store,
 	}
+}
+
+func newPostgresPolicyRuntime(
+	t *testing.T,
+	store repo.ManagedPolicy,
+	registry *dynamicpolicy.Registry,
+	clk *testClock,
+) (*policymanagementuc.Runtime, error) {
+	t.Helper()
+
+	return policymanagementuc.NewRuntime(
+		store,
+		registry,
+		clk,
+		checkoutdecisionallocationrp.New(),
+		financingplanrp.New(),
+	)
 }
 
 func rewriteFixtureSchemaSQL(sql, schema string) string {
@@ -884,7 +903,7 @@ func TestPostgreSQLPolicyMaker_HistoricalResolutionAfterExpiry(t *testing.T) {
 	}
 
 	// A fresh Runtime has no history cache, so this is a real database read.
-	fresh, err := policymanagementuc.NewRuntime(f.store, f.registry, f.clock)
+	fresh, err := newPostgresPolicyRuntime(t, f.store, f.registry, f.clock)
 	require.NoError(t, err)
 
 	version, err := historical(t, fresh, reminderv1.FamilyCode, ref)
@@ -913,7 +932,7 @@ func TestPostgreSQLPolicyMaker_HistoricalResolutionAfterExpiry(t *testing.T) {
 	futureRegistry, err := dynamicpolicy.NewRegistry(future)
 	require.NoError(t, err)
 
-	futureRuntime, err := policymanagementuc.NewRuntime(f.store, futureRegistry, f.clock)
+	futureRuntime, err := newPostgresPolicyRuntime(t, f.store, futureRegistry, f.clock)
 	require.NoError(t, err)
 
 	_, err = historical(t, futureRuntime, reminderv1.FamilyCode, ref)

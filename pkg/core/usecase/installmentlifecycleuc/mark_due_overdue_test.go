@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
+
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 
 	"github.com/google/uuid"
@@ -82,12 +85,11 @@ func (d markDueOverdueDeps) newUseCase(batchDue, batchOverdue int) *UseCase {
 		batchOverdue,
 		metricsnoop.New(),
 		d.observer,
+		managedpolicyfixture.NewRuntime(d.t, d.clock),
 	)
 	if err != nil {
 		panic(err)
 	}
-
-	wireManagedPolicies(d.t, uc, d.clock)
 
 	return uc
 }
@@ -345,7 +347,7 @@ func TestMarkOverdueDueInstallments_MarkOverdueConflictIsIdempotent(t *testing.T
 func TestNew_BatchSizeValidation(t *testing.T) {
 	t.Parallel()
 
-	newUC := func(markDueBatchSize, markOverdueBatchSize, assessLateFeeBatchSize int) (*UseCase, error) {
+	newUC := func(markDueBatchSize, markOverdueBatchSize, assessLateFeeBatchSize int, runtime *policymanagementuc.Runtime) (*UseCase, error) {
 		return New(
 			mock.NewPool(t),
 			mock.NewInstallment(t),
@@ -359,13 +361,23 @@ func TestNew_BatchSizeValidation(t *testing.T) {
 			assessLateFeeBatchSize,
 			metricsnoop.New(),
 			mock.NewInstallmentLifecycleObserver(t),
+			runtime,
 		)
 	}
+
+	t.Run("missing managed runtime rejected", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := newUC(100, 50, 25, nil)
+		require.ErrorContains(t, err, "managed policy runtime is required")
+		_, err = newUC(100, 50, 25, &policymanagementuc.Runtime{})
+		require.ErrorContains(t, err, "managed policy runtime is required")
+	})
 
 	t.Run("valid batch sizes", func(t *testing.T) {
 		t.Parallel()
 
-		uc, err := newUC(100, 50, 25)
+		uc, err := newUC(100, 50, 25, managedpolicyfixture.NewRuntime(t, mock.NewClock(t)))
 		require.NoError(t, err)
 		require.Equal(t, 100, uc.MarkDueBatchSize)
 		require.Equal(t, 50, uc.MarkOverdueBatchSize)
@@ -375,7 +387,7 @@ func TestNew_BatchSizeValidation(t *testing.T) {
 	t.Run("zero mark due batch size rejected", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := newUC(0, 1, 1)
+		_, err := newUC(0, 1, 1, managedpolicyfixture.NewRuntime(t, mock.NewClock(t)))
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "mark due batch size")
 	})
@@ -383,7 +395,7 @@ func TestNew_BatchSizeValidation(t *testing.T) {
 	t.Run("zero mark overdue batch size rejected", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := newUC(1, 0, 1)
+		_, err := newUC(1, 0, 1, managedpolicyfixture.NewRuntime(t, mock.NewClock(t)))
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "mark overdue batch size")
 	})
@@ -391,7 +403,7 @@ func TestNew_BatchSizeValidation(t *testing.T) {
 	t.Run("zero assess late fee batch size rejected", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := newUC(1, 1, 0)
+		_, err := newUC(1, 1, 0, managedpolicyfixture.NewRuntime(t, mock.NewClock(t)))
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "assess late fee batch size")
 	})

@@ -2,7 +2,6 @@ package contractuc
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -38,33 +37,4 @@ type MerchantSettlementPlanner interface {
 		tx repo.Tx,
 		contractID model.ContractID,
 	) (merchantsettlementuc.CancelOutcome, error)
-}
-
-// WithMerchantSettlement wires commission assessment and settlement planning
-// into activation. Without it activation sends a zero merchant transaction
-// fee and creates no plan.
-func (uc *UseCase) WithMerchantSettlement(planner MerchantSettlementPlanner) error {
-	const op = "contractuc.UseCase.WithMerchantSettlement"
-
-	if planner == nil {
-		return fmt.Errorf("%s: merchant settlement planner is required", op)
-	}
-
-	uc.merchantSettlement = planner
-
-	return nil
-}
-
-// WithMerchantSettlement wires settlement cancellation into the accepted
-// cancellation step. Without it the step leaves settlement untouched.
-func (d *CancellationSagaDefinition) WithMerchantSettlement(planner MerchantSettlementPlanner) (*CancellationSagaDefinition, error) {
-	const op = "contractuc.CancellationSagaDefinition.WithMerchantSettlement"
-
-	if planner == nil {
-		return nil, fmt.Errorf("%s: merchant settlement planner is required", op)
-	}
-
-	d.acceptedStep.merchantSettlement = planner
-
-	return d, nil
 }

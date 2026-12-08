@@ -44,8 +44,33 @@ func New(
 	assessLateFeeBatchSize int,
 	businessMetrics coremetrics.BusinessMetrics,
 	observer Observer,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*UseCase, error) {
 	const op = "installmentlifecycleuc.New"
+
+	if err := managedRuntime.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: managed policy runtime is required: %w", op, err)
+	}
+
+	if pool == nil {
+		return nil, fmt.Errorf("%s: pool is required", op)
+	}
+
+	if installment == nil {
+		return nil, fmt.Errorf("%s: installment repository is required", op)
+	}
+
+	if installmentCharge == nil {
+		return nil, fmt.Errorf("%s: installment charge repository is required", op)
+	}
+
+	if outbox == nil {
+		return nil, fmt.Errorf("%s: outbox repository is required", op)
+	}
+
+	if clk == nil {
+		return nil, fmt.Errorf("%s: clock is required", op)
+	}
 
 	if auditDestination == "" {
 		return nil, fmt.Errorf("%s: installment lifecycle audit destination is required", op)
@@ -76,6 +101,7 @@ func New(
 	}
 
 	return &UseCase{
+		managedRuntime:         managedRuntime,
 		pool:                   pool,
 		installment:            installment,
 		installmentCharge:      installmentCharge,
@@ -89,18 +115,4 @@ func New(
 		MarkOverdueBatchSize:   markOverdueBatchSize,
 		AssessLateFeeBatchSize: assessLateFeeBatchSize,
 	}, nil
-}
-
-// WithManagedPolicies wires the mandatory shared policy runtime before serving
-// requests. A nil runtime is a wiring error; methods never re-check it.
-func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
-	const op = "installmentlifecycleuc.UseCase.WithManagedPolicies"
-
-	if runtime == nil {
-		return fmt.Errorf("%s: managed policy runtime is required", op)
-	}
-
-	uc.managedRuntime = runtime
-
-	return nil
 }

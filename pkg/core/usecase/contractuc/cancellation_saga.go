@@ -12,7 +12,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
 
 const (
@@ -51,6 +50,8 @@ func NewCancellationSagaDefinition(
 	clk clock.Clock,
 	retryBaseDelay time.Duration,
 	retryMaxDelay time.Duration,
+	merchantSettlement MerchantSettlementPlanner,
+	profiles repo.CustomerProfile,
 ) (*CancellationSagaDefinition, error) {
 	const op = "contractuc.NewCancellationSagaDefinition"
 
@@ -82,9 +83,18 @@ func NewCancellationSagaDefinition(
 		return nil, fmt.Errorf("%s: contract cancellation saga retry max delay must be greater than or equal to retry base delay", op)
 	}
 
+	if missingDependency(merchantSettlement) {
+		return nil, fmt.Errorf("%s: merchant settlement planner is required", op)
+	}
+
+	if missingDependency(profiles) {
+		return nil, fmt.Errorf("%s: customer profile repository is required", op)
+	}
+
 	local := &cancellationLocalStartedStep{
 		contract: contractRepo,
 		clock:    clk,
+		profiles: profiles,
 	}
 	external := &cancellationExternalRequestStep{
 		pool:           pool,
@@ -100,7 +110,8 @@ func NewCancellationSagaDefinition(
 		clock:              clk,
 		retryBaseDelay:     retryBaseDelay,
 		retryMaxDelay:      retryMaxDelay,
-		merchantSettlement: merchantsettlementuc.Disabled{},
+		merchantSettlement: merchantSettlement,
+		profiles:           profiles,
 	}
 
 	return &CancellationSagaDefinition{
@@ -645,19 +656,9 @@ func boundedCancellationSagaReason(value string) string {
 	return value
 }
 
-// WithCustomerSynchronization is wired before the executor starts. Cancellation
-// replays read existing state without locking an existing Saga under a customer
-// lock, so transactional Saga steps can safely acquire customer before contract.
-func (d *CancellationSagaDefinition) WithCustomerSynchronization(profiles repo.CustomerProfile) *CancellationSagaDefinition {
-	d.localStep.profiles = profiles
-	d.acceptedStep.profiles = profiles
-	return d
-}
+// Cancellation replays read existing state without locking an existing Saga
+// under a customer lock, so Saga steps acquire customer before Contract.
 func lockCancellationCustomer(ctx context.Context, tx repo.Tx, profiles repo.CustomerProfile, contracts repo.ContractTxQueryer, id model.ContractID) error {
-	if profiles == nil {
-		return nil
-	}
-
 	contract, err := contracts.GetByID(ctx, id)
 	if err != nil {
 		return err
@@ -665,5 +666,6 @@ func lockCancellationCustomer(ctx context.Context, tx repo.Tx, profiles repo.Cus
 
 	profileQ := profiles.Tx(tx)
 	_, err = profileQ.LockByID(ctx, contract.CustomerID)
+
 	return err
 }

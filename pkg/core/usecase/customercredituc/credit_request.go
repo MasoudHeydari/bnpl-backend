@@ -630,11 +630,7 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 			return err
 		}
 
-		if uc.initialCredit == nil {
-			return cerr.InternalError(fmt.Errorf("managed initial credit source is unavailable"))
-		}
-
-		selected, err := uc.initialCredit.CurrentInitialCredit(
+		selected, err := uc.managedRuntime.CurrentInitialCredit(
 			ctx,
 			tx,
 			r.CreditKind,

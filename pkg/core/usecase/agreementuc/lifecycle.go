@@ -146,7 +146,13 @@ func (uc *UseCase) applyLifecycle(
 	return output, nil
 }
 
-func (uc *UseCase) mutateLifecycle(ctx context.Context, tx repo.Tx, input LifecycleInput, t lifecycleTransition, reasonCodes []string) (Output, error) {
+func (uc *UseCase) mutateLifecycle(
+	ctx context.Context,
+	tx repo.Tx,
+	input LifecycleInput,
+	t lifecycleTransition,
+	reasonCodes []string,
+) (Output, error) {
 	agreementQ := uc.agreements.Tx(tx)
 	agreement, err := uc.lockAgreementForWrite(ctx, tx, input.AgreementID)
 	if err != nil {

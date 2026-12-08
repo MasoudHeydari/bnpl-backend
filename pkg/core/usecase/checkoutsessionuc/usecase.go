@@ -31,6 +31,11 @@ import (
 // depends on. It exists so evaluation can be exercised without a full decision
 // use case.
 type decisionCreator interface {
+	PreviewCheckoutFinancingPolicy(
+		ctx context.Context,
+		tx repo.Tx,
+		input decisionuc.CheckoutFinancingPreviewInput,
+	) (checkout.Policy, error)
 	Create(ctx context.Context, input decisionuc.CreateInput) (decisionuc.CreateOutput, error)
 	RevalidateCheckoutOffer(
 		ctx context.Context,
@@ -71,7 +76,6 @@ type UseCase struct {
 	decisionRepo               repo.Decision
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation
 	checkoutPolicies           *checkout.Registry
-	policyAssignment           repo.PolicyAssignment
 	decision                   decisionCreator
 	contractUC                 contractCreator
 	lifecycle                  *LifecycleOutbox
@@ -138,7 +142,7 @@ func New(
 	decisionRepo repo.Decision,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	checkoutPolicies *checkout.Registry,
-	policyAssignment repo.PolicyAssignment,
+	managedRuntime *policymanagementuc.Runtime,
 	decision *decisionuc.UseCase,
 	contractUC *contractuc.UseCase,
 	outbox repo.Outbox,
@@ -218,8 +222,9 @@ func New(
 		return nil, fmt.Errorf("%s: checkout policy registry is required", op)
 	}
 
-	if policyAssignment == nil {
-		return nil, fmt.Errorf("%s: policy assignment repository is required", op)
+	runtimeErr := managedRuntime.Validate()
+	if runtimeErr != nil {
+		return nil, fmt.Errorf("%s: validate managed policy runtime: %w", op, runtimeErr)
 	}
 
 	if decision == nil {
@@ -321,6 +326,7 @@ func New(
 	}
 
 	return &UseCase{
+		managedRuntime:             managedRuntime,
 		pool:                       pool,
 		checkoutSession:            checkoutSession,
 		merchantProfile:            merchantProfile,
@@ -334,7 +340,6 @@ func New(
 		decisionRepo:               decisionRepo,
 		checkoutDecisionAllocation: checkoutDecisionAllocation,
 		checkoutPolicies:           checkoutPolicies,
-		policyAssignment:           policyAssignment,
 		decision:                   decision,
 		contractUC:                 contractUC,
 		lifecycle:                  lifecycle,
@@ -360,18 +365,4 @@ func New(
 		purchaseGate:               purchaseGate,
 		observer:                   observer,
 	}, nil
-}
-
-// WithManagedPolicies wires the mandatory shared policy runtime before serving
-// requests. A nil runtime is a wiring error; methods never re-check it.
-func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
-	const op = "checkoutsessionuc.UseCase.WithManagedPolicies"
-
-	if runtime == nil {
-		return fmt.Errorf("%s: managed policy runtime is required", op)
-	}
-
-	uc.managedRuntime = runtime
-
-	return nil
 }

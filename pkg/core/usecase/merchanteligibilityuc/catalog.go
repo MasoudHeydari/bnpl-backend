@@ -105,6 +105,8 @@ func (uc *UseCase) ListCatalog(ctx context.Context, input ListCatalogInput) ([]C
 }
 
 func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant model.MerchantProfileID) (bool, error) {
+	const op = "merchanteligibilityuc.UseCase.catalogLocalReady"
+
 	at := uc.clock.Now().UTC()
 	agreementsQ := uc.agreements.Tx(tx)
 	agreement, err := agreementsQ.FindEffectiveForMerchant(ctx, merchant, model.MerchantCooperationAgreementType, at)
@@ -113,7 +115,7 @@ func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant m
 	}
 
 	if err != nil {
-		return false, fmt.Errorf("catalog cooperation agreement: %w", err)
+		return false, fmt.Errorf("%s: catalog cooperation agreement: %w", op, err)
 	}
 
 	if !agreement.IsEffectiveAt(at) {
@@ -123,7 +125,7 @@ func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant m
 	channelEligibleQ := uc.channelEligible.Tx(tx)
 	channels, err := channelEligibleQ.ListByMerchantProfileID(ctx, merchant, model.ApprovedEligibilityStatus)
 	if err != nil {
-		return false, fmt.Errorf("catalog purchase channels: %w", err)
+		return false, fmt.Errorf("%s: catalog purchase channels: %w", op, err)
 	}
 
 	for _, channel := range channels {

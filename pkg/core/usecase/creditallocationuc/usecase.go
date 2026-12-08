@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -20,13 +19,10 @@ type UseCase struct {
 	allocation       repo.CreditAllocation
 	receipts         repo.CommandReceipts
 	clock            clock.Clock
-	installments     initialcreditlimit.Policy
-	monthly          initialcreditlimit.Policy
 	outbox           repo.Outbox
 	idGenerator      identifier.Generator
 	auditDestination string
 	importMaxItems   int
-	managedTerms     bool
 }
 
 // New constructs the allocation management use case with product guardrails.
@@ -34,24 +30,55 @@ func New(
 	pool repo.Pool,
 	allocation repo.CreditAllocation,
 	clk clock.Clock,
-	installments, monthly initialcreditlimit.Policy,
 	outbox repo.Outbox,
 	idGenerator identifier.Generator,
 	auditDestination string,
 	importMaxItems int,
 	receipts repo.CommandReceipts,
 ) (*UseCase, error) {
-	if pool == nil || allocation == nil || receipts == nil || clk == nil || installments == nil || monthly == nil || outbox == nil || idGenerator == nil || auditDestination == "" {
-		return nil, fmt.Errorf("creditallocationuc.New: all dependencies are required")
+	const op = "creditallocationuc.New"
+
+	if pool == nil {
+		return nil, fmt.Errorf("%s: pool is required", op)
 	}
+
+	if allocation == nil {
+		return nil, fmt.Errorf("%s: allocation repository is required", op)
+	}
+
+	if clk == nil {
+		return nil, fmt.Errorf("%s: clock is required", op)
+	}
+
+	if outbox == nil {
+		return nil, fmt.Errorf("%s: outbox repository is required", op)
+	}
+
+	if idGenerator == nil {
+		return nil, fmt.Errorf("%s: ID generator is required", op)
+	}
+
+	if auditDestination == "" {
+		return nil, fmt.Errorf("%s: audit destination is required", op)
+	}
+
 	if importMaxItems < 1 {
-		return nil, fmt.Errorf("creditallocationuc.New: import item limit must be positive")
+		return nil, fmt.Errorf("%s: import item limit must be positive", op)
+	}
+
+	if receipts == nil {
+		return nil, fmt.Errorf("%s: command receipt repository is required", op)
 	}
 
 	return &UseCase{
-		pool: pool, allocation: allocation, receipts: receipts, clock: clk,
-		installments: installments, monthly: monthly, outbox: outbox,
-		idGenerator: idGenerator, auditDestination: auditDestination, importMaxItems: importMaxItems,
+		pool:             pool,
+		allocation:       allocation,
+		receipts:         receipts,
+		clock:            clk,
+		outbox:           outbox,
+		idGenerator:      idGenerator,
+		auditDestination: auditDestination,
+		importMaxItems:   importMaxItems,
 	}, nil
 }
 
@@ -66,10 +93,6 @@ func (uc *UseCase) tx(ctx context.Context, write bool, fn func(context.Context, 
 		})
 	})
 }
-
-// UseManagedTerms removes the compiled commercial ceiling from rule authoring.
-// The credit-grant transaction enforces the effective typed Policy Maker limit.
-func (uc *UseCase) UseManagedTerms() { uc.managedTerms = true }
 
 // runConfigurationCommand acquires the command fence before the configuration
 // fence. Only new commands need the latter or may mutate allocation state.

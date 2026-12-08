@@ -21,19 +21,6 @@ type checkoutHistory struct {
 	plans       repo.FinancingPlan
 }
 
-// WithCheckoutHistory wires repositories before Runtime is shared by the
-// application. Managed replays fail closed if the immutable inputs are absent.
-func (r *Runtime) WithCheckoutHistory(allocations repo.CheckoutDecisionAllocation, plans repo.FinancingPlan) error {
-	const op = "policymanagementuc.Runtime.WithCheckoutHistory"
-
-	if allocations == nil || plans == nil {
-		return fmt.Errorf("%s: checkout history requires allocation and financing plan repositories", op)
-	}
-
-	r.checkoutHistory = checkoutHistory{allocations: allocations, plans: plans}
-	return nil
-}
-
 // HistoricalCheckoutForDecision reconstructs an exact managed checkout with its
 // persisted financing-plan version, not today's plan, rules, or assignments.
 // This includes payment/repayment operations on already-created obligations.
@@ -44,19 +31,14 @@ func (r *Runtime) HistoricalCheckoutForDecision(ctx context.Context, scope repo.
 		return resolveLegacyCheckout(op, legacy, ref)
 	}
 
-	history := r.checkoutHistory
-	if history.allocations == nil || history.plans == nil {
-		return nil, cerr.ServiceUnavailable(fmt.Errorf("%s: checkout history is not wired", op))
-	}
-
 	var allocations repo.CheckoutDecisionAllocationQueryer
 	var plans repo.FinancingPlanQueryer
 	switch q := scope.(type) {
 	case repo.Tx:
-		allocations, plans = history.allocations.Tx(q), history.plans.Tx(q)
+		allocations, plans = r.checkoutHistory.allocations.Tx(q), r.checkoutHistory.plans.Tx(q)
 
 	case repo.Conn:
-		allocations, plans = history.allocations.Conn(q), history.plans.Conn(q)
+		allocations, plans = r.checkoutHistory.allocations.Conn(q), r.checkoutHistory.plans.Conn(q)
 
 	default:
 		return nil, fmt.Errorf("%s: existing connection or transaction required", op)

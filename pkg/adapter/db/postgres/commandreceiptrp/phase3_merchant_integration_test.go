@@ -84,9 +84,10 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 		receipts,
 		versions,
 		managed,
+		agreements,
+		profiles,
 	)
 	require.NoError(t, err)
-	require.NoError(t, participation.WithActivationRepositories(agreements, profiles))
 	scope := permission.AuthContext{SubjectID: model.SubjectID(merchantID), TenantID: model.TenantID(uuid.New()), ContextID: model.ContextID(uuid.New())}
 	submit := merchantparticipationuc.SubmitInput{
 		Auth: scope, CommandID: uuid.New(),

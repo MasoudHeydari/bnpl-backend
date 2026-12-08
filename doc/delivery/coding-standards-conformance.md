@@ -262,3 +262,167 @@ b2522a54c0bfe64866a0e725fd271767d5e337e6cbdb8500493ab9d582464b2f  .cursor/rules/
 6fb32e1298b4a29caa1262c8df17d3a3e55d5fcae3d50604c04eda8e733a5362  .cursor/rules/switch-case-spacing.mdc
 d0e67af804d6d3aca5032b24bd29fdf36a0b153afc5cacc81a72b028ce0dd848  .cursor/rules/test-verification.mdc
 ```
+
+## Final Phase 3 corrective pass (P3-R01–P3-R05)
+
+Baseline: `4fd7c62d` on `feat/person-shared-credit-v1-20261124`. This section supersedes earlier delivery status, not the historical test results above. No Phase 4, staging, commit, push, or production deployment was part of this pass.
+
+### Findings and implementation
+
+| ID | Root cause and correction | Evidence to inspect |
+| --- | --- | --- |
+| P3-R01 | Contract origination previously permitted a missing merchant admission service. `contractuc.New` now requires validated admission; no profile-only fallback. Preflight remains outside the transaction; final admission uses the governing evidence under the existing transaction/fence. Historical replay and servicing do not ask for a new admission. | `contractuc/{usecase,merchant_admission,create_contract}.go`, `merchantadmission/guard.go`, public Prepare and PostgreSQL final fence tests, test-only admission fixtures. |
+| P3-R02 | Settlement could use current policies when the agreement service was missing. `merchantsettlementuc.New` requires Agreement and separate current, historical commission, and historical settlement ports. The originally accepted agreement governs with exact agreement, template, merchant, currency, plan and channel identity. A technical failure does not select a different rate. Typed absence/deny of the applicable effective policy or departure from signed bounds can resolve the pinned historical versions. Persisted quotes replay before further policy resolution. | `merchantsettlementuc/{usecase,agreement_terms,activation}.go`; constructor nil/typed-nil, terms drift, historical policy failure, and PostgreSQL quote pinning tests; typed terms in the settlement fixture. |
+| P3-R03 | Guarantee resolution was optional at compile time. The Contract credit-usage port and the purchase gate require the resolver. Personal credit may return “no guarantee” as a valid result; an organizational offer needs its valid governing guarantee. Final resolution shares the existing transaction with origination. Historical obligations retain their original guarantee association. | `contractuc/{credit_usage_guard,merchant_admission}.go`, `purchasegate/guard.go`, focused evidence/transaction tests. |
+| P3-R04 | Managed business policies and other required collaborators could be set after construction. Runtime now requires checkout-allocation and financing-plan history and validates configuration on construction; the bootstrap policy loop and late setters were removed. Origination previews use the actual managed financing plan, not an implicit compiled choice. Credit-allocation authoring checks structural bounds; grant-time policy still enforces the financial ceiling. Cancellation requires the settlement and customer-lock collaborators. Merchant participation requires Agreement and status writer. | `cmd/bnpl/bootstrap/usecase.go`; adapter config factories; `policymanagementuc`, `creditallocationuc`, `contractuc`, `merchantparticipationuc`, `checkoutsessionuc`, `decisionuc`, `customercredituc`, `collectionsuc`, `installmentlifecycleuc`, `repaymentreminderuc`; constructor fixtures and bootstrap tests. |
+| P3-R05 | Remaining compact construction, ambiguous dependency errors, inline transaction queryers, and missing internal operation labels were corrected where verified in the phase diff. Existing public error contracts and identifier types were kept. | `agreementuc`, `merchantadmission`, `merchanteligibilityuc`, `merchantparticipationuc`, `commandreceipt`, `businesspartnermembershipuc`; constructor tests and code/architecture comparison. |
+
+### Dependency inventory and scope boundaries
+
+- **Mandatory business / security:** final Merchant Admission, merchant participation Agreement and status writer, current Policy Maker runtime and exact historical checkout readers. Required constructors reject absence; lack of a required applicable policy fails new origination closed, not prior obligation replay. An actual historical compiled policy explicitly referenced by a persisted Decision is not an implicit current-policy fallback.
+- **Mandatory financial:** guarantee resolution, accepted agreement for assessed settlement, distinct exact historical commission and settlement evaluators, settlement planner for Contract and cancellation, default-notice evaluator in reminders, customer synchronization for cancellation. Current commercial ineligibility is separate from a transient service error. Store/provider errors cannot choose a different rate. Financial Core remains the authoritative financial source.
+- **One composition exception:** Contract starts hosted expiry and the hosted checkout use case calls Contract for creation, forming an object cycle. A typed link binds exactly once and is checked before either use case is returned by bootstrap. An unbound link returns an error, not a successful no-op. This retains the same transaction and introduces no network call or event. Any existing reverse lock ordering in separate expiry/termination paths is not redesigned by this pass; verification is evidence for the paths exercised, not a global deadlock proof.
+- **Explicitly optional:** failure/notification observation where it cannot change the transaction/financial result, in-process snapshots as an optimization (family revision fence remains durable); explicit accounting flags are not substituted for a missing dependency. Existing batch repayment instructions integration is a separately documented fail-closed provider limitation, not a replacement rate or policy bypass. No test fixture is used by the production composition root.
+- Local `AGENTS.md` and all 18 recursive Cursor rule files were read, with in-repo constructor, queryer, error, clock and bootstrap examples. Rules, lint config, git hooks, and generated API stubs were not altered to make checks pass.
+
+### Local source inventory
+
+Candidate Go patch SHA-256: `d5d86568c02d72e6ef8352cc32c9abce69f2207bc0671a9de093271368aa2470`. Key: M modified, D deleted, A (local) new unstaged path.
+
+```text
+M	cmd/bnpl/bootstrap/usecase.go
+M	cmd/bnpl/bootstrap/usecase_test.go
+M	pkg/adapter/config/load.go
+M	pkg/adapter/config/merchant_settlement.go
+M	pkg/adapter/config/usecase.go
+M	pkg/adapter/config/usecase_test.go
+M	pkg/adapter/db/postgres/commandreceiptrp/admin_lifecycle_integration_test.go
+M	pkg/adapter/db/postgres/commandreceiptrp/phase3_merchant_integration_test.go
+M	pkg/core/commandreceipt/receipt.go
+M	pkg/core/merchantadmission/guard.go
+M	pkg/core/model/agreement_terms.go
+M	pkg/core/purchasegate/gate_test.go
+M	pkg/core/purchasegate/guard.go
+M	pkg/core/usecase/agreementuc/accept.go
+M	pkg/core/usecase/agreementuc/generate.go
+M	pkg/core/usecase/agreementuc/generation_document.go
+M	pkg/core/usecase/agreementuc/generation_source.go
+M	pkg/core/usecase/agreementuc/guarantee.go
+M	pkg/core/usecase/agreementuc/guarantee_test.go
+M	pkg/core/usecase/agreementuc/lifecycle.go
+M	pkg/core/usecase/agreementuc/owner_capacity.go
+M	pkg/core/usecase/agreementuc/replacement.go
+M	pkg/core/usecase/agreementuc/signing_authority.go
+M	pkg/core/usecase/agreementuc/usecase.go
+M	pkg/core/usecase/businesspartnermembershipuc/activate.go
+M	pkg/core/usecase/businesspartnermembershipuc/approve_eligibility.go
+M	pkg/core/usecase/businesspartnermembershipuc/common.go
+M	pkg/core/usecase/businesspartnermembershipuc/receipt.go
+M	pkg/core/usecase/businesspartnermembershipuc/submit.go
+M	pkg/core/usecase/businesspartnermembershipuc/termination.go
+M	pkg/core/usecase/checkoutsessionuc/credit_kinds_preview.go
+M	pkg/core/usecase/checkoutsessionuc/credit_kinds_preview_test.go
+D	pkg/core/usecase/checkoutsessionuc/harness_credit_account_test.go
+M	pkg/core/usecase/checkoutsessionuc/harness_test.go
+M	pkg/core/usecase/checkoutsessionuc/usecase.go
+M	pkg/core/usecase/checkoutsessionuc/usecase_test.go
+M	pkg/core/usecase/collectionsuc/credit_guard_test.go
+M	pkg/core/usecase/collectionsuc/fingerprint.go
+M	pkg/core/usecase/collectionsuc/fingerprint_test.go
+M	pkg/core/usecase/collectionsuc/lifecycle_integration_test.go
+M	pkg/core/usecase/collectionsuc/usecase.go
+M	pkg/core/usecase/contractuc/atomic_activation_integration_test.go
+M	pkg/core/usecase/contractuc/cancel_test.go
+M	pkg/core/usecase/contractuc/cancellation_saga.go
+M	pkg/core/usecase/contractuc/checkout_payment_session_recovery_test.go
+M	pkg/core/usecase/contractuc/create_contract.go
+M	pkg/core/usecase/contractuc/credit_usage_guard.go
+M	pkg/core/usecase/contractuc/expire_payment_pending_test.go
+M	pkg/core/usecase/contractuc/fee_aware_activation_integration_test.go
+M	pkg/core/usecase/contractuc/hosted_checkout_sync.go
+M	pkg/core/usecase/contractuc/managed_policies_test.go
+M	pkg/core/usecase/contractuc/merchant_admission.go
+M	pkg/core/usecase/contractuc/merchant_admission_integration_test.go
+M	pkg/core/usecase/contractuc/merchant_entitlement_test.go
+M	pkg/core/usecase/contractuc/merchant_settlement.go
+M	pkg/core/usecase/contractuc/origination_test.go
+M	pkg/core/usecase/contractuc/submit_prepared_checkout_fulfillment_test.go
+M	pkg/core/usecase/contractuc/usecase.go
+M	pkg/core/usecase/contractuc/usecase_test.go
+M	pkg/core/usecase/creditallocationuc/rule.go
+M	pkg/core/usecase/creditallocationuc/rule_bench_test.go
+M	pkg/core/usecase/creditallocationuc/rule_test.go
+M	pkg/core/usecase/creditallocationuc/usecase.go
+M	pkg/core/usecase/customercredituc/assess.go
+M	pkg/core/usecase/customercredituc/assessor_test.go
+M	pkg/core/usecase/customercredituc/assign_initial_limit_test.go
+M	pkg/core/usecase/customercredituc/credit_request.go
+M	pkg/core/usecase/customercredituc/credit_request_deny_enrollment_integration_test.go
+M	pkg/core/usecase/customercredituc/credit_request_grant_test.go
+M	pkg/core/usecase/customercredituc/credit_request_rule_test.go
+M	pkg/core/usecase/customercredituc/credit_request_scope_integration_test.go
+M	pkg/core/usecase/customercredituc/get_summary_test.go
+M	pkg/core/usecase/customercredituc/usecase.go
+M	pkg/core/usecase/decisionuc/create_test.go
+M	pkg/core/usecase/decisionuc/fingerprint_test.go
+M	pkg/core/usecase/decisionuc/revalidate_test.go
+M	pkg/core/usecase/decisionuc/usecase.go
+M	pkg/core/usecase/decisionuc/usecase_test.go
+D	pkg/core/usecase/installmentlifecycleuc/managed_policies_test.go
+M	pkg/core/usecase/installmentlifecycleuc/mark_due_overdue_test.go
+M	pkg/core/usecase/installmentlifecycleuc/usecase.go
+M	pkg/core/usecase/merchanteligibilityuc/catalog.go
+M	pkg/core/usecase/merchanteligibilityuc/financing.go
+M	pkg/core/usecase/merchanteligibilityuc/usecase.go
+M	pkg/core/usecase/merchanteligibilityuc/usecase_test.go
+M	pkg/core/usecase/merchantparticipationuc/activation.go
+M	pkg/core/usecase/merchantparticipationuc/harness_test.go
+M	pkg/core/usecase/merchantparticipationuc/reference.go
+M	pkg/core/usecase/merchantparticipationuc/usecase.go
+M	pkg/core/usecase/merchantparticipationuc/usecase_test.go
+M	pkg/core/usecase/merchantsettlementuc/activation.go
+M	pkg/core/usecase/merchantsettlementuc/activation_test.go
+M	pkg/core/usecase/merchantsettlementuc/agreement_terms.go
+M	pkg/core/usecase/merchantsettlementuc/agreement_terms_test.go
+D	pkg/core/usecase/merchantsettlementuc/disabled.go
+M	pkg/core/usecase/merchantsettlementuc/harness_test.go
+M	pkg/core/usecase/merchantsettlementuc/settlement_integration_test.go
+M	pkg/core/usecase/merchantsettlementuc/usecase.go
+M	pkg/core/usecase/policymanagementuc/checkout_history.go
+M	pkg/core/usecase/policymanagementuc/evaluator_execution_integration_test.go
+M	pkg/core/usecase/policymanagementuc/evaluator_execution_test.go
+M	pkg/core/usecase/policymanagementuc/evidence_test.go
+M	pkg/core/usecase/policymanagementuc/initial_credit_test.go
+M	pkg/core/usecase/policymanagementuc/lifecycle_integration_test.go
+M	pkg/core/usecase/policymanagementuc/runtime.go
+M	pkg/core/usecase/policymanagementuc/simulation_composition_integration_test.go
+M	pkg/core/usecase/repaymentreminderuc/contract_state_test.go
+M	pkg/core/usecase/repaymentreminderuc/dispatch_test.go
+M	pkg/core/usecase/repaymentreminderuc/managed_policies_test.go
+M	pkg/core/usecase/repaymentreminderuc/revalidation_test.go
+M	pkg/core/usecase/repaymentreminderuc/schema_v2_test.go
+M	pkg/core/usecase/repaymentreminderuc/usecase.go
+M	test/e2e/confirm_saga_harness_test.go
+M	test/support/agreementfixture/seed.go
+M	test/support/managedpolicyfixture/options.go
+A (local)	pkg/core/usecase/agreementuc/generation_source_test.go
+A (local)	pkg/core/usecase/contractuc/hosted_checkout_sync_test.go
+A (local)	pkg/core/usecase/contractuc/merchant_admission_test.go
+A (local)	pkg/core/usecase/creditallocationuc/usecase_test.go
+A (local)	pkg/core/usecase/decisionuc/financing_plan_preview.go
+A (local)	pkg/core/usecase/policymanagementuc/runtime_dependencies_test.go
+A (local)	test/support/contractfixture/contractfixture.go
+A (local)	test/support/contractfixture/dependencies.go
+```
+
+### Verification on the frozen candidate
+
+- Development build and Production build: exit 0. Bootstrap positive wiring and failure on a missing mandatory history repository passed in the repository test suites.
+- `make test-all`: exit 0. 3,404 normal tests passed with no skips. The development + integration run reported 3,666 tests: 3,664 passed, 2 skipped, zero failures. Only `TestPhase3EffectiveAgreementReadLoad` and `TestPostgreSQLPhase2CreditReadLoad` were skipped (both explicitly opt-in throughput workloads); the numbers in the two suites overlap and should not be added as unique tests.
+- The separately selected real PostgreSQL run passed four top-level tests with six admission subcases: `TestPostgreSQLPrepareCheckoutContractUsesFinalMerchantFence`, `TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEntitlementAndCommission`, `TestPostgreSQLCommissionQuote_SignedHistoricalTermsAndTechnicalFailure` and `TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExisting`. Database invariant, privilege and command-receipt coverage ran in the full integration suite.
+- The four real PDF tests passed: Persian multipage, external resource rejection, timeout handling, and agreement visual render (merchant and business partner). A transient renderer probe skip in an earlier candidate was not credited; the final normal and integration runs had no PDF skips.
+- PostgreSQL 18.7 reported `io_method=sync` (command line, boot default `worker`, postmaster scope); the override applied solely to disposable loopback PostgreSQL. This repeats the previously isolated test I/O setting, not a change to deployed configuration or an assertion about Production. The real PDF renderer was disposable Gotenberg 8.20.1.
+- `gofmt -l` on changed Go sources and `git diff --check`: clean. Graphify rebuilt its code graph; seven SQL inputs remained outside that output because the optional SQL parser is absent. PostgreSQL verification was executed directly.
+- Changed-line development/integration Lint: exit 0, zero issues. Full development-profile repository Lint: exit 1, 1,538 inherited findings, not green. Clean `4fd7c62d` baseline: 1,555 findings. Compared path, linter, message, source mapping and column: 1,538 exact matches, 17 baseline findings no longer reported, zero unmatched candidate findings.
+- The optional `e2e` build-tag suite is not a passing gate. An extra compile attempt and the unchanged baseline both fail older fixture references to `StartExternal` and `CreatePartnerOutput.Offer`. The use-case construction call sites in scope were migrated. No full E2E or live Financial Core exercise is claimed.
+- Targeted Race Detector with PostgreSQL: exit 0 across 11 packages; 1,023 reported tests, 1,022 passed, 1 skipped (the optional Phase 2 throughput workload), zero failures and no reported races. The verified worktree is ready for independent Phase 3 review. This is not an independent sign-off or approval of Phase 4.

@@ -2,8 +2,8 @@ package contractuc
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -13,13 +13,11 @@ import (
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
-	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
@@ -95,16 +93,15 @@ type UseCase struct {
 	// default (or other) restrictions prohibit new credit usage.
 	newCreditUsageGuard NewCreditUsageGuard
 
-	// merchantAdmission is installed by composition before serving checkout.
-	merchantAdmission *merchantadmission.Guard
+	// merchantAdmission gates the first durable commitment only.
+	merchantAdmission MerchantAdmission
 
 	// hostedCheckoutSync aligns CheckoutSession state when a payment_pending
-	// contract is safely expired. Wired after construction to avoid a
-	// checkoutsessionuc ↔ contractuc import cycle; defaults to noop.
+	// contract is safely expired.
 	hostedCheckoutSync HostedCheckoutSync
 
 	// merchantSettlement assesses commission at activation and guards
-	// cancellation while settlement is in flight. Defaults to disabled.
+	// cancellation while settlement is in flight.
 	merchantSettlement MerchantSettlementPlanner
 }
 
@@ -147,6 +144,10 @@ func New(
 	creditDebitedNotificationEnabled bool,
 	newCreditUsageGuard NewCreditUsageGuard,
 	observer Observer,
+	managedRuntime *policymanagementuc.Runtime,
+	merchantAdmission MerchantAdmission,
+	merchantSettlement MerchantSettlementPlanner,
+	hostedCheckoutSync HostedCheckoutSync,
 ) (*UseCase, error) {
 	const op = "contractuc.New"
 
@@ -288,7 +289,7 @@ func New(
 		return nil, fmt.Errorf("%s: business metrics is required", op)
 	}
 
-	if newCreditUsageGuard == nil {
+	if missingDependency(newCreditUsageGuard) {
 		return nil, fmt.Errorf("%s: new credit usage guard is required", op)
 	}
 
@@ -296,7 +297,32 @@ func New(
 		return nil, fmt.Errorf("%s: observer is required", op)
 	}
 
+	if managedRuntime == nil {
+		return nil, fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	if err := managedRuntime.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: validate managed policy runtime: %w", op, err)
+	}
+
+	if missingDependency(merchantAdmission) {
+		return nil, fmt.Errorf("%s: final merchant admission guard is required", op)
+	}
+
+	if err := merchantAdmission.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: validate final merchant admission guard: %w", op, err)
+	}
+
+	if missingDependency(merchantSettlement) {
+		return nil, fmt.Errorf("%s: merchant settlement planner is required", op)
+	}
+
+	if missingDependency(hostedCheckoutSync) {
+		return nil, fmt.Errorf("%s: hosted checkout synchronizer is required", op)
+	}
+
 	return &UseCase{
+		managedRuntime:                     managedRuntime,
 		pool:                               pool,
 		customerProfile:                    customerProfile,
 		merchantProfile:                    merchantProfile,
@@ -329,33 +355,24 @@ func New(
 		businessMetrics:                    businessMetrics,
 		creditDebitedNotificationEnabled:   creditDebitedNotificationEnabled,
 		newCreditUsageGuard:                newCreditUsageGuard,
-		hostedCheckoutSync:                 noopHostedCheckoutSync{},
-		merchantSettlement:                 merchantsettlementuc.Disabled{},
+		hostedCheckoutSync:                 hostedCheckoutSync,
+		merchantSettlement:                 merchantSettlement,
+		merchantAdmission:                  merchantAdmission,
 	}, nil
 }
 
-// WithManagedPolicies wires the mandatory shared policy runtime before serving
-// requests. A nil runtime is a wiring error; methods never re-check it.
-func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) error {
-	const op = "contractuc.UseCase.WithManagedPolicies"
-
-	if runtime == nil {
-		return fmt.Errorf("%s: managed policy runtime is required", op)
+// missingDependency recognizes typed nils stored behind constructor ports.
+func missingDependency(value any) bool {
+	if value == nil {
+		return true
 	}
 
-	uc.managedRuntime = runtime
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
 
-	return nil
-}
-
-// WithMerchantAdmission installs the final contract origination guard before
-// serving requests. Existing-contract replay and servicing never use it.
-func (uc *UseCase) WithMerchantAdmission(guard *merchantadmission.Guard) error {
-	if guard == nil {
-		return errors.New("final merchant admission guard is required")
+	default:
+		return false
 	}
-
-	uc.merchantAdmission = guard
-
-	return nil
 }

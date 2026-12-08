@@ -276,9 +276,10 @@ func TestDispatch_PagesBeyondFirstCustomerBatch(t *testing.T) {
 		"dpay.ir",
 		"https://app.example/repayments",
 		1,
+		managedPolicyFixture(t, adapterclock.NewFixed(now, loc)),
+		stubDefaultNotice{},
 	)
 	require.NoError(t, err)
-	wireManagedPolicies(t, uc, adapterclock.NewFixed(now, loc))
 
 	out, err := uc.Dispatch(context.Background())
 	require.NoError(t, err)

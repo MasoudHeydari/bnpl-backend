@@ -124,7 +124,7 @@ func (uc *UseCase) Terminate(ctx context.Context, input MembershipInput) (Output
 
 			obligations, err := ownerQ.CountOpenObligations(ctx, membership.CreditOwnerID)
 			if err != nil {
-				return receiptResult{}, fmt.Errorf("count open obligations: %w", err)
+				return receiptResult{}, fmt.Errorf("%s: count open obligations: %w", op, err)
 			}
 
 			now := uc.clock.Now().UTC()
@@ -156,7 +156,7 @@ func (uc *UseCase) Terminate(ctx context.Context, input MembershipInput) (Output
 				// Membership termination and its historical credit expiry have
 				// one business result; no extra synthetic Decision is needed.
 				if _, err := ownerQ.ExpireCreditAccounts(ctx, membership.CreditOwnerID, now); err != nil {
-					return receiptResult{}, fmt.Errorf("expire credit accounts: %w", err)
+					return receiptResult{}, fmt.Errorf("%s: expire credit accounts: %w", op, err)
 				}
 
 				scope = personalScope()

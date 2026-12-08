@@ -9,6 +9,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutdecisionallocationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
@@ -57,7 +59,13 @@ func TestManagedCollectionsExecutesExactCurrentAndHistoricalAlgorithms(t *testin
 	registry, err := dynamicpolicy.NewRegistryWithHistorical([]dynamicpolicy.Family{newFamily}, []dynamicpolicy.Family{oldFamily})
 	require.NoError(t, err)
 	store := managedpolicyfixture.NewStore()
-	r, err := policymanagementuc.NewRuntime(store, registry, adapterclock.NewFixed(now, time.UTC))
+	r, err := policymanagementuc.NewRuntime(
+		store,
+		registry,
+		adapterclock.NewFixed(now, time.UTC),
+		checkoutdecisionallocationrp.New(),
+		financingplanrp.New(),
+	)
 	require.NoError(t, err)
 	old := managedpolicyfixture.Candidate{
 		PolicyID: uuid.NewString(), Version: "1", Family: oldFamily.Code,
@@ -176,8 +184,6 @@ func TestManagedCheckoutHistoryUsesExactPublishedFinancingPlanVersion(t *testing
 	registry, err := dynamicpolicy.NewRegistry(f)
 	require.NoError(t, err)
 	store := managedpolicyfixture.NewStore()
-	r, err := policymanagementuc.NewRuntime(store, registry, adapterclock.NewFixed(now, time.UTC))
-	require.NoError(t, err)
 	policyID := uuid.NewString()
 	require.NoError(t, store.Add(managedpolicyfixture.Candidate{
 		PolicyID: policyID, Version: "1", Family: f.Code,
@@ -200,7 +206,14 @@ func TestManagedCheckoutHistoryUsesExactPublishedFinancingPlanVersion(t *testing
 		InitialPaymentRequired: allocation.InitialPaymentRequired,
 	}
 	reader := frozenPlanReader{version: version, wantID: version.ID, t: t}
-	require.NoError(t, r.WithCheckoutHistory(frozenAllocationStore{allocation: allocation}, frozenPlanStore{reader: reader}))
+	r, err := policymanagementuc.NewRuntime(
+		store,
+		registry,
+		adapterclock.NewFixed(now, time.UTC),
+		frozenAllocationStore{allocation: allocation},
+		frozenPlanStore{reader: reader},
+	)
+	require.NoError(t, err)
 	got, err := r.HistoricalCheckoutForDecision(context.Background(), evaluatorTx{}, nil, decision)
 	require.NoError(t, err)
 	require.Equal(t, policy.Ref{ID: policyID, Version: "1"}, got.Ref())
@@ -217,7 +230,14 @@ func TestManagedCheckoutHistoryUsesExactPublishedFinancingPlanVersion(t *testing
 
 	fullAllocation := allocation
 	fullAllocation.BusinessRuleID, fullAllocation.BusinessRuleVersion = businessrule.Active().ID(), businessrule.Active().Version()
-	require.NoError(t, r.WithCheckoutHistory(frozenAllocationStore{allocation: fullAllocation}, frozenPlanStore{reader: reader}))
+	r, err = policymanagementuc.NewRuntime(
+		store,
+		registry,
+		adapterclock.NewFixed(now, time.UTC),
+		frozenAllocationStore{allocation: fullAllocation},
+		frozenPlanStore{reader: reader},
+	)
+	require.NoError(t, err)
 	got, err = r.HistoricalCheckoutForDecision(context.Background(), evaluatorTx{}, nil, decision)
 	require.NoError(t, err)
 	full := got.EvaluateFinancing(checkout.FinancingInput{
@@ -228,7 +248,14 @@ func TestManagedCheckoutHistoryUsesExactPublishedFinancingPlanVersion(t *testing
 	require.Equal(t, model.DeniedDecisionOutcome, full.Outcome, "the launch rule is not silently made more permissive")
 
 	reader.version.ID = model.FinancingPlanVersionID(uuid.New())
-	require.NoError(t, r.WithCheckoutHistory(frozenAllocationStore{allocation: allocation}, frozenPlanStore{reader: reader}))
+	r, err = policymanagementuc.NewRuntime(
+		store,
+		registry,
+		adapterclock.NewFixed(now, time.UTC),
+		frozenAllocationStore{allocation: allocation},
+		frozenPlanStore{reader: reader},
+	)
+	require.NoError(t, err)
 	_, err = r.HistoricalCheckoutForDecision(context.Background(), evaluatorTx{}, nil, decision)
 	require.ErrorContains(t, err, "version does not match the persisted freeze")
 }

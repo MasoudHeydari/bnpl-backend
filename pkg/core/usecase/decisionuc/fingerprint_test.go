@@ -34,14 +34,12 @@ func TestCheckoutFingerprint_DeterministicAndSensitiveToInputs(t *testing.T) {
 		StubFinancingPlanCatalog(),
 		StubAgreementRepo(),
 		mock.NewCheckoutDecisionAllocation(t),
-		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
 		mock.NewInstallmentCharge(t),
 		mock.NewOutbox(t),
 		mock.NewClock(t),
 		sha256fingerprint.New(),
 		registry,
-		checkoutcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		mustTestJurisdictions(t),
@@ -50,9 +48,9 @@ func TestCheckoutFingerprint_DeterministicAndSensitiveToInputs(t *testing.T) {
 		AllowNewCheckoutReference{},
 		merchantversions.New(),
 		newInternalTestObserver(t),
+		managedpolicyfixture.NewRuntime(t, mock.NewClock(t)),
 	)
 	require.NoError(t, err)
-	require.NoError(t, uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, mock.NewClock(t))))
 
 	externalSubjectID := model.ExternalSubjectID(uuid.New())
 	purchaseContext := PurchaseContext{
