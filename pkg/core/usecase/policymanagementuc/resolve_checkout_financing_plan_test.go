@@ -177,13 +177,13 @@ func TestResolveCheckoutFinancingPlan_NoneEligible(t *testing.T) {
 func baseQuery(merchant model.MerchantProfileID, codes []string) policymanagementuc.CheckoutFinancingPlanQuery {
 	return policymanagementuc.CheckoutFinancingPlanQuery{
 		Configuration: configured.Configuration{
-			CreditKind:             model.PayInInstallmentsCreditKind,
-			FinancingPlanCodes:     codes,
-			DecisionTTLSeconds:     600,
+			CreditKind:                  model.PayInInstallmentsCreditKind,
+			FinancingPlanCodes:          codes,
+			DecisionTTLSeconds:          600,
 			InitialPaymentWindowSeconds: 300,
-			MaxFinancedAmountMinor: 5_000_000,
-			GracePeriodDays:        3,
-			ReminderLeadDays:       2,
+			MaxFinancedAmountMinor:      5_000_000,
+			GracePeriodDays:             3,
+			ReminderLeadDays:            2,
 		},
 		MerchantProfileID:           merchant,
 		Channel:                     model.OnlinePurchaseChannel,

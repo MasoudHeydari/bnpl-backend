@@ -192,7 +192,10 @@ func NewFromPlan(
 
 func Family() dynamicpolicy.Family {
 	return dynamicpolicy.Family{
-		Scopes:           []string{"global", "credit_owner", "credit_group", "merchant_profile"},
+		Scopes: []string{"global", "credit_owner", "credit_group", "merchant_profile"},
+		// Provisional until product confirms merchant_profile vs credit_group.
+		// Owner remains most specific; group then merchant; global fallback.
+		ScopePrecedence:  []string{"credit_owner", "credit_group", "merchant_profile", "global"},
 		Code:             FamilyCode,
 		SchemaVersion:    2,
 		Composition:      dynamicpolicy.CompositionFirstMatch,

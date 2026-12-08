@@ -34,7 +34,18 @@ func DecodeConfiguration(raw json.RawMessage) (Configuration, error) {
 }
 
 func Family() dynamicpolicy.Family {
-	return dynamicpolicy.Family{Scopes: []string{"global", "credit_owner", "credit_group"}, Code: FamilyCode, SchemaVersion: 1, Composition: dynamicpolicy.CompositionFirstMatch, EvaluatorVersion: "v1", Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["default_amount_minor","max_amount_minor","valid_days"],"properties":{"default_amount_minor":{"type":"integer","minimum":1,"maximum":9223372036854775807},"max_amount_minor":{"type":"integer","minimum":1,"maximum":9223372036854775807},"valid_days":{"type":"integer","minimum":1,"maximum":3650}}}`), Fields: map[string]condition.Kind{"credit_kind": condition.String, "currency": condition.String, "allocation_scope": condition.String}, Validate: func(raw json.RawMessage) error { _, err := DecodeConfiguration(raw); return err }}
+	return dynamicpolicy.Family{
+		Code:             FamilyCode,
+		SchemaVersion:    1,
+		EvaluatorVersion: "v1",
+		Composition:      dynamicpolicy.CompositionFirstMatch,
+		Scopes:           []string{"global", "credit_owner", "credit_group"},
+		// Owner beats group; global is the fallback. Priority never crosses scopes.
+		ScopePrecedence: []string{"credit_owner", "credit_group", "global"},
+		Schema:          json.RawMessage(`{"type":"object","additionalProperties":false,"required":["default_amount_minor","max_amount_minor","valid_days"],"properties":{"default_amount_minor":{"type":"integer","minimum":1,"maximum":9223372036854775807},"max_amount_minor":{"type":"integer","minimum":1,"maximum":9223372036854775807},"valid_days":{"type":"integer","minimum":1,"maximum":3650}}}`),
+		Fields:          map[string]condition.Kind{"credit_kind": condition.String, "currency": condition.String, "allocation_scope": condition.String},
+		Validate:        func(raw json.RawMessage) error { _, err := DecodeConfiguration(raw); return err },
+	}
 }
 
 func Facts(kind model.CreditKind, currency model.Currency, scope model.CreditAllocationScope) map[string]condition.Value {

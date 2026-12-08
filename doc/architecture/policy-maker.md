@@ -89,26 +89,42 @@ Common rules for every strategy:
 
 ## Scope and priority resolution
 
-The caller supplies the applicable scopes from trusted domain facts, never from
-HTTP input. `Runtime.Resolve` always includes `global` / `*` and appends the
-supplied non-global scopes (for example `credit_owner`, `credit_group`,
-`merchant_profile`); the resolver never invents a scope or an implicit global
-fallback on its own. Duplicate scopes in the list are visited once.
+Scope precedence and assignment priority are independent:
 
-- Within one scope and family, assignments are indexed in descending priority,
-  then ascending assignment id.
-- Assignments from all listed scopes that are inside their half-open interval
-  and whose conditions match are merged and ordered by priority descending,
-  then assignment id ascending. The scope list therefore selects which scopes
-  participate; it does not by itself rank one scope above another.
-- `first_match` and the `allow` set of `deny_overrides` fail closed when the
-  best two candidates share a priority (`ErrConflict`), including a tie that
-  spans two scopes. `collect_matches` allows ties.
-- Activation and reorder reject an overlapping equal priority within one family
-  and one scope/subject (`HasPriorityConflict`). That check is currently
-  composition-agnostic. It matches what every registered (`first_match`) family
-  needs. The first `collect_matches` family must make it composition-aware
-  before equal priorities can actually be stored.
+- **Scope precedence** is code-owned per Family (`Family.ScopePrecedence`),
+  exposed read-only on `GET /admin/policy/families`. It ranks scopes from
+  highest business precedence to lowest. Admins cannot change it.
+- **Priority** is admin-managed only inside one Family + Scope + Subject
+  partition. Reorder is constrained to that partition.
+
+The caller supplies applicable scopes from trusted domain facts, never from
+HTTP input. `Runtime.Resolve` / `Runtime.Select` always include `global` / `*`
+and append supplied non-global scopes. Caller slice order does **not** change
+business ranking; `Snapshot.Select` walks `ScopePrecedence`.
+
+| Strategy | Cross-scope behaviour |
+| --- | --- |
+| `first_match` | Walk scopes in precedence order; first scope with a match wins. Equal priority conflicts only inside that scope. |
+| `collect_matches` | Collect matches in precedence order (then priority / assignment id). Equal priorities allowed. |
+| `deny_overrides` | Any matching Deny from any scope wins (including lower-precedence scopes). Otherwise pick exclusive Allow by scope precedence then priority. |
+
+Activation and reorder reject overlapping equal priorities for exclusive
+compositions. `collect_matches` skips that check so equal priorities can be
+stored.
+
+Registered multi-scope families:
+
+| Family | Scope precedence (high → low) |
+| --- | --- |
+| `initial_credit_limit` | credit_owner → credit_group → global |
+| `checkout` | credit_owner → credit_group → merchant_profile → global *(provisional merchant vs group)* |
+| `customer_financing_fee` | credit_owner → credit_group → merchant_profile → global *(provisional)* |
+| `merchant_commission` / `merchant_settlement` | merchant_profile → global |
+| global-only families | global |
+
+Candidate capacity per partition is `dynamicpolicy.MaxCandidatesPerPartition`
+(1000). Activation counts overlapping (including scheduled) rows under the
+family fence and rejects at the limit; runtime still fails closed above it.
 
 ## Persistence and lifecycle
 
@@ -185,18 +201,25 @@ For measured latency, SQL statement counts and query plans of this design see
 [policy-maker-performance.md](policy-maker-performance.md); numbers are not
 repeated here.
 
-### Historical resolution
+### Historical resolution and evaluator versioning
+
+The registry identity of an evaluator is
+`Family + SchemaVersion + EvaluatorVersion`. Each Family Code has exactly one
+**current** evaluator used for new drafts, publishes and activations.
+Additional **historical** evaluator generations may be registered with
+`NewRegistryWithHistorical` so existing obligations keep resolving against the
+evaluator that produced them. `Family()` never returns a historical entry, so
+admins cannot activate obsolete evaluators for new purchases.
 
 A persisted policy reference (`policy_id` + `policy_version`) resolves through
-the shared `Runtime.Historical(ctx, scope, family, ref)`. It is the single path
-used by checkout replay, activation and recovery, late-fee assessment, reminder
-lead and Initial Credit. The family helpers (`HistoricalCheckout` /
-`ReadCheckout`, `HistoricalCollections` / `CollectionsTerms`,
-`HistoricalInitialCredit` / `ReadInitialCredit`) are thin typed wrappers over
-that one implementation, so Initial Credit has no private historical lookup.
-`HistoricalInitialCredit` is for code that already holds a connection or
-transaction; `ReadInitialCredit` acquires a connection only for a managed
-reference.
+the shared `Runtime.Historical(ctx, scope, family, ref)`. Historical lookup
+uses `Registry.Evaluator(family, schema, evaluator)` and validates with that
+generation — not the current algorithm. Unknown evaluators fail closed with no
+fallback to the current Family or a compiled catalog.
+
+Family helpers (`HistoricalCheckout` / `ReadCheckout`, `HistoricalCollections` /
+`CollectionsTerms`, `HistoricalInitialCredit` / `ReadInitialCredit`, commission /
+fee / settlement historical helpers) remain thin typed wrappers over that path.
 
 - It looks up the exact published `family` + policy id + version, so it is
   independent of whether any assignment is currently active, expired or

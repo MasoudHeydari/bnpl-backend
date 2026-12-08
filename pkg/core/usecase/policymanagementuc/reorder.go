@@ -89,6 +89,9 @@ func (uc *UseCase) Reorder(ctx context.Context, in ReorderInput, actor uuid.UUID
 					return e
 				}
 			}
+			// Reorder closes then inserts within one partition. Capacity is
+			// unchanged for a pure priority swap; historical closed rows no
+			// longer overlap once closed, so they do not inflate the count.
 			out = make([]model.ManagedPolicyAssignment, 0, len(old))
 			for i, a := range old {
 				item := in.Items[i]
@@ -100,17 +103,14 @@ func (uc *UseCase) Reorder(ctx context.Context, in ReorderInput, actor uuid.UUID
 				next.CreatedAt = now
 				next.UpdatedAt = now
 				next.CreatedBy = actor.String()
-				conflict, e := q.HasPriorityConflict(ctx, next)
-				if e != nil {
+				if e := enforcePriorityConflict(ctx, q, family, next); e != nil {
 					return e
 				}
-				if conflict {
-					return cerr.Conflict(fmt.Errorf("overlapping replacement priority"))
-				}
-				if e = q.InsertAssignment(ctx, next); e != nil {
+				if e := q.InsertAssignment(ctx, next); e != nil {
 					return e
 				}
-				if e = uc.record(ctx, t, q, model.PolicyAssignmentDecisionTargetType, next.ID, next.PolicyID, next.PolicyVersion, actor, "POLICY_ASSIGNMENT_REORDERED", in.Reason, map[string]any{"previous_assignment_id": a.ID, "previous_priority": a.Priority, "priority": next.Priority, "command_id": in.CommandID}, now); e != nil {
+
+				if e := uc.record(ctx, t, q, model.PolicyAssignmentDecisionTargetType, next.ID, next.PolicyID, next.PolicyVersion, actor, "POLICY_ASSIGNMENT_REORDERED", in.Reason, map[string]any{"previous_assignment_id": a.ID, "previous_priority": a.Priority, "priority": next.Priority, "command_id": in.CommandID}, now); e != nil {
 					return e
 				}
 				out = append(out, next)

@@ -48,6 +48,10 @@ type ManagedPolicyTx interface {
 	InsertAssignment(context.Context, model.ManagedPolicyAssignment) error
 	CloseAssignment(context.Context, uuid.UUID, time.Time, time.Time) error
 	HasPriorityConflict(context.Context, model.ManagedPolicyAssignment) (bool, error)
+	// CountOverlappingCandidates counts managed assignments that overlap the
+	// proposed interval inside one Family/Scope/Subject partition, including
+	// future scheduled rows. Expired/empty intervals are excluded.
+	CountOverlappingCandidates(context.Context, model.ManagedPolicyAssignment) (int, error)
 	InsertDecisionReason(context.Context, model.DecisionReason) error
 }
 

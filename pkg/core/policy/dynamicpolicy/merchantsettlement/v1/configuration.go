@@ -88,7 +88,8 @@ func Family() dynamicpolicy.Family {
 		SchemaVersion:    1,
 		Composition:      dynamicpolicy.CompositionFirstMatch,
 		EvaluatorVersion: "v1",
-		Scopes:           []string{"global", "merchant_profile"},
+		Scopes:          []string{"global", "merchant_profile"},
+		ScopePrecedence: []string{"merchant_profile", "global"},
 		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["business_day_adjustment","installments"],"properties":{"business_day_adjustment":{"type":"string","enum":["none"]},"installments":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["month_offset","day_of_month","share_bps"],"properties":{"month_offset":{"type":"integer","minimum":1,"maximum":24},"day_of_month":{"type":"integer","minimum":1,"maximum":31},"share_bps":{"type":"integer","minimum":1,"maximum":10000}}}}}}`),
 		Fields: map[string]condition.Kind{
 			"purchase_channel": condition.String,

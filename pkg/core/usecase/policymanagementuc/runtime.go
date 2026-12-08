@@ -48,15 +48,33 @@ func NewRuntime(store repo.ManagedPolicy, registry *dynamicpolicy.Registry, clk 
 // Resolve holds a shared family lock until the enclosing transaction commits.
 // Future intervals are compiled once and selected by the evaluation clock;
 // expiration never depends on a job, cache TTL or an event arriving on time.
+// Exclusive Families (first_match / deny_overrides) use this path.
 func (r *Runtime) Resolve(ctx context.Context, tx repo.Tx, family string, facts map[string]condition.Value, scopes ...dynamicpolicy.Scope) (dynamicpolicy.Candidate, error) {
+	selection, err := r.Select(ctx, tx, family, facts, scopes...)
+	if err != nil {
+		return dynamicpolicy.Candidate{}, err
+	}
+	if selection.Denied {
+		return selection.Selected[0], cerr.Conflict(dynamicpolicy.ErrDenied)
+	}
+	if len(selection.Selected) != 1 {
+		return dynamicpolicy.Candidate{}, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
+	}
+	return selection.Selected[0], nil
+}
+
+// Select is the general runtime composition entry point. collect_matches
+// callers must use this instead of Resolve. Scope order from the caller only
+// identifies applicable partitions; Family.ScopePrecedence ranks them.
+func (r *Runtime) Select(ctx context.Context, tx repo.Tx, family string, facts map[string]condition.Value, scopes ...dynamicpolicy.Scope) (dynamicpolicy.Selection, error) {
 	q := r.store.Tx(tx)
 	if err := q.LockFamily(ctx, family, false); err != nil {
-		return dynamicpolicy.Candidate{}, err
+		return dynamicpolicy.Selection{}, err
 	}
 	now := r.clock.Now()
 	revision, err := q.RuntimeRevision(ctx, family)
 	if err != nil {
-		return dynamicpolicy.Candidate{}, err
+		return dynamicpolicy.Selection{}, err
 	}
 	r.mu.RLock()
 	cached, ok := r.cache[family]
@@ -64,11 +82,11 @@ func (r *Runtime) Resolve(ctx context.Context, tx repo.Tx, family string, facts 
 	if !ok || cached.revision != revision || now.Before(cached.loadedAt) {
 		rows, e := q.RuntimeCandidates(ctx, family, "global", "*", now)
 		if e != nil {
-			return dynamicpolicy.Candidate{}, e
+			return dynamicpolicy.Selection{}, e
 		}
 		snapshot, e := compileRows(r.registry, rows)
 		if e != nil {
-			return dynamicpolicy.Candidate{}, e
+			return dynamicpolicy.Selection{}, e
 		}
 		cached = runtimeSnapshot{revision: revision, loadedAt: now, snapshot: snapshot}
 		// Never hold a process mutex while performing database I/O. Concurrent
@@ -87,31 +105,31 @@ func (r *Runtime) Resolve(ctx context.Context, tx repo.Tx, family string, facts 
 		}
 		rows, e := q.RuntimeCandidates(ctx, family, scope.Type, scope.ID, now)
 		if e != nil {
-			return dynamicpolicy.Candidate{}, e
+			return dynamicpolicy.Selection{}, e
 		}
 		snapshot, e := compileRows(r.registry, rows)
 		if e != nil {
-			return dynamicpolicy.Candidate{}, e
+			return dynamicpolicy.Selection{}, e
 		}
 		snapshots = append(snapshots, snapshot)
 		applicable = append(applicable, scope)
 	}
 	familyDef, ok := r.registry.Family(family)
 	if !ok {
-		return dynamicpolicy.Candidate{}, cerr.ServiceUnavailable(fmt.Errorf("unknown policy family %s", family))
+		return dynamicpolicy.Selection{}, cerr.ServiceUnavailable(fmt.Errorf("unknown policy family %s", family))
 	}
-	selected, err := dynamicpolicy.Combine(snapshots...).ResolveFamily(familyDef, applicable, facts, now)
+	selection, err := dynamicpolicy.Combine(snapshots...).Select(familyDef, applicable, facts, now)
 	if err != nil {
 		if errors.Is(err, dynamicpolicy.ErrDenied) {
-			return selected, cerr.Conflict(err)
+			return selection, err
 		}
-		return selected, cerr.ServiceUnavailable(err)
+		return selection, cerr.ServiceUnavailable(err)
 	}
-	return selected, nil
+	return selection, nil
 }
 
 func compileRows(registry *dynamicpolicy.Registry, rows []model.ManagedPolicyCandidate) (*dynamicpolicy.Snapshot, error) {
-	if len(rows) > 1000 {
+	if len(rows) > dynamicpolicy.MaxCandidatesPerPartition {
 		return nil, cerr.ServiceUnavailable(fmt.Errorf("policy candidate limit exceeded"))
 	}
 	candidates := make([]dynamicpolicy.Candidate, 0, len(rows))
@@ -161,8 +179,8 @@ func (r *Runtime) Historical(ctx context.Context, scope repo.Queryer, family str
 	if err != nil {
 		return v, err
 	}
-	f, ok := r.registry.Family(family)
-	if !ok || f.SchemaVersion != v.SchemaVersion || f.EvaluatorVersion != v.EvaluatorVersion {
+	f, ok := r.registry.Evaluator(family, v.SchemaVersion, v.EvaluatorVersion)
+	if !ok {
 		return v, fmt.Errorf("historical evaluator is not registered")
 	}
 	if err = f.Validate(v.Configuration); err != nil {

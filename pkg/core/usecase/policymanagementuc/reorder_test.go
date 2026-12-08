@@ -51,6 +51,18 @@ func (s *reorderStore) CloseAssignment(context.Context, uuid.UUID, time.Time, ti
 	return nil
 }
 
+func (s *reorderStore) HasPriorityConflict(context.Context, model.ManagedPolicyAssignment) (bool, error) {
+	return false, nil
+}
+
+func (s *reorderStore) CountOverlappingCandidates(context.Context, model.ManagedPolicyAssignment) (int, error) {
+	return 0, nil
+}
+
+func (s *reorderStore) InsertAssignment(context.Context, model.ManagedPolicyAssignment) error {
+	return nil
+}
+
 func reorderInput(scope, subject string) ReorderInput {
 	return ReorderInput{
 		CommandID: uuid.New(),

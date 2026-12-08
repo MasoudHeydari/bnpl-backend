@@ -53,7 +53,8 @@ func Family() dynamicpolicy.Family {
 		SchemaVersion:    1,
 		Composition:      dynamicpolicy.CompositionFirstMatch,
 		EvaluatorVersion: "v1",
-		Scopes:           []string{"global", "credit_owner", "credit_group", "merchant_profile"},
+		Scopes:          []string{"global", "credit_owner", "credit_group", "merchant_profile"},
+		ScopePrecedence: []string{"credit_owner", "credit_group", "merchant_profile", "global"},
 		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["first_installment_rate_bps","subsequent_installment_rate_bps"],"properties":{"first_installment_rate_bps":{"type":"integer","minimum":0,"maximum":10000},"subsequent_installment_rate_bps":{"type":"integer","minimum":0,"maximum":10000}}}`),
 		Fields: map[string]condition.Kind{
 			"credit_kind":         condition.String,

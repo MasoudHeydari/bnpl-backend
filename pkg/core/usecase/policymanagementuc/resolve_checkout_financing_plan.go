@@ -26,10 +26,10 @@ var ErrNoEligibleCheckoutFinancingPlan = errors.New("no eligible checkout financ
 // CheckoutFinancingPlanRepos binds the repositories needed to evaluate one
 // ordered financing_plan_codes list inside the caller's transaction.
 type CheckoutFinancingPlanRepos struct {
-	Plans               repo.FinancingPlanQueryer
-	MerchantFinancing   repo.MerchantFinancingEligibilityQueryer
-	PurchaseChannels    repo.MerchantPurchaseChannelEligibilityQueryer
-	Agreements          repo.AgreementQueryer
+	Plans             repo.FinancingPlanQueryer
+	MerchantFinancing repo.MerchantFinancingEligibilityQueryer
+	PurchaseChannels  repo.MerchantPurchaseChannelEligibilityQueryer
+	Agreements        repo.AgreementQueryer
 }
 
 // CheckoutFinancingPlanQuery carries the already-decoded checkout policy

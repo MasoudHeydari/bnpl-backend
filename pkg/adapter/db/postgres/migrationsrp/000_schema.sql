@@ -612,6 +612,101 @@ CREATE INDEX IF NOT EXISTS idx_managed_policy_assignment_version ON policy_assig
 
 CREATE INDEX IF NOT EXISTS idx_policy_assignments_active_lookup ON policy_assignments (subject_type, subject_id, policy_family, valid_from DESC);
 
+-- Managed assignment denormalized identity must stay aligned with the published
+-- version row. Expiration may only shorten valid_until; reactivation requires
+-- a new assignment row. Business priority/composition rules stay in the app.
+--
+-- Insert identity checks use a CONSTRAINT TRIGGER so sibling data-modifying
+-- CTEs (policy + version + assignment in one WITH) are visible: plain BEFORE
+-- INSERT SELECT cannot see rows inserted by peer CTEs in the same statement.
+CREATE OR REPLACE FUNCTION bnpl.guard_policy_assignment_update() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF NEW.id IS DISTINCT FROM OLD.id
+        OR NEW.managed_version_id IS DISTINCT FROM OLD.managed_version_id
+        OR NEW.policy_family IS DISTINCT FROM OLD.policy_family
+        OR NEW.policy_id IS DISTINCT FROM OLD.policy_id
+        OR NEW.policy_version IS DISTINCT FROM OLD.policy_version
+        OR NEW.subject_type IS DISTINCT FROM OLD.subject_type
+        OR NEW.subject_id IS DISTINCT FROM OLD.subject_id
+        OR NEW.priority IS DISTINCT FROM OLD.priority
+        OR NEW.valid_from IS DISTINCT FROM OLD.valid_from
+        OR NEW.created_by IS DISTINCT FROM OLD.created_by
+        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'managed policy assignment identity is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.valid_until IS NOT NULL AND (NEW.valid_until IS NULL OR NEW.valid_until > OLD.valid_until) THEN
+        RAISE EXCEPTION 'managed policy assignment expiration may only shorten' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.valid_until IS NOT NULL AND NEW.valid_until < NEW.valid_from THEN
+        RAISE EXCEPTION 'managed policy assignment interval invalid' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE OR REPLACE FUNCTION bnpl.guard_policy_assignment_insert() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    v_policy_id uuid;
+    v_family text;
+    v_version integer;
+    v_published_at timestamptz;
+BEGIN
+    IF NEW.managed_version_id IS NULL THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT p.id, p.family, v.version, v.published_at
+      INTO v_policy_id, v_family, v_version, v_published_at
+      FROM policy_versions v
+      JOIN policies p ON p.id = v.policy_id
+     WHERE v.id = NEW.managed_version_id;
+
+    IF v_policy_id IS NULL THEN
+        RAISE EXCEPTION 'managed policy assignment version missing' USING ERRCODE = '23503';
+    END IF;
+    IF v_published_at IS NULL THEN
+        RAISE EXCEPTION 'managed policy assignment requires published version' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.policy_family IS DISTINCT FROM v_family
+        OR NEW.policy_id IS DISTINCT FROM v_policy_id::text
+        OR NEW.policy_version IS DISTINCT FROM v_version::text THEN
+        RAISE EXCEPTION 'managed policy assignment identity mismatch' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_policy_assignment_insert ON policy_assignments;
+DROP TRIGGER IF EXISTS guard_policy_assignment_update ON policy_assignments;
+DROP TRIGGER IF EXISTS guard_policy_assignment_write ON policy_assignments;
+
+CREATE TRIGGER guard_policy_assignment_update BEFORE UPDATE ON policy_assignments
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_policy_assignment_update();
+
+-- AFTER ROW + CONSTRAINT TRIGGER DEFERRABLE INITIALLY DEFERRED: runs at
+-- commit so WITH inserts of policy_versions in the same transaction are
+-- visible (plain BEFORE INSERT SELECT cannot see sibling CTE rows).
+CREATE CONSTRAINT TRIGGER guard_policy_assignment_insert
+AFTER INSERT ON policy_assignments
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_policy_assignment_insert();
+
+-- Revision counters are monotonic; resets are rejected.
+CREATE OR REPLACE FUNCTION bnpl.guard_policy_family_revision_update() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF NEW.family IS DISTINCT FROM OLD.family OR NEW.revision <= OLD.revision THEN
+        RAISE EXCEPTION 'policy family revision must increase' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+DROP TRIGGER IF EXISTS guard_policy_family_revision_update ON policy_family_revisions;
+CREATE TRIGGER guard_policy_family_revision_update BEFORE UPDATE ON policy_family_revisions
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_policy_family_revision_update();
+
 -- Durable evidence for operational/bulk assignment imports. Each import item
 -- is independent. The original source file and row number provide the audit
 -- cross-reference.
@@ -3997,6 +4092,9 @@ GRANT SELECT, INSERT ON bnpl.customer_profiles TO bnpl;
 GRANT UPDATE (status, updated_at) ON bnpl.customer_profiles TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_policy_version_update () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_policy_assignment_update () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_policy_assignment_insert () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_policy_family_revision_update () TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policies TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_family_revisions TO bnpl;
 GRANT UPDATE (revision) ON bnpl.policy_family_revisions TO bnpl;

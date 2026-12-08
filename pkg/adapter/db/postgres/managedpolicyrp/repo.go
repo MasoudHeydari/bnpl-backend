@@ -11,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -106,6 +107,23 @@ func (r txQueryer) HasPriorityConflict(ctx context.Context, a model.ManagedPolic
 	v, err := postgres.QueryOne[result](ctx, r.q, "check managed policy precedence", `SELECT EXISTS (SELECT 1 FROM policy_assignments WHERE managed_version_id IS NOT NULL AND policy_family=$1 AND subject_type=$2 AND subject_id=$3 AND priority=$4 AND tstzrange(valid_from,valid_until,'[)') && tstzrange($5,$6,'[)')) AS exists`, a.Family, a.Scope, a.SubjectID, a.Priority, a.ValidFrom, a.ValidUntil)
 	return v.Exists, err
 }
+
+func (r txQueryer) CountOverlappingCandidates(ctx context.Context, a model.ManagedPolicyAssignment) (int, error) {
+	type result struct {
+		Count int `db:"count"`
+	}
+	v, err := postgres.QueryOne[result](ctx, r.q, "count overlapping managed policy candidates", `
+SELECT COUNT(*)::int AS count
+FROM policy_assignments
+WHERE managed_version_id IS NOT NULL
+  AND policy_family=$1
+  AND subject_type=$2
+  AND subject_id=$3
+  AND (valid_until IS NULL OR valid_until > valid_from)
+  AND tstzrange(valid_from, valid_until, '[)') && tstzrange($4::timestamptz, $5::timestamptz, '[)')
+`, a.Family, a.Scope, a.SubjectID, a.ValidFrom, a.ValidUntil)
+	return v.Count, err
+}
 func (r txQueryer) InsertDecisionReason(ctx context.Context, d model.DecisionReason) error {
 	return r.exec(ctx, `INSERT INTO decision_reasons (decision_id,sequence_no,reason_code,rule_code,rule_version,evaluation_outcome,evidence,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, d.DecisionID, d.Sequence, d.Code, d.RuleCode, d.RuleVersion, d.Outcome, d.Evidence, d.CreatedAt)
 }
@@ -135,9 +153,9 @@ func (r reader[Q]) RuntimeRevision(ctx context.Context, family string) (int64, e
 
 // RuntimeCandidates includes future intervals and excludes empty/closed ones.
 func (r reader[Q]) RuntimeCandidates(ctx context.Context, family, scope, subject string, now time.Time) ([]model.ManagedPolicyCandidate, error) {
-	const query = `SELECT a.id,a.managed_version_id,a.policy_family,a.policy_id,a.policy_version,a.subject_type,a.subject_id,a.priority,a.reason,a.valid_from,a.valid_until,a.created_by,a.created_at,a.updated_at,v.schema_version,v.evaluator_version,v.configuration,v.conditions
+	query := fmt.Sprintf(`SELECT a.id,a.managed_version_id,a.policy_family,a.policy_id,a.policy_version,a.subject_type,a.subject_id,a.priority,a.reason,a.valid_from,a.valid_until,a.created_by,a.created_at,a.updated_at,v.schema_version,v.evaluator_version,v.configuration,v.conditions
  FROM policy_assignments a JOIN policy_versions v ON v.id=a.managed_version_id JOIN policies p ON p.id=v.policy_id
- WHERE a.policy_family=$1 AND a.subject_type=$2 AND a.subject_id=$3 AND (a.valid_until IS NULL OR (a.valid_until>$4 AND a.valid_until>a.valid_from)) AND v.published_at IS NOT NULL AND p.family=a.policy_family ORDER BY a.priority DESC,a.id LIMIT 1001`
+ WHERE a.policy_family=$1 AND a.subject_type=$2 AND a.subject_id=$3 AND (a.valid_until IS NULL OR (a.valid_until>$4 AND a.valid_until>a.valid_from)) AND v.published_at IS NOT NULL AND p.family=a.policy_family ORDER BY a.priority DESC,a.id LIMIT %d`, dynamicpolicy.MaxCandidatesPerPartition+1)
 	return postgres.QueryAll[model.ManagedPolicyCandidate](ctx, r.q, "load policy runtime snapshot", query, family, scope, subject, now)
 }
 

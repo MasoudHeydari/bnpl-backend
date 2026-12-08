@@ -61,7 +61,9 @@ func Family() dynamicpolicy.Family {
 		SchemaVersion:    1,
 		EvaluatorVersion: "v1",
 		Composition:      dynamicpolicy.CompositionFirstMatch,
-		Scopes:           []string{"global", "merchant_profile", "credit_owner", "credit_group"},
+		Scopes: []string{"global", "merchant_profile", "credit_owner", "credit_group"},
+		// Provisional until product confirms merchant_profile vs credit_group.
+		ScopePrecedence: []string{"credit_owner", "credit_group", "merchant_profile", "global"},
 		Schema: json.RawMessage(`{
 			"type":"object",
 			"additionalProperties":false,

@@ -48,6 +48,9 @@ type FamilyDescription struct {
 	// Composition is the code-owned selection strategy declared by the family
 	// (first_match, collect_matches or deny_overrides). Admins cannot change it.
 	Composition string `json:"composition"`
+	// ScopePrecedence is the code-owned ranking of scopes from highest to lowest.
+	// Admins manage priority only inside one scope/subject.
+	ScopePrecedence []string `json:"scope_precedence"`
 }
 
 func (uc *UseCase) Families() []FamilyDescription {
@@ -60,6 +63,7 @@ func (uc *UseCase) Families() []FamilyDescription {
 			Schema:           f.Schema,
 			Facts:            f.Fields,
 			Scopes:           f.Scopes,
+			ScopePrecedence:  append([]string(nil), f.ScopePrecedence...),
 			Composition:      string(f.Composition),
 		})
 	}
@@ -422,12 +426,11 @@ func (uc *UseCase) Activate(ctx context.Context, in AssignmentInput, actor uuid.
 				return cerr.ResourceNotFound(fmt.Errorf("policy subject not found"))
 			}
 			out = model.ManagedPolicyAssignment{ID: in.ID, VersionID: v.ID, Family: p.Family, PolicyID: p.ID.String(), PolicyVersion: strconv.Itoa(v.Version), Scope: in.Scope, SubjectID: in.SubjectID, Priority: in.Priority, Reason: in.Reason, ValidFrom: from, ValidUntil: in.ValidUntil, CreatedBy: actor.String(), CreatedAt: now, UpdatedAt: now}
-			conflict, e := q.HasPriorityConflict(ctx, out)
-			if e != nil {
+			if e = enforcePartitionCapacity(ctx, q, f, out); e != nil {
 				return e
 			}
-			if conflict {
-				return cerr.Conflict(fmt.Errorf("overlapping priority in scope"))
+			if e = enforcePriorityConflict(ctx, q, f, out); e != nil {
+				return e
 			}
 			if e = q.InsertAssignment(ctx, out); e != nil {
 				return e

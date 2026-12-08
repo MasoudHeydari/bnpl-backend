@@ -206,3 +206,11 @@ func (q txQueryer) InsertDecisionReason(_ context.Context, reason model.Decision
 
 	return nil
 }
+
+func (q txQueryer) HasPriorityConflict(context.Context, model.ManagedPolicyAssignment) (bool, error) {
+	return false, nil
+}
+
+func (q txQueryer) CountOverlappingCandidates(context.Context, model.ManagedPolicyAssignment) (int, error) {
+	return 0, nil
+}

@@ -14,7 +14,8 @@ import (
 var (
 	// ErrNotConfigured means there is no effective matching business policy.
 	ErrNotConfigured = errors.New("policy not configured")
-	// ErrConflict means multiple matching policies have the same precedence.
+	// ErrConflict means multiple matching policies have the same precedence
+	// inside one scope/subject partition.
 	ErrConflict = errors.New("ambiguous policy precedence")
 	// ErrDenied means deny_overrides selected an explicit Deny effect.
 	ErrDenied = errors.New("policy denied")
@@ -62,8 +63,8 @@ func NewSnapshot(registry *Registry, candidates []Candidate) (*Snapshot, error) 
 			return nil, fmt.Errorf("invalid assignment %q", c.AssignmentID)
 		}
 		ids[c.AssignmentID] = true
-		family, ok := registry.Family(c.Family)
-		if !ok || family.SchemaVersion != c.SchemaVersion || family.EvaluatorVersion != c.EvaluatorVersion {
+		family, ok := registry.Evaluator(c.Family, c.SchemaVersion, c.EvaluatorVersion)
+		if !ok {
 			return nil, fmt.Errorf("unsupported family/schema/evaluator %s", c.Family)
 		}
 		if err := family.Validate(c.Configuration); err != nil {
@@ -107,21 +108,29 @@ type Selection struct {
 }
 
 // Select applies the Family's Composition contract across the supplied scopes.
-// Scope order is the caller's precedence list; within each scope candidates are
-// already ordered by descending priority then assignment identity. Missing facts
-// and evaluator errors fail closed.
+// Scope precedence is Family.ScopePrecedence (code-owned). Caller scope order
+// only identifies which partitions participate; it does not rank them.
+// Priority is compared only inside one scope/subject. Missing facts and
+// evaluator errors fail closed.
 func (s *Snapshot) Select(family Family, scopes []Scope, facts map[string]condition.Value, now time.Time) (Selection, error) {
 	composition := NormalizeComposition(family.Composition)
 	out := Selection{Composition: composition}
 	if s == nil || now.IsZero() {
 		return out, ErrNotConfigured
 	}
-	matches, err := s.collectMatches(family.Code, scopes, facts, now)
-	if err != nil {
-		return out, err
+
+	applicable := indexApplicableScopes(scopes)
+	order := family.ScopePrecedence
+	if len(order) == 0 {
+		order = family.Scopes
 	}
+
 	switch composition {
 	case CompositionCollectMatches:
+		matches, err := s.collectOrderedMatches(family.Code, order, applicable, facts, now)
+		if err != nil {
+			return out, err
+		}
 		if len(matches) == 0 {
 			return out, ErrNotConfigured
 		}
@@ -132,31 +141,31 @@ func (s *Snapshot) Select(family Family, scopes []Scope, facts map[string]condit
 		if family.ClassifyEffect == nil {
 			return out, fmt.Errorf("deny_overrides requires ClassifyEffect")
 		}
+		matches, err := s.collectOrderedMatches(family.Code, order, applicable, facts, now)
+		if err != nil {
+			return out, err
+		}
 		if len(matches) == 0 {
 			return out, ErrNotConfigured
 		}
-		var allows []Candidate
+		// A valid Deny from any scope wins, including lower-precedence scopes.
 		for i := range matches {
 			effect, e := family.ClassifyEffect(matches[i].Configuration)
 			if e != nil {
 				return out, e
 			}
-			switch effect {
-			case EffectDeny:
+			if effect == EffectDeny {
 				denying := cloneCandidate(matches[i])
 				out.Denied = true
 				out.Denying = &denying
 				out.Selected = []Candidate{denying}
 				return out, nil
-
-			case EffectAllow:
-				allows = append(allows, matches[i])
-
-			default:
+			}
+			if effect != EffectAllow {
 				return out, fmt.Errorf("unknown policy effect %q", effect)
 			}
 		}
-		selected, e := pickExclusive(allows)
+		selected, e := pickExclusiveByScopePrecedence(matches, order)
 		if e != nil {
 			return out, e
 		}
@@ -164,19 +173,38 @@ func (s *Snapshot) Select(family Family, scopes []Scope, facts map[string]condit
 		return out, nil
 
 	default: // CompositionFirstMatch
-		selected, e := pickExclusive(matches)
-		if e != nil {
-			return out, e
+		for _, scopeType := range order {
+			subjectID, ok := applicable[scopeType]
+			if !ok {
+				continue
+			}
+			matches, err := s.matchesInPartition(family.Code, scopeType, subjectID, facts, now)
+			if err != nil {
+				return out, err
+			}
+			if len(matches) == 0 {
+				continue
+			}
+			selected, e := pickExclusive(matches)
+			if e != nil {
+				return out, e
+			}
+			out.Selected = []Candidate{selected}
+			return out, nil
 		}
-		out.Selected = []Candidate{selected}
-		return out, nil
+		return out, ErrNotConfigured
 	}
 }
 
 // Resolve selects exactly one policy using first_match semantics. Families that
 // declare collect_matches or deny_overrides must call Select instead.
 func (s *Snapshot) Resolve(family string, scopes []Scope, facts map[string]condition.Value, now time.Time) (Candidate, error) {
-	selection, err := s.Select(Family{Code: family, Composition: CompositionFirstMatch}, scopes, facts, now)
+	selection, err := s.Select(Family{
+		Code:            family,
+		Composition:     CompositionFirstMatch,
+		Scopes:          []string{"global"},
+		ScopePrecedence: []string{"global"},
+	}, scopes, facts, now)
 	if err != nil {
 		return Candidate{}, err
 	}
@@ -206,36 +234,62 @@ func (s *Snapshot) ResolveFamily(family Family, scopes []Scope, facts map[string
 	return selection.Selected[0], nil
 }
 
-func (s *Snapshot) collectMatches(family string, scopes []Scope, facts map[string]condition.Value, now time.Time) ([]Candidate, error) {
-	seen := map[scopeKey]bool{}
-	var matches []Candidate
+func indexApplicableScopes(scopes []Scope) map[string]string {
+	out := make(map[string]string, len(scopes))
 	for _, scope := range scopes {
-		k := scopeKey{family, scope.Type, scope.ID}
-		if seen[k] {
+		if scope.Type == "" || scope.ID == "" {
 			continue
 		}
-		seen[k] = true
-		for _, entry := range s.index[k] {
-			c := entry.candidate
-			if now.Before(c.ValidFrom) || c.ValidUntil != nil && !now.Before(*c.ValidUntil) {
-				continue
-			}
-			ok, err := entry.predicate.Match(facts)
-			if err != nil {
-				return nil, err
-			}
-			if !ok {
-				continue
-			}
-			matches = append(matches, c)
+		if _, exists := out[scope.Type]; exists {
+			continue
 		}
+		out[scope.Type] = scope.ID
 	}
-	sort.SliceStable(matches, func(i, j int) bool {
-		if matches[i].Priority != matches[j].Priority {
-			return matches[i].Priority > matches[j].Priority
+	return out
+}
+
+func (s *Snapshot) collectOrderedMatches(
+	family string,
+	order []string,
+	applicable map[string]string,
+	facts map[string]condition.Value,
+	now time.Time,
+) ([]Candidate, error) {
+	var matches []Candidate
+	for _, scopeType := range order {
+		subjectID, ok := applicable[scopeType]
+		if !ok {
+			continue
 		}
-		return matches[i].AssignmentID < matches[j].AssignmentID
-	})
+		part, err := s.matchesInPartition(family, scopeType, subjectID, facts, now)
+		if err != nil {
+			return nil, err
+		}
+		matches = append(matches, part...)
+	}
+	return matches, nil
+}
+
+func (s *Snapshot) matchesInPartition(
+	family, scopeType, subjectID string,
+	facts map[string]condition.Value,
+	now time.Time,
+) ([]Candidate, error) {
+	var matches []Candidate
+	for _, entry := range s.index[scopeKey{family, scopeType, subjectID}] {
+		c := entry.candidate
+		if now.Before(c.ValidFrom) || c.ValidUntil != nil && !now.Before(*c.ValidUntil) {
+			continue
+		}
+		ok, err := entry.predicate.Match(facts)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		matches = append(matches, c)
+	}
 	return matches, nil
 }
 
@@ -253,6 +307,23 @@ func pickExclusive(matches []Candidate) (Candidate, error) {
 		}
 	}
 	return cloneCandidate(best), nil
+}
+
+// pickExclusiveByScopePrecedence walks code-owned scope order and picks the
+// exclusive highest-priority allow inside the first scope that has allows.
+func pickExclusiveByScopePrecedence(matches []Candidate, order []string) (Candidate, error) {
+	byScope := make(map[string][]Candidate, len(order))
+	for _, c := range matches {
+		byScope[c.Scope] = append(byScope[c.Scope], c)
+	}
+	for _, scopeType := range order {
+		part := byScope[scopeType]
+		if len(part) == 0 {
+			continue
+		}
+		return pickExclusive(part)
+	}
+	return Candidate{}, ErrNotConfigured
 }
 
 func cloneCandidate(c Candidate) Candidate {

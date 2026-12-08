@@ -53,7 +53,8 @@ func Family() dynamicpolicy.Family {
 		SchemaVersion:    1,
 		Composition:      dynamicpolicy.CompositionFirstMatch,
 		EvaluatorVersion: "v1",
-		Scopes:           []string{"global", "merchant_profile"},
+		Scopes:          []string{"global", "merchant_profile"},
+		ScopePrecedence: []string{"merchant_profile", "global"},
 		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["online_rate_bps","pos_rate_bps","payment_link_rate_bps"],"properties":{"online_rate_bps":{"type":"integer","minimum":0,"maximum":10000},"pos_rate_bps":{"type":"integer","minimum":0,"maximum":10000},"payment_link_rate_bps":{"type":"integer","minimum":0,"maximum":10000}}}`),
 		Fields: map[string]condition.Kind{
 			"purchase_channel":    condition.String,

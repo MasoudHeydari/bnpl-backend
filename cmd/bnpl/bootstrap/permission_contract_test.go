@@ -344,6 +344,12 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.PoliciesManageAny,
 		},
 		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/families/checkout/simulate-runtime",
+			SwaggerPath: "/api/v1/admin/policy/families/{family}/simulate-runtime",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/policies",
 			SwaggerPath: "/api/v1/admin/policies",

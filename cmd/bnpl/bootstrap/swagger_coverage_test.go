@@ -138,11 +138,15 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 		"/api/v1/admin/agreements/generate":                {},
 		"/api/v1/admin/agreements/{agreement_id}/document": {},
 		"/api/v1/merchant/agreements/{id}/document":        {},
-		"/api/v1/admin/business/partners/{id}/agreements/{agreement_id}/document":                  {},
-		"/api/v1/repayment-batches":                                                                {},
-		"/api/v1/contracts/{contract_id}/cancel":                                                   {},
-		"/api/v1/customer-credit/initiate":                                                         {},
+		"/api/v1/admin/business/partners/{id}/agreements/{agreement_id}/document": {},
+		"/api/v1/repayment-batches":              {},
+		"/api/v1/contracts/{contract_id}/cancel": {},
+		"/api/v1/customer-credit/initiate":       {},
 		"/api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay": {},
+		"/api/v1/payment/links/{token}": {},
+	}
+	pathsWith429 := map[string]struct{}{
+		"/api/v1/payment/links/{token}": {},
 	}
 
 	for path, item := range spec.Paths {
@@ -174,7 +178,17 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 				}
 
 				switch status {
-				case "429", "502", "504":
+				case "429":
+					_, ok := pathsWith429[path]
+					require.Truef(
+						t,
+						ok,
+						"%s %s documents 429 but is not an endpoint that currently returns TOO_MANY_REQUESTS",
+						strings.ToUpper(method),
+						path,
+					)
+
+				case "502", "504":
 					t.Fatalf(
 						"%s %s documents unsupported status %s",
 						strings.ToUpper(method),
