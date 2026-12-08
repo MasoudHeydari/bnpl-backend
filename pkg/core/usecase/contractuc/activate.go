@@ -9,7 +9,6 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -43,6 +42,7 @@ func (uc *UseCase) ActivateFromFinancialCorePaymentResult(
 					if err := uc.lockActivationCustomer(ctx, tx, contractID); err != nil {
 						return err
 					}
+
 					contractQ := uc.contract.Tx(tx)
 					contractRow, lockErr := contractQ.LockByID(ctx, contractID)
 					if lockErr != nil {
@@ -54,6 +54,7 @@ func (uc *UseCase) ActivateFromFinancialCorePaymentResult(
 					}
 
 					var activateErr error
+
 					output, activateErr = uc.activateFromFinancialCorePaymentResultInTx(
 						ctx,
 						tx,
@@ -61,7 +62,6 @@ func (uc *UseCase) ActivateFromFinancialCorePaymentResult(
 						contractRow,
 						now,
 					)
-
 					if activateErr != nil {
 						return activateErr
 					}
@@ -72,9 +72,11 @@ func (uc *UseCase) ActivateFromFinancialCorePaymentResult(
 						if e != nil {
 							return e
 						}
+
 						_, e = q.MarkSucceeded(ctx, attempt.ID, input.FinancialPaymentAttemptID, input.PaidAt, now, now)
 						return e
 					}
+
 					return nil
 				},
 			)
@@ -212,10 +214,7 @@ func (uc *UseCase) activateFromFinancialCorePaymentResultInTx(
 		return ActivateOutput{}, err
 	}
 
-	selected, err := uc.managedRuntime.HistoricalCheckout(ctx, tx, uc.checkoutPolicies, policy.Ref{
-		ID:      decision.PolicyID,
-		Version: decision.PolicyVersion,
-	})
+	selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, tx, uc.checkoutPolicies, decision)
 	if err != nil {
 		return ActivateOutput{}, cerr.InternalError(fmt.Errorf("%s: resolve checkout policy: %w", op, err))
 	}
@@ -398,6 +397,7 @@ func (uc *UseCase) activateFromFinancialCorePaymentResultInTx(
 			len(settlement.AppliedChargeIDs),
 		))
 	}
+
 	firstPaid, err := installmentQ.MarkPaid(
 		ctx,
 		first.ID,
@@ -961,6 +961,7 @@ func classifyFirstInstallmentChargePolicy(charge model.InstallmentCharge) (first
 	if charge.RecipientType != model.PlatformInstallmentChargeRecipientType && charge.RecipientType != model.MerchantInstallmentChargeRecipientType && charge.RecipientType != model.CustomerInstallmentChargeRecipientType {
 		return 0, newReconciliationError(model.FirstInstallmentChargePolicyInconsistentPaymentReconciliationReason, fmt.Errorf("invalid charge recipient"))
 	}
+
 	switch charge.PayerType {
 	case model.CustomerInstallmentChargePayerType:
 		return firstInstallmentChargeBucketCustomerPaid, nil

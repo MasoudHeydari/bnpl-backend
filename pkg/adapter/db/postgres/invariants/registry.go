@@ -4,13 +4,30 @@ package invariants
 
 const Migration = "000_schema.sql"
 
+const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
+
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:d9ccf5c3cedfd15d17b8ad30656ac1e3a63048142467d8db715587881b47a144"
+const MigrationSHA256 = "sha256:3d2d875e21f29b0a3fed651eae493f37fce170fdae31283b36f90fc4f1a170de"
 
 var managed = []Invariant{
 	{Name: "policy_version_immutable", Description: "Published business policy configuration cannot be edited.", Owner: "ManagedPolicy", Schema: "bnpl", Table: "policy_versions", Trigger: "guard_policy_version_update", Function: "guard_policy_version_update", Migration: Migration, Guidance: "Inspect the policy version guard and restore through a reviewed migration.", Code: "pkg/core/usecase/policymanagementuc", EnabledState: "O", TriggerType: 19, Deferred: false, FunctionSHA256: "6064d39a05d0929469b4f7aecb3dfaa0243c575ab5934a74832e7861486b295d"},
 	{Name: "policy_assignment_identity_immutable", Description: "Managed assignment identity cannot change; expiration may only shorten valid_until.", Owner: "ManagedPolicy", Schema: "bnpl", Table: "policy_assignments", Trigger: "guard_policy_assignment_update", Function: "guard_policy_assignment_update", Migration: Migration, Guidance: "Inspect the policy assignment update guard and restore through a reviewed migration.", Code: "pkg/core/usecase/policymanagementuc", EnabledState: "O", TriggerType: 19, Deferred: false, FunctionSHA256: "28a6050c70efffbf54ae2c25277ec60b2d8a7fb8e1502e3ac236a7e93eaed48d"},
 	{Name: "policy_assignment_published_version", Description: "Managed assignments must reference a published policy version with matching denormalized identity.", Owner: "ManagedPolicy", Schema: "bnpl", Table: "policy_assignments", Trigger: "guard_policy_assignment_insert", Function: "guard_policy_assignment_insert", Migration: Migration, Guidance: "Inspect the policy assignment insert guard and restore through a reviewed migration.", Code: "pkg/core/usecase/policymanagementuc", EnabledState: "O", TriggerType: 5, Deferred: true, FunctionSHA256: "45c3f144a5b2843b2d34459d2d1b1201d3ef21a61343de0cabec62e31a8bb6e5"},
+	{Name: "policy_assignment_revision_atomic",
+		Description:     "Managed assignment mutation advances the family revision in the same transaction.",
+		Owner:           "ManagedPolicy",
+		Schema:          "bnpl",
+		Table:           "policy_assignments",
+		Trigger:         policyRevisionTrigger,
+		Function:        policyRevisionTrigger,
+		Migration:       Migration,
+		Guidance:        "Verify the assignment revision trigger, family fence and restricted function privileges.",
+		Code:            "pkg/core/usecase/policymanagementuc",
+		EnabledState:    "O",
+		TriggerType:     29,
+		SecurityDefiner: true,
+		FunctionSHA256:  "63b7ef3536a0b436188d733c279d73b4808647df6020b81ca6fc4aceaaaa22d2",
+	},
 	{Name: "policy_family_revision_monotonic", Description: "Policy family runtime revisions may only increase.", Owner: "ManagedPolicy", Schema: "bnpl", Table: "policy_family_revisions", Trigger: "guard_policy_family_revision_update", Function: "guard_policy_family_revision_update", Migration: Migration, Guidance: "Inspect the policy family revision guard and restore through a reviewed migration.", Code: "pkg/core/usecase/policymanagementuc", EnabledState: "O", TriggerType: 19, Deferred: false, FunctionSHA256: "fa5433a37ca300bdb2b2f3ee1a517e361678d46c2d768a0b3cb95d55f15bbe1d"},
 	{Name: "financing_plan_version_immutable", Description: "Published financing plan versions and their terms cannot be edited.", Owner: "FinancingPlan", Schema: "bnpl", Table: "financing_plan_versions", Trigger: "guard_financing_plan_version_update", Function: "guard_financing_plan_version_update", Migration: Migration, Guidance: "Inspect the financing plan version guard and restore through a reviewed migration.", Code: "pkg/core/usecase/financingplanuc", EnabledState: "O", TriggerType: 19, Deferred: false, FunctionSHA256: "78b10a2df74689fb78672805acd6426775161ebac8dc0f6b2b3e9b1349cc3ba9"},
 	{Name: "agreement_template_version_immutable", Description: "Published agreement template HTML bodies cannot be edited.", Owner: "Agreement", Schema: "bnpl", Table: "agreement_template_versions", Trigger: "guard_agreement_template_version_update", Function: "guard_agreement_template_version_update", Migration: Migration, Guidance: "Inspect the agreement template version guard and restore through a reviewed migration.", Code: "pkg/core/usecase/agreementuc", EnabledState: "O", TriggerType: 19, Deferred: false, FunctionSHA256: "e89f02e18326ab7d48dfafaa7c7d8a41fa324665832808406ac118e6ea509a19"},

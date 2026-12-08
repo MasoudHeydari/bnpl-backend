@@ -39,21 +39,21 @@ func (r *Runtime) CurrentMerchantCommission(
 	ctx context.Context,
 	tx repo.Tx,
 	query MerchantCommissionQuery,
-) (merchantcommission.Policy, policy.Ref, error) {
+) (merchantcommission.Evaluator, policy.Ref, error) {
 	const op = "policymanagementuc.Runtime.CurrentMerchantCommission"
 
 	facts := merchantcommission.Facts(query.PurchaseChannel, query.FinancingPlanCode, query.MerchantProfileID)
 
 	candidate, err := r.Resolve(ctx, tx, merchantcommission.FamilyCode, facts, merchantProfileScopes(query.MerchantProfileID)...)
 	if err != nil {
-		return merchantcommission.Policy{}, policy.Ref{}, fmt.Errorf("%s: resolve: %w", op, err)
+		return nil, policy.Ref{}, fmt.Errorf("%s: resolve: %w", op, err)
 	}
 
 	ref := policy.Ref{ID: candidate.PolicyID, Version: candidate.Version}
 
-	selected, err := merchantcommission.NewConfigured(ref, candidate.Configuration)
+	selected, err := dynamicpolicy.BuildCandidate[merchantcommission.Evaluator](r.registry, candidate, nil)
 	if err != nil {
-		return merchantcommission.Policy{}, policy.Ref{}, fmt.Errorf("%s: bind policy: %w", op, err)
+		return nil, policy.Ref{}, fmt.Errorf("%s: bind policy: %w", op, err)
 	}
 
 	return selected, ref, nil
@@ -65,21 +65,21 @@ func (r *Runtime) CurrentMerchantSettlement(
 	ctx context.Context,
 	tx repo.Tx,
 	query MerchantSettlementQuery,
-) (merchantsettlement.Policy, policy.Ref, error) {
+) (merchantsettlement.Evaluator, policy.Ref, error) {
 	const op = "policymanagementuc.Runtime.CurrentMerchantSettlement"
 
 	facts := merchantsettlement.Facts(query.MerchantProfileID, query.FinancingPlanCode)
 
 	candidate, err := r.Resolve(ctx, tx, merchantsettlement.FamilyCode, facts, merchantProfileScopes(query.MerchantProfileID)...)
 	if err != nil {
-		return merchantsettlement.Policy{}, policy.Ref{}, fmt.Errorf("%s: resolve: %w", op, err)
+		return nil, policy.Ref{}, fmt.Errorf("%s: resolve: %w", op, err)
 	}
 
 	ref := policy.Ref{ID: candidate.PolicyID, Version: candidate.Version}
 
-	selected, err := merchantsettlement.NewConfigured(ref, candidate.Configuration)
+	selected, err := dynamicpolicy.BuildCandidate[merchantsettlement.Evaluator](r.registry, candidate, nil)
 	if err != nil {
-		return merchantsettlement.Policy{}, policy.Ref{}, fmt.Errorf("%s: bind policy: %w", op, err)
+		return nil, policy.Ref{}, fmt.Errorf("%s: bind policy: %w", op, err)
 	}
 
 	return selected, ref, nil
@@ -93,20 +93,8 @@ func (r *Runtime) HistoricalMerchantSettlement(
 	ctx context.Context,
 	q repo.Queryer,
 	ref policy.Ref,
-) (merchantsettlement.Policy, error) {
-	const op = "policymanagementuc.Runtime.HistoricalMerchantSettlement"
-
-	version, err := r.Historical(ctx, q, merchantsettlement.FamilyCode, ref)
-	if err != nil {
-		return merchantsettlement.Policy{}, fmt.Errorf("%s: load version: %w", op, err)
-	}
-
-	selected, err := merchantsettlement.NewConfigured(ref, version.Configuration)
-	if err != nil {
-		return merchantsettlement.Policy{}, fmt.Errorf("%s: bind policy: %w", op, err)
-	}
-
-	return selected, nil
+) (merchantsettlement.Evaluator, error) {
+	return buildHistoricalEvaluator[merchantsettlement.Evaluator](ctx, r, q, merchantsettlement.FamilyCode, ref, nil)
 }
 
 func merchantProfileScopes(merchantProfileID model.MerchantProfileID) []dynamicpolicy.Scope {

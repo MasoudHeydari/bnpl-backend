@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -338,10 +337,7 @@ func (uc *UseCase) projectPersistedOffer(
 			return chargeErr
 		}
 
-		selected, resolveErr := uc.managedRuntime.HistoricalCheckout(ctx, conn, uc.checkoutPolicies, policy.Ref{
-			ID:      decision.PolicyID,
-			Version: decision.PolicyVersion,
-		})
+		selected, resolveErr := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
 		if resolveErr != nil {
 			return fmt.Errorf("%s: resolve checkout policy: %w", op, resolveErr)
 		}

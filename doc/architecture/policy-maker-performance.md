@@ -204,3 +204,32 @@ volumes was not measured.**
 - The in-memory evaluator met the 5 ms p99 documentation target at the maximum
   admitted snapshot size, with limited headroom for `collect_matches`.
 - No production capacity, headroom, or 1M-member scale claim is made.
+
+## 2026-12-08 independent remediation: before/after Go-to-PostgreSQL
+
+Measured with Go 1.26.10, PostgreSQL 17.12 on loopback, the shared AMD EPYC
+Linux host, 1,000 policies per family, 1 million synthetic group members,
+32 workers, 24 database connections, and 30 seconds per open-loop phase.
+The request stream sampled a subset of the seeded membership population. Other
+verification and build work also ran on this shared host; these are not
+controlled comparative latency experiments.
+
+| Target | Baseline completed / achieved RPM / response p99 | Updated completed / achieved RPM / response p99 |
+| --- | --- | --- |
+| 10,000 RPM | 5,000 / 9,997.85 / 85.10 ms | 5,000 / 10,001.11 / 162.11 ms |
+| 30,000 RPM | 15,000 / 29,989.27 / 423.68 ms | 15,000 / 30,001.06 / 211.13 ms |
+
+Zero functional errors in all four phases. The updated rollout averaged
+5.709 and 5.761 SQL statements per request. Median improved on both runs;
+the response tail did not move uniformly. Scoped candidate reads used the
+managed-scope index and the published policy/version primary keys; the tiny
+revision table used a sequential scan in this fixture. Metrics are for Go
+Runtime and PostgreSQL, not HTTP end-to-end capacity.
+
+At 1,000 candidates per scope, the updated in-memory resolver decreased
+per-call allocations from 130,448 B to 4,992 B for `first_match` and from
+471,680 B to 103,408 B for `collect_matches`, by copying only the returned
+selection instead of intermediate matches. Updated p99 was 0.329 ms and
+1.109 ms on a repeat, but 4.624 ms and 9.221 ms on the earlier shared-host run.
+Thus both met 5 ms on the repeat, and `collect_matches` did not meet it
+consistently under concurrent host activity. It is not a production SLO claim.

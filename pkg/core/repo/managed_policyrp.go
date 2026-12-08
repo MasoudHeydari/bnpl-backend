@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -13,6 +14,8 @@ import (
 // resolving business rules. Listing uses bounded keyset pagination.
 type ManagedPolicyReader interface {
 	ListDecisionReasons(context.Context, model.DecisionID) ([]model.DecisionReason, error)
+	// OriginalDecisionEvidence returns the first evidence row per decision in one query.
+	OriginalDecisionEvidence(context.Context, []model.DecisionID) ([]model.DecisionReason, error)
 	GetPolicy(context.Context, uuid.UUID) (model.ManagedPolicy, error)
 	ListPolicies(context.Context, uuid.UUID, int) ([]model.ManagedPolicy, error)
 	GetVersion(context.Context, uuid.UUID) (model.ManagedPolicyVersion, error)
@@ -48,10 +51,9 @@ type ManagedPolicyTx interface {
 	InsertAssignment(context.Context, model.ManagedPolicyAssignment) error
 	CloseAssignment(context.Context, uuid.UUID, time.Time, time.Time) error
 	HasPriorityConflict(context.Context, model.ManagedPolicyAssignment) (bool, error)
-	// CountOverlappingCandidates counts managed assignments that overlap the
-	// proposed interval inside one Family/Scope/Subject partition, including
-	// future scheduled rows. Expired/empty intervals are excluded.
-	CountOverlappingCandidates(context.Context, model.ManagedPolicyAssignment) (int, error)
+	// CountRuntimeCandidates uses the same published, nonempty, nonexpired
+	// candidate set as the snapshot, including all future intervals.
+	CountRuntimeCandidates(context.Context, string, string, string, time.Time) (int, error)
 	InsertDecisionReason(context.Context, model.DecisionReason) error
 }
 

@@ -3,6 +3,7 @@ package policymanagementuc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -12,20 +13,21 @@ import (
 
 // enforcePartitionCapacity rejects activations that would push one
 // Family/Scope/Subject partition past MaxCandidatesPerPartition. The count
-// includes future scheduled overlaps so runtime cannot be poisoned by deferred
-// intervals. Call under the exclusive family fence in the same TX as insert.
+// includes every future interval the runtime loads, not only overlaps with the
+// proposed assignment. Call under the exclusive family fence in the insert TX.
 func enforcePartitionCapacity(
 	ctx context.Context,
 	q repo.ManagedPolicyTx,
-	_ dynamicpolicy.Family,
 	assignment model.ManagedPolicyAssignment,
+	at time.Time,
+	additions int,
 ) error {
-	count, err := q.CountOverlappingCandidates(ctx, assignment)
+	count, err := q.CountRuntimeCandidates(ctx, assignment.Family, assignment.Scope, assignment.SubjectID, at)
 	if err != nil {
 		return err
 	}
 
-	if count >= dynamicpolicy.MaxCandidatesPerPartition {
+	if count+additions > dynamicpolicy.MaxCandidatesPerPartition {
 		return cerr.Conflict(fmt.Errorf(
 			"policy candidate capacity exceeded for family %s scope %s (limit %d)",
 			assignment.Family,

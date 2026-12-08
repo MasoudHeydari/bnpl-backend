@@ -35,7 +35,7 @@ type ObligationFact struct {
 	// HasUnresolvedPayment is true when a non-terminal payment attempt exists.
 	HasUnresolvedPayment bool
 
-	// IsContractuallyApplicable excludes cancelled/expired/inapplicable rows.
+	// IsContractuallyApplicable excludes canceled/expired/inapplicable rows.
 	IsContractuallyApplicable bool
 
 	// CollectionsPolicyID is the installment's immutable Collections rule id.
@@ -112,6 +112,15 @@ type Policy interface {
 	DefaultBoundary(model.Installment) time.Time
 }
 
+// ManagedPolicy supplies the exact commercial and calculation terms for a
+// configured Collections generation. Legacy compiled policies need only Policy.
+type ManagedPolicy interface {
+	Policy
+	DefaultAfterDays() uint
+	LateFeeRate() (numerator, denominator uint64)
+	LateFee(principal uint64) uint64
+}
+
 // Registry selects current entry rules and preserves opening-policy recovery.
 type Registry struct {
 	Current  Policy
@@ -122,17 +131,21 @@ func NewRegistry(current Policy, historical ...Policy) (*Registry, error) {
 	if current == nil {
 		return nil, fmt.Errorf("collections current policy is required")
 	}
+
 	r := &Registry{Current: current, versions: map[string]Policy{}}
 	for _, p := range append(historical, current) {
 		if p == nil {
 			return nil, fmt.Errorf("nil collections policy")
 		}
+
 		key := p.ID() + ":" + p.Version()
 		if _, ok := r.versions[key]; ok {
 			return nil, fmt.Errorf("duplicate collections policy %s", key)
 		}
+
 		r.versions[key] = p
 	}
+
 	return r, nil
 }
 func (r *Registry) Resolve(id, version string) (Policy, error) {
@@ -140,6 +153,7 @@ func (r *Registry) Resolve(id, version string) (Policy, error) {
 	if !ok {
 		return nil, fmt.Errorf("unknown collections policy %s:%s", id, version)
 	}
+
 	return p, nil
 }
 
@@ -194,7 +208,7 @@ func Evaluate(p Policy, facts []ObligationFact, now time.Time, currentlyDefaulte
 
 		if !fact.Status.IsActive() && !fact.IsFullySettled {
 			// Non-active, unsettled rows are ignored for collections unless
-			// already settled; cancelled/expired are not contractual debt.
+			// already settled; canceled/expired are not contractual debt.
 			continue
 		}
 

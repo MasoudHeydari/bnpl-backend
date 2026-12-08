@@ -10,8 +10,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/audit"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // AssessBatchOutput reports one periodic collections assessment run.
@@ -98,6 +100,7 @@ func (uc *UseCase) AssessBatch(ctx context.Context) (AssessBatchOutput, error) {
 						assessErr,
 					))
 				}
+
 				continue
 			}
 
@@ -213,7 +216,7 @@ func (uc *UseCase) AssertNewCreditAllowed(
 
 	for _, restriction := range activeRestrictions {
 		if restriction.RestrictionType == model.NewCreditUsageCustomerRestrictionType {
-			return newCreditUsageRestrictedError()
+			return managedCollectionsBlockFromDecision(restriction.OpeningDecisionID)
 		}
 	}
 
@@ -227,9 +230,9 @@ func (uc *UseCase) AssertNewCreditAllowed(
 		return newCreditUsageRestrictedError()
 	}
 
-	_, episodeErr := episodeQ.GetActiveByCustomerID(ctx, customerID)
+	episode, episodeErr := episodeQ.GetActiveByCustomerID(ctx, customerID)
 	if episodeErr == nil {
-		return newCreditUsageRestrictedError()
+		return managedCollectionsBlockFromDecision(episode.OpeningDecisionID)
 	}
 
 	if !cerr.IsCode(episodeErr, cerr.CodeResourceNotFound) {
@@ -237,13 +240,13 @@ func (uc *UseCase) AssertNewCreditAllowed(
 	}
 
 	installmentQ := uc.installment.Tx(tx)
-	evaluation, evalErr := uc.evaluateObligations(ctx, tx, installmentQ, customerID, now, false)
+	evaluation, factByID, evalErr := uc.evaluateObligationsWithFacts(ctx, tx, installmentQ, customerID, now, false)
 	if evalErr != nil {
 		return fmt.Errorf("%s: evaluate live obligations: %w", op, evalErr)
 	}
 
 	if evaluation.BlocksNewCredit || evaluation.IsDefaultEligible {
-		return newCreditUsageRestrictedError()
+		return managedCollectionsBlockFromEvaluation(evaluation, factByID)
 	}
 
 	if evaluation.HasUnresolvedCancellation || evaluation.HasUnresolvedAdjustment {
@@ -255,23 +258,18 @@ func (uc *UseCase) AssertNewCreditAllowed(
 		return fmt.Errorf("%s: check legal person obligations: %w", op, err)
 	}
 
-	facts := make([]collections.ObligationFact, 0, len(obligations))
-	for _, obligation := range obligations {
-		fact := collections.FactFromUnpaidInstallment(obligation.Installment, obligation.HasUnresolvedPayment)
-		fact.HasUnresolvedAdjustment = obligation.HasUnresolvedAdjustment
-		fact.HasUnresolvedCancellation = obligation.HasUnresolvedCancellation
-		p, err := uc.historicalPolicy(ctx, tx, obligation.Installment.CollectionsPolicyID, obligation.Installment.CollectionsPolicyVersion)
-		if err != nil {
-			return err
-		}
-		fact.OverdueEligibleAt = p.Boundary(obligation.Installment)
-		fact.DefaultEligibleAt = p.DefaultBoundary(obligation.Installment)
-		facts = append(facts, fact)
+	personEvaluation, err := uc.versionedObligations(ctx, tx, obligations, now, false, nil)
+	if err != nil {
+		return err
 	}
 
-	personEvaluation := uc.policies.Current.Evaluate(facts, now, false)
 	if personEvaluation.BlocksNewCredit || personEvaluation.IsDefaultEligible {
-		return newCreditUsageRestrictedError()
+		personFactsByID := make(map[model.InstallmentID]repo.CollectionsObligation, len(obligations))
+		for _, obligation := range obligations {
+			personFactsByID[obligation.Installment.ID] = obligation
+		}
+
+		return managedCollectionsBlockFromEvaluation(personEvaluation, personFactsByID)
 	}
 
 	if personEvaluation.HasUnresolvedCancellation || personEvaluation.HasUnresolvedAdjustment {
@@ -351,17 +349,19 @@ func (uc *UseCase) assessCustomerTx(
 		return AssessCustomerOutput{}, fmt.Errorf("%s: lock active episode: %w", op, episodeErr)
 	}
 
-	selected := uc.policies.Current
+	var selected collections.Policy
 	if currentlyDefaulted {
 		opening, loadErr := decisionQ.GetByID(ctx, activeEpisode.OpeningDecisionID)
 		if loadErr != nil {
 			return AssessCustomerOutput{}, loadErr
 		}
+
 		selected, loadErr = uc.historicalPolicy(ctx, tx, opening.PolicyID, opening.PolicyVersion)
 		if loadErr != nil {
 			return AssessCustomerOutput{}, loadErr
 		}
 	}
+
 	evaluation, factByID, evalErr := uc.evaluateObligationsWithFacts(
 		ctx, tx,
 		installmentQ,
@@ -492,51 +492,22 @@ func (uc *UseCase) evaluateObligationsWithFacts(
 		return collections.Evaluation{}, nil, fmt.Errorf("%s: list obligations: %w", op, err)
 	}
 
-	facts := make([]collections.ObligationFact, 0, len(obligations))
 	factByID := make(map[model.InstallmentID]repo.CollectionsObligation, len(obligations))
 	for _, row := range obligations {
 		factByID[row.Installment.ID] = row
-		fact := collections.FactFromUnpaidInstallment(row.Installment, row.HasUnresolvedPayment)
-		fact.HasUnresolvedAdjustment = row.HasUnresolvedAdjustment
-		fact.HasUnresolvedCancellation = row.HasUnresolvedCancellation
-
-		policyID := row.Installment.CollectionsPolicyID
-		policyVersion := row.Installment.CollectionsPolicyVersion
-		if policyID == "" || policyVersion == "" {
-			return collections.Evaluation{}, nil, cerr.InternalError(fmt.Errorf(
-				"%s: installment %s missing collections policy identity",
-				op,
-				row.Installment.ID,
-			))
-		}
-
-		installmentPolicy, resolveErr := uc.historicalPolicy(ctx, tx, policyID, policyVersion)
-		if resolveErr != nil {
-			return collections.Evaluation{}, nil, cerr.InternalError(fmt.Errorf(
-				"%s: resolve collections policy for installment %s: %w",
-				op,
-				row.Installment.ID,
-				resolveErr,
-			))
-		}
-
-		fact.CollectionsPolicyID = policyID
-		fact.CollectionsPolicyVersion = policyVersion
-		fact.DefaultAfterDays = row.Installment.CollectionsDefaultAfterDays
-		fact.OverdueEligibleAt = installmentPolicy.Boundary(row.Installment)
-		fact.DefaultEligibleAt = installmentPolicy.DefaultBoundary(row.Installment)
-		facts = append(facts, fact)
 	}
 
-	// Customer-level Evaluation still uses selected/Current for PolicyID labels
-	// on the Evaluation aggregate; per-installment boundaries already come from
-	// each installment's own resolved rule above.
-	policy := uc.policies.Current
+	var episodePolicy collections.Policy
 	if len(selected) > 0 {
-		policy = selected[0]
+		episodePolicy = selected[0]
 	}
 
-	return policy.Evaluate(facts, now, currentlyDefaulted), factByID, nil
+	evaluation, err := uc.versionedObligations(ctx, tx, obligations, now, currentlyDefaulted, episodePolicy)
+	if err != nil {
+		return collections.Evaluation{}, nil, err
+	}
+
+	return evaluation, factByID, nil
 }
 
 func (uc *UseCase) appendNewDefaultEvidence(
@@ -671,28 +642,34 @@ func (uc *UseCase) openEpisode(
 	if err != nil {
 		return openedEpisode{}, err
 	}
+
 	episodeID := model.DefaultEpisodeID(rawID)
 	restrictionID, err := uc.nextUUID()
 	if err != nil {
 		return openedEpisode{}, err
 	}
+
 	caseID, err := uc.nextUUID()
 	if err != nil {
 		return openedEpisode{}, err
 	}
+
 	eventID, err := uc.nextUUID()
 	if err != nil {
 		return openedEpisode{}, err
 	}
+
 	idempotencyKey := "collections_default_open:" + episodeID.String()
 
 	if len(evaluation.TriggerInstallmentIDs) == 0 {
 		return openedEpisode{}, cerr.InternalError(fmt.Errorf("%s: missing default trigger", op))
 	}
+
 	first, ok := factByID[evaluation.TriggerInstallmentIDs[0]]
 	if !ok {
 		return openedEpisode{}, cerr.InternalError(fmt.Errorf("%s: missing governing obligation", op))
 	}
+
 	governing, err := uc.historicalPolicy(ctx, tx, first.Installment.CollectionsPolicyID, first.Installment.CollectionsPolicyVersion)
 	if err != nil {
 		return openedEpisode{}, err
@@ -732,9 +709,24 @@ func (uc *UseCase) openEpisode(
 		return openedEpisode{}, fmt.Errorf("%s: create restriction decision: %w", op, err)
 	}
 
-	if err := uc.managedRuntime.RecordEvidence(ctx, tx, decision, "collections", map[string]any{"trigger_installment_ids": evaluation.TriggerInstallmentIDs}, now); err != nil {
+	sources := make([]policymanagementuc.HistoricalEvidenceSource, 0, len(evaluation.TriggerInstallmentIDs))
+	for _, id := range evaluation.TriggerInstallmentIDs {
+		row, ok := factByID[id]
+		if !ok {
+			return openedEpisode{}, cerr.InternalError(fmt.Errorf("%s: missing trigger installment %s", op, id))
+		}
+
+		sources = append(sources, frozenCollectionsSource(row.Installment))
+	}
+
+	if err := uc.managedRuntime.RecordHistoricalEvidence(ctx, tx, decision, policymanagementuc.HistoricalEvidence{
+		Family:  "collections",
+		Sources: sources,
+		Facts:   map[string]any{"trigger_installment_ids": evaluation.TriggerInstallmentIDs, "has_payment_uncertainty": evaluation.HasPaymentUncertainty},
+	}); err != nil {
 		return openedEpisode{}, err
 	}
+
 	triggers := make([]model.DefaultEpisodeTrigger, 0, len(evaluation.TriggerInstallmentIDs))
 	for _, installmentID := range evaluation.TriggerInstallmentIDs {
 		row, ok := factByID[installmentID]
@@ -899,31 +891,41 @@ func (uc *UseCase) recoverEpisode(
 	if err != nil {
 		return recoveredEpisode{}, fmt.Errorf("%s: opening decision: %w", op, err)
 	}
+
 	governing, err := uc.historicalPolicy(ctx, tx, opening.PolicyID, opening.PolicyVersion)
 	if err != nil {
 		return recoveredEpisode{}, err
 	}
+
 	eventID, err := uc.nextUUID()
 	if err != nil {
 		return recoveredEpisode{}, err
 	}
+
 	// Late FC delivery can correct the effective financial interpretation while
 	// retaining the originally observed immutable Decision and episode evidence.
 	triggers, err := episodeQ.ListTriggersByEpisodeID(ctx, episode.ID)
 	if err != nil {
 		return recoveredEpisode{}, err
 	}
+
 	correctedLateSettlement := len(triggers) > 0
+	sources := make([]policymanagementuc.HistoricalEvidenceSource, 0, len(triggers)+1)
+	sources = append(sources, policymanagementuc.HistoricalEvidenceSource{
+		DecisionID: opening.ID, Ref: policy.Ref{ID: opening.PolicyID, Version: opening.PolicyVersion},
+	})
 	for _, trigger := range triggers {
 		settled, loadErr := installmentQ.GetByID(ctx, trigger.InstallmentID)
 		if loadErr != nil {
 			return recoveredEpisode{}, loadErr
 		}
 
+		sources = append(sources, frozenCollectionsSource(settled))
 		if settled.PaidAt == nil || settled.PaidAt.After(trigger.OverdueEligibleAt) {
 			correctedLateSettlement = false
 		}
 	}
+
 	priorDecisionID := episode.OpeningDecisionID
 	// One recovery Decision chain per episode identity.
 	idempotencyKey := "collections_default_recover:" + episode.ID.String()
@@ -955,6 +957,13 @@ func (uc *UseCase) recoverEpisode(
 	)
 	if err != nil {
 		return recoveredEpisode{}, fmt.Errorf("%s: create recovery decision: %w", op, err)
+	}
+
+	if err := uc.managedRuntime.RecordHistoricalEvidence(ctx, tx, decision, policymanagementuc.HistoricalEvidence{
+		Family: "collections", Sources: sources,
+		Facts: map[string]any{"opening_decision_id": opening.ID, "corrected_late_settlement": correctedLateSettlement},
+	}); err != nil {
+		return recoveredEpisode{}, err
 	}
 
 	activeRestriction, err := restrictionQ.LockActiveByDefaultEpisodeID(
@@ -1119,6 +1128,7 @@ func (uc *UseCase) notePaymentUncertainty(
 	if idErr != nil {
 		return idErr
 	}
+
 	_, err = caseQ.AppendEvent(ctx, repo.CreateCollectionsCaseEvent{
 		ID:         model.CollectionsCaseEventID(eventID),
 		CaseID:     caseRow.ID,
@@ -1214,6 +1224,13 @@ func mergeMetadata(parts ...map[string]any) map[string]any {
 	}
 
 	return out
+}
+
+func frozenCollectionsSource(row model.Installment) policymanagementuc.HistoricalEvidenceSource {
+	return policymanagementuc.HistoricalEvidenceSource{
+		DecisionID: row.DecisionID,
+		Ref:        policy.Ref{ID: row.CollectionsPolicyID, Version: row.CollectionsPolicyVersion},
+	}
 }
 
 // historicalPolicy keeps collection evidence tied to the originated obligation.

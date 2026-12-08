@@ -24,14 +24,14 @@ type PolicyResolver interface {
 		ctx context.Context,
 		tx repo.Tx,
 		query policymanagementuc.MerchantCommissionQuery,
-	) (merchantcommission.Policy, policy.Ref, error)
+	) (merchantcommission.Evaluator, policy.Ref, error)
 
 	// CurrentMerchantSettlement resolves merchant_settlement for one merchant.
 	CurrentMerchantSettlement(
 		ctx context.Context,
 		tx repo.Tx,
 		query policymanagementuc.MerchantSettlementQuery,
-	) (settlementpolicy.Policy, policy.Ref, error)
+	) (settlementpolicy.Evaluator, policy.Ref, error)
 
 	// HistoricalMerchantSettlement loads the exact merchant_settlement
 	// version a pinned quote references, independent of current assignments.
@@ -39,7 +39,7 @@ type PolicyResolver interface {
 		ctx context.Context,
 		q repo.Queryer,
 		ref policy.Ref,
-	) (settlementpolicy.Policy, error)
+	) (settlementpolicy.Evaluator, error)
 }
 
 // Settings controls commission assessment, the Financial Core fee gate, and

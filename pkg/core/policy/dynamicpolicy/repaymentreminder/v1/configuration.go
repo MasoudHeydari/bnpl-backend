@@ -23,16 +23,47 @@ func DecodeConfiguration(raw json.RawMessage) (Configuration, error) {
 	if err := dynamicpolicy.DecodeObject(raw, &c, "pre_due_hour", "due_today_hour", "grace_hour"); err != nil {
 		return c, err
 	}
+
 	for _, h := range []int{c.PreDueHour, c.DueTodayHour, c.GraceHour} {
 		if h < 0 || h > 23 {
 			return c, fmt.Errorf("reminder hour must be between 0 and 23")
 		}
 	}
+
 	return c, nil
 }
 
 func Family() dynamicpolicy.Family {
-	return dynamicpolicy.Family{Code: FamilyCode, SchemaVersion: 1, Composition: dynamicpolicy.CompositionFirstMatch, EvaluatorVersion: "v1", Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pre_due_hour","due_today_hour","grace_hour"],"properties":{"pre_due_hour":{"type":"integer","minimum":0,"maximum":23},"due_today_hour":{"type":"integer","minimum":0,"maximum":23},"grace_hour":{"type":"integer","minimum":0,"maximum":23}}}`), Validate: func(raw json.RawMessage) error { _, err := DecodeConfiguration(raw); return err }}
+	return dynamicpolicy.Family{
+		Factory: dynamicpolicy.ConfiguredFactory[Evaluator](func(ref policy.Ref, raw json.RawMessage) (Evaluator, error) { return NewConfigured(ref, raw) }),
+		Code:    FamilyCode, SchemaVersion: 1, Composition: dynamicpolicy.CompositionFirstMatch, EvaluatorVersion: "v1", Schema: json.RawMessage(`{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pre_due_hour",
+    "due_today_hour",
+    "grace_hour"
+  ],
+  "properties": {
+    "pre_due_hour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 23
+    },
+    "due_today_hour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 23
+    },
+    "grace_hour": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 23
+    }
+  }
+}`),
+		Validate: func(raw json.RawMessage) error { _, err := DecodeConfiguration(raw); return err },
+	}
 }
 
 func NewConfigured(ref policy.Ref, raw json.RawMessage) (Policy, error) {
@@ -40,8 +71,10 @@ func NewConfigured(ref policy.Ref, raw json.RawMessage) (Policy, error) {
 	if err != nil {
 		return Policy{}, err
 	}
+
 	if ref.ID == "" || ref.Version == "" {
 		return Policy{}, fmt.Errorf("policy reference required")
 	}
+
 	return Policy{configuration: c, version: ref.String()}, nil
 }

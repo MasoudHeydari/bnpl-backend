@@ -43,6 +43,10 @@ func TestResolveCheckoutFinancingPlan_OrderedPick(t *testing.T) {
 		merchant: effectiveCooperation(merchant),
 	}}
 
+	query := baseQuery(merchant, []string{first.plan.Code, second.plan.Code})
+	// A gross amount above the principal cap must still reach the selected
+	// plan's financing evaluator; merchant/plan eligibility remains enforced.
+	query.AmountMinor = query.Configuration.MaxFinancedAmountMinor + 1
 	resolution, err := policymanagementuc.ResolveCheckoutFinancingPlan(
 		context.Background(),
 		policymanagementuc.CheckoutFinancingPlanRepos{
@@ -51,7 +55,7 @@ func TestResolveCheckoutFinancingPlan_OrderedPick(t *testing.T) {
 			PurchaseChannels:  channels,
 			Agreements:        agreements,
 		},
-		baseQuery(merchant, []string{first.plan.Code, second.plan.Code}),
+		query,
 	)
 	require.NoError(t, err)
 	require.Equal(t, second.plan.Code, resolution.Freeze.FinancingPlanCode)

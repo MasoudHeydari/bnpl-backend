@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/parstis/bnpl-backend/pkg/core/policy"
 )
 
 func TestRegistry_HistoricalEvaluatorKeepsV1WhileCurrentIsV2(t *testing.T) {
@@ -16,6 +18,9 @@ func TestRegistry_HistoricalEvaluatorKeepsV1WhileCurrentIsV2(t *testing.T) {
 		Schema:           json.RawMessage(`{"type":"object"}`),
 		Scopes:           []string{"global"},
 		Composition:      CompositionFirstMatch,
+		Factory: ConfiguredFactory(func(policy.Ref, json.RawMessage) (string, error) {
+			return "old algorithm", nil
+		}),
 		Validate: func(raw json.RawMessage) error {
 			var cfg map[string]int
 			return json.Unmarshal(raw, &cfg)
@@ -37,6 +42,7 @@ func TestRegistry_HistoricalEvaluatorKeepsV1WhileCurrentIsV2(t *testing.T) {
 	if !ok || current.EvaluatorVersion != "v2" {
 		t.Fatalf("current must be v2, got %+v", current)
 	}
+
 	hist, ok := r.Evaluator("demo", 1, "v1")
 	if !ok || hist.EvaluatorVersion != "v1" {
 		t.Fatalf("historical v1 must resolve, got %+v ok=%v", hist, ok)
@@ -59,6 +65,7 @@ func TestRegistry_HistoricalEvaluatorKeepsV1WhileCurrentIsV2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	selected, err := s.ResolveFamily(current, []Scope{{Type: "global", ID: "*"}}, nil, now)
 	if err != nil || selected.AssignmentID != "modern" {
 		t.Fatalf("new resolve should prefer modern, got %+v err=%v", selected, err)
@@ -70,6 +77,7 @@ func TestRegistry_HistoricalEvaluatorKeepsV1WhileCurrentIsV2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	histFamily, _ := r.Evaluator("demo", 1, "v1")
 	got, err := s.ResolveFamily(histFamily, []Scope{{Type: "global", ID: "*"}}, nil, now)
 	if err != nil || got.AssignmentID != "legacy" || got.EvaluatorVersion != "v1" {

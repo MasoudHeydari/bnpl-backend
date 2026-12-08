@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -26,6 +27,7 @@ func Register(router *gin.RouterGroup, uc *policymanagementuc.UseCase) {
 	if uc == nil {
 		return
 	}
+
 	r := &resource{uc}
 	auth := middleware.AuthContext()
 	read := auth.RequireAny(permission.PoliciesReadAny)
@@ -55,10 +57,12 @@ func result(c *gin.Context, data any, err error, write bool) {
 		serdser.SerErr(c, err)
 		return
 	}
+
 	if write {
 		serdser.Ser(c, http.StatusOK, serdser.SuccessCodePolicyConfigured, serdser.SuccessMessagePolicyConfigured, data)
 		return
 	}
+
 	serdser.Ser(c, http.StatusOK, serdser.SuccessCodePolicyRetrieved, serdser.SuccessMessagePolicyRetrieved, data)
 }
 func invalid(c *gin.Context, err error) { serdser.SerErr(c, cerr.InvalidArgument(err)) }
@@ -68,11 +72,13 @@ func actor(c *gin.Context) (uuid.UUID, bool) {
 		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("missing authentication context")))
 		return uuid.Nil, false
 	}
+
 	id, err := uuid.Parse(a.SubjectID.String())
 	if err != nil || id == uuid.Nil {
 		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("invalid actor")))
 		return uuid.Nil, false
 	}
+
 	return id, true
 }
 func id(c *gin.Context, key string) (uuid.UUID, bool) {
@@ -81,6 +87,7 @@ func id(c *gin.Context, key string) (uuid.UUID, bool) {
 		invalid(c, fmt.Errorf("invalid %s", key))
 		return uuid.Nil, false
 	}
+
 	return v, true
 }
 func page(c *gin.Context) (uuid.UUID, int, bool) {
@@ -89,6 +96,7 @@ func page(c *gin.Context) (uuid.UUID, int, bool) {
 		invalid(c, fmt.Errorf("invalid limit"))
 		return uuid.Nil, 0, false
 	}
+
 	var after uuid.UUID
 	if raw := c.Query("after"); raw != "" {
 		after, err = uuid.Parse(raw)
@@ -97,6 +105,7 @@ func page(c *gin.Context) (uuid.UUID, int, bool) {
 			return uuid.Nil, 0, false
 		}
 	}
+
 	return after, n, true
 }
 func bind(c *gin.Context, out any) bool {
@@ -105,6 +114,7 @@ func bind(c *gin.Context, out any) bool {
 		invalid(c, fmt.Errorf("application/json required"))
 		return false
 	}
+
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 96<<10)
 	dec := json.NewDecoder(c.Request.Body)
 	dec.DisallowUnknownFields()
@@ -112,10 +122,12 @@ func bind(c *gin.Context, out any) bool {
 		invalid(c, err)
 		return false
 	}
+
 	if dec.Decode(new(any)) != io.EOF {
 		invalid(c, fmt.Errorf("trailing JSON data"))
 		return false
 	}
+
 	return true
 }
 
@@ -222,6 +234,7 @@ func (r *resource) list(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	v, e := r.uc.ListPolicies(c.Request.Context(), a, n)
 	result(c, v, e, false)
 }
@@ -280,10 +293,12 @@ func (r *resource) create(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	var in policymanagementuc.DefinitionInput
 	if !bind(c, &in) {
 		return
 	}
+
 	v, e := r.uc.CreatePolicy(c.Request.Context(), in, a)
 	result(c, v, e, true)
 }
@@ -341,6 +356,7 @@ func (r *resource) get(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	v, e := r.uc.GetPolicy(c.Request.Context(), p)
 	result(c, v, e, false)
 }
@@ -400,12 +416,14 @@ func (r *resource) versions(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	a, e := strconv.Atoi(c.DefaultQuery("after", "0"))
 	n, err := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	if e != nil || err != nil || a < 0 || n < 1 || n > 100 {
 		invalid(c, fmt.Errorf("invalid version page"))
 		return
 	}
+
 	v, e2 := r.uc.ListVersions(c.Request.Context(), p, a, n)
 	result(c, v, e2, false)
 }
@@ -465,14 +483,17 @@ func (r *resource) createVersion(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	a, ok := actor(c)
 	if !ok {
 		return
 	}
+
 	var in policymanagementuc.VersionInput
 	if !bind(c, &in) {
 		return
 	}
+
 	v, e := r.uc.CreateVersion(c.Request.Context(), p, in, a)
 	result(c, v, e, true)
 }
@@ -531,10 +552,12 @@ func (r *resource) getVersion(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	i, ok := id(c, "version_id")
 	if !ok {
 		return
 	}
+
 	v, e := r.uc.GetVersion(c.Request.Context(), p, i)
 	result(c, v, e, false)
 }
@@ -595,18 +618,22 @@ func (r *resource) edit(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	i, ok := id(c, "version_id")
 	if !ok {
 		return
 	}
+
 	a, ok := actor(c)
 	if !ok {
 		return
 	}
+
 	var in policymanagementuc.VersionInput
 	if !bind(c, &in) {
 		return
 	}
+
 	v, e := r.uc.EditDraft(c.Request.Context(), p, i, in, a)
 	result(c, v, e, true)
 }
@@ -667,18 +694,22 @@ func (r *resource) publish(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	i, ok := id(c, "version_id")
 	if !ok {
 		return
 	}
+
 	a, ok := actor(c)
 	if !ok {
 		return
 	}
+
 	var in policymanagementuc.PublishInput
 	if !bind(c, &in) {
 		return
 	}
+
 	v, e := r.uc.Publish(c.Request.Context(), p, i, in, a)
 	result(c, v, e, true)
 }
@@ -737,6 +768,7 @@ func (r *resource) assignments(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	v, e := r.uc.ListAssignments(c.Request.Context(), a, n)
 	result(c, v, e, false)
 }
@@ -795,10 +827,12 @@ func (r *resource) activate(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	var in policymanagementuc.AssignmentInput
 	if !bind(c, &in) {
 		return
 	}
+
 	v, e := r.uc.Activate(c.Request.Context(), in, a)
 	result(c, v, e, true)
 }
@@ -857,10 +891,12 @@ func (r *resource) reorder(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	var in policymanagementuc.ReorderInput
 	if !bind(c, &in) {
 		return
 	}
+
 	v, e := r.uc.Reorder(c.Request.Context(), in, a)
 	result(c, v, e, true)
 }
@@ -920,14 +956,17 @@ func (r *resource) expire(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	a, ok := actor(c)
 	if !ok {
 		return
 	}
+
 	var in policymanagementuc.ExpireInput
 	if !bind(c, &in) {
 		return
 	}
+
 	v, e := r.uc.Expire(c.Request.Context(), i, in, a)
 	result(c, v, e, true)
 }
@@ -987,6 +1026,7 @@ func (r *resource) validate(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
+
 	_, e := r.uc.Validate(c.Param("family"), in.Configuration, in.Conditions)
 	result(c, map[string]bool{"valid": e == nil}, e, false)
 }
@@ -1046,6 +1086,7 @@ func (r *resource) simulate(c *gin.Context) {
 	if !bind(c, &in) {
 		return
 	}
+
 	v, e := r.uc.Simulate(c.Param("family"), in)
 	result(c, v, e, false)
 }
@@ -1053,7 +1094,7 @@ func (r *resource) simulate(c *gin.Context) {
 // simulateRuntime handles POST /api/v1/admin/policy/families/{family}/simulate-runtime.
 //
 // @Summary Simulate against active assignments
-// @Description Requires bnpl:policies:manage:any. Dry-run production selection with optional draft overlay. Does not mutate state.
+// @Description Requires bnpl:policies:manage:any. Dry-run production selection with an optional draft. Returns applicability, conflict and denial evidence without mutating state.
 // @Tags Policy Maker
 // @Produce json
 // @Security PermissionAuth
@@ -1067,7 +1108,7 @@ func (r *resource) simulate(c *gin.Context) {
 // @Param X-Correlation-Id header string false "Optional correlation header"
 // @Param family path string true "family"
 // @Param body body policymanagementuc.RuntimeSimulationInput true "Request body"
-// @Success 200 {object} serdser.SuccessResponse
+// @Success 200 {object} serdser.SuccessResponse{data=policymanagementuc.RuntimeSimulationResult}
 // @Header 200 {string} X-Trace-Id "Always returned"
 // @Header 200 {string} X-Request-Id "Always returned"
 // @Header 200 {string} X-Correlation-Id "Always returned"
@@ -1099,12 +1140,17 @@ func (r *resource) simulate(c *gin.Context) {
 // @Header 500 {string} X-Trace-Id "Always returned"
 // @Header 500 {string} X-Request-Id "Always returned"
 // @Header 500 {string} X-Correlation-Id "Always returned"
+// @Failure 503 {object} serdser.ErrorResponse
+// @Header 503 {string} X-Trace-Id "Always returned"
+// @Header 503 {string} X-Request-Id "Always returned"
+// @Header 503 {string} X-Correlation-Id "Always returned"
 // @Router /api/v1/admin/policy/families/{family}/simulate-runtime [post]
 func (r *resource) simulateRuntime(c *gin.Context) {
 	var in policymanagementuc.RuntimeSimulationInput
 	if !bind(c, &in) {
 		return
 	}
+
 	v, e := r.uc.SimulateRuntime(c.Request.Context(), c.Param("family"), in)
 	result(c, v, e, false)
 }
@@ -1162,6 +1208,7 @@ func (r *resource) decisionEvidence(c *gin.Context) {
 	if !ok {
 		return
 	}
+
 	rows, err := r.uc.DecisionEvidence(c.Request.Context(), model.DecisionID(v))
 	result(c, rows, err, false)
 }

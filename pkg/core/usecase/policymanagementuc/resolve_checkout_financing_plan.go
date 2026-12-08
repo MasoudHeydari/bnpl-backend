@@ -49,8 +49,8 @@ type CheckoutFinancingPlanQuery struct {
 	// matching); candidates whose plan kind differs are skipped.
 	CreditKind model.CreditKind
 
-	// AmountMinor is the requested purchase amount. Candidates are skipped
-	// when it exceeds Configuration.MaxFinancedAmountMinor.
+	// AmountMinor is the gross requested purchase amount. The financing
+	// evaluator applies the cap to financed principal under the business rule.
 	AmountMinor uint64
 
 	// At is the evaluation instant for agreement effectiveness.
@@ -59,14 +59,21 @@ type CheckoutFinancingPlanQuery struct {
 	// RequireCooperationAgreement gates origination on an effective
 	// merchant_cooperation agreement. Checkout origination sets this true.
 	RequireCooperationAgreement bool
+
+	// bind uses the version selected by Runtime. Configuration-only previews
+	// leave this nil and do not authorize a purchase.
+	bind func(model.FinancingPlanVersion) (checkout.Policy, error)
 }
 
 // CheckoutFinancingPlanResolution is the selected plan freeze plus the
 // checkout.Terms needed to build schedules / evaluators for a Decision.
 type CheckoutFinancingPlanResolution struct {
-	Freeze  model.CheckoutFinancingPlanFreeze
-	Version model.FinancingPlanVersion
-	Terms   checkout.Terms
+	Freeze   model.CheckoutFinancingPlanFreeze
+	Version  model.FinancingPlanVersion
+	Terms    checkout.Terms
+	Evidence EvidenceInput
+
+	evaluator checkout.Policy
 }
 
 // ResolveCheckoutFinancingPlan walks Configuration.FinancingPlanCodes in order
@@ -83,7 +90,6 @@ type CheckoutFinancingPlanResolution struct {
 //   - plan not ACTIVE or current version missing / not published
 //   - plan credit_kind mismatch
 //   - merchant financing eligibility missing or not approved
-//   - amount above max_financed_amount_minor
 //
 // Channel eligibility and (when required) cooperation agreement are merchant-
 // level gates evaluated once before the ordered walk; failure there means no
@@ -109,6 +115,10 @@ func ResolveCheckoutFinancingPlan(
 
 	if !query.Channel.IsValid() {
 		return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: purchase channel is required", op)
+	}
+
+	if query.AmountMinor == 0 {
+		return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: requested amount must be positive", op)
 	}
 
 	if !query.CreditKind.IsValid() {
@@ -243,11 +253,17 @@ func evaluateCheckoutFinancingPlanCandidate(
 		return CheckoutFinancingPlanResolution{}, errCheckoutFinancingPlanIneligible
 	}
 
-	if query.AmountMinor == 0 || query.AmountMinor > query.Configuration.MaxFinancedAmountMinor {
-		return CheckoutFinancingPlanResolution{}, errCheckoutFinancingPlanIneligible
+	var terms checkout.Terms
+	var evaluator checkout.Policy
+	if query.bind != nil {
+		evaluator, err = query.bind(version)
+		if err == nil {
+			terms = evaluator.Terms()
+		}
+	} else {
+		terms, err = configured.TermsFromPlan(query.Configuration, version)
 	}
 
-	terms, err := configured.TermsFromPlan(query.Configuration, version)
 	if err != nil {
 		// Invalid combination of config windows and plan terms is a
 		// configuration / data defect — fail closed, do not skip.
@@ -266,9 +282,10 @@ func evaluateCheckoutFinancingPlanCandidate(
 	}
 
 	return CheckoutFinancingPlanResolution{
-		Freeze:  freeze,
-		Version: version,
-		Terms:   terms,
+		Freeze:    freeze,
+		Version:   version,
+		Terms:     terms,
+		evaluator: evaluator,
 	}, nil
 }
 

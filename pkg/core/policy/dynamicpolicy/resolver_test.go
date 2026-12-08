@@ -15,11 +15,13 @@ func fixture(t *testing.T) (*Registry, Candidate, time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	return r, Candidate{AssignmentID: "a", PolicyID: "p", Version: "1", Family: "test", Scope: "global", SubjectID: "*", Priority: 1, ValidFrom: now, SchemaVersion: 1, EvaluatorVersion: "v1", Configuration: json.RawMessage(`{"limit":10}`)}, now
 }
 func TestResolvePriorityAndHalfOpenInterval(t *testing.T) {
 	r, a, now := fixture(t)
+	family, _ := r.Family("test")
 	b := a
 	b.AssignmentID = "b"
 	b.Version = "2"
@@ -31,23 +33,26 @@ func TestResolvePriorityAndHalfOpenInterval(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	scopes := []Scope{{Type: "global", ID: "*"}}
 	facts := map[string]condition.Value{"amount": condition.IntegerValue(10)}
 	for _, tc := range []struct {
 		at   time.Time
 		want string
 	}{{now, "2"}, {end, "1"}} {
-		got, e := s.Resolve("test", scopes, facts, tc.at)
+		got, e := s.ResolveFamily(family, scopes, facts, tc.at)
 		if e != nil || got.Version != tc.want {
 			t.Fatalf("got %+v, %v; want %s", got, e, tc.want)
 		}
 	}
-	if _, e = s.Resolve("test", scopes, nil, now); e == nil {
+
+	if _, e = s.ResolveFamily(family, scopes, nil, now); e == nil {
 		t.Fatal("missing fact allowed")
 	}
 }
 func TestResolveConflictAndImmutability(t *testing.T) {
 	r, a, now := fixture(t)
+	family, _ := r.Family("test")
 	b := a
 	b.AssignmentID = "b"
 	scopes := []Scope{{Type: "global", ID: "*"}}
@@ -55,24 +60,29 @@ func TestResolveConflictAndImmutability(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = s.Resolve("test", scopes, nil, now); !errors.Is(e, ErrConflict) {
+
+	if _, e = s.ResolveFamily(family, scopes, nil, now); !errors.Is(e, ErrConflict) {
 		t.Fatalf("expected conflict: %v", e)
 	}
+
 	s, e = NewSnapshot(r, []Candidate{a})
 	if e != nil {
 		t.Fatal(e)
 	}
+
 	a.Configuration[0] = '!'
-	got, e := s.Resolve("test", scopes, nil, now)
+	got, e := s.ResolveFamily(family, scopes, nil, now)
 	if e != nil || !json.Valid(got.Configuration) {
 		t.Fatal("input alias corrupted snapshot")
 	}
+
 	got.Configuration[0] = '!'
-	got, e = s.Resolve("test", scopes, nil, now)
+	got, e = s.ResolveFamily(family, scopes, nil, now)
 	if e != nil || !json.Valid(got.Configuration) {
 		t.Fatal("output alias corrupted snapshot")
 	}
-	if _, e = s.Resolve("missing", scopes, nil, now); !errors.Is(e, ErrNotConfigured) {
+
+	if _, e = s.ResolveFamily(Family{Code: "missing", Scopes: []string{"global"}}, scopes, nil, now); !errors.Is(e, ErrNotConfigured) {
 		t.Fatal(e)
 	}
 }

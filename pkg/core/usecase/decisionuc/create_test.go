@@ -28,6 +28,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
@@ -56,6 +57,8 @@ type createDeps struct {
 	allocation          *mock.CheckoutDecisionAllocation
 	allocationTx        *mock.CheckoutDecisionAllocationTxQueryer
 	policyAssignment    *mock.PolicyAssignment
+	policyStore         *managedpolicyfixture.Store
+	policyRuntime       *policymanagementuc.Runtime
 	installment         *mock.Installment
 	installmentTx       *mock.InstallmentTxQueryer
 	installmentCharge   *mock.InstallmentCharge
@@ -109,13 +112,13 @@ func newCreateDeps(t *testing.T, now time.Time) createDeps {
 	}
 }
 
-func (d createDeps) newUseCase(t *testing.T) *decisionuc.UseCase {
+func (d *createDeps) newUseCase(t *testing.T) *decisionuc.UseCase {
 	t.Helper()
 
 	return d.newUseCaseWithCreditGuard(t, decisionuc.AllowAllNewCreditUsage{})
 }
 
-func (d createDeps) newUseCaseWithCreditGuard(t *testing.T, guard decisionuc.NewCreditUsageGuard) *decisionuc.UseCase {
+func (d *createDeps) newUseCaseWithCreditGuard(t *testing.T, guard decisionuc.NewCreditUsageGuard) *decisionuc.UseCase {
 	t.Helper()
 
 	registry, err := checkoutcatalog.NewRegistry()
@@ -179,7 +182,10 @@ func (d createDeps) newUseCaseWithCreditGuard(t *testing.T, guard decisionuc.New
 		managedpolicyfixture.WithCustomerFinancingFee(firstFee, subsequentFee),
 	}
 
-	err = uc.WithManagedPolicies(managedpolicyfixture.NewRuntime(t, d.clock, managedOptions...))
+	runtime, store := managedpolicyfixture.NewRuntimeWithStore(t, d.clock, managedOptions...)
+	d.policyStore = store
+	d.policyRuntime = runtime
+	err = uc.WithManagedPolicies(runtime)
 	if err != nil {
 		panic(err)
 	}
@@ -500,7 +506,7 @@ func TestCreate_MissingBranch_ReturnsNotFound(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -565,6 +571,7 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 		Type:           model.ContractApprovalDecisionType,
 		Outcome:        model.DeniedDecisionOutcome,
 		ReasonCodes:    []string{model.MerchantOutletNotActiveDecisionReason},
+		DecidedAt:      now,
 		PolicyID:       "checkout_contract_approval",
 		PolicyVersion:  "v1",
 		ActorType:      model.SystemDecisionActorType,
@@ -605,7 +612,7 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 		AvailableCreditMinor: 0,
 		Currency:             model.IRRCurrency,
 		InstallmentCount:     4,
-		FinancingPlanCode: "pay_in_4_upfront",
+		FinancingPlanCode:    "pay_in_4_upfront",
 		ExpiresAt:            expiresAt,
 	}, nil).Once()
 	auditEvent := deps.expectAuditOutbox(
@@ -624,7 +631,7 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -635,6 +642,10 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 	require.Equal(t, uint64(0), output.AvailableCreditMinor)
 	require.Equal(t, model.IRRCurrency, output.Currency)
 	require.Nil(t, output.InstallmentOffer)
+	reasons := deps.policyStore.Reasons()
+	require.Len(t, reasons, 1)
+	require.Equal(t, "failed", reasons[0].Outcome)
+	assertCheckoutProvenance(t, deps.policyStore, reasons[0], now, 1)
 
 	require.Equal(t, model.MerchantOutletNotActiveDecisionReason, *auditEvent.Data.ReasonCode)
 	require.Equal(t, []any{model.MerchantOutletNotActiveDecisionReason}, auditEvent.Data.Metadata["reason_codes"])
@@ -710,6 +721,7 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 		Type:           model.ContractApprovalDecisionType,
 		Outcome:        model.ApprovedDecisionOutcome,
 		ReasonCodes:    []string{model.ApprovedFullFinancingDecisionReason},
+		DecidedAt:      now,
 		PolicyID:       "checkout_contract_approval",
 		PolicyVersion:  "v1",
 		ActorType:      model.SystemDecisionActorType,
@@ -729,7 +741,7 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 		AvailableCreditMinor:        500_000,
 		Currency:                    model.IRRCurrency,
 		InstallmentCount:            4,
-		FinancingPlanCode: "pay_in_4_upfront",
+		FinancingPlanCode:           "pay_in_4_upfront",
 		ExpiresAt:                   expiresAt,
 	}
 	deps.allocationTx.EXPECT().Create(
@@ -780,7 +792,7 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -793,6 +805,10 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 	require.Equal(t, installments[0].ID, output.InstallmentOffer.Installments[0].ID)
 	require.Equal(t, model.OfferedInstallmentStatus, output.InstallmentOffer.Installments[0].Status)
 	require.Equal(t, installments[0].TotalAmountMinor, output.InstallmentOffer.PayableNowAmountMinor)
+	reasons := deps.policyStore.Reasons()
+	require.Len(t, reasons, 1)
+	require.Equal(t, "passed", reasons[0].Outcome)
+	assertCheckoutProvenance(t, deps.policyStore, reasons[0], now, 6)
 
 	require.Equal(t, model.ApprovedFullFinancingDecisionReason, *auditEvent.Data.ReasonCode)
 	require.Equal(t, []any{model.ApprovedFullFinancingDecisionReason}, auditEvent.Data.Metadata["reason_codes"])
@@ -938,7 +954,7 @@ func TestCreate_InstallmentCreateFailure_RollsBack(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1037,7 +1053,7 @@ func TestCreate_IdempotentReplay_ReturnsPersistedInstallments(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1100,7 +1116,7 @@ func TestCreate_DeniedIdempotentReplay_ReturnsPersistedAvailableCredit(t *testin
 		AvailableCreditMinor: 350_000,
 		Currency:             model.IRRCurrency,
 		InstallmentCount:     4,
-		FinancingPlanCode: "pay_in_4_upfront",
+		FinancingPlanCode:    "pay_in_4_upfront",
 		ExpiresAt:            expiresAt,
 	}, nil).Once()
 
@@ -1111,7 +1127,7 @@ func TestCreate_DeniedIdempotentReplay_ReturnsPersistedAvailableCredit(t *testin
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1173,7 +1189,7 @@ func TestCreate_ChangedBranch_IdempotencyConflict(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1216,7 +1232,7 @@ func TestCreate_OriginationDisabled_FailsClosedBeforePersist(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1318,7 +1334,7 @@ func TestCreate_IdempotentReplay_AfterOriginationDisabled(t *testing.T) {
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
@@ -1330,6 +1346,7 @@ func TestCreate_IdempotentReplay_AfterOriginationDisabled(t *testing.T) {
 type orderCreditGuard struct {
 	calls   []string
 	blocked purchasegate.Reason
+	err     error
 }
 
 func (g *orderCreditGuard) LockCreditOwnerForCheckout(
@@ -1350,16 +1367,34 @@ func (g *orderCreditGuard) AssertNewCreditAllowed(
 ) error {
 	g.calls = append(g.calls, "assert")
 
+	if g.err != nil {
+		return g.err
+	}
+
 	return purchasegate.NewBlockedError(g.blocked)
 }
 
 func TestCreate_LocksCreditOwnerBeforePurchaseGate(t *testing.T) {
 	t.Parallel()
+	assertCreateGuardDenial(t, false)
+}
 
+func TestCreate_DeniedByCollectionsStoresBothPolicySelections(t *testing.T) {
+	t.Parallel()
+	assertCreateGuardDenial(t, true)
+}
+
+func assertCreateGuardDenial(t *testing.T, historical bool) {
+	t.Helper()
 	ctx := testRequestContext()
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	deps := newCreateDeps(t, now)
 	guard := &orderCreditGuard{blocked: purchasegate.ReasonMembershipSuspended}
+	reason := model.CreditScopePurchaseBlockedDecisionReason
+	if historical {
+		reason = model.CollectionsDefaultBlocksNewCreditDecisionReason
+	}
+
 	externalSubjectID, posGpsID, customerProfile, merchantProfile, branch, _ := eligibleFixtures(now)
 	decisionID := model.DecisionID(uuid.New())
 	expiresAt := now.Add(checkoutv1.New().Terms().DecisionTTL)
@@ -1382,7 +1417,7 @@ func TestCreate_LocksCreditOwnerBeforePurchaseGate(t *testing.T) {
 		model.CheckoutKeyDecisionTargetType,
 		testifymock.Anything,
 		model.DeniedDecisionOutcome,
-		[]string{model.CreditScopePurchaseBlockedDecisionReason},
+		[]string{reason},
 		testifymock.Anything,
 		testifymock.Anything,
 		model.IRJurisdiction,
@@ -1399,7 +1434,10 @@ func TestCreate_LocksCreditOwnerBeforePurchaseGate(t *testing.T) {
 		ID:             decisionID,
 		Type:           model.ContractApprovalDecisionType,
 		Outcome:        model.DeniedDecisionOutcome,
-		ReasonCodes:    []string{model.CreditScopePurchaseBlockedDecisionReason},
+		ReasonCodes:    []string{reason},
+		PolicyID:       "checkout_contract_approval",
+		PolicyVersion:  "v1",
+		DecidedAt:      now,
 		IdempotencyKey: "checkout-key",
 		ExpiresAt:      &expiresAt,
 	}, nil).Once()
@@ -1437,26 +1475,57 @@ func TestCreate_LocksCreditOwnerBeforePurchaseGate(t *testing.T) {
 		AvailableCreditMinor: 0,
 		Currency:             model.IRRCurrency,
 		InstallmentCount:     4,
-		FinancingPlanCode: "pay_in_4_upfront",
+		FinancingPlanCode:    "pay_in_4_upfront",
 		ExpiresAt:            expiresAt,
 	}, nil).Once()
 	deps.expectAuditOutbox(t, ctx, "audit-scope-denied", decisionID, externalSubjectID, audit.DeniedOutcome)
 
-	output, err := deps.newUseCaseWithCreditGuard(t, guard).Create(ctx, decisionuc.CreateInput{
+	useCase := deps.newUseCaseWithCreditGuard(t, guard)
+	var openingID model.DecisionID
+	var historicalAssignment string
+	if historical {
+		p, evidence, err := deps.policyRuntime.CurrentCollectionsWithEvidence(ctx, nil, time.UTC)
+		require.NoError(t, err)
+		historicalAssignment = evidence.Selection.Selected[0].AssignmentID
+		openingID = model.DecisionID(uuid.New())
+		require.NoError(t, deps.policyRuntime.RecordSelectionEvidence(ctx, nil, model.Decision{
+			ID: openingID, PolicyID: p.ID(), PolicyVersion: p.Version(), DecidedAt: now,
+			ReasonCodes: []string{model.CollectionsDefaultEligibilityReachedDecisionReason},
+		}, evidence))
+		guard.err = policymanagementuc.WithHistoricalEvidence(cerr.Conflict(errors.New("prior collections restriction")), policymanagementuc.HistoricalEvidence{
+			Family:  "collections",
+			Sources: []policymanagementuc.HistoricalEvidenceSource{{DecisionID: openingID}},
+		})
+	}
+
+	output, err := useCase.Create(ctx, decisionuc.CreateInput{
 		CheckoutKey:       "checkout-key",
 		ExternalSubjectID: externalSubjectID,
 		PurchaseContext: decisionuc.PurchaseContext{
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})
 	require.NoError(t, err)
 	require.Equal(t, model.DeniedDecisionOutcome, output.Decision.Outcome)
-	require.Equal(t, []string{model.CreditScopePurchaseBlockedDecisionReason}, output.Decision.ReasonCodes)
+	require.Equal(t, []string{reason}, output.Decision.ReasonCodes)
 	require.Equal(t, []string{"lock", "assert"}, guard.calls)
+	rows := deps.policyStore.Reasons()
+	if historical {
+		require.Len(t, rows, 2)
+		last := rows[1]
+		require.Equal(t, decisionID, last.DecisionID)
+		require.Equal(t, "failed", last.Outcome)
+		require.Equal(t, "checkout", last.RuleCode)
+		require.Contains(t, string(last.Evidence), openingID.String())
+		require.Contains(t, string(last.Evidence), historicalAssignment)
+		require.Contains(t, string(last.Evidence), `"family":"collections"`)
+	} else {
+		require.Len(t, rows, 1)
+	}
 }
 
 func mustTestJurisdictions(t *testing.T) *domaincapability.Jurisdictions {
@@ -1466,4 +1535,51 @@ func mustTestJurisdictions(t *testing.T) *domaincapability.Jurisdictions {
 	require.NoError(t, err)
 
 	return caps
+}
+
+// assertCheckoutProvenance inspects what the business entry point actually
+// passed to persistence, not just how a standalone Evidence helper formats it.
+func assertCheckoutProvenance(t *testing.T, store *managedpolicyfixture.Store, row model.DecisionReason, now time.Time, policyCount int) {
+	t.Helper()
+	var document struct {
+		ReasonCodes []string `json:"reason_codes"`
+		Policies    []struct {
+			Family          string   `json:"family"`
+			ScopePrecedence []string `json:"scope_precedence"`
+			Selected        []struct {
+				AssignmentID     string `json:"assignment_id"`
+				PolicyID         string `json:"policy_id"`
+				Scope            string `json:"scope"`
+				EvaluatorVersion string `json:"evaluator_version"`
+			} `json:"selected"`
+			Facts map[string]any `json:"facts"`
+		} `json:"policies"`
+	}
+	require.NoError(t, json.Unmarshal(row.Evidence, &document))
+	require.Equal(t, []string{row.Code}, document.ReasonCodes)
+	require.Len(t, document.Policies, policyCount)
+	require.Equal(t, []string{"credit_owner", "credit_group", "merchant_profile", "global"}, document.Policies[0].ScopePrecedence)
+	for _, entry := range document.Policies {
+		require.Len(t, entry.Selected, 1)
+		selected := entry.Selected[0]
+		candidates, err := store.Conn(nil).RuntimeCandidates(context.Background(), entry.Family, "global", "*", now)
+		require.NoError(t, err)
+		found := false
+		for _, candidate := range candidates {
+			if candidate.ID.String() == selected.AssignmentID {
+				require.Equal(t, candidate.PolicyID, selected.PolicyID)
+				require.Equal(t, candidate.EvaluatorVersion, selected.EvaluatorVersion)
+				require.Equal(t, candidate.Scope, selected.Scope)
+				found = true
+			}
+		}
+
+		require.True(t, found, "the recorded assignment must be the one selected from the real fixture catalog")
+		if entry.Family == "customer_financing_fee" {
+			require.EqualValues(t, 0, entry.Facts["rate_bps"])
+			require.EqualValues(t, 0, entry.Facts["fee_amount_minor"])
+		}
+	}
+
+	require.Equal(t, document.Policies[0].Selected[0].EvaluatorVersion, row.RuleVersion)
 }

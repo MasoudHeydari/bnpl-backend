@@ -23,6 +23,10 @@ type Evaluation struct {
 }
 
 // Policy is an immutable merchant settlement schedule evaluator.
+type Evaluator interface {
+	Evaluate(time.Time) (Evaluation, error)
+}
+
 type Policy struct {
 	configuration Configuration
 	version       string

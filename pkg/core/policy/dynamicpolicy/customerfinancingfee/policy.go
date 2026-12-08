@@ -16,6 +16,11 @@ type Evaluation struct {
 }
 
 // Policy is an immutable customer financing fee evaluator.
+type Evaluator interface {
+	Evaluate(installmentOrder int) (Evaluation, error)
+	FeeForPrincipal(installmentOrder int, principalMinor uint64) (uint64, error)
+}
+
 type Policy struct {
 	configuration Configuration
 	version       string

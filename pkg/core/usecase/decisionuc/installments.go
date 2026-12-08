@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -158,7 +157,7 @@ func (uc *UseCase) loadPersistedInstallmentOffer(
 		return nil, nil, err
 	}
 
-	selectedPolicy, err := uc.resolveCheckoutPolicyRef(ctx, tx, policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
+	selectedPolicy, err := uc.resolveCheckoutDecisionPolicy(ctx, tx, decision)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -184,11 +183,11 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 	decision model.Decision,
 	creditOwnerID model.CreditOwnerID,
 	now time.Time,
-) (InstallmentOffer, CheckoutAction, error) {
+) (InstallmentOffer, CheckoutAction, []policymanagementuc.EvidenceInput, error) {
 	const op = "decisionuc.UseCase.createApprovedDecisionInstallments"
 
 	if err := model.ValidateFinancingPlanCode(allocation.FinancingPlanCode); err != nil {
-		return InstallmentOffer{}, CheckoutAction{}, fmt.Errorf(
+		return InstallmentOffer{}, CheckoutAction{}, nil, fmt.Errorf(
 			"%s: frozen financing_plan_code on allocation: %w",
 			op,
 			err,
@@ -206,7 +205,7 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 		},
 	)
 	if err != nil {
-		return InstallmentOffer{}, CheckoutAction{}, fmt.Errorf("%s: resolve customer financing fee: %w", op, err)
+		return InstallmentOffer{}, CheckoutAction{}, nil, fmt.Errorf("%s: resolve customer financing fee: %w", op, err)
 	}
 
 	scheduleResult, err := selectedPolicy.BuildInstallmentSchedule(
@@ -219,7 +218,7 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 		},
 	)
 	if err != nil {
-		return InstallmentOffer{}, CheckoutAction{}, err
+		return InstallmentOffer{}, CheckoutAction{}, nil, err
 	}
 
 	if err = validateOfferedInstallmentSchedule(
@@ -228,10 +227,10 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 		allocation.Currency,
 		scheduleResult.Installments,
 	); err != nil {
-		return InstallmentOffer{}, CheckoutAction{}, err
+		return InstallmentOffer{}, CheckoutAction{}, nil, err
 	}
 
-	installments, charges, err := uc.persistOfferedInstallments(
+	installments, charges, collectionsEvidence, err := uc.persistOfferedInstallments(
 		ctx, tx,
 		installmentQ,
 		installmentChargeQ,
@@ -243,10 +242,27 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 		now,
 	)
 	if err != nil {
-		return InstallmentOffer{}, CheckoutAction{}, err
+		return InstallmentOffer{}, CheckoutAction{}, nil, err
 	}
 
-	return buildCheckoutPresentation(selectedPolicy, allocation, installments, charges)
+	offer, action, err := buildCheckoutPresentation(selectedPolicy, allocation, installments, charges)
+	if err != nil {
+		return InstallmentOffer{}, CheckoutAction{}, nil, err
+	}
+
+	evidence := make([]policymanagementuc.EvidenceInput, 0, len(scheduleResult.Installments)+1)
+	for _, draft := range scheduleResult.Installments {
+		fee, ok := fees.Evaluation(draft.Order)
+		if !ok {
+			return InstallmentOffer{}, CheckoutAction{}, nil, fmt.Errorf("%s: installment fee evidence missing for order %d", op, draft.Order)
+		}
+
+		fee.Evidence.Facts["principal_amount_minor"] = draft.PrincipalAmountMinor
+		fee.Evidence.Facts["fee_amount_minor"] = draft.BaseFeeAmountMinor
+		evidence = append(evidence, fee.Evidence)
+	}
+
+	return offer, action, append(evidence, collectionsEvidence), nil
 }
 
 func (uc *UseCase) persistOfferedInstallments(
@@ -259,7 +275,7 @@ func (uc *UseCase) persistOfferedInstallments(
 	drafts []checkout.InstallmentDraft,
 	fees policymanagementuc.CustomerFinancingFees,
 	now time.Time,
-) ([]model.Installment, []model.InstallmentCharge, error) {
+) ([]model.Installment, []model.InstallmentCharge, policymanagementuc.EvidenceInput, error) {
 	const op = "decisionuc.UseCase.persistOfferedInstallments"
 
 	installments := make([]model.Installment, 0, len(drafts))
@@ -267,9 +283,9 @@ func (uc *UseCase) persistOfferedInstallments(
 
 	// Stamp the effective Collections rule onto every obligation so
 	// later assessment never silently adopts a newer rule.
-	collectionsRule, err := uc.managedRuntime.CurrentCollections(ctx, tx, uc.clock.BusinessLocation())
+	collectionsRule, provenance, err := uc.managedRuntime.CurrentCollectionsWithEvidence(ctx, tx, uc.clock.BusinessLocation())
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, policymanagementuc.EvidenceInput{}, err
 	}
 
 	for _, draft := range drafts {
@@ -290,7 +306,7 @@ func (uc *UseCase) persistOfferedInstallments(
 			selectedPolicy.Terms().Repayment.GracePeriodDays,
 			collectionsRule.ID(),
 			collectionsRule.Version(),
-			collectionsRule.Configuration().DefaultAfterDays,
+			collectionsRule.DefaultAfterDays(),
 			model.OfferedInstallmentStatus,
 			0,
 			nil,
@@ -298,7 +314,7 @@ func (uc *UseCase) persistOfferedInstallments(
 			now,
 		)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, policymanagementuc.EvidenceInput{}, err
 		}
 
 		installments = append(installments, row)
@@ -313,7 +329,7 @@ func (uc *UseCase) persistOfferedInstallments(
 
 		feeMetadata, metadataErr := customerFinancingFeeChargeMetadata(fees, draft)
 		if metadataErr != nil {
-			return nil, nil, fmt.Errorf("%s: installment %d fee metadata: %w", op, draft.Order, metadataErr)
+			return nil, nil, policymanagementuc.EvidenceInput{}, fmt.Errorf("%s: installment %d fee metadata: %w", op, draft.Order, metadataErr)
 		}
 
 		charge, chargeErr := installmentChargeQ.Create(
@@ -335,13 +351,14 @@ func (uc *UseCase) persistOfferedInstallments(
 			now,
 		)
 		if chargeErr != nil {
-			return nil, nil, chargeErr
+			return nil, nil, policymanagementuc.EvidenceInput{}, chargeErr
 		}
 
 		allCharges = append(allCharges, charge)
 	}
 
-	return installments, allCharges, nil
+	provenance.Facts = map[string]any{"default_after_days": collectionsRule.DefaultAfterDays(), "installment_count": len(drafts)}
+	return installments, allCharges, provenance, nil
 }
 
 // customerFinancingFeeChargeMetadata records which customer_financing_fee

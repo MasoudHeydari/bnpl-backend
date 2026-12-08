@@ -34,7 +34,7 @@ const IdempotencyKeyPrefix = "bnpl:merchant_settlement"
 // no settlement plan.
 type ActivationQuote struct {
 	assessed   bool
-	settlement settlementpolicy.Policy
+	settlement settlementpolicy.Evaluator
 
 	// ContractID is the contract being activated.
 	ContractID model.ContractID

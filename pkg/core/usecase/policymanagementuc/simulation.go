@@ -8,9 +8,9 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/condition"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee"
@@ -133,7 +133,7 @@ func (uc *UseCase) Simulate(family string, in SimulationInput) (SimulationResult
 	}
 
 	if family == merchantprovisioningv1.FamilyCode {
-		return uc.simulateMerchant(in, predicate)
+		return uc.simulateMerchant(f, in, predicate)
 	}
 
 	facts, err := decodeSimulationFacts(f, in.Facts)
@@ -224,27 +224,37 @@ func decodeSimulationFacts(f dynamicpolicy.Family, raw map[string]json.RawMessag
 	return facts, nil
 }
 
-// evaluateSimulation builds the production evaluator for an already matched
-// hypothetical configuration and returns its terms as JSON. Families that are
-// registered without an evaluator return no output.
-func (uc *UseCase) evaluateSimulation(
-	family string,
-	configuration json.RawMessage,
-	facts map[string]json.RawMessage,
-) (json.RawMessage, bool, error) {
-	const op = "policymanagementuc.UseCase.evaluateSimulation"
+// evaluateSimulation builds the current generation for an unpublished document.
+func (uc *UseCase) evaluateSimulation(family string, configuration json.RawMessage, facts map[string]json.RawMessage) (json.RawMessage, bool, error) {
+	f, ok := uc.registry.Family(family)
+	if !ok {
+		return nil, false, cerr.InvalidArgument(fmt.Errorf("unknown policy family %s", family))
+	}
 
-	ref := policy.Ref{ID: simulationReference, Version: "v1"}
+	return uc.evaluateCandidateSimulation(simulationCandidate(f, configuration), facts)
+}
 
-	switch family {
+func simulationCandidate(f dynamicpolicy.Family, raw json.RawMessage) dynamicpolicy.Candidate {
+	return dynamicpolicy.Candidate{
+		Family: f.Code, PolicyID: simulationReference, Version: "v1",
+		SchemaVersion: f.SchemaVersion, EvaluatorVersion: f.EvaluatorVersion, Configuration: raw,
+	}
+}
+
+// evaluateCandidateSimulation uses precisely the generation of a matched
+// durable or hypothetical assignment. The family contract determines which
+// pure computation is meaningful without creating real business records.
+func (uc *UseCase) evaluateCandidateSimulation(candidate dynamicpolicy.Candidate, facts map[string]json.RawMessage) (json.RawMessage, bool, error) {
+	const op = "policymanagementuc.UseCase.evaluateCandidateSimulation"
+
+	switch candidate.Family {
 	case configuredcheckout.FamilyCode:
-		_ = ref
-
-		cfg, err := configuredcheckout.DecodeConfiguration(configuration)
+		evaluator, err := dynamicpolicy.BuildCandidate[configuredcheckout.Evaluator](uc.registry, candidate, nil)
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
+		cfg := evaluator.Configuration()
 		// Simulation does not resolve FinancingPlan rows. It reports the
 		// ordered candidate codes and shared windows/caps from the document.
 		raw, err := json.Marshal(checkoutSimulationOutput{
@@ -263,9 +273,9 @@ func (uc *UseCase) evaluateSimulation(
 		return raw, false, nil
 
 	case initialcreditlimit.FamilyCode:
-		selected, err := initialcreditlimit.NewConfigured(ref, configuration)
+		selected, err := dynamicpolicy.BuildCandidate[initialcreditlimit.Policy](uc.registry, candidate, nil)
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
 		terms := selected.Terms()
@@ -285,15 +295,15 @@ func (uc *UseCase) evaluateSimulation(
 	case collectionsv3.FamilyCode:
 		location := uc.clock.BusinessLocation()
 
-		selected, err := collectionsv3.NewConfigured(ref, location, configuration)
+		selected, err := dynamicpolicy.BuildCandidate[collections.ManagedPolicy](uc.registry, candidate, location)
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
-		terms := selected.Configuration()
+		numerator, _ := selected.LateFeeRate()
 		raw, err := json.Marshal(collectionsSimulationOutput{
-			DefaultAfterDays:     terms.DefaultAfterDays,
-			LateFeeRateNumerator: terms.LateFeeRateNumerator,
+			DefaultAfterDays:     selected.DefaultAfterDays(),
+			LateFeeRateNumerator: numerator,
 			BusinessLocation:     location.String(),
 		})
 		if err != nil {
@@ -303,9 +313,9 @@ func (uc *UseCase) evaluateSimulation(
 		return raw, false, nil
 
 	case reminderv1.FamilyCode:
-		selected, err := reminderv1.NewConfigured(ref, configuration)
+		selected, err := dynamicpolicy.BuildCandidate[reminderv1.Evaluator](uc.registry, candidate, nil)
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
 		hours := selected.Configuration()
@@ -321,9 +331,9 @@ func (uc *UseCase) evaluateSimulation(
 		return raw, false, nil
 
 	case merchantcommission.FamilyCode:
-		selected, err := merchantcommission.NewConfigured(ref, configuration)
+		selected, err := dynamicpolicy.BuildCandidate[merchantcommission.Evaluator](uc.registry, candidate, nil)
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
 		channel, err := simulationStringFact(facts, "purchase_channel")
@@ -333,7 +343,7 @@ func (uc *UseCase) evaluateSimulation(
 
 		evaluation, err := selected.Evaluate(model.PurchaseChannel(channel))
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
 		raw, err := json.Marshal(evaluation)
@@ -344,9 +354,9 @@ func (uc *UseCase) evaluateSimulation(
 		return raw, false, nil
 
 	case customerfinancingfee.FamilyCode:
-		selected, err := customerfinancingfee.NewConfigured(ref, configuration)
+		selected, err := dynamicpolicy.BuildCandidate[customerfinancingfee.Evaluator](uc.registry, candidate, nil)
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
 		order, err := simulationIntFact(facts, "installment_order")
@@ -356,7 +366,7 @@ func (uc *UseCase) evaluateSimulation(
 
 		evaluation, err := selected.Evaluate(order)
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
 		raw, err := json.Marshal(evaluation)
@@ -367,9 +377,9 @@ func (uc *UseCase) evaluateSimulation(
 		return raw, false, nil
 
 	case merchantsettlement.FamilyCode:
-		selected, err := merchantsettlement.NewConfigured(ref, configuration)
+		selected, err := dynamicpolicy.BuildCandidate[merchantsettlement.Evaluator](uc.registry, candidate, nil)
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
 		activationRaw, err := simulationStringFact(facts, "activation_at")
@@ -384,7 +394,7 @@ func (uc *UseCase) evaluateSimulation(
 
 		evaluation, err := selected.Evaluate(activationAt)
 		if err != nil {
-			return nil, false, cerr.InvalidArgument(err)
+			return nil, false, cerr.ServiceUnavailable(err)
 		}
 
 		raw, err := json.Marshal(evaluation)
@@ -393,6 +403,46 @@ func (uc *UseCase) evaluateSimulation(
 		}
 
 		return raw, false, nil
+
+	case merchantprovisioningv1.FamilyCode:
+		evaluator, err := dynamicpolicy.BuildCandidate[merchantprovisioning.Policy](uc.registry, candidate, nil)
+		if err != nil {
+			return nil, false, cerr.ServiceUnavailable(err)
+		}
+
+		amount, err := simulationUintFact[uint64](facts, "declaration.max_amount_minor")
+		if err != nil {
+			return nil, false, err
+		}
+
+		tenure, err := simulationUintFact[uint](facts, "declaration.max_tenure_months")
+		if err != nil {
+			return nil, false, err
+		}
+
+		currency, err := simulationStringFact(facts, "declaration.currency")
+		if err != nil {
+			return nil, false, err
+		}
+
+		terms, err := evaluator.Evaluate(model.MerchantSelfDeclaration{
+			MaxAmountMinor: amount, MaxTenureMonths: tenure, Currency: model.Currency(currency),
+		})
+		if err != nil {
+			var declarationErr *merchantprovisioning.DeclarationError
+			if errors.As(err, &declarationErr) {
+				raw, encodingErr := json.Marshal(struct {
+					Approved bool                               `json:"approved"`
+					Issues   []model.MerchantParticipationIssue `json:"issues"`
+				}{false, declarationErr.Issues})
+				return raw, false, encodingErr
+			}
+
+			return nil, false, fmt.Errorf("%s: evaluate merchant declaration: %w", op, err)
+		}
+
+		raw, err := json.Marshal(terms)
+		return raw, err == nil, err
 
 	default:
 		return nil, false, nil
@@ -431,9 +481,19 @@ func simulationIntFact(facts map[string]json.RawMessage, name string) (int, erro
 	return int(value), nil
 }
 
+func simulationUintFact[T ~uint | ~uint64](facts map[string]json.RawMessage, name string) (T, error) {
+	var v T
+	raw, ok := facts[name]
+	if !ok || string(raw) == "null" || json.Unmarshal(raw, &v) != nil {
+		return 0, cerr.InvalidArgument(fmt.Errorf("invalid simulation fact %s", name))
+	}
+
+	return v, nil
+}
+
 // simulateMerchant keeps the live merchant provisioning Evaluate path and
 // reports declaration issues instead of failing the request.
-func (uc *UseCase) simulateMerchant(in SimulationInput, predicate condition.Predicate) (SimulationResult, error) {
+func (uc *UseCase) simulateMerchant(f dynamicpolicy.Family, in SimulationInput, predicate condition.Predicate) (SimulationResult, error) {
 	const op = "policymanagementuc.UseCase.simulateMerchant"
 
 	declaration := model.MerchantSelfDeclaration{
@@ -463,7 +523,7 @@ func (uc *UseCase) simulateMerchant(in SimulationInput, predicate condition.Pred
 	result.Configuration = append(json.RawMessage(nil), in.Configuration...)
 	result.Examined = []SimulationCandidate{{Reference: simulationReference, Matched: true, Reason: simulationReasonMatched}}
 
-	evaluator, err := merchantprovisioningv1.NewConfigured(policy.Ref{ID: simulationReference, Version: "v1"}, in.Configuration)
+	evaluator, err := dynamicpolicy.BuildCandidate[merchantprovisioning.Policy](uc.registry, simulationCandidate(f, in.Configuration), nil)
 	if err != nil {
 		return SimulationResult{}, cerr.InvalidArgument(err)
 	}

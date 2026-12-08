@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -1044,7 +1043,7 @@ func (uc *UseCase) isMerchantFundingContract(ctx context.Context, contract model
 // payment_pending alone: merchant-funding contracts also use that status with
 // no PaymentAttempt.
 func (uc *UseCase) contractRequiresInitialPayment(ctx context.Context, contract model.Contract) (bool, error) {
-	var ref policy.Ref
+	var selected checkout.Policy
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		decisionQ := uc.decisionRepo.Conn(conn)
 		decision, getErr := decisionQ.GetByID(ctx, contract.DecisionID)
@@ -1052,15 +1051,10 @@ func (uc *UseCase) contractRequiresInitialPayment(ctx context.Context, contract 
 			return getErr
 		}
 
-		ref = policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion}
-
-		return nil
+		var resolveErr error
+		selected, resolveErr = uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
+		return resolveErr
 	})
-	if err != nil {
-		return false, err
-	}
-
-	selected, err := uc.managedRuntime.ReadCheckout(ctx, uc.pool, uc.checkoutPolicies, ref)
 	if err != nil {
 		return false, err
 	}

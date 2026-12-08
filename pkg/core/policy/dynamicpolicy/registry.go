@@ -23,10 +23,12 @@ type Family struct {
 	// lowest. Priority is compared only inside one scope/subject; precedence
 	// decides which scope wins when several scopes match. Empty defaults to
 	// Scopes order. Caller-supplied scope slice order must not change results.
-	ScopePrecedence    []string
-	Fields             map[string]condition.Kind
-	Composition        Composition
-	Validate           func(json.RawMessage) error
+	ScopePrecedence []string
+	Fields          map[string]condition.Kind
+	Composition     Composition
+	Validate        func(json.RawMessage) error
+	// Factory binds the exact persisted generation to its executable rule.
+	Factory            Executable
 	ImplicitConditions func(json.RawMessage) (*condition.Expression, error)
 	// ClassifyEffect is required when Composition is deny_overrides.
 	ClassifyEffect ClassifyEffectFn
@@ -84,6 +86,10 @@ func (r *Registry) add(f Family, asCurrent bool) error {
 		return fmt.Errorf("incomplete policy family %q", f.Code)
 	}
 
+	if f.Factory != nil && !f.Factory.hasEvaluatorFactory() {
+		return fmt.Errorf("nil executable evaluator for policy family %q", f.Code)
+	}
+
 	if err := validateComposition(f); err != nil {
 		return err
 	}
@@ -114,6 +120,10 @@ func (r *Registry) add(f Family, asCurrent bool) error {
 		}
 
 		cur := r.current[cloned.Code]
+		if cur.Factory == nil || cloned.Factory == nil || !cur.Factory.compatibleWith(cloned.Factory) {
+			return fmt.Errorf("incompatible historical executable for policy family %q", cloned.Code)
+		}
+
 		if cur.SchemaVersion == cloned.SchemaVersion && cur.EvaluatorVersion == cloned.EvaluatorVersion {
 			return fmt.Errorf("historical evaluator collides with current for family %q", cloned.Code)
 		}

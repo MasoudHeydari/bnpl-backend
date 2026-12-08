@@ -195,8 +195,6 @@ func openTracedPool(f *policyFixture, t *testing.T, conns int, tracer pgx.QueryT
 	return pool
 }
 
-const bumpFamilyRevisionSQL = `INSERT INTO policy_family_revisions (family,revision) VALUES ($1,1) ON CONFLICT (family) DO UPDATE SET revision=policy_family_revisions.revision+1`
-
 // seedGlobalPolicies inserts n published policies, each with one global
 // assignment (priority 1..n), in a single statement.
 func (f *policyFixture) seedGlobalPolicies(t *testing.T, family, configuration string, n int) []uuid.UUID {
@@ -243,8 +241,6 @@ SELECT id FROM ids ORDER BY g`,
 
 	require.NoError(t, rows.Err())
 	require.Len(t, ids, n)
-
-	f.exec(t, bumpFamilyRevisionSQL, family)
 
 	return ids
 }
@@ -379,7 +375,6 @@ func (f *policyFixture) seedLoadDataset(t *testing.T, cfg loadConfig) loadDatase
 		n,
 		f.clock.Now().Add(-time.Hour),
 	)
-	f.exec(t, bumpFamilyRevisionSQL, initialcreditlimit.FamilyCode)
 
 	if cfg.members > 0 {
 		data.memberOwners = f.seedMembers(t, cfg.members)

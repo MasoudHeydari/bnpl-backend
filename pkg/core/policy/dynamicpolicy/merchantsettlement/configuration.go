@@ -87,7 +87,7 @@ func DecodeConfiguration(raw json.RawMessage) (Configuration, error) {
 
 // Family advertises the schema and condition fields to Policy Maker.
 func Family() dynamicpolicy.Family {
-	return dynamicpolicy.Family{
+	return dynamicpolicy.Family{Factory: dynamicpolicy.ConfiguredFactory[Evaluator](func(ref policy.Ref, raw json.RawMessage) (Evaluator, error) { return NewConfigured(ref, raw) }),
 		Code:             FamilyCode,
 		SchemaVersion:    1,
 		EvaluatorVersion: "v1",

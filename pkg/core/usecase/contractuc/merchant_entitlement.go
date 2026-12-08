@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
@@ -127,7 +126,7 @@ func (uc *UseCase) recordMerchantEntitlement(
 			return err
 		}
 
-		selected, err = uc.managedRuntime.HistoricalCheckout(ctx, conn, uc.checkoutPolicies, policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
+		selected, err = uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
 		if err != nil {
 			return fmt.Errorf("%s: resolve persisted checkout policy: %w", op, err)
 		}
@@ -278,6 +277,7 @@ func contractStatusAllowed(status model.ContractStatus, allowed []model.Contract
 			return true
 		}
 	}
+
 	return false
 }
 

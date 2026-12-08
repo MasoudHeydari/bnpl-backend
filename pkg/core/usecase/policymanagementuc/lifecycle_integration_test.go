@@ -727,7 +727,6 @@ func TestPostgreSQLPolicyMaker_CandidateCapFailsClosed(t *testing.T) {
 			from,
 			to,
 		)
-		f.exec(t, `INSERT INTO policy_family_revisions (family,revision) VALUES ($1,1) ON CONFLICT (family) DO UPDATE SET revision=policy_family_revisions.revision+1`, family)
 	}
 
 	t.Run("global scope", func(t *testing.T) {
@@ -813,9 +812,6 @@ func TestPostgreSQLPolicyMaker_RevisionFencingAcrossConnections(t *testing.T) {
 		policyID3,
 		f.clock.Now().Add(-time.Minute),
 	)
-	require.NoError(t, err)
-
-	_, err = tx.Exec(f.ctx, `INSERT INTO policy_family_revisions (family,revision) VALUES ($1,1) ON CONFLICT (family) DO UPDATE SET revision=policy_family_revisions.revision+1`, reminderv1.FamilyCode)
 	require.NoError(t, err)
 
 	type result struct {
@@ -922,7 +918,7 @@ func TestPostgreSQLPolicyMaker_HistoricalResolutionAfterExpiry(t *testing.T) {
 
 	_, err = historical(t, futureRuntime, reminderv1.FamilyCode, ref)
 	require.Error(t, err)
-	require.ErrorContains(t, err, "evaluator is not registered")
+	require.ErrorIs(t, err, dynamicpolicy.ErrEvaluatorUnavailable)
 }
 
 // 9. DB triggers make published content immutable even for raw SQL.

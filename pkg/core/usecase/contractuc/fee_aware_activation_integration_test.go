@@ -89,7 +89,7 @@ func (p fixedMerchantPolicies) CurrentMerchantCommission(
 	context.Context,
 	repo.Tx,
 	policymanagementuc.MerchantCommissionQuery,
-) (merchantcommission.Policy, policy.Ref, error) {
+) (merchantcommission.Evaluator, policy.Ref, error) {
 	return p.commission, feeAwareCommissionRef, nil
 }
 
@@ -97,7 +97,7 @@ func (p fixedMerchantPolicies) CurrentMerchantSettlement(
 	context.Context,
 	repo.Tx,
 	policymanagementuc.MerchantSettlementQuery,
-) (settlementpolicy.Policy, policy.Ref, error) {
+) (settlementpolicy.Evaluator, policy.Ref, error) {
 	return p.settlement, feeAwareSettlementRef, nil
 }
 
@@ -105,7 +105,7 @@ func (p fixedMerchantPolicies) HistoricalMerchantSettlement(
 	context.Context,
 	repo.Queryer,
 	policy.Ref,
-) (settlementpolicy.Policy, error) {
+) (settlementpolicy.Evaluator, error) {
 	return p.settlement, nil
 }
 

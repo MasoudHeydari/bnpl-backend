@@ -8,7 +8,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
@@ -163,10 +162,7 @@ func (uc *UseCase) evaluateSession(
 		return model.CheckoutSession{}, Offer{}, err
 	}
 
-	selectedPolicy, policyErr := uc.managedRuntime.ReadCheckout(ctx, uc.pool, uc.checkoutPolicies, policy.Ref{
-		ID:      output.Decision.PolicyID,
-		Version: output.Decision.PolicyVersion,
-	})
+	selectedPolicy, policyErr := uc.managedRuntime.ReadCheckoutForDecision(ctx, uc.pool, uc.checkoutPolicies, output.Decision)
 	if policyErr != nil {
 		return model.CheckoutSession{}, Offer{}, fmt.Errorf(
 			"%s: resolve decision policy: %w", op, policyErr,

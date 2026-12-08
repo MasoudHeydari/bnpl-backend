@@ -10,12 +10,7 @@
 All seven findings were **validated against current source** and addressed on
 the latest branch tip. No Phase 7 / dual-read / backfill work.
 
-Open product decision (does not block engineering close of the mechanism):
-
-- For `checkout` and `customer_financing_fee`, relative order of
-  `merchant_profile` vs `credit_group` is **provisional**:
-  `credit_owner → credit_group → merchant_profile → global`.
-  Confirm or swap before production cutover.
+Product decision confirmed: for `checkout` and `customer_financing_fee`, the order is `credit_owner → credit_group → merchant_profile → global`. Priority only orders assignments in the same scope and subject.
 
 ---
 
@@ -88,9 +83,9 @@ Open product decision (does not block engineering close of the mechanism):
 | --- | --- |
 | **Valid?** | **Yes** |
 | **Root cause** | Evidence stored policy id/version but not selection provenance. |
-| **Fix** | `RecordSelectionEvidence` / `RecordCandidateEvidence` with assignment id, scope, subject, priority, composition, scope precedence, schema/evaluator versions, evaluation timestamp, selected/denying sets. `RuleVersion` remains configuration version; evaluator version lives in evidence JSON. Legacy `RecordEvidence` kept. |
-| **Files** | `evidence.go` |
-| **Follow-up** | Wire new helpers at each Decision write site that currently call `RecordEvidence` with only policy id/version (incremental; API ready). |
+| **Fix** | Checkout, fixed credit, and collections entry/recovery carry real provenance from the policy selection that governed the business operation. Checkout captures fee selections including zero and the frozen collections assignment. Historical Decisions copy immutable origin evidence. `RuleVersion` is the evaluator version, not the configuration version. The legacy fabricated-candidate helper is removed. |
+| **Files** | `policymanagementuc/evidence.go`, policy family resolution helpers, `decisionuc/create.go`, `decisionuc/installments.go`, `customercredituc/credit_request.go`, `collectionsuc/assess.go`, `managedpolicyrp/repo.go`. |
+| **Verification** | Checkout entry-point unit tests compare persisted evidence to actual assignment IDs for approved and denied decisions. PostgreSQL verifies that historical evidence preserves the original assignment after replacement and rolls back atomically with the Decision. |
 
 ---
 
@@ -135,8 +130,7 @@ p99 stays under the 5 ms in-memory evaluator target for first_match at full part
 ## Remaining / non-blocking
 
 1. Confirm `merchant_profile` vs `credit_group` precedence for checkout + fee.
-2. Call-site migration to `RecordCandidateEvidence` where Decisions are written.
-3. Optional soak: capacity-at-activate concurrency + Policy Maker load re-measure after precedence change.
-4. Do **not** start Phase 2 independent review until this pass is re-reviewed.
+2. Optional soak: capacity-at-activate concurrency + Policy Maker load re-measure after precedence change.
+3. Do **not** start Phase 2 independent review until this pass is re-reviewed.
 
 No commit / push (per instruction).

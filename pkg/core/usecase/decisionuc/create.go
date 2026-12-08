@@ -9,11 +9,11 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // CreateInput carries checkout decision material inputs.
@@ -138,7 +138,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		// Idempotent replay must preserve the policy snapshot of the original
 		// Decision even when the customer assignment changed afterwards.
 		if existing, existingErr := decisionQ.GetByIdempotencyKey(ctx, input.CheckoutKey); existingErr == nil {
-			existingPolicy, policyErr := uc.resolveCheckoutPolicyRef(ctx, tx, policy.Ref{ID: existing.PolicyID, Version: existing.PolicyVersion})
+			existingPolicy, policyErr := uc.resolveCheckoutDecisionPolicy(ctx, tx, existing)
 			if policyErr != nil {
 				return policyErr
 			}
@@ -318,6 +318,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				0,
 				installmentCount,
 				financingPlanFreeze,
+				planResolution.Evidence,
+				policymanagementuc.HistoricalEvidence{},
 				checkoutDecisionAuditFacts{
 					ExternalSubjectID:  input.ExternalSubjectID,
 					CustomerID:         customerProfile.ID,
@@ -393,6 +395,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				0,
 				installmentCount,
 				financingPlanFreeze,
+				planResolution.Evidence,
+				policymanagementuc.HistoricalEvidenceFromError(guardErr),
 				checkoutDecisionAuditFacts{
 					ExternalSubjectID:  input.ExternalSubjectID,
 					CustomerID:         customerProfile.ID,
@@ -432,6 +436,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 					merchantProfileID, &merchantOutletID, fingerprint,
 					selectedPolicy, monthlyDenial, 0, installmentCount,
 					financingPlanFreeze,
+					planResolution.Evidence,
+					policymanagementuc.HistoricalEvidence{},
 					checkoutDecisionAuditFacts{
 						ExternalSubjectID:  input.ExternalSubjectID,
 						CustomerID:         customerProfile.ID,
@@ -481,6 +487,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				evaluation.AvailableCreditMinor,
 				installmentCount,
 				financingPlanFreeze,
+				planResolution.Evidence,
+				policymanagementuc.HistoricalEvidence{},
 				checkoutDecisionAuditFacts{
 					ExternalSubjectID:  input.ExternalSubjectID,
 					CustomerID:         customerProfile.ID,
@@ -514,6 +522,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			evaluation,
 			installmentCount,
 			financingPlanFreeze,
+			planResolution.Evidence,
 			checkoutDecisionAuditFacts{
 				ExternalSubjectID:  input.ExternalSubjectID,
 				CustomerID:         customerID,
@@ -672,6 +681,7 @@ func loadCurrentCreditAccount(
 	default:
 		return model.CreditAccount{}, false, cerr.InvalidArgument(fmt.Errorf("%s: unsupported credit kind %q", op, kind))
 	}
+
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return model.CreditAccount{}, false, nil
@@ -757,6 +767,8 @@ func (uc *UseCase) persistCheckoutDecision(
 	availableCreditMinor uint64,
 	installmentCount int,
 	freeze model.CheckoutFinancingPlanFreeze,
+	checkoutEvidence policymanagementuc.EvidenceInput,
+	history policymanagementuc.HistoricalEvidence,
 	facts checkoutDecisionAuditFacts,
 	now time.Time,
 	output *CreateOutput,
@@ -788,7 +800,10 @@ func (uc *UseCase) persistCheckoutDecision(
 		return err
 	}
 
-	if err := uc.managedRuntime.RecordEvidence(ctx, tx, decision, "checkout", map[string]any{"requested_amount_minor": input.RequestedAmountMinor, "available_credit_minor": availableCreditMinor, "credit_kind": input.CreditKind, "merchant_profile_id": merchantProfileID}, now); err != nil {
+	checkoutEvidence.Facts["available_credit_minor"] = availableCreditMinor
+	checkoutEvidence.Facts["channel"] = input.PurchaseContext.Channel
+	checkoutEvidence.Facts["financing_plan_code"] = freeze.FinancingPlanCode
+	if err := uc.managedRuntime.RecordDecisionEvidence(ctx, tx, decision, []policymanagementuc.EvidenceInput{checkoutEvidence}, history); err != nil {
 		return err
 	}
 
@@ -857,6 +872,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	evaluation checkout.FinancingResult,
 	installmentCount int,
 	freeze model.CheckoutFinancingPlanFreeze,
+	checkoutEvidence policymanagementuc.EvidenceInput,
 	facts checkoutDecisionAuditFacts,
 	now time.Time,
 	output *CreateOutput,
@@ -890,9 +906,12 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 
 	// AvailableCreditMinor is the evaluation-time snapshot before purchase commitment.
 	// Approval does not reserve or reduce capacity.
-	if err := uc.managedRuntime.RecordEvidence(ctx, tx, decision, "checkout", map[string]any{"requested_amount_minor": input.RequestedAmountMinor, "available_credit_minor": evaluation.AvailableCreditMinor, "credit_kind": input.CreditKind, "merchant_profile_id": merchantProfileID}, now); err != nil {
-		return err
-	}
+	checkoutEvidence.Facts["available_credit_minor"] = evaluation.AvailableCreditMinor
+	checkoutEvidence.Facts["channel"] = input.PurchaseContext.Channel
+	checkoutEvidence.Facts["financing_plan_code"] = freeze.FinancingPlanCode
+	checkoutEvidence.Facts["upfront_amount_minor"] = evaluation.UpfrontAmountMinor
+	checkoutEvidence.Facts["financed_amount_minor"] = evaluation.FinancedAmountMinor
+	selections := []policymanagementuc.EvidenceInput{checkoutEvidence}
 
 	agreementFreeze, err := uc.resolveMerchantCooperationFreeze(ctx, tx, merchantProfileID, now)
 	if err != nil {
@@ -935,7 +954,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 
 	if outcomeCreatesInstallmentOffer(decision.Outcome) &&
 		allocation.ApprovedFinancedAmountMinor > 0 {
-		offer, action, offerErr := uc.createApprovedDecisionInstallments(
+		offer, action, offerEvidence, offerErr := uc.createApprovedDecisionInstallments(
 			ctx, tx,
 			selectedPolicy,
 			installmentQ,
@@ -951,6 +970,11 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 
 		output.InstallmentOffer = &offer
 		output.CheckoutAction = &action
+		selections = append(selections, offerEvidence...)
+	}
+
+	if err := uc.managedRuntime.RecordSelectionEvidence(ctx, tx, decision, selections...); err != nil {
+		return err
 	}
 
 	return uc.insertCheckoutDecisionAuditOutbox(

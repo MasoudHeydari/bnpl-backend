@@ -102,7 +102,15 @@ func DecodeConfiguration(raw json.RawMessage) (Configuration, error) {
 // truth for plan identity; driving schedules from FinancingSchedule /
 // FinancingPlanVersion.Schedule() is the next step.
 func TermsFromPlan(cfg Configuration, version model.FinancingPlanVersion) (checkout.Terms, error) {
+	return termsFromPlan(cfg, version, checkout.FullFinancingOnly)
+}
+
+func termsFromPlan(cfg Configuration, version model.FinancingPlanVersion, mode checkout.FinancingMode) (checkout.Terms, error) {
 	const op = "configured.TermsFromPlan"
+	if mode != checkout.FullFinancingOnly &&
+		(mode != checkout.PartialWithUpfrontFinancing || cfg.CreditKind != model.PayInInstallmentsCreditKind || !version.InitialPaymentRequired) {
+		return checkout.Terms{}, fmt.Errorf("%s: financing mode %q is incompatible with the selected plan", op, mode)
+	}
 
 	if version.InstallmentCount < 1 {
 		return checkout.Terms{}, fmt.Errorf("%s: plan version installment count must be positive", op)
@@ -137,7 +145,7 @@ func TermsFromPlan(cfg Configuration, version model.FinancingPlanVersion) (check
 	t.DecisionTTL = time.Duration(cfg.DecisionTTLSeconds) * time.Second
 	t.FirstInstallmentPaymentWindow = time.Duration(cfg.InitialPaymentWindowSeconds) * time.Second
 	t.MaxFinancedAmountMinor = cfg.MaxFinancedAmountMinor
-	t.FinancingMode = checkout.FullFinancingOnly
+	t.FinancingMode = mode
 	t.Repayment.GracePeriodDays = cfg.GracePeriodDays
 	t.Repayment.Reminder.LeadDays = cfg.ReminderLeadDays
 
@@ -168,13 +176,17 @@ func NewFromPlan(
 	cfg Configuration,
 	version model.FinancingPlanVersion,
 ) (checkout.Policy, error) {
+	return newFromPlan(ref, cfg, version, checkout.FullFinancingOnly)
+}
+
+func newFromPlan(ref policy.Ref, cfg Configuration, version model.FinancingPlanVersion, mode checkout.FinancingMode) (checkout.Policy, error) {
 	const op = "configured.NewFromPlan"
 
 	if ref.ID == "" || ref.Version == "" {
 		return nil, fmt.Errorf("%s: policy reference required", op)
 	}
 
-	t, err := TermsFromPlan(cfg, version)
+	t, err := termsFromPlan(cfg, version, mode)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
@@ -192,7 +204,8 @@ func NewFromPlan(
 
 func Family() dynamicpolicy.Family {
 	return dynamicpolicy.Family{
-		Scopes: []string{"global", "credit_owner", "credit_group", "merchant_profile"},
+		Factory: dynamicpolicy.ConfiguredFactory[Evaluator](newEvaluator),
+		Scopes:  []string{"global", "credit_owner", "credit_group", "merchant_profile"},
 		// Provisional until product confirms merchant_profile vs credit_group.
 		// Owner remains most specific; group then merchant; global fallback.
 		ScopePrecedence:  []string{"credit_owner", "credit_group", "merchant_profile", "global"},
@@ -200,7 +213,60 @@ func Family() dynamicpolicy.Family {
 		SchemaVersion:    2,
 		Composition:      dynamicpolicy.CompositionFirstMatch,
 		EvaluatorVersion: "v1",
-		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["credit_kind","financing_plan_codes","decision_ttl_seconds","initial_payment_window_seconds","max_financed_amount_minor","grace_period_days","reminder_lead_days"],"properties":{"credit_kind":{"enum":["pay_in_installments","pay_next_month"]},"financing_plan_codes":{"type":"array","minItems":1,"items":{"type":"string","pattern":"^[a-z][a-z0-9_]{0,63}$"}},"decision_ttl_seconds":{"type":"integer","minimum":1,"maximum":3600},"initial_payment_window_seconds":{"type":"integer","minimum":0,"maximum":3600},"max_financed_amount_minor":{"type":"integer","minimum":1,"maximum":9223372036854775807},"grace_period_days":{"type":"integer","minimum":0,"maximum":31},"reminder_lead_days":{"type":"integer","minimum":1,"maximum":27}}}`),
+		Schema: json.RawMessage(`{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "credit_kind",
+    "financing_plan_codes",
+    "decision_ttl_seconds",
+    "initial_payment_window_seconds",
+    "max_financed_amount_minor",
+    "grace_period_days",
+    "reminder_lead_days"
+  ],
+  "properties": {
+    "credit_kind": {
+      "enum": [
+        "pay_in_installments",
+        "pay_next_month"
+      ]
+    },
+    "financing_plan_codes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      }
+    },
+    "decision_ttl_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "initial_payment_window_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600
+    },
+    "max_financed_amount_minor": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807
+    },
+    "grace_period_days": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 31
+    },
+    "reminder_lead_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 27
+    }
+  }
+}`),
 		Fields: map[string]condition.Kind{
 			"credit_kind":            condition.String,
 			"currency":               condition.String,
@@ -237,4 +303,36 @@ func Facts(kind model.CreditKind, currency model.Currency, amount uint64) map[st
 		"currency":               condition.StringValue(string(currency)),
 		"requested_amount_minor": condition.IntegerValue(int64(amount)),
 	}
+}
+
+// Evaluator holds the versioned checkout rules for a policy document. A
+// financing plan selected under the existing eligibility checks is supplied
+// separately; raw policy documents cannot reconstruct historical obligations.
+type Evaluator interface {
+	Configuration() Configuration
+	Bind(model.FinancingPlanVersion, checkout.FinancingMode) (checkout.Policy, error)
+}
+
+type checkoutEvaluator struct {
+	ref    policy.Ref
+	config Configuration
+}
+
+func newEvaluator(ref policy.Ref, raw json.RawMessage) (Evaluator, error) {
+	cfg, err := DecodeConfiguration(raw)
+	if err != nil {
+		return nil, err
+	}
+
+	return checkoutEvaluator{ref: ref, config: cfg}, nil
+}
+
+func (e checkoutEvaluator) Configuration() Configuration {
+	cfg := e.config
+	cfg.FinancingPlanCodes = append([]string(nil), cfg.FinancingPlanCodes...)
+	return cfg
+}
+
+func (e checkoutEvaluator) Bind(plan model.FinancingPlanVersion, mode checkout.FinancingMode) (checkout.Policy, error) {
+	return newFromPlan(e.ref, e.config, plan, mode)
 }

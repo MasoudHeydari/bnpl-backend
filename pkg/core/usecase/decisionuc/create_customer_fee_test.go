@@ -71,6 +71,7 @@ func TestCreate_Approved_CustomerFinancingFeeIncludesFirstInstallment(t *testing
 		Type:           model.ContractApprovalDecisionType,
 		Outcome:        model.ApprovedDecisionOutcome,
 		ReasonCodes:    []string{model.ApprovedFullFinancingDecisionReason},
+		DecidedAt:      now,
 		PolicyID:       "checkout_contract_approval",
 		PolicyVersion:  "v1",
 		ActorType:      model.SystemDecisionActorType,
@@ -90,7 +91,7 @@ func TestCreate_Approved_CustomerFinancingFeeIncludesFirstInstallment(t *testing
 		AvailableCreditMinor:        500_000,
 		Currency:                    model.IRRCurrency,
 		InstallmentCount:            4,
-		FinancingPlanCode: "pay_in_4_upfront",
+		FinancingPlanCode:           "pay_in_4_upfront",
 		ExpiresAt:                   expiresAt,
 	}
 	deps.allocationTx.EXPECT().Create(
@@ -263,7 +264,7 @@ func TestCreate_Approved_CustomerFinancingFeeIncludesFirstInstallment(t *testing
 			Channel:          model.POSPurchaseChannel,
 			ExternalPosGpsID: posGpsID,
 		},
-		CreditKind:            model.PayInInstallmentsCreditKind,
+		CreditKind:           model.PayInInstallmentsCreditKind,
 		RequestedAmountMinor: 100_000,
 		Currency:             model.IRRCurrency,
 	})

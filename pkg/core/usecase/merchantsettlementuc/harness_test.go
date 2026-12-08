@@ -903,7 +903,7 @@ func (p *fakePolicies) CurrentMerchantCommission(
 	_ context.Context,
 	_ repo.Tx,
 	query policymanagementuc.MerchantCommissionQuery,
-) (merchantcommission.Policy, policy.Ref, error) {
+) (merchantcommission.Evaluator, policy.Ref, error) {
 	p.calls++
 	p.commissionQuery = query
 
@@ -918,7 +918,7 @@ func (p *fakePolicies) CurrentMerchantSettlement(
 	_ context.Context,
 	_ repo.Tx,
 	query policymanagementuc.MerchantSettlementQuery,
-) (settlementpolicy.Policy, policy.Ref, error) {
+) (settlementpolicy.Evaluator, policy.Ref, error) {
 	p.settlementQuery = query
 
 	if p.withdrawn {
@@ -932,7 +932,7 @@ func (p *fakePolicies) HistoricalMerchantSettlement(
 	_ context.Context,
 	_ repo.Queryer,
 	ref policy.Ref,
-) (settlementpolicy.Policy, error) {
+) (settlementpolicy.Evaluator, error) {
 	p.historicalLoaded = append(p.historicalLoaded, ref)
 
 	settlement, ok := p.history[ref]

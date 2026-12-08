@@ -5,8 +5,10 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -30,7 +32,7 @@ func (r *Runtime) CurrentInitialCredit(
 		return nil, fmt.Errorf("%s: resolve owner scopes: %w", op, err)
 	}
 
-	candidate, err := r.Resolve(
+	candidate, evidence, err := r.selectForEvidence(
 		ctx,
 		tx,
 		initialcreditlimit.FamilyCode,
@@ -41,15 +43,25 @@ func (r *Runtime) CurrentInitialCredit(
 		return nil, fmt.Errorf("%s: resolve managed policy: %w", op, err)
 	}
 
-	selected, err := initialcreditlimit.NewConfigured(
-		policy.Ref{ID: candidate.PolicyID, Version: candidate.Version},
-		candidate.Configuration,
-	)
+	selected, err := dynamicpolicy.BuildCandidate[initialcreditlimit.Policy](r.registry, candidate, nil)
 	if err != nil {
 		return nil, fmt.Errorf("%s: build configured policy: %w", op, err)
 	}
 
-	return selected, nil
+	evidence.Facts = map[string]any{"credit_kind": kind, "currency": currency, "allocation_scope": scope}
+	return initialCreditWithEvidence{Policy: selected, evidence: evidence}, nil
+}
+
+// InitialCreditEvidence returns the provenance captured when the policy was
+// actually selected. Explicitly injected compiled sources have no assignment.
+func InitialCreditEvidence(selected initialcreditlimit.Policy) (EvidenceInput, bool) {
+	p, ok := selected.(initialCreditWithEvidence)
+	return p.evidence, ok
+}
+
+type initialCreditWithEvidence struct {
+	initialcreditlimit.Policy
+	evidence EvidenceInput
 }
 
 // HistoricalInitialCredit resolves a persisted policy identity independently
@@ -69,17 +81,7 @@ func (r *Runtime) HistoricalInitialCredit(
 		return resolveLegacyInitialCredit(op, legacy, ref)
 	}
 
-	version, err := r.Historical(ctx, q, initialcreditlimit.FamilyCode, ref)
-	if err != nil {
-		return nil, fmt.Errorf("%s: load managed version: %w", op, err)
-	}
-
-	selected, err := initialcreditlimit.NewConfigured(ref, version.Configuration)
-	if err != nil {
-		return nil, fmt.Errorf("%s: build configured policy: %w", op, err)
-	}
-
-	return selected, nil
+	return buildHistoricalEvaluator[initialcreditlimit.Policy](ctx, r, q, initialcreditlimit.FamilyCode, ref, nil)
 }
 
 // ReadInitialCredit is for callers outside any database connection or

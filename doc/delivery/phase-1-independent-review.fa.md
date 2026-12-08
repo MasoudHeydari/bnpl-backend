@@ -10,12 +10,7 @@
 هر هفت Finding روی سورس فعلی **معتبر** تشخیص داده شد و روی نوک شاخه برطرف شد.
 Dual-read / Backfill / سازگاری قدیمی انجام نشده است.
 
-تصمیم باز محصولی (مسدودکننده مکانیزم مهندسی نیست):
-
-- برای خانواده‌های `checkout` و `customer_financing_fee` ترتیب نسبی
-  `merchant_profile` و `credit_group` **موقت** است:
-  `credit_owner → credit_group → merchant_profile → global`.
-  قبل از cutover تولید تأیید یا جابه‌جایی لازم است.
+تصمیم محصول نهایی است: برای `checkout` و `customer_financing_fee`، ترتیب `credit_owner → credit_group → merchant_profile → global` اعمال می‌شود. اولویت فقط در یک Scope و برای یک Subject مقایسه می‌شود.
 
 ---
 
@@ -78,8 +73,8 @@ Dual-read / Backfill / سازگاری قدیمی انجام نشده است.
 | --- | --- |
 | **معتبر؟** | **بله** |
 | **علت ریشه** | فقط Policy ID/Version ثبت می‌شد، نه provenance انتخاب. |
-| **راه‌حل** | `RecordSelectionEvidence` / `RecordCandidateEvidence` با Assignment، Scope، Subject، Priority، Composition، تقدم Scope، Schema/Evaluator، زمان ارزیابی و مجموعه‌های منتخب/Deny. `RuleVersion` همچنان نسخه Configuration است. |
-| **پیگیری** | مهاجرت تدریجی call-siteهای Decision به helperهای جدید. |
+| **راه‌حل** | مسیرهای واقعی خرید، تخصیص ثابت اعتبار و ورود/خروج از وضعیت نکول، شواهد همان Assignment ارزیابی‌شده را ثبت می‌کنند. شواهد خرید کارمزد هر قسط (حتی صفر صریح) و Assignment وصول تثبیت‌شده را نگه می‌دارد. مسیر تاریخی شواهد ثبت‌شدهٔ تصمیم اولیه را می‌خواند، نه Policy جاری. `RuleVersion` نسخهٔ Evaluator واقعی است، نه نسخهٔ Configuration. Helper قدیمی که Candidate ناقص می‌ساخت حذف شد. |
+| **راستی‌آزمایی** | تست مسیر واقعی خرید، شناسهٔ Assignment ثبت‌شده را در تأیید و رد بررسی می‌کند. تست PostgreSQL حفظ Assignment تاریخی پس از جایگزینی و Rollback هم‌زمان Decision و شواهد را تأیید می‌کند. |
 
 ---
 
@@ -91,7 +86,7 @@ Dual-read / Backfill / سازگاری قدیمی انجام نشده است.
 4. ظرفیت یک ثابت مشترک در نوشتن و خواندن است.
 5. Simulation Runtime فقط خواندنی از Selector تولید است.
 6. بررسی هویت درج Assignment تا commit به تعویق می‌افتد تا CTE هم‌تراکنش معتبر بماند.
-7. تقدم موقت checkout/fee: `credit_owner → credit_group → merchant_profile → global`.
+7. تقدم نهایی checkout/fee: `credit_owner → credit_group → merchant_profile → global`.
 
 ## عملکرد (میکروبنچ این میزبان)
 
@@ -118,8 +113,7 @@ Dual-read / Backfill / سازگاری قدیمی انجام نشده است.
 ## باقی‌مانده غیرمسدودکننده
 
 1. تأیید ترتیب `merchant_profile` در برابر `credit_group` برای checkout و fee.
-2. اتصال call-siteهای Decision به `RecordCandidateEvidence`.
-3. Soak اختیاری ظرفیت و بار Policy Maker.
-4. تا تأیید مجدد این گذر، وارد بازبینی مستقل فاز ۲ نشوید.
+2. Soak اختیاری ظرفیت و بار Policy Maker.
+3. تا تأیید مجدد این گذر، وارد بازبینی مستقل فاز ۲ نشوید.
 
 طبق دستور: Commit / Push انجام نشده است.

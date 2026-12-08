@@ -56,12 +56,12 @@ func DecodeConfiguration(raw json.RawMessage) (Configuration, error) {
 
 // Family advertises the schema and condition fields to Policy Maker.
 func Family() dynamicpolicy.Family {
-	return dynamicpolicy.Family{
+	return dynamicpolicy.Family{Factory: dynamicpolicy.ConfiguredFactory[Evaluator](func(ref policy.Ref, raw json.RawMessage) (Evaluator, error) { return NewConfigured(ref, raw) }),
 		Code:             FamilyCode,
 		SchemaVersion:    1,
 		EvaluatorVersion: "v1",
 		Composition:      dynamicpolicy.CompositionFirstMatch,
-		Scopes: []string{"global", "merchant_profile", "credit_owner", "credit_group"},
+		Scopes:           []string{"global", "merchant_profile", "credit_owner", "credit_group"},
 		// Provisional until product confirms merchant_profile vs credit_group.
 		ScopePrecedence: []string{"credit_owner", "credit_group", "merchant_profile", "global"},
 		Schema: json.RawMessage(`{

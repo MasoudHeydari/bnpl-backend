@@ -8,7 +8,6 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -422,10 +421,8 @@ func (uc *UseCase) contractRequiresInitialPaymentInTx(
 	if len(scopes) > 0 {
 		scope = scopes[0]
 	}
-	selected, err := uc.managedRuntime.HistoricalCheckout(ctx, scope, uc.checkoutPolicies, policy.Ref{
-		ID:      decision.PolicyID,
-		Version: decision.PolicyVersion,
-	})
+
+	selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, scope, uc.checkoutPolicies, decision)
 	if err != nil {
 		return false, fmt.Errorf("%s: resolve checkout policy: %w", op, err)
 	}

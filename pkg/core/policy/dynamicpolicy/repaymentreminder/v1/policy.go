@@ -97,6 +97,11 @@ type NotificationDecision struct {
 }
 
 // Policy is the v1 repayment reminder policy.
+type Evaluator interface {
+	Configuration() Configuration
+	EvaluateAll(now, businessDate time.Time, facts []InstallmentFact) []NotificationDecision
+}
+
 type Policy struct {
 	configuration Configuration
 	version       string
@@ -212,6 +217,7 @@ func (p Policy) evaluateInstallment(
 		if !graceEndsAt.After(nowLocal) {
 			return "", SuppressNoEligible
 		}
+
 		reminderType := model.GracePeriodReminderType
 		if !graceEndsAt.After(businessDay.AddDate(0, 0, 1)) {
 			reminderType = model.GraceFinalDayReminderType

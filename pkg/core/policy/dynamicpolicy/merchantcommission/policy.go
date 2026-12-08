@@ -16,6 +16,10 @@ type Evaluation struct {
 }
 
 // Policy is an immutable merchant commission evaluator.
+type Evaluator interface {
+	Evaluate(model.PurchaseChannel) (Evaluation, error)
+}
+
 type Policy struct {
 	configuration Configuration
 	version       string

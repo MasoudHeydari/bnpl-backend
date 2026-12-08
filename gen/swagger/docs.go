@@ -19103,7 +19103,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Requires bnpl:policies:manage:any. Dry-run production selection with optional draft overlay. Does not mutate state.",
+                "description": "Requires bnpl:policies:manage:any. Dry-run production selection with an optional draft. Returns applicability, conflict and denial evidence without mutating state.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19186,7 +19186,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serdser.SuccessResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/serdser.SuccessResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/policymanagementuc.RuntimeSimulationResult"
+                                        }
+                                    }
+                                }
+                            ]
                         },
                         "headers": {
                             "X-Correlation-Id": {
@@ -19325,6 +19337,26 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
                         },
@@ -35038,6 +35070,17 @@ const docTemplate = `{
                 "CheckoutActionConfirmPurchase"
             ]
         },
+        "dynamicpolicy.Scope": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "financingplanrs.DetailSuccessSchema": {
             "type": "object",
             "properties": {
@@ -38384,11 +38427,187 @@ const docTemplate = `{
                 }
             }
         },
+        "policymanagementuc.RuntimeSimulationDraft": {
+            "type": "object",
+            "properties": {
+                "conditions": {
+                    "type": "object"
+                },
+                "configuration": {
+                    "type": "object"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "scope": {
+                    "type": "string"
+                },
+                "subject_id": {
+                    "type": "string"
+                }
+            }
+        },
         "policymanagementuc.RuntimeSimulationInput": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+                "draft": {
+                    "description": "Draft overlays one hypothetical unpublished assignment into Scope/Subject.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/policymanagementuc.RuntimeSimulationDraft"
+                        }
+                    ]
+                },
+                "evaluation_at": {
+                    "description": "EvaluationAt selects which assignment intervals are effective. Zero uses\nthe injected clock.",
+                    "type": "string"
+                },
+                "facts": {
+                    "type": "object"
+                },
+                "scopes": {
+                    "description": "Scopes are the applicable partitions from trusted domain facts.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dynamicpolicy.Scope"
+                    }
+                }
+            }
+        },
+        "policymanagementuc.RuntimeSimulationResult": {
+            "type": "object",
+            "properties": {
+                "composition": {
+                    "type": "string"
+                },
+                "conflicts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                    }
+                },
+                "denials": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                    }
+                },
+                "denied": {
+                    "type": "boolean"
+                },
+                "family": {
+                    "type": "string"
+                },
+                "matched": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                    }
+                },
+                "not_effective": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                    }
+                },
+                "not_evaluated": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                    }
+                },
+                "not_matched": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                    }
+                },
+                "output": {
+                    "type": "object"
+                },
+                "outputs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.SimulationOutput"
+                    }
+                },
+                "scope_precedence": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "selected": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                    }
+                },
+                "selected_reason": {
+                    "type": "string"
+                },
+                "shadowed": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/policymanagementuc.SimulationExamined"
+                    }
+                }
+            }
+        },
+        "policymanagementuc.SimulationExamined": {
+            "type": "object",
+            "properties": {
+                "assignment_id": {
+                    "type": "string"
+                },
+                "draft": {
+                    "type": "boolean"
+                },
+                "evaluator_version": {
+                    "type": "string"
+                },
+                "matched": {
+                    "type": "boolean"
+                },
+                "policy_id": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "schema_version": {
+                    "type": "integer"
+                },
+                "scope": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "subject_id": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
         },
         "policymanagementuc.SimulationInput": {
             "type": "object"
+        },
+        "policymanagementuc.SimulationOutput": {
+            "type": "object",
+            "properties": {
+                "assignment_id": {
+                    "type": "string"
+                },
+                "output": {
+                    "type": "object"
+                }
+            }
         },
         "policymanagementuc.ValidateInput": {
             "type": "object"

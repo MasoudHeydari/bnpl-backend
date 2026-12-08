@@ -81,37 +81,3 @@ func TestCurrentCheckout_UnconfiguredRuntimeFailsClosed(t *testing.T) {
 	)
 	require.Error(t, err)
 }
-
-func TestRecordEvidence_CompiledPolicyIdentityWritesNothing(t *testing.T) {
-	t.Parallel()
-
-	runtime, store := managedpolicyfixture.NewRuntimeWithStore(t, adapterclock.NewFixed(time.Now().UTC(), time.UTC))
-
-	err := runtime.RecordEvidence(
-		context.Background(),
-		fixtureTx,
-		model.Decision{ID: model.DecisionID(uuid.New()), PolicyID: "checkout_contract_approval", PolicyVersion: "v1", ReasonCodes: []string{"OK"}},
-		"checkout",
-		map[string]any{},
-		time.Now().UTC(),
-	)
-	require.NoError(t, err)
-	require.Empty(t, store.Reasons())
-}
-
-func TestRecordEvidence_ManagedPolicyIdentityIsRecorded(t *testing.T) {
-	t.Parallel()
-
-	runtime, store := managedpolicyfixture.NewRuntimeWithStore(t, adapterclock.NewFixed(time.Now().UTC(), time.UTC))
-
-	err := runtime.RecordEvidence(
-		context.Background(),
-		fixtureTx,
-		model.Decision{ID: model.DecisionID(uuid.New()), PolicyID: uuid.NewString(), PolicyVersion: "1", ReasonCodes: []string{"OK"}},
-		"checkout",
-		map[string]any{},
-		time.Now().UTC(),
-	)
-	require.NoError(t, err)
-	require.Len(t, store.Reasons(), 1)
-}

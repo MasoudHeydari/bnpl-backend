@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -122,14 +121,17 @@ func (uc *UseCase) terminateCheckoutSafelyTx(
 			// owns any concurrent confirmation or terminal state.
 			return TerminateCheckoutSafelyOutput{Session: locked, AlreadyTerminal: locked.Status.IsTerminal()}, nil
 		}
+
 		expectedPhone, err := uc.decryptCustomerPhone(*expected)
 		if err != nil {
 			return TerminateCheckoutSafelyOutput{}, err
 		}
+
 		lockedPhone, err := uc.decryptCustomerPhone(locked)
 		if err != nil {
 			return TerminateCheckoutSafelyOutput{}, err
 		}
+
 		if lockedPhone != expectedPhone {
 			return TerminateCheckoutSafelyOutput{Session: locked}, nil
 		}
@@ -424,10 +426,7 @@ func (uc *UseCase) contractRequiresInitialPaymentInTx(
 		return false, err
 	}
 
-	selected, err := uc.managedRuntime.HistoricalCheckout(ctx, tx, uc.checkoutPolicies, policy.Ref{
-		ID:      decision.PolicyID,
-		Version: decision.PolicyVersion,
-	})
+	selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, tx, uc.checkoutPolicies, decision)
 	if err != nil {
 		return false, fmt.Errorf("%s: resolve checkout policy: %w", op, err)
 	}

@@ -2,6 +2,7 @@ package customercredituc_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
 // grantingCreditAllocation drives one fixed-limit individual rule through
@@ -304,6 +306,13 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	idGenerator := mock.NewIdentifierGenerator(t)
 	customerResolver := mock.NewCustomerResolver(t)
 	clk := adapterclock.NewFixed(now, time.UTC)
+	managedID := uuid.NewString()
+	const managedVersion = "42"
+	runtime, store := managedpolicyfixture.NewRuntimeWithStore(t, clk, managedpolicyfixture.WithCandidate(managedpolicyfixture.Candidate{
+		Family: initialcreditlimit.FamilyCode, PolicyID: managedID, Version: managedVersion,
+		Scope: "credit_owner", SubjectID: profile.CreditOwnerID.String(), Priority: 17,
+		Configuration: json.RawMessage(`{"default_amount_minor":1000,"max_amount_minor":50000000,"valid_days":30}`),
+	}))
 
 	expectTx := func() {
 		pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(
@@ -365,8 +374,8 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		customerID.UUID(),
 		model.LimitSetDecisionOutcome,
 		[]string{"FIXED_CREDIT_ALLOCATION_APPROVED"},
-		monthlyPolicy.Ref().ID,
-		monthlyPolicy.Ref().Version,
+		managedID,
+		managedVersion,
 		model.IRJurisdiction,
 		model.SystemDecisionActorType,
 		nilActorID,
@@ -377,9 +386,12 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		now,
 		"credit-request:"+allocation.requestID.String(),
 		testifymock.AnythingOfType("string"),
-	).Return(model.Decision{ID: decisionID}, nil).Once()
+	).Return(model.Decision{ID: decisionID, PolicyID: managedID, PolicyVersion: managedVersion,
+		DecidedAt: now, Outcome: model.LimitSetDecisionOutcome,
+		ReasonCodes: []string{"FIXED_CREDIT_ALLOCATION_APPROVED"},
+	}, nil).Once()
 
-	expires := now.Add(monthlyPolicy.Terms().ValidFor)
+	expires := now.Add(30 * 24 * time.Hour)
 	createdAccount := model.CreditAccount{
 		ID:                  accountID,
 		CustomerID:          customerID,
@@ -450,7 +462,7 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		purchasegate.AllowOrganizationalGuarantee{},
 	)
 	require.NoError(t, err)
-	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: monthlyPolicy})
+	require.NoError(t, uc.WithManagedPolicies(runtime))
 
 	output, err := uc.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{
 		SubjectID:  model.SubjectID(uuid.New()),
@@ -467,4 +479,14 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	require.NotNil(t, output.CreditRequest)
 	require.Equal(t, model.ApprovedCreditRequestStatus, output.CreditRequest.Status)
 	require.Equal(t, allocation.requestID, output.CreditRequest.ID)
+	rows := store.Reasons()
+	require.Len(t, rows, 1)
+	require.Equal(t, "v1", rows[0].RuleVersion)
+	selected, err := store.Conn(nil).RuntimeCandidates(ctx, initialcreditlimit.FamilyCode, "credit_owner", profile.CreditOwnerID.String(), now)
+	require.NoError(t, err)
+	require.Len(t, selected, 1)
+	require.Contains(t, string(rows[0].Evidence), selected[0].ID.String())
+	require.Contains(t, string(rows[0].Evidence), `"allocation_rule_version":1`)
+	require.Contains(t, string(rows[0].Evidence), `"policy_configuration_version":"42"`)
+	require.NotContains(t, string(rows[0].Evidence), assignTestMobileE164)
 }

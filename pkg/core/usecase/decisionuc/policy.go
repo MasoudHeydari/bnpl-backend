@@ -4,17 +4,17 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-func (uc *UseCase) resolveCheckoutPolicyRef(ctx context.Context, tx repo.Tx, ref policy.Ref) (checkout.Policy, error) {
-	const op = "decisionuc.UseCase.resolveCheckoutPolicyRef"
+func (uc *UseCase) resolveCheckoutDecisionPolicy(ctx context.Context, tx repo.Tx, decision model.Decision) (checkout.Policy, error) {
+	const op = "decisionuc.UseCase.resolveCheckoutDecisionPolicy"
 
-	selected, err := uc.managedRuntime.HistoricalCheckout(ctx, tx, uc.checkoutPolicies, ref)
+	selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, tx, uc.checkoutPolicies, decision)
 	if err != nil {
-		return nil, fmt.Errorf("%s: resolve persisted policy %s: %w", op, ref, err)
+		return nil, fmt.Errorf("%s: resolve persisted policy %s/%s: %w", op, decision.PolicyID, decision.PolicyVersion, err)
 	}
 
 	return selected, nil

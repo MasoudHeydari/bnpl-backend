@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -55,7 +56,8 @@ func (r reader[Q]) ListAssignments(ctx context.Context, after uuid.UUID, limit i
 }
 func (r reader[Q]) Candidates(ctx context.Context, family, scope, subject string, now time.Time) ([]model.ManagedPolicyCandidate, error) {
 	// The scope index bounds the scan; predicates are evaluated by Go, not SQL.
-	const query = `SELECT a.id,a.managed_version_id,a.policy_family,a.policy_id,a.policy_version,a.subject_type,a.subject_id,a.priority,a.reason,a.valid_from,a.valid_until,a.created_by,a.created_at,a.updated_at,v.schema_version,v.evaluator_version,v.configuration,v.conditions
+	const query = `SELECT a.id,a.managed_version_id,a.policy_family,a.policy_id,a.policy_version,a.subject_type,a.subject_id,a.priority,a.reason,
+        a.valid_from,a.valid_until,a.created_by,a.created_at,a.updated_at,v.schema_version,v.evaluator_version,v.configuration,v.conditions
  FROM policy_assignments a JOIN policy_versions v ON v.id=a.managed_version_id JOIN policies p ON p.id=v.policy_id
  WHERE a.policy_family=$1 AND a.subject_type=$2 AND a.subject_id=$3 AND a.valid_from<=$4 AND (a.valid_until IS NULL OR a.valid_until>$4) AND v.published_at IS NOT NULL AND p.family=a.policy_family ORDER BY a.priority DESC,a.id LIMIT 1001`
 	return postgres.QueryAll[model.ManagedPolicyCandidate](ctx, r.q, "resolve managed policies", query, family, scope, subject, now)
@@ -67,6 +69,7 @@ func (r txQueryer) LockFamily(ctx context.Context, family string, exclusive bool
 	if exclusive {
 		query = "SELECT pg_advisory_xact_lock(hashtextextended('bnpl.policy:' || $1,0))"
 	}
+
 	_, err := r.q.Exec(ctx, query, family)
 	return postgres.MapError(err)
 }
@@ -83,22 +86,17 @@ func (r txQueryer) Publish(ctx context.Context, id uuid.UUID, expected int, acto
 	return r.exec(ctx, `UPDATE policy_versions SET published_at=$3,published_by=$4,updated_at=$3,revision=revision+1 WHERE id=$1 AND revision=$2 AND published_at IS NULL`, id, expected, now, actor)
 }
 func (r txQueryer) InsertAssignment(ctx context.Context, a model.ManagedPolicyAssignment) error {
-	err := r.exec(ctx, `INSERT INTO policy_assignments (id,managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,priority,reason,source,valid_from,valid_until,created_by,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'policy_maker',$10,$11,$12,$13,$14)`, a.ID, a.VersionID, a.Family, a.PolicyID, a.PolicyVersion, a.Scope, a.SubjectID, a.Priority, a.Reason, a.ValidFrom, a.ValidUntil, a.CreatedBy, a.CreatedAt, a.UpdatedAt)
-	if err != nil {
-		return err
-	}
-	return r.bumpRevision(ctx, a.Family)
+	// The assignment trigger owns the atomic family revision bump.
+	return r.exec(ctx, `INSERT INTO policy_assignments
+        (id,managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,priority,
+         reason,source,valid_from,valid_until,created_by,created_at,updated_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'policy_maker',$10,$11,$12,$13,$14)`,
+		a.ID, a.VersionID, a.Family, a.PolicyID, a.PolicyVersion, a.Scope, a.SubjectID, a.Priority,
+		a.Reason, a.ValidFrom, a.ValidUntil, a.CreatedBy, a.CreatedAt, a.UpdatedAt)
 }
 func (r txQueryer) CloseAssignment(ctx context.Context, id uuid.UUID, until, now time.Time) error {
-	a, err := r.GetAssignment(ctx, id)
-	if err != nil {
-		return err
-	}
-	err = r.exec(ctx, `UPDATE policy_assignments SET valid_until=$2,updated_at=$3 WHERE id=$1 AND managed_version_id IS NOT NULL AND valid_from<=$2 AND (valid_until IS NULL OR valid_until>$2)`, id, until, now)
-	if err != nil {
-		return err
-	}
-	return r.bumpRevision(ctx, a.Family)
+	return r.exec(ctx, `UPDATE policy_assignments SET valid_until=$2,updated_at=$3
+ WHERE id=$1 AND managed_version_id IS NOT NULL AND valid_from<=$2 AND (valid_until IS NULL OR valid_until>$2)`, id, until, now)
 }
 func (r txQueryer) HasPriorityConflict(ctx context.Context, a model.ManagedPolicyAssignment) (bool, error) {
 	type result struct {
@@ -108,20 +106,15 @@ func (r txQueryer) HasPriorityConflict(ctx context.Context, a model.ManagedPolic
 	return v.Exists, err
 }
 
-func (r txQueryer) CountOverlappingCandidates(ctx context.Context, a model.ManagedPolicyAssignment) (int, error) {
+func (r txQueryer) CountRuntimeCandidates(ctx context.Context, family, scope, subject string, asOf time.Time) (int, error) {
 	type result struct {
 		Count int `db:"count"`
 	}
-	v, err := postgres.QueryOne[result](ctx, r.q, "count overlapping managed policy candidates", `
-SELECT COUNT(*)::int AS count
-FROM policy_assignments
-WHERE managed_version_id IS NOT NULL
-  AND policy_family=$1
-  AND subject_type=$2
-  AND subject_id=$3
-  AND (valid_until IS NULL OR valid_until > valid_from)
-  AND tstzrange(valid_from, valid_until, '[)') && tstzrange($4::timestamptz, $5::timestamptz, '[)')
-`, a.Family, a.Scope, a.SubjectID, a.ValidFrom, a.ValidUntil)
+	// The Write side only distinguishes "room left" from "at/over capacity".
+	// Use the very same predicate as RuntimeCandidates to keep both in sync.
+	const query = `SELECT count(*)::int AS count FROM (SELECT 1` + runtimeCandidateSet + ` LIMIT $5) candidates`
+	v, err := postgres.QueryOne[result](ctx, r.q, "count managed policy snapshot candidates", query,
+		family, scope, subject, asOf, dynamicpolicy.MaxCandidatesPerPartition)
 	return v.Count, err
 }
 func (r txQueryer) InsertDecisionReason(ctx context.Context, d model.DecisionReason) error {
@@ -133,11 +126,14 @@ func (r txQueryer) exec(ctx context.Context, query string, args ...any) error {
 		if postgres.IsUniqueViolation(err, "") {
 			return cerr.Conflict(err)
 		}
+
 		return postgres.MapError(err)
 	}
+
 	if n != 1 {
 		return cerr.Conflict(fmt.Errorf("managed policy transition changed %d rows", n))
 	}
+
 	return nil
 }
 
@@ -151,16 +147,22 @@ func (r reader[Q]) RuntimeRevision(ctx context.Context, family string) (int64, e
 	return v.Revision, err
 }
 
+// runtimeCandidateSet is shared by snapshot reads and the write-side capacity
+// check; a future interval still occupies a slot until expiration.
+const runtimeCandidateSet = `
+ FROM policy_assignments a JOIN policy_versions v ON v.id=a.managed_version_id JOIN policies p ON p.id=v.policy_id
+ WHERE a.managed_version_id IS NOT NULL AND a.policy_family=$1 AND a.subject_type=$2 AND a.subject_id=$3
+   AND (a.valid_until IS NULL OR (a.valid_until>$4 AND a.valid_until>a.valid_from))
+   AND v.published_at IS NOT NULL AND p.family=a.policy_family`
+
 // RuntimeCandidates includes future intervals and excludes empty/closed ones.
 func (r reader[Q]) RuntimeCandidates(ctx context.Context, family, scope, subject string, now time.Time) ([]model.ManagedPolicyCandidate, error) {
-	query := fmt.Sprintf(`SELECT a.id,a.managed_version_id,a.policy_family,a.policy_id,a.policy_version,a.subject_type,a.subject_id,a.priority,a.reason,a.valid_from,a.valid_until,a.created_by,a.created_at,a.updated_at,v.schema_version,v.evaluator_version,v.configuration,v.conditions
- FROM policy_assignments a JOIN policy_versions v ON v.id=a.managed_version_id JOIN policies p ON p.id=v.policy_id
- WHERE a.policy_family=$1 AND a.subject_type=$2 AND a.subject_id=$3 AND (a.valid_until IS NULL OR (a.valid_until>$4 AND a.valid_until>a.valid_from)) AND v.published_at IS NOT NULL AND p.family=a.policy_family ORDER BY a.priority DESC,a.id LIMIT %d`, dynamicpolicy.MaxCandidatesPerPartition+1)
-	return postgres.QueryAll[model.ManagedPolicyCandidate](ctx, r.q, "load policy runtime snapshot", query, family, scope, subject, now)
-}
-
-func (r txQueryer) bumpRevision(ctx context.Context, family string) error {
-	return r.exec(ctx, `INSERT INTO policy_family_revisions (family,revision) VALUES ($1,1) ON CONFLICT (family) DO UPDATE SET revision=policy_family_revisions.revision+1`, family)
+	const query = `SELECT a.id,a.managed_version_id,a.policy_family,a.policy_id,a.policy_version,a.subject_type,a.subject_id,a.priority,a.reason,
+        a.valid_from,a.valid_until,a.created_by,a.created_at,a.updated_at,v.schema_version,v.evaluator_version,v.configuration,v.conditions` +
+		runtimeCandidateSet + ` ORDER BY a.priority DESC,a.id LIMIT $5`
+	// The extra row is deliberately retained; Runtime rejects overflow.
+	return postgres.QueryAll[model.ManagedPolicyCandidate](ctx, r.q, "load policy runtime snapshot", query,
+		family, scope, subject, now, dynamicpolicy.MaxCandidatesPerPartition+1)
 }
 
 // LockCommand serializes the same idempotency key even across families.
@@ -188,17 +190,22 @@ func (r reader[Q]) ScopeExists(ctx context.Context, scope, subject string) (bool
 	if scope == "global" {
 		return subject == "*", nil
 	}
+
 	var query string
 	switch scope {
 	case "credit_owner":
 		query = "SELECT EXISTS(SELECT 1 FROM credit_owners WHERE id=$1::uuid) AS exists"
+
 	case "credit_group":
 		query = "SELECT EXISTS(SELECT 1 FROM credit_groups WHERE code=$1) AS exists"
+
 	case "merchant_profile":
 		query = "SELECT EXISTS(SELECT 1 FROM merchant_profiles WHERE id=$1::uuid) AS exists"
+
 	default:
 		return false, nil
 	}
+
 	type row struct {
 		Exists bool `db:"exists"`
 	}
@@ -236,4 +243,14 @@ func (r txQueryer) HasDraftEditor(ctx context.Context, versionID, actor uuid.UUI
 
 func (r reader[Q]) ListDecisionReasons(ctx context.Context, id model.DecisionID) ([]model.DecisionReason, error) {
 	return postgres.QueryAll[model.DecisionReason](ctx, r.q, "read decision reasons", `SELECT decision_id,sequence_no,reason_code,rule_code,rule_version,evaluation_outcome,evidence,created_at FROM decision_reasons WHERE decision_id=$1 ORDER BY sequence_no`, id)
+}
+
+func (r reader[Q]) OriginalDecisionEvidence(ctx context.Context, ids []model.DecisionID) ([]model.DecisionReason, error) {
+	uuids := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		uuids[i] = id.UUID()
+	}
+
+	return postgres.QueryAll[model.DecisionReason](ctx, r.q, "read frozen decision evidence", `SELECT decision_id,sequence_no,reason_code,rule_code,rule_version,evaluation_outcome,evidence,created_at
+ FROM decision_reasons WHERE decision_id = ANY($1::uuid[]) AND sequence_no=1 ORDER BY decision_id`, uuids)
 }

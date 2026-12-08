@@ -2270,6 +2270,13 @@ definitions:
     x-enum-varnames:
     - CheckoutActionConfirmAndPay
     - CheckoutActionConfirmPurchase
+  dynamicpolicy.Scope:
+    properties:
+      id:
+        type: string
+      type:
+        type: string
+    type: object
   financingplanrs.DetailSuccessSchema:
     properties:
       data:
@@ -4612,9 +4619,126 @@ definitions:
       replacement_id:
         type: string
     type: object
+  policymanagementuc.RuntimeSimulationDraft:
+    properties:
+      conditions:
+        type: object
+      configuration:
+        type: object
+      priority:
+        type: integer
+      scope:
+        type: string
+      subject_id:
+        type: string
+    type: object
   policymanagementuc.RuntimeSimulationInput:
+    properties:
+      draft:
+        allOf:
+        - $ref: '#/definitions/policymanagementuc.RuntimeSimulationDraft'
+        description: Draft overlays one hypothetical unpublished assignment into Scope/Subject.
+      evaluation_at:
+        description: |-
+          EvaluationAt selects which assignment intervals are effective. Zero uses
+          the injected clock.
+        type: string
+      facts:
+        type: object
+      scopes:
+        description: Scopes are the applicable partitions from trusted domain facts.
+        items:
+          $ref: '#/definitions/dynamicpolicy.Scope'
+        type: array
+    type: object
+  policymanagementuc.RuntimeSimulationResult:
+    properties:
+      composition:
+        type: string
+      conflicts:
+        items:
+          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+        type: array
+      denials:
+        items:
+          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+        type: array
+      denied:
+        type: boolean
+      family:
+        type: string
+      matched:
+        items:
+          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+        type: array
+      not_effective:
+        items:
+          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+        type: array
+      not_evaluated:
+        items:
+          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+        type: array
+      not_matched:
+        items:
+          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+        type: array
+      output:
+        type: object
+      outputs:
+        items:
+          $ref: '#/definitions/policymanagementuc.SimulationOutput'
+        type: array
+      scope_precedence:
+        items:
+          type: string
+        type: array
+      selected:
+        items:
+          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+        type: array
+      selected_reason:
+        type: string
+      shadowed:
+        items:
+          $ref: '#/definitions/policymanagementuc.SimulationExamined'
+        type: array
+    type: object
+  policymanagementuc.SimulationExamined:
+    properties:
+      assignment_id:
+        type: string
+      draft:
+        type: boolean
+      evaluator_version:
+        type: string
+      matched:
+        type: boolean
+      policy_id:
+        type: string
+      priority:
+        type: integer
+      reason:
+        type: string
+      schema_version:
+        type: integer
+      scope:
+        type: string
+      status:
+        type: string
+      subject_id:
+        type: string
+      version:
+        type: string
     type: object
   policymanagementuc.SimulationInput:
+    type: object
+  policymanagementuc.SimulationOutput:
+    properties:
+      assignment_id:
+        type: string
+      output:
+        type: object
     type: object
   policymanagementuc.ValidateInput:
     type: object
@@ -18266,7 +18390,8 @@ paths:
       consumes:
       - application/json
       description: Requires bnpl:policies:manage:any. Dry-run production selection
-        with optional draft overlay. Does not mutate state.
+        with an optional draft. Returns applicability, conflict and denial evidence
+        without mutating state.
       parameters:
       - description: Authenticated administrator subject UUID issued by Identity Service
         format: uuid
@@ -18331,7 +18456,12 @@ paths:
               description: Always returned
               type: string
           schema:
-            $ref: '#/definitions/serdser.SuccessResponse'
+            allOf:
+            - $ref: '#/definitions/serdser.SuccessResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/policymanagementuc.RuntimeSimulationResult'
+              type: object
         "400":
           description: Bad Request
           headers:
@@ -18418,6 +18548,20 @@ paths:
             $ref: '#/definitions/serdser.ErrorResponse'
         "500":
           description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
           headers:
             X-Correlation-Id:
               description: Always returned

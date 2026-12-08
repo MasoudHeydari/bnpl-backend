@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -213,4 +214,28 @@ func (q txQueryer) HasPriorityConflict(context.Context, model.ManagedPolicyAssig
 
 func (q txQueryer) CountOverlappingCandidates(context.Context, model.ManagedPolicyAssignment) (int, error) {
 	return 0, nil
+}
+
+func (q reader) OriginalDecisionEvidence(_ context.Context, ids []model.DecisionID) ([]model.DecisionReason, error) {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+
+	wanted := make(map[model.DecisionID]bool, len(ids))
+	for _, id := range ids {
+		wanted[id] = true
+	}
+
+	var out []model.DecisionReason
+	for _, row := range q.s.reasons {
+		if wanted[row.DecisionID] && row.Sequence == 1 {
+			out = append(out, row)
+			delete(wanted, row.DecisionID)
+		}
+	}
+
+	return out, nil
+}
+
+func (q txQueryer) OriginalDecisionEvidence(ctx context.Context, ids []model.DecisionID) ([]model.DecisionReason, error) {
+	return reader{s: q.s}.OriginalDecisionEvidence(ctx, ids)
 }

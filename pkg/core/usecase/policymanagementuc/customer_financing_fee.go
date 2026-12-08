@@ -34,13 +34,15 @@ type InstallmentFeeEvaluation struct {
 	RateBPS model.RateBPS
 	// PolicyRef is the managed policy identity that produced the rate.
 	PolicyRef policy.Ref
+	// Evidence is the original managed selection for this installment order.
+	Evidence EvidenceInput
 }
 
 // CustomerFinancingFees is an immutable per-order fee evaluator resolved
 // inside the caller's transaction. Its BaseFee method is pure and safe to pass
 // to checkout schedule generation.
 type CustomerFinancingFees struct {
-	policies    map[int]customerfinancingfee.Policy
+	policies    map[int]customerfinancingfee.Evaluator
 	evaluations map[int]InstallmentFeeEvaluation
 }
 
@@ -97,14 +99,14 @@ func (r *Runtime) CurrentCustomerFinancingFees(
 	}
 
 	fees := CustomerFinancingFees{
-		policies:    make(map[int]customerfinancingfee.Policy, query.InstallmentCount),
+		policies:    make(map[int]customerfinancingfee.Evaluator, query.InstallmentCount),
 		evaluations: make(map[int]InstallmentFeeEvaluation, query.InstallmentCount),
 	}
 
 	for order := 1; order <= query.InstallmentCount; order++ {
 		facts := customerfinancingfee.Facts(order, query.FinancingPlanCode, query.MerchantProfileID)
 
-		candidate, resolveErr := r.Resolve(ctx, tx, customerfinancingfee.FamilyCode, facts, scopes...)
+		candidate, evidence, resolveErr := r.selectForEvidence(ctx, tx, customerfinancingfee.FamilyCode, facts, scopes...)
 		if resolveErr != nil {
 			if errors.Is(resolveErr, dynamicpolicy.ErrNotConfigured) {
 				return CustomerFinancingFees{}, fmt.Errorf(
@@ -120,7 +122,7 @@ func (r *Runtime) CurrentCustomerFinancingFees(
 
 		ref := policy.Ref{ID: candidate.PolicyID, Version: candidate.Version}
 
-		selected, newErr := customerfinancingfee.NewConfigured(ref, candidate.Configuration)
+		selected, newErr := dynamicpolicy.BuildCandidate[customerfinancingfee.Evaluator](r.registry, candidate, nil)
 		if newErr != nil {
 			return CustomerFinancingFees{}, fmt.Errorf("%s: bind installment %d policy: %w", op, order, newErr)
 		}
@@ -131,10 +133,14 @@ func (r *Runtime) CurrentCustomerFinancingFees(
 		}
 
 		fees.policies[order] = selected
+		evidence.Facts = map[string]any{
+			"installment_order": order, "financing_plan_code": query.FinancingPlanCode, "rate_bps": evaluation.RateBPS,
+		}
 		fees.evaluations[order] = InstallmentFeeEvaluation{
 			Order:     order,
 			RateBPS:   evaluation.RateBPS,
 			PolicyRef: ref,
+			Evidence:  evidence,
 		}
 	}
 

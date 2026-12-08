@@ -17,7 +17,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
@@ -462,6 +461,7 @@ func (uc *UseCase) loadEligibleNotifications(
 			if e != nil {
 				return e
 			}
+
 			if configured {
 				decisions = selected.EvaluateAll(nowLocal, businessDate, facts)
 			}
@@ -669,9 +669,11 @@ func (uc *UseCase) notificationStillEligible(
 	if e != nil {
 		return false, e
 	}
+
 	if !configured {
 		return false, nil
 	}
+
 	for _, next := range selected.EvaluateAll(nowLocal, businessDate, facts) {
 		if next.InstallmentID == decision.InstallmentID &&
 			next.ReminderType == decision.ReminderType &&
@@ -877,10 +879,7 @@ func (uc *UseCase) reminderLeadDaysByDecision(
 			return nil, fmt.Errorf("%s: load decision %s: %w", op, row.DecisionID, err)
 		}
 
-		selected, err := uc.managedRuntime.HistoricalCheckout(ctx, tx, uc.checkoutPolicies, policy.Ref{
-			ID:      decision.PolicyID,
-			Version: decision.PolicyVersion,
-		})
+		selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, tx, uc.checkoutPolicies, decision)
 		if err != nil {
 			return nil, fmt.Errorf("%s: resolve checkout policy for decision %s: %w", op, row.DecisionID, err)
 		}
@@ -941,16 +940,17 @@ func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) erro
 	return nil
 }
 
-func (uc *UseCase) reminderPolicy(ctx context.Context, tx repo.Tx) (reminderv1.Policy, bool, error) {
-	c, err := uc.managedRuntime.Resolve(ctx, tx, reminderv1.FamilyCode, nil)
+func (uc *UseCase) reminderPolicy(ctx context.Context, tx repo.Tx) (reminderv1.Evaluator, bool, error) {
+	p, err := uc.managedRuntime.CurrentRepaymentReminder(ctx, tx)
 	// Missing ordinary reminder policy disables only optional ordinary SMS;
 	// default notifications and debt processing remain independent.
 	if errors.Is(err, dynamicpolicy.ErrNotConfigured) {
-		return reminderv1.Policy{}, false, nil
+		return nil, false, nil
 	}
+
 	if err != nil {
-		return reminderv1.Policy{}, false, err
+		return nil, false, err
 	}
-	p, err := reminderv1.NewConfigured(policy.Ref{ID: c.PolicyID, Version: c.Version}, c.Configuration)
-	return p, err == nil, err
+
+	return p, true, nil
 }

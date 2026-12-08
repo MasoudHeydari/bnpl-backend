@@ -55,7 +55,7 @@ func (s *reorderStore) HasPriorityConflict(context.Context, model.ManagedPolicyA
 	return false, nil
 }
 
-func (s *reorderStore) CountOverlappingCandidates(context.Context, model.ManagedPolicyAssignment) (int, error) {
+func (s *reorderStore) CountRuntimeCandidates(context.Context, string, string, string, time.Time) (int, error) {
 	return 0, nil
 }
 

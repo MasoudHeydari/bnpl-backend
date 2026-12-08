@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -63,9 +64,11 @@ func (uc *UseCase) Reorder(ctx context.Context, in ReorderInput, actor uuid.UUID
 		if item.AssignmentID == uuid.Nil || item.ReplacementID == uuid.Nil || item.AssignmentID == item.ReplacementID || ids[item.AssignmentID] || ids[item.ReplacementID] || item.Priority < -100000 || item.Priority > 100000 {
 			return nil, cerr.InvalidArgument(fmt.Errorf("invalid or duplicate reorder item"))
 		}
+
 		ids[item.AssignmentID] = true
 		ids[item.ReplacementID] = true
 	}
+
 	err = uc.tx(ctx, in.Family, func(ctx context.Context, t repo.Tx, q repo.ManagedPolicyTx) error {
 		return withReceipt(ctx, q, "reorder", in.CommandID, actor, uuid.Nil, in, &out, func() error {
 			now := uc.clock.Now().UTC().Truncate(time.Microsecond)
@@ -75,6 +78,7 @@ func (uc *UseCase) Reorder(ctx context.Context, in ReorderInput, actor uuid.UUID
 				if e != nil {
 					return e
 				}
+
 				if a.Family != in.Family || a.Scope != in.Scope || a.SubjectID != in.SubjectID {
 					return cerr.Conflict(fmt.Errorf("assignment %s is outside the reorder family, scope or subject", a.ID))
 				}
@@ -82,16 +86,22 @@ func (uc *UseCase) Reorder(ctx context.Context, in ReorderInput, actor uuid.UUID
 				if now.Before(a.ValidFrom) || a.ValidUntil != nil && !now.Before(*a.ValidUntil) || a.Priority == item.Priority {
 					return cerr.Conflict(fmt.Errorf("assignment is not effective or priority is unchanged"))
 				}
+
 				old = append(old, a)
 			}
+
 			for _, a := range old {
 				if e := q.CloseAssignment(ctx, a.ID, now, now); e != nil {
 					return e
 				}
 			}
-			// Reorder closes then inserts within one partition. Capacity is
-			// unchanged for a pure priority swap; historical closed rows no
-			// longer overlap once closed, so they do not inflate the count.
+
+			// All replacements are nonempty and in one partition. Count once,
+			// after the closes, so closed historical rows do not consume slots.
+			if e := enforcePartitionCapacity(ctx, q, old[0], now, len(old)); e != nil {
+				return e
+			}
+
 			out = make([]model.ManagedPolicyAssignment, 0, len(old))
 			for i, a := range old {
 				item := in.Items[i]
@@ -106,6 +116,7 @@ func (uc *UseCase) Reorder(ctx context.Context, in ReorderInput, actor uuid.UUID
 				if e := enforcePriorityConflict(ctx, q, family, next); e != nil {
 					return e
 				}
+
 				if e := q.InsertAssignment(ctx, next); e != nil {
 					return e
 				}
@@ -113,8 +124,10 @@ func (uc *UseCase) Reorder(ctx context.Context, in ReorderInput, actor uuid.UUID
 				if e := uc.record(ctx, t, q, model.PolicyAssignmentDecisionTargetType, next.ID, next.PolicyID, next.PolicyVersion, actor, "POLICY_ASSIGNMENT_REORDERED", in.Reason, map[string]any{"previous_assignment_id": a.ID, "previous_priority": a.Priority, "priority": next.Priority, "command_id": in.CommandID}, now); e != nil {
 					return e
 				}
+
 				out = append(out, next)
 			}
+
 			return nil
 		})
 	})

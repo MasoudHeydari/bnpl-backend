@@ -117,14 +117,15 @@ Registered multi-scope families:
 | Family | Scope precedence (high → low) |
 | --- | --- |
 | `initial_credit_limit` | credit_owner → credit_group → global |
-| `checkout` | credit_owner → credit_group → merchant_profile → global *(provisional merchant vs group)* |
-| `customer_financing_fee` | credit_owner → credit_group → merchant_profile → global *(provisional)* |
+| `checkout` | credit_owner → credit_group → merchant_profile → global |
+| `customer_financing_fee` | credit_owner → credit_group → merchant_profile → global |
 | `merchant_commission` / `merchant_settlement` | merchant_profile → global |
 | global-only families | global |
 
 Candidate capacity per partition is `dynamicpolicy.MaxCandidatesPerPartition`
-(1000). Activation counts overlapping (including scheduled) rows under the
-family fence and rejects at the limit; runtime still fails closed above it.
+(1000). Activation counts all published, nonempty intervals that have not expired,
+including nonoverlapping scheduled rows, under the exclusive family fence.
+Reorder counts replacements after closing originals; runtime fails closed above the cap.
 
 ## Persistence and lifecycle
 
@@ -185,8 +186,10 @@ Every authoritative resolve takes the shared family advisory lock
 authoring paths (create, edit, publish, activate, expire, reorder) take the
 same lock exclusively inside one transaction, so a resolver and a writer for a
 family are serialized. The durable revision in `policy_family_revisions` is
-incremented by assignment changes (activation, expiry, reorder), not by
-publication alone, and is a counter per family.
+incremented atomically by the database's owner-bound trigger on each effective
+managed assignment mutation (activation, expiry, reorder), not by publication
+alone. Runtime can read the counter but cannot write it directly. The trigger
+uses the existing family lock key and avoids waiting in inverse lock order.
 
 The Runtime caches one compiled **global** snapshot per family, keyed by that
 revision. It is reused only while the stored revision equals the cached one and
@@ -214,12 +217,15 @@ admins cannot activate obsolete evaluators for new purchases.
 A persisted policy reference (`policy_id` + `policy_version`) resolves through
 the shared `Runtime.Historical(ctx, scope, family, ref)`. Historical lookup
 uses `Registry.Evaluator(family, schema, evaluator)` and validates with that
-generation — not the current algorithm. Unknown evaluators fail closed with no
-fallback to the current Family or a compiled catalog.
+generation. Typed factories then build that exact evaluator for Runtime and
+Simulation instead of using a current-version constructor. Unknown evaluators
+fail closed with no implicit fallback. See the [safe rolling rollout guide](policy-maker-evaluator-rollout.md).
 
-Family helpers (`HistoricalCheckout` / `ReadCheckout`, `HistoricalCollections` /
-`CollectionsTerms`, `HistoricalInitialCredit` / `ReadInitialCredit`, commission /
-fee / settlement historical helpers) remain thin typed wrappers over that path.
+Family helpers cover historical checkout, collections, initial credit,
+commission, fees and settlement. Checkout replay binds the exact persisted plan
+version and business rule to the historical evaluator when an offer previously
+froze an allocation. A decision that created no allocation is not treated as an
+existing financed obligation.
 
 - It looks up the exact published `family` + policy id + version, so it is
   independent of whether any assignment is currently active, expired or
@@ -289,20 +295,33 @@ There are two kinds of Decision records and they must not be confused:
   `policy_version` or `policy_assignment` plus structured reasons, atomically
   with the change. They answer "who changed which policy, when and why". They
   are not business outcomes and do not authorize anything.
-- **Business decisions** are the existing origination outcomes (checkout, fixed
-  limit grant, default entry). They persist the policy identity
-  (`policy_id` + `policy_version`) that was applied and attach structured
-  reason evidence to that same Decision; historical resolution later reads
-  that identity.
+- **Business decisions** record checkout, fixed limit grants, and collections
+  entry/recovery. The stamped policy identity and reason evidence are written
+  in their originating transaction. A later checkout-session update runs in
+  a separate transaction and does not erase the already committed Decision.
+  Operational failures are not recorded as policy denials.
 
-Draft edits, receipt replays, simulation and predicate checks create no
-Decision. Command receipts are technical idempotency records, not Decisions.
-`RecordEvidence` writes reasons only for decisions that reference a managed
-(UUID) policy; a compiled identity carries no managed evidence. The admin
-evidence endpoint requires `bnpl:decisions:read:any`. Merchant participation
-retains its dedicated evaluation evidence. Generalized multi-policy evidence
-(for example listing every policy a `collect_matches` or `deny_overrides` Family
-considered) is not introduced before such a family and its domain flow exist.
+The checkout Decision retains the actual checkout assignment, the applied
+fee assignment per installment (including an explicitly configured zero),
+and the collections assignment frozen at origination. Fixed-limit grants
+carry the initial-credit assignment and the allocation rule ID/version.
+Collections entry and recovery use the exact historic policy reference and the
+original assignment evidence, fetched in a batch rather than resolved against
+current policy. If collections blocks a checkout, the decision carries the
+historical assignments relevant to the refusal alongside the checkout selection. Historical evidence preserves the selection time and points to
+the originating Decision; the top-level evaluation time describes the current
+Decision. No full configuration, conditions, customer IDs, or contact details
+are copied into the evidence document. Scope subject IDs are internal.
+
+The reason envelope lists all contributing policy families, exact assignment
+and evaluator identities, scope precedence, composition, selected matches or
+all relevant Denies, and the controlled business facts. `rule_version` is the
+actual evaluator version, not the policy configuration version (that version
+is preserved separately). A solely compiled rule has no managed evidence.
+Merchant participation retains its dedicated evaluation evidence. Governance,
+simulation, receipt replays and individual predicate checks do not create
+additional business Decisions. The admin evidence endpoint requires
+`bnpl:decisions:read:any`.
 
 ## Security
 Existing permissions: `bnpl:policies:read:any`, `manage:any`, `publish:any`,
@@ -335,3 +354,18 @@ constraints, historical resolution (`historical_test.go`,
 (`managed_policies_test.go` in the consuming use cases). Use cases under test
 obtain a runtime from `test/support/managedpolicyfixture`; non-UUID compiled
 fixtures reach historical resolvers only through an explicit legacy registry.
+
+### Runtime simulation response
+
+The existing state-free administrative simulation reports inspected candidates within the
+bounded snapshot. `not_effective` is separate from `not_matched`. A lower first-match partition whose
+diagnostic predicate lacks a fact is `not_evaluated`, not a failed live decision.
+`shadowed` contains
+only candidates that matched but were not selected. `conflicts` identifies candidates
+tied at the decisive priority. `denials` lists applicable deny candidates, with the
+primary deny also in `selected`. Per-candidate `outputs` are ordered by production
+composition; the single `output` field is retained for exclusive successful evaluations.
+Each reported candidate carries its schema and evaluator version. Drafts must address
+an applicable partition and fit its capacity. Reads share the production family fence,
+but neither decision storage nor the runtime cache is changed. The read is bounded and
+does not list all assignments expired before the snapshot cutoff.

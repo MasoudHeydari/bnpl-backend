@@ -27,14 +27,16 @@ func DecodeConfiguration(raw json.RawMessage) (Configuration, error) {
 	if err := dynamicpolicy.DecodeObject(raw, &c, "default_amount_minor", "max_amount_minor", "valid_days"); err != nil {
 		return c, err
 	}
+
 	if c.DefaultAmountMinor == 0 || c.DefaultAmountMinor > c.MaxAmountMinor || c.MaxAmountMinor > math.MaxInt64 || c.ValidDays < 1 || c.ValidDays > 3650 {
 		return c, fmt.Errorf("invalid initial credit terms")
 	}
+
 	return c, nil
 }
 
 func Family() dynamicpolicy.Family {
-	return dynamicpolicy.Family{
+	return dynamicpolicy.Family{Factory: dynamicpolicy.ConfiguredFactory(NewConfigured),
 		Code:             FamilyCode,
 		SchemaVersion:    1,
 		EvaluatorVersion: "v1",
@@ -65,8 +67,10 @@ func NewConfigured(ref policy.Ref, raw json.RawMessage) (Policy, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	if ref.ID == "" || ref.Version == "" {
 		return nil, fmt.Errorf("policy reference required")
 	}
+
 	return configuredPolicy{ref, Terms{DefaultAmountMinor: c.DefaultAmountMinor, MaxAmountMinor: c.MaxAmountMinor, Currency: model.IRRCurrency, ValidFor: time.Duration(c.ValidDays) * 24 * time.Hour, ApprovalReasonCode: "INITIAL_CREDIT_LIMIT_POLICY_APPROVED"}}, nil
 }

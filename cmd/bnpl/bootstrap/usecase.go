@@ -45,9 +45,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantreferenceuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
@@ -902,6 +902,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: build managed policy registry: %w", op, err)
 	}
+
 	policyManagement, err := policymanagementuc.New(a.Pool, a.Repos.ManagedPolicy, a.Repos.Decision, a.Infrastructure.Clock, policyRegistry)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct policy management: %w", op, err)
@@ -999,6 +1000,10 @@ func (a *App) NewUseCases() (UseCases, error) {
 	managedRuntime, err := policymanagementuc.NewRuntime(a.Repos.ManagedPolicy, policyRegistry, a.Infrastructure.Clock)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct managed runtime: %w", op, err)
+	}
+
+	if err = managedRuntime.WithCheckoutHistory(a.Repos.CheckoutDecisionAllocation, a.Repos.FinancingPlan); err != nil {
+		return UseCases{}, fmt.Errorf("%s: wire checkout policy history: %w", op, err)
 	}
 
 	// The managed policy runtime is mandatory. A use case that cannot be wired

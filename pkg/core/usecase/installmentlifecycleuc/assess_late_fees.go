@@ -8,6 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -131,7 +132,7 @@ func (uc *UseCase) AssessLateFees(ctx context.Context) (AssessLateFeesOutput, er
 							// Late-fee arithmetic is defined on the installment's
 							// governing Collections rule. Unknown historical rules
 							// fail closed rather than adopting Current.
-							rule := collectionsv3.New(loc)
+							var rule collections.ManagedPolicy = collectionsv3.New(loc)
 							if policyID != collectionsv3.PolicyID || policyVersion != collectionsv3.PolicyVersion {
 								var resolveErr error
 								rule, resolveErr = uc.managedRuntime.CollectionsTerms(ctx, tx, policyID, policyVersion, loc)
@@ -139,6 +140,7 @@ func (uc *UseCase) AssessLateFees(ctx context.Context) (AssessLateFeesOutput, er
 									return resolveErr
 								}
 							}
+
 							amount := rule.LateFee(installmentRow.PrincipalAmountMinor)
 							if amount == 0 {
 								continue
@@ -151,10 +153,11 @@ func (uc *UseCase) AssessLateFees(ctx context.Context) (AssessLateFeesOutput, er
 								}
 
 								dueAt := dayStart.UTC()
+								rateNumerator, rateDenominator := rule.LateFeeRate()
 								metadata, metaErr := json.Marshal(map[string]any{
 									"business_date":    key,
-									"rate_numerator":   rule.Configuration().LateFeeRateNumerator,
-									"rate_denominator": collectionsv3.LateFeeRateDenominator,
+									"rate_numerator":   rateNumerator,
+									"rate_denominator": rateDenominator,
 								})
 								if metaErr != nil {
 									return cerr.InternalError(fmt.Errorf("%s: marshal late fee metadata: %w", op, metaErr))

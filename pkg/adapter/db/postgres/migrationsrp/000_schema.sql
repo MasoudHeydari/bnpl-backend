@@ -707,6 +707,53 @@ DROP TRIGGER IF EXISTS guard_policy_family_revision_update ON policy_family_revi
 CREATE TRIGGER guard_policy_family_revision_update BEFORE UPDATE ON policy_family_revisions
 FOR EACH ROW EXECUTE FUNCTION bnpl.guard_policy_family_revision_update();
 
+-- Revision ownership stays in the database, including writes outside the
+-- repository. This runs only after a row has changed (no ON CONFLICT/no-op
+-- increments), and increments and assignment writes commit or roll back together.
+CREATE OR REPLACE FUNCTION bnpl.bump_managed_policy_assignment_revision() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, bnpl, pg_temp AS $body$
+DECLARE
+    affected_family text;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.managed_version_id IS NULL OR OLD.valid_until = OLD.valid_from THEN
+            RETURN NULL;
+        END IF;
+        affected_family := OLD.policy_family;
+    ELSE
+        IF NEW.managed_version_id IS NULL THEN
+            RETURN NULL;
+        END IF;
+        IF TG_OP = 'UPDATE' THEN
+            IF NEW.valid_until IS NOT DISTINCT FROM OLD.valid_until THEN
+                RETURN NULL;
+            END IF;
+        ELSIF NEW.valid_until = NEW.valid_from THEN
+            RETURN NULL;
+        END IF;
+        affected_family := NEW.policy_family;
+    END IF;
+
+    -- Lifecycle commands already hold this fence before reading or writing
+    -- rows. An alternate SQL writer may already hold a row lock here, so
+    -- never wait to acquire the family fence out of order.
+    IF NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('bnpl' || '.policy:' || affected_family, 0)) THEN
+        RAISE EXCEPTION 'managed policy family is busy; acquire family fence before retry' USING ERRCODE = '55P03';
+    END IF;
+    INSERT INTO bnpl.policy_family_revisions AS revisions (family, revision)
+    VALUES (affected_family, 1)
+    ON CONFLICT (family) DO UPDATE SET revision = revisions.revision + 1;
+    RETURN NULL;
+END;
+$body$;
+REVOKE ALL ON FUNCTION bnpl.bump_managed_policy_assignment_revision() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS bump_managed_policy_assignment_revision ON policy_assignments;
+CREATE TRIGGER bump_managed_policy_assignment_revision
+AFTER INSERT OR UPDATE OR DELETE ON policy_assignments
+FOR EACH ROW EXECUTE FUNCTION bnpl.bump_managed_policy_assignment_revision();
+
+
 -- Durable evidence for operational/bulk assignment imports. Each import item
 -- is independent. The original source file and row number provide the audit
 -- cross-reference.
@@ -4096,8 +4143,8 @@ GRANT EXECUTE ON FUNCTION bnpl.guard_policy_assignment_update () TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_policy_assignment_insert () TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_policy_family_revision_update () TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policies TO bnpl;
-GRANT SELECT, INSERT ON bnpl.policy_family_revisions TO bnpl;
-GRANT UPDATE (revision) ON bnpl.policy_family_revisions TO bnpl;
+-- The owner-bound assignment trigger is the only runtime revision writer.
+GRANT SELECT ON bnpl.policy_family_revisions TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_command_receipts TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_versions TO bnpl;
 GRANT UPDATE (configuration, conditions, revision, updated_at, updated_by, published_at, published_by) ON bnpl.policy_versions TO bnpl;

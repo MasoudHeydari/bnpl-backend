@@ -26,6 +26,7 @@ func PrivilegeRegistry() []TablePrivilegePolicy {
 		out[i].Operations = append([]Operation(nil), p.Operations...)
 		out[i].UpdateColumns = append([]string(nil), p.UpdateColumns...)
 	}
+
 	return out
 }
 
@@ -49,7 +50,12 @@ var privileges = []TablePrivilegePolicy{
 	{Schema: "bnpl", Table: "credit_owners", Migration: PrivilegeMigration, Description: "Legal-person national-code registry; identity is immutable (UPDATE(id) is necessary for SELECT FOR UPDATE but the trigger rejects any key change). Only the internal credit scope and open-membership fence are mutable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"id", "credit_scope", "open_membership_id"}},
 	{Schema: "bnpl", Table: "customer_profiles", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"status", "updated_at"}},
 	{Schema: "bnpl", Table: "policies", Migration: PrivilegeMigration, Description: "Stable business policy definitions.", Operations: []Operation{SelectOperation, InsertOperation}},
-	{Schema: "bnpl", Table: "policy_family_revisions", Migration: PrivilegeMigration, Description: "Per-family runtime cache revision; only the revision can change.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"revision"}},
+	{Schema: "bnpl",
+		Table:       "policy_family_revisions",
+		Migration:   PrivilegeMigration,
+		Description: "Per-family runtime cache revision, written only by the assignment trigger.",
+		Operations:  []Operation{SelectOperation},
+	},
 	{Schema: "bnpl", Table: "policy_command_receipts", Migration: PrivilegeMigration, Description: "Immutable successful policy command receipts.", Operations: []Operation{SelectOperation, InsertOperation}},
 	{Schema: "bnpl", Table: "policy_versions", Migration: PrivilegeMigration, Description: "Draft editing and publication; published content is guarded by a trigger.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"configuration", "conditions", "revision", "updated_at", "updated_by", "published_at", "published_by"}},
 	{Schema: "bnpl", Table: "decision_reasons", Migration: PrivilegeMigration, Description: "Append-only structured business decision evidence.", Operations: []Operation{SelectOperation, InsertOperation}},
@@ -248,7 +254,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:d9ccf5c3cedfd15d17b8ad30656ac1e3a63048142467d8db715587881b47a144"
+const PrivilegeMigrationSHA256 = "sha256:3d2d875e21f29b0a3fed651eae493f37fce170fdae31283b36f90fc4f1a170de"
 
 const PermissionHistoryMigration = "000_schema.sql"
-const PermissionHistoryMigrationSHA256 = "sha256:d9ccf5c3cedfd15d17b8ad30656ac1e3a63048142467d8db715587881b47a144"
+
+// PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
+const PermissionHistoryMigrationSHA256 = "sha256:3d2d875e21f29b0a3fed651eae493f37fce170fdae31283b36f90fc4f1a170de"

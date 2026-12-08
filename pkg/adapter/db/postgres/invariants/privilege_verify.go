@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -26,6 +27,7 @@ func VerifyRuntime(ctx context.Context, p repo.Pool) error {
 		if v.Current != string(repo.NormalRole) || v.Session != string(repo.NormalRole) {
 			return fmt.Errorf("runtime database connection must authenticate and execute as %s", repo.NormalRole)
 		}
+
 		return nil
 	})
 	if e != nil {
@@ -35,6 +37,7 @@ func VerifyRuntime(ctx context.Context, p repo.Pool) error {
 	if e = Verify(ctx, p); e != nil {
 		return e
 	}
+
 	return VerifyPrivileges(ctx, p)
 }
 
@@ -58,7 +61,14 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
  UNION ALL SELECT 'database create', NOT has_database_privilege($1,current_database(),'CREATE')
  UNION ALL SELECT 'public schema create', NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='public' AND has_schema_privilege($1,oid,'CREATE'))
  UNION ALL SELECT 'relation ownership', NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_roles r ON r.oid=c.relowner WHERE n.nspname='bnpl' AND r.rolname<>$2)
- UNION ALL SELECT 'function ownership/security', NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner WHERE n.nspname='bnpl' AND (r.rolname<>$2 OR p.prosecdef))
+ UNION ALL SELECT 'function ownership/security', NOT EXISTS(
+ SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner
+ WHERE n.nspname='bnpl' AND (r.rolname<>$2 OR (p.prosecdef AND (
+     p.proname<>$5 OR p.pronargs<>0 OR p.prorettype<>'trigger'::regtype
+     OR p.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, bnpl, pg_temp']
+     OR EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) e
+          WHERE e.grantee<>p.proowner AND e.privilege_type='EXECUTE')
+ ))))
  UNION ALL SELECT 'type ownership', NOT EXISTS(SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace JOIN pg_roles r ON r.oid=t.typowner WHERE n.nspname='bnpl' AND r.rolname<>$2)
  UNION ALL SELECT 'owner membership', NOT EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member WHERE r.rolname=$2)
  UNION ALL SELECT 'runtime delegation privileges', NOT EXISTS(
@@ -70,16 +80,18 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
  WHERE rights.is_grantable AND (rights.grantee=0 OR rights.grantee=(SELECT oid FROM pg_roles WHERE rolname=$1)))
  UNION ALL SELECT 'future object default deny', NOT EXISTS(SELECT 1 FROM pg_default_acl d JOIN pg_roles r ON r.oid=d.defaclrole LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace CROSS JOIN LATERAL aclexplode(d.defaclacl) a WHERE r.rolname=$2 AND (n.nspname='bnpl' OR d.defaclnamespace=0) AND a.grantee<>r.oid AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','USAGE','EXECUTE'))
  UNION ALL SELECT 'future function PUBLIC execute revoked', EXISTS(SELECT 1 FROM pg_default_acl d JOIN pg_roles r ON r.oid=d.defaclrole WHERE r.rolname=$2 AND d.defaclnamespace=0 AND d.defaclobjtype='f' AND NOT EXISTS(SELECT 1 FROM aclexplode(d.defaclacl) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
- `, string(repo.NormalRole), string(repo.OwnerRole), string(repo.MigratorRole), string(repo.AdminRole))
+ `, string(repo.NormalRole), string(repo.OwnerRole), string(repo.MigratorRole), string(repo.AdminRole), policyRevisionTrigger)
 			if e != nil {
 				return fmt.Errorf("privilege verification cannot inspect role/ownership catalogs: %w", e)
 			}
+
 			var failures []error
 			for _, f := range facts {
 				if !f.Safe {
 					failures = append(failures, fmt.Errorf("database safety drift: %s; run DB Admin preflight and reviewed reconciliation", f.Name))
 				}
 			}
+
 			type relation struct {
 				Name string `db:"name"`
 				Kind string `db:"kind"`
@@ -88,10 +100,12 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 			if e != nil {
 				return e
 			}
+
 			policies := map[string]TablePrivilegePolicy{}
 			for _, v := range PrivilegeRegistry() {
 				policies[v.Table] = v
 			}
+
 			type allowed struct {
 				Allowed bool `db:"allowed"`
 			}
@@ -108,23 +122,27 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 							failures = append(failures, fmt.Errorf("unexpected sequence privilege %s %s", r.Name, op))
 						}
 					}
+
 					continue
 				}
 
 				if !known {
 					failures = append(failures, fmt.Errorf("unregistered managed relation %s; add reviewed policy and migration", r.Name))
 				}
+
 				object := pgx.Identifier{"bnpl", r.Name}.Sanitize()
 				for _, op := range []string{"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"} {
 					v, e := postgres.QueryOne[allowed](ctx, q, "verify effective table privilege", `SELECT has_table_privilege($1,$2,$3) AS allowed`, string(repo.NormalRole), object, op)
 					if e != nil {
 						return e
 					}
+
 					want := known && slices.Contains(policy.Operations, Operation(op))
 					if v.Allowed != want {
 						failures = append(failures, fmt.Errorf("table privilege drift bnpl.%s %s: allowed=%t expected=%t", r.Name, op, v.Allowed, want))
 					}
 				}
+
 				type column struct {
 					Name string `db:"name"`
 				}
@@ -132,6 +150,7 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 				if e != nil {
 					return e
 				}
+
 				for _, required := range policy.UpdateColumns {
 					found := false
 					for _, actual := range columns {
@@ -144,24 +163,31 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 						failures = append(failures, fmt.Errorf("required writable column missing bnpl.%s.%s", r.Name, required))
 					}
 				}
+
 				for _, col := range columns {
 					for _, op := range []string{"SELECT", "INSERT", "UPDATE", "REFERENCES"} {
 						v, e := postgres.QueryOne[allowed](ctx, q, "verify effective column privilege", `SELECT has_column_privilege($1,$2,$3,$4) AS allowed`, string(repo.NormalRole), object, col.Name, op)
 						if e != nil {
 							return e
 						}
+
 						want := known && (slices.Contains(policy.Operations, Operation(op)) || (op == "UPDATE" && slices.Contains(policy.UpdateColumns, col.Name)))
 						if v.Allowed != want {
 							failures = append(failures, fmt.Errorf("column privilege drift bnpl.%s.%s %s: allowed=%t expected=%t", r.Name, col.Name, op, v.Allowed, want))
 						}
 					}
 				}
+
 				delete(policies, r.Name)
 			}
+
 			for name := range policies {
 				failures = append(failures, fmt.Errorf("registered table bnpl.%s missing", name))
 			}
-			// Managed trigger functions are the only callable functions in the schema.
+
+			// Managed invoker trigger functions are the only callable functions
+			// in the schema. The restricted owner-bound trigger runs through the
+			// installed trigger only and grants no execute privilege.
 			type function struct {
 				Name       string `db:"name"`
 				Allowed    bool   `db:"allowed"`
@@ -172,10 +198,11 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 			if e != nil {
 				return e
 			}
+
 			for _, f := range functions {
 				want := false
 				for _, v := range Registry() {
-					if v.Function == f.Name && f.NArgs == 0 && f.ReturnType == "trigger" {
+					if !v.SecurityDefiner && v.Function == f.Name && f.NArgs == 0 && f.ReturnType == "trigger" {
 						want = true
 					}
 				}
@@ -184,6 +211,7 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 					failures = append(failures, fmt.Errorf("function execute drift bnpl.%s", f.Name))
 				}
 			}
+
 			// Initial-schema privileges are checked against actual PostgreSQL
 			// effective rights above, not obsolete pre-release migration records.
 			type compatible struct {
@@ -193,6 +221,7 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 			if e != nil || !h.Safe {
 				failures = append(failures, fmt.Errorf("incompatible terminal permission history schema; inspect the initial baseline"))
 			}
+
 			return errors.Join(failures...)
 		})
 	})
