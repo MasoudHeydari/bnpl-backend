@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -86,8 +88,15 @@ type CreateAgreementParams struct {
 	// BusinessPartnerID is set exactly when PartyType is business_partner.
 	BusinessPartnerID *model.BusinessPartnerID
 
+	ChangeKind    model.AgreementChangeKind
+	PredecessorID *model.AgreementID
+
 	// Status is the initial lifecycle status.
 	Status model.AgreementStatus
+
+	// Generation fields link the pending draft to one command.
+	GenerationCommandID   *uuid.UUID
+	GenerationFingerprint string
 
 	// PartySnapshot and TermsSnapshot freeze the party and terms facts.
 	PartySnapshot json.RawMessage
@@ -290,6 +299,9 @@ type AgreementTxQueryer interface {
 		publishedBy model.SubjectID,
 	) (model.AgreementTemplateVersion, error)
 
+	// GetGenerationByCommandID returns the durable draft for a generation command.
+	GetGenerationByCommandID(context.Context, uuid.UUID) (model.Agreement, error)
+
 	// Create stores a new agreement inside the current transaction.
 	Create(
 		ctx context.Context,
@@ -301,6 +313,13 @@ type AgreementTxQueryer interface {
 		ctx context.Context,
 		id model.AgreementID,
 	) (model.Agreement, error)
+
+	// FindGoverningHead returns the one activated, not-superseded head,
+	// including expired and terminated history. Caller holds the party fence.
+	FindGoverningHead(ctx context.Context, scope model.Agreement) (model.Agreement, error)
+
+	// Supersede closes governance without removing legal history or amendments.
+	Supersede(ctx context.Context, id model.AgreementID, at time.Time) error
 
 	// UpdateStatus changes the lifecycle status and decision link and returns
 	// the updated row.

@@ -365,3 +365,11 @@ func (q txQueryer) CreateAcceptance(
 ) (model.AgreementAcceptance, error) {
 	return CreateAcceptance(ctx, q.Tx, acceptance)
 }
+
+func (q txQueryer) FindGoverningHead(ctx context.Context, scope model.Agreement) (model.Agreement, error) {
+	return findGoverningHead(ctx, q.Tx, scope)
+}
+
+func (q txQueryer) Supersede(ctx context.Context, id model.AgreementID, at time.Time) error {
+	return supersede(ctx, q.Tx, id, at)
+}

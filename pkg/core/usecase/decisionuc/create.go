@@ -129,8 +129,6 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		creditAccountQ := uc.creditAccount.Tx(tx)
 		merchantProfileQ := uc.merchantProfile.Tx(tx)
 		merchantOutletQ := uc.merchantOutlet.Tx(tx)
-		merchantFinancingQ := uc.merchantFinancingEligibility.Tx(tx)
-		financingPlanQ := uc.financingPlan.Tx(tx)
 		installmentQ := uc.installment.Tx(tx)
 		installmentChargeQ := uc.installmentCharge.Tx(tx)
 		outboxQ := uc.outbox.Tx(tx)
@@ -281,60 +279,13 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
 		}
 
-		// Merchant eligibility is a separate policy from customer capacity.
-		// A merchant accepting installment credit must not automatically
-		// accept the revolving monthly product.
-		merchantEnabled, lookupErr := merchantAllowsCreditKind(
-			ctx,
-			merchantFinancingQ,
-			financingPlanQ,
-			merchantProfile.ID,
-			model.EffectiveCreditKind(input.CreditKind),
-		)
-		if lookupErr != nil {
-			return lookupErr
-		}
+		planResolution.Evidence.Facts["merchant_reference_version"] = admission.evidence.Versions.MerchantAggregateVersion
+		planResolution.Evidence.Facts["outlet_reference_version"] = admission.evidence.Versions.OutletAggregateVersion
 
-		if !merchantEnabled {
-			merchantDenial := checkout.EligibilityResult{
-				Outcome:      model.DeniedDecisionOutcome,
-				ReasonCodes:  []string{model.MerchantCreditKindNotEnabledDecisionReason},
-				Jurisdiction: customerProfile.Jurisdiction,
-			}
-			outletID := outletProfile.ID
+		// The resolved candidate already proved eligibility for this exact
+		// plan revision and channel, rather than any plan of the same kind.
 
-			return uc.persistCheckoutDecision(
-				ctx, tx,
-				decisionQ,
-				allocationQ,
-				outboxQ,
-				input,
-				customerProfile.ID,
-				merchantProfile.ID,
-				&outletID,
-				fingerprint,
-				selectedPolicy,
-				merchantDenial,
-				0,
-				installmentCount,
-				financingPlanFreeze,
-				planResolution.Evidence,
-				policymanagementuc.HistoricalEvidence{},
-				checkoutDecisionAuditFacts{
-					ExternalSubjectID:  input.ExternalSubjectID,
-					CustomerID:         customerProfile.ID,
-					MerchantProfileID:  merchantProfile.ID,
-					ExternalMerchantID: merchantProfile.ExternalMerchantID,
-					MerchantOutletID:   outletProfile.ID,
-					ExternalOutletID:   outletProfile.ExternalOutletID,
-					PurchaseChannel:    input.PurchaseContext.Channel,
-					PurchaseSourceID:   input.PurchaseContext.sourceID(),
-					MerchantOrderID:    input.PurchaseContext.merchantOrderIDPointer(),
-				},
-				now,
-				&output,
-			)
-		}
+		now = uc.clock.Now().UTC()
 
 		creditAccount, hasCreditAccount, err := loadCurrentCreditAccount(
 			ctx,
@@ -917,6 +868,18 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	agreementFreeze, err := uc.resolveMerchantCooperationFreeze(ctx, tx, merchantProfileID, now)
 	if err != nil {
 		return err
+	}
+
+	if guarantees, ok := uc.newCreditUsageGuard.(purchasegate.GuaranteeEvidenceResolver); ok {
+		guaranteeID, guardErr := guarantees.ResolveGuaranteeForCheckout(ctx, tx, customerID, input.Currency, now)
+		if guardErr != nil {
+			return guardErr
+		}
+
+		agreementFreeze.GuaranteeAgreementID = guaranteeID
+		if guaranteeID != nil {
+			checkoutEvidence.Facts["organizational_guarantee_agreement_id"] = guaranteeID.String()
+		}
 	}
 
 	allocation, err := allocationQ.Create(

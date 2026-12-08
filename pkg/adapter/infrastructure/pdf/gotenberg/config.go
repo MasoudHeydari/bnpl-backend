@@ -27,7 +27,7 @@ type Config struct {
 	// MaxConcurrent bounds simultaneous convert requests. Zero means 2.
 	MaxConcurrent int
 
-	// MaxBodyBytes rejects HTML larger than this before contacting Gotenberg.
+	// MaxBodyBytes bounds the complete upload (including assets) and PDF response.
 	// Zero means 8 MiB.
 	MaxBodyBytes int64
 }

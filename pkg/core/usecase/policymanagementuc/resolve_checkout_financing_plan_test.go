@@ -15,6 +15,7 @@ import (
 	configured "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/merchanttermsfixture"
 )
 
 func TestResolveCheckoutFinancingPlan_OrderedPick(t *testing.T) {
@@ -40,7 +41,7 @@ func TestResolveCheckoutFinancingPlan_OrderedPick(t *testing.T) {
 		{merchant, model.OnlinePurchaseChannel}: approvedChannel(merchant, model.OnlinePurchaseChannel),
 	}}
 	agreements := &fakeAgreements{effective: map[model.MerchantProfileID]model.Agreement{
-		merchant: effectiveCooperation(merchant),
+		merchant: effectiveCooperation(merchant, plans),
 	}}
 
 	query := baseQuery(merchant, []string{first.plan.Code, second.plan.Code})
@@ -88,7 +89,7 @@ func TestResolveCheckoutFinancingPlan_SkipIneligibleContinue(t *testing.T) {
 		{merchant, model.OnlinePurchaseChannel}: approvedChannel(merchant, model.OnlinePurchaseChannel),
 	}}
 	agreements := &fakeAgreements{effective: map[model.MerchantProfileID]model.Agreement{
-		merchant: effectiveCooperation(merchant),
+		merchant: effectiveCooperation(merchant, plans),
 	}}
 
 	resolution, err := policymanagementuc.ResolveCheckoutFinancingPlan(
@@ -126,7 +127,7 @@ func TestResolveCheckoutFinancingPlan_GetByCodeStorageErrorFailsClosed(t *testin
 		{merchant, model.OnlinePurchaseChannel}: approvedChannel(merchant, model.OnlinePurchaseChannel),
 	}}
 	agreements := &fakeAgreements{effective: map[model.MerchantProfileID]model.Agreement{
-		merchant: effectiveCooperation(merchant),
+		merchant: effectiveCooperation(merchant, plans),
 	}}
 
 	_, err := policymanagementuc.ResolveCheckoutFinancingPlan(
@@ -160,7 +161,7 @@ func TestResolveCheckoutFinancingPlan_NoneEligible(t *testing.T) {
 		{merchant, model.OnlinePurchaseChannel}: approvedChannel(merchant, model.OnlinePurchaseChannel),
 	}}
 	agreements := &fakeAgreements{effective: map[model.MerchantProfileID]model.Agreement{
-		merchant: effectiveCooperation(merchant),
+		merchant: effectiveCooperation(merchant, plans),
 	}}
 
 	_, err := policymanagementuc.ResolveCheckoutFinancingPlan(
@@ -193,6 +194,7 @@ func baseQuery(merchant model.MerchantProfileID, codes []string) policymanagemen
 		Channel:                     model.OnlinePurchaseChannel,
 		CreditKind:                  model.PayInInstallmentsCreditKind,
 		AmountMinor:                 100_000,
+		Currency:                    model.IRRCurrency,
 		At:                          time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC),
 		RequireCooperationAgreement: true,
 	}
@@ -232,6 +234,7 @@ func activePlan(
 			Version:                1,
 			InstallmentCount:       count,
 			InitialPaymentRequired: initial,
+			ScheduleJSON:           merchanttermsfixture.ScheduleJSON(kind, count, initial),
 			PublishedAt:            &published,
 			PublishedBy:            &actor,
 		},
@@ -256,11 +259,21 @@ func approvedChannel(merchant model.MerchantProfileID, channel model.PurchaseCha
 	}
 }
 
-func effectiveCooperation(merchant model.MerchantProfileID) model.Agreement {
+func effectiveCooperation(merchant model.MerchantProfileID, plans *fakeFinancingPlans) model.Agreement {
 	from := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	merchantID := merchant
 
+	var rows []model.MerchantAgreementCommercialRow
+	for _, version := range plans.versions {
+		for _, plan := range plans.byCode {
+			if plan.ID == version.PlanID {
+				rows = append(rows, merchanttermsfixture.Row(plan, version, model.OnlinePurchaseChannel))
+			}
+		}
+	}
+
 	return model.Agreement{
+		TermsSnapshot:     merchanttermsfixture.TermsJSON(model.IRRCurrency, rows...),
 		ID:                model.AgreementID(uuid.New()),
 		AgreementType:     model.MerchantCooperationAgreementType,
 		Status:            model.ActiveAgreementStatus,
@@ -349,16 +362,18 @@ func (f *fakeMerchantFinancing) GetByID(
 	return model.MerchantFinancingEligibility{}, notFound()
 }
 
-func (f *fakeMerchantFinancing) GetByMerchantAndPlan(
+func (f *fakeMerchantFinancing) GetByMerchantAndPlanVersion(
 	_ context.Context,
 	merchant model.MerchantProfileID,
 	plan model.FinancingPlanID,
+	version model.FinancingPlanVersionID,
 ) (model.MerchantFinancingEligibility, error) {
 	row, ok := f.rows[planKey{merchant, plan}]
 	if !ok {
 		return model.MerchantFinancingEligibility{}, notFound()
 	}
 
+	row.FinancingPlanVersionID = version
 	return row, nil
 }
 

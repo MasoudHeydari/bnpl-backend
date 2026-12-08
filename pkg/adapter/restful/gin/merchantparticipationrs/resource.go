@@ -47,6 +47,8 @@ func Register(router *gin.RouterGroup, uc *merchantparticipationuc.UseCase) {
 	router.POST("/admin/merchant/participations/:id/review", manageAny, rs.startReview)
 	router.POST("/admin/merchant/participations/:id/approve", manageAny, rs.approve)
 	router.POST("/admin/merchant/participations/:id/reject", manageAny, rs.reject)
+	router.POST("/admin/merchant/participations/:id/activate", manageAny, rs.activate)
+	router.POST("/admin/merchant/participations/:id/suspend", manageAny, rs.suspend)
 }
 
 // submit handles POST /api/v1/merchant/participations.
@@ -507,6 +509,7 @@ func (rs *resource) adminSubmit(c *gin.Context) {
 //	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:merchant:participations:manage:any)
 //	@Param			X-Trace-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			Idempotency-Key	header	string	true	"Stable command UUID"	format(uuid)
 //	@Param			X-Correlation-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Success		200	{object}	ReviewSuccessSchema	"Review started"
 //	@Failure		400	{object}	serdser.ErrorResponse
@@ -549,7 +552,13 @@ func (rs *resource) startReview(c *gin.Context) {
 		return
 	}
 
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
 	output, err := rs.uc.StartReview(c.Request.Context(), merchantparticipationuc.StartReviewInput{
+		CommandID: commandID,
 		Auth:      auth,
 		RequestID: requestID,
 	})

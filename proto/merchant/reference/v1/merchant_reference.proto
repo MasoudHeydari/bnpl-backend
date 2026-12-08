@@ -48,6 +48,10 @@ message MerchantReference {
   string trade_name = 2;
   OperationalStatus commercial_status = 3;
   int64 aggregate_version = 4;
+  // Legal Agreement generation requires authority-verified values. Older
+  // endpoints may omit them; BNPL then rejects new legal issuance.
+  string legal_name = 5;
+  string registration_id = 6;
 }
 
 message OutletReference {

@@ -12,7 +12,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	settlementpolicy "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // ErrFinancialCoreFeeNotEnabled is returned before the Financial Core
@@ -172,43 +171,9 @@ func (uc *UseCase) assessCurrentQuote(
 		Currency:          contract.Currency,
 	}
 
-	commissionPolicy, commissionRef, err := uc.policies.CurrentMerchantCommission(
-		ctx,
-		tx,
-		policymanagementuc.MerchantCommissionQuery{
-			MerchantProfileID: contract.MerchantProfileID,
-			PurchaseChannel:   quote.PurchaseChannel,
-			FinancingPlanCode: quote.FinancingPlanCode,
-		},
-	)
+	evaluation, commissionRef, settlementRef, err := uc.signedQuotePolicies(ctx, tx, contract, quote)
 	if err != nil {
-		return ActivationQuote{}, fmt.Errorf("%s: resolve merchant commission: %w", op, err)
-	}
-
-	evaluation, err := commissionPolicy.Evaluate(quote.PurchaseChannel)
-	if err != nil {
-		return ActivationQuote{}, cerr.ServiceUnavailable(fmt.Errorf("%s: evaluate merchant commission: %w", op, err))
-	}
-
-	if evaluation.Currency != contract.Currency {
-		return ActivationQuote{}, cerr.ServiceUnavailable(fmt.Errorf(
-			"%s: merchant commission currency %q does not match contract currency %q",
-			op,
-			evaluation.Currency,
-			contract.Currency,
-		))
-	}
-
-	_, settlementRef, err := uc.policies.CurrentMerchantSettlement(
-		ctx,
-		tx,
-		policymanagementuc.MerchantSettlementQuery{
-			MerchantProfileID: contract.MerchantProfileID,
-			FinancingPlanCode: quote.FinancingPlanCode,
-		},
-	)
-	if err != nil {
-		return ActivationQuote{}, fmt.Errorf("%s: resolve merchant settlement: %w", op, err)
+		return ActivationQuote{}, fmt.Errorf("%s: resolve signed merchant policies: %w", op, err)
 	}
 
 	commission, err := model.ApplyBPS(quote.GrossAmountMinor, evaluation.RateBPS)

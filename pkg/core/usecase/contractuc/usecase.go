@@ -2,6 +2,7 @@ package contractuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
@@ -92,6 +94,9 @@ type UseCase struct {
 	// newCreditUsageGuard fail-closes new credit commitments when collections
 	// default (or other) restrictions prohibit new credit usage.
 	newCreditUsageGuard NewCreditUsageGuard
+
+	// merchantAdmission is installed by composition before serving checkout.
+	merchantAdmission *merchantadmission.Guard
 
 	// hostedCheckoutSync aligns CheckoutSession state when a payment_pending
 	// contract is safely expired. Wired after construction to avoid a
@@ -339,6 +344,18 @@ func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) erro
 	}
 
 	uc.managedRuntime = runtime
+
+	return nil
+}
+
+// WithMerchantAdmission installs the final contract origination guard before
+// serving requests. Existing-contract replay and servicing never use it.
+func (uc *UseCase) WithMerchantAdmission(guard *merchantadmission.Guard) error {
+	if guard == nil {
+		return errors.New("final merchant admission guard is required")
+	}
+
+	uc.merchantAdmission = guard
 
 	return nil
 }

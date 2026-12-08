@@ -53,6 +53,10 @@ const agreementColumns = `
 	merchant_profile_id,
 	business_partner_id,
 	status,
+	change_kind,
+	predecessor_id,
+	generation_command_id,
+	generation_fingerprint,
 	party_snapshot,
 	terms_snapshot,
 	guaranteed_limit_minor,
@@ -64,6 +68,8 @@ const agreementColumns = `
 	valid_to,
 	required_acceptance_count,
 	last_decision_id,
+	governing_since,
+	superseded_at,
 	created_by,
 	created_at,
 	updated_at
@@ -434,6 +440,8 @@ INSERT INTO agreements (
 	merchant_profile_id,
 	business_partner_id,
 	status,
+	change_kind,
+	predecessor_id,
 	party_snapshot,
 	terms_snapshot,
 	guaranteed_limit_minor,
@@ -443,9 +451,11 @@ INSERT INTO agreements (
 	required_acceptance_count,
 	created_by,
 	created_at,
-	updated_at
+	updated_at,
+	generation_command_id,
+	generation_fingerprint
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16)
+VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8, ''), 'initial'), $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, $20)
 RETURNING` + agreementColumns
 
 	agreement, err := postgres.QueryOne[model.Agreement](
@@ -460,6 +470,8 @@ RETURNING` + agreementColumns
 		postgres.Nullable(params.MerchantProfileID),
 		postgres.Nullable(params.BusinessPartnerID),
 		params.Status,
+		string(params.ChangeKind),
+		postgres.Nullable(params.PredecessorID),
 		snapshotOrEmpty(params.PartySnapshot),
 		snapshotOrEmpty(params.TermsSnapshot),
 		params.GuaranteedLimitMinor,
@@ -469,6 +481,8 @@ RETURNING` + agreementColumns
 		params.RequiredAcceptanceCount,
 		params.CreatedBy,
 		params.CreatedAt,
+		postgres.Nullable(params.GenerationCommandID),
+		params.GenerationFingerprint,
 	)
 	if err != nil {
 		return model.Agreement{}, fmt.Errorf("%s: %w", op, err)
@@ -541,10 +555,11 @@ FROM agreements
 WHERE merchant_profile_id = $1
 	AND agreement_type = $2
 	AND status = 'active'
+	AND governing_since <= $3
+	AND superseded_at IS NULL
 	AND (valid_from IS NULL OR valid_from <= $3)
 	AND (valid_to IS NULL OR valid_to > $3)
-ORDER BY created_at DESC, id DESC
-LIMIT 1`
+`
 
 	return postgres.QueryOne[model.Agreement](
 		ctx,
@@ -572,6 +587,8 @@ FROM agreements
 WHERE business_partner_id = $1
 	AND agreement_type = $2
 	AND status = 'active'
+	AND governing_since <= $3
+	AND superseded_at IS NULL
 	AND (valid_from IS NULL OR valid_from <= $3)
 	AND (valid_to IS NULL OR valid_to > $3)
 ORDER BY created_at DESC, id DESC`
@@ -611,6 +628,7 @@ func UpdateStatus[Q postgres.Queryer](
 UPDATE agreements
 SET
 	status = $2,
+	governing_since = CASE WHEN $2 = 'active' THEN COALESCE(governing_since, $4) ELSE governing_since END,
 	last_decision_id = COALESCE($3::uuid, last_decision_id),
 	updated_at = $4
 WHERE id = $1
@@ -707,6 +725,7 @@ SET
 	document_content_type = $4,
 	updated_at = $5
 WHERE id = $1
+	AND status = 'draft' AND document_storage_key = '' AND document_sha256 = ''
 	AND NOT EXISTS (SELECT 1 FROM agreement_acceptances a WHERE a.agreement_id = agreements.id)
 RETURNING` + agreementColumns
 
@@ -724,7 +743,7 @@ RETURNING` + agreementColumns
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return model.Agreement{}, cerr.Conflict(
-				fmt.Errorf("%s: agreement document is immutable once accepted", op),
+				fmt.Errorf("%s: agreement document is immutable once issued", op),
 			)
 		}
 

@@ -257,7 +257,8 @@ const (
 
 	// AgreementDecisionTargetType indicates the decision applies to an
 	// agreement (AgreementID): generation, activation, expiry, or termination.
-	AgreementDecisionTargetType DecisionTargetType = "agreement"
+	AgreementDecisionTargetType        DecisionTargetType = "agreement"
+	SigningAuthorityDecisionTargetType DecisionTargetType = "signing_authority"
 )
 
 // IsValid reports whether the decision target type is known by the domain.
@@ -274,7 +275,7 @@ func (t DecisionTargetType) IsValid() bool {
 		MerchantParticipationRequestDecisionTargetType,
 		MerchantFinancingEligibilityDecisionTargetType,
 		MerchantPurchaseChannelEligibilityDecisionTargetType,
-		AgreementDecisionTargetType:
+		AgreementDecisionTargetType, SigningAuthorityDecisionTargetType:
 		return true
 
 	default:

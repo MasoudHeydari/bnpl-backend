@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +27,11 @@ type CreateSigningAuthorityParams struct {
 
 	// AuthorityScope describes what the signer may sign.
 	AuthorityScope string
+	Scope          json.RawMessage
+	EvidenceSHA256 string
+	EvidenceSource string
+	SubmittedBy    *model.SubjectID
+	SupersedesID   *model.SigningAuthorityID
 
 	// ValidFrom and ValidTo bound the authority; a nil ValidTo is open-ended.
 	ValidFrom time.Time
@@ -65,6 +71,9 @@ type UpdateSigningAuthorityDetailsParams struct {
 type UpdateSigningAuthorityReviewParams struct {
 	// ID identifies the authority.
 	ID model.SigningAuthorityID
+
+	// ValidateEvidence records a one-time completed verification without approving.
+	ValidateEvidence bool
 
 	// Status is the new review status.
 	Status model.SigningAuthorityStatus

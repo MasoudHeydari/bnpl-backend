@@ -60,6 +60,9 @@ func ParseStatus(raw string) (Status, error) {
 
 // OrganizationRef is the Identity Service organization reference.
 type OrganizationRef struct {
+	LegalName      string
+	RegistrationID string
+
 	// ExternalID is the Identity Service organization id.
 	ExternalID model.ExternalOrganizationID
 

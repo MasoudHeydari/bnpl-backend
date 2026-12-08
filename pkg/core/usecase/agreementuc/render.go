@@ -16,6 +16,9 @@ import (
 // are the frozen snapshots; templates address them as {{.Party.name}}.
 type renderData struct {
 	AgreementType           string
+	AgreementID             string
+	ChangeKind              string
+	PredecessorID           string
 	TemplateCode            string
 	TemplateVersion         int
 	Party                   map[string]any
@@ -55,6 +58,8 @@ func renderAgreementHTML(
 
 	data := renderData{
 		AgreementType:           agreement.AgreementType.String(),
+		AgreementID:             agreement.ID.String(),
+		ChangeKind:              string(agreement.ChangeKind),
 		TemplateCode:            templateRow.Code,
 		TemplateVersion:         version.Version,
 		Party:                   party,
@@ -67,6 +72,10 @@ func renderAgreementHTML(
 		GeneratedAt:             now.UTC().Format(time.RFC3339),
 	}
 
+	if agreement.PredecessorID != nil {
+		data.PredecessorID = agreement.PredecessorID.String()
+	}
+
 	var out bytes.Buffer
 
 	err = parsed.Execute(&out, data)
@@ -74,7 +83,7 @@ func renderAgreementHTML(
 		return "", cerr.InvalidArgument(fmt.Errorf("%s: execute template: %w", op, err))
 	}
 
-	return out.String(), nil
+	return appendAuthoritativeAnnex(out.String(), agreement, data)
 }
 
 // decodeSnapshot decodes a snapshot JSON object. An empty snapshot is an

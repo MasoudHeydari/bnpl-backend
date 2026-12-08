@@ -48,7 +48,8 @@ const docTemplate = `{
                             "active",
                             "suspended",
                             "expired",
-                            "terminated"
+                            "terminated",
+                            "superseded"
                         ],
                         "type": "string",
                         "description": "Filter by agreement status",
@@ -231,7 +232,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Renders the active template version with the frozen party and terms snapshots, converts it to PDF, stores the document once, and creates a pending_acceptance agreement carrying the document SHA-256. The stored document is never re-rendered.\nThe command_id makes the command idempotent: replaying it returns the original agreement with HTTP 200 without rendering again; reusing it for different inputs is a conflict.\nRequires bnpl:agreements:manage:any.",
+                "description": "Reserves the authoritative party and commercial facts with the exact published template, renders and stores one immutable PDF.\nIssues a pending_acceptance agreement. The request cannot supply party or commercial snapshots.\nThe command_id makes the command idempotent: replaying it returns the original agreement with HTTP 200 without rendering again; reusing it for different inputs is a conflict.\nRequires bnpl:agreements:manage:any.",
                 "consumes": [
                     "application/json"
                 ],
@@ -665,6 +666,257 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/agreements/{agreement_id}/activate": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Activates a fully accepted agreement inside its validity window and atomically hands off predecessor governance.\nRequires bnpl:agreements:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agreements Admin"
+                ],
+                "summary": "Activate an accepted agreement",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Agreement UUID",
+                        "name": "agreement_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.lifecycleRequest"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID issued by Identity Service",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:agreements:manage:any",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Agreement activated",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.OutputSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
                         },
@@ -1691,6 +1943,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
@@ -2046,7 +2306,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Makes a published version the template's current version and marks the template active. Repeat with a newer published version to move an active template. Retired templates and unpublished versions are conflicts. Existing agreements are never affected.\nRequires bnpl:agreements:manage:any.",
+                "description": "Makes a published version the template's current version and marks the template active. Repeat with a newer published version to move an active template.\nRetired templates and unpublished versions are conflicts. Existing agreements are never affected.\nRequires bnpl:agreements:manage:any.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2118,6 +2378,14 @@ const docTemplate = `{
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Request-Id",
                         "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     },
                     {
                         "type": "string",
@@ -2372,6 +2640,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
@@ -2548,7 +2824,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Makes a draft version immutable. Publishing an already published version, or a version of a retired template, is a conflict. Publication does not change which version new agreements use; activation does.\nRequires bnpl:agreements:manage:any.",
+                "description": "Makes a draft version immutable. Publishing an already published version, or a version of a retired template, is a conflict.\nPublication does not change which version new agreements use; activation does.\nRequires bnpl:agreements:manage:any.",
                 "produces": [
                     "application/json"
                 ],
@@ -2616,6 +2892,14 @@ const docTemplate = `{
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Request-Id",
                         "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     },
                     {
                         "type": "string",
@@ -3237,7 +3521,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns the agreements of one business partner. An empty list is HTTP 200, not 404.\nRequires bnpl:agreements:read:any.",
+                "description": "Returns the agreements of one business partner. An empty list is HTTP 200, not 404.\nRequires bnpl:agreements:read:any (platform) or bnpl:agreements:read:businesspartner with a current local binding to the requested business partner. Drafts are platform-only.",
                 "produces": [
                     "application/json"
                 ],
@@ -3261,7 +3545,8 @@ const docTemplate = `{
                             "active",
                             "suspended",
                             "expired",
-                            "terminated"
+                            "terminated",
+                            "superseded"
                         ],
                         "type": "string",
                         "description": "Filter by agreement status",
@@ -3400,6 +3685,26 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3430,7 +3735,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns one agreement of the business partner with its signer acceptances. An agreement of another party is reported as not found.\nRequires bnpl:agreements:read:any.",
+                "description": "Returns one agreement of the business partner with its signer acceptances. An agreement of another party is reported as not found.\nRequires bnpl:agreements:read:any (platform) or bnpl:agreements:read:businesspartner with a current local binding to the requested business partner. Drafts are platform-only.",
                 "produces": [
                     "application/json"
                 ],
@@ -3637,7 +3942,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently valid signing authority for the business partner; authentication or a panel role alone never implies the power to sign.\nThe agreement activates once the required number of distinct signers accepted. The command_id makes the acceptance idempotent.\nRequires bnpl:agreements:accept:businesspartner.",
+                "description": "Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently\nvalid signing authority for the business partner; authentication or a panel role alone never implies the power to sign.\nThe agreement can activate after its effective date once all distinct signatures are present. Replay returns the original successful result; the API records an\nacknowledgment, not a certificate-based digital signature.\nRequires bnpl:agreements:accept:businesspartner.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3896,7 +4201,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns the stored PDF of one agreement of the business partner, exactly as it was generated. An agreement of another party is reported as not found.\nRequires bnpl:agreements:read:any.",
+                "description": "Returns the stored PDF of one agreement of the business partner, exactly as it was generated. An agreement of another party is reported as not found.\nRequires bnpl:agreements:read:any (platform) or bnpl:agreements:read:businesspartner with a current local binding to the requested business partner. Drafts are platform-only.",
                 "produces": [
                     "application/pdf"
                 ],
@@ -12013,7 +12318,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Approves a requested or suspended eligibility. Records an immutable Decision. The command_id makes the decision idempotent.\nRequires bnpl:merchant:financingeligibilities:manage:any.",
+                "description": "Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.\nEach action stores immutable version evidence; exact command replay preserves the original response.\nRequires bnpl:merchant:financingeligibilities:manage:any.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12047,7 +12352,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/merchanteligibilityrs.decideRequest"
+                            "$ref": "#/definitions/merchanteligibilityrs.decideFinancingRequest"
                         }
                     },
                     {
@@ -12306,7 +12611,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/merchanteligibilityrs.decideRequest"
+                            "$ref": "#/definitions/merchanteligibilityrs.decideFinancingRequest"
                         }
                     },
                     {
@@ -12565,7 +12870,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/merchanteligibilityrs.decideRequest"
+                            "$ref": "#/definitions/merchanteligibilityrs.decideFinancingRequest"
                         }
                     },
                     {
@@ -12824,7 +13129,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/merchanteligibilityrs.decideRequest"
+                            "$ref": "#/definitions/merchanteligibilityrs.decideFinancingRequest"
                         }
                     },
                     {
@@ -13714,6 +14019,285 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/admin/merchant/participations/{id}/activate": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires a current authorized selling outlet and an effective governing agreement with all exact-document acceptances. Does not grant products or channels.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Participations"
+                ],
+                "summary": "Activate a merchant's approved BNPL participation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Participation request UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Outlet selection and optional reason codes",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.participationStatusRequest"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated security context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchant:participations:manage:any",
+                        "description": "Gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.ReviewSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/merchant/participations/{id}/approve": {
             "post": {
                 "security": [
@@ -14286,6 +14870,14 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
@@ -14435,6 +15027,265 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/admin/merchant/participations/{id}/suspend": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Blocks new BNPL origination without changing prior obligations, repayments, accepted agreements, or eligibility history.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Participations"
+                ],
+                "summary": "Suspend a merchant's BNPL participation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Participation request UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional reason codes; no outlet",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.participationStatusRequest"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional; reused when present otherwise generated. Always returned.",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated security context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchant:participations:manage:any",
+                        "description": "Gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.ReviewSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/merchant/purchasechanneleligibilities/{merchant_profile_id}/channels/{channel}/approve": {
             "post": {
                 "security": [
@@ -14442,7 +15293,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Approves a requested or suspended eligibility. Records an immutable Decision. The command_id makes the decision idempotent.\nRequires bnpl:merchant:purchasechanneleligibilities:manage:any.",
+                "description": "Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.\nEach action stores immutable version evidence; exact command replay preserves the original response.\nRequires bnpl:merchant:purchasechanneleligibilities:manage:any.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19692,6 +20543,1168 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/admin/signingauthorities": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Returns every version for the requested merchant profile or business partner. An empty result is 200.\nRequires bnpl:signingauthorities:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signing Authorities"
+                ],
+                "summary": "List signing authority history",
+                "parameters": [
+                    {
+                        "enum": [
+                            "merchant",
+                            "business_partner"
+                        ],
+                        "type": "string",
+                        "description": "Authority party type",
+                        "name": "party_type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Internal party UUID",
+                        "name": "party_id",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated security context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:signingauthorities:read:any",
+                        "description": "Comma-separated permissions supplied by the gateway",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request trace ID",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request correlation ID; not the server-generated acceptance evidence ID",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.AuthorityListSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Stores bounded PDF evidence privately, hashes it on the server and creates a pending review record. A valid predecessor may be named to propose a revised version.\nRequires bnpl:signingauthorities:manage:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signing Authorities"
+                ],
+                "summary": "Submit a signing authority version",
+                "parameters": [
+                    {
+                        "description": "Proposed signer, scope and PDF evidence",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.submitAuthorityRequest"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated security context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:signingauthorities:manage:any",
+                        "description": "Comma-separated permissions supplied by the gateway",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request trace ID",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request correlation ID; not the server-generated acceptance evidence ID",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.AuthoritySuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/signingauthorities/{authority_id}": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Returns the specified version, with validation and approval provenance but no private storage key.\nRequires bnpl:signingauthorities:read:any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signing Authorities"
+                ],
+                "summary": "Get a signing authority version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Signing authority version UUID",
+                        "name": "authority_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated security context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:signingauthorities:read:any",
+                        "description": "Comma-separated permissions supplied by the gateway",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request trace ID",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request correlation ID; not the server-generated acceptance evidence ID",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.AuthoritySuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/signingauthorities/{authority_id}/document": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Downloads the exact private supporting PDF if bytes match the version digest. No public object URL, cache, or storage key is returned.\nRequires bnpl:signingauthorities:read:any.",
+                "produces": [
+                    "application/pdf"
+                ],
+                "tags": [
+                    "Signing Authorities"
+                ],
+                "summary": "Download signing authority evidence",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Signing authority version UUID",
+                        "name": "authority_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated security context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:signingauthorities:read:any",
+                        "description": "Comma-separated permissions supplied by the gateway",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request trace ID",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request correlation ID; not the server-generated acceptance evidence ID",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        },
+                        "headers": {
+                            "Cache-Control": {
+                                "type": "string",
+                                "description": "Private, no-store"
+                            },
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Document-Sha256": {
+                                "type": "string",
+                                "description": "Verified SHA-256 digest"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/signingauthorities/{authority_id}/{action}": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Validates file integrity and records reviewer action. Approval requires prior validation and a reviewer distinct from both the submitter and validator. Replaced\nand revoked versions remain available in history.\nRequires bnpl:signingauthorities:review:any.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Signing Authorities"
+                ],
+                "summary": "Review or change a signing authority",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Signing authority version UUID",
+                        "name": "authority_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "validate",
+                            "approve",
+                            "reject",
+                            "revoke",
+                            "expire"
+                        ],
+                        "type": "string",
+                        "description": "Lifecycle action",
+                        "name": "action",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Idempotent command",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.reviewAuthorityRequest"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated security context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:signingauthorities:review:any",
+                        "description": "Comma-separated permissions supplied by the gateway",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request trace ID",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request ID",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Request correlation ID; not the server-generated acceptance evidence ID",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.AuthoritySuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Request correlation ID; not the server-generated acceptance evidence ID"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Request ID"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Request trace ID"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay": {
             "post": {
                 "security": [
@@ -23004,7 +25017,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns the cooperation agreements offered to the authenticated merchant. The merchant identity comes from the gateway-resolved merchant workspace, which must have merchant-wide outlet scope. An empty list is HTTP 200, not 404.\nRequires bnpl:agreements:read:merchant.",
+                "description": "Returns the cooperation agreements offered to the authenticated merchant.\nThe merchant identity comes from the gateway-resolved merchant workspace, which must have merchant-wide outlet scope. An empty list is HTTP 200, not 404.\nRequires bnpl:agreements:read:merchant.",
                 "produces": [
                     "application/json"
                 ],
@@ -23387,7 +25400,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently valid signing authority for the merchant, and the gateway-resolved merchant workspace must have merchant-wide outlet scope; authentication or a panel role alone never implies the power to sign.\nThe agreement activates once the required number of distinct signers accepted. The command_id makes the acceptance idempotent.\nRequires bnpl:agreements:accept:merchant.",
+                "description": "Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently\nvalid signing authority for the merchant, and the gateway-resolved merchant workspace must have merchant-wide outlet scope; authentication or a panel role alone\nnever implies the power to sign.\nThe agreement can activate after its effective date once all distinct signatures are present. Replay returns the original successful result; the API records an\nacknowledgment, not a certificate-based digital signature.\nRequires bnpl:agreements:accept:merchant.",
                 "consumes": [
                     "application/json"
                 ],
@@ -24309,7 +26322,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns the active financing plans visible to the authenticated merchant with the catalog rule (visible, requestable) and the merchant's own eligibility per plan.\nMonthly (pay_next_month) plans are visible but not requestable. A merchant without a BNPL profile still sees the catalog, without eligibilities. An empty catalog is HTTP 200, not 404.\nRequires bnpl:merchant:financingeligibilities:read:merchant.",
+                "description": "Returns active published financing plans with separate visibility, application, exact-version approval, and local readiness.\nCatalog flags configure visibility and requestability; the seeded monthly plan is visible but not requestable.\nA merchant without a BNPL profile sees visible plans without eligibilities. An empty catalog is HTTP 200, not 404.\nRequires bnpl:merchant:financingeligibilities:read:merchant.",
                 "produces": [
                     "application/json"
                 ],
@@ -24458,7 +26471,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Requests eligibility of the authenticated merchant for a requestable financing plan. The merchant needs an eligible BNPL profile. Repeating a request while it is requested or approved returns the stored eligibility with replayed=true.\nRequires bnpl:merchant:financingeligibilities:request:merchant.",
+                "description": "Requests the exact version reviewed by the authenticated merchant. An exact command replay returns the original response, even after version changes.\nRequires bnpl:merchant:financingeligibilities:request:merchant.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28009,6 +30022,14 @@ const docTemplate = `{
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Request-Id",
                         "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
                     },
                     {
                         "type": "string",
@@ -31869,6 +33890,31 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "agreementrs.AuthorityListSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SigningAuthority"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "agreementrs.AuthoritySuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/model.SigningAuthority"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
         "agreementrs.DetailSuccessSchema": {
             "type": "object",
             "properties": {
@@ -31971,10 +34017,6 @@ const docTemplate = `{
                     "type": "string",
                     "example": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
                 },
-                "evidence": {
-                    "description": "Evidence is optional non-sensitive client evidence such as locale and user agent.",
-                    "type": "object"
-                },
                 "template_version": {
                     "description": "TemplateVersion is the template version of the document the signer saw.",
                     "type": "integer",
@@ -32046,6 +34088,15 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
+                "change_kind": {
+                    "type": "string",
+                    "enum": [
+                        "initial",
+                        "renewal",
+                        "replacement",
+                        "addendum"
+                    ]
+                },
                 "created_at": {
                     "type": "string",
                     "example": "2026-12-05T10:00:00Z"
@@ -32061,6 +34112,9 @@ const docTemplate = `{
                 "document_sha256": {
                     "type": "string",
                     "example": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                },
+                "governing_since": {
+                    "type": "string"
                 },
                 "guaranteed_limit_currency": {
                     "type": "string",
@@ -32094,6 +34148,10 @@ const docTemplate = `{
                     ],
                     "example": "merchant"
                 },
+                "predecessor_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "required_acceptance_count": {
                     "type": "integer",
                     "example": 1
@@ -32106,9 +34164,13 @@ const docTemplate = `{
                         "active",
                         "suspended",
                         "expired",
-                        "terminated"
+                        "terminated",
+                        "superseded"
                     ],
                     "example": "pending_acceptance"
+                },
+                "superseded_at": {
+                    "type": "string"
                 },
                 "template_id": {
                     "type": "string",
@@ -32217,6 +34279,16 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
+                "change_kind": {
+                    "description": "ChangeKind names the legal relation; defaults to initial only.",
+                    "type": "string",
+                    "enum": [
+                        "initial",
+                        "renewal",
+                        "replacement",
+                        "addendum"
+                    ]
+                },
                 "command_id": {
                     "description": "CommandID makes the generation idempotent.",
                     "type": "string",
@@ -32238,9 +34310,18 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
-                "party_snapshot": {
-                    "description": "PartySnapshot freezes the party facts rendered into the document.",
-                    "type": "object"
+                "merchant_terms": {
+                    "description": "MerchantTerms selects plans/channels and optional accepted commission bounds.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/agreementuc.MerchantTermsProposal"
+                        }
+                    ]
+                },
+                "predecessor_id": {
+                    "description": "PredecessorID is required for a renewal, replacement, or addendum.",
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "required_acceptance_count": {
                     "description": "RequiredAcceptanceCount is the number of distinct signers required.",
@@ -32254,10 +34335,6 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 64,
                     "example": "merchant_cooperation_fa"
-                },
-                "terms_snapshot": {
-                    "description": "TermsSnapshot freezes the commercial terms rendered into the document.",
-                    "type": "object"
                 },
                 "valid_from": {
                     "description": "ValidFrom is the optional start of the validity window.",
@@ -32312,6 +34389,69 @@ const docTemplate = `{
                 "replayed": {
                     "type": "boolean",
                     "example": false
+                }
+            }
+        },
+        "agreementrs.reviewAuthorityRequest": {
+            "type": "object",
+            "required": [
+                "command_id"
+            ],
+            "properties": {
+                "command_id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
+        "agreementrs.submitAuthorityRequest": {
+            "type": "object",
+            "required": [
+                "command_id",
+                "party_id"
+            ],
+            "properties": {
+                "command_id": {
+                    "type": "string"
+                },
+                "evidence_pdf_base64": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "evidence_reference": {
+                    "type": "string"
+                },
+                "evidence_source": {
+                    "type": "string"
+                },
+                "party_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "party_type": {
+                    "$ref": "#/definitions/model.AgreementPartyType"
+                },
+                "scope": {
+                    "$ref": "#/definitions/model.SigningScope"
+                },
+                "signer_subject_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "supersedes_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "valid_from": {
+                    "type": "string"
+                },
+                "valid_to": {
+                    "type": "string"
                 }
             }
         },
@@ -32415,6 +34555,29 @@ const docTemplate = `{
                 "version": {
                     "type": "integer",
                     "example": 1
+                }
+            }
+        },
+        "agreementuc.MerchantTermsProposal": {
+            "type": "object",
+            "properties": {
+                "commission_max_bps": {
+                    "$ref": "#/definitions/model.RateBPS"
+                },
+                "commission_min_bps": {
+                    "$ref": "#/definitions/model.RateBPS"
+                },
+                "plan_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "purchase_channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.PurchaseChannel"
+                    }
                 }
             }
         },
@@ -35183,6 +37346,14 @@ const docTemplate = `{
                 "name"
             ],
             "properties": {
+                "catalog_requestable": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "catalog_visible": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "code": {
                     "description": "Code is the unique stable machine code.",
                     "type": "string",
@@ -35262,6 +37433,14 @@ const docTemplate = `{
         "financingplanrs.planResponse": {
             "type": "object",
             "properties": {
+                "catalog_requestable": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "catalog_visible": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "code": {
                     "type": "string",
                     "example": "pay_in_4_upfront"
@@ -35545,8 +37724,20 @@ const docTemplate = `{
         "merchanteligibilityrs.catalogEntryResponse": {
             "type": "object",
             "properties": {
+                "approved": {
+                    "type": "boolean",
+                    "example": false
+                },
                 "eligibility": {
                     "$ref": "#/definitions/merchanteligibilityrs.financingEligibilityResponse"
+                },
+                "enabled": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "installment_count": {
                     "type": "integer",
@@ -35633,6 +37824,30 @@ const docTemplate = `{
                 }
             }
         },
+        "merchanteligibilityrs.decideFinancingRequest": {
+            "type": "object",
+            "required": [
+                "command_id",
+                "financing_plan_version_id"
+            ],
+            "properties": {
+                "command_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "reason_codes": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "merchanteligibilityrs.decideRequest": {
             "type": "object",
             "required": [
@@ -35682,6 +37897,10 @@ const docTemplate = `{
                     "example": "2026-12-05T10:05:00Z"
                 },
                 "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
                     "type": "string",
                     "format": "uuid"
                 },
@@ -35769,9 +37988,19 @@ const docTemplate = `{
         "merchanteligibilityrs.requestFinancingRequest": {
             "type": "object",
             "required": [
+                "command_id",
+                "financing_plan_version_id",
                 "plan_code"
             ],
             "properties": {
+                "command_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
                 "plan_code": {
                     "description": "PlanCode is the code of a requestable financing plan.",
                     "type": "string",
@@ -36081,6 +38310,22 @@ const docTemplate = `{
                 }
             }
         },
+        "merchantparticipationrs.participationStatusRequest": {
+            "type": "object",
+            "properties": {
+                "outlet_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "reason_codes": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "merchantparticipationrs.payloadResponse": {
             "type": "object",
             "properties": {
@@ -36158,6 +38403,9 @@ const docTemplate = `{
                 "merchant_profile_id": {
                     "type": "string",
                     "format": "uuid"
+                },
+                "merchant_profile_status": {
+                    "$ref": "#/definitions/model.MerchantStatus"
                 },
                 "replayed": {
                     "type": "boolean",
@@ -37491,6 +39739,28 @@ const docTemplate = `{
                 }
             }
         },
+        "model.AgreementPartyType": {
+            "type": "string",
+            "enum": [
+                "merchant",
+                "business_partner"
+            ],
+            "x-enum-varnames": [
+                "MerchantAgreementPartyType",
+                "BusinessPartnerAgreementPartyType"
+            ]
+        },
+        "model.AgreementType": {
+            "type": "string",
+            "enum": [
+                "merchant_cooperation",
+                "organizational_credit_guarantee"
+            ],
+            "x-enum-varnames": [
+                "MerchantCooperationAgreementType",
+                "OrganizationalCreditGuaranteeAgreementType"
+            ]
+        },
         "model.CheckoutCompletionMethod": {
             "type": "string",
             "enum": [
@@ -38036,6 +40306,15 @@ const docTemplate = `{
                 "PaymentLinkPurchaseChannel"
             ]
         },
+        "model.RateBPS": {
+            "type": "integer",
+            "enum": [
+                10000
+            ],
+            "x-enum-varnames": [
+                "MaxRateBPS"
+            ]
+        },
         "model.SettlementModel": {
             "type": "string",
             "enum": [
@@ -38048,6 +40327,138 @@ const docTemplate = `{
                 "BankSettlementModel",
                 "MerchantFundedSettlementModel"
             ]
+        },
+        "model.SigningAuthority": {
+            "type": "object",
+            "properties": {
+                "authority_scope": {
+                    "description": "AuthorityScope describes what the signer may sign.",
+                    "type": "string"
+                },
+                "created_at": {
+                    "description": "CreatedAt is when the record was created.",
+                    "type": "string"
+                },
+                "evidence_reference": {
+                    "description": "EvidenceReference is a human-readable reference to the supporting document.",
+                    "type": "string"
+                },
+                "evidence_sha256": {
+                    "type": "string"
+                },
+                "evidence_source": {
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the internal BNPL primary key.",
+                    "type": "string"
+                },
+                "last_decision_id": {
+                    "description": "LastDecisionID is the governed decision that last changed this authority.",
+                    "type": "string"
+                },
+                "party_id": {
+                    "description": "PartyID is merchant_profiles.id or business_partners.id depending on\nPartyType. It is polymorphic by design and therefore a raw UUID.",
+                    "type": "string"
+                },
+                "party_type": {
+                    "description": "PartyType tells whether PartyID is a merchant profile or business partner.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.AgreementPartyType"
+                        }
+                    ]
+                },
+                "reviewed_at": {
+                    "description": "ReviewedAt is when the evidence was last reviewed.",
+                    "type": "string"
+                },
+                "reviewed_by": {
+                    "description": "ReviewedBy is the reviewer who last decided on the evidence.",
+                    "type": "string"
+                },
+                "scope": {
+                    "description": "Scope is the immutable versioned legal scope; legacy free text is not authority.",
+                    "type": "object"
+                },
+                "status": {
+                    "description": "Status is the review state.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.SigningAuthorityStatus"
+                        }
+                    ]
+                },
+                "subject_id": {
+                    "description": "SubjectID is the Identity Service subject of the prospective signer.",
+                    "type": "string"
+                },
+                "submitted_by": {
+                    "type": "string"
+                },
+                "supersedes_id": {
+                    "type": "string"
+                },
+                "title": {
+                    "description": "Title is the signer's role in the party (for example \"CEO\").",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when the record last changed.",
+                    "type": "string"
+                },
+                "valid_from": {
+                    "description": "ValidFrom and ValidTo bound the period the authority is valid. A nil\nValidTo means open-ended.",
+                    "type": "string"
+                },
+                "valid_to": {
+                    "type": "string"
+                },
+                "validated_at": {
+                    "type": "string"
+                },
+                "validated_by": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SigningAuthorityStatus": {
+            "type": "string",
+            "enum": [
+                "pending_review",
+                "approved",
+                "rejected",
+                "expired",
+                "revoked"
+            ],
+            "x-enum-varnames": [
+                "PendingReviewSigningAuthorityStatus",
+                "ApprovedSigningAuthorityStatus",
+                "RejectedSigningAuthorityStatus",
+                "ExpiredSigningAuthorityStatus",
+                "RevokedSigningAuthorityStatus"
+            ]
+        },
+        "model.SigningScope": {
+            "type": "object",
+            "properties": {
+                "agreement_type": {
+                    "$ref": "#/definitions/model.AgreementType"
+                },
+                "currency": {
+                    "$ref": "#/definitions/model.Currency"
+                },
+                "max_amount_minor": {
+                    "type": "integer"
+                },
+                "minimum_signers": {
+                    "description": "Zero imposes no extra signer-count condition. A nonzero value is the\nminimum distinct signers that the issued agreement must require.",
+                    "type": "integer"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
         },
         "paymentlinkrs.ConfirmSuccessSchema": {
             "type": "object",

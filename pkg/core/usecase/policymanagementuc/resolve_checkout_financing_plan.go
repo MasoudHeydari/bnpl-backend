@@ -53,6 +53,10 @@ type CheckoutFinancingPlanQuery struct {
 	// evaluator applies the cap to financed principal under the business rule.
 	AmountMinor uint64
 
+	Currency           model.Currency
+	governingAgreement *model.Agreement
+	verifyTerms        func(model.Agreement, model.FinancingPlanVersion) error
+
 	// At is the evaluation instant for agreement effectiveness.
 	At time.Time
 
@@ -155,19 +159,30 @@ func ResolveCheckoutFinancingPlan(
 	}
 
 	if query.RequireCooperationAgreement {
-		agreementOK, agreementErr := merchantCooperationEffective(
+		if !query.Currency.IsValid() {
+			return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: agreement currency is required", op)
+		}
+
+		agreement, agreementErr := deps.Agreements.FindEffectiveForMerchant(
 			ctx,
-			deps.Agreements,
 			query.MerchantProfileID,
+			model.MerchantCooperationAgreementType,
 			at,
 		)
-		if agreementErr != nil {
+		if agreementErr != nil && !cerr.IsCode(agreementErr, cerr.CodeResourceNotFound) {
 			return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: cooperation agreement: %w", op, agreementErr)
 		}
 
-		if !agreementOK {
+		if agreementErr != nil || !agreement.IsEffectiveAt(at) {
 			return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: %w", op, ErrNoEligibleCheckoutFinancingPlan)
 		}
+
+		// A malformed authoritative snapshot is a data fault, not a business denial.
+		if _, err := agreement.MerchantTerms(); err != nil {
+			return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: invalid signed merchant terms: %w", op, err)
+		}
+
+		query.governingAgreement = &agreement
 	}
 
 	for _, code := range query.Configuration.FinancingPlanCodes {
@@ -236,10 +251,11 @@ func evaluateCheckoutFinancingPlanCandidate(
 		return CheckoutFinancingPlanResolution{}, errCheckoutFinancingPlanIneligible
 	}
 
-	eligibility, err := deps.MerchantFinancing.GetByMerchantAndPlan(
+	eligibility, err := deps.MerchantFinancing.GetByMerchantAndPlanVersion(
 		ctx,
 		query.MerchantProfileID,
 		plan.ID,
+		version.ID,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -249,8 +265,30 @@ func evaluateCheckoutFinancingPlanCandidate(
 		return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: merchant financing eligibility: %w", op, err)
 	}
 
-	if !eligibility.IsApproved() {
+	if !eligibility.AllowsVersion(query.MerchantProfileID, plan.ID, version.ID) {
 		return CheckoutFinancingPlanResolution{}, errCheckoutFinancingPlanIneligible
+	}
+
+	if err := version.ValidateExecutableCheckoutSchedule(plan.CreditKind); err != nil {
+		if errors.Is(err, model.ErrFinancingPlanScheduleUnsupported) {
+			return CheckoutFinancingPlanResolution{}, errCheckoutFinancingPlanIneligible
+		}
+
+		return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: invalid persisted financing schedule: %w", op, err)
+	}
+
+	if query.governingAgreement != nil {
+		if query.verifyTerms != nil {
+			if err := query.verifyTerms(*query.governingAgreement, version); err != nil {
+				if cerr.IsCode(err, cerr.CodeConflict) {
+					return CheckoutFinancingPlanResolution{}, errCheckoutFinancingPlanIneligible
+				}
+
+				return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: read current commercial terms: %w", op, err)
+			}
+		} else if _, err := query.governingAgreement.RequireMerchantPlan(query.Channel, query.Currency, version); err != nil {
+			return CheckoutFinancingPlanResolution{}, errCheckoutFinancingPlanIneligible
+		}
 	}
 
 	var terms checkout.Terms
@@ -307,31 +345,6 @@ func merchantChannelApproved(
 	}
 
 	return row.IsApproved(), nil
-}
-
-func merchantCooperationEffective(
-	ctx context.Context,
-	agreements repo.AgreementQueryer,
-	merchant model.MerchantProfileID,
-	at time.Time,
-) (bool, error) {
-	const op = "policymanagementuc.merchantCooperationEffective"
-
-	agreement, err := agreements.FindEffectiveForMerchant(
-		ctx,
-		merchant,
-		model.MerchantCooperationAgreementType,
-		at,
-	)
-	if err != nil {
-		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return false, nil
-		}
-
-		return false, fmt.Errorf("%s: %w", op, err)
-	}
-
-	return agreement.IsEffectiveAt(at), nil
 }
 
 // IsCheckoutFinancingPlanUnavailable reports whether err means no ordered

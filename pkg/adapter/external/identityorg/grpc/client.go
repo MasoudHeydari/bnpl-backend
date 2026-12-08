@@ -197,6 +197,8 @@ func toOrganizationRef(
 	return identityorg.OrganizationRef{
 		ExternalID:       externalID,
 		DisplayName:      response.GetDisplayName(),
+		LegalName:        response.GetLegalName(),
+		RegistrationID:   response.GetRegistrationId(),
 		Status:           organizationStatus,
 		AggregateVersion: response.GetAggregateVersion(),
 	}, nil

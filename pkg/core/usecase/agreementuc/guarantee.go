@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
@@ -25,8 +24,8 @@ var _ businesspartneruc.GuaranteeValidator = (*GuaranteeValidator)(nil)
 // guarantee agreement is effective now (active, inside its validity window)
 // and carries every required signer acceptance of its document. Capacity is
 // the guarantee ceiling minus the credit the partner's organizational members
-// can still draw (model.ComputeGuaranteeCapacity). When several guarantees
-// are effective, the one with the least remaining capacity decides.
+// can still draw (model.ComputeGuaranteeCapacity). Exactly one accepted head
+// may authorize new credit for a partner and currency.
 //
 // New commitments and partner lifecycle writes hold the same Partner row
 // fence; no transaction path opens a nested connection.
@@ -137,35 +136,11 @@ func (v *GuaranteeValidator) capacityTx(ctx context.Context, tx repo.Tx, partner
 		return model.GuaranteeCapacity{}, fmt.Errorf("%s: invalid currency", op)
 	}
 
-	agreementQ := v.agreements.Tx(tx)
-	candidates, err := agreementQ.ListEffectiveForBusinessPartner(ctx, partner, model.OrganizationalCreditGuaranteeAgreementType, at)
+	agreement, err := v.effectiveGuarantee(ctx, tx, partner, currency, at)
 	if err != nil {
-		return model.GuaranteeCapacity{}, fmt.Errorf("%s: list effective guarantees: %w", op, err)
+		return model.GuaranteeCapacity{}, err
 	}
-
-	// For one currency, every effective guarantee sees the same committed
-	// accounts. Preserve the existing conservative least-capacity rule by
-	// selecting the smallest validated ceiling, not comparing floored remaining.
-	var limit uint64
-	found := false
-	for _, a := range candidates {
-		if a.GuaranteedLimitCurrency != currency || !a.IsEffectiveAt(at) {
-			continue
-		}
-
-		acceptances, e := agreementQ.ListAcceptances(ctx, a.ID)
-		if e != nil {
-			return model.GuaranteeCapacity{}, fmt.Errorf("%s: list acceptances: %w", op, e)
-		}
-
-		if a.HasRequiredAcceptances(acceptances) && (!found || a.GuaranteedLimitMinor < limit) {
-			limit, found = a.GuaranteedLimitMinor, true
-		}
-	}
-
-	if !found {
-		return model.GuaranteeCapacity{}, fmt.Errorf("%s: %w", op, businesspartneruc.ErrGuaranteeRequired)
-	}
+	limit := agreement.GuaranteedLimitMinor
 
 	accounts, err := v.accounts.Tx(tx).ListOrganizationalByBusinessPartner(ctx, partner, currency)
 	if err != nil {
@@ -208,6 +183,45 @@ func (v *GuaranteeValidator) capacityTx(ctx context.Context, tx repo.Tx, partner
 	return capacity, nil
 }
 
+// effectiveGuarantee resolves the only current legal instrument in this
+// currency. Invalid or ambiguous state must never fall back to another row.
+func (v *GuaranteeValidator) effectiveGuarantee(ctx context.Context, tx repo.Tx, partner model.BusinessPartnerID, currency model.Currency, at time.Time) (model.Agreement, error) {
+	const op = "agreementuc.GuaranteeValidator.effectiveGuarantee"
+	q := v.agreements.Tx(tx)
+	candidates, err := q.ListEffectiveForBusinessPartner(ctx, partner, model.OrganizationalCreditGuaranteeAgreementType, at)
+	if err != nil {
+		return model.Agreement{}, fmt.Errorf("%s: list governing guarantees: %w", op, err)
+	}
+
+	var selected model.Agreement
+	for _, a := range candidates {
+		if a.GuaranteedLimitCurrency != currency || !a.IsEffectiveAt(at) {
+			continue
+		}
+
+		if !selected.ID.IsZero() {
+			return model.Agreement{}, fmt.Errorf("%s: ambiguous guarantee governance", op)
+		}
+
+		selected = a
+	}
+
+	if selected.ID.IsZero() {
+		return model.Agreement{}, fmt.Errorf("%s: %w", op, businesspartneruc.ErrGuaranteeRequired)
+	}
+
+	acceptances, err := q.ListAcceptances(ctx, selected.ID)
+	if err != nil {
+		return model.Agreement{}, fmt.Errorf("%s: list acceptances: %w", op, err)
+	}
+
+	if !selected.HasRequiredAcceptances(acceptances) {
+		return model.Agreement{}, fmt.Errorf("%s: %w", op, businesspartneruc.ErrGuaranteeRequired)
+	}
+
+	return selected, nil
+}
+
 // lockAgreementForWrite uses Partner → Agreement ordering for mutations that
 // may add or remove a guarantee. Agreement party binding is immutable.
 func (uc *UseCase) lockAgreementForWrite(ctx context.Context, tx repo.Tx, id model.AgreementID) (model.Agreement, error) {
@@ -217,14 +231,8 @@ func (uc *UseCase) lockAgreementForWrite(ctx context.Context, tx repo.Tx, id mod
 		return model.Agreement{}, err
 	}
 
-	if before.AgreementType == model.OrganizationalCreditGuaranteeAgreementType {
-		if before.BusinessPartnerID == nil {
-			return model.Agreement{}, cerr.InternalError(fmt.Errorf("guarantee has no business partner"))
-		}
-
-		if _, err := uc.guaranteeAccounts.Tx(tx).LockBusinessPartner(ctx, *before.BusinessPartnerID); err != nil {
-			return model.Agreement{}, err
-		}
+	if err := uc.fenceAgreementParty(ctx, tx, before); err != nil {
+		return model.Agreement{}, err
 	}
 
 	return q.LockByID(ctx, id)

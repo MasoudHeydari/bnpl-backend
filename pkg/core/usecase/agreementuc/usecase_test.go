@@ -62,7 +62,7 @@ func TestTemplateLifecycle(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 
-	template, err := h.uc.CreateTemplate(ctx, CreateTemplateInput{
+	template, err := h.uc.CreateTemplate(ctx, CreateTemplateInput{CommandID: uuid.New(),
 		Code:          "merchant_coop",
 		AgreementType: model.MerchantCooperationAgreementType,
 		Name:          "Cooperation",
@@ -71,7 +71,7 @@ func TestTemplateLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.DraftAgreementTemplateStatus, template.Status)
 
-	_, err = h.uc.CreateTemplate(ctx, CreateTemplateInput{
+	_, err = h.uc.CreateTemplate(ctx, CreateTemplateInput{CommandID: uuid.New(),
 		Code:          "merchant_coop",
 		AgreementType: model.MerchantCooperationAgreementType,
 		Name:          "Duplicate",
@@ -79,10 +79,10 @@ func TestTemplateLifecycle(t *testing.T) {
 	})
 	requireCode(t, err, cerr.CodeConflict)
 
-	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{TemplateID: template.ID, HTMLBody: "{{", Actor: h.admin})
+	_, err = h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(), TemplateID: template.ID, HTMLBody: "{{", Actor: h.admin})
 	requireCode(t, err, cerr.CodeInvalidArgument)
 
-	version, err := h.uc.CreateVersion(ctx, CreateVersionInput{
+	version, err := h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(),
 		TemplateID: template.ID,
 		HTMLBody:   merchantTemplateBody,
 		Actor:      h.admin,
@@ -90,17 +90,17 @@ func TestTemplateLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, version.Version)
 
-	_, err = h.uc.ActivateTemplate(ctx, ActivateTemplateInput{TemplateID: template.ID, Version: 1})
+	_, err = h.uc.ActivateTemplate(ctx, ActivateTemplateInput{CommandID: uuid.New(), Actor: h.admin, TemplateID: template.ID, Version: 1})
 	requireCode(t, err, cerr.CodeConflict)
 
-	published, err := h.uc.PublishVersion(ctx, PublishVersionInput{TemplateID: template.ID, Version: 1, Actor: h.admin})
+	published, err := h.uc.PublishVersion(ctx, PublishVersionInput{CommandID: uuid.New(), TemplateID: template.ID, Version: 1, Actor: h.admin})
 	require.NoError(t, err)
 	require.True(t, published.IsPublished())
 
-	_, err = h.uc.PublishVersion(ctx, PublishVersionInput{TemplateID: template.ID, Version: 1, Actor: h.admin})
+	_, err = h.uc.PublishVersion(ctx, PublishVersionInput{CommandID: uuid.New(), TemplateID: template.ID, Version: 1, Actor: h.admin})
 	requireCode(t, err, cerr.CodeConflict)
 
-	active, err := h.uc.ActivateTemplate(ctx, ActivateTemplateInput{TemplateID: template.ID, Version: 1})
+	active, err := h.uc.ActivateTemplate(ctx, ActivateTemplateInput{CommandID: uuid.New(), Actor: h.admin, TemplateID: template.ID, Version: 1})
 	require.NoError(t, err)
 	require.Equal(t, model.ActiveAgreementTemplateStatus, active.Status)
 	require.Equal(t, 1, active.CurrentVersion)
@@ -123,14 +123,11 @@ func TestGenerateAgreementRendersStoresAndIsIdempotent(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, out.Replayed)
 	require.Equal(t, model.PendingAcceptanceAgreementStatus, out.Agreement.Status)
-	require.NotNil(t, out.Decision)
-	require.Equal(t, model.AgreementDecisionTargetType, out.Decision.TargetType)
-	require.Equal(t, out.Agreement.ID.UUID(), out.Decision.TargetID)
-	require.Equal(t, model.AgreementGeneratedDecisionReason, lastReason(h.decisions))
+	require.Nil(t, out.Decision, "document rendering is not a business decision")
 
 	require.Len(t, h.renderer.calls, 1)
 	require.Contains(t, h.renderer.calls[0], "فروشگاه نمونه")
-	require.Contains(t, h.renderer.calls[0], "۲٫۵٪")
+	require.Contains(t, h.renderer.calls[0], "250 واحد پایه")
 
 	stored := h.store.objects[h.store.onlyKey(t)]
 	digest := sha256.Sum256(stored)
@@ -160,12 +157,14 @@ func TestGenerateAgreementValidation(t *testing.T) {
 	merchantID := model.MerchantProfileID(uuid.New())
 
 	tests := map[string]func(*GenerateInput){
-		"no command id":          func(in *GenerateInput) { in.CommandID = uuid.Nil },
-		"no party":               func(in *GenerateInput) { in.MerchantProfileID = nil },
-		"zero acceptances":       func(in *GenerateInput) { in.RequiredAcceptanceCount = 0 },
-		"limit on merchant":      func(in *GenerateInput) { in.GuaranteedLimitMinor = 5 },
-		"missing snapshot":       func(in *GenerateInput) { in.PartySnapshot = []byte(`{"other":"x"}`) },
-		"snapshot not an object": func(in *GenerateInput) { in.TermsSnapshot = []byte(`[1]`) },
+		"no command id":     func(in *GenerateInput) { in.CommandID = uuid.Nil },
+		"no party":          func(in *GenerateInput) { in.MerchantProfileID = nil },
+		"zero acceptances":  func(in *GenerateInput) { in.RequiredAcceptanceCount = 0 },
+		"limit on merchant": func(in *GenerateInput) { in.GuaranteedLimitMinor = 5 },
+		"missing plan":      func(in *GenerateInput) { in.MerchantTerms.PlanIDs = nil },
+		"duplicate channel": func(in *GenerateInput) {
+			in.MerchantTerms.Channels = []model.PurchaseChannel{model.OnlinePurchaseChannel, model.OnlinePurchaseChannel}
+		},
 	}
 
 	for name, mutate := range tests {
@@ -195,7 +194,7 @@ func TestGenerateAgreementFailsClosedWhenStorageDisabled(t *testing.T) {
 
 	_, err := h.uc.GenerateAgreement(context.Background(), merchantGenerateInput(h, model.MerchantProfileID(uuid.New()), 1))
 	requireCode(t, err, cerr.CodeServiceUnavailable)
-	require.Empty(t, h.agreements.agreements, "no agreement without a stored document")
+	require.Len(t, h.agreements.agreements, 1, "an unissued draft remains for retry")
 }
 
 func TestGenerateAgreementRendererFailure(t *testing.T) {
@@ -206,7 +205,7 @@ func TestGenerateAgreementRendererFailure(t *testing.T) {
 
 	_, err := h.uc.GenerateAgreement(context.Background(), merchantGenerateInput(h, model.MerchantProfileID(uuid.New()), 1))
 	requireCode(t, err, cerr.CodeServiceUnavailable)
-	require.Empty(t, h.agreements.agreements)
+	require.Len(t, h.agreements.agreements, 1)
 }
 
 func TestAcceptRejectsWrongHashAndVersion(t *testing.T) {
@@ -216,9 +215,9 @@ func TestAcceptRejectsWrongHashAndVersion(t *testing.T) {
 
 	generated, merchantID := h.merchantAgreement(t, 1)
 	signer := model.SubjectID(uuid.New())
-	h.approvedAuthority(signer, model.MerchantAgreementPartyType, merchantID.UUID())
+	h.approvedAuthority(t, signer, model.MerchantAgreementPartyType, merchantID.UUID())
 
-	_, err := h.uc.Accept(ctx, AcceptInput{
+	_, err := h.accept(ctx, AcceptInput{
 		CommandID:       uuid.New(),
 		AgreementID:     generated.Agreement.ID,
 		Signer:          signer,
@@ -227,7 +226,7 @@ func TestAcceptRejectsWrongHashAndVersion(t *testing.T) {
 	})
 	requireCode(t, err, cerr.CodeConflict)
 
-	_, err = h.uc.Accept(ctx, AcceptInput{
+	_, err = h.accept(ctx, AcceptInput{
 		CommandID:       uuid.New(),
 		AgreementID:     generated.Agreement.ID,
 		Signer:          signer,
@@ -250,7 +249,7 @@ func TestAcceptFailsClosedWithoutValidSigningAuthority(t *testing.T) {
 
 	generated, merchantID := h.merchantAgreement(t, 1)
 	accept := func(signer model.SubjectID) (Output, error) {
-		return h.uc.Accept(ctx, AcceptInput{
+		return h.accept(ctx, AcceptInput{
 			CommandID:       uuid.New(),
 			AgreementID:     generated.Agreement.ID,
 			Signer:          signer,
@@ -266,7 +265,7 @@ func TestAcceptFailsClosedWithoutValidSigningAuthority(t *testing.T) {
 
 	t.Run("authority for another party", func(t *testing.T) {
 		signer := model.SubjectID(uuid.New())
-		h.approvedAuthority(signer, model.MerchantAgreementPartyType, uuid.New())
+		h.approvedAuthority(t, signer, model.MerchantAgreementPartyType, uuid.New())
 
 		_, err := accept(signer)
 		requireCode(t, err, cerr.CodeForbidden)
@@ -315,8 +314,8 @@ func TestAcceptMultipleSignersActivatesAtRequiredCount(t *testing.T) {
 	generated, merchantID := h.merchantAgreement(t, 2)
 	first := model.SubjectID(uuid.New())
 	second := model.SubjectID(uuid.New())
-	h.approvedAuthority(first, model.MerchantAgreementPartyType, merchantID.UUID())
-	h.approvedAuthority(second, model.MerchantAgreementPartyType, merchantID.UUID())
+	h.approvedAuthority(t, first, model.MerchantAgreementPartyType, merchantID.UUID())
+	h.approvedAuthority(t, second, model.MerchantAgreementPartyType, merchantID.UUID())
 
 	firstInput := AcceptInput{
 		CommandID:       uuid.New(),
@@ -327,13 +326,13 @@ func TestAcceptMultipleSignersActivatesAtRequiredCount(t *testing.T) {
 		Evidence:        []byte(`{"locale":"fa"}`),
 	}
 
-	out, err := h.uc.Accept(ctx, firstInput)
+	out, err := h.accept(ctx, firstInput)
 	require.NoError(t, err)
 	require.Equal(t, model.PendingAcceptanceAgreementStatus, out.Agreement.Status)
 	require.NotNil(t, out.Acceptance)
 	require.Nil(t, out.Decision, "no decision before the last required acceptance")
 
-	replay, err := h.uc.Accept(ctx, AcceptInput{
+	replay, err := h.accept(ctx, AcceptInput{
 		CommandID:       uuid.New(),
 		AgreementID:     generated.Agreement.ID,
 		Signer:          first,
@@ -345,7 +344,7 @@ func TestAcceptMultipleSignersActivatesAtRequiredCount(t *testing.T) {
 	require.Equal(t, out.Acceptance.ID, replay.Acceptance.ID)
 	require.Len(t, h.agreements.acceptances, 1, "the same signer never counts twice")
 
-	last, err := h.uc.Accept(ctx, AcceptInput{
+	last, err := h.accept(ctx, AcceptInput{
 		CommandID:       uuid.New(),
 		AgreementID:     generated.Agreement.ID,
 		Signer:          second,
@@ -358,7 +357,7 @@ func TestAcceptMultipleSignersActivatesAtRequiredCount(t *testing.T) {
 	require.Equal(t, model.AgreementActivatedDecisionReason, lastReason(h.decisions))
 	require.True(t, last.Agreement.IsEffectiveAt(h.now))
 
-	_, err = h.uc.Accept(ctx, AcceptInput{
+	_, err = h.accept(ctx, AcceptInput{
 		CommandID:       uuid.New(),
 		AgreementID:     generated.Agreement.ID,
 		Signer:          model.SubjectID(uuid.New()),
@@ -380,8 +379,8 @@ func TestAcceptCommandIDReuseWithDifferentSignerConflicts(t *testing.T) {
 	generated, merchantID := h.merchantAgreement(t, 1)
 	first := model.SubjectID(uuid.New())
 	second := model.SubjectID(uuid.New())
-	h.approvedAuthority(first, model.MerchantAgreementPartyType, merchantID.UUID())
-	h.approvedAuthority(second, model.MerchantAgreementPartyType, merchantID.UUID())
+	h.approvedAuthority(t, first, model.MerchantAgreementPartyType, merchantID.UUID())
+	h.approvedAuthority(t, second, model.MerchantAgreementPartyType, merchantID.UUID())
 
 	commandID := uuid.New()
 	input := AcceptInput{
@@ -392,16 +391,16 @@ func TestAcceptCommandIDReuseWithDifferentSignerConflicts(t *testing.T) {
 		TemplateVersion: generated.Agreement.TemplateVersion,
 	}
 
-	_, err := h.uc.Accept(ctx, input)
+	_, err := h.accept(ctx, input)
 	require.NoError(t, err)
 
-	replay, err := h.uc.Accept(ctx, input)
+	replay, err := h.accept(ctx, input)
 	require.NoError(t, err)
 	require.True(t, replay.Replayed)
 
 	input.Signer = second
 
-	_, err = h.uc.Accept(ctx, input)
+	_, err = h.accept(ctx, input)
 	requireCode(t, err, cerr.CodeIdempotencyConflict)
 }
 
@@ -412,7 +411,7 @@ func TestDocumentIsImmutableAfterAcceptance(t *testing.T) {
 
 	generated, merchantID := h.merchantAgreement(t, 1)
 	signer := model.SubjectID(uuid.New())
-	h.approvedAuthority(signer, model.MerchantAgreementPartyType, merchantID.UUID())
+	h.approvedAuthority(t, signer, model.MerchantAgreementPartyType, merchantID.UUID())
 
 	before, err := h.uc.GetDocument(ctx, generated.Agreement.ID)
 	require.NoError(t, err)
@@ -422,7 +421,7 @@ func TestDocumentIsImmutableAfterAcceptance(t *testing.T) {
 	// already generated document.
 	h.publishAndActivate(t, template.ID, `<html><body>NEW WORDING {{.Party.name}}</body></html>`)
 
-	_, err = h.uc.Accept(ctx, AcceptInput{
+	_, err = h.accept(ctx, AcceptInput{
 		CommandID:       uuid.New(),
 		AgreementID:     generated.Agreement.ID,
 		Signer:          signer,
@@ -490,9 +489,9 @@ func TestExpireAndTerminate(t *testing.T) {
 	require.NoError(t, err)
 
 	signer := model.SubjectID(uuid.New())
-	h.approvedAuthority(signer, model.MerchantAgreementPartyType, merchantID.UUID())
+	h.approvedAuthority(t, signer, model.MerchantAgreementPartyType, merchantID.UUID())
 
-	_, err = h.uc.Accept(ctx, AcceptInput{
+	_, err = h.accept(ctx, AcceptInput{
 		CommandID:       uuid.New(),
 		AgreementID:     generated.Agreement.ID,
 		Signer:          signer,
@@ -535,7 +534,7 @@ func TestExpireAndTerminate(t *testing.T) {
 	require.Equal(t, model.TerminatedAgreementStatus, terminated.Agreement.Status)
 	require.Equal(t, "AGREEMENT_TERMINATED,LEGAL_REQUEST", lastReason(h.decisions))
 
-	_, err = h.uc.Accept(ctx, AcceptInput{
+	_, err = h.accept(ctx, AcceptInput{
 		CommandID:       uuid.New(),
 		AgreementID:     pending.Agreement.ID,
 		Signer:          signer,

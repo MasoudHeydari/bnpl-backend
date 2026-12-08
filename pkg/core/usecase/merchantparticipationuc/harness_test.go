@@ -21,6 +21,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
+	"github.com/parstis/bnpl-backend/test/support/commandreceiptfixture"
 )
 
 const notificationDestination = "bnpl.merchant.participation.v1"
@@ -110,6 +111,9 @@ func newHarness(t *testing.T, destination string) *harness {
 		&fakeIDs{},
 		adapterclock.NewFixed(now, time.UTC),
 		destination,
+		commandreceiptfixture.New(),
+		&fakeReferenceVersions{},
+		&fakeEvidence{},
 	)
 	require.NoError(t, err)
 
@@ -555,3 +559,20 @@ func (f *fakeRequests) count() int {
 type assertErr string
 
 func (e assertErr) Error() string { return string(e) }
+
+type fakeReferenceVersions struct {
+	repo.MerchantReferenceVersionTxQueryer
+}
+
+func (f *fakeReferenceVersions) Tx(repo.Tx) repo.MerchantReferenceVersionTxQueryer { return f }
+func (*fakeReferenceVersions) Observe(_ context.Context, row repo.MerchantReferenceVersion) (int64, error) {
+	return row.Version, nil
+}
+
+type fakeEvidence struct {
+	repo.ManagedPolicy
+	repo.ManagedPolicyTx
+}
+
+func (f *fakeEvidence) Tx(repo.Tx) repo.ManagedPolicyTx                                { return f }
+func (*fakeEvidence) InsertDecisionReason(context.Context, model.DecisionReason) error { return nil }

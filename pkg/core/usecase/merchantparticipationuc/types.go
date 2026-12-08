@@ -64,6 +64,9 @@ type SubmitOutput struct {
 
 // StartReviewInput picks a request up for review.
 type StartReviewInput struct {
+	// CommandID is retained across retries of this command.
+	CommandID uuid.UUID
+
 	// Auth is the trusted gateway authentication context of the reviewer.
 	Auth permission.AuthContext
 
@@ -95,13 +98,12 @@ type ReviewOutput struct {
 	// Request is the participation request after the command.
 	Request model.MerchantParticipationRequest
 
-	// Decision is the Decision recorded by Approve or Reject. It is nil for
+	// Decision records approval, rejection, activation, or suspension. It is nil for
 	// StartReview.
 	Decision *model.Decision
 
 	// MerchantProfile is the BNPL merchant profile created or linked by
-	// Approve. It is nil for other commands. Its status is never active as a
-	// result of approval: approval does not activate credit sales.
+	// Approve or updated by Activate/Suspend. Approval never activates credit sales.
 	MerchantProfile *model.MerchantProfile
 
 	// Replayed reports that the command was already applied.

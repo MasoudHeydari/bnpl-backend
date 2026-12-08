@@ -97,7 +97,7 @@ func (uc *UseCase) authorizeOperator(
 		return fmt.Errorf("%s: find signing authority: %w", op, err)
 	}
 
-	if !authority.CanSign(actor, model.BusinessPartnerAgreementPartyType, partnerID.UUID(), now) {
+	if !authority.HasPartyBinding(actor, model.BusinessPartnerAgreementPartyType, partnerID.UUID(), now) {
 		return cerr.Forbidden(
 			fmt.Errorf("%s: operator authority is not valid for the business partner", op),
 		)

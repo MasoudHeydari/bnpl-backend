@@ -21,7 +21,9 @@ type createPlanRequest struct {
 	Name string `json:"name" binding:"required,max=200" example:"Pay in 4 with first installment at purchase"`
 
 	// CreditKind is the registered credit kind the plan finances.
-	CreditKind model.CreditKind `json:"credit_kind" binding:"required" swaggertype:"string" example:"pay_in_installments"`
+	CreditKind         model.CreditKind `json:"credit_kind" binding:"required" swaggertype:"string" example:"pay_in_installments"`
+	CatalogVisible     *bool            `json:"catalog_visible,omitempty" example:"true"`
+	CatalogRequestable bool             `json:"catalog_requestable" example:"false"`
 }
 
 type createVersionRequest struct {
@@ -36,14 +38,16 @@ type createVersionRequest struct {
 }
 
 type planResponse struct {
-	ID             model.FinancingPlanID     `json:"id" swaggertype:"string" format:"uuid" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"`
-	Code           string                    `json:"code" example:"pay_in_4_upfront"`
-	Name           string                    `json:"name" example:"Pay in 4 with first installment at purchase"`
-	CreditKind     model.CreditKind          `json:"credit_kind" swaggertype:"string" example:"pay_in_installments"`
-	Status         model.FinancingPlanStatus `json:"status" swaggertype:"string" enums:"draft,active,retired" example:"active"`
-	CurrentVersion int                       `json:"current_version" example:"1"`
-	CreatedAt      time.Time                 `json:"created_at" example:"2026-12-05T10:00:00Z"`
-	UpdatedAt      time.Time                 `json:"updated_at" example:"2026-12-05T10:00:00Z"`
+	ID                 model.FinancingPlanID     `json:"id" swaggertype:"string" format:"uuid" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"`
+	Code               string                    `json:"code" example:"pay_in_4_upfront"`
+	Name               string                    `json:"name" example:"Pay in 4 with first installment at purchase"`
+	CreditKind         model.CreditKind          `json:"credit_kind" swaggertype:"string" example:"pay_in_installments"`
+	Status             model.FinancingPlanStatus `json:"status" swaggertype:"string" enums:"draft,active,retired" example:"active"`
+	CurrentVersion     int                       `json:"current_version" example:"1"`
+	CreatedAt          time.Time                 `json:"created_at" example:"2026-12-05T10:00:00Z"`
+	UpdatedAt          time.Time                 `json:"updated_at" example:"2026-12-05T10:00:00Z"`
+	CatalogVisible     bool                      `json:"catalog_visible" example:"true"`
+	CatalogRequestable bool                      `json:"catalog_requestable" example:"false"`
 }
 
 type versionResponse struct {
@@ -72,14 +76,16 @@ type listResponse struct {
 
 func toPlanResponse(plan model.FinancingPlan) planResponse {
 	return planResponse{
-		ID:             plan.ID,
-		Code:           plan.Code,
-		Name:           plan.Name,
-		CreditKind:     plan.CreditKind,
-		Status:         plan.Status,
-		CurrentVersion: plan.CurrentVersion,
-		CreatedAt:      plan.CreatedAt,
-		UpdatedAt:      plan.UpdatedAt,
+		ID:                 plan.ID,
+		Code:               plan.Code,
+		Name:               plan.Name,
+		CreditKind:         plan.CreditKind,
+		Status:             plan.Status,
+		CurrentVersion:     plan.CurrentVersion,
+		CatalogVisible:     plan.CatalogVisible,
+		CatalogRequestable: plan.CatalogRequestable,
+		CreatedAt:          plan.CreatedAt,
+		UpdatedAt:          plan.UpdatedAt,
 	}
 }
 

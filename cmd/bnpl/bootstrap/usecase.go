@@ -7,9 +7,11 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
@@ -951,6 +953,10 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct agreement use case: %w", op, err)
 	}
 
+	if err := agreementUseCase.WithLifecycleRepositories(a.Repos.MerchantProfile, commandreceiptrp.New()); err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct agreement lifecycle: %w", op, err)
+	}
+
 	merchantAgreementAccess, err := agreementuc.NewMerchantAccess(
 		agreementUseCase,
 		a.Pool,
@@ -1008,8 +1014,41 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct managed runtime: %w", op, err)
 	}
 
+	generationSource, err := agreementuc.NewAuthoritativeGenerationSource(
+		a.Pool, a.Repos.MerchantProfile, a.Repos.BusinessPartner, a.Repos.FinancingPlan,
+		a.External.MerchantReferenceClient, a.External.IdentityOrganizationClient, managedRuntime,
+		agreementIssuerFactsFromEnvironment(), a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct agreement generation source: %w", op, err)
+	}
+
+	if err = agreementUseCase.ConfigureGeneration(generationSource, commandreceiptrp.New()); err != nil {
+		return UseCases{}, fmt.Errorf("%s: wire agreement generation: %w", op, err)
+	}
+
 	if err = managedRuntime.WithCheckoutHistory(a.Repos.CheckoutDecisionAllocation, a.Repos.FinancingPlan); err != nil {
 		return UseCases{}, fmt.Errorf("%s: wire checkout policy history: %w", op, err)
+	}
+
+	finalMerchantAdmission, err := merchantadmission.New(
+		a.Repos.MerchantProfile,
+		a.Repos.MerchantOutlet,
+		a.Repos.FinancingPlan,
+		a.Repos.MerchantFinancingEligibility,
+		a.Repos.MerchantPurchaseChannelEligibility,
+		a.Repos.Agreement,
+		a.Repos.MerchantReferenceVersions,
+		admissionReference,
+		a.Infrastructure.Clock,
+		managedRuntime,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: configure final merchant admission: %w", op, err)
+	}
+
+	if err := contractUseCase.WithMerchantAdmission(finalMerchantAdmission); err != nil {
+		return UseCases{}, fmt.Errorf("%s: wire final merchant admission: %w", op, err)
 	}
 
 	// The managed policy runtime is mandatory. A use case that cannot be wired
@@ -1050,6 +1089,10 @@ func (a *App) NewUseCases() (UseCases, error) {
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct merchant settlement use case: %w", op, err)
+	}
+
+	if err = merchantSettlementUseCase.WithAgreementTerms(a.Repos.Agreement, managedRuntime); err != nil {
+		return UseCases{}, fmt.Errorf("%s: wire signed terms into merchant settlement: %w", op, err)
 	}
 
 	// Activation and cancellation share one settlement instance; the
@@ -1103,9 +1146,16 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.DomainUUIDGenerator,
 		a.Infrastructure.Clock,
 		"",
+		commandreceiptrp.New(),
+		a.Repos.MerchantReferenceVersions,
+		a.Repos.ManagedPolicy,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct merchant participation use case: %w", op, err)
+	}
+
+	if err = merchantParticipationUseCase.WithActivationRepositories(a.Repos.Agreement, merchantprofilerp.New()); err != nil {
+		return UseCases{}, fmt.Errorf("%s: wire merchant participation lifecycle: %w", op, err)
 	}
 
 	merchantEligibilityUseCase, err := merchanteligibilityuc.New(
@@ -1117,6 +1167,9 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.Decision,
 		a.Infrastructure.FingerprintHasher,
 		a.Infrastructure.Clock,
+		a.Repos.Agreement,
+		commandreceiptrp.New(),
+		a.Repos.ManagedPolicy,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct merchant eligibility use case: %w", op, err)

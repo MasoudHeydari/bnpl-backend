@@ -247,6 +247,9 @@ func TestPostgreSQLFirstInstallment_AtomicActivationWithFeesAndDiscount(t *testi
 		clock:                      adapterclock.NewFixed(now, time.UTC),
 		merchantSettlement:         merchantsettlementuc.Disabled{},
 	}
+	// The obligation and submitted payment predate participation suspension.
+	// A later authoritative result must settle it instead of invoking new admission.
+	f.exec(t, `UPDATE merchant_profiles SET status='suspended' WHERE id=(SELECT merchant_profile_id FROM contracts WHERE id=$1)`, f.contract)
 	input := ActivateFromFinancialCorePaymentResultInput{ContractID: model.ContractID(f.contract), InvoiceID: "invoice-first", PaymentIntentID: "intent-first", PaymentSessionID: "session-first", PaidAmountMinor: 115, Currency: model.IRRCurrency, PaidAt: now, EventID: uuid.NewString(), EventOccurredAt: now, PaymentStatus: model.SucceededFinancialPaymentResultStatus}
 	out, e := uc.ActivateFromFinancialCorePaymentResult(f.ctx, input)
 	require.NoError(t, e)

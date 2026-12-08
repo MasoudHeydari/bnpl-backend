@@ -13,7 +13,6 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/merchantparticipation"
-	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -33,33 +32,6 @@ const (
 	maxIdempotencyKeyRunes = 128
 )
 
-// referenceSnapshot freezes the Merchant Service facts seen at submit time. It
-// is evidence for reviewers, not an editable source of truth.
-type referenceSnapshot struct {
-	ExternalMerchantID string    `json:"external_merchant_id"`
-	TradeName          string    `json:"trade_name"`
-	CommercialStatus   string    `json:"commercial_status"`
-	AggregateVersion   int64     `json:"aggregate_version"`
-	CapturedAt         time.Time `json:"captured_at"`
-}
-
-// parseReferenceSnapshot decodes a stored snapshot; an empty or invalid
-// snapshot yields the zero value.
-func parseReferenceSnapshot(raw json.RawMessage) referenceSnapshot {
-	var snapshot referenceSnapshot
-
-	if len(raw) == 0 {
-		return snapshot
-	}
-
-	err := json.Unmarshal(raw, &snapshot)
-	if err != nil {
-		return referenceSnapshot{}
-	}
-
-	return snapshot
-}
-
 // effectiveIdempotencyKey scopes the caller key to the actor kind and merchant
 // so one merchant can never collide with another merchant's key.
 func effectiveIdempotencyKey(
@@ -76,27 +48,19 @@ func effectiveIdempotencyKey(
 	return "merchant-participation:" + actorKind.String() + ":" + merchantID.String() + ":" + trimmed
 }
 
-// payloadFingerprintMaterial canonicalizes the payload (sorted, de-ordered).
-func payloadFingerprintMaterial(payload model.MerchantParticipationRequestPayload) string {
-	plans := slices.Clone(payload.RequestedFinancingPlanCodes)
-	slices.Sort(plans)
-
-	channels := make([]string, 0, len(payload.RequestedPurchaseChannels))
-	for _, channel := range payload.RequestedPurchaseChannels {
-		channels = append(channels, string(channel))
+// canonicalPayload treats plan, channel, and outlet selections as sets.
+func canonicalPayload(payload model.MerchantParticipationRequestPayload) model.MerchantParticipationRequestPayload {
+	payload.RequestedFinancingPlanCodes = slices.Clone(payload.RequestedFinancingPlanCodes)
+	slices.Sort(payload.RequestedFinancingPlanCodes)
+	payload.RequestedPurchaseChannels = slices.Clone(payload.RequestedPurchaseChannels)
+	slices.Sort(payload.RequestedPurchaseChannels)
+	payload.RequestedExternalOutletIDs = slices.Clone(payload.RequestedExternalOutletIDs)
+	slices.SortFunc(payload.RequestedExternalOutletIDs, func(a, b model.ExternalOutletID) int { return strings.Compare(a.String(), b.String()) })
+	if len(payload.RequestedExternalOutletIDs) == 0 {
+		payload.RequestedExternalOutletIDs = nil
 	}
-
-	slices.Sort(channels)
-
-	outlets := make([]string, 0, len(payload.RequestedExternalOutletIDs))
-	for _, outlet := range payload.RequestedExternalOutletIDs {
-		outlets = append(outlets, outlet.String())
-	}
-
-	slices.Sort(outlets)
-
-	return strings.Join(plans, ",") + "|" + strings.Join(channels, ",") + "|" +
-		strings.Join(outlets, ",") + "|" + strings.TrimSpace(payload.ApplicantNotes)
+	payload.ApplicantNotes = strings.TrimSpace(payload.ApplicantNotes)
+	return payload
 }
 
 // fingerprint hashes versioned material into a validated storable fingerprint.
@@ -169,46 +133,6 @@ func validatePayloadInput(op string, payload model.MerchantParticipationRequestP
 	return nil
 }
 
-// fetchReferenceSnapshot reads Merchant Reference facts outside any
-// transaction and freezes them.
-func (uc *UseCase) fetchReferenceSnapshot(
-	ctx context.Context,
-	merchantID model.ExternalMerchantID,
-	now time.Time,
-) (json.RawMessage, error) {
-	const op = "merchantparticipationuc.UseCase.fetchReferenceSnapshot"
-
-	ref, err := uc.reference.GetMerchant(ctx, merchantID)
-	if err != nil {
-		if errors.Is(err, merchant.ErrReferenceNotFound) {
-			return nil, cerr.ResourceNotFound(fmt.Errorf("%s: merchant reference: %w", op, err))
-		}
-
-		return nil, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: read merchant reference: %w", op, err))
-	}
-
-	if ref.MerchantID != merchantID {
-		return nil, cerr.ResourceNotFound(fmt.Errorf("%s: reference identity mismatch", op))
-	}
-
-	if ref.CommercialStatus == merchant.OperationalStatusClosed {
-		return nil, cerr.Conflict(fmt.Errorf("%s: merchant is closed", op))
-	}
-
-	raw, err := json.Marshal(referenceSnapshot{
-		ExternalMerchantID: merchantID.String(),
-		TradeName:          strings.TrimSpace(ref.TradeName),
-		CommercialStatus:   string(ref.CommercialStatus),
-		AggregateVersion:   ref.AggregateVersion,
-		CapturedAt:         now,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("%s: marshal snapshot: %w", op, err)
-	}
-
-	return raw, nil
-}
-
 // decisionSpec describes a Decision to record.
 type decisionSpec struct {
 	outcome     model.DecisionOutcome
@@ -256,34 +180,6 @@ func recordDecision(
 	}
 
 	return decision, nil
-}
-
-// findDecisionReplay returns the Decision already recorded for a command key.
-// A recorded Decision with a different fingerprint is an idempotency conflict.
-func findDecisionReplay(
-	ctx context.Context,
-	decisionQ repo.DecisionTxQueryer,
-	key string,
-	fingerprint string,
-) (model.Decision, bool, error) {
-	const op = "merchantparticipationuc.findDecisionReplay"
-
-	existing, err := decisionQ.GetByIdempotencyKey(ctx, key)
-	if err != nil {
-		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return model.Decision{}, false, nil
-		}
-
-		return model.Decision{}, false, fmt.Errorf("%s: load decision: %w", op, err)
-	}
-
-	if existing.IdempotencyFingerprint != fingerprint {
-		return model.Decision{}, false, idempotencyConflict(
-			fmt.Errorf("%s: command id reused with different inputs", op),
-		)
-	}
-
-	return existing, true, nil
 }
 
 // publishEvent writes the optional notification event to the outbox inside the

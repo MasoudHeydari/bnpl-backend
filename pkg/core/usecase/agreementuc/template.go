@@ -7,8 +7,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -17,6 +21,12 @@ const MaxTemplateHTMLBytes = 512 << 10
 
 // CreateTemplateInput describes a new Agreement Template.
 type CreateTemplateInput struct {
+	// CommandID is retained across retries of this command.
+	CommandID uuid.UUID
+
+	// Scope contains the authenticated tenant and context, not body data.
+	Scope permission.AuthContext
+
 	// Code is the unique stable machine code.
 	Code string
 
@@ -56,27 +66,30 @@ func (uc *UseCase) CreateTemplate(
 		return model.AgreementTemplate{}, mapDomainError(fmt.Errorf("%s: %w", op, err))
 	}
 
-	var created model.AgreementTemplate
+	input.Code, input.Name = candidate.Code, candidate.Name
 
-	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		agreementQ := uc.agreements.Tx(tx)
+	// Credentials are not request data and permissions must not affect the
+	// fingerprint. The gateway authorizes every attempt independently.
+	input.Scope = permission.AuthContext{TenantID: input.Scope.TenantID, ContextID: input.Scope.ContextID}
 
-		var err error
+	created, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "agreement_template.createtemplate.v1", input,
+		func(ctx context.Context, tx repo.Tx) (model.AgreementTemplate, error) {
+			agreementQ := uc.agreements.Tx(tx)
 
-		created, err = agreementQ.CreateTemplate(ctx, repo.CreateAgreementTemplateParams{
-			Code:          candidate.Code,
-			AgreementType: candidate.AgreementType,
-			Name:          candidate.Name,
-			Status:        candidate.Status,
-			CreatedBy:     candidate.CreatedBy,
-			CreatedAt:     now,
+			created, err := agreementQ.CreateTemplate(ctx, repo.CreateAgreementTemplateParams{
+				Code:          candidate.Code,
+				AgreementType: candidate.AgreementType,
+				Name:          candidate.Name,
+				Status:        candidate.Status,
+				CreatedBy:     candidate.CreatedBy,
+				CreatedAt:     now,
+			})
+			if err != nil {
+				return model.AgreementTemplate{}, fmt.Errorf("%s: create template: %w", op, err)
+			}
+
+			return created, nil
 		})
-		if err != nil {
-			return fmt.Errorf("%s: create template: %w", op, err)
-		}
-
-		return nil
-	})
 	if err != nil {
 		return model.AgreementTemplate{}, err
 	}
@@ -86,6 +99,12 @@ func (uc *UseCase) CreateTemplate(
 
 // CreateVersionInput describes a new draft template version.
 type CreateVersionInput struct {
+	// CommandID is retained across retries of this command.
+	CommandID uuid.UUID
+
+	// Scope contains the authenticated tenant and context, not body data.
+	Scope permission.AuthContext
+
 	// TemplateID identifies the owning template.
 	TemplateID model.AgreementTemplateID
 
@@ -133,32 +152,35 @@ func (uc *UseCase) CreateVersion(
 		)
 	}
 
-	var created model.AgreementTemplateVersion
+	// Credentials are not request data and permissions must not affect the
+	// fingerprint. The gateway authorizes every attempt independently.
+	input.Scope = permission.AuthContext{TenantID: input.Scope.TenantID, ContextID: input.Scope.ContextID}
 
-	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		agreementQ := uc.agreements.Tx(tx)
+	created, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "agreement_template.createversion.v1", input,
+		func(ctx context.Context, tx repo.Tx) (model.AgreementTemplateVersion, error) {
+			agreementQ := uc.agreements.Tx(tx)
 
-		templateRow, err := agreementQ.LockTemplateByID(ctx, input.TemplateID)
-		if err != nil {
-			return fmt.Errorf("%s: lock template: %w", op, err)
-		}
+			templateRow, err := agreementQ.LockTemplateByID(ctx, input.TemplateID)
+			if err != nil {
+				return model.AgreementTemplateVersion{}, fmt.Errorf("%s: lock template: %w", op, err)
+			}
 
-		if templateRow.Status == model.RetiredAgreementTemplateStatus {
-			return cerr.Conflict(fmt.Errorf("%s: template is retired", op))
-		}
+			if templateRow.Status == model.RetiredAgreementTemplateStatus {
+				return model.AgreementTemplateVersion{}, cerr.Conflict(fmt.Errorf("%s: template is retired", op))
+			}
 
-		created, err = agreementQ.CreateTemplateVersion(ctx, repo.CreateAgreementTemplateVersionParams{
-			TemplateID: templateRow.ID,
-			HTMLBody:   input.HTMLBody,
-			CreatedBy:  input.Actor,
-			CreatedAt:  uc.clock.Now(),
+			created, err := agreementQ.CreateTemplateVersion(ctx, repo.CreateAgreementTemplateVersionParams{
+				TemplateID: templateRow.ID,
+				HTMLBody:   input.HTMLBody,
+				CreatedBy:  input.Actor,
+				CreatedAt:  uc.clock.Now(),
+			})
+			if err != nil {
+				return model.AgreementTemplateVersion{}, fmt.Errorf("%s: create version: %w", op, err)
+			}
+
+			return created, nil
 		})
-		if err != nil {
-			return fmt.Errorf("%s: create version: %w", op, err)
-		}
-
-		return nil
-	})
 	if err != nil {
 		return model.AgreementTemplateVersion{}, err
 	}
@@ -168,6 +190,12 @@ func (uc *UseCase) CreateVersion(
 
 // PublishVersionInput identifies the draft version to publish.
 type PublishVersionInput struct {
+	// CommandID is retained across retries of this command.
+	CommandID uuid.UUID
+
+	// Scope contains the authenticated tenant and context, not body data.
+	Scope permission.AuthContext
+
 	// TemplateID identifies the owning template.
 	TemplateID model.AgreementTemplateID
 
@@ -198,37 +226,40 @@ func (uc *UseCase) PublishVersion(
 		return model.AgreementTemplateVersion{}, cerr.InvalidArgument(fmt.Errorf("%s: actor is required", op))
 	}
 
-	var published model.AgreementTemplateVersion
+	// Credentials are not request data and permissions must not affect the
+	// fingerprint. The gateway authorizes every attempt independently.
+	input.Scope = permission.AuthContext{TenantID: input.Scope.TenantID, ContextID: input.Scope.ContextID}
 
-	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		agreementQ := uc.agreements.Tx(tx)
+	published, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "agreement_template.publishversion.v1", input,
+		func(ctx context.Context, tx repo.Tx) (model.AgreementTemplateVersion, error) {
+			agreementQ := uc.agreements.Tx(tx)
 
-		templateRow, err := agreementQ.LockTemplateByID(ctx, input.TemplateID)
-		if err != nil {
-			return fmt.Errorf("%s: lock template: %w", op, err)
-		}
+			templateRow, err := agreementQ.LockTemplateByID(ctx, input.TemplateID)
+			if err != nil {
+				return model.AgreementTemplateVersion{}, fmt.Errorf("%s: lock template: %w", op, err)
+			}
 
-		if templateRow.Status == model.RetiredAgreementTemplateStatus {
-			return cerr.Conflict(fmt.Errorf("%s: template is retired", op))
-		}
+			if templateRow.Status == model.RetiredAgreementTemplateStatus {
+				return model.AgreementTemplateVersion{}, cerr.Conflict(fmt.Errorf("%s: template is retired", op))
+			}
 
-		version, err := agreementQ.LockTemplateVersion(ctx, templateRow.ID, input.Version)
-		if err != nil {
-			return fmt.Errorf("%s: lock version: %w", op, err)
-		}
+			version, err := agreementQ.LockTemplateVersion(ctx, templateRow.ID, input.Version)
+			if err != nil {
+				return model.AgreementTemplateVersion{}, fmt.Errorf("%s: lock version: %w", op, err)
+			}
 
-		next, err := version.Publish(input.Actor, uc.clock.Now())
-		if err != nil {
-			return mapDomainError(fmt.Errorf("%s: %w", op, err))
-		}
+			next, err := version.Publish(input.Actor, uc.clock.Now())
+			if err != nil {
+				return model.AgreementTemplateVersion{}, mapDomainError(fmt.Errorf("%s: %w", op, err))
+			}
 
-		published, err = agreementQ.MarkTemplateVersionPublished(ctx, version.ID, *next.PublishedAt, *next.PublishedBy)
-		if err != nil {
-			return fmt.Errorf("%s: mark version published: %w", op, err)
-		}
+			published, err := agreementQ.MarkTemplateVersionPublished(ctx, version.ID, *next.PublishedAt, *next.PublishedBy)
+			if err != nil {
+				return model.AgreementTemplateVersion{}, fmt.Errorf("%s: mark version published: %w", op, err)
+			}
 
-		return nil
-	})
+			return published, nil
+		})
 	if err != nil {
 		return model.AgreementTemplateVersion{}, err
 	}
@@ -238,6 +269,15 @@ func (uc *UseCase) PublishVersion(
 
 // ActivateTemplateInput identifies the published version a template should use.
 type ActivateTemplateInput struct {
+	// Actor is the authenticated administrator.
+	Actor model.SubjectID
+
+	// CommandID is retained across retries of this command.
+	CommandID uuid.UUID
+
+	// Scope contains the authenticated tenant and context, not body data.
+	Scope permission.AuthContext
+
 	// TemplateID identifies the template.
 	TemplateID model.AgreementTemplateID
 
@@ -261,50 +301,55 @@ func (uc *UseCase) ActivateTemplate(
 		)
 	}
 
-	var activated model.AgreementTemplate
+	if input.Actor.IsZero() {
+		return model.AgreementTemplate{}, cerr.InvalidArgument(fmt.Errorf("%s: actor is required", op))
+	}
 
-	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		agreementQ := uc.agreements.Tx(tx)
+	// Credentials are not request data and permissions must not affect the
+	// fingerprint. The gateway authorizes every attempt independently.
+	input.Scope = permission.AuthContext{TenantID: input.Scope.TenantID, ContextID: input.Scope.ContextID}
 
-		templateRow, err := agreementQ.LockTemplateByID(ctx, input.TemplateID)
-		if err != nil {
-			return fmt.Errorf("%s: lock template: %w", op, err)
-		}
+	activated, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "agreement_template.activatetemplate.v1", input,
+		func(ctx context.Context, tx repo.Tx) (model.AgreementTemplate, error) {
+			agreementQ := uc.agreements.Tx(tx)
 
-		if templateRow.Status == model.RetiredAgreementTemplateStatus {
-			return cerr.Conflict(fmt.Errorf("%s: template is retired", op))
-		}
+			templateRow, err := agreementQ.LockTemplateByID(ctx, input.TemplateID)
+			if err != nil {
+				return model.AgreementTemplate{}, fmt.Errorf("%s: lock template: %w", op, err)
+			}
 
-		version, err := agreementQ.GetTemplateVersion(ctx, templateRow.ID, input.Version)
-		if err != nil {
-			return fmt.Errorf("%s: get version: %w", op, err)
-		}
+			if templateRow.Status == model.RetiredAgreementTemplateStatus {
+				return model.AgreementTemplate{}, cerr.Conflict(fmt.Errorf("%s: template is retired", op))
+			}
 
-		if !version.IsPublished() {
-			return cerr.Conflict(fmt.Errorf("%s: version %d is not published", op, input.Version))
-		}
+			version, err := agreementQ.GetTemplateVersion(ctx, templateRow.ID, input.Version)
+			if err != nil {
+				return model.AgreementTemplate{}, fmt.Errorf("%s: get version: %w", op, err)
+			}
 
-		if templateRow.Status == model.ActiveAgreementTemplateStatus &&
-			templateRow.CurrentVersion == input.Version {
-			activated = templateRow
+			if !version.IsPublished() {
+				return model.AgreementTemplate{}, cerr.Conflict(fmt.Errorf("%s: version %d is not published", op, input.Version))
+			}
 
-			return nil
-		}
+			if templateRow.Status == model.ActiveAgreementTemplateStatus &&
+				templateRow.CurrentVersion == input.Version {
+				return templateRow, nil
+			}
 
-		activated, err = agreementQ.UpdateTemplateLifecycle(
-			ctx,
-			templateRow.ID,
-			templateRow.Name,
-			model.ActiveAgreementTemplateStatus,
-			input.Version,
-			uc.clock.Now(),
-		)
-		if err != nil {
-			return fmt.Errorf("%s: update template lifecycle: %w", op, err)
-		}
+			activated, err := agreementQ.UpdateTemplateLifecycle(
+				ctx,
+				templateRow.ID,
+				templateRow.Name,
+				model.ActiveAgreementTemplateStatus,
+				input.Version,
+				uc.clock.Now(),
+			)
+			if err != nil {
+				return model.AgreementTemplate{}, fmt.Errorf("%s: update template lifecycle: %w", op, err)
+			}
 
-		return nil
-	})
+			return activated, nil
+		})
 	if err != nil {
 		return model.AgreementTemplate{}, err
 	}

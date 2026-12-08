@@ -23,7 +23,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/objectstorage"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/commandreceiptfixture"
 )
 
 var testNow = time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
@@ -324,6 +326,16 @@ func (q agreementQ) MarkTemplateVersionPublished(
 	return model.AgreementTemplateVersion{}, notFound()
 }
 
+func (q agreementQ) GetGenerationByCommandID(_ context.Context, id uuid.UUID) (model.Agreement, error) {
+	for _, row := range q.s.agreements {
+		if row.GenerationCommandID != nil && *row.GenerationCommandID == id {
+			return row, nil
+		}
+	}
+
+	return model.Agreement{}, notFound()
+}
+
 func (q agreementQ) Create(_ context.Context, params repo.CreateAgreementParams) (model.Agreement, error) {
 	agreement := model.Agreement{
 		ID:                      model.AgreementID(uuid.New()),
@@ -334,6 +346,10 @@ func (q agreementQ) Create(_ context.Context, params repo.CreateAgreementParams)
 		MerchantProfileID:       params.MerchantProfileID,
 		BusinessPartnerID:       params.BusinessPartnerID,
 		Status:                  params.Status,
+		ChangeKind:              params.ChangeKind,
+		PredecessorID:           params.PredecessorID,
+		GenerationCommandID:     params.GenerationCommandID,
+		GenerationFingerprint:   params.GenerationFingerprint,
 		PartySnapshot:           params.PartySnapshot,
 		TermsSnapshot:           params.TermsSnapshot,
 		GuaranteedLimitMinor:    params.GuaranteedLimitMinor,
@@ -367,6 +383,10 @@ func (q agreementQ) UpdateStatus(
 	}
 
 	agreement.Status = status
+	if status == model.ActiveAgreementStatus && agreement.GoverningSince == nil {
+		agreement.GoverningSince = &updatedAt
+	}
+
 	agreement.LastDecisionID = lastDecisionID
 	agreement.UpdatedAt = updatedAt
 	q.s.agreements[id] = agreement
@@ -448,7 +468,7 @@ func (q authorityQ) FindApprovedForSigner(
 	at time.Time,
 ) (model.SigningAuthority, error) {
 	for _, item := range q.s.items {
-		if item.CanSign(subjectID, partyType, partyID, at) {
+		if item.HasPartyBinding(subjectID, partyType, partyID, at) {
 			return item, nil
 		}
 	}
@@ -469,20 +489,29 @@ func (q authorityQ) ListByParty(
 	return nil, errors.New("not used")
 }
 
-func (q authorityQ) ListBySubject(
-	context.Context,
-	model.SubjectID,
-	model.SigningAuthorityStatus,
-) ([]model.SigningAuthority, error) {
-	return nil, errors.New("not used")
+func (q authorityQ) ListBySubject(_ context.Context, subject model.SubjectID, status model.SigningAuthorityStatus) ([]model.SigningAuthority, error) {
+	var out []model.SigningAuthority
+	for _, a := range q.s.items {
+		if a.SubjectID == subject && (status == "" || a.Status == status) {
+			out = append(out, a)
+		}
+	}
+
+	return out, nil
 }
 
 func (q authorityQ) Create(context.Context, repo.CreateSigningAuthorityParams) (model.SigningAuthority, error) {
 	return model.SigningAuthority{}, errors.New("not used")
 }
 
-func (q authorityQ) LockByID(context.Context, model.SigningAuthorityID) (model.SigningAuthority, error) {
-	return model.SigningAuthority{}, errors.New("not used")
+func (q authorityQ) LockByID(_ context.Context, id model.SigningAuthorityID) (model.SigningAuthority, error) {
+	for _, a := range q.s.items {
+		if a.ID == id {
+			return a, nil
+		}
+	}
+
+	return model.SigningAuthority{}, notFound()
 }
 
 func (q authorityQ) UpdateDetails(
@@ -588,10 +617,13 @@ func (q decisionQ) Create(
 type memoryStore struct {
 	mu       sync.Mutex
 	objects  map[string][]byte
+	info     map[string]objectstorage.ObjectInfo
 	disabled bool
 }
 
-func newMemoryStore() *memoryStore { return &memoryStore{objects: map[string][]byte{}} }
+func newMemoryStore() *memoryStore {
+	return &memoryStore{objects: map[string][]byte{}, info: map[string]objectstorage.ObjectInfo{}}
+}
 
 func (s *memoryStore) Disabled() bool { return s.disabled }
 
@@ -600,7 +632,7 @@ func (s *memoryStore) PutIfAbsent(
 	key string,
 	body io.Reader,
 	size int64,
-	_ objectstorage.PutOptions,
+	options objectstorage.PutOptions,
 ) (objectstorage.ObjectInfo, error) {
 	if s.disabled {
 		return objectstorage.ObjectInfo{}, objectstorage.ErrDisabled
@@ -623,8 +655,9 @@ func (s *memoryStore) PutIfAbsent(
 	}
 
 	s.objects[key] = data
+	s.info[key] = objectstorage.ObjectInfo{Key: key, Size: size, ContentType: options.ContentType, Metadata: options.Metadata}
 
-	return objectstorage.ObjectInfo{Key: key, Size: size}, nil
+	return s.info[key], nil
 }
 
 func (s *memoryStore) Get(_ context.Context, key string) (io.ReadCloser, objectstorage.ObjectInfo, error) {
@@ -636,7 +669,7 @@ func (s *memoryStore) Get(_ context.Context, key string) (io.ReadCloser, objects
 		return nil, objectstorage.ObjectInfo{}, objectstorage.ErrNotFound
 	}
 
-	return io.NopCloser(bytes.NewReader(data)), objectstorage.ObjectInfo{Key: key, Size: int64(len(data))}, nil
+	return io.NopCloser(bytes.NewReader(data)), s.info[key], nil
 }
 
 func (s *memoryStore) Head(_ context.Context, key string) (objectstorage.ObjectInfo, error) {
@@ -684,7 +717,8 @@ func (r *stubRenderer) RenderHTML(_ context.Context, html string) ([]byte, error
 
 	r.calls = append(r.calls, html)
 
-	return []byte("%PDF-1.7\n% stub " + strconv.Itoa(len(r.calls)) + "\n" + html), nil
+	body := "%PDF-1.7\n% stub " + strconv.Itoa(len(r.calls)) + "\n" + html + "\n"
+	return []byte(fmt.Sprintf("%sxref\n0 1\n0000000000 65535 f \ntrailer\n<</Size 1/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n", body, len(body))), nil
 }
 
 // ---- guarantee accounts ----
@@ -774,6 +808,10 @@ func (h *harness) newUseCase(t *testing.T, store objectstorage.Store, env model.
 	)
 	require.NoError(t, err)
 
+	require.NoError(t, uc.WithLifecycleRepositories(fakeMerchantLifecycleProfiles{}, commandreceiptfixture.New()))
+
+	require.NoError(t, uc.ConfigureGeneration(fixtureGenerationSource{}, commandreceiptfixture.New()))
+
 	return uc
 }
 
@@ -789,7 +827,7 @@ func (h *harness) activeTemplate(
 
 	ctx := context.Background()
 
-	template, err := h.uc.CreateTemplate(ctx, CreateTemplateInput{
+	template, err := h.uc.CreateTemplate(ctx, CreateTemplateInput{CommandID: uuid.New(),
 		Code:          code,
 		AgreementType: agreementType,
 		Name:          "Template " + code,
@@ -811,32 +849,33 @@ func (h *harness) publishAndActivate(
 
 	ctx := context.Background()
 
-	version, err := h.uc.CreateVersion(ctx, CreateVersionInput{TemplateID: templateID, HTMLBody: body, Actor: h.admin})
+	version, err := h.uc.CreateVersion(ctx, CreateVersionInput{CommandID: uuid.New(), TemplateID: templateID, HTMLBody: body, Actor: h.admin})
 	require.NoError(t, err)
 
-	_, err = h.uc.PublishVersion(ctx, PublishVersionInput{
+	_, err = h.uc.PublishVersion(ctx, PublishVersionInput{CommandID: uuid.New(),
 		TemplateID: templateID,
 		Version:    version.Version,
 		Actor:      h.admin,
 	})
 	require.NoError(t, err)
 
-	template, err := h.uc.ActivateTemplate(ctx, ActivateTemplateInput{TemplateID: templateID, Version: version.Version})
+	template, err := h.uc.ActivateTemplate(ctx, ActivateTemplateInput{CommandID: uuid.New(), Actor: h.admin, TemplateID: templateID, Version: version.Version})
 	require.NoError(t, err)
 
 	return template
 }
 
-const merchantTemplateBody = `<html lang="fa" dir="rtl"><body><h1>{{.Party.name}}</h1><p>{{.Terms.fee}}</p></body></html>`
+const merchantTemplateBody = `<html lang="fa" dir="rtl"><body><h1>{{.Party.name}}</h1><p>{{.Terms.currency}}</p></body></html>`
 
 func merchantGenerateInput(h *harness, merchantID model.MerchantProfileID, required int) GenerateInput {
 	return GenerateInput{
-		CommandID:               uuid.New(),
-		TemplateCode:            "merchant_coop",
-		AgreementType:           model.MerchantCooperationAgreementType,
-		MerchantProfileID:       &merchantID,
-		PartySnapshot:           []byte(`{"name":"فروشگاه نمونه"}`),
-		TermsSnapshot:           []byte(`{"fee":"۲٫۵٪"}`),
+		CommandID:         uuid.New(),
+		TemplateCode:      "merchant_coop",
+		AgreementType:     model.MerchantCooperationAgreementType,
+		MerchantProfileID: &merchantID,
+		MerchantTerms: MerchantTermsProposal{
+			PlanIDs: []model.FinancingPlanID{{1}}, Channels: []model.PurchaseChannel{model.OnlinePurchaseChannel},
+		},
 		RequiredAcceptanceCount: required,
 		Actor:                   h.admin,
 	}
@@ -854,20 +893,42 @@ func (h *harness) merchantAgreement(t *testing.T, required int) (Output, model.M
 	return out, merchantID
 }
 
-func (h *harness) approvedAuthority(
-	subject model.SubjectID,
-	partyType model.AgreementPartyType,
-	partyID uuid.UUID,
-) model.SigningAuthority {
+func (h *harness) approvedAuthority(t *testing.T, subject model.SubjectID, partyType model.AgreementPartyType, partyID uuid.UUID) model.SigningAuthority {
+	signerScope := model.SigningScope{Version: 1, AgreementType: model.MerchantCooperationAgreementType}
+	if partyType == model.BusinessPartnerAgreementPartyType {
+		signerScope.AgreementType = model.OrganizationalCreditGuaranteeAgreementType
+		signerScope.Currency = model.IRRCurrency
+	}
+
+	scope := mustJSON(t, signerScope)
+	validation := h.now.Add(-time.Hour)
+	review := h.now.Add(-time.Minute)
+	reviewer := model.SubjectID(uuid.New())
+	digest := strings.Repeat("a", 64)
 	return h.authorities.add(model.SigningAuthority{
-		SubjectID:         subject,
-		PartyType:         partyType,
-		PartyID:           partyID,
-		Title:             "CEO",
-		ValidFrom:         h.now.Add(-24 * time.Hour),
-		EvidenceReference: "registry-1",
-		Status:            model.ApprovedSigningAuthorityStatus,
+		SubjectID: subject, PartyType: partyType, PartyID: partyID, Title: "CEO", ValidFrom: h.now.Add(-24 * time.Hour),
+		EvidenceReference: "registry-1", EvidenceSource: "registry", EvidenceSHA256: digest,
+		EvidenceStorageKey: model.SigningAuthorityEvidenceKey(digest), SubmittedBy: &h.admin,
+		ValidatedBy: &h.admin, ValidatedAt: &validation, ReviewedBy: &reviewer, ReviewedAt: &review, Scope: scope,
+		Status: model.ApprovedSigningAuthorityStatus,
 	})
+}
+
+func (h *harness) accept(ctx context.Context, in AcceptInput) (Output, error) {
+	a := h.agreements.agreements[in.AgreementID]
+	in.partyType = a.PartyType
+	party, err := partyID(a)
+	if err != nil {
+		return Output{}, err
+	}
+
+	in.partyID = party
+	p := permission.AgreementsAcceptMerchant
+	if a.PartyType == model.BusinessPartnerAgreementPartyType {
+		p = permission.AgreementsAcceptBusinessPartner
+	}
+
+	return h.uc.Accept(permission.WithAuthContext(ctx, permission.AuthContext{SubjectID: in.Signer, Permissions: []string{p.Code}}), in)
 }
 
 func requireCode(t *testing.T, err error, code cerr.Code) {

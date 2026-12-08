@@ -108,6 +108,8 @@ bnpl:reports:read:merchant
 bnpl:settlements:read:merchant
 bnpl:signingauthorities:manage:any
 bnpl:signingauthorities:read:any
+bnpl:signingauthorities:review:any
+bnpl:signingauthorities:review:any
 bnpl:stores:read:any
 bnpl:stores:read:merchant
 ```

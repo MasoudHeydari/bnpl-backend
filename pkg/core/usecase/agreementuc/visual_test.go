@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,13 +25,13 @@ const persianCooperationTemplate = `<!doctype html><html lang="fa" dir="rtl"><he
 <style>body{direction:rtl;line-height:1.9;font-size:13px}h1{text-align:center}
 th,td{border:1px solid #444;padding:4px 8px}th{background:#e8eef7}thead{display:table-header-group}</style></head><body>
 <h1>قرارداد همکاری پذیرندگی خرید اعتباری</h1>
-<p>این قرارداد میان شرکت «پرداخت اعتباری» و <b>{{.Party.name}}</b> منعقد می‌شود. کارمزد توافق‌شده: {{.Terms.fee}}.</p>
-{{range $i := .Terms.clauses}}<h3>ماده {{$i}} - تعهدات طرفین</h3>
+<p>این قرارداد میان شرکت «پرداخت اعتباری» و <b>{{.Party.name}}</b> منعقد می‌شود. شرایط الزام‌آور در پیوست مالی آمده است.</p>
+{CLAUSES}<h3>ماده {{$i}} - تعهدات طرفین</h3>
 <p>پذیرنده متعهد می‌شود کالا و خدمات خریداران اعتباری را مطابق شرایط اعلام‌شده بدون دریافت هزینه اضافه ارائه کند و صورت‌حساب‌ها را در مهلت مقرر تسویه نماید. هرگونه تغییر در شرایط مالی تنها با توافق کتبی طرفین و ثبت در سامانه معتبر است.</p>
-{{end}}
+{END}
 <table><thead><tr><th>ردیف</th><th>طرح تسهیلات</th><th>سقف مبلغ (ریال)</th></tr></thead><tbody>
-{{range $i := .Terms.rows}}<tr><td>{{$i}}</td><td>طرح تقسیط شماره {{$i}}</td><td>{{$i}}۰۰۰۰۰۰</td></tr>
-{{end}}</tbody></table></body></html>`
+{ROWS}<tr><td>{{$i}}</td><td>طرح تقسیط شماره {{$i}}</td><td>{{$i}}۰۰۰۰۰۰</td></tr>
+{END}</tbody></table></body></html>`
 
 // persianGuaranteeTemplate is a multi-page RTL guarantee for a business partner.
 const persianGuaranteeTemplate = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
@@ -38,15 +39,40 @@ const persianGuaranteeTemplate = `<!doctype html><html lang="fa" dir="rtl"><head
 th,td{border:1px solid #444;padding:4px 8px}th{background:#f3e9d8}thead{display:table-header-group}</style></head><body>
 <h1>قرارداد ضمانت اعتبار سازمانی</h1>
 <p>شرکت <b>{{.Party.name}}</b> به‌عنوان شریک کسب‌وکار، سقف اعتبار سازمانی به مبلغ
-{{.GuaranteedLimitMinor}} {{.GuaranteedLimitCurrency}} را تضمین می‌کند. مرجع: {{.Terms.ref}}.</p>
-{{range $i := .Terms.clauses}}<h3>ماده {{$i}} - تعهدات ضامن</h3>
+{{.GuaranteedLimitMinor}} {{.GuaranteedLimitCurrency}} را تضمین می‌کند. مرجع: {{.AgreementID}}.</p>
+{CLAUSES}<h3>ماده {{$i}} - تعهدات ضامن</h3>
 <p>ضامن متعهد می‌شود مانده تعهدات اعتباری اعضای تحت پوشش را تا سقف تضمین پوشش دهد و
 هرگونه کاهش ظرفیت را پیش از تخصیص جدید به سامانه اعلام کند. BNPL / English IDs
 مانند Partner-{{$i}} در متن فارسی مجاز است.</p>
-{{end}}
+{END}
 <table><thead><tr><th>ردیف</th><th>شرح تعهد</th><th>سقف (ریال)</th></tr></thead><tbody>
-{{range $i := .Terms.rows}}<tr><td>{{$i}}</td><td>تعهد پوشش شماره {{$i}}</td><td>{{$i}}۵۰۰۰۰۰</td></tr>
-{{end}}</tbody></table></body></html>`
+{ROWS}<tr><td>{{$i}}</td><td>تعهد پوشش شماره {{$i}}</td><td>{{$i}}۵۰۰۰۰۰</td></tr>
+{END}</tbody></table></body></html>`
+
+// Repetition is a fixture property, not an admin-provided legal snapshot.
+func visualFixtureBody(input string, clauses, rows int) string {
+	expand := func(marker string, count int) {
+		before, after, ok := strings.Cut(input, marker)
+		if !ok {
+			return
+		}
+
+		body, rest, ok := strings.Cut(after, "{END}")
+		if !ok {
+			return
+		}
+
+		var repeated strings.Builder
+		for i := 1; i <= count; i++ {
+			repeated.WriteString(strings.ReplaceAll(body, "{{$i}}", strconv.Itoa(i)))
+		}
+
+		input = before + repeated.String() + rest
+	}
+	expand("{CLAUSES}", clauses)
+	expand("{ROWS}", rows)
+	return input
+}
 
 var visualPagePattern = regexp.MustCompile(`/Type\s*/Page[^s]`)
 
@@ -85,21 +111,10 @@ func TestGenerateAgreementVisualPersianPDF(t *testing.T) {
 	h.uc.renderer = renderer
 
 	t.Run("merchant cooperation", func(t *testing.T) {
-		h.activeTemplate(t, "merchant_coop_visual", model.MerchantCooperationAgreementType, persianCooperationTemplate)
-
-		clauses := make([]int, 0, 14)
-		for i := 1; i <= 14; i++ {
-			clauses = append(clauses, i)
-		}
-
-		rows := make([]int, 0, 60)
-		for i := 1; i <= 60; i++ {
-			rows = append(rows, i)
-		}
+		h.activeTemplate(t, "merchant_coop_visual", model.MerchantCooperationAgreementType, visualFixtureBody(persianCooperationTemplate, 14, 60))
 
 		input := merchantGenerateInput(h, model.MerchantProfileID{1}, 1)
 		input.TemplateCode = "merchant_coop_visual"
-		input.TermsSnapshot = mustJSON(t, map[string]any{"fee": "۲٫۵٪", "clauses": clauses, "rows": rows})
 
 		out, err := h.uc.GenerateAgreement(context.Background(), input)
 		require.NoError(t, err)
@@ -110,22 +125,11 @@ func TestGenerateAgreementVisualPersianPDF(t *testing.T) {
 	})
 
 	t.Run("business partner guarantee", func(t *testing.T) {
-		h.activeTemplate(t, "partner_guarantee_visual", model.OrganizationalCreditGuaranteeAgreementType, persianGuaranteeTemplate)
-
-		clauses := make([]int, 0, 12)
-		for i := 1; i <= 12; i++ {
-			clauses = append(clauses, i)
-		}
-
-		rows := make([]int, 0, 50)
-		for i := 1; i <= 50; i++ {
-			rows = append(rows, i)
-		}
+		h.activeTemplate(t, "partner_guarantee_visual", model.OrganizationalCreditGuaranteeAgreementType, visualFixtureBody(persianGuaranteeTemplate, 12, 50))
 
 		partnerID := model.BusinessPartnerID(uuid.New())
 		input := partnerGenerateInput(h, partnerID, 1)
 		input.TemplateCode = "partner_guarantee_visual"
-		input.TermsSnapshot = mustJSON(t, map[string]any{"ref": "GR-FA-001", "clauses": clauses, "rows": rows})
 
 		out, err := h.uc.GenerateAgreement(context.Background(), input)
 		require.NoError(t, err)
@@ -142,8 +146,6 @@ func partnerGenerateInput(h *harness, partnerID model.BusinessPartnerID, require
 		TemplateCode:            "partner_guarantee",
 		AgreementType:           model.OrganizationalCreditGuaranteeAgreementType,
 		BusinessPartnerID:       &partnerID,
-		PartySnapshot:           []byte(`{"name":"نمونه سازمانی"}`),
-		TermsSnapshot:           []byte(`{"ref":"GR-1"}`),
 		GuaranteedLimitMinor:    500_000_000,
 		GuaranteedLimitCurrency: model.IRRCurrency,
 		RequiredAcceptanceCount: required,

@@ -55,7 +55,7 @@ INSERT INTO merchant_reference_versions (
  aggregate_kind, aggregate_id, merchant_id, participation_request_id,
  version, event_version, event_fingerprint
 )
-VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 = '' THEN 0 ELSE $5 END, $6)
+VALUES ($1, $2, $3, $4, $5::bigint, CASE WHEN $6 = '' THEN 0::bigint ELSE $5::bigint END, $6)
 ON CONFLICT (aggregate_kind, aggregate_id) DO UPDATE SET
  version = GREATEST(merchant_reference_versions.version, EXCLUDED.version),
  participation_request_id = COALESCE(merchant_reference_versions.participation_request_id, EXCLUDED.participation_request_id),

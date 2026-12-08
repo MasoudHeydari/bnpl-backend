@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -473,6 +474,10 @@ func checkoutOfferUnavailableError(cause error) error {
 // Contract was committed for the current Decision (insufficient credit,
 // unusable credit account, or Decision/allocation no longer live).
 func isDeterministicOfferNoLongerHonorable(err error) bool {
+	if errors.Is(err, merchantadmission.ErrDenied) {
+		return true
+	}
+
 	var appErr *cerr.Error
 	if !errors.As(err, &appErr) {
 		return false

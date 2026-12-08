@@ -2,221 +2,278 @@ package merchanteligibilityuc
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// RequestFinancing records a merchant request for a financing plan.
-//
-// Only requestable plans may be requested (pay-in-4 today; monthly plans are
-// visible but not requestable). A request is never auto-approved. Requesting
-// again while a request is open is idempotent; requesting an approved or
-// suspended eligibility is a conflict; a rejected or revoked eligibility
-// reopens as requested.
+// RequestFinancing records a request for the exact version the merchant saw.
+// The command receipt is checked before any mutable profile or plan state.
 func (uc *UseCase) RequestFinancing(ctx context.Context, input RequestFinancingInput) (FinancingOutput, error) {
 	const op = "merchanteligibilityuc.UseCase.RequestFinancing"
-
-	merchantID, err := merchantFromAuth(op, input.Auth)
+	merchant, err := merchantFromAuth(op, input.Auth)
 	if err != nil {
 		return FinancingOutput{}, err
 	}
-
-	err = model.ValidateFinancingPlanCode(input.PlanCode)
-	if err != nil {
-		return FinancingOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: %w", op, err))
+	if err := model.ValidateFinancingPlanCode(input.PlanCode); err != nil {
+		return FinancingOutput{}, cerr.InvalidArgument(err)
 	}
 
-	var output FinancingOutput
+	if input.VersionID.IsZero() {
+		return FinancingOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: financing_plan_version_id is required", op))
+	}
 
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			profileQ := uc.merchantProfile.Tx(tx)
-			planQ := uc.financingPlan.Tx(tx)
-			eligibilityQ := uc.financingEligible.Tx(tx)
+	intent := struct {
+		Actor   model.SubjectID
+		Code    string
+		Version model.FinancingPlanVersionID
+	}{input.Auth.SubjectID, input.PlanCode, input.VersionID}
 
-			profile, err := requireRequestableProfile(ctx, profileQ, merchantID)
+	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID,
+		"merchant.financing.request", intent, func(ctx context.Context, tx repo.Tx) (FinancingOutput, error) {
+			profileQ, planQ := uc.merchantProfile.Tx(tx), uc.financingPlan.Tx(tx)
+			profile, err := profileQ.LockByMerchantID(ctx, merchant)
 			if err != nil {
-				return err
+				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					return FinancingOutput{}, cerr.Conflict(fmt.Errorf("%s: participation must be approved first", op))
+				}
+
+				return FinancingOutput{}, err
 			}
 
-			plan, err := planQ.GetByCode(ctx, input.PlanCode)
+			if profile.Status.IsTerminal() {
+				return FinancingOutput{}, cerr.Conflict(fmt.Errorf("%s: merchant cannot request financing eligibility", op))
+			}
+
+			lookup, err := planQ.GetByCode(ctx, input.PlanCode)
 			if err != nil {
-				return fmt.Errorf("%s: load financing plan: %w", op, err)
+				return FinancingOutput{}, err
 			}
 
-			version, err := planQ.GetVersionByNumber(ctx, plan.ID, plan.CurrentVersion)
+			plan, version, err := lockCurrentPlanVersion(ctx, planQ, lookup.ID, input.VersionID)
 			if err != nil {
-				return fmt.Errorf("%s: load financing plan version: %w", op, err)
+				return FinancingOutput{}, err
 			}
 
-			rule := model.CatalogRuleForFinancingPlan(plan, version.InstallmentCount)
-			if !rule.Requestable {
-				return cerr.Conflict(fmt.Errorf("%s: financing plan %q is not requestable", op, plan.Code))
+			if !model.CatalogRuleForFinancingPlan(plan, version).Requestable {
+				return FinancingOutput{}, cerr.Conflict(fmt.Errorf("%s: financing plan %q is not requestable", op, plan.Code))
 			}
 
+			q := uc.financingEligible.Tx(tx)
 			now := uc.clock.Now().UTC()
+			existing, err := q.LockByMerchantAndPlanVersion(ctx, profile.ID, plan.ID, version.ID)
+			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				created, err := q.Create(ctx, profile.ID, plan.ID, version.ID, model.RequestedEligibilityStatus, now)
+				return FinancingOutput{Eligibility: canonicalFinancingEligibility(created)}, err
+			}
 
-			existing, err := eligibilityQ.LockByMerchantAndPlan(ctx, profile.ID, plan.ID)
 			if err != nil {
-				if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-					return fmt.Errorf("%s: lock eligibility: %w", op, err)
-				}
-
-				created, createErr := eligibilityQ.Create(
-					ctx,
-					profile.ID,
-					plan.ID,
-					model.RequestedEligibilityStatus,
-					now,
-				)
-				if createErr != nil {
-					return fmt.Errorf("%s: create eligibility: %w", op, createErr)
-				}
-
-				output = FinancingOutput{Eligibility: created}
-
-				return nil
+				return FinancingOutput{}, err
 			}
 
 			switch existing.Status {
 			case model.RequestedEligibilityStatus:
-				output = FinancingOutput{Eligibility: existing, Replayed: true}
-
-				return nil
+				return FinancingOutput{Eligibility: canonicalFinancingEligibility(existing), Replayed: true}, nil
 
 			case model.RejectedEligibilityStatus, model.RevokedEligibilityStatus:
-				reopened, updateErr := eligibilityQ.UpdateStatus(
-					ctx,
-					existing.ID,
-					model.RequestedEligibilityStatus,
-					existing.LastDecisionID,
-					nil,
-					now,
-				)
-				if updateErr != nil {
-					return fmt.Errorf("%s: reopen eligibility: %w", op, updateErr)
-				}
-
-				output = FinancingOutput{Eligibility: reopened}
-
-				return nil
+				reopened, err := q.UpdateStatus(ctx, existing.ID, model.RequestedEligibilityStatus, existing.LastDecisionID, nil, now)
+				return FinancingOutput{Eligibility: canonicalFinancingEligibility(reopened)}, err
 
 			default:
-				return cerr.Conflict(
-					fmt.Errorf("%s: financing eligibility is already %s", op, existing.Status),
-				)
+				return FinancingOutput{}, cerr.Conflict(fmt.Errorf("%s: exact version eligibility is already %s", op, existing.Status))
 			}
 		})
-	})
-	if err != nil {
-		return FinancingOutput{}, err
-	}
-
-	return output, nil
+	output.Replayed = output.Replayed || replayed
+	return output, err
 }
 
-// DecideFinancing records an administrator decision (approve, reject, suspend,
-// or revoke) on a merchant financing eligibility with an immutable Decision.
-//
-// Approval never activates credit sales by itself. The command is idempotent
-// per command id.
-func (uc *UseCase) DecideFinancing(
-	ctx context.Context,
-	input DecideFinancingInput,
-) (DecideFinancingOutput, error) {
+// DecideFinancing records an accountable decision about the exact request
+// version. A delayed approval for a superseded version cannot enable the new
+// version. Old version revocations remain allowed and historized.
+func (uc *UseCase) DecideFinancing(ctx context.Context, input DecideFinancingInput) (DecideFinancingOutput, error) {
 	const op = "merchanteligibilityuc.UseCase.DecideFinancing"
-
 	admin, err := adminFromAuth(op, input.Auth)
 	if err != nil {
 		return DecideFinancingOutput{}, err
 	}
-
-	if input.MerchantProfileID.IsZero() || input.FinancingPlanID.IsZero() {
-		return DecideFinancingOutput{}, cerr.InvalidArgument(
-			fmt.Errorf("%s: merchant profile id and financing plan id are required", op),
-		)
+	if input.MerchantProfileID.IsZero() || input.FinancingPlanID.IsZero() || input.VersionID.IsZero() {
+		return DecideFinancingOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: merchant, financing plan and version ids are required", op))
 	}
-
 	spec, ok := input.Action.spec()
 	if !ok {
 		return DecideFinancingOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: unknown action %q", op, input.Action))
 	}
-
-	identity, err := uc.identity(
-		op,
-		"financing",
-		input.Action,
-		input.MerchantProfileID.String()+"/"+input.FinancingPlanID.String(),
-		input.CommandID,
-		input.ReasonCodes,
-	)
+	identity, err := uc.identity(op, "financing", input.Action, input.MerchantProfileID.String()+"/"+input.FinancingPlanID.String()+"/"+input.VersionID.String(), input.CommandID, input.ReasonCodes)
 	if err != nil {
 		return DecideFinancingOutput{}, err
 	}
+	intent := struct {
+		Actor    model.SubjectID
+		Merchant model.MerchantProfileID
+		Plan     model.FinancingPlanID
+		Version  model.FinancingPlanVersionID
+		Action   Action
+		Reasons  []string
+	}{admin, input.MerchantProfileID, input.FinancingPlanID, input.VersionID, input.Action, identity.reasons}
 
-	var output DecideFinancingOutput
-
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			eligibilityQ := uc.financingEligible.Tx(tx)
-			decisionQ := uc.decisions.Tx(tx)
-
-			eligibility, err := eligibilityQ.LockByMerchantAndPlan(ctx, input.MerchantProfileID, input.FinancingPlanID)
+	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID,
+		"merchant.financing.decide", intent, func(ctx context.Context, tx repo.Tx) (DecideFinancingOutput, error) {
+			profile, err := uc.merchantProfile.Tx(tx).LockByID(ctx, input.MerchantProfileID)
 			if err != nil {
-				return fmt.Errorf("%s: lock eligibility: %w", op, err)
+				return DecideFinancingOutput{}, err
 			}
 
-			replay, found, err := findDecisionReplay(ctx, decisionQ, identity)
+			var reviewed model.FinancingPlanVersion
+			var approvedPlan model.FinancingPlan
+			planQ := uc.financingPlan.Tx(tx)
+			if input.Action == ApproveAction {
+				if profile.Status.IsTerminal() {
+					return DecideFinancingOutput{}, cerr.Conflict(fmt.Errorf("%s: terminated merchant cannot be approved", op))
+				}
+
+				approvedPlan, reviewed, err = lockCurrentPlanVersion(ctx, planQ, input.FinancingPlanID, input.VersionID)
+			} else {
+				// A historical version remains auditable and revocable after the
+				// plan pointer moves. No mutable plan terms are needed to govern it.
+				reviewed, err = planQ.GetVersion(ctx, input.FinancingPlanID, input.VersionID)
+			}
+
 			if err != nil {
-				return err
+				return DecideFinancingOutput{}, err
 			}
 
-			if found {
-				output = DecideFinancingOutput{Eligibility: eligibility, Decision: replay, Replayed: true}
-
-				return nil
-			}
-
-			err = eligibility.Status.ValidateTransitionTo(spec.status)
-			if err != nil {
-				return transitionError(op, err)
-			}
-
+			q := uc.financingEligible.Tx(tx)
 			now := uc.clock.Now().UTC()
-
-			reasonCodes := append([]string{spec.financingReason}, identity.reasons...)
-
-			decision, err := recordDecision(
-				ctx,
-				decisionQ,
-				model.MerchantFinancingEligibilityDecisionTargetType,
-				eligibility.ID.UUID(),
-				spec,
-				reasonCodes,
-				admin,
-				identity,
-				now,
-			)
-			if err != nil {
-				return fmt.Errorf("%s: %w", op, err)
+			row, err := q.LockByMerchantAndPlanVersion(ctx, input.MerchantProfileID, input.FinancingPlanID, input.VersionID)
+			// A visible plan can intentionally omit merchant self-service, as the
+			// seeded monthly product does. Trusted staff can provision its exact
+			// active version explicitly; request and approval share this commit.
+			rule := model.CatalogRuleForFinancingPlan(approvedPlan, reviewed)
+			if cerr.IsCode(err, cerr.CodeResourceNotFound) && input.Action == ApproveAction && rule.Visible && !rule.Requestable {
+				row, err = q.Create(ctx, input.MerchantProfileID, input.FinancingPlanID, input.VersionID, model.RequestedEligibilityStatus, now)
 			}
 
-			updated, err := eligibilityQ.UpdateStatus(ctx, eligibility.ID, spec.status, &decision.ID, &now, now)
 			if err != nil {
-				return fmt.Errorf("%s: update eligibility: %w", op, err)
+				return DecideFinancingOutput{}, err
 			}
 
-			output = DecideFinancingOutput{Eligibility: updated, Decision: decision}
+			if err := row.Status.ValidateTransitionTo(spec.status); err != nil {
+				return DecideFinancingOutput{}, transitionError(op, err)
+			}
 
-			return nil
+			reasons := append([]string{spec.financingReason}, identity.reasons...)
+			decision, err := recordDecision(ctx, uc.decisions.Tx(tx), model.MerchantFinancingEligibilityDecisionTargetType, row.ID.UUID(), spec, reasons, admin, identity, now, row.LastDecisionID)
+			if err != nil {
+				return DecideFinancingOutput{}, err
+			}
+
+			if err := recordFinancingDecisionEvidence(ctx, uc.evidence.Tx(tx), decision, row, reviewed, spec.status); err != nil {
+				return DecideFinancingOutput{}, err
+			}
+
+			updated, err := q.UpdateStatus(ctx, row.ID, spec.status, &decision.ID, &now, now)
+			if err != nil {
+				return DecideFinancingOutput{}, err
+			}
+
+			decision.CreatedAt, decision.DecidedAt = decision.CreatedAt.UTC(), decision.DecidedAt.UTC()
+			return DecideFinancingOutput{Eligibility: canonicalFinancingEligibility(updated), Decision: decision}, nil
 		})
-	})
+	output.Replayed = replayed
+	return output, err
+}
+
+func lockCurrentPlanVersion(
+	ctx context.Context,
+	q repo.FinancingPlanTxQueryer,
+	id model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
+) (model.FinancingPlan, model.FinancingPlanVersion, error) {
+	plan, err := q.LockByID(ctx, id)
 	if err != nil {
-		return DecideFinancingOutput{}, err
+		return model.FinancingPlan{}, model.FinancingPlanVersion{}, err
 	}
 
-	return output, nil
+	version, err := q.GetVersion(ctx, plan.ID, versionID)
+	if err != nil {
+		return model.FinancingPlan{}, model.FinancingPlanVersion{}, err
+	}
+
+	if plan.Status != model.ActiveFinancingPlanStatus || version.Version != plan.CurrentVersion || !version.IsPublished() || !plan.CreditKind.IsEnabled() {
+		return model.FinancingPlan{}, model.FinancingPlanVersion{}, cerr.Conflict(fmt.Errorf("exact plan version is no longer active and published"))
+	}
+
+	if err := version.ValidateExecutableCheckoutSchedule(plan.CreditKind); err != nil {
+		if errors.Is(err, model.ErrFinancingPlanScheduleUnsupported) {
+			return model.FinancingPlan{}, model.FinancingPlanVersion{}, cerr.Conflict(err)
+		}
+
+		return model.FinancingPlan{}, model.FinancingPlanVersion{}, cerr.InternalError(err)
+	}
+
+	return plan, version, nil
+}
+
+func canonicalFinancingEligibility(row model.MerchantFinancingEligibility) model.MerchantFinancingEligibility {
+	row.RequestedAt, row.CreatedAt, row.UpdatedAt = row.RequestedAt.UTC(), row.CreatedAt.UTC(), row.UpdatedAt.UTC()
+	if row.DecidedAt != nil {
+		utc := row.DecidedAt.UTC()
+		row.DecidedAt = &utc
+	}
+
+	return row
+}
+
+func recordFinancingDecisionEvidence(
+	ctx context.Context,
+	q repo.ManagedPolicyTx,
+	d model.Decision,
+	row model.MerchantFinancingEligibility,
+	version model.FinancingPlanVersion,
+	next model.EligibilityStatus,
+) error {
+	if version.ID != row.FinancingPlanVersionID || version.PlanID != row.FinancingPlanID || !version.IsPublished() {
+		return fmt.Errorf("eligibility evidence requires the exact published plan version")
+	}
+
+	schedule, err := version.Schedule()
+	if err != nil {
+		return err
+	}
+
+	raw, err := json.Marshal(struct {
+		MerchantProfileID      model.MerchantProfileID      `json:"merchant_profile_id"`
+		FinancingPlanID        model.FinancingPlanID        `json:"financing_plan_id"`
+		VersionID              model.FinancingPlanVersionID `json:"financing_plan_version_id"`
+		Version                int                          `json:"version"`
+		InstallmentCount       int                          `json:"installment_count"`
+		InitialPaymentRequired bool                         `json:"initial_payment_required"`
+		Schedule               model.FinancingSchedule      `json:"schedule"`
+		PreviousStatus         model.EligibilityStatus      `json:"previous_status"`
+		NewStatus              model.EligibilityStatus      `json:"new_status"`
+	}{row.MerchantProfileID, row.FinancingPlanID, version.ID, version.Version, version.InstallmentCount, version.InitialPaymentRequired, schedule, row.Status, next})
+	if err != nil {
+		return err
+	}
+
+	outcome := "passed"
+	if d.Outcome == model.DeniedDecisionOutcome {
+		outcome = "failed"
+	}
+
+	for i, code := range d.ReasonCodes {
+		if err := q.InsertDecisionReason(ctx, model.DecisionReason{
+			DecisionID: d.ID, Sequence: i + 1, Code: code, RuleCode: "merchant_financing_version",
+			RuleVersion: decisionPolicyVersion, Outcome: outcome, Evidence: raw, CreatedAt: d.DecidedAt.UTC(),
+		}); err != nil {
+			return fmt.Errorf("persist exact financing eligibility evidence: %w", err)
+		}
+	}
+
+	return nil
 }

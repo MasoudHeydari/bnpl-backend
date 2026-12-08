@@ -86,9 +86,9 @@ var privileges = []TablePrivilegePolicy{
 		Schema:        "bnpl",
 		Table:         "merchant_financing_eligibilities",
 		Migration:     PrivilegeMigration,
-		Description:   "Per-merchant FinancingPlan eligibility; one row per plan.",
+		Description:   "Per-merchant FinancingPlan eligibility; one row per exact published plan version.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"status", "last_decision_id", "decided_at", "updated_at"},
+		UpdateColumns: []string{"status", "last_decision_id", "requested_at", "decided_at", "updated_at"},
 	},
 	{
 		Schema:        "bnpl",
@@ -96,7 +96,7 @@ var privileges = []TablePrivilegePolicy{
 		Migration:     PrivilegeMigration,
 		Description:   "Per-merchant purchase channel eligibility; one row per channel.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"status", "last_decision_id", "decided_at", "updated_at"},
+		UpdateColumns: []string{"status", "last_decision_id", "requested_at", "decided_at", "updated_at"},
 	},
 	{
 		Schema:        "bnpl",
@@ -104,7 +104,7 @@ var privileges = []TablePrivilegePolicy{
 		Migration:     PrivilegeMigration,
 		Description:   "Legal signing-authority evidence; Authentication and Authorization alone are insufficient.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"title", "authority_scope", "valid_to", "evidence_reference", "evidence_storage_key", "status", "reviewed_by", "reviewed_at", "last_decision_id", "updated_at"},
+		UpdateColumns: []string{"validated_by", "validated_at", "status", "reviewed_by", "reviewed_at", "last_decision_id", "updated_at"},
 	},
 	{
 		Schema:        "bnpl",
@@ -123,12 +123,16 @@ var privileges = []TablePrivilegePolicy{
 		UpdateColumns: []string{"published_at", "published_by"},
 	},
 	{
-		Schema:        "bnpl",
-		Table:         "agreements",
-		Migration:     PrivilegeMigration,
-		Description:   "Party-specific agreements with frozen snapshots and immutable document identity.",
-		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"status", "party_snapshot", "terms_snapshot", "guaranteed_limit_minor", "guaranteed_limit_currency", "document_storage_key", "document_sha256", "document_content_type", "valid_from", "valid_to", "required_acceptance_count", "last_decision_id", "updated_at"},
+		Schema:      "bnpl",
+		Table:       "agreements",
+		Migration:   PrivilegeMigration,
+		Description: "Party-specific agreements with frozen snapshots and immutable document identity.",
+		Operations:  []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{
+			"status", "party_snapshot", "terms_snapshot", "guaranteed_limit_minor", "guaranteed_limit_currency",
+			"document_storage_key", "document_sha256", "document_content_type", "valid_from", "valid_to",
+			"required_acceptance_count", "last_decision_id", "updated_at", "governing_since", "superseded_at",
+		},
 	},
 	{
 		Schema:        "bnpl",
@@ -272,9 +276,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:a26b17fa8500b92c52265d80b55f755e899f14e24d367cd26e09329560dc43a1"
+const PrivilegeMigrationSHA256 = "sha256:7dd9876db772a208404b38da85b67bb376618f2c99a3bafd1e58e9545b0469f2"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:a26b17fa8500b92c52265d80b55f755e899f14e24d367cd26e09329560dc43a1"
+const PermissionHistoryMigrationSHA256 = "sha256:7dd9876db772a208404b38da85b67bb376618f2c99a3bafd1e58e9545b0469f2"

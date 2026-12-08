@@ -192,12 +192,14 @@ func (rs *resource) create(c *gin.Context) {
 		return
 	}
 
+	visible := req.CatalogVisible == nil || *req.CatalogVisible
 	plan, err := rs.uc.CreatePlan(c.Request.Context(), financingplanuc.CreatePlanInput{
 		CommandID:  commandID,
 		Code:       req.Code,
 		Name:       req.Name,
 		CreditKind: req.CreditKind,
 		Actor:      actor,
+		Catalog:    model.FinancingPlanCatalogRule{Visible: visible, Requestable: req.CatalogRequestable},
 	})
 	if err != nil {
 		serdser.SerErr(c, err)

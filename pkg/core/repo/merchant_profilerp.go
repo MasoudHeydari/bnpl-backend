@@ -88,3 +88,9 @@ type MerchantProfile interface {
 	// Tx binds the repository to a transaction scope.
 	Tx(Tx) MerchantProfileTxQueryer
 }
+
+// MerchantParticipationStatusWriter updates only BNPL-owned participation state.
+// The caller holds the merchant profile lock and records the Decision and receipt.
+type MerchantParticipationStatusWriter interface {
+	ChangeParticipationStatus(context.Context, Tx, model.MerchantProfileID, model.MerchantStatus, time.Time) (model.MerchantProfile, error)
+}

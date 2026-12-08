@@ -212,6 +212,11 @@ services:
       CACHE_REDIS_MIN_IDLE_CONNS: "1"
       OBJECT_STORAGE_PROVIDER: "noop"
       OBJECT_STORAGE_FILESYSTEM_ROOT_DIR: ".local/object-storage"
+      # Verified issuer identity is deployment-controlled. Empty values block only new legal issuance.
+      BNPL_AGREEMENT_ISSUER_ID: "${BNPL_AGREEMENT_ISSUER_ID:-}"
+      BNPL_AGREEMENT_ISSUER_LEGAL_NAME: "${BNPL_AGREEMENT_ISSUER_LEGAL_NAME:-}"
+      BNPL_AGREEMENT_ISSUER_REGISTRATION_ID: "${BNPL_AGREEMENT_ISSUER_REGISTRATION_ID:-}"
+      BNPL_AGREEMENT_ISSUER_REVISION: "${BNPL_AGREEMENT_ISSUER_REVISION:-}"
       PDF_RENDERER_PROVIDER: "gotenberg"
       PDF_GOTENBERG_BASE_URL: "http://gotenberg.parstis-technology-dpay-dev.svc:3000"
       PDF_GOTENBERG_TIMEOUT: "30s"

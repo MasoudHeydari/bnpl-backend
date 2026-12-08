@@ -20,6 +20,8 @@ const planColumns = `
 	credit_kind,
 	status,
 	current_version,
+	catalog_visible,
+	catalog_requestable,
 	created_at,
 	updated_at
 `
@@ -49,6 +51,7 @@ func Create[Q postgres.Queryer](
 	name string,
 	creditKind model.CreditKind,
 	status model.FinancingPlanStatus,
+	catalog model.FinancingPlanCatalogRule,
 	createdAt time.Time,
 ) (model.FinancingPlan, error) {
 	const op = "financingplanrp.Create"
@@ -69,10 +72,12 @@ INSERT INTO financing_plans (
 	credit_kind,
 	status,
 	current_version,
+	catalog_visible,
+	catalog_requestable,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, 0, $5, $5)
+VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $7)
 RETURNING` + planColumns
 
 	plan, err := postgres.QueryOne[model.FinancingPlan](
@@ -84,6 +89,8 @@ RETURNING` + planColumns
 		name,
 		creditKind,
 		status,
+		catalog.Visible,
+		catalog.Requestable,
 		createdAt,
 	)
 	if err != nil {
@@ -148,6 +155,7 @@ FROM financing_plans
 WHERE ($1 = '' OR status = $1)
 	AND ($2 = '' OR credit_kind = $2)
 	AND ($3 = '' OR code > $3)
+	AND (NOT $5::boolean OR catalog_visible)
 ORDER BY code
 LIMIT $4`
 
@@ -160,6 +168,7 @@ LIMIT $4`
 		string(filter.CreditKind),
 		filter.AfterCode,
 		filter.Limit,
+		filter.CatalogVisibleOnly,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)

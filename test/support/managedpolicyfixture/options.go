@@ -15,7 +15,9 @@ import (
 	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	merchantprovisioningv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantprovisioning/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
@@ -94,6 +96,8 @@ func Registry() (*dynamicpolicy.Registry, error) {
 		configuredcheckout.Family(),
 		collectionsv3.Family(),
 		customerfinancingfee.Family(),
+		merchantcommission.Family(),
+		merchantsettlement.Family(),
 	)
 }
 
@@ -163,7 +167,21 @@ func WithCheckout(registry *checkout.Registry, defaultRef policy.Ref) Option {
 			return err
 		}
 
-		return addCheckout(s, monthly)
+		if err := addCheckout(s, monthly); err != nil {
+			return err
+		}
+
+		if err := s.Add(Candidate{
+			Family: merchantcommission.FamilyCode, PolicyID: "synthetic-commission", Version: "1",
+			Configuration: json.RawMessage(`{"default_rate_bps":200,"channel_rates":{},"currency":"IRR"}`),
+		}); err != nil {
+			return err
+		}
+
+		return s.Add(Candidate{
+			Family: merchantsettlement.FamilyCode, PolicyID: "synthetic-settlement", Version: "1",
+			Configuration: json.RawMessage(`{"installments":[{"month_offset":1,"day_of_month":10,"share_bps":10000}],"business_day_adjustment":"none"}`),
+		})
 	}
 }
 

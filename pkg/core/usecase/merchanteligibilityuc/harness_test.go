@@ -2,6 +2,7 @@ package merchanteligibilityuc_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
@@ -64,6 +65,10 @@ func newHarness(t *testing.T) *harness {
 			return handler(ctx, tx)
 		}).
 		Maybe()
+	conn.EXPECT().ReadSnapshot(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, tx)
+		}).Maybe()
 	decision.EXPECT().Tx(tx).Return(decisionTx).Maybe()
 	decisionTx.EXPECT().GetByIdempotencyKey(testifymock.Anything, testifymock.Anything).
 		RunAndReturn(store.GetByIdempotencyKey).
@@ -108,6 +113,7 @@ func newHarness(t *testing.T) *harness {
 		decision,
 		sha256fingerprint.New(),
 		adapterclock.NewFixed(now, time.UTC),
+		noFinancingAgreement{}, newTestCommandReceipts(), noFinancingPolicy{},
 	)
 	require.NoError(t, err)
 
@@ -143,6 +149,8 @@ func (h *harness) seedProfile(merchantID model.ExternalMerchantID, status model.
 	}
 
 	h.profileTx.EXPECT().GetByMerchantID(testifymock.Anything, merchantID).Return(profile, nil).Maybe()
+	h.profileTx.EXPECT().LockByMerchantID(testifymock.Anything, merchantID).Return(profile, nil).Maybe()
+	h.profileTx.EXPECT().LockByID(testifymock.Anything, profile.ID).Return(profile, nil).Maybe()
 	h.profileCn.EXPECT().GetByMerchantID(testifymock.Anything, merchantID).Return(profile, nil).Maybe()
 
 	return profile
@@ -152,6 +160,8 @@ func (h *harness) noProfile(merchantID model.ExternalMerchantID) {
 	h.profileTx.EXPECT().GetByMerchantID(testifymock.Anything, merchantID).
 		Return(model.MerchantProfile{}, cerr.ResourceNotFound(errors.New("profile not found"))).
 		Maybe()
+	h.profileTx.EXPECT().LockByMerchantID(testifymock.Anything, merchantID).
+		Return(model.MerchantProfile{}, cerr.ResourceNotFound(errors.New("profile not found"))).Maybe()
 	h.profileCn.EXPECT().GetByMerchantID(testifymock.Anything, merchantID).
 		Return(model.MerchantProfile{}, cerr.ResourceNotFound(errors.New("profile not found"))).
 		Maybe()
@@ -174,12 +184,14 @@ type fakePlans struct {
 
 	byCode   map[string]model.FinancingPlan
 	versions map[model.FinancingPlanID]model.FinancingPlanVersion
+	history  map[model.FinancingPlanVersionID]model.FinancingPlanVersion
 }
 
 func newFakePlans() *fakePlans {
 	return &fakePlans{
 		byCode:   map[string]model.FinancingPlan{},
 		versions: map[model.FinancingPlanID]model.FinancingPlanVersion{},
+		history:  map[model.FinancingPlanVersionID]model.FinancingPlanVersion{},
 	}
 }
 
@@ -190,16 +202,18 @@ func (f *fakePlans) add(
 	installmentCount int,
 ) model.FinancingPlan {
 	plan := model.FinancingPlan{
-		ID:             model.FinancingPlanID(uuid.New()),
-		Code:           code,
-		Name:           code,
-		CreditKind:     kind,
-		Status:         status,
-		CurrentVersion: 1,
+		ID:                 model.FinancingPlanID(uuid.New()),
+		Code:               code,
+		Name:               code,
+		CreditKind:         kind,
+		Status:             status,
+		CurrentVersion:     1,
+		CatalogVisible:     true,
+		CatalogRequestable: code == "pay_in_4",
 	}
 
 	f.byCode[code] = plan
-	f.versions[plan.ID] = model.FinancingPlanVersion{PlanID: plan.ID, Version: 1, InstallmentCount: installmentCount}
+	f.addVersion(plan, 1, installmentCount, code == "pay_in_4")
 
 	return plan
 }
@@ -215,6 +229,61 @@ func (f *fakePlans) GetByCode(_ context.Context, code string) (model.FinancingPl
 	}
 
 	return plan, nil
+}
+
+func (f *fakePlans) addVersion(plan model.FinancingPlan, number, installmentCount int, upfront bool) model.FinancingPlanVersion {
+	schedule, err := model.DefaultFinancingSchedule(plan.CreditKind, installmentCount, upfront)
+	if err != nil {
+		panic(err)
+	}
+
+	raw, err := json.Marshal(schedule)
+	if err != nil {
+		panic(err)
+	}
+
+	now := time.Date(2026, time.December, 6, 9, 0, 0, 0, time.UTC)
+	v := model.FinancingPlanVersion{ID: model.FinancingPlanVersionID(uuid.New()), PlanID: plan.ID, Version: number, InstallmentCount: installmentCount, InitialPaymentRequired: upfront, ScheduleJSON: raw, PublishedAt: &now}
+	f.versions[plan.ID] = v
+	f.history[v.ID] = v
+	plan.CurrentVersion = number
+	f.byCode[plan.Code] = plan
+	return v
+}
+
+func (f *fakePlans) LockByID(_ context.Context, id model.FinancingPlanID) (model.FinancingPlan, error) {
+	for _, plan := range f.byCode {
+		if plan.ID == id {
+			return plan, nil
+		}
+	}
+
+	return model.FinancingPlan{}, notFound()
+}
+
+func (f *fakePlans) GetVersion(_ context.Context, plan model.FinancingPlanID, id model.FinancingPlanVersionID) (model.FinancingPlanVersion, error) {
+	v, ok := f.history[id]
+	if !ok || v.PlanID != plan {
+		return model.FinancingPlanVersion{}, notFound()
+	}
+
+	return v, nil
+}
+
+type noFinancingAgreement struct{ repo.Agreement }
+type noFinancingAgreementTx struct{ repo.AgreementTxQueryer }
+
+func (noFinancingAgreement) Tx(repo.Tx) repo.AgreementTxQueryer { return noFinancingAgreementTx{} }
+func (noFinancingAgreementTx) FindEffectiveForMerchant(context.Context, model.MerchantProfileID, model.AgreementType, time.Time) (model.Agreement, error) {
+	return model.Agreement{}, notFound()
+}
+
+type noFinancingPolicy struct{ repo.ManagedPolicy }
+type noFinancingPolicyTx struct{ repo.ManagedPolicyTx }
+
+func (noFinancingPolicy) Tx(repo.Tx) repo.ManagedPolicyTx { return noFinancingPolicyTx{} }
+func (noFinancingPolicyTx) InsertDecisionReason(context.Context, model.DecisionReason) error {
+	return nil
 }
 
 func (f *fakePlans) GetVersionByNumber(
@@ -352,16 +421,17 @@ func (f *fakeFinancing) GetByID(
 	return row, nil
 }
 
-func (f *fakeFinancing) GetByMerchantAndPlan(
+func (f *fakeFinancing) GetByMerchantAndPlanVersion(
 	_ context.Context,
 	profileID model.MerchantProfileID,
 	planID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 ) (model.MerchantFinancingEligibility, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	for _, row := range f.rows {
-		if row.MerchantProfileID == profileID && row.FinancingPlanID == planID {
+		if row.MerchantProfileID == profileID && row.FinancingPlanID == planID && row.FinancingPlanVersionID == versionID {
 			return row, nil
 		}
 	}
@@ -369,12 +439,13 @@ func (f *fakeFinancing) GetByMerchantAndPlan(
 	return model.MerchantFinancingEligibility{}, notFound()
 }
 
-func (f *fakeFinancing) LockByMerchantAndPlan(
+func (f *fakeFinancing) LockByMerchantAndPlanVersion(
 	ctx context.Context,
 	profileID model.MerchantProfileID,
 	planID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 ) (model.MerchantFinancingEligibility, error) {
-	return f.GetByMerchantAndPlan(ctx, profileID, planID)
+	return f.GetByMerchantAndPlanVersion(ctx, profileID, planID, versionID)
 }
 
 func (f *fakeFinancing) ListByMerchantProfileID(
@@ -400,6 +471,7 @@ func (f *fakeFinancing) Create(
 	_ context.Context,
 	profileID model.MerchantProfileID,
 	planID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 	status model.EligibilityStatus,
 	requestedAt time.Time,
 ) (model.MerchantFinancingEligibility, error) {
@@ -407,13 +479,14 @@ func (f *fakeFinancing) Create(
 	defer f.mu.Unlock()
 
 	row := model.MerchantFinancingEligibility{
-		ID:                model.MerchantFinancingEligibilityID(uuid.New()),
-		MerchantProfileID: profileID,
-		FinancingPlanID:   planID,
-		Status:            status,
-		RequestedAt:       requestedAt,
-		CreatedAt:         requestedAt,
-		UpdatedAt:         requestedAt,
+		ID:                     model.MerchantFinancingEligibilityID(uuid.New()),
+		MerchantProfileID:      profileID,
+		FinancingPlanID:        planID,
+		FinancingPlanVersionID: versionID,
+		Status:                 status,
+		RequestedAt:            requestedAt,
+		CreatedAt:              requestedAt,
+		UpdatedAt:              requestedAt,
 	}
 
 	f.rows[row.ID] = row

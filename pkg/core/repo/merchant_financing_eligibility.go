@@ -16,11 +16,12 @@ type MerchantFinancingEligibilityQueryer interface {
 		id model.MerchantFinancingEligibilityID,
 	) (model.MerchantFinancingEligibility, error)
 
-	// GetByMerchantAndPlan returns the eligibility of one merchant for one plan.
-	GetByMerchantAndPlan(
+	// GetByMerchantAndPlanVersion returns the eligibility of one merchant for one exact published version.
+	GetByMerchantAndPlanVersion(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		financingPlanID model.FinancingPlanID,
+		versionID model.FinancingPlanVersionID,
 	) (model.MerchantFinancingEligibility, error)
 
 	// ListByMerchantProfileID returns a merchant's eligibilities ordered by
@@ -48,20 +49,22 @@ type MerchantFinancingEligibilityTxQueryer interface {
 	MerchantFinancingEligibilityQueryer
 
 	// Create stores a new eligibility inside the current transaction. A
-	// duplicate (merchant, plan) pair is reported as a conflict.
+	// duplicate (merchant, plan, version) tuple is reported as a conflict.
 	Create(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		financingPlanID model.FinancingPlanID,
+		versionID model.FinancingPlanVersionID,
 		status model.EligibilityStatus,
 		requestedAt time.Time,
 	) (model.MerchantFinancingEligibility, error)
 
-	// LockByMerchantAndPlan returns the eligibility and locks it for state changes.
-	LockByMerchantAndPlan(
+	// LockByMerchantAndPlanVersion returns the eligibility and locks it for state changes.
+	LockByMerchantAndPlanVersion(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		financingPlanID model.FinancingPlanID,
+		versionID model.FinancingPlanVersionID,
 	) (model.MerchantFinancingEligibility, error)
 
 	// UpdateStatus changes the status, decision link, and decision time and

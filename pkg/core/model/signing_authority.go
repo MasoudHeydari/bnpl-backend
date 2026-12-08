@@ -2,6 +2,7 @@ package model
 
 import (
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -100,6 +101,7 @@ var signingAuthorityStatusTransitions = newStatusTransitionTable(
 	"signing authority status",
 	map[SigningAuthorityStatus][]SigningAuthorityStatus{
 		PendingReviewSigningAuthorityStatus: {
+			ExpiredSigningAuthorityStatus,
 			ApprovedSigningAuthorityStatus,
 			RejectedSigningAuthorityStatus,
 			RevokedSigningAuthorityStatus,
@@ -161,6 +163,15 @@ type SigningAuthority struct {
 
 	// AuthorityScope describes what the signer may sign.
 	AuthorityScope string `db:"authority_scope" json:"authority_scope"`
+
+	// Scope is the immutable versioned legal scope; legacy free text is not authority.
+	Scope          json.RawMessage     `db:"scope" json:"scope" swaggertype:"object"`
+	EvidenceSHA256 string              `db:"evidence_sha256" json:"evidence_sha256,omitempty"`
+	EvidenceSource string              `db:"evidence_source" json:"evidence_source,omitempty"`
+	SubmittedBy    *SubjectID          `db:"submitted_by" json:"submitted_by,omitempty"`
+	ValidatedBy    *SubjectID          `db:"validated_by" json:"validated_by,omitempty"`
+	ValidatedAt    *time.Time          `db:"validated_at" json:"validated_at,omitempty"`
+	SupersedesID   *SigningAuthorityID `db:"supersedes_id" json:"supersedes_id,omitempty"`
 
 	// ValidFrom and ValidTo bound the period the authority is valid. A nil
 	// ValidTo means open-ended.
@@ -257,9 +268,8 @@ func (a SigningAuthority) CoversParty(partyType AgreementPartyType, partyID uuid
 	return a.PartyType == partyType && a.PartyID == partyID
 }
 
-// CanSign reports whether subject may sign for the party at the instant:
-// the authority belongs to the subject, covers the party, and is valid.
-func (a SigningAuthority) CanSign(
+// HasPartyBinding establishes a current party relationship, not power to sign.
+func (a SigningAuthority) HasPartyBinding(
 	subject SubjectID,
 	partyType AgreementPartyType,
 	partyID uuid.UUID,

@@ -34,4 +34,8 @@ message GetOrganizationResponse {
   OrganizationStatus status = 3;
   // aggregate_version increases on every Identity-side organization change.
   int64 aggregate_version = 4;
+  // Legal Agreement generation requires authority-verified values. Older
+  // endpoints may omit them; BNPL then rejects new legal issuance.
+  string legal_name = 5;
+  string registration_id = 6;
 }

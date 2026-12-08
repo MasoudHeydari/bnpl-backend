@@ -207,28 +207,34 @@ func (uc *UseCase) createOrReplaySessionTx(
 		return model.CheckoutSession{}, "", err
 	}
 
-	// Resolve the Merchant-owned outlet within the transaction and verify its ownership.
-	outletProfile, err := merchantOutletQ.LockByOutletID(ctx, request.ExternalOutletID)
-	if err != nil {
-		return model.CheckoutSession{}, "", err
-	}
-
-	if outletProfile.ExternalMerchantID != profile.ExternalMerchantID {
-		return model.CheckoutSession{}, "", outletNotOwnedError(
-			fmt.Errorf("%s: outlet resolves to another merchant", op),
-		)
-	}
-
+	// Lock the parent before the outlet and reference floors. Merchant
+	// projection and final Contract creation use that same admission order.
 	if customerID == nil {
-		lockedProfile, err := merchantProfileQ.LockByID(ctx, profile.ID)
-		if err != nil {
-			return model.CheckoutSession{}, "", fmt.Errorf("%s: lock merchant account: %w", op, err)
+		lockedProfile, lockErr := merchantProfileQ.LockByID(ctx, profile.ID)
+		if lockErr != nil {
+			return model.CheckoutSession{}, "", fmt.Errorf("%s: lock merchant account: %w", op, lockErr)
 		}
 
 		if !lockedProfile.Status.IsActive() {
 			return model.CheckoutSession{}, "", merchantNotActiveError(fmt.Errorf("%s: merchant account is not active", op))
 		}
 
+		profile = lockedProfile
+	}
+
+	// Resolve the Merchant-owned outlet within the transaction and verify its ownership.
+	outletProfile, err := merchantOutletQ.LockByOutletID(ctx, request.ExternalOutletID)
+	if err != nil {
+		return model.CheckoutSession{}, "", err
+	}
+
+	if outletProfile.ExternalMerchantID != profile.ExternalMerchantID || outletProfile.MerchantProfileID != profile.ID {
+		return model.CheckoutSession{}, "", outletNotOwnedError(
+			fmt.Errorf("%s: outlet resolves to another merchant", op),
+		)
+	}
+
+	if customerID == nil {
 		if err := partnerAdmission.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
 			return model.CheckoutSession{}, "", cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
 		}

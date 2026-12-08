@@ -57,10 +57,11 @@ func TestMerchantFinancingEligibilityValidate(t *testing.T) {
 
 	valid := func() model.MerchantFinancingEligibility {
 		return model.MerchantFinancingEligibility{
-			ID:                model.MerchantFinancingEligibilityID(uuid.New()),
-			MerchantProfileID: model.MerchantProfileID(uuid.New()),
-			FinancingPlanID:   model.FinancingPlanID(uuid.New()),
-			Status:            model.RequestedEligibilityStatus,
+			ID:                     model.MerchantFinancingEligibilityID(uuid.New()),
+			MerchantProfileID:      model.MerchantProfileID(uuid.New()),
+			FinancingPlanID:        model.FinancingPlanID(uuid.New()),
+			FinancingPlanVersionID: model.FinancingPlanVersionID(uuid.New()),
+			Status:                 model.RequestedEligibilityStatus,
 		}
 	}
 
@@ -73,6 +74,8 @@ func TestMerchantFinancingEligibilityValidate(t *testing.T) {
 	approved.DecidedAt = &decidedAt
 	require.NoError(t, approved.Validate())
 	require.True(t, approved.IsApproved())
+	require.True(t, approved.AllowsVersion(approved.MerchantProfileID, approved.FinancingPlanID, approved.FinancingPlanVersionID))
+	require.False(t, approved.AllowsVersion(approved.MerchantProfileID, approved.FinancingPlanID, model.FinancingPlanVersionID(uuid.New())))
 
 	tests := []struct {
 		name    string
@@ -87,6 +90,11 @@ func TestMerchantFinancingEligibilityValidate(t *testing.T) {
 		{
 			name:    "zero plan",
 			mutate:  func(e *model.MerchantFinancingEligibility) { e.FinancingPlanID = model.FinancingPlanID{} },
+			wantErr: model.ErrInvalidMerchantFinancingEligibility,
+		},
+		{
+			name:    "zero plan version",
+			mutate:  func(e *model.MerchantFinancingEligibility) { e.FinancingPlanVersionID = model.FinancingPlanVersionID{} },
 			wantErr: model.ErrInvalidMerchantFinancingEligibility,
 		},
 		{

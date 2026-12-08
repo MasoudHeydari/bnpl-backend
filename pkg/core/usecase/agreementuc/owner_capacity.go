@@ -34,6 +34,23 @@ func (c *OwnerCapacityChecker) FenceForOwner(ctx context.Context, tx repo.Tx, ow
 	return err
 }
 
+// ResolveForOwner returns the accepted legal instrument for a new
+// organizational obligation. It is called alongside the capacity gate under
+// the same owner + partner fence, not during historical repayment.
+func (c *OwnerCapacityChecker) ResolveForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency) (*model.AgreementID, error) {
+	m, err := c.membership(ctx, tx, owner, true, true)
+	if err != nil || m == nil {
+		return nil, err
+	}
+
+	agreement, err := c.guarantees.effectiveGuarantee(ctx, tx, m.BusinessPartnerID, currency, c.guarantees.clock.Now())
+	if err != nil {
+		return nil, err
+	}
+
+	return &agreement.ID, nil
+}
+
 // AssertForOwner verifies current sponsored commitment against its ceiling.
 func (c *OwnerCapacityChecker) AssertForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, at time.Time) error {
 	return c.check(ctx, tx, owner, currency, at, true, nil)

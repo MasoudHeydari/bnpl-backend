@@ -132,7 +132,11 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 
 	requiredHeaders := []string{header.TraceID, header.RequestID, header.CorrelationID}
 	pathsWith503 := map[string]struct{}{
-		"/api/v1/admin/policy/families/{family}/simulate-runtime": {}, // unsupported evaluator or invalid durable snapshot
+		"/api/v1/admin/merchant/participations/{id}/activate":      {},
+		"/api/v1/admin/signingauthorities":                         {},
+		"/api/v1/admin/signingauthorities/{authority_id}/{action}": {},
+		"/api/v1/admin/signingauthorities/{authority_id}/document": {},
+		"/api/v1/admin/policy/families/{family}/simulate-runtime":  {}, // unsupported evaluator or invalid durable snapshot
 		"/healthz/live":                                    {},
 		"/healthz/ready":                                   {},
 		"/api/v1/admin/business/partners":                  {},

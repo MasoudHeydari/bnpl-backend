@@ -280,7 +280,7 @@ CREATE TABLE IF NOT EXISTS decisions (
 CONSTRAINT chk_decisions_idempotency CHECK ((idempotency_key = '' AND idempotency_fingerprint = '')
     OR (idempotency_key <> '' AND idempotency_fingerprint <> '')),
 CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override', 'policy_governance', 'membership', 'credit_scope')),
-CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment', 'business_partner', 'business_partner_membership', 'credit_owner', 'merchant_participation_request', 'merchant_financing_eligibility', 'merchant_purchase_channel_eligibility', 'agreement')),
+CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment', 'business_partner', 'business_partner_membership', 'credit_owner', 'merchant_participation_request', 'merchant_financing_eligibility', 'merchant_purchase_channel_eligibility', 'agreement', 'signing_authority')),
 CONSTRAINT chk_decisions_outcome CHECK (outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')),
 CONSTRAINT chk_decisions_actor_type CHECK (actor_type IN ('system', 'admin')),
 CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
@@ -986,8 +986,11 @@ CREATE TABLE financing_plans (
     credit_kind text NOT NULL REFERENCES credit_kinds (code),
     status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'retired')),
     current_version integer NOT NULL DEFAULT 0 CHECK (current_version >= 0),
+    catalog_visible boolean NOT NULL DEFAULT true,
+    catalog_requestable boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
+    CONSTRAINT chk_financing_plans_catalog CHECK (NOT catalog_requestable OR catalog_visible),
     CONSTRAINT uq_financing_plans_code UNIQUE (code),
     CONSTRAINT chk_financing_plans_active_version CHECK (status <> 'active' OR current_version > 0)
 );
@@ -1359,19 +1362,47 @@ CREATE TABLE merchant_financing_eligibilities (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
     financing_plan_id uuid NOT NULL REFERENCES financing_plans (id),
+    financing_plan_version_id uuid NOT NULL,
     status text NOT NULL,
     last_decision_id uuid REFERENCES decisions (id),
     requested_at timestamptz NOT NULL DEFAULT now(),
     decided_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT uq_merchant_financing_eligibilities_merchant_plan UNIQUE (merchant_profile_id, financing_plan_id),
+    CONSTRAINT uq_mfe_merchant_plan_version UNIQUE (merchant_profile_id, financing_plan_id, financing_plan_version_id),
+    CONSTRAINT fk_mfe_exact_plan_version FOREIGN KEY (financing_plan_version_id, financing_plan_id)
+        REFERENCES financing_plan_versions (id, plan_id),
     CONSTRAINT chk_merchant_financing_eligibilities_status CHECK (
         status IN ('requested', 'approved', 'suspended', 'revoked', 'rejected')
-    )
+    ),
+    CONSTRAINT chk_mfe_decision_time CHECK ((status = 'requested') = (decided_at IS NULL))
 );
 
 CREATE INDEX idx_merchant_financing_eligibilities_merchant ON merchant_financing_eligibilities (merchant_profile_id, status);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_financing_eligibility() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'merchant financing eligibility history is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF TG_OP = 'UPDATE' THEN
+        IF (OLD.id, OLD.merchant_profile_id, OLD.financing_plan_id, OLD.financing_plan_version_id, OLD.created_at)
+            IS DISTINCT FROM
+           (NEW.id, NEW.merchant_profile_id, NEW.financing_plan_id, NEW.financing_plan_version_id, NEW.created_at) THEN
+            RAISE EXCEPTION 'merchant financing eligibility version identity is immutable' USING ERRCODE = '23514';
+        END IF;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM financing_plan_versions v WHERE v.id = NEW.financing_plan_version_id
+        AND v.plan_id = NEW.financing_plan_id AND v.published_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'merchant financing eligibility requires the exact published plan version' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_merchant_financing_eligibility BEFORE INSERT OR UPDATE OR DELETE
+ON merchant_financing_eligibilities FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_financing_eligibility();
 
 -- -----------------------------------------------------------------------------
 -- Merchant Purchase Channel Eligibility
@@ -1405,6 +1436,13 @@ CREATE TABLE signing_authorities (
     party_id uuid NOT NULL,
     title text NOT NULL DEFAULT '',
     authority_scope text NOT NULL DEFAULT '',
+    scope jsonb NOT NULL DEFAULT '{}'::jsonb,
+    evidence_sha256 text NOT NULL DEFAULT '',
+    evidence_source text NOT NULL DEFAULT '',
+    submitted_by uuid,
+    validated_by uuid,
+    validated_at timestamptz,
+    supersedes_id uuid REFERENCES signing_authorities (id),
     valid_from timestamptz NOT NULL,
     valid_to timestamptz,
     evidence_reference text NOT NULL DEFAULT '',
@@ -1419,12 +1457,105 @@ CREATE TABLE signing_authorities (
     CONSTRAINT chk_signing_authorities_status CHECK (
         status IN ('pending_review', 'approved', 'rejected', 'expired', 'revoked')
     ),
+    CONSTRAINT chk_signing_authorities_scope_object CHECK (jsonb_typeof(scope) = 'object'),
+    CONSTRAINT chk_signing_authorities_evidence CHECK (
+        submitted_by IS NULL OR (
+            scope <> '{}'::jsonb
+            AND evidence_sha256 ~ '^[0-9a-f]{64}$'
+            AND evidence_storage_key = 'signing-authority-evidence/sha256/' || evidence_sha256
+            AND btrim(evidence_source) <> ''
+            AND btrim(evidence_reference) <> ''
+        )
+    ),
     CONSTRAINT chk_signing_authorities_validity CHECK (valid_to IS NULL OR valid_to > valid_from)
 );
 
 CREATE INDEX idx_signing_authorities_party ON signing_authorities (party_type, party_id, status);
 
 CREATE INDEX idx_signing_authorities_subject ON signing_authorities (subject_id, status);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_signing_authority_history() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'signing authority history is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF (current_user = 'bnpl' OR NEW.submitted_by IS NOT NULL)
+            AND (NEW.submitted_by IS NULL OR NEW.status <> 'pending_review' OR NEW.validated_by IS NOT NULL
+              OR NEW.validated_at IS NOT NULL OR NEW.reviewed_by IS NOT NULL
+              OR NEW.reviewed_at IS NOT NULL OR NEW.last_decision_id IS NOT NULL) THEN
+            RAISE EXCEPTION 'new signing authority must be submitted pending review' USING ERRCODE = '23514';
+        END IF;
+        IF NEW.submitted_by IS NOT NULL AND NOT (
+            (NEW.party_type = 'merchant' AND EXISTS (SELECT 1 FROM bnpl.merchant_profiles p WHERE p.id = NEW.party_id))
+            OR (NEW.party_type = 'business_partner' AND EXISTS (SELECT 1 FROM bnpl.business_partners p WHERE p.id = NEW.party_id))
+        ) THEN
+            RAISE EXCEPTION 'signing authority party not found' USING ERRCODE = '23514';
+        END IF;
+        IF NEW.supersedes_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM bnpl.signing_authorities p WHERE p.id = NEW.supersedes_id
+                AND p.subject_id = NEW.subject_id AND p.party_type = NEW.party_type AND p.party_id = NEW.party_id
+        ) THEN
+            RAISE EXCEPTION 'signing authority predecessor scope does not match' USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF ((to_jsonb(OLD) - ARRAY['status','validated_by','validated_at','reviewed_by','reviewed_at','last_decision_id','updated_at'])
+        IS DISTINCT FROM
+        (to_jsonb(NEW) - ARRAY['status','validated_by','validated_at','reviewed_by','reviewed_at','last_decision_id','updated_at'])) THEN
+        RAISE EXCEPTION 'signing authority evidence must be replaced with a new version' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status <> NEW.status AND NOT (
+        (OLD.status = 'pending_review' AND NEW.status IN ('approved','rejected','revoked','expired'))
+        OR (OLD.status = 'approved' AND NEW.status IN ('expired','revoked'))
+    ) THEN
+        RAISE EXCEPTION 'invalid signing authority transition' USING ERRCODE = '23514';
+    END IF;
+    IF (OLD.validated_by IS NOT NULL OR OLD.status <> 'pending_review')
+        AND (NEW.validated_by, NEW.validated_at) IS DISTINCT FROM (OLD.validated_by, OLD.validated_at) THEN
+        RAISE EXCEPTION 'signing authority validation is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF (NEW.validated_by IS NULL) <> (NEW.validated_at IS NULL)
+        OR (NEW.reviewed_by IS NULL) <> (NEW.reviewed_at IS NULL) THEN
+        RAISE EXCEPTION 'incomplete signing authority review evidence' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status <> 'pending_review'
+       AND (NEW.reviewed_by, NEW.reviewed_at) IS DISTINCT FROM (OLD.reviewed_by, OLD.reviewed_at) THEN
+        RAISE EXCEPTION 'signing authority review is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.status = NEW.status AND (NEW.reviewed_by, NEW.reviewed_at, NEW.last_decision_id)
+       IS DISTINCT FROM (OLD.reviewed_by, OLD.reviewed_at, OLD.last_decision_id) THEN
+        RAISE EXCEPTION 'signing authority review requires state transition' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status IN ('approved','rejected','revoked') AND OLD.status <> NEW.status AND (
+       NEW.last_decision_id IS NULL OR NEW.last_decision_id IS NOT DISTINCT FROM OLD.last_decision_id
+       OR NOT EXISTS (SELECT 1 FROM bnpl.decisions d WHERE d.id = NEW.last_decision_id
+            AND d.target_type = 'signing_authority' AND d.target_id = NEW.id
+            AND d.prior_decision_id IS NOT DISTINCT FROM OLD.last_decision_id)
+    ) THEN
+        RAISE EXCEPTION 'signing authority transition requires a new decision' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status = 'expired' AND (NEW.valid_to IS NULL OR NEW.updated_at < NEW.valid_to) THEN
+        RAISE EXCEPTION 'signing authority has not expired' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status = 'approved' AND (
+        OLD.validated_by IS NULL OR OLD.validated_at IS NULL
+        OR
+        NEW.submitted_by IS NULL OR NEW.validated_by IS NULL OR NEW.reviewed_by IS NULL
+        OR NEW.reviewed_by IN (NEW.submitted_by, NEW.validated_by)
+        OR NEW.reviewed_at < NEW.validated_at
+        OR (NEW.valid_to IS NOT NULL AND NEW.reviewed_at >= NEW.valid_to)
+    ) THEN
+        RAISE EXCEPTION 'signing authority approval lacks independent review or has expired' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER signing_authorities_guard_history
+    BEFORE INSERT OR UPDATE OR DELETE ON signing_authorities
+    FOR EACH ROW EXECUTE FUNCTION guard_signing_authority_history ();
 
 -- -----------------------------------------------------------------------------
 -- Agreement templates and instances (distinct from customer purchase contracts)
@@ -1490,6 +1621,13 @@ CREATE TABLE agreements (
     merchant_profile_id uuid REFERENCES merchant_profiles (id),
     business_partner_id uuid REFERENCES business_partners (id),
     status text NOT NULL,
+    change_kind text NOT NULL DEFAULT 'initial',
+    predecessor_id uuid REFERENCES agreements (id),
+    governing_since timestamptz,
+    superseded_at timestamptz,
+    -- Durable generation reservation. This is not a successful command receipt.
+    generation_command_id uuid,
+    generation_fingerprint text NOT NULL DEFAULT '',
     -- Snapshots freeze accepted commercial/legal facts; Policy changes must not mutate them.
     party_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
     terms_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -1515,12 +1653,52 @@ CREATE TABLE agreements (
         OR (party_type = 'business_partner' AND business_partner_id IS NOT NULL AND merchant_profile_id IS NULL)
     ),
     CONSTRAINT chk_agreements_status CHECK (
-        status IN ('draft', 'pending_acceptance', 'active', 'suspended', 'expired', 'terminated')
+        status IN ('draft', 'pending_acceptance', 'active', 'suspended', 'expired', 'terminated', 'superseded')
+    ),
+    CONSTRAINT chk_agreements_lineage CHECK (
+        (change_kind = 'initial' AND predecessor_id IS NULL)
+        OR (change_kind IN ('renewal', 'replacement', 'addendum') AND predecessor_id IS NOT NULL AND predecessor_id <> id)
+    ),
+    CONSTRAINT chk_agreements_scope_type CHECK (
+        (agreement_type = 'merchant_cooperation' AND party_type = 'merchant')
+        OR (agreement_type = 'organizational_credit_guarantee' AND party_type = 'business_partner')
+    ),
+    CONSTRAINT chk_agreements_governance CHECK (
+        (status NOT IN ('active', 'suspended', 'expired', 'superseded') OR governing_since IS NOT NULL)
+        AND (status NOT IN ('draft', 'pending_acceptance') OR governing_since IS NULL)
+        AND (superseded_at IS NULL OR (governing_since IS NOT NULL AND superseded_at >= governing_since))
+        AND (superseded_at IS NULL OR status IN ('superseded', 'terminated', 'expired'))
+        AND (status <> 'superseded' OR superseded_at IS NOT NULL)
     ),
     CONSTRAINT chk_agreements_guaranteed_limit CHECK (guaranteed_limit_minor >= 0),
     CONSTRAINT chk_agreements_guaranteed_currency CHECK (guaranteed_limit_currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_agreements_required_acceptances CHECK (required_acceptance_count >= 1),
     CONSTRAINT chk_agreements_validity CHECK (valid_to IS NULL OR valid_from IS NULL OR valid_to > valid_from),
+    CONSTRAINT uq_agreements_generation_command UNIQUE (generation_command_id),
+    CONSTRAINT chk_agreements_generation_marker CHECK (
+        (generation_command_id IS NULL AND generation_fingerprint = '')
+        OR (generation_command_id IS NOT NULL AND generation_fingerprint ~ '^[0-9a-f]{64}$')
+    ),
+    CONSTRAINT chk_agreements_generated_snapshot CHECK (
+        generation_command_id IS NULL OR (
+            party_snapshot ->> 'schema' IS NOT DISTINCT FROM '1'
+            AND terms_snapshot ->> 'schema' IS NOT DISTINCT FROM '1'
+            AND terms_snapshot ->> 'currency' IS NOT DISTINCT FROM guaranteed_limit_currency
+            AND COALESCE(party_snapshot #>> '{issuer,name}', '') <> ''
+            AND COALESCE(party_snapshot #>> '{issuer,registration_id}', '') <> ''
+            AND COALESCE(party_snapshot #>> '{counterparty,name}', '') <> ''
+            AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
+            AND (
+                (agreement_type = 'merchant_cooperation'
+                 AND jsonb_typeof(terms_snapshot -> 'merchant_terms') IS NOT DISTINCT FROM 'array'
+                 AND terms_snapshot -> 'merchant_terms' IS DISTINCT FROM '[]'::jsonb)
+                OR
+                (agreement_type = 'organizational_credit_guarantee'
+                 AND terms_snapshot -> 'guaranteed_limit_minor' IS NOT DISTINCT FROM to_jsonb(guaranteed_limit_minor)
+                 AND terms_snapshot ->> 'coverage' IS NOT DISTINCT FROM 'organizational_credit_commitments')
+            )
+        )
+    ),
     CONSTRAINT chk_agreements_document_sha CHECK (
         document_sha256 = '' OR document_sha256 ~ '^[0-9a-f]{64}$'
     )
@@ -1531,6 +1709,82 @@ CREATE INDEX idx_agreements_merchant ON agreements (merchant_profile_id) WHERE m
 CREATE INDEX idx_agreements_business_partner ON agreements (business_partner_id) WHERE business_partner_id IS NOT NULL;
 
 CREATE INDEX idx_agreements_status_type ON agreements (agreement_type, status);
+
+-- Governing heads persist across expiry/termination. Only an explicit,
+-- accepted successor can take the slot, so an older row can never resurrect.
+CREATE UNIQUE INDEX uq_agreements_governing_merchant
+    ON agreements (merchant_profile_id, agreement_type)
+    WHERE merchant_profile_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
+CREATE UNIQUE INDEX uq_agreements_governing_guarantee
+    ON agreements (business_partner_id, agreement_type, guaranteed_limit_currency)
+    WHERE business_partner_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
+CREATE UNIQUE INDEX uq_agreements_activated_successor
+    ON agreements (predecessor_id)
+    WHERE predecessor_id IS NOT NULL AND governing_since IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION bnpl.guard_agreement_lineage() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    prior bnpl.agreements%ROWTYPE;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF NEW.predecessor_id IS DISTINCT FROM OLD.predecessor_id
+            OR NEW.change_kind IS DISTINCT FROM OLD.change_kind
+            OR (OLD.governing_since IS NOT NULL AND NEW.governing_since IS DISTINCT FROM OLD.governing_since)
+            OR (OLD.superseded_at IS NOT NULL AND NEW.superseded_at IS DISTINCT FROM OLD.superseded_at)
+        THEN RAISE EXCEPTION 'immutable agreement governance history' USING ERRCODE = '23514'; END IF;
+        IF NEW.governing_since IS NOT DISTINCT FROM OLD.governing_since THEN RETURN NEW; END IF;
+    ELSE
+        IF NEW.governing_since IS NOT NULL OR NEW.superseded_at IS NOT NULL
+        THEN RAISE EXCEPTION 'agreement must be issued before activation' USING ERRCODE = '23514'; END IF;
+    END IF;
+
+    IF NEW.governing_since IS NOT NULL AND (
+        NEW.status <> 'active'
+        OR (NEW.valid_from IS NOT NULL AND NEW.governing_since < NEW.valid_from)
+        OR (NEW.valid_to IS NOT NULL AND NEW.governing_since >= NEW.valid_to)
+    ) THEN RAISE EXCEPTION 'agreement activation outside validity window' USING ERRCODE = '23514'; END IF;
+
+    IF NEW.predecessor_id IS NULL THEN RETURN NEW; END IF;
+
+    SELECT * INTO prior FROM bnpl.agreements WHERE id = NEW.predecessor_id;
+    IF NOT FOUND OR prior.governing_since IS NULL
+        OR prior.agreement_type <> NEW.agreement_type
+        OR prior.party_type <> NEW.party_type
+        OR prior.merchant_profile_id IS DISTINCT FROM NEW.merchant_profile_id
+        OR prior.business_partner_id IS DISTINCT FROM NEW.business_partner_id
+        OR (NEW.business_partner_id IS NOT NULL AND prior.guaranteed_limit_currency <> NEW.guaranteed_limit_currency)
+    THEN RAISE EXCEPTION 'invalid agreement predecessor scope or state' USING ERRCODE = '23514'; END IF;
+    IF NEW.change_kind = 'renewal' AND (prior.valid_to IS NULL OR NEW.valid_from IS NULL OR NEW.valid_from < prior.valid_to)
+    THEN RAISE EXCEPTION 'agreement renewal overlaps predecessor validity' USING ERRCODE = '23514'; END IF;
+    IF (TG_OP = 'INSERT' AND prior.superseded_at IS NOT NULL)
+        OR (NEW.governing_since IS NOT NULL AND prior.superseded_at IS DISTINCT FROM NEW.governing_since)
+    THEN RAISE EXCEPTION 'agreement predecessor is not being handed off' USING ERRCODE = '23514'; END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_agreement_lineage BEFORE INSERT OR UPDATE ON agreements
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_agreement_lineage();
+
+-- A direct update cannot retire a head without the matching activation
+-- being committed in the same transaction. The unique predecessor index
+-- rules out two historical winners and the earlier-activated parent rules out cycles.
+CREATE OR REPLACE FUNCTION bnpl.check_agreement_handoff() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF OLD.superseded_at IS NOT NULL OR NEW.superseded_at IS NULL THEN RETURN NULL; END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM bnpl.agreements a WHERE a.predecessor_id = NEW.id
+            AND a.governing_since = NEW.superseded_at
+    ) THEN RAISE EXCEPTION 'agreement supersession requires an activated successor' USING ERRCODE = '23514'; END IF;
+    RETURN NULL;
+END;
+$body$;
+
+CREATE CONSTRAINT TRIGGER check_agreement_handoff AFTER UPDATE ON agreements
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+EXECUTE FUNCTION bnpl.check_agreement_handoff();
 
 -- Multi-signer acceptances: one row per authorized signer on an agreement.
 CREATE TABLE agreement_acceptances (
@@ -1546,7 +1800,137 @@ CREATE TABLE agreement_acceptances (
     CONSTRAINT chk_agreement_acceptances_sha CHECK (document_sha256 ~ '^[0-9a-f]{64}$')
 );
 
+ALTER TABLE agreements ADD CONSTRAINT fk_agreements_published_version_identity
+    FOREIGN KEY (template_id, template_version) REFERENCES agreement_template_versions (template_id, version);
+
 CREATE INDEX idx_agreement_acceptances_agreement ON agreement_acceptances (agreement_id);
+
+-- The published template, issued legal material, and acceptance identity form
+-- an immutable contract record. Lifecycle-only columns are governed separately.
+CREATE OR REPLACE FUNCTION bnpl.guard_agreement_legal_record() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM bnpl.agreement_template_versions v
+        JOIN bnpl.agreement_templates t ON t.id = v.template_id
+        WHERE v.template_id = NEW.template_id AND v.version = NEW.template_version
+          AND v.published_at IS NOT NULL AND t.agreement_type = NEW.agreement_type
+    ) THEN
+        RAISE EXCEPTION 'agreement requires a matching published template version' USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.agreement_type = 'merchant_cooperation' THEN
+        IF NEW.party_type <> 'merchant' OR NEW.guaranteed_limit_minor <> 0 THEN
+            RAISE EXCEPTION 'invalid merchant agreement party or guarantee limit' USING ERRCODE = '23514';
+        END IF;
+    ELSIF NEW.party_type <> 'business_partner' OR NEW.guaranteed_limit_minor <= 0 THEN
+        RAISE EXCEPTION 'invalid organizational guarantee party or limit' USING ERRCODE = '23514';
+    END IF;
+
+    IF (NEW.document_storage_key = '') <> (NEW.document_sha256 = '')
+       OR (NEW.status IN ('pending_acceptance', 'active', 'suspended', 'expired')
+           AND (NEW.document_storage_key = '' OR NEW.document_content_type <> 'application/pdf')) THEN
+        RAISE EXCEPTION 'issued agreement requires exact PDF evidence' USING ERRCODE = '23514';
+    END IF;
+
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status NOT IN ('draft', 'pending_acceptance') THEN
+            RAISE EXCEPTION 'agreement must start before activation' USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF (to_jsonb(NEW) -> 'generation_command_id') IS DISTINCT FROM (to_jsonb(OLD) -> 'generation_command_id')
+       OR (to_jsonb(NEW) -> 'generation_fingerprint') IS DISTINCT FROM (to_jsonb(OLD) -> 'generation_fingerprint') THEN
+        RAISE EXCEPTION 'agreement generation identity is immutable' USING ERRCODE = '23514';
+    END IF;
+
+    IF OLD.status <> 'draft' OR OLD.document_storage_key <> ''
+       OR (to_jsonb(OLD) ->> 'generation_command_id') IS NOT NULL THEN
+        IF (to_jsonb(NEW) - ARRAY['status', 'updated_at', 'last_decision_id', 'governing_since', 'superseded_at',
+                                  'document_storage_key', 'document_sha256', 'document_content_type'])
+           IS DISTINCT FROM
+           (to_jsonb(OLD) - ARRAY['status', 'updated_at', 'last_decision_id', 'governing_since', 'superseded_at',
+                                  'document_storage_key', 'document_sha256', 'document_content_type']) THEN
+            RAISE EXCEPTION 'issued agreement legal material is immutable' USING ERRCODE = '23514';
+        END IF;
+    END IF;
+
+    IF OLD.document_storage_key <> ''
+       AND (NEW.document_storage_key, NEW.document_sha256, NEW.document_content_type)
+            IS DISTINCT FROM (OLD.document_storage_key, OLD.document_sha256, OLD.document_content_type) THEN
+        RAISE EXCEPTION 'issued agreement PDF reference is immutable' USING ERRCODE = '23514';
+    END IF;
+
+    IF OLD.status <> NEW.status AND NOT (
+        (OLD.status = 'draft' AND NEW.status IN ('pending_acceptance', 'terminated')) OR
+        (OLD.status = 'pending_acceptance' AND NEW.status IN ('active', 'terminated')) OR
+        (OLD.status = 'active' AND NEW.status IN ('suspended', 'expired', 'terminated', 'superseded')) OR
+        (OLD.status = 'suspended' AND NEW.status IN ('active', 'expired', 'terminated', 'superseded'))
+    ) THEN
+        RAISE EXCEPTION 'invalid agreement lifecycle transition' USING ERRCODE = '23514';
+    END IF;
+
+    IF OLD.status <> NEW.status AND NEW.status = 'active' AND (
+        SELECT count(*) FROM bnpl.agreement_acceptances a
+        WHERE a.agreement_id = NEW.id AND a.document_sha256 = NEW.document_sha256
+          AND a.template_version = NEW.template_version
+    ) < NEW.required_acceptance_count THEN
+        RAISE EXCEPTION 'agreement activation requires all acceptances' USING ERRCODE = '23514';
+    END IF;
+
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_agreement_legal_record BEFORE INSERT OR UPDATE ON agreements
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_agreement_legal_record();
+
+CREATE OR REPLACE FUNCTION bnpl.guard_agreement_acceptance_insert() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    issued bnpl.agreements%ROWTYPE;
+    authority bnpl.signing_authorities%ROWTYPE;
+BEGIN
+    -- Same row order as the service: governing party/Agreement, then Authority.
+    SELECT * INTO issued FROM bnpl.agreements WHERE id = NEW.agreement_id FOR UPDATE;
+    IF NOT FOUND OR issued.status <> 'pending_acceptance'
+      OR issued.document_storage_key = '' OR issued.document_sha256 <> NEW.document_sha256
+      OR issued.template_version <> NEW.template_version THEN
+        RAISE EXCEPTION 'acceptance must identify an issued agreement and exact document' USING ERRCODE = '23514';
+    END IF;
+
+    SELECT * INTO authority FROM bnpl.signing_authorities WHERE id = NEW.signing_authority_id FOR UPDATE;
+    IF NOT FOUND OR authority.subject_id <> NEW.signer_subject_id OR authority.party_type <> issued.party_type
+      OR authority.party_id <> COALESCE(issued.merchant_profile_id, issued.business_partner_id)
+      OR authority.status <> 'approved' OR NEW.accepted_at < authority.valid_from
+      OR (authority.valid_to IS NOT NULL AND NEW.accepted_at >= authority.valid_to) THEN
+        RAISE EXCEPTION 'acceptance requires authority for the exact signer and party' USING ERRCODE = '23514';
+    END IF;
+
+    IF authority.scope ->> 'version' IS DISTINCT FROM '1'
+       OR authority.scope ->> 'agreement_type' IS DISTINCT FROM issued.agreement_type
+       OR authority.reviewed_at IS NULL OR authority.reviewed_at > NEW.accepted_at THEN
+        RAISE EXCEPTION 'acceptance requires a verified authority scope' USING ERRCODE = '23514';
+    END IF;
+
+    IF (authority.scope ? 'minimum_signers' AND
+        (authority.scope ->> 'minimum_signers')::integer > issued.required_acceptance_count)
+       OR (issued.agreement_type = 'organizational_credit_guarantee' AND (
+         authority.scope ->> 'currency' IS DISTINCT FROM issued.guaranteed_limit_currency
+         OR (authority.scope ? 'max_amount_minor' AND
+             (authority.scope ->> 'max_amount_minor')::numeric < issued.guaranteed_limit_minor)
+       )) THEN
+        RAISE EXCEPTION 'acceptance exceeds the verified authority scope' USING ERRCODE = '23514';
+    END IF;
+
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_agreement_acceptance_insert BEFORE INSERT ON agreement_acceptances
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_agreement_acceptance_insert();
+
 
 -- -----------------------------------------------------------------------------
 -- Merchant Outlets
@@ -1872,6 +2256,8 @@ CREATE TABLE IF NOT EXISTS contracts (
     financing_plan_code text NOT NULL,
     -- merchant_cooperation Agreement frozen from the checkout decision allocation.
     agreement_id uuid NOT NULL REFERENCES agreements (id),
+    -- Legal sponsor instrument at origination; never reassigned by replacement.
+    guarantee_agreement_id uuid REFERENCES agreements (id),
     agreement_template_id uuid NOT NULL REFERENCES agreement_templates (id),
     agreement_template_version integer NOT NULL,
     currency text NOT NULL,
@@ -2290,6 +2676,8 @@ CREATE TABLE IF NOT EXISTS checkout_decision_allocations (
     initial_payment_required boolean NOT NULL,
     -- merchant_cooperation Agreement frozen at offer creation for Confirm revalidation.
     agreement_id uuid NOT NULL REFERENCES agreements (id),
+    -- Legal sponsor instrument at origination; never reassigned by replacement.
+    guarantee_agreement_id uuid REFERENCES agreements (id),
     -- Template evidence frozen from the Agreement at offer time.
     agreement_template_id uuid NOT NULL REFERENCES agreement_templates (id),
     agreement_template_version integer NOT NULL,
@@ -2317,6 +2705,59 @@ CREATE INDEX IF NOT EXISTS idx_checkout_decision_allocations_customer_id ON chec
 CREATE UNIQUE INDEX IF NOT EXISTS idx_checkout_decision_allocations_checkout_key ON checkout_decision_allocations (checkout_key);
 
 CREATE INDEX IF NOT EXISTS idx_checkout_decision_allocations_expires_at ON checkout_decision_allocations (expires_at);
+
+-- Sponsor attribution is immutable and must be bound to the signed,
+-- current document (not an unrelated same-currency agreement).
+CREATE OR REPLACE FUNCTION bnpl.guard_contract_guarantee_evidence() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    scope text;
+    sponsor uuid;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF NEW.guarantee_agreement_id IS DISTINCT FROM OLD.guarantee_agreement_id
+        THEN RAISE EXCEPTION 'immutable originating guarantee evidence' USING ERRCODE = '23514'; END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_TABLE_NAME = 'contracts' THEN
+        SELECT a.credit_scope, m.business_partner_id INTO scope, sponsor
+        FROM bnpl.credit_accounts a LEFT JOIN bnpl.business_partner_memberships m ON m.id = a.membership_id
+        WHERE a.id = NEW.credit_account_id;
+        IF scope = 'organizational' AND NOT EXISTS (
+            SELECT 1 FROM bnpl.checkout_decision_allocations d WHERE d.decision_id = NEW.decision_id
+                AND d.customer_id = NEW.customer_id AND d.currency = NEW.currency
+                AND d.guarantee_agreement_id = NEW.guarantee_agreement_id
+        ) THEN RAISE EXCEPTION 'contract guarantee differs from frozen allocation' USING ERRCODE = '23514'; END IF;
+    ELSE
+        SELECT COALESCE(o.credit_scope, 'personal'), m.business_partner_id INTO scope, sponsor
+        FROM bnpl.customer_profiles p JOIN bnpl.credit_owners o ON o.id = p.credit_owner_id
+        LEFT JOIN bnpl.business_partner_memberships m ON m.id = o.open_membership_id
+        WHERE p.id = NEW.customer_id;
+    END IF;
+    IF scope = 'organizational' THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM bnpl.agreements a WHERE a.id = NEW.guarantee_agreement_id
+                AND a.business_partner_id = sponsor AND a.agreement_type = 'organizational_credit_guarantee'
+                AND a.guaranteed_limit_currency = NEW.currency AND a.status = 'active'
+                AND a.superseded_at IS NULL AND a.governing_since <= NEW.created_at
+                AND (a.valid_from IS NULL OR a.valid_from <= NEW.created_at)
+                AND (a.valid_to IS NULL OR a.valid_to > NEW.created_at)
+        ) THEN RAISE EXCEPTION 'organizational credit requires current sponsor instrument' USING ERRCODE = '23514'; END IF;
+    ELSIF NEW.guarantee_agreement_id IS NOT NULL THEN
+        RAISE EXCEPTION 'personal credit cannot name a sponsor instrument' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_contract_guarantee_evidence BEFORE INSERT OR UPDATE ON contracts
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_guarantee_evidence();
+
+CREATE TRIGGER guard_checkout_guarantee_evidence BEFORE INSERT OR UPDATE ON checkout_decision_allocations
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_guarantee_evidence();
+
+CREATE INDEX idx_contracts_guarantee_evidence ON contracts (guarantee_agreement_id) WHERE guarantee_agreement_id IS NOT NULL;
+CREATE INDEX idx_checkout_allocations_guarantee_evidence ON checkout_decision_allocations (guarantee_agreement_id) WHERE guarantee_agreement_id IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
 -- Merchant Return Destinations
@@ -4495,20 +4936,21 @@ GRANT UPDATE (
 
 GRANT SELECT, INSERT ON bnpl.merchant_financing_eligibilities TO bnpl;
 
-GRANT UPDATE (status, last_decision_id, decided_at, updated_at) ON bnpl.merchant_financing_eligibilities TO bnpl;
+GRANT UPDATE (status, last_decision_id, requested_at, decided_at, updated_at) ON bnpl.merchant_financing_eligibilities TO bnpl;
+
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_financing_eligibility () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_purchase_channel_eligibilities TO bnpl;
 
-GRANT UPDATE (status, last_decision_id, decided_at, updated_at) ON bnpl.merchant_purchase_channel_eligibilities TO bnpl;
+GRANT UPDATE (status, last_decision_id, requested_at, decided_at, updated_at) ON bnpl.merchant_purchase_channel_eligibilities TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.signing_authorities TO bnpl;
 
+GRANT EXECUTE ON FUNCTION bnpl.guard_signing_authority_history () TO bnpl;
+
 GRANT UPDATE (
-    title,
-    authority_scope,
-    valid_to,
-    evidence_reference,
-    evidence_storage_key,
+    validated_by,
+    validated_at,
     status,
     reviewed_by,
     reviewed_at,
@@ -4527,6 +4969,10 @@ GRANT UPDATE (published_at, published_by) ON bnpl.agreement_template_versions TO
 GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_template_version_update () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.agreements TO bnpl;
+GRANT UPDATE (governing_since, superseded_at) ON bnpl.agreements TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_lineage () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.check_agreement_handoff () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_contract_guarantee_evidence () TO bnpl;
 
 GRANT UPDATE (
     status,
@@ -4545,6 +4991,8 @@ GRANT UPDATE (
 ) ON bnpl.agreements TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.agreement_acceptances TO bnpl;
+
+GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record (), bnpl.guard_agreement_acceptance_insert () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_reference_versions TO bnpl;
 GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;

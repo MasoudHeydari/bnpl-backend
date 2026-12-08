@@ -52,8 +52,9 @@ func Register(router *gin.RouterGroup, uc *merchanteligibilityuc.UseCase) {
 // listCatalog handles GET /api/v1/merchant/financingeligibilities.
 //
 //	@Summary		List the financing catalog with my eligibilities
-//	@Description	Returns the active financing plans visible to the authenticated merchant with the catalog rule (visible, requestable) and the merchant's own eligibility per plan.
-//	@Description	Monthly (pay_next_month) plans are visible but not requestable. A merchant without a BNPL profile still sees the catalog, without eligibilities. An empty catalog is HTTP 200, not 404.
+//	@Description	Returns active published financing plans with separate visibility, application, exact-version approval, and local readiness.
+//	@Description	Catalog flags configure visibility and requestability; the seeded monthly plan is visible but not requestable.
+//	@Description	A merchant without a BNPL profile sees visible plans without eligibilities. An empty catalog is HTTP 200, not 404.
 //	@Description	Requires bnpl:merchant:financingeligibilities:read:merchant.
 //	@Tags			Merchant Eligibilities
 //	@Produce		json
@@ -101,7 +102,7 @@ func (rs *resource) listCatalog(c *gin.Context) {
 // requestFinancing handles POST /api/v1/merchant/financingeligibilities.
 //
 //	@Summary		Request financing plan eligibility
-//	@Description	Requests eligibility of the authenticated merchant for a requestable financing plan. The merchant needs an eligible BNPL profile. Repeating a request while it is requested or approved returns the stored eligibility with replayed=true.
+//	@Description	Requests the exact version reviewed by the authenticated merchant. An exact command replay returns the original response, even after version changes.
 //	@Description	Requires bnpl:merchant:financingeligibilities:request:merchant.
 //	@Tags			Merchant Eligibilities
 //	@Accept			json
@@ -164,8 +165,10 @@ func (rs *resource) requestFinancing(c *gin.Context) {
 	}
 
 	output, err := rs.uc.RequestFinancing(c.Request.Context(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:     auth,
-		PlanCode: req.PlanCode,
+		Auth:      auth,
+		PlanCode:  req.PlanCode,
+		VersionID: req.VersionID,
+		CommandID: req.CommandID,
 	})
 	if err != nil {
 		serdser.SerErr(c, err)
@@ -239,6 +242,7 @@ func (rs *resource) listChannels(c *gin.Context) {
 //	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:merchant:purchasechanneleligibilities:request:merchant)
 //	@Param			X-Trace-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			Idempotency-Key	header	string	true	"Stable command UUID"	format(uuid)
 //	@Param			X-Correlation-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Success		201	{object}	ChannelSuccessSchema	"Eligibility requested"
 //	@Success		200	{object}	ChannelSuccessSchema	"Request replayed"
@@ -289,9 +293,15 @@ func (rs *resource) requestChannel(c *gin.Context) {
 		return
 	}
 
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
 	output, err := rs.uc.RequestChannel(c.Request.Context(), merchanteligibilityuc.RequestChannelInput{
-		Auth:    auth,
-		Channel: req.Channel,
+		Auth:      auth,
+		Channel:   req.Channel,
+		CommandID: commandID,
 	})
 	if err != nil {
 		serdser.SerErr(c, err)
@@ -305,14 +315,15 @@ func (rs *resource) requestChannel(c *gin.Context) {
 // approveFinancing handles POST /api/v1/admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/approve.
 //
 //	@Summary		Approve a financing eligibility
-//	@Description	Approves a requested or suspended eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
+//	@Description	Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.
+//	@Description	Each action stores immutable version evidence; exact command replay preserves the original response.
 //	@Description	Requires bnpl:merchant:financingeligibilities:manage:any.
 //	@Tags			Merchant Eligibilities Admin
 //	@Accept			json
 //	@Produce		json
 //	@Param			merchant_profile_id	path	string	true	"BNPL merchant profile UUID"	format(uuid)
 //	@Param			plan_id	path	string	true	"Financing plan UUID"	format(uuid)
-//	@Param			request	body	decideRequest	true	"Request body"
+//	@Param			request	body	decideFinancingRequest	true	"Request body"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -368,7 +379,7 @@ func (rs *resource) approveFinancing(c *gin.Context) {
 //	@Produce		json
 //	@Param			merchant_profile_id	path	string	true	"BNPL merchant profile UUID"	format(uuid)
 //	@Param			plan_id	path	string	true	"Financing plan UUID"	format(uuid)
-//	@Param			request	body	decideRequest	true	"Request body"
+//	@Param			request	body	decideFinancingRequest	true	"Request body"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -424,7 +435,7 @@ func (rs *resource) rejectFinancing(c *gin.Context) {
 //	@Produce		json
 //	@Param			merchant_profile_id	path	string	true	"BNPL merchant profile UUID"	format(uuid)
 //	@Param			plan_id	path	string	true	"Financing plan UUID"	format(uuid)
-//	@Param			request	body	decideRequest	true	"Request body"
+//	@Param			request	body	decideFinancingRequest	true	"Request body"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -480,7 +491,7 @@ func (rs *resource) suspendFinancing(c *gin.Context) {
 //	@Produce		json
 //	@Param			merchant_profile_id	path	string	true	"BNPL merchant profile UUID"	format(uuid)
 //	@Param			plan_id	path	string	true	"Financing plan UUID"	format(uuid)
-//	@Param			request	body	decideRequest	true	"Request body"
+//	@Param			request	body	decideFinancingRequest	true	"Request body"
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -529,7 +540,8 @@ func (rs *resource) revokeFinancing(c *gin.Context) {
 // approveChannel handles POST /api/v1/admin/merchant/purchasechanneleligibilities/{merchant_profile_id}/channels/{channel}/approve.
 //
 //	@Summary		Approve a purchase channel eligibility
-//	@Description	Approves a requested or suspended eligibility. Records an immutable Decision. The command_id makes the decision idempotent.
+//	@Description	Records exact-version approval for a requested or suspended eligibility. Staff can explicitly provision an active visible plan with merchant self-service disabled.
+//	@Description	Each action stores immutable version evidence; exact command replay preserves the original response.
 //	@Description	Requires bnpl:merchant:purchasechanneleligibilities:manage:any.
 //	@Tags			Merchant Eligibilities Admin
 //	@Accept			json
@@ -767,7 +779,7 @@ func (rs *resource) decideFinancing(c *gin.Context, action merchanteligibilityuc
 		return
 	}
 
-	var req decideRequest
+	var req decideFinancingRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
@@ -776,6 +788,7 @@ func (rs *resource) decideFinancing(c *gin.Context, action merchanteligibilityuc
 		Auth:              auth,
 		MerchantProfileID: profileID,
 		FinancingPlanID:   planID,
+		VersionID:         req.VersionID,
 		Action:            action,
 		CommandID:         req.CommandID,
 		ReasonCodes:       req.ReasonCodes,

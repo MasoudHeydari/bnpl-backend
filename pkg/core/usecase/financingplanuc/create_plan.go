@@ -28,6 +28,9 @@ type CreatePlanInput struct {
 
 	// CreditKind is the registered credit kind the plan finances.
 	CreditKind model.CreditKind
+
+	// Catalog explicitly controls visibility and the ability to request evaluation.
+	Catalog model.FinancingPlanCatalogRule
 }
 
 // CreatePlan stores a new draft plan. A plan has no version and is not usable
@@ -57,6 +60,10 @@ func (uc *UseCase) CreatePlan(ctx context.Context, input CreatePlanInput) (model
 				)
 			}
 
+			if input.Catalog.Requestable && !input.Catalog.Visible {
+				return cerr.InvalidArgument(fmt.Errorf("%s: a requestable plan must also be visible", op))
+			}
+
 			plansQ := uc.plans.Tx(tx)
 
 			*plan, err = plansQ.Create(
@@ -65,6 +72,7 @@ func (uc *UseCase) CreatePlan(ctx context.Context, input CreatePlanInput) (model
 				input.Name,
 				input.CreditKind,
 				model.DraftFinancingPlanStatus,
+				input.Catalog,
 				uc.clock.Now(),
 			)
 			if err != nil {

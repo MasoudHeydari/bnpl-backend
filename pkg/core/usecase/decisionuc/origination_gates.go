@@ -18,6 +18,7 @@ func (uc *UseCase) frozenOriginationGatesStillHonorable(
 	ctx context.Context,
 	tx repo.Tx,
 	allocation model.CheckoutDecisionAllocation,
+	version model.FinancingPlanVersion,
 	at time.Time,
 ) (bool, string, error) {
 	const op = "decisionuc.UseCase.frozenOriginationGatesStillHonorable"
@@ -38,10 +39,11 @@ func (uc *UseCase) frozenOriginationGatesStillHonorable(
 	channelQ := uc.merchantPurchaseChannelEligibility.Tx(tx)
 	agreementQ := uc.agreement.Tx(tx)
 
-	financing, err := financingQ.GetByMerchantAndPlan(
+	financing, err := financingQ.GetByMerchantAndPlanVersion(
 		ctx,
 		allocation.MerchantProfileID,
 		allocation.FinancingPlanID,
+		allocation.FinancingPlanVersionID,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -51,7 +53,7 @@ func (uc *UseCase) frozenOriginationGatesStillHonorable(
 		return false, "", fmt.Errorf("%s: load financing eligibility: %w", op, err)
 	}
 
-	if !financing.IsApproved() {
+	if !financing.AllowsVersion(allocation.MerchantProfileID, allocation.FinancingPlanID, allocation.FinancingPlanVersionID) {
 		return false, offerInvalidReasonNewCreditRestricted, nil
 	}
 
@@ -119,5 +121,18 @@ func (uc *UseCase) frozenOriginationGatesStillHonorable(
 		return false, offerInvalidReasonAgreementChanged, nil
 	}
 
+	if _, err := current.MerchantTerms(); err != nil {
+		return false, "", fmt.Errorf("%s: invalid current merchant agreement snapshot: %w", op, err)
+	}
+
+	if !agreementIncludesOfferPlan(current, allocation, version) {
+		return false, offerInvalidReasonAgreementChanged, nil
+	}
+
 	return true, "", nil
+}
+
+func agreementIncludesOfferPlan(agreement model.Agreement, allocation model.CheckoutDecisionAllocation, version model.FinancingPlanVersion) bool {
+	_, err := agreement.RequireMerchantPlan(allocation.PurchaseChannel, allocation.Currency, version)
+	return err == nil
 }

@@ -145,6 +145,59 @@ func (g *Guard) AssertNewCreditAllowed(
 	return g.inner.AssertNewCreditAllowed(ctx, tx, customerID, now)
 }
 
+// GuaranteeEvidenceResolver freezes the legally effective guarantee after
+// AssertNewCreditAllowed. It uses the same transaction and fences.
+type GuaranteeEvidenceResolver interface {
+	ResolveGuaranteeForCheckout(context.Context, repo.Tx, model.CustomerID, model.Currency, time.Time) (*model.AgreementID, error)
+}
+
+type ownerGuaranteeEvidenceResolver interface {
+	ResolveForOwner(context.Context, repo.Tx, model.CreditOwnerID, model.Currency) (*model.AgreementID, error)
+}
+
+var _ GuaranteeEvidenceResolver = (*Guard)(nil)
+
+// ResolveGuaranteeForCheckout returns nil for personal credit; absence of a
+// configured organizational resolver is a failure, never a personal fallback.
+func (g *Guard) ResolveGuaranteeForCheckout(
+	ctx context.Context,
+	tx repo.Tx,
+	customerID model.CustomerID,
+	currency model.Currency,
+	_ time.Time,
+) (*model.AgreementID, error) {
+	state, err := g.owners.Tx(tx).LockCreditStateByCustomer(ctx, customerID)
+	if err != nil || !state.IsOrganizational() {
+		return nil, err
+	}
+
+	resolver, ok := g.guarantees.(ownerGuaranteeEvidenceResolver)
+	if !ok {
+		return nil, fmt.Errorf("organizational guarantee evidence resolver is required")
+	}
+
+	id, err := resolver.ResolveForOwner(ctx, tx, state.CreditOwnerID, currency)
+	switch {
+	case errors.Is(err, ErrGuaranteeRequired):
+		return nil, NewBlockedError(ReasonGuaranteeMissing)
+
+	case errors.Is(err, ErrGuaranteeCapacityExceeded):
+		return nil, NewBlockedError(ReasonGuaranteeCapacity)
+
+	case errors.Is(err, ErrGuaranteeMembershipRestricted):
+		return nil, NewBlockedError(ReasonGuaranteeMembership)
+
+	case err != nil:
+		return nil, err
+
+	case id == nil || id.IsZero():
+		return nil, NewBlockedError(ReasonGuaranteeMissing)
+
+	default:
+		return id, nil
+	}
+}
+
 // AllowAll is a purchase gate that always allows purchases. It is intended for
 // isolated unit tests that do not exercise credit scope.
 type AllowAll struct{}

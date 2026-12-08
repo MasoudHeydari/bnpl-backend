@@ -54,17 +54,19 @@ type generateRequest struct {
 	// AgreementType is the legal purpose; it must match the template.
 	AgreementType model.AgreementType `json:"agreement_type" binding:"required" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee" example:"merchant_cooperation"`
 
+	// ChangeKind names the legal relation; defaults to initial only.
+	ChangeKind model.AgreementChangeKind `json:"change_kind,omitempty" swaggertype:"string" enums:"initial,renewal,replacement,addendum"`
+	// PredecessorID is required for a renewal, replacement, or addendum.
+	PredecessorID *model.AgreementID `json:"predecessor_id,omitempty" swaggertype:"string" format:"uuid"`
+
 	// MerchantProfileID is the BNPL merchant profile of a merchant agreement.
 	MerchantProfileID *model.MerchantProfileID `json:"merchant_profile_id,omitempty" swaggertype:"string" format:"uuid"`
 
 	// BusinessPartnerID is the business partner of a guarantee agreement.
 	BusinessPartnerID *model.BusinessPartnerID `json:"business_partner_id,omitempty" swaggertype:"string" format:"uuid"`
 
-	// PartySnapshot freezes the party facts rendered into the document.
-	PartySnapshot json.RawMessage `json:"party_snapshot,omitempty" swaggertype:"object"`
-
-	// TermsSnapshot freezes the commercial terms rendered into the document.
-	TermsSnapshot json.RawMessage `json:"terms_snapshot,omitempty" swaggertype:"object"`
+	// MerchantTerms selects plans/channels and optional accepted commission bounds.
+	MerchantTerms agreementuc.MerchantTermsProposal `json:"merchant_terms,omitempty"`
 
 	// GuaranteedLimitMinor is the guarantee ceiling in minor units; positive for guarantee agreements and zero otherwise.
 	GuaranteedLimitMinor uint64 `json:"guaranteed_limit_minor,omitempty" example:"500000000"`
@@ -87,10 +89,11 @@ func (r generateRequest) input(actor model.SubjectID) agreementuc.GenerateInput 
 		CommandID:               r.CommandID,
 		TemplateCode:            r.TemplateCode,
 		AgreementType:           r.AgreementType,
+		ChangeKind:              r.ChangeKind,
+		PredecessorID:           r.PredecessorID,
 		MerchantProfileID:       r.MerchantProfileID,
 		BusinessPartnerID:       r.BusinessPartnerID,
-		PartySnapshot:           r.PartySnapshot,
-		TermsSnapshot:           r.TermsSnapshot,
+		MerchantTerms:           r.MerchantTerms,
 		GuaranteedLimitMinor:    r.GuaranteedLimitMinor,
 		GuaranteedLimitCurrency: r.GuaranteedLimitCurrency,
 		ValidFrom:               r.ValidFrom,
@@ -120,9 +123,6 @@ type acceptRequest struct {
 
 	// TemplateVersion is the template version of the document the signer saw.
 	TemplateVersion int `json:"template_version" binding:"required,min=1" example:"1"`
-
-	// Evidence is optional non-sensitive client evidence such as locale and user agent.
-	Evidence json.RawMessage `json:"evidence,omitempty" swaggertype:"object"`
 }
 
 type templateResponse struct {
@@ -154,27 +154,32 @@ type templateDetailResponse struct {
 }
 
 type agreementResponse struct {
-	ID                      model.AgreementID         `json:"id" swaggertype:"string" format:"uuid" example:"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"`
-	AgreementType           model.AgreementType       `json:"agreement_type" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee" example:"merchant_cooperation"`
-	TemplateID              model.AgreementTemplateID `json:"template_id" swaggertype:"string" format:"uuid"`
-	TemplateVersion         int                       `json:"template_version" example:"1"`
-	PartyType               model.AgreementPartyType  `json:"party_type" swaggertype:"string" enums:"merchant,business_partner" example:"merchant"`
-	MerchantProfileID       *model.MerchantProfileID  `json:"merchant_profile_id,omitempty" swaggertype:"string" format:"uuid"`
-	BusinessPartnerID       *model.BusinessPartnerID  `json:"business_partner_id,omitempty" swaggertype:"string" format:"uuid"`
-	Status                  model.AgreementStatus     `json:"status" swaggertype:"string" enums:"draft,pending_acceptance,active,suspended,expired,terminated" example:"pending_acceptance"`
-	PartySnapshot           json.RawMessage           `json:"party_snapshot" swaggertype:"object"`
-	TermsSnapshot           json.RawMessage           `json:"terms_snapshot" swaggertype:"object"`
-	GuaranteedLimitMinor    uint64                    `json:"guaranteed_limit_minor" example:"0"`
-	GuaranteedLimitCurrency model.Currency            `json:"guaranteed_limit_currency" swaggertype:"string" example:"IRR"`
-	DocumentSHA256          string                    `json:"document_sha256" example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
-	DocumentContentType     string                    `json:"document_content_type" example:"application/pdf"`
-	ValidFrom               *time.Time                `json:"valid_from,omitempty" example:"2026-12-05T00:00:00Z"`
-	ValidTo                 *time.Time                `json:"valid_to,omitempty" example:"2027-12-05T00:00:00Z"`
-	RequiredAcceptanceCount int                       `json:"required_acceptance_count" example:"1"`
-	LastDecisionID          *model.DecisionID         `json:"last_decision_id,omitempty" swaggertype:"string" format:"uuid"`
-	CreatedBy               *model.SubjectID          `json:"created_by,omitempty" swaggertype:"string" format:"uuid"`
-	CreatedAt               time.Time                 `json:"created_at" example:"2026-12-05T10:00:00Z"`
-	UpdatedAt               time.Time                 `json:"updated_at" example:"2026-12-05T10:05:00Z"`
+	ID                model.AgreementID         `json:"id" swaggertype:"string" format:"uuid" example:"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"`
+	AgreementType     model.AgreementType       `json:"agreement_type" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee" example:"merchant_cooperation"`
+	TemplateID        model.AgreementTemplateID `json:"template_id" swaggertype:"string" format:"uuid"`
+	TemplateVersion   int                       `json:"template_version" example:"1"`
+	PartyType         model.AgreementPartyType  `json:"party_type" swaggertype:"string" enums:"merchant,business_partner" example:"merchant"`
+	MerchantProfileID *model.MerchantProfileID  `json:"merchant_profile_id,omitempty" swaggertype:"string" format:"uuid"`
+	BusinessPartnerID *model.BusinessPartnerID  `json:"business_partner_id,omitempty" swaggertype:"string" format:"uuid"`
+	Status            model.AgreementStatus     `json:"status" swaggertype:"string" enums:"draft,pending_acceptance,active,suspended,expired,terminated,superseded" example:"pending_acceptance"`
+	ChangeKind        model.AgreementChangeKind `json:"change_kind" swaggertype:"string" enums:"initial,renewal,replacement,addendum"`
+	PredecessorID     *model.AgreementID        `json:"predecessor_id,omitempty" swaggertype:"string" format:"uuid"`
+	GoverningSince    *time.Time                `json:"governing_since,omitempty"`
+	SupersededAt      *time.Time                `json:"superseded_at,omitempty"`
+
+	PartySnapshot           json.RawMessage   `json:"party_snapshot" swaggertype:"object"`
+	TermsSnapshot           json.RawMessage   `json:"terms_snapshot" swaggertype:"object"`
+	GuaranteedLimitMinor    uint64            `json:"guaranteed_limit_minor" example:"0"`
+	GuaranteedLimitCurrency model.Currency    `json:"guaranteed_limit_currency" swaggertype:"string" example:"IRR"`
+	DocumentSHA256          string            `json:"document_sha256" example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
+	DocumentContentType     string            `json:"document_content_type" example:"application/pdf"`
+	ValidFrom               *time.Time        `json:"valid_from,omitempty" example:"2026-12-05T00:00:00Z"`
+	ValidTo                 *time.Time        `json:"valid_to,omitempty" example:"2027-12-05T00:00:00Z"`
+	RequiredAcceptanceCount int               `json:"required_acceptance_count" example:"1"`
+	LastDecisionID          *model.DecisionID `json:"last_decision_id,omitempty" swaggertype:"string" format:"uuid"`
+	CreatedBy               *model.SubjectID  `json:"created_by,omitempty" swaggertype:"string" format:"uuid"`
+	CreatedAt               time.Time         `json:"created_at" example:"2026-12-05T10:00:00Z"`
+	UpdatedAt               time.Time         `json:"updated_at" example:"2026-12-05T10:05:00Z"`
 }
 
 type acceptanceResponse struct {
@@ -267,6 +272,10 @@ func toAgreementResponse(agreement model.Agreement, admin bool) agreementRespons
 		MerchantProfileID:       agreement.MerchantProfileID,
 		BusinessPartnerID:       agreement.BusinessPartnerID,
 		Status:                  agreement.Status,
+		ChangeKind:              agreement.ChangeKind,
+		PredecessorID:           agreement.PredecessorID,
+		GoverningSince:          agreement.GoverningSince,
+		SupersededAt:            agreement.SupersededAt,
 		PartySnapshot:           jsonObjectOrEmpty(agreement.PartySnapshot),
 		TermsSnapshot:           jsonObjectOrEmpty(agreement.TermsSnapshot),
 		GuaranteedLimitMinor:    agreement.GuaranteedLimitMinor,
@@ -562,7 +571,7 @@ func merchantFromContext(c *gin.Context) (model.ExternalMerchantID, bool) {
 }
 
 func lifecycleInput(c *gin.Context) (agreementuc.LifecycleInput, bool) {
-	actor, ok := actorFromContext(c)
+	auth, ok := authFromContext(c)
 	if !ok {
 		return agreementuc.LifecycleInput{}, false
 	}
@@ -580,7 +589,9 @@ func lifecycleInput(c *gin.Context) (agreementuc.LifecycleInput, bool) {
 	return agreementuc.LifecycleInput{
 		CommandID:   req.CommandID,
 		AgreementID: agreementID,
-		Actor:       actor,
+		Actor:       auth.SubjectID,
+		TenantID:    auth.TenantID,
+		ContextID:   auth.ContextID,
 		ReasonCodes: req.ReasonCodes,
 	}, true
 }
@@ -602,6 +613,5 @@ func acceptInput(c *gin.Context, agreementID model.AgreementID) (agreementuc.Acc
 		Signer:          signer,
 		DocumentSHA256:  req.DocumentSHA256,
 		TemplateVersion: req.TemplateVersion,
-		Evidence:        req.Evidence,
 	}, true
 }

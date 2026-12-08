@@ -10,7 +10,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
@@ -52,12 +51,15 @@ func Register(
 	router.POST("/admin/agreements/generate", manageAny, rs.generate)
 	router.GET("/admin/agreements/:agreement_id", readAny, rs.getAgreement)
 	router.GET("/admin/agreements/:agreement_id/document", readAny, rs.adminDocument)
+	router.POST("/admin/agreements/:agreement_id/activate", manageAny, rs.activateAgreement)
 	router.POST("/admin/agreements/:agreement_id/expire", manageAny, rs.expire)
 	router.POST("/admin/agreements/:agreement_id/terminate", manageAny, rs.terminate)
 
-	router.GET("/admin/business/partners/:id/agreements", readAny, rs.partnerList)
-	router.GET("/admin/business/partners/:id/agreements/:agreement_id", readAny, rs.partnerGet)
-	router.GET("/admin/business/partners/:id/agreements/:agreement_id/document", readAny, rs.partnerDocument)
+	partnerRead := auth.RequireAny(permission.AgreementsReadAny, permission.AgreementsReadBusinessPartner)
+	rs.registerSigningAuthorities(router)
+	router.GET("/admin/business/partners/:id/agreements", partnerRead, rs.partnerList)
+	router.GET("/admin/business/partners/:id/agreements/:agreement_id", partnerRead, rs.partnerGet)
+	router.GET("/admin/business/partners/:id/agreements/:agreement_id/document", partnerRead, rs.partnerDocument)
 	router.POST(
 		"/admin/business/partners/:id/agreements/:agreement_id/accept",
 		auth.RequireAny(permission.AgreementsAcceptBusinessPartner),
@@ -148,6 +150,7 @@ func (rs *resource) listTemplates(c *gin.Context) {
 //	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:agreements:manage:any)
 //	@Param			X-Trace-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			Idempotency-Key	header	string	true	"Stable command UUID"	format(uuid)
 //	@Param			X-Correlation-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Success		201	{object}	TemplateSuccessSchema	"Template created"
 //	@Failure		400	{object}	serdser.ErrorResponse
@@ -190,7 +193,16 @@ func (rs *resource) createTemplate(c *gin.Context) {
 		return
 	}
 
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
+	auth, _ := permission.FromContext(c.Request.Context())
+
 	template, err := rs.uc.CreateTemplate(c.Request.Context(), agreementuc.CreateTemplateInput{
+		CommandID:     commandID,
+		Scope:         auth,
 		Code:          req.Code,
 		AgreementType: req.AgreementType,
 		Name:          req.Name,
@@ -285,6 +297,7 @@ func (rs *resource) getTemplate(c *gin.Context) {
 //	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:agreements:manage:any)
 //	@Param			X-Trace-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			Idempotency-Key	header	string	true	"Stable command UUID"	format(uuid)
 //	@Param			X-Correlation-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Success		201	{object}	VersionSuccessSchema	"Version created"
 //	@Failure		400	{object}	serdser.ErrorResponse
@@ -336,7 +349,16 @@ func (rs *resource) createVersion(c *gin.Context) {
 		return
 	}
 
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
+	auth, _ := permission.FromContext(c.Request.Context())
+
 	version, err := rs.uc.CreateVersion(c.Request.Context(), agreementuc.CreateVersionInput{
+		CommandID:  commandID,
+		Scope:      auth,
 		TemplateID: templateID,
 		HTMLBody:   req.HTMLBody,
 		Actor:      actor,
@@ -353,7 +375,8 @@ func (rs *resource) createVersion(c *gin.Context) {
 // publishVersion handles POST /api/v1/admin/agreementtemplates/{template_id}/versions/{version}/publish.
 //
 //	@Summary		Publish a template version
-//	@Description	Makes a draft version immutable. Publishing an already published version, or a version of a retired template, is a conflict. Publication does not change which version new agreements use; activation does.
+//	@Description	Makes a draft version immutable. Publishing an already published version, or a version of a retired template, is a conflict.
+//	@Description	Publication does not change which version new agreements use; activation does.
 //	@Description	Requires bnpl:agreements:manage:any.
 //	@Tags			Agreement Templates Admin
 //	@Produce		json
@@ -365,6 +388,7 @@ func (rs *resource) createVersion(c *gin.Context) {
 //	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:agreements:manage:any)
 //	@Param			X-Trace-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			Idempotency-Key	header	string	true	"Stable command UUID"	format(uuid)
 //	@Param			X-Correlation-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Success		200	{object}	VersionSuccessSchema	"Version published"
 //	@Failure		400	{object}	serdser.ErrorResponse
@@ -412,7 +436,16 @@ func (rs *resource) publishVersion(c *gin.Context) {
 		return
 	}
 
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
+	auth, _ := permission.FromContext(c.Request.Context())
+
 	published, err := rs.uc.PublishVersion(c.Request.Context(), agreementuc.PublishVersionInput{
+		CommandID:  commandID,
+		Scope:      auth,
 		TemplateID: templateID,
 		Version:    version,
 		Actor:      actor,
@@ -429,7 +462,8 @@ func (rs *resource) publishVersion(c *gin.Context) {
 // activateTemplate handles POST /api/v1/admin/agreementtemplates/{template_id}/activate.
 //
 //	@Summary		Activate a template version
-//	@Description	Makes a published version the template's current version and marks the template active. Repeat with a newer published version to move an active template. Retired templates and unpublished versions are conflicts. Existing agreements are never affected.
+//	@Description	Makes a published version the template's current version and marks the template active. Repeat with a newer published version to move an active template.
+//	@Description	Retired templates and unpublished versions are conflicts. Existing agreements are never affected.
 //	@Description	Requires bnpl:agreements:manage:any.
 //	@Tags			Agreement Templates Admin
 //	@Accept			json
@@ -442,6 +476,7 @@ func (rs *resource) publishVersion(c *gin.Context) {
 //	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:agreements:manage:any)
 //	@Param			X-Trace-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			Idempotency-Key	header	string	true	"Stable command UUID"	format(uuid)
 //	@Param			X-Correlation-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
 //	@Success		200	{object}	TemplateSuccessSchema	"Template activated"
 //	@Failure		400	{object}	serdser.ErrorResponse
@@ -483,12 +518,27 @@ func (rs *resource) activateTemplate(c *gin.Context) {
 		return
 	}
 
+	actor, ok := actorFromContext(c)
+	if !ok {
+		return
+	}
+
 	var req activateTemplateRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
 
+	commandID, ok := serdser.RequireCommandID(c)
+	if !ok {
+		return
+	}
+
+	auth, _ := permission.FromContext(c.Request.Context())
+
 	template, err := rs.uc.ActivateTemplate(c.Request.Context(), agreementuc.ActivateTemplateInput{
+		CommandID:  commandID,
+		Scope:      auth,
+		Actor:      actor,
 		TemplateID: templateID,
 		Version:    req.Version,
 	})
@@ -509,7 +559,7 @@ func (rs *resource) activateTemplate(c *gin.Context) {
 //	@Tags			Agreements Admin
 //	@Produce		json
 //	@Param			agreement_type	query	string	false	"Filter by agreement type"	Enums(merchant_cooperation,organizational_credit_guarantee)
-//	@Param			status	query	string	false	"Filter by agreement status"	Enums(draft,pending_acceptance,active,suspended,expired,terminated)
+//	@Param			status	query	string	false	"Filter by agreement status"	Enums(draft,pending_acceptance,active,suspended,expired,terminated,superseded)
 //	@Param			merchant_profile_id	query	string	false	"Filter by BNPL merchant profile UUID"	format(uuid)
 //	@Param			business_partner_id	query	string	false	"Filter by business partner UUID"	format(uuid)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
@@ -560,7 +610,10 @@ func (rs *resource) listAgreements(c *gin.Context) {
 // generate handles POST /api/v1/admin/agreements/generate.
 //
 //	@Summary		Generate an agreement
-//	@Description	Renders the active template version with the frozen party and terms snapshots, converts it to PDF, stores the document once, and creates a pending_acceptance agreement carrying the document SHA-256. The stored document is never re-rendered.
+//	@Description	Reserves the authoritative party and commercial facts with the exact published template, renders and stores one immutable PDF.
+//
+// @Description Issues a pending_acceptance agreement. The request cannot supply party or commercial snapshots.
+//
 //	@Description	The command_id makes the command idempotent: replaying it returns the original agreement with HTTP 200 without rendering again; reusing it for different inputs is a conflict.
 //	@Description	Requires bnpl:agreements:manage:any.
 //	@Tags			Agreements Admin
@@ -760,6 +813,73 @@ func (rs *resource) adminDocument(c *gin.Context) {
 	respondDocument(c, document)
 }
 
+// activateAgreement handles POST /api/v1/admin/agreements/{agreement_id}/activate.
+//
+//	@Summary		Activate an accepted agreement
+//	@Description	Activates a fully accepted agreement inside its validity window and atomically hands off predecessor governance.
+//	@Description	Requires bnpl:agreements:manage:any.
+//	@Tags			Agreements Admin
+//	@Accept			json
+//	@Produce		json
+//	@Param			agreement_id	path	string	true	"Agreement UUID"	format(uuid)
+//	@Param			request	body	lifecycleRequest	true	"Request body"
+//	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
+//	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
+//	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
+//	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:agreements:manage:any)
+//	@Param			X-Trace-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Request-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			X-Correlation-Id	header	string	false	"Optional; reused when present otherwise generated. Always returned."
+//	@Success		200	{object}	OutputSuccessSchema	"Agreement activated"
+//	@Failure		400	{object}	serdser.ErrorResponse
+//	@Failure		401	{object}	serdser.ErrorResponse
+//	@Failure		403	{object}	serdser.ErrorResponse
+//	@Failure		404	{object}	serdser.ErrorResponse
+//	@Failure		409	{object}	serdser.ErrorResponse
+//	@Failure		422	{object}	serdser.ErrorResponse
+//	@Failure		500	{object}	serdser.ErrorResponse
+//	@Header		200	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header		200	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header		200	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header		400	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header		400	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header		400	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header		401	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header		401	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header		401	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header		403	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header		403	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header		403	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header		404	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header		404	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header		404	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header		409	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header		409	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header		409	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header		422	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header		422	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header		422	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header		500	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Security		PermissionAuth
+//	@Router			/api/v1/admin/agreements/{agreement_id}/activate [post]
+func (rs *resource) activateAgreement(c *gin.Context) {
+	input, ok := lifecycleInput(c)
+	if !ok {
+		return
+	}
+
+	output, err := rs.uc.Activate(c.Request.Context(), input)
+	if err != nil {
+		serdser.SerErr(c, err)
+
+		return
+	}
+
+	respondWrite(c, http.StatusOK, toOutputResponse(output, true))
+}
+
 // expire handles POST /api/v1/admin/agreements/{agreement_id}/expire.
 //
 //	@Summary		Expire an agreement
@@ -897,7 +1017,8 @@ func (rs *resource) terminate(c *gin.Context) {
 // merchantList handles GET /api/v1/merchant/agreements.
 //
 //	@Summary		List my agreements
-//	@Description	Returns the cooperation agreements offered to the authenticated merchant. The merchant identity comes from the gateway-resolved merchant workspace, which must have merchant-wide outlet scope. An empty list is HTTP 200, not 404.
+//	@Description	Returns the cooperation agreements offered to the authenticated merchant.
+//	@Description	The merchant identity comes from the gateway-resolved merchant workspace, which must have merchant-wide outlet scope. An empty list is HTTP 200, not 404.
 //	@Description	Requires bnpl:agreements:read:merchant.
 //	@Tags			Merchant Agreements
 //	@Produce		json
@@ -1083,8 +1204,11 @@ func (rs *resource) merchantDocument(c *gin.Context) {
 // merchantAccept handles POST /api/v1/merchant/agreements/{id}/accept.
 //
 //	@Summary		Accept my agreement
-//	@Description	Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently valid signing authority for the merchant, and the gateway-resolved merchant workspace must have merchant-wide outlet scope; authentication or a panel role alone never implies the power to sign.
-//	@Description	The agreement activates once the required number of distinct signers accepted. The command_id makes the acceptance idempotent.
+//	@Description	Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently
+//	@Description	valid signing authority for the merchant, and the gateway-resolved merchant workspace must have merchant-wide outlet scope; authentication or a panel role alone
+//	@Description	never implies the power to sign.
+//	@Description	The agreement can activate after its effective date once all distinct signatures are present. Replay returns the original successful result; the API records an
+//	@Description	acknowledgment, not a certificate-based digital signature.
 //	@Description	Requires bnpl:agreements:accept:merchant.
 //	@Tags			Merchant Agreements
 //	@Accept			json
@@ -1162,11 +1286,11 @@ func (rs *resource) merchantAccept(c *gin.Context) {
 //
 //	@Summary		List business partner agreements
 //	@Description	Returns the agreements of one business partner. An empty list is HTTP 200, not 404.
-//	@Description	Requires bnpl:agreements:read:any.
+//	@Description	Requires bnpl:agreements:read:any (platform) or bnpl:agreements:read:businesspartner with a current local binding to the requested business partner. Drafts are platform-only.
 //	@Tags			Business Partner Agreements
 //	@Produce		json
 //	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
-//	@Param			status	query	string	false	"Filter by agreement status"	Enums(draft,pending_acceptance,active,suspended,expired,terminated)
+//	@Param			status	query	string	false	"Filter by agreement status"	Enums(draft,pending_acceptance,active,suspended,expired,terminated,superseded)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param			x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
@@ -1178,6 +1302,7 @@ func (rs *resource) merchantAccept(c *gin.Context) {
 //	@Failure		400	{object}	serdser.ErrorResponse
 //	@Failure		401	{object}	serdser.ErrorResponse
 //	@Failure		403	{object}	serdser.ErrorResponse
+//	@Failure		404	{object}	serdser.ErrorResponse
 //	@Failure		500	{object}	serdser.ErrorResponse
 //	@Header		200	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
 //	@Header		200	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
@@ -1191,6 +1316,9 @@ func (rs *resource) merchantAccept(c *gin.Context) {
 //	@Header		403	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
 //	@Header		403	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		403	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header		404	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header		404	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header		404	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
 //	@Header		500	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
@@ -1207,24 +1335,21 @@ func (rs *resource) partnerList(c *gin.Context) {
 		return
 	}
 
-	agreements, err := rs.uc.ListAgreements(c.Request.Context(), repo.AgreementListFilter{
-		Status:            status,
-		BusinessPartnerID: &partnerID,
-	})
+	agreements, err := rs.uc.ListPartnerAgreements(c.Request.Context(), partnerID, status)
 	if err != nil {
 		serdser.SerErr(c, err)
 
 		return
 	}
 
-	respondRead(c, toAgreementResponses(agreements, true))
+	respondRead(c, toAgreementResponses(agreements, hasPlatformAgreementRead(c)))
 }
 
 // partnerGet handles GET /api/v1/admin/business/partners/{id}/agreements/{agreement_id}.
 //
 //	@Summary		Get a business partner agreement
 //	@Description	Returns one agreement of the business partner with its signer acceptances. An agreement of another party is reported as not found.
-//	@Description	Requires bnpl:agreements:read:any.
+//	@Description	Requires bnpl:agreements:read:any (platform) or bnpl:agreements:read:businesspartner with a current local binding to the requested business partner. Drafts are platform-only.
 //	@Tags			Business Partner Agreements
 //	@Produce		json
 //	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
@@ -1268,14 +1393,14 @@ func (rs *resource) partnerGet(c *gin.Context) {
 		return
 	}
 
-	respondRead(c, toDetailResponse(detail, true))
+	respondRead(c, toDetailResponse(detail, hasPlatformAgreementRead(c)))
 }
 
 // partnerDocument handles GET /api/v1/admin/business/partners/{id}/agreements/{agreement_id}/document.
 //
 //	@Summary		Download a business partner agreement document
 //	@Description	Returns the stored PDF of one agreement of the business partner, exactly as it was generated. An agreement of another party is reported as not found.
-//	@Description	Requires bnpl:agreements:read:any.
+//	@Description	Requires bnpl:agreements:read:any (platform) or bnpl:agreements:read:businesspartner with a current local binding to the requested business partner. Drafts are platform-only.
 //	@Tags			Business Partner Agreements
 //	@Produce		application/pdf
 //	@Param			id	path	string	true	"Business partner UUID"	format(uuid)
@@ -1336,8 +1461,10 @@ func (rs *resource) partnerDocument(c *gin.Context) {
 // partnerAccept handles POST /api/v1/admin/business/partners/{id}/agreements/{agreement_id}/accept.
 //
 //	@Summary		Accept a business partner guarantee agreement
-//	@Description	Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently valid signing authority for the business partner; authentication or a panel role alone never implies the power to sign.
-//	@Description	The agreement activates once the required number of distinct signers accepted. The command_id makes the acceptance idempotent.
+//	@Description	Records the authenticated signer's acceptance of the exact document identified by document_sha256 and template_version. The signer needs an approved, currently
+//	@Description	valid signing authority for the business partner; authentication or a panel role alone never implies the power to sign.
+//	@Description	The agreement can activate after its effective date once all distinct signatures are present. Replay returns the original successful result; the API records an
+//	@Description	acknowledgment, not a certificate-based digital signature.
 //	@Description	Requires bnpl:agreements:accept:businesspartner.
 //	@Tags			Business Partner Agreements
 //	@Accept			json
@@ -1387,17 +1514,22 @@ func (rs *resource) partnerDocument(c *gin.Context) {
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/business/partners/{id}/agreements/{agreement_id}/accept [post]
 func (rs *resource) partnerAccept(c *gin.Context) {
-	detail, ok := rs.loadPartnerAgreement(c)
+	partner, ok := partnerIDParam(c)
 	if !ok {
 		return
 	}
 
-	input, ok := acceptInput(c, detail.Agreement.ID)
+	id, ok := agreementIDParam(c, "agreement_id")
 	if !ok {
 		return
 	}
 
-	output, err := rs.uc.Accept(c.Request.Context(), input)
+	input, ok := acceptInput(c, id)
+	if !ok {
+		return
+	}
+
+	output, err := rs.uc.AcceptForPartner(c.Request.Context(), partner, input)
 	if err != nil {
 		serdser.SerErr(c, err)
 
@@ -1421,7 +1553,7 @@ func (rs *resource) loadPartnerAgreement(c *gin.Context) (agreementuc.Detail, bo
 		return agreementuc.Detail{}, false
 	}
 
-	detail, err := rs.uc.GetAgreement(c.Request.Context(), agreementID)
+	detail, err := rs.uc.GetPartnerAgreement(c.Request.Context(), partnerID, agreementID)
 	if err != nil {
 		serdser.SerErr(c, err)
 
@@ -1440,4 +1572,9 @@ func (rs *resource) loadPartnerAgreement(c *gin.Context) (agreementuc.Detail, bo
 // belongsToPartner reports whether the agreement is a guarantee of partnerID.
 func belongsToPartner(agreement model.Agreement, partnerID model.BusinessPartnerID) bool {
 	return agreement.BusinessPartnerID != nil && *agreement.BusinessPartnerID == partnerID
+}
+
+func hasPlatformAgreementRead(c *gin.Context) bool {
+	auth, ok := permission.FromContext(c.Request.Context())
+	return ok && auth.HasAnyPermission(permission.AgreementsReadAny)
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -55,8 +56,8 @@ func (a *MerchantAccess) List(
 ) ([]model.Agreement, error) {
 	const op = "agreementuc.MerchantAccess.List"
 
-	if merchantID.IsZero() {
-		return nil, cerr.Unauthorized(fmt.Errorf("%s: merchant identity is required", op))
+	if err := authorizeMerchantWorkspace(ctx, merchantID, permission.AgreementsReadMerchant); err != nil {
+		return nil, err
 	}
 
 	if status != "" && !status.IsValid() {
@@ -144,10 +145,20 @@ func (a *MerchantAccess) Accept(
 ) (Output, error) {
 	const op = "agreementuc.MerchantAccess.Accept"
 
-	err := a.authorize(ctx, op, merchantID, input.AgreementID)
+	if err := authorizeMerchantWorkspace(ctx, merchantID, permission.AgreementsAcceptMerchant); err != nil {
+		return Output{}, err
+	}
+
+	profile, found, err := a.profileID(ctx, op, merchantID)
 	if err != nil {
 		return Output{}, err
 	}
+
+	if !found {
+		return Output{}, cerr.ResourceNotFound(fmt.Errorf("%s: agreement not found", op))
+	}
+
+	input.partyType, input.partyID = model.MerchantAgreementPartyType, profile.UUID()
 
 	output, err := a.uc.Accept(ctx, input)
 	if err != nil {
@@ -164,8 +175,8 @@ func (a *MerchantAccess) authorize(
 	merchantID model.ExternalMerchantID,
 	id model.AgreementID,
 ) error {
-	if merchantID.IsZero() {
-		return cerr.Unauthorized(fmt.Errorf("%s: merchant identity is required", op))
+	if err := authorizeMerchantWorkspace(ctx, merchantID, permission.AgreementsReadMerchant); err != nil {
+		return err
 	}
 
 	if id.IsZero() {
@@ -242,4 +253,18 @@ func (a *MerchantAccess) profileID(
 	}
 
 	return profileID, found, nil
+}
+
+func authorizeMerchantWorkspace(ctx context.Context, id model.ExternalMerchantID, perm permission.Permission) error {
+	auth, ok := permission.FromContext(ctx)
+	if !ok || auth.SubjectID.IsZero() {
+		return cerr.Unauthorized(fmt.Errorf("authenticated merchant required"))
+	}
+
+	workspace, ok := permission.MerchantWorkspaceFromContext(ctx)
+	if !ok || workspace.MerchantID != id || !workspace.Scope.IsAllOutlets() || !auth.HasAnyPermission(perm) {
+		return cerr.Forbidden(fmt.Errorf("authorized merchant workspace is required"))
+	}
+
+	return nil
 }

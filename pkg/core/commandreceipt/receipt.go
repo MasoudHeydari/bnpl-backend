@@ -97,3 +97,53 @@ func Run[T any](
 
 	return result, nil
 }
+
+// Read looks up a completed command before costly preparation. It never authorizes
+// replay: authenticate the actor first and recheck with Run in the command transaction.
+func Read[T any](ctx context.Context, pool repo.Pool, store repo.CommandReceipts, id uuid.UUID, operation string, intent any) (out T, found bool, err error) {
+	fingerprint, err := Fingerprint(intent)
+	if err != nil {
+		return out, false, err
+	}
+
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		row, readErr := store.Read(ctx, conn, id)
+		if cerr.IsCode(readErr, cerr.CodeResourceNotFound) {
+			return nil
+		}
+
+		if readErr != nil {
+			return readErr
+		}
+
+		out, readErr = Decode[T](row, operation, fingerprint)
+		found = readErr == nil
+		return readErr
+	})
+	return out, found, err
+}
+
+// RunInPool opens the command transaction and indicates whether it replayed.
+// The stored response is not changed by the caller's replay marker.
+func RunInPool[T any](ctx context.Context, pool repo.Pool, store repo.CommandReceipts, id uuid.UUID,
+	operation string, intent any, mutate func(context.Context, repo.Tx) (T, error),
+) (out T, replayed bool, err error) {
+	replayed = true
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			var runErr error
+
+			out, runErr = Run(ctx, store, tx, id, operation, intent, func() (T, error) {
+				replayed = false
+				return mutate(ctx, tx)
+			})
+			return runErr
+		})
+	})
+	if err != nil {
+		var zero T
+		return zero, false, err
+	}
+
+	return out, replayed, nil
+}

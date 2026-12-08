@@ -1,0 +1,95 @@
+package contractuc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+type candidateAdmission struct {
+	outlet   model.MerchantOutlet
+	channel  model.PurchaseChannel
+	required bool
+}
+
+// admissionCandidate knows only how to classify and resolve identifiers for a
+// potential first origination. The write transaction classifies again under
+// the customer owner fence. No RPC or financial effects happen here.
+func (uc *UseCase) admissionCandidate(
+	ctx context.Context,
+	conn repo.Conn,
+	input CreateContractInput,
+) (candidateAdmission, error) {
+	contractQ := uc.contract.Conn(conn)
+	_, err := contractQ.GetByDecisionID(ctx, input.DecisionID)
+	if err == nil {
+		return candidateAdmission{}, nil
+	}
+
+	if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return candidateAdmission{}, fmt.Errorf("peek existing contract before merchant admission: %w", err)
+	}
+
+	profileQ := uc.customerProfile.Conn(conn)
+	profile, err := profileQ.GetByExternalSubjectID(ctx, input.ExternalSubjectID)
+	if err != nil {
+		return candidateAdmission{}, err
+	}
+
+	allocations := uc.checkoutDecisionAllocation.Conn(conn)
+	allocation, err := allocations.GetByDecisionID(ctx, input.DecisionID)
+	if err != nil {
+		return candidateAdmission{}, err
+	}
+
+	if allocation.CustomerID != profile.ID {
+		return candidateAdmission{}, checkoutDecisionDoesNotBelongToCustomerError(errors.New("checkout decision belongs to a different customer"))
+	}
+
+	outlet, err := uc.merchantAdmission.OutletForPreflight(ctx, conn, allocation)
+	if err != nil {
+		return candidateAdmission{}, err
+	}
+
+	return candidateAdmission{outlet: outlet, channel: allocation.PurchaseChannel, required: true}, nil
+}
+
+// requireMerchantAdmission is called only after existing-contract replay is
+// proven absent. A preflight error cannot invalidate an older commitment.
+func (uc *UseCase) requireMerchantAdmission(
+	ctx context.Context,
+	tx repo.Tx,
+	input CreateContractInput,
+	allocation model.CheckoutDecisionAllocation,
+) (model.MerchantProfile, error) {
+	if uc.merchantAdmission == nil {
+		// Isolated use-case fixtures predate final merchant admission. Runtime
+		// composition always installs the required concrete guard.
+		merchantQ := uc.merchantProfile.Tx(tx)
+
+		return merchantQ.GetByID(ctx, allocation.MerchantProfileID)
+	}
+
+	if input.admissionErr != nil {
+		return model.MerchantProfile{}, input.admissionErr
+	}
+
+	if guarantees, ok := uc.newCreditUsageGuard.(purchasegate.GuaranteeEvidenceResolver); ok {
+		guaranteeID, err := guarantees.ResolveGuaranteeForCheckout(ctx, tx, allocation.CustomerID, allocation.Currency, uc.clock.Now().UTC())
+		if err != nil {
+			return model.MerchantProfile{}, err
+		}
+
+		if !model.SameOptionalAgreementID(allocation.GuaranteeAgreementID, guaranteeID) {
+			return model.MerchantProfile{}, cerr.Conflict(fmt.Errorf("offer sponsor agreement no longer governs new checkout: %w", merchantadmission.ErrDenied))
+		}
+	}
+
+	return uc.merchantAdmission.RequireCurrent(ctx, tx, allocation, input.admissionEvidence)
+}

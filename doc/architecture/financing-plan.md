@@ -15,7 +15,8 @@ It is intentionally **independent from Policy Maker**:
 
 - `FinancingPlan` (`financing_plans`): `id`, `code` (unique, `^[a-z][a-z0-9_]{0,63}$`),
   `name`, `credit_kind`, `status` (`draft` | `active` | `retired`),
-  `current_version` (0 until first activation), `created_at`, `updated_at`.
+  `current_version` (0 until first activation), `catalog_visible`,
+  `catalog_requestable`, `created_at`, `updated_at`.
 - `FinancingPlanVersion` (`financing_plan_versions`): `id`, `plan_id`, `version`
   (1, 2, ... per plan), `installment_count` (1..12), `initial_payment_required`,
   `schedule` (JSON), `created_by`, `created_at`, `published_at`, `published_by`.
@@ -125,16 +126,36 @@ permission codes to its catalog.
 
 ## Integration with Policy Maker and checkout
 
-Phase 2 deliberately **does not change checkout**: checkout continues to read
-`installment_count` and related terms from the configured Checkout Policy.
-We did not add a `financing_eligibility` policy family; eligibility of plans for
-groups/scopes continues through the existing checkout and initial-credit
-policies.
+The plan defines the repayment terms, while existing Policy Maker evaluations
+still decide eligibility for the customer, credit scope and purchase. No new
+dynamic policy family was added. The same merchant/version approval is checked
+for online, POS and Payment Link purchases. Purchase-channel admission is
+additionally required; approving a financing plan alone does not open a channel.
 
-Phase 5 integration point: add an optional `financing_plan_code` to the
-checkout configured `Configuration`. The checkout resolver will then (1) load
-the plan by code, (2) require `status = active`, (3) read the version named by
-`current_version`, and (4) use its `installment_count`,
-`initial_payment_required`, and schedule instead of the inline installment
-fields. Published versions never change, so originated contracts keep the exact
-terms they were created with. Until then, plans are administrative data.
+- Discovery and application are separate plan settings. A hidden plan cannot
+  be requestable. An active published plan can be visible without being
+  requestable (including the seeded monthly plan). The installment count
+  does not grant catalog privileges. Trusted staff can explicitly provision
+  the active version of a visible, non-self-service plan. This still records
+  a merchant-specific approval and does not override checkout policy.
+- An eligibility application carries the plan code and exact
+  `financing_plan_version_id` reviewed by the merchant. Admin decisions
+  name the merchant profile, plan and same version. Both mutations take a
+  nonzero `command_id` and preserve the original result on exact retry.
+- A merchant can be approved for an exact version without being locally
+  purchase-ready. The catalog reports `visible`, `requestable`, `approved`,
+  and `enabled` separately. `enabled` describes local readiness, not a
+  specific offer or customer decision; new commitments recheck current
+  Policy Maker, commercial, channel and outlet conditions.
+- Changing only the plan display label does not change the pinned version.
+  Activating a different version never inherits approval, even with identical
+  terms; a change to count, upfront amount semantics or cadence requires
+  current approval. Old approvals, decisions, receipts and contracts are
+  readable and remain bound to the original version.
+- New activations and commitments require a schedule implemented by the
+  registered checkout evaluator. The current supported schedules are
+  consecutive Jalali monthly terms (with the optional first immediate
+  payment) and one payment at the start of the next Jalali month. Merely
+  storing an authored schedule does not make it executable. Unsupported
+  published schedules fail closed for new purchases; this does not rewrite
+  historical terms.

@@ -1,0 +1,78 @@
+# Phase 3 independent review remediation
+
+Baseline: d610c4d5355d87fd7ffccacda36a30dcc5891345 on feat/person-shared-credit-v1-20261124.
+Scope: merchant participation, agreement governance, signing authority, and new-credit origination.
+Financial Core remains the sole source of financial outcomes. No commit, push, deployment, or Phase 4 review is authorized.
+
+| Finding | Confirmed root cause and correction | Evidence / limitation |
+|---|---|---|
+| P3-01 | Free-form input could diverge from financial execution. BNPL pins typed issuer, verified counterparty, permitted product/channel, currency, commission, settlement, or guarantee terms. The PDF appends the same canonical terms. Checkout and settlement use those terms, not free-form document values. | agreementuc generation and merchantsettlementuc signed-quote tests; snapshots in agreements. The upstream Merchant/Identity legal facts and configured issuer are required for live issuance. Published free-form legal prose still requires review; a recorded acceptance is not a certificate-based signature. |
+| P3-02 | Textual authority did not constrain use. Versioned scope validates the signer, exact party, agreement type, financial currency/limit, validity and signer threshold. | model signing-scope tests, agreementuc acceptance, signing_authorities and agreement_acceptances PostgreSQL guards. |
+| P3-03 | Acceptance could race with revocation. Both paths lock the exact authority row under the same order and re-evaluate before mutation. | TestSigningAuthorityLifecycleAndAcceptanceFence observes real PG blocking in both commit orders and successful historical replay. |
+| P3-04 | Evidence could be rewritten. Hash-addressed private documents, source, reviewer and immutable authority versions preserve exact historical attribution. | Signing Authority lifecycle & private-document tests with runtime privileges; no claim of independent legal evidence validation beyond the recorded process. |
+| P3-05 | Issued terms could change before the first acceptance. Schema guards freeze material terms and document identity, separate from lifecycle state. | TestAgreementLegalRecordUnderRuntimePrivileges tests protected material, activation threshold, wrong signer/hash and append-only evidence. |
+| P3-06 | An approval for a plan could implicitly apply to another version. Exact-version merchant approval and history replace plan-only eligibility; alterations to a display name do not create a new version. | TestPostgreSQLFinancingEligibilityPinsVersionAndPreservesCommercialHistory; mismatched schedules fail closed for new checkout, with historical evaluator untouched. |
+| P3-07 | Latest-row selection could resurrect a retired agreement or make guarantees ambiguous. Explicit renewal, replacement and addendum have a common governing head, chronological predecessor and atomic cutover. Original contract guarantee identity is pinned. | Ten disposable-PG race tests cover future cutover, lower capacity, preserved history and no resurrection. Supersession does not automatically transfer old liabilities. |
+| P3-08 | Offer-time admission was separate from contract persistence. Final Contract creation rechecks the exact agreement, merchant, outlet, version, channel and signed terms under common fences. External reference checks are not inside DB transactions. | TestPostgreSQLMerchantAdmissionObservedFence and TestPostgreSQLPrepareCheckoutContractUsesFinalMerchantFence (both payment modes). Authoritative settlement of a payment initiated before merchant suspension still posts once. |
+| P3-09 | Retry could reproduce a mutation from current state instead of returning its historical result. Command receipts bind actor, authorization scope and canonical input; receipt and mutation are atomic. Generation also has a durable typed reservation. | PostgreSQL concurrency and late-replay checks for participation, channel, template, authority, agreement and plan approval. Technical faults do not record successful receipts. |
+| P3-10 | A submitted signer could be confused with an authorized signer. Submission, verification, independent review, revocation and replacement are separately governed, with durable audit Decisions. | Real PostgreSQL lifecycle and evidence tests. Credentials or unreviewed documents are not accepted as signing authority. |
+| P3-11 | Version, evidence and lifecycle invariants were incomplete at persistence. Added exact template FK, immutable material, same-document acceptance, scoped lineages and runtime privilege checks. | Canonical schema fingerprints and trigger registry, PostgreSQL runtime role / drift tests. No production migration. |
+| 16.1 | Catalog visibility, requestability, approval and readiness are separate. | Exact-version catalog tests; monthly plan can be approved explicitly by staff without enabling self-service or purchasing automatically. |
+| 16.2 | Stale facts could survive approval. Merchant/Outlet reference is rechecked before submit, review, approval and activation; persisted versions fence against drift. | Real PostgreSQL stale v2 after inactive v3 and fresh v4 tests. Legacy provisioning policy cannot evaluate missing external commercial declarations; no replacement data manufactured. |
+| 16.3 | Generation could repeat or fail between upload and DB update. Conditional object storage, stored-object hash verification and durable reservation recover the same command without choosing new terms. | TestPostgreSQLAgreementGenerationRecoversAfterArtifactWrittenAndFinalizeRollsBack: forced finalize rollback, retry, two concurrent workers. Automatic orphan garbage collection is not enabled. |
+| 16.4 | Publication during rendering could change which template revision a retry used. Verified published revision is pinned in the reservation. | PostgreSQL recovery publishes v2 during recovery and verifies exact preserved v1 bytes, one receipt. |
+| 16.5 | Client metadata could become trusted evidence. The application derives actor, party, authority, acceptance time, exact document and correlation context from trusted state. | Real PostgreSQL hash/subject rejections and historical receipt; no raw arbitrary client evidence is promoted. |
+| 16.6 | Document access needed scope separate from its storage key. Admin reads, merchant workspace, and partner context are checked; files are private and downloaded by the app. | Authorized historical document remains readable; unrelated merchant is denied. Live object store and trusted Gateway context remain deployment dependencies. |
+
+## Isolated performance evidence
+
+- Indexed effective agreement read: 64 synthetic merchants, 24 workers, maximum nine PostgreSQL connections, two 10-second phases. 1,666 reads at 9,996 RPM and 5,000 at 30,000 RPM, zero errors, p99 58.0 ms and 48.7 ms. Repository read only, not HTTP or production capacity.
+- One intentionally contended merchant guard: 361 operations at about 5.56 ms/op with the Go race detector; not a throughput claim.
+- PDF baseline: four inherited cases ran with repository Docker image Gotenberg 8.20.1. Final patched-image evidence is tracked separately from the baseline.
+
+## Implementation trace
+
+- Typed legal facts, generation and material freeze: agreementuc generation_source.go,
+  generate.go, generation_document.go and render_annex.go; agreementrp; agreements,
+  agreement_templates and agreement_template_versions; merchantsettlementuc agreement_terms.go.
+- Scope, authority, acceptance and private reads: model/signing_scope.go;
+  agreementuc signing_authority.go, accept.go and read.go; signingauthorityrp and agreementrs;
+  signing_authorities, agreement_acceptances and admin_command_receipts.
+- Plan/catalog and merchant commands: merchanteligibilityuc and merchantparticipationuc;
+  financing_plans, financing_plan_versions, merchant_financing_eligibilities,
+  merchant_purchase_channel_eligibilities, merchant_reference_versions and admin_command_receipts.
+- Governing handoff and origination: agreementuc replacement.go, lifecycle.go and
+  owner_capacity.go; merchantadmission, contractuc merchant_admission.go, decisionuc;
+  agreements, checkout_decision_allocations and contracts. Existing owner, sponsor,
+  policy, account and repayment paths retain their previous ownership and historical identities.
+- Runtime privilege and schema proof: migrationsrp/000_schema.sql and the invariants
+  registry with body and migration fingerprints. Gin permission checks, generated
+  Swagger and both checked-in Envoy route definitions are synchronized.
+
+## Final verification
+
+- Development and production builds, gofmt, Git whitespace checks and lint of
+  changed lines passed. The lint result is not a claim that all historic
+  repository lines are lint-clean.
+- make test-all: 3,321 normal and 3,573 integration tests/subtests passed,
+  no failures. The normal run skipped the Gotenberg visual case in cloud.
+  Six integration cases were skipped in that environment: four Gotenberg
+  tests and two opt-in load tests. Phase 3 load ran separately as described
+  above; the Phase 2 large opt-in load was not repeated.
+- Separate Race Detector run: 1,321 passing tests/subtests in 18 packages,
+  six skips as above; real transaction order tests and runtime-role tests
+  were also executed on PostgreSQL 17.12. Counts overlap between suites.
+- Separately on masoud-heydari, all four renderer cases passed on the
+  actual rebuilt Gotenberg 8.20.1 Docker image. Both typed fixture
+  agreement PDFs were five pages; Vazirmatn Regular and Bold were actually
+  embedded; the RTL layout and page 1/5 and 5/5 footers were checked.
+  Extracted terms included the exact installment plan/channel or the
+  500,000,000 IRR minor-unit guarantee from the typed snapshot. The
+  stored PDF SHA-256 matched the actual bytes. The BNPL adapter rejected
+  authored external assets and imports before sending them to the renderer.
+  The converter must remain an internal trusted service, not a public
+  unsanitized HTML endpoint.
+- The results are an isolated code/DB/renderer verification, not live
+  activation, a production rollout, independent acceptance or legal
+  certification. The missing live contractual inputs, separately governed
+  Gateway scopes, and disabled automatic orphan deletion remain explicit.

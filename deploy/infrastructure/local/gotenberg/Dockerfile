@@ -27,8 +27,9 @@ USER gotenberg
 
 # Hardened defaults for agreement rendering. Callers upload all assets; Chromium
 # must not reach private or public networks. Unused LibreOffice routes stay off.
-ENV CHROMIUM_DENY_PRIVATE_IPS=true \
-	CHROMIUM_DENY_PUBLIC_IPS=true \
+ENV CHROMIUM_ALLOW_LIST="^file:///tmp/|^data:|^about:blank$" \
+	API_DISABLE_DOWNLOAD_FROM=true \
+	WEBHOOK_DISABLE=true \
 	CHROMIUM_DISABLE_JAVASCRIPT=true \
 	CHROMIUM_DISABLE_WEB_SECURITY=false \
 	CHROMIUM_IGNORE_CERTIFICATE_ERRORS=false \

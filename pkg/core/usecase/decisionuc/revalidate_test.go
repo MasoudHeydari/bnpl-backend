@@ -229,6 +229,8 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		MerchantOutletID:            &h.branchPID,
 		PurchaseChannel:             model.OnlinePurchaseChannel,
 		FinancingPlanID:             planID,
+		FinancingPlanVersionID:      model.FinancingPlanVersionID(uuid.MustParse("b2222222-2222-4222-8222-222222222202")),
+		CreditKind:                  model.PayInInstallmentsCreditKind,
 		FinancingPlanCode:           "pay_in_3",
 		AgreementID:                 decisionuc.StubMerchantCooperationAgreementID(),
 		AgreementTemplateID:         decisionuc.StubMerchantCooperationTemplateID(),
@@ -261,6 +263,7 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 	}
 	branch := model.MerchantOutlet{
 		ID:                 h.branchPID,
+		MerchantProfileID:  h.merchantPID,
 		ExternalMerchantID: h.merchantID,
 		Status:             model.ActiveOutletStatus,
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
@@ -368,13 +369,10 @@ func (uc *UseCase) claimConfirmingAfterRevalidation(
 		}, nil
 	}
 
-	// Confirmation creates the Contract: the point where the credit obligation
-	// actually originates. Merchant Reference admission runs here, outside every
-	// transaction, and only on the fresh open → confirming path. Idempotent
-	// replay, payment retry, resume of an existing confirming Saga, repayment,
-	// reconciliation, and safe cancellation never reach this call. The session's
-	// outlet is immutable, so the admission covers the claim transaction that
-	// follows even if the session state changes in between.
+	// The confirming claim is not a permanent origination grant. Admission
+	// here fences the new claim; the subsequent Contract insertion independently
+	// refreshes external evidence and enforces today's local merchant rules.
+	// An already-created Contract is serviced using its historical snapshot.
 	evidence, err := uc.admitSessionOrigination(ctx, session)
 	if err != nil {
 		return beginConfirmResult{}, err
@@ -453,20 +451,22 @@ func (uc *UseCase) claimConfirmingWithSaga(
 			// the durable floors, even if lifecycle advanced after the RPC.
 			outletQ := uc.merchantOutlet.Tx(tx)
 			profileQ := uc.merchantProfile.Tx(tx)
-			outlet, err := outletQ.LockByID(ctx, locked.MerchantOutletID)
-			if err != nil {
-				return fmt.Errorf("%s: lock outlet: %w", op, err)
-			}
-
 			profile, err := profileQ.LockByID(ctx, locked.MerchantProfileID)
 			if err != nil {
 				return fmt.Errorf("%s: lock merchant profile: %w", op, err)
 			}
 
-			if !profile.Status.IsActive() || outlet.MerchantProfileID != profile.ID ||
-				outlet.ExternalMerchantID != profile.ExternalMerchantID ||
-				!evidence.Covers(profile.ExternalMerchantID, outlet.ExternalOutletID) {
-				return newCheckoutNotAllowedError(fmt.Errorf("%s: merchant account or admission no longer eligible", op))
+			outlet, err := outletQ.LockByID(ctx, locked.MerchantOutletID)
+			if err != nil {
+				return fmt.Errorf("%s: lock outlet: %w", op, err)
+			}
+
+			if err := merchantadmission.CheckLocalOutlet(profile, outlet); err != nil {
+				return newCheckoutNotAllowedError(err)
+			}
+
+			if !evidence.Covers(profile.ExternalMerchantID, outlet.ExternalOutletID) {
+				return newCheckoutNotAllowedError(fmt.Errorf("%s: admission belongs to another merchant or outlet", op))
 			}
 
 			if err := evidence.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {

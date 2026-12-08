@@ -82,7 +82,7 @@ func (q txQueryer) Create(
 	ctx context.Context,
 	merchantID model.ExternalMerchantID,
 	displayName string,
-		status model.MerchantStatus,
+	status model.MerchantStatus,
 	fundingModels []model.FundingModel,
 	settlementModels []model.SettlementModel,
 	currencies []model.Currency,
@@ -90,7 +90,7 @@ func (q txQueryer) Create(
 	maxAmountMinor uint64,
 	currency model.Currency,
 	maxTenureMonths uint,
-		jurisdiction model.Jurisdiction,
+	jurisdiction model.Jurisdiction,
 	createdAt time.Time,
 	updatedAt time.Time,
 ) (model.MerchantProfile, error) {
@@ -149,3 +149,9 @@ func (q txQueryer) ApplyReferenceProjection(
 	)
 }
 
+// ChangeParticipationStatus changes only the BNPL participation state,
+// independently of authority-owned commercial Reference and product terms.
+func (*Repo) ChangeParticipationStatus(ctx context.Context, tx repo.Tx, id model.MerchantProfileID, next model.MerchantStatus, at time.Time) (model.MerchantProfile, error) {
+	const statement = `UPDATE merchant_profiles SET status=$2, updated_at=$3 WHERE id=$1 RETURNING` + merchantProfileColumns
+	return postgres.QueryOne[model.MerchantProfile](ctx, postgres.MustTx(tx), "change BNPL merchant participation status", statement, id, next, at)
+}

@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -22,7 +22,9 @@ type LifecycleInput struct {
 	AgreementID model.AgreementID
 
 	// Actor is the authenticated administrator (or system subject).
-	Actor model.SubjectID
+	Actor     model.SubjectID
+	TenantID  model.TenantID
+	ContextID model.ContextID
 
 	// ReasonCodes are optional extra upper-snake-case reason codes recorded on
 	// the Decision next to the stable lifecycle code.
@@ -39,6 +41,7 @@ type lifecycleTransition struct {
 
 	// requireWindowEnded demands that the validity window has ended.
 	requireWindowEnded bool
+	requireAcceptance  bool
 }
 
 // Expire ends an active or suspended agreement whose validity window has
@@ -74,6 +77,18 @@ func (uc *UseCase) Terminate(ctx context.Context, input LifecycleInput) (Output,
 	})
 }
 
+// Activate cuts over to an already accepted agreement once its window opens.
+func (uc *UseCase) Activate(ctx context.Context, input LifecycleInput) (Output, error) {
+	return uc.applyLifecycle(ctx, input, lifecycleTransition{
+		op:                "agreementuc.UseCase.Activate",
+		action:            "activate",
+		from:              []model.AgreementStatus{model.PendingAcceptanceAgreementStatus},
+		to:                model.ActiveAgreementStatus,
+		reasonCode:        model.AgreementActivatedDecisionReason,
+		requireAcceptance: true,
+	})
+}
+
 // applyLifecycle applies a Decision-backed status change idempotently.
 func (uc *UseCase) applyLifecycle(
 	ctx context.Context,
@@ -94,78 +109,100 @@ func (uc *UseCase) applyLifecycle(
 	}
 
 	reasonCodes := append([]string{t.reasonCode}, input.ReasonCodes...)
+	// Treat an absent list and an empty list as the same command intent.
+	if len(input.ReasonCodes) == 0 {
+		input.ReasonCodes = nil
+	}
 
+	if uc.commandReceipts == nil {
+		return Output{}, cerr.InternalError(fmt.Errorf("%s: command receipt store is not configured", t.op))
+	}
+
+	var output Output
+	var applied bool
+	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
+		out, err := commandreceipt.Run(ctx, uc.commandReceipts, tx, input.CommandID, "agreement."+t.action, input,
+			func() (Output, error) {
+				applied = true
+				return uc.mutateLifecycle(ctx, tx, input, t, reasonCodes)
+			},
+		)
+		output = out
+		return err
+	})
+	if err != nil {
+		return Output{}, err
+	}
+
+	output.Replayed = !applied
+	return output, nil
+}
+
+func (uc *UseCase) mutateLifecycle(ctx context.Context, tx repo.Tx, input LifecycleInput, t lifecycleTransition, reasonCodes []string) (Output, error) {
+	agreementQ := uc.agreements.Tx(tx)
+	agreement, err := uc.lockAgreementForWrite(ctx, tx, input.AgreementID)
+	if err != nil {
+		return Output{}, fmt.Errorf("%s: lock agreement: %w", t.op, err)
+	}
+
+	if !slices.Contains(t.from, agreement.Status) || !agreement.Status.CanTransitionTo(t.to) {
+		return Output{}, cerr.Conflict(fmt.Errorf("%s: agreement cannot move from %s to %s", t.op, agreement.Status, t.to))
+	}
+
+	now := uc.clock.Now().UTC()
+	if t.requireWindowEnded && (agreement.ValidTo == nil || now.Before(*agreement.ValidTo)) {
+		return Output{}, cerr.Conflict(fmt.Errorf("%s: agreement validity window has not ended", t.op))
+	}
+
+	decisionType, outcome := model.RestrictionDecisionType, model.RestrictedDecisionOutcome
+	if t.requireAcceptance {
+		accepted, err := agreementQ.ListAcceptances(ctx, agreement.ID)
+		if err != nil {
+			return Output{}, err
+		}
+		if !agreement.HasRequiredAcceptances(accepted) {
+			return Output{}, cerr.Conflict(fmt.Errorf("%s: required acceptances are incomplete", t.op))
+		}
+		decisionType, outcome = model.EligibilityDecisionType, model.ApprovedDecisionOutcome
+	}
+
+	// Keep the Decision’s immutable idempotency identity independently of
+	// the command receipt, which stores the exact response after commit.
 	key, fingerprint, err := uc.identity(command{
 		action:    t.action,
 		targetID:  input.AgreementID.UUID(),
 		commandID: input.CommandID,
-		parts:     []string{strings.Join(reasonCodes, ",")},
+		parts:     append([]string{input.Actor.String()}, reasonCodes...),
 	})
 	if err != nil {
 		return Output{}, err
 	}
 
-	var output Output
-
-	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		agreementQ := uc.agreements.Tx(tx)
-		decisionQ := uc.decisions.Tx(tx)
-
-		agreement, err := uc.lockAgreementForWrite(ctx, tx, input.AgreementID)
-		if err != nil {
-			return fmt.Errorf("%s: lock agreement: %w", t.op, err)
-		}
-
-		replay, found, err := findReplay(ctx, decisionQ, key, fingerprint)
-		if err != nil {
-			return err
-		}
-
-		if found {
-			output = Output{Agreement: agreement, Decision: &replay, Replayed: true}
-
-			return nil
-		}
-
-		if !slices.Contains(t.from, agreement.Status) || !agreement.Status.CanTransitionTo(t.to) {
-			return cerr.Conflict(
-				fmt.Errorf("%s: agreement cannot move from %s to %s", t.op, agreement.Status, t.to),
-			)
-		}
-
-		now := uc.clock.Now().UTC()
-
-		if t.requireWindowEnded && (agreement.ValidTo == nil || now.Before(*agreement.ValidTo)) {
-			return cerr.Conflict(fmt.Errorf("%s: agreement validity window has not ended", t.op))
-		}
-
-		decision, err := recordDecision(ctx, decisionQ, decisionSpec{
-			decisionType: model.RestrictionDecisionType,
-			targetID:     agreement.ID,
-			outcome:      model.RestrictedDecisionOutcome,
-			reasonCodes:  reasonCodes,
-			actorID:      input.Actor.UUID(),
-			prior:        agreement.LastDecisionID,
-			key:          key,
-			fingerprint:  fingerprint,
-			now:          now,
-		})
-		if err != nil {
-			return err
-		}
-
-		updated, err := agreementQ.UpdateStatus(ctx, agreement.ID, t.to, &decision.ID, now)
-		if err != nil {
-			return fmt.Errorf("%s: update agreement: %w", t.op, err)
-		}
-
-		output = Output{Agreement: updated, Decision: &decision}
-
-		return nil
+	decision, err := recordDecision(ctx, uc.decisions.Tx(tx), decisionSpec{
+		decisionType: decisionType,
+		targetID:     agreement.ID,
+		outcome:      outcome,
+		reasonCodes:  reasonCodes,
+		actorID:      input.Actor.UUID(),
+		prior:        agreement.LastDecisionID,
+		key:          key,
+		fingerprint:  fingerprint,
+		now:          now,
 	})
 	if err != nil {
 		return Output{}, err
 	}
 
-	return output, nil
+	var updated model.Agreement
+	if t.requireAcceptance {
+		updated, err = uc.activateAcceptedAgreement(ctx, tx, agreement, decision.ID, now)
+	} else {
+		updated, err = agreementQ.UpdateStatus(ctx, agreement.ID, t.to, &decision.ID, now)
+	}
+
+	if err != nil {
+		return Output{}, fmt.Errorf("%s: update agreement: %w", t.op, err)
+	}
+
+	return Output{Agreement: updated, Decision: &decision}, nil
 }

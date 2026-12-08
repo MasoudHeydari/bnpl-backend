@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -26,16 +27,31 @@ func (uc *UseCase) RequestChannel(ctx context.Context, input RequestChannelInput
 		return ChannelOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: unknown purchase channel %q", op, input.Channel))
 	}
 
-	var output ChannelOutput
+	intent := struct {
+		Actor    model.SubjectID
+		Tenant   model.TenantID
+		Context  model.ContextID
+		Merchant model.ExternalMerchantID
+		Channel  model.PurchaseChannel
+	}{input.Auth.SubjectID, input.Auth.TenantID, input.Auth.ContextID, merchantID, input.Channel}
 
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "merchant_channel.request.v1", intent,
+		func(ctx context.Context, tx repo.Tx) (ChannelOutput, error) {
 			profileQ := uc.merchantProfile.Tx(tx)
 			eligibilityQ := uc.channelEligible.Tx(tx)
 
 			profile, err := requireRequestableProfile(ctx, profileQ, merchantID)
 			if err != nil {
-				return err
+				return ChannelOutput{}, err
+			}
+
+			profile, err = profileQ.LockByID(ctx, profile.ID)
+			if err != nil {
+				return ChannelOutput{}, err
+			}
+
+			if profile.Status.IsTerminal() {
+				return ChannelOutput{}, cerr.Conflict(fmt.Errorf("%s: terminated merchant cannot request eligibility", op))
 			}
 
 			now := uc.clock.Now().UTC()
@@ -43,7 +59,7 @@ func (uc *UseCase) RequestChannel(ctx context.Context, input RequestChannelInput
 			existing, err := eligibilityQ.LockByMerchantAndChannel(ctx, profile.ID, input.Channel)
 			if err != nil {
 				if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-					return fmt.Errorf("%s: lock eligibility: %w", op, err)
+					return ChannelOutput{}, fmt.Errorf("%s: lock eligibility: %w", op, err)
 				}
 
 				created, createErr := eligibilityQ.Create(
@@ -54,19 +70,15 @@ func (uc *UseCase) RequestChannel(ctx context.Context, input RequestChannelInput
 					now,
 				)
 				if createErr != nil {
-					return fmt.Errorf("%s: create eligibility: %w", op, createErr)
+					return ChannelOutput{}, fmt.Errorf("%s: create eligibility: %w", op, createErr)
 				}
 
-				output = ChannelOutput{Eligibility: created}
-
-				return nil
+				return ChannelOutput{Eligibility: created}, nil
 			}
 
 			switch existing.Status {
 			case model.RequestedEligibilityStatus:
-				output = ChannelOutput{Eligibility: existing, Replayed: true}
-
-				return nil
+				return ChannelOutput{Eligibility: existing}, nil
 
 			case model.RejectedEligibilityStatus, model.RevokedEligibilityStatus:
 				reopened, updateErr := eligibilityQ.UpdateStatus(
@@ -78,25 +90,20 @@ func (uc *UseCase) RequestChannel(ctx context.Context, input RequestChannelInput
 					now,
 				)
 				if updateErr != nil {
-					return fmt.Errorf("%s: reopen eligibility: %w", op, updateErr)
+					return ChannelOutput{}, fmt.Errorf("%s: reopen eligibility: %w", op, updateErr)
 				}
 
-				output = ChannelOutput{Eligibility: reopened}
-
-				return nil
+				return ChannelOutput{Eligibility: reopened}, nil
 
 			default:
-				return cerr.Conflict(
+				return ChannelOutput{}, cerr.Conflict(
 					fmt.Errorf("%s: channel eligibility is already %s", op, existing.Status),
 				)
 			}
 		})
-	})
-	if err != nil {
-		return ChannelOutput{}, err
-	}
+	output.Replayed = replayed
 
-	return output, nil
+	return output, err
 }
 
 // DecideChannel records an administrator decision (approve, reject, suspend,
@@ -135,32 +142,33 @@ func (uc *UseCase) DecideChannel(ctx context.Context, input DecideChannelInput) 
 		return DecideChannelOutput{}, err
 	}
 
-	var output DecideChannelOutput
+	intent := struct {
+		Actor   model.SubjectID
+		Tenant  model.TenantID
+		Context model.ContextID
+		Profile model.MerchantProfileID
+		Channel model.PurchaseChannel
+		Action  Action
+		Reasons []string
+	}{admin, input.Auth.TenantID, input.Auth.ContextID, input.MerchantProfileID, input.Channel, input.Action, append([]string(nil), identity.reasons...)}
 
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "merchant_channel.decide.v1", intent,
+		func(ctx context.Context, tx repo.Tx) (DecideChannelOutput, error) {
+			if _, err := uc.merchantProfile.Tx(tx).LockByID(ctx, input.MerchantProfileID); err != nil {
+				return DecideChannelOutput{}, err
+			}
+
 			eligibilityQ := uc.channelEligible.Tx(tx)
 			decisionQ := uc.decisions.Tx(tx)
 
 			eligibility, err := eligibilityQ.LockByMerchantAndChannel(ctx, input.MerchantProfileID, input.Channel)
 			if err != nil {
-				return fmt.Errorf("%s: lock eligibility: %w", op, err)
-			}
-
-			replay, found, err := findDecisionReplay(ctx, decisionQ, identity)
-			if err != nil {
-				return err
-			}
-
-			if found {
-				output = DecideChannelOutput{Eligibility: eligibility, Decision: replay, Replayed: true}
-
-				return nil
+				return DecideChannelOutput{}, fmt.Errorf("%s: lock eligibility: %w", op, err)
 			}
 
 			err = eligibility.Status.ValidateTransitionTo(spec.status)
 			if err != nil {
-				return transitionError(op, err)
+				return DecideChannelOutput{}, transitionError(op, err)
 			}
 
 			now := uc.clock.Now().UTC()
@@ -179,24 +187,19 @@ func (uc *UseCase) DecideChannel(ctx context.Context, input DecideChannelInput) 
 				now,
 			)
 			if err != nil {
-				return fmt.Errorf("%s: %w", op, err)
+				return DecideChannelOutput{}, fmt.Errorf("%s: %w", op, err)
 			}
 
 			updated, err := eligibilityQ.UpdateStatus(ctx, eligibility.ID, spec.status, &decision.ID, &now, now)
 			if err != nil {
-				return fmt.Errorf("%s: update eligibility: %w", op, err)
+				return DecideChannelOutput{}, fmt.Errorf("%s: update eligibility: %w", op, err)
 			}
 
-			output = DecideChannelOutput{Eligibility: updated, Decision: decision}
-
-			return nil
+			return DecideChannelOutput{Eligibility: updated, Decision: decision}, nil
 		})
-	})
-	if err != nil {
-		return DecideChannelOutput{}, err
-	}
+	output.Replayed = replayed
 
-	return output, nil
+	return output, err
 }
 
 // ListChannels lists the authenticated merchant's channel eligibilities. A

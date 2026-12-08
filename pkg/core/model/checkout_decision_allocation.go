@@ -73,6 +73,9 @@ type CheckoutDecisionAllocation struct {
 	// this offer was created. Confirm revalidates this exact identity.
 	AgreementID AgreementID `db:"agreement_id" json:"agreement_id"`
 
+	// GuaranteeAgreementID pins the sponsor instrument for organizational credit.
+	GuaranteeAgreementID *AgreementID `db:"guarantee_agreement_id" json:"guarantee_agreement_id,omitempty"`
+
 	// AgreementTemplateID and AgreementTemplateVersion freeze template evidence
 	// from the Agreement at offer time for identity comparison at Confirm.
 	AgreementTemplateID      AgreementTemplateID `db:"agreement_template_id" json:"agreement_template_id"`
@@ -147,6 +150,9 @@ func (a CheckoutDecisionAllocation) FinancingPlanFreeze() CheckoutFinancingPlanF
 // CheckoutAgreementFreeze is the merchant_cooperation Agreement identity
 // frozen onto a checkout decision allocation and copied onto its contract.
 type CheckoutAgreementFreeze struct {
+	// GuaranteeAgreementID is nil only for personal credit.
+	GuaranteeAgreementID *AgreementID
+
 	// AgreementID identifies the effective cooperation agreement at offer time.
 	AgreementID AgreementID
 
@@ -179,21 +185,26 @@ func (f CheckoutAgreementFreeze) Validate() error {
 // AgreementFreeze returns the cooperation agreement snapshot on the allocation.
 func (a CheckoutDecisionAllocation) AgreementFreeze() CheckoutAgreementFreeze {
 	return CheckoutAgreementFreeze{
+		GuaranteeAgreementID:     a.GuaranteeAgreementID,
 		AgreementID:              a.AgreementID,
 		AgreementTemplateID:      a.AgreementTemplateID,
 		AgreementTemplateVersion: a.AgreementTemplateVersion,
 	}
 }
 
-// SameIdentityAs reports whether other is the same frozen agreement identity:
-// equal AgreementID, or equal template id + version evidence.
+// SameIdentityAs checks the exact cooperation agreement and template revision.
+// A later document rendered from the same template is a distinct agreement.
 func (f CheckoutAgreementFreeze) SameIdentityAs(other CheckoutAgreementFreeze) bool {
-	if f.AgreementID == other.AgreementID {
-		return true
+	return !f.AgreementID.IsZero() && f.AgreementID == other.AgreementID &&
+		!f.AgreementTemplateID.IsZero() && f.AgreementTemplateID == other.AgreementTemplateID &&
+		f.AgreementTemplateVersion > 0 && f.AgreementTemplateVersion == other.AgreementTemplateVersion
+}
+
+// SameOptionalAgreementID compares a nullable historical agreement identity.
+func SameOptionalAgreementID(a, b *AgreementID) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
 	}
 
-	return f.AgreementTemplateID == other.AgreementTemplateID &&
-		f.AgreementTemplateVersion == other.AgreementTemplateVersion &&
-		!f.AgreementTemplateID.IsZero() &&
-		f.AgreementTemplateVersion > 0
+	return !a.IsZero() && *a == *b
 }

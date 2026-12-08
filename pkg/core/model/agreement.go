@@ -513,6 +513,35 @@ func (v AgreementTemplateVersion) Publish(
 	return v, nil
 }
 
+// AgreementChangeKind declares the legal relationship to a predecessor.
+type AgreementChangeKind string
+
+// Supported legal relationships for new agreements.
+const (
+	InitialAgreementChange     AgreementChangeKind = "initial"
+	RenewalAgreementChange     AgreementChangeKind = "renewal"
+	ReplacementAgreementChange AgreementChangeKind = "replacement"
+	AddendumAgreementChange    AgreementChangeKind = "addendum"
+)
+
+// ValidateAgreementChange checks a command's explicit lineage shape. An
+// omitted kind denotes an initial agreement only, never automatic replacement.
+func ValidateAgreementChange(kind AgreementChangeKind, predecessor *AgreementID) error {
+	switch kind {
+	case "", InitialAgreementChange:
+		if predecessor == nil {
+			return nil
+		}
+
+	case RenewalAgreementChange, ReplacementAgreementChange, AddendumAgreementChange:
+		if predecessor != nil && !predecessor.IsZero() {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("%w: invalid agreement change or predecessor", ErrInvalidAgreement)
+}
+
 // AgreementStatus identifies the lifecycle state of an Agreement.
 type AgreementStatus string
 
@@ -538,6 +567,9 @@ const (
 
 	// TerminatedAgreementStatus is a terminal state: the agreement was ended.
 	TerminatedAgreementStatus AgreementStatus = "terminated"
+
+	// SupersededAgreementStatus preserves a prior agreement that yielded authority.
+	SupersededAgreementStatus AgreementStatus = "superseded"
 )
 
 var agreementStatusTransitions = newStatusTransitionTable(
@@ -552,17 +584,20 @@ var agreementStatusTransitions = newStatusTransitionTable(
 			TerminatedAgreementStatus,
 		},
 		ActiveAgreementStatus: {
+			SupersededAgreementStatus,
 			SuspendedAgreementStatus,
 			ExpiredAgreementStatus,
 			TerminatedAgreementStatus,
 		},
 		SuspendedAgreementStatus: {
+			SupersededAgreementStatus,
 			ActiveAgreementStatus,
 			ExpiredAgreementStatus,
 			TerminatedAgreementStatus,
 		},
 	},
 	[]AgreementStatus{
+		SupersededAgreementStatus,
 		ExpiredAgreementStatus,
 		TerminatedAgreementStatus,
 	},
@@ -615,6 +650,18 @@ type Agreement struct {
 
 	// Status is the lifecycle state.
 	Status AgreementStatus `db:"status" json:"status"`
+
+	// Lineage is part of the issued document and cannot be rewritten.
+	ChangeKind    AgreementChangeKind `db:"change_kind" json:"change_kind"`
+	PredecessorID *AgreementID        `db:"predecessor_id" json:"predecessor_id,omitempty"`
+
+	// Governance dates represent the actual cutover, not the contractual window.
+	GoverningSince *time.Time `db:"governing_since" json:"governing_since,omitempty"`
+	SupersededAt   *time.Time `db:"superseded_at" json:"superseded_at,omitempty"`
+
+	// GenerationCommandID identifies a durable rendering reservation.
+	GenerationCommandID   *uuid.UUID `db:"generation_command_id" json:"-"`
+	GenerationFingerprint string     `db:"generation_fingerprint" json:"-"`
 
 	// PartySnapshot freezes the party facts at signing time.
 	PartySnapshot json.RawMessage `db:"party_snapshot" json:"party_snapshot"`
@@ -683,6 +730,10 @@ func (a Agreement) Validate() error {
 
 	if !a.Status.IsValid() {
 		return fmt.Errorf("%s: %w: %q", op, ErrInvalidAgreementStatus, a.Status)
+	}
+
+	if err := ValidateAgreementChange(a.ChangeKind, a.PredecessorID); err != nil {
+		return fmt.Errorf("%s: %w", op, err)
 	}
 
 	err = a.validateGuarantee()
@@ -777,7 +828,8 @@ func (a Agreement) validateGuarantee() error {
 // IsEffectiveAt reports whether the agreement is active and at lies inside its
 // validity window (ValidFrom inclusive, ValidTo exclusive).
 func (a Agreement) IsEffectiveAt(at time.Time) bool {
-	if a.Status != ActiveAgreementStatus {
+	if a.Status != ActiveAgreementStatus || a.SupersededAt != nil ||
+		(a.GoverningSince != nil && at.Before(*a.GoverningSince)) {
 		return false
 	}
 

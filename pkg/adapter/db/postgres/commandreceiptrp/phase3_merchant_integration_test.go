@@ -1,0 +1,234 @@
+//go:build development && integration
+
+package commandreceiptrp_test
+
+import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/managedpolicyrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantfinancingeligibilityrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantparticipationrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpurchasechanneleligibilityrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/outboxrp"
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
+	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/trace"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
+)
+
+type liveCommercialFixture struct {
+	merchant.ReferenceClient
+	ref    merchant.MerchantRef
+	outlet merchant.OutletRef
+	err    error
+}
+
+func (r *liveCommercialFixture) GetMerchant(_ context.Context, _ model.ExternalMerchantID) (merchant.MerchantRef, error) {
+	return r.ref, r.err
+}
+func (r *liveCommercialFixture) GetOutlet(_ context.Context, _ model.ExternalMerchantID, _ model.ExternalOutletID) (merchant.OutletRef, error) {
+	return r.outlet, r.err
+}
+
+func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	ctx = trace.WithTraceID(trace.WithCorrelationID(ctx, uuid.NewString()), uuid.NewString())
+	clock := adapterclock.NewFixed(time.Now().UTC().Add(time.Hour), time.UTC)
+	merchantID, outletID := model.ExternalMerchantID(uuid.New()), model.ExternalOutletID(uuid.New())
+	reference := &liveCommercialFixture{
+		ref: merchant.MerchantRef{MerchantID: merchantID, TradeName: "Merchant", CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 1},
+		outlet: merchant.OutletRef{MerchantID: model.ExternalMerchantID(uuid.New()), OutletID: outletID,
+			Status: merchant.OperationalStatusActive, AggregateVersion: 1, Presences: []model.OutletPresence{model.OutletPresenceVirtual},
+			Versions: merchant.ReferenceVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1}},
+	}
+	versions := merchantreferenceversionrp.New()
+	profiles := merchantprofilerp.New()
+	decisions := decisionrp.New()
+	agreements := agreementrp.New()
+	receipts := commandreceiptrp.New()
+	managed := managedpolicyrp.New()
+	participation, err := merchantparticipationuc.New(pool, merchantparticipationrp.NewRequestRepo(), profiles, decisions, outboxrp.New(), reference, sha256fingerprint.New(), uuidgen.New(), clock, "receipt-participation-"+suffix(), receipts, versions, managed)
+	require.NoError(t, err)
+	require.NoError(t, participation.WithActivationRepositories(agreements, profiles))
+	scope := permission.AuthContext{SubjectID: model.SubjectID(merchantID), TenantID: model.TenantID(uuid.New()), ContextID: model.ContextID(uuid.New())}
+	submit := merchantparticipationuc.SubmitInput{
+		Auth: scope, CommandID: uuid.New(),
+		Payload: model.MerchantParticipationRequestPayload{RequestedFinancingPlanCodes: []string{"pay_in_3"}, RequestedPurchaseChannels: []model.PurchaseChannel{model.OnlinePurchaseChannel}, RequestedExternalOutletIDs: []model.ExternalOutletID{outletID}},
+	}
+	_, err = participation.Submit(ctx, submit)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+	reference.outlet.MerchantID = merchantID
+	first, err := participation.Submit(ctx, submit)
+	require.NoError(t, err)
+	require.False(t, first.Replayed)
+	require.Equal(t, model.SubmittedMerchantParticipationRequestStatus, first.Request.Status)
+	admin := scope
+	admin.SubjectID = model.SubjectID(uuid.New())
+	review := merchantparticipationuc.StartReviewInput{Auth: admin, RequestID: first.Request.ID, CommandID: uuid.New()}
+	_, err = participation.StartReview(ctx, review)
+	require.NoError(t, err)
+	approve := merchantparticipationuc.ReviewInput{Auth: admin, RequestID: first.Request.ID, CommandID: uuid.New()}
+	reference.ref.CommercialStatus = merchant.OperationalStatusSuspended
+	_, err = participation.Approve(ctx, approve)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	reference.ref.CommercialStatus = merchant.OperationalStatusActive
+	reference.err = errors.New("temporary unavailable")
+	_, err = participation.Approve(ctx, approve)
+	require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable), "%v", err)
+	reference.err = nil
+
+	// A newer authoritative Kafka floor wins over a well-formed but old network projection.
+	require.NoError(t, pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
+		return c.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			_, err := versions.Tx(tx).Observe(ctx, repo.MerchantReferenceVersion{MerchantID: merchantID, Version: 2})
+			return err
+		})
+	}))
+	_, err = participation.Approve(ctx, approve)
+	require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable), "%v", err)
+	reference.ref.AggregateVersion = 2
+	reference.outlet.AggregateVersion = 2
+	reference.outlet.Versions = merchant.ReferenceVersions{MerchantAggregateVersion: 2, OutletAggregateVersion: 2}
+	approved, err := participation.Approve(ctx, approve)
+	require.NoError(t, err)
+	require.Equal(t, model.PendingReviewMerchantStatus, approved.MerchantProfile.Status)
+	require.NotNil(t, approved.Decision)
+	var evidenceVersion, outletVersion int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT (evidence->>'aggregate_version')::int,(evidence->'outlets'->0->>'aggregate_version')::int FROM decision_reasons WHERE decision_id=$1 AND rule_code='merchant_commercial_reference'`, approved.Decision.ID).Scan(&evidenceVersion, &outletVersion))
+	require.Equal(t, 2, evidenceVersion)
+	require.Equal(t, 2, outletVersion)
+
+	reference.err = errors.New("must not call Reference during replay")
+	reviewed, err := participation.StartReview(ctx, review)
+	require.NoError(t, err)
+	require.True(t, reviewed.Replayed)
+	require.Equal(t, model.UnderReviewMerchantParticipationRequestStatus, reviewed.Request.Status)
+	replaySubmit, err := participation.Submit(ctx, submit)
+	require.NoError(t, err)
+	require.True(t, replaySubmit.Replayed)
+	equalJSON(t, first.Request, replaySubmit.Request)
+	replayApproved, err := participation.Approve(ctx, approve)
+	require.NoError(t, err)
+	require.True(t, replayApproved.Replayed)
+	equalJSON(t, approved, replayReviewWithoutMarker(replayApproved))
+	activation := merchantparticipationuc.ActivationInput{Auth: admin, RequestID: first.Request.ID, CommandID: uuid.New()}
+	reference.err = nil
+	_, err = participation.Activate(ctx, activation)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	agreementID := seedAcceptedCooperation(t, ctx, approved.MerchantProfile.ID)
+	reference.outlet.Status = merchant.OperationalStatusInactive
+	reference.outlet.AggregateVersion = 3
+	reference.outlet.Versions.OutletAggregateVersion = 3
+	_, err = participation.Activate(ctx, activation)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	// A later stale active response must not erase the observed inactive v3.
+	reference.outlet.Status = merchant.OperationalStatusActive
+	reference.outlet.AggregateVersion = 2
+	reference.outlet.Versions.OutletAggregateVersion = 2
+	_, err = participation.Activate(ctx, activation)
+	require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable), "%v", err)
+
+	reference.outlet.AggregateVersion = 4
+	reference.outlet.Versions.OutletAggregateVersion = 4
+	activated, err := participation.Activate(ctx, activation)
+	require.NoError(t, err)
+	require.Equal(t, model.ActiveMerchantStatus, activated.MerchantProfile.Status)
+	require.Empty(t, activated.MerchantProfile.FundingModels, "operator does not provision commercial terms")
+	var decisionAgreement string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT evidence->>'agreement_id' FROM decision_reasons WHERE decision_id=$1`, activated.Decision.ID).Scan(&decisionAgreement))
+	require.Equal(t, agreementID.String(), decisionAgreement)
+	suspension := activation
+	suspension.CommandID = uuid.New()
+	reference.err = errors.New("suspension and correct replay require no Merchant Reference")
+	suspended, err := participation.Suspend(ctx, suspension)
+	require.NoError(t, err)
+	require.Equal(t, model.SuspendedMerchantStatus, suspended.MerchantProfile.Status)
+	delayedActivation, err := participation.Activate(ctx, activation)
+	require.NoError(t, err)
+	require.True(t, delayedActivation.Replayed)
+	equalJSON(t, activated, replayReviewWithoutMarker(delayedActivation))
+	var status model.MerchantStatus
+	require.NoError(t, pool.QueryRow(ctx, `SELECT status FROM merchant_profiles WHERE id=$1`, approved.MerchantProfile.ID).Scan(&status))
+	require.Equal(t, model.SuspendedMerchantStatus, status)
+	_, err = participation.Suspend(ctx, activation)
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+
+	foreign := approve
+	foreign.Auth.SubjectID = model.SubjectID(uuid.New())
+	_, err = participation.Approve(ctx, foreign)
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+
+	channel, err := merchanteligibilityuc.New(pool, profiles, financingplanrp.New(), merchantfinancingeligibilityrp.New(), merchantpurchasechanneleligibilityrp.New(), decisions, sha256fingerprint.New(), clock, agreements, receipts, managed)
+	require.NoError(t, err)
+	requestChannel := merchanteligibilityuc.RequestChannelInput{Auth: scope, CommandID: uuid.New(), Channel: model.OnlinePurchaseChannel}
+	requested, err := channel.RequestChannel(ctx, requestChannel)
+	require.NoError(t, err)
+	decideChannel := merchanteligibilityuc.DecideChannelInput{Auth: admin, MerchantProfileID: approved.MerchantProfile.ID, Channel: model.OnlinePurchaseChannel, CommandID: uuid.New(), Action: merchanteligibilityuc.ApproveAction}
+	channelApproved, err := channel.DecideChannel(ctx, decideChannel)
+	require.NoError(t, err)
+	suspend := decideChannel
+	suspend.CommandID, suspend.Action = uuid.New(), merchanteligibilityuc.SuspendAction
+	_, err = channel.DecideChannel(ctx, suspend)
+	require.NoError(t, err)
+	replayChannel, err := channel.DecideChannel(ctx, decideChannel)
+	require.NoError(t, err)
+	require.True(t, replayChannel.Replayed)
+	equalJSON(t, channelApproved.Eligibility, replayChannel.Eligibility)
+	replayRequest, err := channel.RequestChannel(ctx, requestChannel)
+	require.NoError(t, err)
+	equalJSON(t, requested.Eligibility, replayRequest.Eligibility)
+	listed, err := channel.ListChannels(ctx, merchanteligibilityuc.ListChannelsInput{Auth: scope})
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	require.Equal(t, model.SuspendedEligibilityStatus, listed[0].Status)
+	_, err = channel.DecideChannel(ctx, merchanteligibilityuc.DecideChannelInput{Auth: admin, MerchantProfileID: approved.MerchantProfile.ID, Channel: model.OnlinePurchaseChannel, CommandID: approve.CommandID, Action: merchanteligibilityuc.ApproveAction})
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+}
+
+func replayReviewWithoutMarker(out merchantparticipationuc.ReviewOutput) merchantparticipationuc.ReviewOutput {
+	out.Replayed = false
+	return out
+}
+
+func seedAcceptedCooperation(t *testing.T, ctx context.Context, id model.MerchantProfileID) uuid.UUID {
+	t.Helper()
+	dsn := os.Getenv("DATABASE_SECURITY_TEST_URL")
+	require.NotEmpty(t, dsn, "run against a disposable PostgreSQL fixture")
+	cfg, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+	ip := net.ParseIP(cfg.Host)
+	require.True(t, cfg.Host == "localhost" || ip != nil && ip.IsLoopback())
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close(context.WithoutCancel(ctx))) })
+	_, err = conn.Exec(ctx, agreementfixture.SeedTemplateSQL, pgx.QueryExecModeSimpleProtocol)
+	require.NoError(t, err)
+	agreementID := uuid.New()
+	_, err = conn.Exec(ctx, agreementfixture.InsertMerchantAgreementSQL, id, agreementID)
+	require.NoError(t, err)
+	return agreementID
+}

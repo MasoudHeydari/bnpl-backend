@@ -179,6 +179,7 @@ func (q fakeQueryer) Create(
 	name string,
 	kind model.CreditKind,
 	status model.FinancingPlanStatus,
+	catalog model.FinancingPlanCatalogRule,
 	createdAt time.Time,
 ) (model.FinancingPlan, error) {
 	if _, err := q.GetByCode(ctx, code); err == nil {
@@ -186,13 +187,15 @@ func (q fakeQueryer) Create(
 	}
 
 	plan := model.FinancingPlan{
-		ID:         model.FinancingPlanID(uuid.New()),
-		Code:       code,
-		Name:       name,
-		CreditKind: kind,
-		Status:     status,
-		CreatedAt:  createdAt,
-		UpdatedAt:  createdAt,
+		ID:                 model.FinancingPlanID(uuid.New()),
+		Code:               code,
+		Name:               name,
+		CreditKind:         kind,
+		Status:             status,
+		CatalogVisible:     catalog.Visible,
+		CatalogRequestable: catalog.Requestable,
+		CreatedAt:          createdAt,
+		UpdatedAt:          createdAt,
 	}
 	q.store.plans[plan.ID] = plan
 

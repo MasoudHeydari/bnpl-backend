@@ -34,6 +34,7 @@ func TestNewRequiresDependencies(t *testing.T) {
 		&fakeIDs{},
 		adapterclock.NewFixed(time.Now(), time.UTC),
 		"",
+		nil, nil, nil,
 	)
 	require.ErrorContains(t, err, "pool is required")
 }
@@ -315,7 +316,9 @@ func TestStartReviewThenApprove_DoesNotActivateCreditSales(t *testing.T) {
 	h := newHarness(t, notificationDestination)
 	request := h.submitAs(t, h.merchantA)
 
+	reviewID := uuid.New()
 	started, err := h.uc.StartReview(context.Background(), merchantparticipationuc.StartReviewInput{
+		CommandID: reviewID,
 		Auth:      h.adminAuth(),
 		RequestID: request.ID,
 	})
@@ -323,6 +326,7 @@ func TestStartReviewThenApprove_DoesNotActivateCreditSales(t *testing.T) {
 	require.Equal(t, model.UnderReviewMerchantParticipationRequestStatus, started.Request.Status)
 
 	again, err := h.uc.StartReview(context.Background(), merchantparticipationuc.StartReviewInput{
+		CommandID: reviewID,
 		Auth:      h.adminAuth(),
 		RequestID: request.ID,
 	})

@@ -1,464 +1,372 @@
 package agreementuc
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/objectstorage"
-	"github.com/parstis/bnpl-backend/pkg/core/pdf"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// GenerateInput describes an agreement to generate from an active template.
+const generationOperation = "agreement.generate.v1"
+
+// GenerateInput contains a proposed agreement, never trusted party evidence.
 type GenerateInput struct {
-	// CommandID is the caller-supplied idempotency token.
-	CommandID uuid.UUID
-
-	// TemplateCode selects the active template; its current published version
-	// is used.
-	TemplateCode string
-
-	// AgreementType is the legal purpose; it must match the template.
-	AgreementType model.AgreementType
-
-	// MerchantProfileID is the party of a merchant agreement.
-	MerchantProfileID *model.MerchantProfileID
-
-	// BusinessPartnerID is the party of a business partner agreement.
-	BusinessPartnerID *model.BusinessPartnerID
-
-	// PartySnapshot and TermsSnapshot freeze the facts rendered into the
-	// document. They must be JSON objects; empty means {}.
-	PartySnapshot json.RawMessage
-	TermsSnapshot json.RawMessage
-
-	// GuaranteedLimitMinor is the guarantee ceiling; positive for guarantee
-	// agreements, zero otherwise.
-	GuaranteedLimitMinor uint64
-
-	// GuaranteedLimitCurrency is the guarantee currency; defaults to IRR.
+	CommandID               uuid.UUID
+	TemplateCode            string
+	AgreementType           model.AgreementType
+	MerchantProfileID       *model.MerchantProfileID
+	BusinessPartnerID       *model.BusinessPartnerID
+	ChangeKind              model.AgreementChangeKind
+	PredecessorID           *model.AgreementID
+	MerchantTerms           MerchantTermsProposal
+	GuaranteedLimitMinor    uint64
 	GuaranteedLimitCurrency model.Currency
-
-	// ValidFrom and ValidTo bound the agreement.
-	ValidFrom *time.Time
-	ValidTo   *time.Time
-
-	// RequiredAcceptanceCount is the number of distinct signers required.
+	ValidFrom               *time.Time
+	ValidTo                 *time.Time
 	RequiredAcceptanceCount int
-
-	// Actor is the authenticated administrator generating the agreement.
-	Actor model.SubjectID
+	Actor                   model.SubjectID
 }
 
-// GenerateAgreement renders the active template version into a PDF, stores it
-// once, and creates a pending_acceptance agreement carrying the document
-// SHA-256. The command is idempotent: replaying the same command id returns the
-// original agreement without rendering again, and reusing it for different
-// inputs is an idempotency conflict.
-//
-// Rendering and the object write happen outside the database transaction. A
-// crash between the write and the commit can leave an unreferenced blob, which
-// is harmless because keys are unique and never overwritten.
+// MerchantTermsProposal selects existing plans and channels. Optional rate
+// bounds are proposed commercial terms; both bounds must be specified. Absent
+// bounds freeze the exact effective commission at issuance.
+type MerchantTermsProposal struct {
+	PlanIDs          []model.FinancingPlanID `json:"plan_ids"`
+	Channels         []model.PurchaseChannel `json:"purchase_channels"`
+	CommissionMinBPS *model.RateBPS          `json:"commission_min_bps,omitempty"`
+	CommissionMaxBPS *model.RateBPS          `json:"commission_max_bps,omitempty"`
+}
+
+type generation struct {
+	draft    model.Agreement
+	template model.AgreementTemplate
+	version  model.AgreementTemplateVersion
+	replay   *Output
+}
+
+type generationReceipt struct {
+	Result     Output `json:"result"`
+	StorageKey string `json:"storage_key"`
+}
+
+// GenerateAgreement reserves trusted inputs and the published template in one
+// short transaction, renders outside the transaction, and finalizes the exact
+// reservation with an immutable command receipt. A pending reservation is not
+// a successful result. Repeating a pending command reuses its snapshot and
+// canonical artifact, even after the active template or policy has changed.
 func (uc *UseCase) GenerateAgreement(ctx context.Context, input GenerateInput) (Output, error) {
 	const op = "agreementuc.UseCase.GenerateAgreement"
-
-	input.TemplateCode = strings.TrimSpace(input.TemplateCode)
-
-	if input.GuaranteedLimitCurrency == "" {
-		input.GuaranteedLimitCurrency = model.IRRCurrency
+	input = normalizeGeneration(input)
+	if err := validateGenerateInput(op, input); err != nil {
+		return Output{}, err
 	}
 
-	err := validateGenerateInput(op, input)
+	if uc.generationSource == nil || uc.generationReceipts == nil {
+		return Output{}, cerr.ServiceUnavailable(errors.New("agreement generation authority is not configured"))
+	}
+
+	fingerprint, err := commandreceipt.Fingerprint(input)
 	if err != nil {
 		return Output{}, err
 	}
 
-	party, err := generateParty(op, input)
+	reservation, err := uc.reserveGeneration(ctx, input, fingerprint, nil)
 	if err != nil {
 		return Output{}, err
 	}
 
-	partySnapshot, err := compactSnapshot(op, "party snapshot", input.PartySnapshot)
-	if err != nil {
-		return Output{}, err
+	if reservation.replay != nil {
+		return *reservation.replay, nil
 	}
 
-	termsSnapshot, err := compactSnapshot(op, "terms snapshot", input.TermsSnapshot)
-	if err != nil {
-		return Output{}, err
-	}
-
-	key, fingerprint, err := uc.identity(command{
-		action:    "generate",
-		targetID:  party,
-		commandID: input.CommandID,
-		parts: []string{
-			input.AgreementType.String(),
-			input.TemplateCode,
-			string(partySnapshot),
-			string(termsSnapshot),
-			strconv.FormatUint(input.GuaranteedLimitMinor, 10),
-			input.GuaranteedLimitCurrency.String(),
-			formatOptionalTime(input.ValidFrom),
-			formatOptionalTime(input.ValidTo),
-			strconv.Itoa(input.RequiredAcceptanceCount),
-		},
-	})
-	if err != nil {
-		return Output{}, err
-	}
-
-	var (
-		replay      Output
-		replayed    bool
-		templateRow model.AgreementTemplate
-		versionRow  model.AgreementTemplateVersion
-	)
-
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		decisionQ := uc.decisions.Conn(conn)
-		agreementQ := uc.agreements.Conn(conn)
-
-		existing, found, err := findReplay(ctx, decisionQ, key, fingerprint)
+	if reservation.draft.ID.IsZero() {
+		// Remote source I/O is intentionally outside the transaction.
+		snapshot, err := uc.generationSource.ResolveParties(ctx, input)
 		if err != nil {
-			return err
+			return Output{}, err
 		}
 
-		if found {
-			agreement, err := agreementQ.GetByID(ctx, model.AgreementID(existing.TargetID))
-			if err != nil {
-				return fmt.Errorf("%s: load replayed agreement: %w", op, err)
+		reservation, err = uc.reserveGeneration(ctx, input, fingerprint, &snapshot)
+		if err != nil {
+			return Output{}, err
+		}
+
+		if reservation.replay != nil {
+			return *reservation.replay, nil
+		}
+	}
+
+	document, err := uc.renderAndStore(ctx, reservation)
+	if err != nil {
+		return Output{}, err
+	}
+
+	return uc.finalizeGeneration(ctx, input.CommandID, fingerprint, reservation, document)
+}
+
+func normalizeGeneration(in GenerateInput) GenerateInput {
+	in.TemplateCode = strings.TrimSpace(in.TemplateCode)
+	if in.GuaranteedLimitCurrency == "" {
+		in.GuaranteedLimitCurrency = model.IRRCurrency
+	}
+
+	if in.ChangeKind == "" {
+		in.ChangeKind = model.InitialAgreementChange
+	}
+
+	// Canonical comparisons never depend on a caller's slice order or location.
+	in.MerchantTerms.PlanIDs = slices.Clone(in.MerchantTerms.PlanIDs)
+	in.MerchantTerms.Channels = slices.Clone(in.MerchantTerms.Channels)
+	slices.SortFunc(in.MerchantTerms.PlanIDs, func(a, b model.FinancingPlanID) int {
+		return strings.Compare(a.String(), b.String())
+	})
+	slices.Sort(in.MerchantTerms.Channels)
+	if in.ValidFrom != nil {
+		at := in.ValidFrom.UTC()
+		in.ValidFrom = &at
+	}
+
+	if in.ValidTo != nil {
+		at := in.ValidTo.UTC()
+		in.ValidTo = &at
+	}
+
+	return in
+}
+
+func validateGenerateInput(op string, in GenerateInput) error {
+	if in.CommandID == uuid.Nil || in.Actor.IsZero() || in.TemplateCode == "" || !in.AgreementType.IsValid() {
+		return cerr.InvalidArgument(fmt.Errorf("%s: command, actor, template and agreement type are required", op))
+	}
+
+	if in.RequiredAcceptanceCount < 1 || in.RequiredAcceptanceCount > 20 ||
+		!in.GuaranteedLimitCurrency.IsValid() ||
+		(in.ValidFrom != nil && in.ValidTo != nil && !in.ValidTo.After(*in.ValidFrom)) {
+		return cerr.InvalidArgument(fmt.Errorf("%s: invalid currency, signature count or validity period", op))
+	}
+
+	if err := model.ValidateAgreementChange(in.ChangeKind, in.PredecessorID); err != nil {
+		return cerr.InvalidArgument(fmt.Errorf("%s: %w", op, err))
+	}
+
+	proposal := in.MerchantTerms
+	switch in.AgreementType {
+	case model.MerchantCooperationAgreementType:
+		if in.MerchantProfileID == nil || in.MerchantProfileID.IsZero() || in.BusinessPartnerID != nil ||
+			in.GuaranteedLimitMinor != 0 ||
+			len(proposal.PlanIDs) == 0 || len(proposal.PlanIDs) > 32 || len(proposal.Channels) == 0 || len(proposal.Channels) > 3 {
+			return cerr.InvalidArgument(fmt.Errorf("%s: invalid merchant party or commercial selection", op))
+		}
+
+		for i, id := range proposal.PlanIDs {
+			if id.IsZero() || (i > 0 && id == proposal.PlanIDs[i-1]) {
+				return cerr.InvalidArgument(fmt.Errorf("%s: invalid or duplicate plan id", op))
 			}
-
-			replay = Output{Agreement: agreement, Decision: &existing, Replayed: true}
-			replayed = true
-
-			return nil
 		}
 
-		templateRow, err = agreementQ.GetTemplateByCode(ctx, input.TemplateCode)
-		if err != nil {
-			return fmt.Errorf("%s: load template: %w", op, err)
-		}
-
-		if templateRow.Status != model.ActiveAgreementTemplateStatus || templateRow.CurrentVersion <= 0 {
-			return cerr.Conflict(fmt.Errorf("%s: template %q is not active", op, templateRow.Code))
-		}
-
-		if templateRow.AgreementType != input.AgreementType {
-			return cerr.InvalidArgument(
-				fmt.Errorf(
-					"%s: template %q is for %s agreements, not %s",
-					op,
-					templateRow.Code,
-					templateRow.AgreementType,
-					input.AgreementType,
-				),
-			)
-		}
-
-		versionRow, err = agreementQ.GetTemplateVersion(ctx, templateRow.ID, templateRow.CurrentVersion)
-		if err != nil {
-			return fmt.Errorf("%s: load template version: %w", op, err)
-		}
-
-		if !versionRow.IsPublished() {
-			return cerr.Conflict(fmt.Errorf("%s: template version %d is not published", op, versionRow.Version))
-		}
-
-		return nil
-	})
-	if err != nil {
-		return Output{}, err
-	}
-
-	if replayed {
-		return replay, nil
-	}
-
-	now := uc.clock.Now().UTC()
-
-	candidate := model.Agreement{
-		AgreementType:           input.AgreementType,
-		TemplateID:              templateRow.ID,
-		TemplateVersion:         versionRow.Version,
-		PartyType:               input.AgreementType.PartyType(),
-		MerchantProfileID:       input.MerchantProfileID,
-		BusinessPartnerID:       input.BusinessPartnerID,
-		Status:                  model.DraftAgreementStatus,
-		PartySnapshot:           partySnapshot,
-		TermsSnapshot:           termsSnapshot,
-		GuaranteedLimitMinor:    input.GuaranteedLimitMinor,
-		GuaranteedLimitCurrency: input.GuaranteedLimitCurrency,
-		ValidFrom:               input.ValidFrom,
-		ValidTo:                 input.ValidTo,
-		RequiredAcceptanceCount: input.RequiredAcceptanceCount,
-		CreatedBy:               input.Actor,
-	}
-
-	err = candidate.Validate()
-	if err != nil {
-		return Output{}, mapDomainError(fmt.Errorf("%s: %w", op, err))
-	}
-
-	document, err := uc.renderAndStore(ctx, op, templateRow, versionRow, candidate, now)
-	if err != nil {
-		return Output{}, err
-	}
-
-	var output Output
-
-	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		agreementQ := uc.agreements.Tx(tx)
-		decisionQ := uc.decisions.Tx(tx)
-
-		existing, found, err := findReplay(ctx, decisionQ, key, fingerprint)
-		if err != nil {
-			return err
-		}
-
-		if found {
-			agreement, err := agreementQ.GetByID(ctx, model.AgreementID(existing.TargetID))
-			if err != nil {
-				return fmt.Errorf("%s: load replayed agreement: %w", op, err)
+		for i, channel := range proposal.Channels {
+			if !channel.IsValid() || (i > 0 && channel == proposal.Channels[i-1]) {
+				return cerr.InvalidArgument(fmt.Errorf("%s: invalid or duplicate channel", op))
 			}
-
-			output = Output{Agreement: agreement, Decision: &existing, Replayed: true}
-
-			return nil
 		}
 
-		created, err := agreementQ.Create(ctx, repo.CreateAgreementParams{
-			AgreementType:           candidate.AgreementType,
-			TemplateID:              candidate.TemplateID,
-			TemplateVersion:         candidate.TemplateVersion,
-			PartyType:               candidate.PartyType,
-			MerchantProfileID:       candidate.MerchantProfileID,
-			BusinessPartnerID:       candidate.BusinessPartnerID,
-			Status:                  model.DraftAgreementStatus,
-			PartySnapshot:           candidate.PartySnapshot,
-			TermsSnapshot:           candidate.TermsSnapshot,
-			GuaranteedLimitMinor:    candidate.GuaranteedLimitMinor,
-			GuaranteedLimitCurrency: candidate.GuaranteedLimitCurrency,
-			ValidFrom:               candidate.ValidFrom,
-			ValidTo:                 candidate.ValidTo,
-			RequiredAcceptanceCount: candidate.RequiredAcceptanceCount,
-			CreatedBy:               candidate.CreatedBy,
-			CreatedAt:               now,
-		})
-		if err != nil {
-			return fmt.Errorf("%s: create agreement: %w", op, err)
+		if (proposal.CommissionMinBPS == nil) != (proposal.CommissionMaxBPS == nil) {
+			return cerr.InvalidArgument(fmt.Errorf("%s: both or neither commission bounds must be provided", op))
 		}
 
-		_, err = agreementQ.UpdateDocument(ctx, repo.UpdateAgreementDocumentParams{
-			ID:                  created.ID,
-			DocumentStorageKey:  document.storageKey,
-			DocumentSHA256:      document.sha256,
-			DocumentContentType: pdfContentType,
-			UpdatedAt:           now,
-		})
-		if err != nil {
-			return fmt.Errorf("%s: record document: %w", op, err)
+		if proposal.CommissionMinBPS != nil && (proposal.CommissionMinBPS.Validate() != nil ||
+			proposal.CommissionMaxBPS.Validate() != nil || *proposal.CommissionMinBPS > *proposal.CommissionMaxBPS) {
+			return cerr.InvalidArgument(fmt.Errorf("%s: invalid commission bounds", op))
 		}
 
-		decision, err := recordDecision(ctx, decisionQ, decisionSpec{
-			decisionType: model.EligibilityDecisionType,
-			targetID:     created.ID,
-			outcome:      model.ConditionalDecisionOutcome,
-			reasonCodes:  []string{model.AgreementGeneratedDecisionReason},
-			actorID:      input.Actor.UUID(),
-			key:          key,
-			fingerprint:  fingerprint,
-			now:          now,
-		})
-		if err != nil {
-			return err
+	case model.OrganizationalCreditGuaranteeAgreementType:
+		if in.BusinessPartnerID == nil || in.BusinessPartnerID.IsZero() || in.MerchantProfileID != nil ||
+			len(proposal.PlanIDs) != 0 || len(proposal.Channels) != 0 ||
+			proposal.CommissionMinBPS != nil || proposal.CommissionMaxBPS != nil ||
+			model.ValidatePositiveAmountMinor(in.GuaranteedLimitMinor) != nil {
+			return cerr.InvalidArgument(fmt.Errorf("%s: invalid guarantor or guarantee terms", op))
 		}
-
-		pending, err := agreementQ.UpdateStatus(
-			ctx,
-			created.ID,
-			model.PendingAcceptanceAgreementStatus,
-			&decision.ID,
-			now,
-		)
-		if err != nil {
-			return fmt.Errorf("%s: mark pending acceptance: %w", op, err)
-		}
-
-		output = Output{Agreement: pending, Decision: &decision}
-
-		return nil
-	})
-	if err != nil {
-		return Output{}, err
-	}
-
-	return output, nil
-}
-
-// storedDocument is the evidence of a stored agreement document.
-type storedDocument struct {
-	storageKey string
-	sha256     string
-}
-
-// renderAndStore renders the agreement HTML to PDF and writes it once. A
-// disabled object store fails closed.
-func (uc *UseCase) renderAndStore(
-	ctx context.Context,
-	op string,
-	templateRow model.AgreementTemplate,
-	version model.AgreementTemplateVersion,
-	agreement model.Agreement,
-	now time.Time,
-) (storedDocument, error) {
-	html, err := renderAgreementHTML(op, templateRow, version, agreement, now)
-	if err != nil {
-		return storedDocument{}, err
-	}
-
-	content, err := uc.renderer.RenderHTML(ctx, html)
-	if err != nil {
-		if errors.Is(err, pdf.ErrUnavailable) {
-			return storedDocument{}, cerr.PDFRendererUnavailable(fmt.Errorf("%s: render pdf: %w", op, err))
-		}
-
-		return storedDocument{}, cerr.ServiceUnavailable(fmt.Errorf("%s: render pdf: %w", op, err))
-	}
-
-	if !bytes.HasPrefix(content, []byte("%PDF-")) {
-		return storedDocument{}, cerr.InternalError(fmt.Errorf("%s: renderer returned a non-PDF document", op))
-	}
-
-	digest := sha256.Sum256(content)
-	sum := hex.EncodeToString(digest[:])
-	storageKey := "agreements/" + uc.idGenerator.Generate() + "/" + sum + ".pdf"
-
-	_, err = uc.store.PutIfAbsent(
-		ctx,
-		storageKey,
-		bytes.NewReader(content),
-		int64(len(content)),
-		objectstorage.PutOptions{
-			ContentType: pdfContentType,
-			Metadata:    map[string]string{"sha256": sum},
-		},
-	)
-	if err != nil {
-		return storedDocument{}, uc.mapStoreWriteError(ctx, op, storageKey, int64(len(content)), err)
-	}
-
-	return storedDocument{storageKey: storageKey, sha256: sum}, nil
-}
-
-// mapStoreWriteError classifies an object write failure. An already existing
-// key with the expected size is the benign result of a replayed write.
-func (uc *UseCase) mapStoreWriteError(
-	ctx context.Context,
-	op string,
-	storageKey string,
-	size int64,
-	err error,
-) error {
-	if errors.Is(err, objectstorage.ErrDisabled) {
-		return cerr.ServiceUnavailable(fmt.Errorf("%s: object storage is disabled: %w", op, err))
-	}
-
-	if errors.Is(err, objectstorage.ErrExists) {
-		info, headErr := uc.store.Head(ctx, storageKey)
-		if headErr != nil {
-			return cerr.ServiceUnavailable(fmt.Errorf("%s: verify existing document: %w", op, headErr))
-		}
-
-		if info.Size != size {
-			return cerr.InternalError(fmt.Errorf("%s: existing document at key differs in size", op))
-		}
-
-		return nil
-	}
-
-	return cerr.ServiceUnavailable(fmt.Errorf("%s: store document: %w", op, err))
-}
-
-func validateGenerateInput(op string, input GenerateInput) error {
-	if input.CommandID == uuid.Nil {
-		return cerr.InvalidArgument(fmt.Errorf("%s: command id is required", op))
-	}
-
-	if input.Actor.IsZero() {
-		return cerr.InvalidArgument(fmt.Errorf("%s: actor is required", op))
-	}
-
-	if input.TemplateCode == "" {
-		return cerr.InvalidArgument(fmt.Errorf("%s: template code is required", op))
-	}
-
-	if !input.AgreementType.IsValid() {
-		return cerr.InvalidArgument(fmt.Errorf("%s: %w: %q", op, model.ErrInvalidAgreementType, input.AgreementType))
 	}
 
 	return nil
 }
 
-// generateParty returns the polymorphic party identifier of the input.
-func generateParty(op string, input GenerateInput) (uuid.UUID, error) {
-	switch input.AgreementType.PartyType() {
-	case model.MerchantAgreementPartyType:
-		if input.MerchantProfileID == nil || input.MerchantProfileID.IsZero() || input.BusinessPartnerID != nil {
-			return uuid.Nil, cerr.InvalidArgument(
-				fmt.Errorf("%s: merchant agreement requires only a merchant profile id", op),
-			)
+func (uc *UseCase) reserveGeneration(ctx context.Context, in GenerateInput, fingerprint string, facts *model.AgreementPartySnapshot) (generation, error) {
+	out := generation{}
+	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
+		if err := uc.generationReceipts.Lock(ctx, tx, in.CommandID); err != nil {
+			return err
 		}
 
-		return input.MerchantProfileID.UUID(), nil
-
-	case model.BusinessPartnerAgreementPartyType:
-		if input.BusinessPartnerID == nil || input.BusinessPartnerID.IsZero() || input.MerchantProfileID != nil {
-			return uuid.Nil, cerr.InvalidArgument(
-				fmt.Errorf("%s: business partner agreement requires only a business partner id", op),
-			)
+		replay, err := uc.loadGenerationReceipt(ctx, tx, in.CommandID, fingerprint)
+		if err != nil || replay != nil {
+			out.replay = replay
+			return err
 		}
 
-		return input.BusinessPartnerID.UUID(), nil
+		q := uc.agreements.Tx(tx)
+		draft, err := q.GetGenerationByCommandID(ctx, in.CommandID)
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			if facts == nil {
+				return nil
+			}
 
-	default:
-		return uuid.Nil, cerr.InvalidArgument(fmt.Errorf("%s: unknown party type", op))
-	}
+			draft, err = uc.createGenerationDraft(ctx, tx, q, in, fingerprint, *facts)
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if draft.GenerationFingerprint != fingerprint || draft.CreatedBy != in.Actor {
+			return idempotencyConflict(errors.New("generation command differs from its reservation"))
+		}
+
+		if draft.Status != model.DraftAgreementStatus || draft.DocumentStorageKey != "" {
+			return cerr.Conflict(errors.New("generation reservation is not an unissued draft"))
+		}
+
+		template, err := q.GetTemplateByID(ctx, draft.TemplateID)
+		if err != nil {
+			return err
+		}
+		version, err := q.GetTemplateVersion(ctx, draft.TemplateID, draft.TemplateVersion)
+		if err != nil {
+			return err
+		}
+
+		if !version.IsPublished() || template.AgreementType != draft.AgreementType {
+			return cerr.Conflict(errors.New("reserved legal template is not a published agreement template"))
+		}
+
+		out.draft, out.template, out.version = draft, template, version
+		return nil
+	})
+	return out, err
 }
 
-// compactSnapshot validates a snapshot as a JSON object and returns its
-// compact form so equal snapshots always fingerprint equally.
-func compactSnapshot(op string, field string, raw json.RawMessage) (json.RawMessage, error) {
-	raw = snapshotOrEmpty(raw)
-
-	if !json.Valid(raw) {
-		return nil, cerr.InvalidArgument(fmt.Errorf("%s: %s is not valid JSON", op, field))
+func (uc *UseCase) createGenerationDraft(
+	ctx context.Context, tx repo.Tx, q repo.AgreementTxQueryer,
+	in GenerateInput, fingerprint string, facts model.AgreementPartySnapshot,
+) (model.Agreement, error) {
+	candidate := model.Agreement{
+		AgreementType: in.AgreementType, PartyType: in.AgreementType.PartyType(),
+		MerchantProfileID: in.MerchantProfileID, BusinessPartnerID: in.BusinessPartnerID,
+		GuaranteedLimitCurrency: in.GuaranteedLimitCurrency, ValidFrom: in.ValidFrom,
+		ChangeKind: in.ChangeKind, PredecessorID: in.PredecessorID,
+	}
+	if err := uc.validateAgreementLineage(ctx, tx, candidate); err != nil {
+		return model.Agreement{}, err
 	}
 
-	_, err := decodeSnapshot(raw)
+	template, err := q.GetTemplateByCode(ctx, in.TemplateCode)
 	if err != nil {
-		return nil, cerr.InvalidArgument(fmt.Errorf("%s: %s: %w", op, field, err))
+		return model.Agreement{}, err
 	}
-
-	var compact bytes.Buffer
-
-	err = json.Compact(&compact, raw)
+	template, err = q.LockTemplateByID(ctx, template.ID)
 	if err != nil {
-		return nil, cerr.InvalidArgument(fmt.Errorf("%s: %s: %w", op, field, err))
+		return model.Agreement{}, err
+	}
+	if template.Status != model.ActiveAgreementTemplateStatus || template.CurrentVersion <= 0 || template.AgreementType != in.AgreementType {
+		return model.Agreement{}, cerr.Conflict(errors.New("active template does not match agreement type"))
 	}
 
-	return compact.Bytes(), nil
+	party, terms, err := snapshotJSON(ctx, tx, uc.generationSource, in, facts)
+	if err != nil {
+		return model.Agreement{}, err
+	}
+
+	return q.Create(ctx, repo.CreateAgreementParams{
+		AgreementType: in.AgreementType, TemplateID: template.ID, TemplateVersion: template.CurrentVersion,
+		PartyType: in.AgreementType.PartyType(), Status: model.DraftAgreementStatus,
+		MerchantProfileID: in.MerchantProfileID, BusinessPartnerID: in.BusinessPartnerID,
+		ChangeKind: in.ChangeKind, PredecessorID: in.PredecessorID,
+		GenerationCommandID: &in.CommandID, GenerationFingerprint: fingerprint,
+		PartySnapshot: party, TermsSnapshot: terms, GuaranteedLimitMinor: in.GuaranteedLimitMinor,
+		GuaranteedLimitCurrency: in.GuaranteedLimitCurrency, ValidFrom: in.ValidFrom, ValidTo: in.ValidTo,
+		RequiredAcceptanceCount: in.RequiredAcceptanceCount, CreatedBy: in.Actor, CreatedAt: uc.clock.Now().UTC(),
+	})
+}
+
+func (uc *UseCase) loadGenerationReceipt(ctx context.Context, tx repo.Tx, id uuid.UUID, fingerprint string) (*Output, error) {
+	saved, err := uc.generationReceipts.Get(ctx, tx, id)
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	receipt, err := commandreceipt.Decode[generationReceipt](saved, generationOperation, fingerprint)
+	if err != nil {
+		return nil, err
+	}
+
+	out := receipt.Result
+	out.Agreement.DocumentStorageKey = receipt.StorageKey
+	out.Replayed = true
+	return &out, nil
+}
+
+func (uc *UseCase) finalizeGeneration(ctx context.Context, id uuid.UUID, fingerprint string, reservation generation, document storedDocument) (Output, error) {
+	var out Output
+	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
+		if err := uc.generationReceipts.Lock(ctx, tx, id); err != nil {
+			return err
+		}
+		replay, err := uc.loadGenerationReceipt(ctx, tx, id, fingerprint)
+		if err != nil {
+			return err
+		}
+
+		if replay != nil {
+			out = *replay
+			return nil
+		}
+
+		q := uc.agreements.Tx(tx)
+		draft, err := q.LockByID(ctx, reservation.draft.ID)
+		if err != nil {
+			return err
+		}
+
+		snapshotDigest, err := generationSnapshotDigest(generation{draft: draft, template: reservation.template, version: reservation.version})
+		if err != nil {
+			return err
+		}
+
+		if draft.GenerationCommandID == nil || *draft.GenerationCommandID != id ||
+			draft.GenerationFingerprint != fingerprint || draft.Status != model.DraftAgreementStatus ||
+			draft.DocumentStorageKey != "" || snapshotDigest != document.snapshotDigest {
+			return cerr.Conflict(errors.New("generation reservation changed while rendering"))
+		}
+
+		now := uc.clock.Now().UTC()
+		_, err = q.UpdateDocument(ctx, repo.UpdateAgreementDocumentParams{
+			ID: draft.ID, DocumentStorageKey: document.storageKey, DocumentSHA256: document.sha256,
+			DocumentContentType: pdfContentType, UpdatedAt: now,
+		})
+		if err != nil {
+			return err
+		}
+
+		pending, err := q.UpdateStatus(ctx, draft.ID, model.PendingAcceptanceAgreementStatus, nil, now)
+		if err != nil {
+			return err
+		}
+
+		out = Output{Agreement: pending}
+		return commandreceipt.Save(ctx, uc.generationReceipts, tx, id, generationOperation, fingerprint,
+			generationReceipt{Result: out, StorageKey: document.storageKey})
+	})
+	return out, err
 }

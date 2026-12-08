@@ -156,10 +156,11 @@ type adminSubmitResponse struct {
 
 // reviewResponse is the result of a review command.
 type reviewResponse struct {
-	Request           adminRequestResponse     `json:"request"`
-	DecisionID        *model.DecisionID        `json:"decision_id,omitempty" swaggertype:"string" format:"uuid"`
-	MerchantProfileID *model.MerchantProfileID `json:"merchant_profile_id,omitempty" swaggertype:"string" format:"uuid"`
-	Replayed          bool                     `json:"replayed" example:"false"`
+	MerchantProfileStatus *model.MerchantStatus    `json:"merchant_profile_status,omitempty"`
+	Request               adminRequestResponse     `json:"request"`
+	DecisionID            *model.DecisionID        `json:"decision_id,omitempty" swaggertype:"string" format:"uuid"`
+	MerchantProfileID     *model.MerchantProfileID `json:"merchant_profile_id,omitempty" swaggertype:"string" format:"uuid"`
+	Replayed              bool                     `json:"replayed" example:"false"`
 }
 
 func toPayloadResponse(payload model.MerchantParticipationRequestPayload) payloadResponse {
@@ -263,6 +264,8 @@ func toReviewResponse(output merchantparticipationuc.ReviewOutput) reviewRespons
 	if output.MerchantProfile != nil {
 		profileID := output.MerchantProfile.ID
 		response.MerchantProfileID = &profileID
+		profileStatus := output.MerchantProfile.Status
+		response.MerchantProfileStatus = &profileStatus
 	}
 
 	return response

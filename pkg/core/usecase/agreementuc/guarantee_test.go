@@ -169,16 +169,15 @@ func TestGuaranteeValidatorCapacity(t *testing.T) {
 	require.ErrorIs(t, err, ErrGuaranteeCapacityExceeded, "over-committed guarantee has no capacity even for zero")
 }
 
-func TestGuaranteeValidatorUsesLeastRemainingOfSeveralGuarantees(t *testing.T) {
+func TestGuaranteeValidatorFailsClosedOnAmbiguousGovernance(t *testing.T) {
 	ctx := context.Background()
 	f := newGuaranteeFixture(t)
 	f.seedGuarantee(model.ActiveAgreementStatus, 1_000, 1, 1, nil)
 	f.seedGuarantee(model.ActiveAgreementStatus, 400, 1, 1, nil)
 	f.account(100, 0)
 
-	capacity, err := f.validator.Capacity(ctx, f.partner)
-	require.NoError(t, err)
-	require.Equal(t, uint64(300), capacity.Remaining)
+	_, err := f.validator.Capacity(ctx, f.partner)
+	require.ErrorContains(t, err, "ambiguous guarantee governance")
 }
 
 func TestNewGuaranteeValidatorValidatesDependencies(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,6 +85,10 @@ func (r *Renderer) RenderHTML(ctx context.Context, html string) ([]byte, error) 
 		return nil, fmt.Errorf("%s: %w", op, corepdf.ErrEmptyHTML)
 	}
 
+	if err := validateAuthoredAssets(html); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+
 	document := prepareDocument(html)
 	if int64(len(document)) > r.maxBodyBytes {
 		return nil, fmt.Errorf("%s: html exceeds max body bytes %d", op, r.maxBodyBytes)
@@ -103,6 +108,10 @@ func (r *Renderer) RenderHTML(ctx context.Context, html string) ([]byte, error) 
 		body, contentType, err := r.buildMultipart(document)
 		if err != nil {
 			return fmt.Errorf("%s: build multipart: %w", op, err)
+		}
+
+		if int64(body.Len()) > r.maxBodyBytes {
+			return fmt.Errorf("%s: multipart request exceeds max body bytes %d", op, r.maxBodyBytes)
 		}
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.convertURL, body)
@@ -139,8 +148,8 @@ func (r *Renderer) RenderHTML(ctx context.Context, html string) ([]byte, error) 
 			return fmt.Errorf("%s: unexpected status %d", op, resp.StatusCode)
 		}
 
-		if !bytes.HasPrefix(payload, []byte(pdfMagic)) {
-			return fmt.Errorf("%s: response is not a PDF", op)
+		if !hasPDFEnvelope(payload) {
+			return fmt.Errorf("%s: response is not a PDF or is incomplete", op)
 		}
 
 		pdf = payload
@@ -152,6 +161,28 @@ func (r *Renderer) RenderHTML(ctx context.Context, html string) ([]byte, error) 
 	}
 
 	return pdf, nil
+}
+
+// hasPDFEnvelope rejects a truncated transport response even if its magic
+// header survived. It does not replace a full PDF parser or signature verifier.
+func hasPDFEnvelope(data []byte) bool {
+	if !bytes.HasPrefix(data, []byte(pdfMagic)) {
+		return false
+	}
+
+	end := bytes.TrimRight(data, " \r\n\t\f")
+	if !bytes.HasSuffix(end, []byte("%%EOF")) {
+		return false
+	}
+
+	beforeTrailer := end[:len(end)-len("%%EOF")]
+	i := bytes.LastIndex(beforeTrailer, []byte("startxref"))
+	if i < len(pdfMagic) || len(beforeTrailer)-i > 80 {
+		return false
+	}
+
+	offset, err := strconv.ParseUint(string(bytes.TrimSpace(beforeTrailer[i+len("startxref"):])), 10, 64)
+	return err == nil && offset > 0 && offset < uint64(i)
 }
 
 func (r *Renderer) buildMultipart(document string) (*bytes.Buffer, string, error) {

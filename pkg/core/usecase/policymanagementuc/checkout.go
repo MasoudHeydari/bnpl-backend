@@ -105,8 +105,12 @@ func (r *Runtime) CurrentCheckoutWithPlan(
 		Channel:                     channel,
 		CreditKind:                  kind,
 		AmountMinor:                 amount,
+		Currency:                    currency,
 		At:                          r.clock.Now(),
 		RequireCooperationAgreement: true,
+		verifyTerms: func(agreement model.Agreement, plan model.FinancingPlanVersion) error {
+			return r.RequireMerchantAgreementTerms(ctx, tx, agreement, channel, currency, plan)
+		},
 		bind: func(plan model.FinancingPlanVersion) (checkout.Policy, error) {
 			return evaluator.Bind(plan, businessrule.Active().FinancingMode)
 		},

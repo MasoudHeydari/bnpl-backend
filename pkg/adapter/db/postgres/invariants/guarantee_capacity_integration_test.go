@@ -22,6 +22,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditownerrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/signingauthorityrp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
@@ -29,6 +30,7 @@ import (
 	storagenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/noop"
 	pdfnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
@@ -62,7 +64,8 @@ func makeGuaranteeFixture(t *testing.T, currency model.Currency, ceiling uint64)
 	f.exec(t, `INSERT INTO business_partner_membership_eligibilities(decision_id,business_partner_id,credit_owner_id) VALUES($1,$2,$3)`, approvalB, partnerID, ownerB)
 	memberB := activateTestPeriod(t, f, ownerB, partnerID, approvalB)
 
-	agreementID, template, signer, authority := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	agreementID, template, signer := uuid.New(), uuid.New(), uuid.New()
+	var authority uuid.UUID
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	digest := strings.Repeat("a", 64)
 	f.exec(t, `INSERT INTO agreement_templates(id,code,agreement_type,name,status,current_version,created_by)
@@ -70,13 +73,14 @@ func makeGuaranteeFixture(t *testing.T, currency model.Currency, ceiling uint64)
 	f.exec(t, `INSERT INTO agreement_template_versions(template_id,version,html_body,published_at,published_by,created_by)
 	  VALUES($1,1,'<p>Fixture</p>',$2,$3,$3)`, template, now.Add(-time.Hour), signer)
 	f.exec(t, `INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,business_partner_id,status,
-	   guaranteed_limit_minor,guaranteed_limit_currency,document_storage_key,document_sha256,created_by)
-	  VALUES($1,'organizational_credit_guarantee',$2,1,'business_partner',$3,'active',$4,$5,'fixture.pdf',$6,$7)`,
-		agreementID, template, partnerID, ceiling, currency, digest, signer)
-	f.exec(t, `INSERT INTO signing_authorities(id,subject_id,party_type,party_id,valid_from,status)
-	  VALUES($1,$2,'business_partner',$3,$4,'approved')`, authority, signer, partnerID, now.Add(-time.Hour))
-	f.exec(t, `INSERT INTO agreement_acceptances(agreement_id,signer_subject_id,signing_authority_id,document_sha256,template_version)
-	  VALUES($1,$2,$3,$4,1)`, agreementID, signer, authority, digest)
+	   guaranteed_limit_minor,guaranteed_limit_currency,document_storage_key,document_sha256,created_by,created_at,updated_at,valid_from)
+	  VALUES($1,'organizational_credit_guarantee',$2,1,'business_partner',$3,'pending_acceptance',$4,$5,'fixture.pdf',$6,$7,$8,$8,$8)`,
+		agreementID, template, partnerID, ceiling, currency, digest, signer, now.Add(-time.Minute))
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT seed_test_signing_authority($1,$2,'business_partner','organizational_credit_guarantee',$3,$4)`,
+		partnerID, signer, currency, now.Add(-time.Minute)).Scan(&authority))
+	f.exec(t, `INSERT INTO agreement_acceptances(agreement_id,signer_subject_id,signing_authority_id,document_sha256,template_version,accepted_at)
+	  VALUES($1,$2,$3,$4,1,$5)`, agreementID, signer, authority, digest, now)
+	f.exec(t, `UPDATE agreements SET status='active',governing_since=$2,updated_at=$2 WHERE id=$1`, agreementID, now)
 
 	agreementRepo := agreementrp.New()
 	accounts := creditaccountrp.NewGuaranteeRepo()
@@ -88,6 +92,7 @@ func makeGuaranteeFixture(t *testing.T, currency model.Currency, ceiling uint64)
 	uc, err := agreementuc.New(f.pool, agreementRepo, accounts, signingauthorityrp.New(), decisionrp.New(),
 		storagenoop.New(), pdfnoop.New(), uuidgen.New(), sha256fingerprint.New(), clk, model.DevelopmentRuntimeEnvironment)
 	require.NoError(t, err)
+	require.NoError(t, uc.WithLifecycleRepositories(merchantprofilerp.New(), commandreceiptrp.New()))
 	return &guaranteeFixture{fixture: f, ownerA: model.CreditOwnerID(ownerA), ownerB: model.CreditOwnerID(ownerB),
 		memberA: model.BusinessPartnerMembershipID(memberA), memberB: model.BusinessPartnerMembershipID(memberB),
 		customerA: model.CustomerID(customerA), customerB: model.CustomerID(customerB), partner: model.BusinessPartnerID(partnerID),
@@ -232,16 +237,26 @@ func TestOrganizationalGuaranteePendingCommitmentBecomesExposureOnce(t *testing.
 	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at)
 	  VALUES($1,'eligibility','customer_profile',$2,'approved',ARRAY['FIXTURE_CHECKOUT'],'checkout_default','v2','IR','system',$3)`,
 		decision, f.customerA, f.now)
+	checkoutKey := uuid.NewString()
+	f.exec(t, `INSERT INTO checkout_decision_allocations(
+	  decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,purchase_source_id,
+	  requested_amount_minor,approved_financed_amount_minor,currency,installment_count,credit_kind,
+	  financing_plan_id,financing_plan_version_id,financing_plan_code,initial_payment_required,
+	  agreement_id,guarantee_agreement_id,agreement_template_id,agreement_template_version,business_rule_id,business_rule_version,expires_at,created_at)
+	  SELECT $1,$2,$3,c.merchant_profile_id,'online',$4,40,40,'IRR',2,'pay_in_installments',
+	  v.plan_id,v.id,c.financing_plan_code,FALSE,c.agreement_id,$5,c.agreement_template_id,c.agreement_template_version,'checkout_full_financing_only','v1',$6,$7
+	  FROM contracts c JOIN financing_plan_versions v ON v.id=c.financing_plan_version_id WHERE c.id=$8`,
+		decision, checkoutKey, f.customerA, uuid.New(), f.guarantee, f.now.Add(time.Hour), f.now, f.contract)
 	// A persisted payment-pending merchant funding contract does not create
 	// CreditAccount exposure until FC's authoritative activation is applied.
 	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,
 	  merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,
-	  agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,
-	  approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at)
+	  agreement_id,guarantee_agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,
+	  approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,created_at)
 	  SELECT $1,$2,$3,$4,$5,c.merchant_profile_id,'online','pay_in_installments',c.financing_plan_version_id,
-	  c.financing_plan_code,c.agreement_id,c.agreement_template_id,c.agreement_template_version,'IRR',40,40,2,0,40,
-	  'payment_pending',$6 FROM contracts c WHERE id=$7`,
-		pending, decision, uuid.NewString(), f.customerA, account, f.now.Add(time.Hour), f.contract)
+	  c.financing_plan_code,c.agreement_id,$8,c.agreement_template_id,c.agreement_template_version,'IRR',40,40,2,0,40,
+	  'payment_pending',$6,$9 FROM contracts c WHERE id=$7`,
+		pending, decision, checkoutKey, f.customerA, account, f.now.Add(time.Hour), f.contract, f.guarantee, f.now)
 
 	read := func() model.GuaranteeAccountCommitment {
 		t.Helper()
@@ -279,6 +294,39 @@ func TestOrganizationalGuaranteePendingCommitmentBecomesExposureOnce(t *testing.
 	require.NoError(t, err)
 	require.EqualValues(t, 50, amount, "booked exposure must replace, not duplicate, pending principal")
 	require.NoError(t, f.grant(f.ownerB, f.customerB, model.IRRCurrency, model.PayNextMonthCreditKind, 50, nil))
+
+	// A smaller legal successor does not assume or erase the old liability.
+	// Its spend gate counts the outstanding 50 and owner's B limit exactly
+	// once (100); it is overcommitted until historical principal is repaid.
+	successor := f.pendingSuccessor(t, nil, nil, "replacement", f.guarantee, 80)
+	_, err = f.sign(t, f.agreements, successor)
+	require.NoError(t, err)
+	assertCurrent := func() error {
+		return f.transaction(func(ctx context.Context, tx repo.Tx) error {
+			return f.checker.AssertForOwner(ctx, tx, f.ownerB, model.IRRCurrency, f.now)
+		})
+	}
+	require.ErrorIs(t, assertCurrent(), purchasegate.ErrGuaranteeCapacityExceeded)
+	var pinned model.AgreementID
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT guarantee_agreement_id FROM contracts WHERE id=$1`, pending).Scan(&pinned))
+	require.Equal(t, f.guarantee, pinned)
+	require.NoError(t, f.transaction(func(ctx context.Context, tx repo.Tx) error {
+		q := creditaccountrp.New().Tx(tx)
+		if _, e := q.ReduceExposureIfSufficient(ctx, model.CreditAccountID(account), 20, f.now); e != nil {
+			return e
+		}
+
+		_, e := tx.Exec(ctx, `UPDATE contracts SET remaining_principal_amount_minor=20 WHERE id=$1`, pending)
+		return e
+	}))
+	require.NoError(t, assertCurrent())
+	var existing model.CreditAccountID
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT id FROM credit_accounts WHERE credit_owner_id=$1`, f.ownerB).Scan(&existing))
+	require.ErrorIs(t, f.transaction(func(ctx context.Context, tx repo.Tx) error {
+		return f.checker.AssertForLimit(ctx, tx, f.ownerB, model.IRRCurrency, existing, 51, f.now)
+	}), purchasegate.ErrGuaranteeCapacityExceeded)
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT guarantee_agreement_id FROM contracts WHERE id=$1`, pending).Scan(&pinned))
+	require.Equal(t, f.guarantee, pinned, "repayment targets the historical account and does not reassign the instrument")
 }
 
 type membershipLocalValidator struct{}
@@ -457,10 +505,10 @@ func TestOrganizationalGuaranteeCheckoutSerializesWithReplacement(t *testing.T) 
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT signer_subject_id FROM agreement_acceptances WHERE agreement_id=$1`,
 		f.guarantee).Scan(&signer))
 	f.exec(t, `INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,business_partner_id,status,
-	   guaranteed_limit_minor,guaranteed_limit_currency,document_storage_key,document_sha256,created_by)
+	   guaranteed_limit_minor,guaranteed_limit_currency,document_storage_key,document_sha256,created_by,created_at,updated_at,change_kind,predecessor_id)
 	 SELECT $1,agreement_type,template_id,template_version,party_type,business_partner_id,'pending_acceptance',50,
-	  guaranteed_limit_currency,'replacement.pdf',document_sha256,created_by FROM agreements WHERE id=$2`,
-		replacement, f.guarantee)
+	  guaranteed_limit_currency,'replacement.pdf',document_sha256,created_by,$3,$3,'replacement',id FROM agreements WHERE id=$2`,
+		replacement, f.guarantee, f.now)
 
 	admitted, release := make(chan struct{}), make(chan struct{})
 	checkout, accepted := make(chan error, 1), make(chan error, 1)
@@ -485,7 +533,11 @@ func TestOrganizationalGuaranteeCheckoutSerializesWithReplacement(t *testing.T) 
 	}
 
 	go func() {
-		_, e := f.agreements.Accept(f.ctx, agreementuc.AcceptInput{
+		ctx := permission.WithAuthContext(f.ctx, permission.AuthContext{
+			SubjectID: model.SubjectID(signer), TenantID: model.TenantID(uuid.New()), ContextID: model.ContextID(uuid.New()),
+			Permissions: []string{permission.AgreementsAcceptBusinessPartner.Code},
+		})
+		_, e := f.agreements.AcceptForPartner(ctx, f.partner, agreementuc.AcceptInput{
 			CommandID: uuid.New(), AgreementID: model.AgreementID(replacement), Signer: model.SubjectID(signer),
 			DocumentSHA256: digest, TemplateVersion: 1,
 		})

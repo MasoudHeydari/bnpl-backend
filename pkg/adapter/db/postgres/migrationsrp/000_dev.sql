@@ -44,11 +44,12 @@ VALUES
 --   pay_in_4_upfront  pay_in_installments, 4 installments, first due at purchase
 --   pay_in_3          pay_in_installments, 3 installments, no initial payment
 --   pay_next_month    pay_next_month, single payment on the next Jalali month start
-INSERT INTO bnpl.financing_plans (id, code, name, credit_kind, status, current_version, created_at, updated_at)
+INSERT INTO bnpl.financing_plans (id, code, name, credit_kind, status, current_version, catalog_requestable, created_at, updated_at)
 VALUES
-    ('b2222222-2222-4222-8222-222222222101', 'pay_in_4_upfront', 'Pay in 4 (upfront)', 'pay_in_installments', 'active', 1, '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
-    ('b2222222-2222-4222-8222-222222222201', 'pay_in_3', 'Pay in 3', 'pay_in_installments', 'active', 1, '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
-    ('b2222222-2222-4222-8222-222222222301', 'pay_next_month', 'Pay next month', 'pay_next_month', 'active', 1, '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00');
+    ('b2222222-2222-4222-8222-222222222101', 'pay_in_4_upfront', 'Pay in 4 (upfront)', 'pay_in_installments', 'active', 1, TRUE, '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
+    ('b2222222-2222-4222-8222-222222222201', 'pay_in_3', 'Pay in 3', 'pay_in_installments', 'active', 1, FALSE, '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
+    ('b2222222-2222-4222-8222-222222222301', 'pay_next_month', 'Pay next month', 'pay_next_month', 'active', 1, FALSE, '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00');
+
 
 INSERT INTO bnpl.financing_plan_versions (id, plan_id, version, installment_count, initial_payment_required, schedule, created_by, created_at, published_at, published_by)
 VALUES
@@ -90,12 +91,12 @@ VALUES
     );
 
 -- Damz: every seeded plan, online + pos. DMart: pay_in_4_upfront, online only.
-INSERT INTO bnpl.merchant_financing_eligibilities (id, merchant_profile_id, financing_plan_id, status, requested_at, decided_at, created_at, updated_at)
+INSERT INTO bnpl.merchant_financing_eligibilities (id, merchant_profile_id, financing_plan_id, financing_plan_version_id, status, requested_at, decided_at, created_at, updated_at)
 VALUES
-    ('b2222222-2222-4222-8222-222222222401', 'dc520782-b4a1-4c3e-840a-8ce04f7bfacb', 'b2222222-2222-4222-8222-222222222101', 'approved', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
-    ('b2222222-2222-4222-8222-222222222402', 'dc520782-b4a1-4c3e-840a-8ce04f7bfacb', 'b2222222-2222-4222-8222-222222222201', 'approved', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
-    ('b2222222-2222-4222-8222-222222222403', 'dc520782-b4a1-4c3e-840a-8ce04f7bfacb', 'b2222222-2222-4222-8222-222222222301', 'approved', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
-    ('b2222222-2222-4222-8222-222222222411', '2813b97e-086f-47d2-b9c0-48d74e32a9c7', 'b2222222-2222-4222-8222-222222222101', 'approved', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00');
+    ('b2222222-2222-4222-8222-222222222401', 'dc520782-b4a1-4c3e-840a-8ce04f7bfacb', 'b2222222-2222-4222-8222-222222222101', 'b2222222-2222-4222-8222-222222222102', 'approved', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
+    ('b2222222-2222-4222-8222-222222222402', 'dc520782-b4a1-4c3e-840a-8ce04f7bfacb', 'b2222222-2222-4222-8222-222222222201', 'b2222222-2222-4222-8222-222222222202', 'approved', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
+    ('b2222222-2222-4222-8222-222222222403', 'dc520782-b4a1-4c3e-840a-8ce04f7bfacb', 'b2222222-2222-4222-8222-222222222301', 'b2222222-2222-4222-8222-222222222302', 'approved', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
+    ('b2222222-2222-4222-8222-222222222411', '2813b97e-086f-47d2-b9c0-48d74e32a9c7', 'b2222222-2222-4222-8222-222222222101', 'b2222222-2222-4222-8222-222222222102', 'approved', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00');
 
 INSERT INTO bnpl.merchant_purchase_channel_eligibilities (id, merchant_profile_id, channel, status, requested_at, decided_at, created_at, updated_at)
 VALUES

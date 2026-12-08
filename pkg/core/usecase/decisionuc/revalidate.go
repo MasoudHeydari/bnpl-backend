@@ -2,11 +2,14 @@ package decisionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -69,7 +72,6 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 			creditAccountQ := uc.creditAccount.Tx(tx)
 			merchantProfileQ := uc.merchantProfile.Tx(tx)
 			merchantOutletQ := uc.merchantOutlet.Tx(tx)
-			merchantFinancingQ := uc.merchantFinancingEligibility.Tx(tx)
 			financingPlanQ := uc.financingPlan.Tx(tx)
 
 			decision, err := decisionQ.GetByID(ctx, input.DecisionID)
@@ -138,6 +140,23 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				return guardErr
 			}
 
+			if guarantees, ok := uc.newCreditUsageGuard.(purchasegate.GuaranteeEvidenceResolver); ok {
+				guaranteeID, err := guarantees.ResolveGuaranteeForCheckout(ctx, tx, allocation.CustomerID, allocation.Currency, now)
+				if err != nil {
+					if cerr.IsCode(err, cerr.CodeConflict) {
+						invalidReason = offerInvalidReasonNewCreditRestricted
+						return nil
+					}
+
+					return err
+				}
+
+				if !model.SameOptionalAgreementID(allocation.GuaranteeAgreementID, guaranteeID) {
+					invalidReason = offerInvalidReasonAgreementChanged
+					return nil
+				}
+			}
+
 			customerProfile, err := customerProfileQ.LockByID(ctx, allocation.CustomerID)
 			if err != nil {
 				return fmt.Errorf("%s: lock customer profile: %w", op, err)
@@ -148,6 +167,26 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				return fmt.Errorf("%s: load merchant profile: %w", op, err)
 			}
 
+			currentPlan, err := financingPlanQ.GetByID(ctx, allocation.FinancingPlanID)
+			if err != nil {
+				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					invalidReason = offerInvalidReasonNewCreditRestricted
+					return nil
+				}
+
+				return err
+			}
+
+			currentVersion, err := merchantadmission.CheckPlanVersion(ctx, financingPlanQ, currentPlan, allocation)
+			if err != nil {
+				if errors.Is(err, merchantadmission.ErrDenied) {
+					invalidReason = offerInvalidReasonNewCreditRestricted
+					return nil
+				}
+
+				return err
+			}
+
 			// Confirm must re-check Phase 3 plan + channel eligibility and the
 			// frozen cooperation agreement identity against the allocation —
 			// not merely "some effective agreement remains".
@@ -155,6 +194,7 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				ctx,
 				tx,
 				allocation,
+				currentVersion,
 				now,
 			)
 			if gateErr != nil {
@@ -171,23 +211,6 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				return nil
 			}
 
-			merchantEnabled, lookupErr := merchantAllowsCreditKind(
-				ctx,
-				merchantFinancingQ,
-				financingPlanQ,
-				merchantProfile.ID,
-				model.EffectiveCreditKind(selectedPolicy.Terms().CreditKind),
-			)
-			if lookupErr != nil {
-				return lookupErr
-			}
-
-			if !merchantEnabled {
-				output.StillHonorable = false
-				invalidReason = offerInvalidReasonNewCreditRestricted
-				return nil
-			}
-
 			var outletProfile *model.MerchantOutlet
 			if allocation.MerchantOutletID != nil && !allocation.MerchantOutletID.IsZero() {
 				loadedOutlet, outletErr := merchantOutletQ.GetByID(ctx, *allocation.MerchantOutletID)
@@ -195,7 +218,19 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 					return fmt.Errorf("%s: load merchant outlet: %w", op, outletErr)
 				}
 
+				if profileErr := merchantadmission.CheckLocalOutlet(merchantProfile, loadedOutlet); profileErr != nil {
+					if !errors.Is(profileErr, merchantadmission.ErrDenied) {
+						return profileErr
+					}
+
+					invalidReason = offerInvalidReasonNewCreditRestricted
+					return nil
+				}
+
 				outletProfile = &loadedOutlet
+			} else {
+				invalidReason = offerInvalidReasonNewCreditRestricted
+				return nil
 			}
 
 			creditAccount, hasCreditAccount, err := loadCurrentCreditAccount(

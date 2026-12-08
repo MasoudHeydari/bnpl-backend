@@ -37,6 +37,8 @@ func toMerchantRef(response *referencev1.MerchantReference) (merchant.MerchantRe
 	return merchant.MerchantRef{
 		MerchantID:       merchantID,
 		TradeName:        tradeName,
+		LegalName:        response.GetLegalName(),
+		RegistrationID:   response.GetRegistrationId(),
 		CommercialStatus: status,
 		AggregateVersion: response.GetAggregateVersion(),
 	}, nil

@@ -2,20 +2,21 @@ package agreementuc
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"strconv"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
-
-// maxEvidenceBytes bounds the non-sensitive acceptance evidence.
-const maxEvidenceBytes = 8 << 10
 
 // AcceptInput describes one signer's acceptance of an agreement document.
 type AcceptInput struct {
@@ -35,189 +36,260 @@ type AcceptInput struct {
 	// TemplateVersion is the template version of the document the signer saw.
 	TemplateVersion int
 
-	// Evidence is non-sensitive client evidence (user agent, locale, ...).
+	// Evidence is a retired compatibility field. It is never consumed or persisted.
 	Evidence json.RawMessage
+
+	partyType model.AgreementPartyType
+	partyID   uuid.UUID
 }
 
-// Accept records one signer's acceptance and activates the agreement once the
-// required number of distinct signers accepted the exact document.
-//
-// It fails closed: the agreement must be pending acceptance and inside its
-// validity window; the hash and template version must match the stored
-// document; and the signer must hold an approved, currently valid
-// SigningAuthority for the agreement's party. A signer who already accepted
-// gets the original acceptance back (replay) instead of a second row.
-func (uc *UseCase) Accept(ctx context.Context, input AcceptInput) (Output, error) {
+// AcceptForPartner accepts the exact agreement for a partner. The path's
+// requested partner is not a trusted identity; local legal authority binds
+// a new signature, and an existing receipt binds only that prior signer.
+func (uc *UseCase) AcceptForPartner(ctx context.Context, partner model.BusinessPartnerID, in AcceptInput) (Output, error) {
+	in.partyType, in.partyID = model.BusinessPartnerAgreementPartyType, partner.UUID()
+	return uc.Accept(ctx, in)
+}
+
+type acceptIntent struct {
+	AgreementID     model.AgreementID
+	SubjectID       model.SubjectID
+	PartyType       model.AgreementPartyType
+	PartyID         uuid.UUID
+	TenantID        model.TenantID
+	ContextID       model.ContextID
+	SHA256          string
+	TemplateVersion int
+}
+
+// Accept captures one distinct signer's acknowledgment of the exact issued
+// document. Command receipt → partner (when applicable) → agreement → exact
+// authority rows in ID order. Authority management never locks agreements.
+func (uc *UseCase) Accept(ctx context.Context, in AcceptInput) (Output, error) {
 	const op = "agreementuc.UseCase.Accept"
-
-	input.DocumentSHA256 = strings.ToLower(strings.TrimSpace(input.DocumentSHA256))
-
-	if input.AgreementID.IsZero() {
-		return Output{}, cerr.InvalidArgument(fmt.Errorf("%s: agreement id is required", op))
+	auth, ok := permission.FromContext(ctx)
+	if !ok || auth.SubjectID.IsZero() || auth.SubjectID != in.Signer {
+		return Output{}, cerr.Unauthorized(fmt.Errorf("%s: authenticated signer is required", op))
 	}
 
-	if input.Signer.IsZero() {
-		return Output{}, cerr.InvalidArgument(fmt.Errorf("%s: signer is required", op))
+	if !acceptPermission(auth, in.partyType) || in.partyID == uuid.Nil {
+		return Output{}, cerr.Forbidden(fmt.Errorf("%s: authorized signer scope is required", op))
 	}
 
-	if input.DocumentSHA256 == "" || input.TemplateVersion <= 0 {
-		return Output{}, cerr.InvalidArgument(
-			fmt.Errorf("%s: document sha256 and a positive template version are required", op),
-		)
+	in.DocumentSHA256 = strings.ToLower(strings.TrimSpace(in.DocumentSHA256))
+	if _, err := hex.DecodeString(in.DocumentSHA256); err != nil || len(in.DocumentSHA256) != 64 ||
+		in.TemplateVersion <= 0 || in.AgreementID.IsZero() || in.CommandID == uuid.Nil {
+		return Output{}, cerr.InvalidArgument(fmt.Errorf("%s: agreement, command, digest and template version are required", op))
 	}
 
-	if len(input.Evidence) > maxEvidenceBytes {
-		return Output{}, cerr.InvalidArgument(fmt.Errorf("%s: evidence exceeds %d bytes", op, maxEvidenceBytes))
+	// Check immutable ownership and offer before touching a global command receipt.
+	// The check is repeated against the locked agreement for new writes.
+	if err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		agreement, err := uc.agreements.Conn(conn).GetByID(ctx, in.AgreementID)
+		if err != nil {
+			return err
+		}
+
+		return in.matchesParty(agreement)
+	}); err != nil {
+		return Output{}, err
 	}
 
-	evidence := snapshotOrEmpty(input.Evidence)
-	if !json.Valid(evidence) {
-		return Output{}, cerr.InvalidArgument(fmt.Errorf("%s: evidence is not valid JSON", op))
+	if uc.commandReceipts == nil {
+		return Output{}, cerr.InternalError(fmt.Errorf("%s: command receipt store is required", op))
 	}
 
-	key, fingerprint, err := uc.identity(command{
-		action:    "accept",
-		targetID:  input.AgreementID.UUID(),
-		commandID: input.CommandID,
-		parts: []string{
-			input.Signer.String(),
-			input.DocumentSHA256,
-			strconv.Itoa(input.TemplateVersion),
-		},
-	})
+	intent := acceptIntent{in.AgreementID, auth.SubjectID, in.partyType, in.partyID,
+		auth.TenantID, auth.ContextID, in.DocumentSHA256, in.TemplateVersion}
+	out, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, in.CommandID, "agreement.accept", intent,
+		func(ctx context.Context, tx repo.Tx) (Output, error) {
+			return uc.acceptLocked(ctx, tx, in, auth)
+		})
 	if err != nil {
 		return Output{}, err
 	}
 
-	var output Output
+	out.Replayed = replayed || out.Replayed
+	return out, nil
+}
 
-	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		agreementQ := uc.agreements.Tx(tx)
-		decisionQ := uc.decisions.Tx(tx)
-		authorityQ := uc.signingAuthorities.Tx(tx)
+func acceptPermission(auth permission.AuthContext, party model.AgreementPartyType) bool {
+	switch party {
+	case model.MerchantAgreementPartyType:
+		return auth.HasAnyPermission(permission.AgreementsAcceptMerchant)
 
-		agreement, err := uc.lockAgreementForWrite(ctx, tx, input.AgreementID)
+	case model.BusinessPartnerAgreementPartyType:
+		return auth.HasAnyPermission(permission.AgreementsAcceptBusinessPartner)
+
+	default:
+		return false
+	}
+}
+
+func (in AcceptInput) matchesParty(agreement model.Agreement) error {
+	id, err := partyID(agreement)
+	if err != nil {
+		return err
+	}
+
+	if agreement.PartyType != in.partyType || id != in.partyID || agreement.Status == model.DraftAgreementStatus {
+		return cerr.ResourceNotFound(fmt.Errorf("agreement not found"))
+	}
+
+	return nil
+}
+
+func (uc *UseCase) acceptLocked(ctx context.Context, tx repo.Tx, in AcceptInput, auth permission.AuthContext) (Output, error) {
+	const op = "agreementuc.UseCase.acceptLocked"
+	q := uc.agreements.Tx(tx)
+	agreement, err := uc.lockAgreementForWrite(ctx, tx, in.AgreementID)
+	if err != nil {
+		return Output{}, fmt.Errorf("%s: lock agreement: %w", op, err)
+	}
+
+	if err := in.matchesParty(agreement); err != nil {
+		return Output{}, err
+	}
+
+	if in.DocumentSHA256 != agreement.DocumentSHA256 || in.TemplateVersion != agreement.TemplateVersion {
+		return Output{}, cerr.Conflict(fmt.Errorf("%s: acceptance must reference the exact issued document", op))
+	}
+
+	acceptances, err := q.ListAcceptances(ctx, agreement.ID)
+	if err != nil {
+		return Output{}, fmt.Errorf("%s: list acceptances: %w", op, err)
+	}
+
+	if prior := acceptanceOf(acceptances, auth.SubjectID); prior != nil {
+		if prior.DocumentSHA256 != in.DocumentSHA256 || prior.TemplateVersion != in.TemplateVersion {
+			return Output{}, cerr.Conflict(fmt.Errorf("%s: prior signature references a different document", op))
+		}
+
+		return Output{Agreement: agreement, Acceptance: prior, Replayed: true}, nil
+	}
+
+	if agreement.Status != model.PendingAcceptanceAgreementStatus {
+		return Output{}, cerr.Conflict(fmt.Errorf("%s: agreement is not pending acceptance", op))
+	}
+
+	authority, now, err := uc.lockSigningAuthority(ctx, tx, agreement, in)
+	if err != nil {
+		return Output{}, err
+	}
+
+	if agreement.ValidTo != nil && !now.Before(*agreement.ValidTo) {
+		return Output{}, cerr.Conflict(fmt.Errorf("%s: agreement validity window has ended", op))
+	}
+
+	evidence, err := json.Marshal(acceptanceEvidence{
+		Version: 1, Actor: auth.SubjectID, Subject: auth.SubjectID,
+		AuthenticatedTenant: optionalTenant(auth.TenantID), AuthenticatedContext: optionalContext(auth.ContextID),
+		AuthSource: "trusted_gateway", PartyType: agreement.PartyType, PartyID: in.partyID,
+		AgreementID: agreement.ID, TemplateVersion: agreement.TemplateVersion, DocumentSHA256: agreement.DocumentSHA256,
+		AuthorityID: authority.ID, AuthorityEvidenceSHA256: authority.EvidenceSHA256, AuthorityApprovalDecisionID: authority.LastDecisionID, AcceptedAt: now,
+		CorrelationID: uuid.New(),
+	})
+	if err != nil {
+		return Output{}, fmt.Errorf("%s: encode trusted evidence: %w", op, err)
+	}
+
+	accepted, err := q.CreateAcceptance(ctx, model.AgreementAcceptance{
+		AgreementID: agreement.ID, SignerSubjectID: auth.SubjectID, SigningAuthorityID: authority.ID,
+		DocumentSHA256: agreement.DocumentSHA256, TemplateVersion: agreement.TemplateVersion, AcceptedAt: now,
+		Evidence: evidence,
+	})
+	if err != nil {
+		return Output{}, fmt.Errorf("%s: create acceptance: %w", op, err)
+	}
+
+	out := Output{Agreement: agreement, Acceptance: &accepted}
+	if !agreement.HasRequiredAcceptances(append(acceptances, accepted)) ||
+		(agreement.ValidFrom != nil && now.Before(*agreement.ValidFrom)) {
+		return out, nil
+	}
+
+	actor := auth.SubjectID.UUID()
+	decision, err := uc.decisions.Tx(tx).Create(ctx, model.EligibilityDecisionType,
+		model.AgreementDecisionTargetType, agreement.ID.UUID(), model.ApprovedDecisionOutcome,
+		[]string{model.AgreementActivatedDecisionReason}, decisionPolicyID, decisionPolicyVersion,
+		model.IRJurisdiction, model.SystemDecisionActorType, &actor, agreement.LastDecisionID,
+		nil, nil, now, now, "", "")
+	if err != nil {
+		return Output{}, fmt.Errorf("%s: record activation decision: %w", op, err)
+	}
+
+	activated, err := uc.activateAcceptedAgreement(ctx, tx, agreement, decision.ID, now)
+	if err != nil {
+		return Output{}, fmt.Errorf("%s: activate agreement: %w", op, err)
+	}
+
+	return Output{Agreement: activated, Acceptance: &accepted, Decision: &decision}, nil
+}
+
+func (uc *UseCase) lockSigningAuthority(ctx context.Context, tx repo.Tx, agreement model.Agreement, in AcceptInput) (model.SigningAuthority, time.Time, error) {
+	q := uc.signingAuthorities.Tx(tx)
+	candidates, err := q.ListBySubject(ctx, in.Signer, model.ApprovedSigningAuthorityStatus)
+	if err != nil {
+		return model.SigningAuthority{}, time.Time{}, err
+	}
+
+	sort.Slice(candidates, func(i, j int) bool { return candidates[i].ID.String() < candidates[j].ID.String() })
+	for _, candidate := range candidates {
+		if !candidate.CoversParty(in.partyType, in.partyID) {
+			continue
+		}
+
+		// Take an actual lock even if time could have expired since listing.
+		current, err := q.LockByID(ctx, candidate.ID)
 		if err != nil {
-			return fmt.Errorf("%s: lock agreement: %w", op, err)
+			return model.SigningAuthority{}, time.Time{}, err
 		}
 
-		acceptances, err := agreementQ.ListAcceptances(ctx, agreement.ID)
-		if err != nil {
-			return fmt.Errorf("%s: list acceptances: %w", op, err)
+		now := uc.clock.Now().UTC().Truncate(time.Microsecond)
+		if current.CanSign(in.Signer, agreement, now) {
+			return current, now, nil
 		}
+	}
 
-		existingAcceptance := acceptanceOf(acceptances, input.Signer)
+	return model.SigningAuthority{}, time.Time{}, cerr.Forbidden(fmt.Errorf("signer has no current authority for this agreement"))
+}
 
-		prior, found, err := findReplay(ctx, decisionQ, key, fingerprint)
-		if err != nil {
-			return err
-		}
+// No client evidence, token, IP, headers or user agent is trusted or retained.
+// CorrelationID is generated by the server for this recorded acknowledgment,
+// not copied from the spoofable trace/correlation headers.
+type acceptanceEvidence struct {
+	Version                     int                      `json:"version"`
+	Actor                       model.SubjectID          `json:"actor_id"`
+	Subject                     model.SubjectID          `json:"authenticated_subject_id"`
+	AuthenticatedTenant         *model.TenantID          `json:"authenticated_tenant_id,omitempty"`
+	AuthenticatedContext        *model.ContextID         `json:"authenticated_context_id,omitempty"`
+	AuthSource                  string                   `json:"authentication_source"`
+	PartyType                   model.AgreementPartyType `json:"party_type"`
+	PartyID                     uuid.UUID                `json:"party_id"`
+	AgreementID                 model.AgreementID        `json:"agreement_id"`
+	TemplateVersion             int                      `json:"template_version"`
+	DocumentSHA256              string                   `json:"document_sha256"`
+	AuthorityID                 model.SigningAuthorityID `json:"signing_authority_id"`
+	AuthorityEvidenceSHA256     string                   `json:"signing_authority_evidence_sha256"`
+	AuthorityApprovalDecisionID *model.DecisionID        `json:"signing_authority_approval_decision_id,omitempty"`
+	AcceptedAt                  time.Time                `json:"accepted_at"`
+	CorrelationID               uuid.UUID                `json:"correlation_id"`
+}
 
-		if found {
-			output = Output{Agreement: agreement, Acceptance: existingAcceptance, Decision: &prior, Replayed: true}
-
-			return nil
-		}
-
-		if existingAcceptance != nil {
-			if existingAcceptance.DocumentSHA256 != input.DocumentSHA256 ||
-				existingAcceptance.TemplateVersion != input.TemplateVersion {
-				return cerr.Conflict(fmt.Errorf("%s: signer already accepted a different document", op))
-			}
-
-			output = Output{Agreement: agreement, Acceptance: existingAcceptance, Replayed: true}
-
-			return nil
-		}
-
-		if agreement.Status != model.PendingAcceptanceAgreementStatus {
-			return cerr.Conflict(
-				fmt.Errorf("%s: agreement is %s, not pending acceptance", op, agreement.Status),
-			)
-		}
-
-		now := uc.clock.Now().UTC()
-
-		if agreement.ValidTo != nil && !now.Before(*agreement.ValidTo) {
-			return cerr.Conflict(fmt.Errorf("%s: agreement validity window has ended", op))
-		}
-
-		if agreement.DocumentSHA256 == "" || input.DocumentSHA256 != agreement.DocumentSHA256 {
-			return cerr.Conflict(fmt.Errorf("%s: document sha256 does not match the agreement document", op))
-		}
-
-		if input.TemplateVersion != agreement.TemplateVersion {
-			return cerr.Conflict(fmt.Errorf("%s: template version does not match the agreement", op))
-		}
-
-		party, err := partyID(agreement)
-		if err != nil {
-			return err
-		}
-
-		authority, err := authorityQ.FindApprovedForSigner(ctx, input.Signer, agreement.PartyType, party, now)
-		if err != nil {
-			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				return cerr.Forbidden(
-					fmt.Errorf("%s: signer has no approved signing authority for the party", op),
-				)
-			}
-
-			return fmt.Errorf("%s: find signing authority: %w", op, err)
-		}
-
-		if !authority.CanSign(input.Signer, agreement.PartyType, party, now) {
-			return cerr.Forbidden(fmt.Errorf("%s: signing authority is not valid for the signer and party", op))
-		}
-
-		accepted, err := agreementQ.CreateAcceptance(ctx, model.AgreementAcceptance{
-			AgreementID:        agreement.ID,
-			SignerSubjectID:    input.Signer,
-			SigningAuthorityID: authority.ID,
-			DocumentSHA256:     agreement.DocumentSHA256,
-			TemplateVersion:    agreement.TemplateVersion,
-			AcceptedAt:         now,
-			Evidence:           evidence,
-		})
-		if err != nil {
-			return fmt.Errorf("%s: create acceptance: %w", op, err)
-		}
-
-		output = Output{Agreement: agreement, Acceptance: &accepted}
-
-		if !agreement.HasRequiredAcceptances(append(acceptances, accepted)) {
-			return nil
-		}
-
-		decision, err := recordDecision(ctx, decisionQ, decisionSpec{
-			decisionType: model.EligibilityDecisionType,
-			targetID:     agreement.ID,
-			outcome:      model.ApprovedDecisionOutcome,
-			reasonCodes:  []string{model.AgreementActivatedDecisionReason},
-			actorID:      input.Signer.UUID(),
-			prior:        agreement.LastDecisionID,
-			key:          key,
-			fingerprint:  fingerprint,
-			now:          now,
-		})
-		if err != nil {
-			return err
-		}
-
-		activated, err := agreementQ.UpdateStatus(ctx, agreement.ID, model.ActiveAgreementStatus, &decision.ID, now)
-		if err != nil {
-			return fmt.Errorf("%s: activate agreement: %w", op, err)
-		}
-
-		output = Output{Agreement: activated, Acceptance: &accepted, Decision: &decision}
-
+func optionalTenant(value model.TenantID) *model.TenantID {
+	if value.IsZero() {
 		return nil
-	})
-	if err != nil {
-		return Output{}, err
 	}
 
-	return output, nil
+	return &value
+}
+
+func optionalContext(value model.ContextID) *model.ContextID {
+	if value.IsZero() {
+		return nil
+	}
+
+	return &value
 }
 
 // acceptanceOf returns the signer's acceptance, or nil when there is none.

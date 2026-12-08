@@ -33,6 +33,11 @@ type RequestFinancingInput struct {
 
 	// PlanCode is the financing plan code being requested.
 	PlanCode string
+
+	// VersionID is the exact published version displayed to the merchant.
+	VersionID model.FinancingPlanVersionID
+	// CommandID is retained across retries of this specific request.
+	CommandID uuid.UUID
 }
 
 // RequestChannelInput is a merchant request for a purchase channel.
@@ -41,6 +46,9 @@ type RequestFinancingInput struct {
 type RequestChannelInput struct {
 	// Auth is the trusted gateway authentication context of the merchant.
 	Auth permission.AuthContext
+
+	// CommandID is retained across retries of this command.
+	CommandID uuid.UUID
 
 	// Channel is the purchase channel being requested.
 	Channel model.PurchaseChannel
@@ -75,6 +83,9 @@ type DecideFinancingInput struct {
 
 	// FinancingPlanID identifies the financing plan.
 	FinancingPlanID model.FinancingPlanID
+
+	// VersionID identifies the exact reviewed commercial version.
+	VersionID model.FinancingPlanVersionID
 
 	// Action is the decision.
 	Action Action
@@ -142,6 +153,14 @@ type CatalogEntry struct {
 
 	// Rule says whether the plan is visible and requestable.
 	Rule model.FinancingPlanCatalogRule
+
+	// VersionID is the exact published version a new eligibility would cover.
+	VersionID model.FinancingPlanVersionID
+	// Approved is independent from whether the merchant is currently enabled.
+	Approved bool
+	// Enabled denotes local merchant readiness, not a customer's offer or
+	// permission to checkout without fresh policy/admission evaluation.
+	Enabled bool
 
 	// Eligibility is the merchant's eligibility for the plan, when one exists.
 	Eligibility *model.MerchantFinancingEligibility

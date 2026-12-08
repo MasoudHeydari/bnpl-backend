@@ -1,51 +1,72 @@
 package model
 
-// PayInFourInstallmentCount is the installment count of the pay-in-4 plan, the
-// only financing plan merchants may currently request.
-const PayInFourInstallmentCount = 4
+import (
+	"errors"
+	"fmt"
+)
 
-// FinancingPlanCatalogRule describes how a financing plan is exposed to
-// merchants in the current catalog.
-//
-// Until administrators own explicit visible/requestable flags on financing
-// plans, the rule is derived from the plan's credit kind and installment
-// count. A requestable plan is never auto-active: an administrator must still
-// approve the merchant's eligibility, and credit sales additionally require a
-// valid agreement and the local BNPL status gates.
+// ErrFinancingPlanScheduleUnsupported is a defined execution limitation. A
+// malformed persisted schedule remains a distinct data error.
+var ErrFinancingPlanScheduleUnsupported = errors.New("financing schedule is not executable by the current checkout evaluator")
+
+// FinancingPlanCatalogRule controls merchant discovery and self-service
+// application. Approval, effective contractual/legal eligibility and
+// purchase admission are independently evaluated.
 type FinancingPlanCatalogRule struct {
-	// Visible reports whether merchants may see the plan in their catalog.
-	Visible bool
-
-	// Requestable reports whether a merchant may request eligibility for the
-	// plan.
+	Visible     bool
 	Requestable bool
 }
 
-// CatalogRuleForFinancingPlan derives the catalog rule from the plan's credit
-// kind and the installment count of its current version.
-//
-//   - pay_next_month ("monthly") plans are visible only.
-//   - pay_in_installments plans with exactly four installments (pay-in-4) are
-//     visible and requestable.
-//   - every other plan is visible only.
-//
-// Retired and draft plans are neither visible nor requestable.
-func CatalogRuleForFinancingPlan(plan FinancingPlan, installmentCount int) FinancingPlanCatalogRule {
-	if plan.Status != ActiveFinancingPlanStatus {
+// CatalogRuleForFinancingPlan uses explicit commercial controls, never plan
+// code, number of installments, or mere registration of a credit kind.
+func CatalogRuleForFinancingPlan(plan FinancingPlan, version FinancingPlanVersion) FinancingPlanCatalogRule {
+	if plan.Status != ActiveFinancingPlanStatus || version.PlanID != plan.ID || version.Version != plan.CurrentVersion || !version.IsPublished() {
 		return FinancingPlanCatalogRule{}
 	}
+	return FinancingPlanCatalogRule{Visible: plan.CatalogVisible, Requestable: plan.CatalogVisible && plan.CatalogRequestable && plan.CreditKind.IsEnabled()}
+}
 
-	switch plan.CreditKind {
+// ValidateExecutableCheckoutSchedule checks whether the existing versioned
+// checkout policies execute the authored material schedule exactly. It does
+// not change historical evaluator semantics. A future cadence or due-date
+// shape needs its own evaluator before the plan can be advertised as enabled.
+func (v FinancingPlanVersion) ValidateExecutableCheckoutSchedule(kind CreditKind) error {
+	schedule, err := v.Schedule()
+	if err != nil {
+		return err
+	}
+
+	if err := schedule.Validate(v.InstallmentCount, v.InitialPaymentRequired); err != nil {
+		return err
+	}
+
+	switch kind {
 	case PayNextMonthCreditKind:
-		return FinancingPlanCatalogRule{Visible: true}
-
-	case PayInInstallmentsCreditKind:
-		return FinancingPlanCatalogRule{
-			Visible:     true,
-			Requestable: installmentCount == PayInFourInstallmentCount,
+		if v.InstallmentCount == 1 && !v.InitialPaymentRequired && schedule.Installments[0].DueKind == NextJalaliMonthStartFinancingDue {
+			return nil
 		}
 
-	default:
-		return FinancingPlanCatalogRule{Visible: true}
+	case PayInInstallmentsCreditKind:
+		for i, entry := range schedule.Installments {
+			if v.InitialPaymentRequired && i == 0 {
+				if entry.DueKind != AtPurchaseFinancingDue {
+					return fmt.Errorf("%w: checkout requires the first installment at purchase", ErrFinancingPlanScheduleUnsupported)
+				}
+
+				continue
+			}
+
+			months := i + 1
+			if v.InitialPaymentRequired {
+				months--
+			}
+
+			if entry.DueKind != MonthsAfterPurchaseFinancingDue || entry.Months != months {
+				return fmt.Errorf("%w: checkout requires sequential whole Jalali-month offsets", ErrFinancingPlanScheduleUnsupported)
+			}
+		}
+
+		return nil
 	}
+	return fmt.Errorf("%w: due-date shape does not match the credit-kind evaluator", ErrFinancingPlanScheduleUnsupported)
 }

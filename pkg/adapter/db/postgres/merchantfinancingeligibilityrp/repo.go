@@ -53,13 +53,14 @@ func (q connQueryer) GetByID(
 	return GetByID(ctx, q.Conn, id)
 }
 
-// GetByMerchantAndPlan returns the eligibility of one merchant for one plan.
-func (q connQueryer) GetByMerchantAndPlan(
+// GetByMerchantAndPlanVersion returns the eligibility of one merchant for one exact published version.
+func (q connQueryer) GetByMerchantAndPlanVersion(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	financingPlanID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 ) (model.MerchantFinancingEligibility, error) {
-	return GetByMerchantAndPlan(ctx, q.Conn, merchantProfileID, financingPlanID)
+	return GetByMerchantAndPlanVersion(ctx, q.Conn, merchantProfileID, financingPlanID, versionID)
 }
 
 // ListByMerchantProfileID returns a merchant's eligibilities.
@@ -79,13 +80,14 @@ func (q txQueryer) GetByID(
 	return GetByID(ctx, q.Tx, id)
 }
 
-// GetByMerchantAndPlan returns the eligibility of one merchant for one plan.
-func (q txQueryer) GetByMerchantAndPlan(
+// GetByMerchantAndPlanVersion returns the eligibility of one merchant for one exact published version.
+func (q txQueryer) GetByMerchantAndPlanVersion(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	financingPlanID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 ) (model.MerchantFinancingEligibility, error) {
-	return GetByMerchantAndPlan(ctx, q.Tx, merchantProfileID, financingPlanID)
+	return GetByMerchantAndPlanVersion(ctx, q.Tx, merchantProfileID, financingPlanID, versionID)
 }
 
 // ListByMerchantProfileID returns a merchant's eligibilities.
@@ -102,19 +104,21 @@ func (q txQueryer) Create(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	financingPlanID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 	status model.EligibilityStatus,
 	requestedAt time.Time,
 ) (model.MerchantFinancingEligibility, error) {
-	return Create(ctx, q.Tx, merchantProfileID, financingPlanID, status, requestedAt)
+	return Create(ctx, q.Tx, merchantProfileID, financingPlanID, versionID, status, requestedAt)
 }
 
-// LockByMerchantAndPlan returns the eligibility and locks it for state changes.
-func (q txQueryer) LockByMerchantAndPlan(
+// LockByMerchantAndPlanVersion returns the eligibility and locks it for state changes.
+func (q txQueryer) LockByMerchantAndPlanVersion(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	financingPlanID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 ) (model.MerchantFinancingEligibility, error) {
-	return LockByMerchantAndPlan(ctx, q.Tx, merchantProfileID, financingPlanID)
+	return LockByMerchantAndPlanVersion(ctx, q.Tx, merchantProfileID, financingPlanID, versionID)
 }
 
 // UpdateStatus changes the status, decision link, and decision time.

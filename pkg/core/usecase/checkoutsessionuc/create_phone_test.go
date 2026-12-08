@@ -204,7 +204,7 @@ func TestCreatePartner_ConflictRecoveryCanonicalizesBeforePhoneCompare(t *testin
 	branchID := model.MerchantOutletID{}
 	h.branchTx.EXPECT().
 		LockByOutletID(h.ctx, h.storeID).
-		Return(model.MerchantOutlet{ID: branchID, ExternalMerchantID: h.merchantID, Status: model.ActiveOutletStatus}, nil).Once()
+		Return(model.MerchantOutlet{ID: branchID, MerchantProfileID: h.merchantPID, ExternalMerchantID: h.merchantID, Status: model.ActiveOutletStatus}, nil).Once()
 	h.sessionTx.EXPECT().
 		GetReturnDestination(h.ctx, branchID, testReturnDestination).
 		Return(model.MerchantReturnDestination{
@@ -445,7 +445,7 @@ func TestCreatePartner_ConflictRecoveryDoesNotRequireOriginationAdmission(t *tes
 	branchID := model.MerchantOutletID{}
 	h.branchTx.EXPECT().
 		LockByOutletID(h.ctx, h.storeID).
-		Return(model.MerchantOutlet{ID: branchID, ExternalMerchantID: h.merchantID, Status: model.ActiveOutletStatus}, nil).Once()
+		Return(model.MerchantOutlet{ID: branchID, MerchantProfileID: h.merchantPID, ExternalMerchantID: h.merchantID, Status: model.ActiveOutletStatus}, nil).Once()
 	h.sessionTx.EXPECT().
 		GetReturnDestination(h.ctx, branchID, testReturnDestination).
 		Return(model.MerchantReturnDestination{

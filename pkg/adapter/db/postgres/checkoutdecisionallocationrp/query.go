@@ -33,6 +33,7 @@ const checkoutDecisionAllocationColumns = `
 	financing_plan_code,
 	initial_payment_required,
 	agreement_id,
+	guarantee_agreement_id,
 	agreement_template_id,
 	agreement_template_version,
 	business_rule_id,
@@ -118,6 +119,7 @@ INSERT INTO checkout_decision_allocations (
 	financing_plan_code,
 	initial_payment_required,
 	agreement_id,
+	guarantee_agreement_id,
 	agreement_template_id,
 	agreement_template_version,
 	business_rule_id,
@@ -128,7 +130,7 @@ INSERT INTO checkout_decision_allocations (
 VALUES (
 	$1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
 	$11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-	$21, $22, $23, $24, $25, $26
+	$21, $22, $23, $24, $25, $26, $27
 )
 RETURNING` + checkoutDecisionAllocationColumns
 
@@ -157,6 +159,7 @@ RETURNING` + checkoutDecisionAllocationColumns
 		planFreeze.FinancingPlanCode,
 		planFreeze.InitialPaymentRequired,
 		agreementFreeze.AgreementID,
+		postgres.Nullable(agreementFreeze.GuaranteeAgreementID),
 		agreementFreeze.AgreementTemplateID,
 		agreementFreeze.AgreementTemplateVersion,
 		businessRuleID,

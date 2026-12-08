@@ -2,12 +2,15 @@ package merchantparticipationuc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/event/merchantparticipation"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -18,6 +21,8 @@ import (
 type submission struct {
 	merchantID     model.ExternalMerchantID
 	submittedBy    model.SubjectID
+	tenant         model.TenantID
+	contextID      model.ContextID
 	actorKind      model.MerchantParticipationActorKind
 	commandID      uuid.UUID
 	idempotencyKey string
@@ -42,6 +47,8 @@ func (uc *UseCase) Submit(ctx context.Context, input SubmitInput) (SubmitOutput,
 	return uc.submit(ctx, submission{
 		merchantID:     merchantID,
 		submittedBy:    input.Auth.SubjectID,
+		tenant:         input.Auth.TenantID,
+		contextID:      input.Auth.ContextID,
 		actorKind:      model.MerchantParticipationActorMerchant,
 		commandID:      input.CommandID,
 		idempotencyKey: input.IdempotencyKey,
@@ -70,6 +77,8 @@ func (uc *UseCase) AdminProxySubmit(ctx context.Context, input AdminProxySubmitI
 	return uc.submit(ctx, submission{
 		merchantID:     input.ExternalMerchantID,
 		submittedBy:    adminID,
+		tenant:         input.Auth.TenantID,
+		contextID:      input.Auth.ContextID,
 		actorKind:      model.MerchantParticipationActorAdmin,
 		commandID:      input.CommandID,
 		idempotencyKey: input.IdempotencyKey,
@@ -93,163 +102,106 @@ func (uc *UseCase) submit(ctx context.Context, cmd submission) (SubmitOutput, er
 		return SubmitOutput{}, err
 	}
 
-	key := effectiveIdempotencyKey(cmd.actorKind, cmd.merchantID, cmd.idempotencyKey, cmd.commandID)
+	cmd.payload = canonicalPayload(cmd.payload)
+	key := effectiveIdempotencyKey(cmd.actorKind, cmd.merchantID, strings.TrimSpace(cmd.idempotencyKey), cmd.commandID)
 
-	fingerprint, err := uc.fingerprint(
-		"submit|" + cmd.actorKind.String() + "|" + cmd.merchantID.String() + "|" + payloadFingerprintMaterial(cmd.payload),
-	)
-	if err != nil {
-		return SubmitOutput{}, fmt.Errorf("%s: %w", op, err)
-	}
+	const operation = "merchant_participation.submit.v1"
 
-	replay, found, err := uc.lookupSubmitReplay(ctx, cmd, key, fingerprint)
+	intent := struct {
+		Actor    model.SubjectID
+		Tenant   model.TenantID
+		Context  model.ContextID
+		Merchant model.ExternalMerchantID
+		Kind     model.MerchantParticipationActorKind
+		Key      string
+		Payload  model.MerchantParticipationRequestPayload
+	}{cmd.submittedBy, cmd.tenant, cmd.contextID, cmd.merchantID, cmd.actorKind, key, cmd.payload}
+	replay, found, err := commandreceipt.Read[SubmitOutput](ctx, uc.pool, uc.commandReceipts, cmd.commandID, operation, intent)
 	if err != nil {
 		return SubmitOutput{}, err
 	}
 
 	if found {
-		return SubmitOutput{Request: replay, Replayed: true}, nil
+		replay.Replayed = true
+		return replay, nil
 	}
 
-	now := uc.clock.Now().UTC()
-
-	snapshot, err := uc.fetchReferenceSnapshot(ctx, cmd.merchantID, now)
+	snapshot, err := uc.fetchReferenceSnapshot(ctx, cmd.merchantID, cmd.payload)
 	if err != nil {
 		return SubmitOutput{}, err
 	}
 
-	var output SubmitOutput
-
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			requestQ := uc.requests.Tx(tx)
-			profileQ := uc.merchantProfile.Tx(tx)
-
-			replay, found, err := matchSubmitReplay(ctx, requestQ, cmd, key, fingerprint)
-			if err != nil {
-				return err
-			}
-
-			if found {
-				output = SubmitOutput{Request: replay, Replayed: true}
-
-				return nil
-			}
-
-			_, err = requestQ.FindOpenByExternalMerchantID(ctx, cmd.merchantID)
-			if err == nil {
-				return cerr.Conflict(fmt.Errorf("%s: merchant already has an open participation request", op))
-			}
-
-			if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				return fmt.Errorf("%s: find open request: %w", op, err)
-			}
-
-			var profileID *model.MerchantProfileID
-
-			profile, err := profileQ.GetByMerchantID(ctx, cmd.merchantID)
-			if err == nil {
-				profileID = &profile.ID
-			} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				return fmt.Errorf("%s: load merchant profile: %w", op, err)
-			}
-
-			request, err := requestQ.Create(ctx, repo.CreateMerchantParticipationRequestParams{
-				ExternalMerchantID:        cmd.merchantID,
-				MerchantProfileID:         profileID,
-				SubmittedBy:               cmd.submittedBy,
-				ActorKind:                 cmd.actorKind,
-				CommandID:                 cmd.commandID,
-				IdempotencyKey:            key,
-				IdempotencyFingerprint:    fingerprint,
-				MerchantReferenceSnapshot: snapshot,
-				Payload:                   cmd.payload,
-				CreatedAt:                 now,
-			})
-			if err != nil {
-				return fmt.Errorf("%s: create request: %w", op, err)
-			}
-
-			err = uc.publishEvent(ctx, tx, merchantparticipation.EventTypeSubmitted, request, nil, now)
-			if err != nil {
-				return fmt.Errorf("%s: %w", op, err)
-			}
-
-			output = SubmitOutput{Request: request}
-
-			return nil
-		})
-	})
+	snapshotJSON, err := json.Marshal(snapshot)
 	if err != nil {
 		return SubmitOutput{}, err
 	}
 
-	return output, nil
-}
-
-// lookupSubmitReplay checks for an already applied command before any network
-// call is made.
-func (uc *UseCase) lookupSubmitReplay(
-	ctx context.Context,
-	cmd submission,
-	key string,
-	fingerprint string,
-) (model.MerchantParticipationRequest, bool, error) {
-	var (
-		replay model.MerchantParticipationRequest
-		found  bool
-	)
-
-	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		requestQ := uc.requests.Conn(conn)
-
-		var matchErr error
-		replay, found, matchErr = matchSubmitReplay(ctx, requestQ, cmd, key, fingerprint)
-
-		return matchErr
-	})
+	digest, err := commandreceipt.Fingerprint(intent)
 	if err != nil {
-		return model.MerchantParticipationRequest{}, false, err
+		return SubmitOutput{}, err
 	}
 
-	return replay, found, nil
-}
+	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, cmd.commandID, operation, intent, func(ctx context.Context, tx repo.Tx) (SubmitOutput, error) {
+		requestQ := uc.requests.Tx(tx)
+		profileQ := uc.merchantProfile.Tx(tx)
 
-// matchSubmitReplay finds a request created by the command id or key. A match
-// is a replay only when it belongs to the same merchant and actor kind and has
-// the same fingerprint; any other match is an idempotency conflict.
-func matchSubmitReplay(
-	ctx context.Context,
-	requestQ repo.MerchantParticipationRequestQueryer,
-	cmd submission,
-	key string,
-	fingerprint string,
-) (model.MerchantParticipationRequest, bool, error) {
-	const op = "merchantparticipationuc.matchSubmitReplay"
+		// A legacy alias is still unique; a new command UUID may not claim
+		// an existing alias or use it to obtain a mutable snapshot.
+		if _, err := requestQ.GetByIdempotencyKey(ctx, key); err == nil {
+			return SubmitOutput{}, idempotencyConflict(fmt.Errorf("%s: idempotency key already used", op))
+		} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return SubmitOutput{}, err
+		}
 
-	existing, err := requestQ.GetByCommandID(ctx, cmd.commandID)
-	if err != nil {
+		_, err := requestQ.FindOpenByExternalMerchantID(ctx, cmd.merchantID)
+		if err == nil {
+			return SubmitOutput{}, cerr.Conflict(fmt.Errorf("%s: merchant already has an open participation request", op))
+		}
+
 		if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return model.MerchantParticipationRequest{}, false, fmt.Errorf("%s: load by command id: %w", op, err)
+			return SubmitOutput{}, fmt.Errorf("%s: find open request: %w", op, err)
 		}
 
-		existing, err = requestQ.GetByIdempotencyKey(ctx, key)
-		if err != nil {
-			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				return model.MerchantParticipationRequest{}, false, nil
+		var profileID *model.MerchantProfileID
+
+		profile, err := profileQ.GetByMerchantID(ctx, cmd.merchantID)
+		if err == nil {
+			if _, err := profileQ.LockByID(ctx, profile.ID); err != nil {
+				return SubmitOutput{}, err
 			}
-
-			return model.MerchantParticipationRequest{}, false, fmt.Errorf("%s: load by idempotency key: %w", op, err)
+			profileID = &profile.ID
+		} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return SubmitOutput{}, fmt.Errorf("%s: load merchant profile: %w", op, err)
 		}
-	}
 
-	if existing.ExternalMerchantID != cmd.merchantID ||
-		existing.ActorKind != cmd.actorKind ||
-		existing.IdempotencyFingerprint != fingerprint {
-		return model.MerchantParticipationRequest{}, false, idempotencyConflict(
-			fmt.Errorf("%s: command reused with different inputs", op),
-		)
-	}
+		if err := snapshot.requireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+			return SubmitOutput{}, err
+		}
 
-	return existing, true, nil
+		now := uc.clock.Now().UTC()
+		request, err := requestQ.Create(ctx, repo.CreateMerchantParticipationRequestParams{
+			ExternalMerchantID:        cmd.merchantID,
+			MerchantProfileID:         profileID,
+			SubmittedBy:               cmd.submittedBy,
+			ActorKind:                 cmd.actorKind,
+			CommandID:                 cmd.commandID,
+			IdempotencyKey:            key,
+			IdempotencyFingerprint:    "sha256:" + digest,
+			MerchantReferenceSnapshot: snapshotJSON,
+			Payload:                   cmd.payload,
+			CreatedAt:                 now,
+		})
+		if err != nil {
+			return SubmitOutput{}, fmt.Errorf("%s: create request: %w", op, err)
+		}
+
+		err = uc.publishEvent(ctx, tx, merchantparticipation.EventTypeSubmitted, request, nil, now)
+		if err != nil {
+			return SubmitOutput{}, fmt.Errorf("%s: %w", op, err)
+		}
+
+		return SubmitOutput{Request: request}, nil
+	})
+	output.Replayed = replayed
+	return output, err
 }

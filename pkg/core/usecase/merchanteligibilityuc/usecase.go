@@ -18,6 +18,9 @@ type UseCase struct {
 	decisions         repo.Decision
 	fingerprintHasher fingerprint.Hasher
 	clock             clock.Clock
+	agreements        repo.Agreement
+	commandReceipts   repo.CommandReceipts
+	evidence          repo.ManagedPolicy
 }
 
 // New constructs the eligibility use case.
@@ -30,6 +33,9 @@ func New(
 	decisions repo.Decision,
 	fingerprintHasher fingerprint.Hasher,
 	clk clock.Clock,
+	agreements repo.Agreement,
+	commandReceipts repo.CommandReceipts,
+	managed repo.ManagedPolicy,
 ) (*UseCase, error) {
 	const op = "merchanteligibilityuc.New"
 
@@ -65,7 +71,14 @@ func New(
 		return nil, fmt.Errorf("%s: clock is required", op)
 	}
 
+	if agreements == nil || commandReceipts == nil || managed == nil {
+		return nil, fmt.Errorf("%s: agreement, command receipts and managed policy are required", op)
+	}
+
 	return &UseCase{
+		agreements:        agreements,
+		evidence:          managed,
+		commandReceipts:   commandReceipts,
 		pool:              pool,
 		merchantProfile:   merchantProfile,
 		financingPlan:     financingPlan,

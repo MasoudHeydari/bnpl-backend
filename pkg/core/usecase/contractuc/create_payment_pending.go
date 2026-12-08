@@ -141,11 +141,12 @@ func (uc *UseCase) createPaymentPending(
 					// New first Contract for this Decision is origination.
 					// Existing-Contract replay above must remain possible after
 					// origination is later disabled for the merchant jurisdiction.
-					merchantProfileQ := uc.merchantProfile.Tx(tx)
-					merchant, merchantErr := merchantProfileQ.GetByID(ctx, allocation.MerchantProfileID)
+					merchant, merchantErr := uc.requireMerchantAdmission(ctx, tx, input, allocation)
 					if merchantErr != nil {
 						return merchantErr
 					}
+
+					now = uc.clock.Now().UTC()
 
 					if err = uc.requireOriginationEnabledJurisdiction(op, merchant.Jurisdiction); err != nil {
 						return err

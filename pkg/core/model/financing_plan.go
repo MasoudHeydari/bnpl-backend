@@ -197,6 +197,11 @@ type FinancingPlan struct {
 	// CurrentVersion is the activated published version number; 0 means none.
 	CurrentVersion int `db:"current_version" json:"current_version"`
 
+	// CatalogVisible and CatalogRequestable are independent commercial
+	// discovery settings; neither grants permission to originate purchases.
+	CatalogVisible     bool `db:"catalog_visible" json:"catalog_visible"`
+	CatalogRequestable bool `db:"catalog_requestable" json:"catalog_requestable"`
+
 	// CreatedAt is when the plan was created.
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 

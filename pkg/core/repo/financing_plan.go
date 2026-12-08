@@ -16,6 +16,9 @@ type FinancingPlanListFilter struct {
 	// CreditKind keeps only plans financing this credit kind when set.
 	CreditKind model.CreditKind
 
+	// CatalogVisibleOnly excludes plans that are not configured for discovery.
+	CatalogVisibleOnly bool
+
 	// AfterCode is an exclusive keyset cursor: only plans whose code sorts
 	// after it are returned.
 	AfterCode string
@@ -85,6 +88,7 @@ type FinancingPlanTxQueryer interface {
 		name string,
 		creditKind model.CreditKind,
 		status model.FinancingPlanStatus,
+		catalog model.FinancingPlanCatalogRule,
 		createdAt time.Time,
 	) (model.FinancingPlan, error)
 

@@ -41,7 +41,7 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 		require.True(t, triggers[v.Trigger])
 	}
 
-	require.Len(t, seen, 25)
+	require.Len(t, seen, 33)
 	copy := Registry()
 	copy[0].Name = "corrupted"
 	require.NotEqual(t, "corrupted", Registry()[0].Name)

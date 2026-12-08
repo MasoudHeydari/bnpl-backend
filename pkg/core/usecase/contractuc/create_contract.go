@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -33,6 +34,9 @@ type CreateContractInput struct {
 	// Empty means FC may apply its default provider/payment policy. Unused when
 	// the Decision policy activates without an initial payment.
 	ProviderCode string
+
+	admissionEvidence extmerchant.AdmissionEvidence
+	admissionErr      error
 }
 
 // CreateContractOutput returns the result of generic checkout contract creation.
@@ -184,6 +188,7 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 	uc.observer.PreparationStarted(ctx, input.DecisionID)
 
 	var selected checkout.Policy
+	var admission candidateAdmission
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		decisionQ := uc.decision.Conn(conn)
 		decision, err := decisionQ.GetByID(ctx, input.DecisionID)
@@ -196,10 +201,20 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 			return fmt.Errorf("%s: resolve decision checkout policy: %w", op, err)
 		}
 
+		if uc.merchantAdmission != nil {
+			// Store a preflight denial instead of returning immediately: another
+			// transaction may already have originated this exact Decision.
+			admission, input.admissionErr = uc.admissionCandidate(ctx, conn, input)
+		}
+
 		return nil
 	})
 	if err != nil {
 		return CreateContractOutput{}, err
+	}
+
+	if admission.required {
+		input.admissionEvidence, input.admissionErr = uc.merchantAdmission.Preflight(ctx, admission.outlet, admission.channel)
 	}
 
 	switch selected.Terms().ActivationMode {

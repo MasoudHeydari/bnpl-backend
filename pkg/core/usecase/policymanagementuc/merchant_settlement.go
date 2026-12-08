@@ -85,6 +85,12 @@ func (r *Runtime) CurrentMerchantSettlement(
 	return selected, ref, nil
 }
 
+// HistoricalMerchantCommission loads the published merchant_commission version
+// accepted at agreement issuance without consulting current assignments.
+func (r *Runtime) HistoricalMerchantCommission(ctx context.Context, q repo.Queryer, ref policy.Ref) (merchantcommission.Evaluator, error) {
+	return buildHistoricalEvaluator[merchantcommission.Evaluator](ctx, r, q, merchantcommission.FamilyCode, ref, nil)
+}
+
 // HistoricalMerchantSettlement loads the exact published merchant_settlement
 // version identified by ref. It never consults current assignments, so a
 // pinned activation quote stays processable after the current policy changes

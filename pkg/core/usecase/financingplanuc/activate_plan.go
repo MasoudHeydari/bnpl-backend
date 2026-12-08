@@ -2,6 +2,7 @@ package financingplanuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -59,6 +60,14 @@ func (uc *UseCase) ActivatePlan(
 			next, err := plan.ActivateVersion(version, uc.clock.Now())
 			if err != nil {
 				return mapDomainError(fmt.Errorf("%s: %w", op, err))
+			}
+
+			if err := version.ValidateExecutableCheckoutSchedule(plan.CreditKind); err != nil {
+				if errors.Is(err, model.ErrFinancingPlanScheduleUnsupported) {
+					return cerr.Conflict(fmt.Errorf("%s: %w", op, err))
+				}
+
+				return cerr.InternalError(fmt.Errorf("%s: %w", op, err))
 			}
 
 			if next == plan {

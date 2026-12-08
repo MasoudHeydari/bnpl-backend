@@ -6,6 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -189,4 +190,88 @@ func (uc *UseCase) ListAgreements(
 	}
 
 	return out, nil
+}
+
+// authorizePartnerRead binds a business partner reader to an approved local
+// authority associated with that partner. Platform operators instead require
+// read-any. A path parameter or storage key alone confers no authorization.
+func (uc *UseCase) authorizePartnerRead(ctx context.Context, id model.BusinessPartnerID) (bool, error) {
+	auth, ok := permission.FromContext(ctx)
+	if !ok || auth.SubjectID.IsZero() {
+		return false, cerr.Unauthorized(fmt.Errorf("authenticated agreement reader required"))
+	}
+
+	if auth.HasAnyPermission(permission.AgreementsReadAny) {
+		return true, nil
+	}
+
+	if id.IsZero() || !auth.HasAnyPermission(permission.AgreementsReadBusinessPartner) {
+		return false, cerr.Forbidden(fmt.Errorf("business partner agreement permission required"))
+	}
+
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		authority, err := uc.signingAuthorities.Conn(conn).FindApprovedForSigner(ctx, auth.SubjectID,
+			model.BusinessPartnerAgreementPartyType, id.UUID(), uc.clock.Now().UTC())
+		if err != nil {
+			return err
+		}
+
+		if !authority.HasPartyBinding(auth.SubjectID, model.BusinessPartnerAgreementPartyType, id.UUID(), uc.clock.Now().UTC()) {
+			return cerr.ResourceNotFound(fmt.Errorf("partner agreement not found"))
+		}
+
+		return nil
+	})
+	return false, err
+}
+
+// ListPartnerAgreements returns partner-owned agreements after scoped authorization.
+func (uc *UseCase) ListPartnerAgreements(ctx context.Context, id model.BusinessPartnerID, status model.AgreementStatus) ([]model.Agreement, error) {
+	admin, err := uc.authorizePartnerRead(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	items, err := uc.ListAgreements(ctx, repo.AgreementListFilter{
+		AgreementType:     model.OrganizationalCreditGuaranteeAgreementType,
+		Status:            status,
+		BusinessPartnerID: &id,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if admin {
+		return items, nil
+	}
+
+	scoped := make([]model.Agreement, 0, len(items))
+	for _, a := range items {
+		if a.BusinessPartnerID != nil && *a.BusinessPartnerID == id && a.Status != model.DraftAgreementStatus {
+			scoped = append(scoped, a)
+		}
+	}
+
+	return scoped, nil
+}
+
+// GetPartnerAgreement reads one agreement in the authorized partner scope.
+func (uc *UseCase) GetPartnerAgreement(ctx context.Context, id model.BusinessPartnerID, agreementID model.AgreementID) (Detail, error) {
+	admin, err := uc.authorizePartnerRead(ctx, id)
+	if err != nil {
+		return Detail{}, err
+	}
+
+	detail, err := uc.GetAgreement(ctx, agreementID)
+	if err != nil {
+		return Detail{}, err
+	}
+
+	a := detail.Agreement
+	if a.PartyType != model.BusinessPartnerAgreementPartyType || a.BusinessPartnerID == nil ||
+		*a.BusinessPartnerID != id || (!admin && a.Status == model.DraftAgreementStatus) {
+		return Detail{}, cerr.ResourceNotFound(fmt.Errorf("partner agreement not found"))
+	}
+
+	return detail, nil
 }

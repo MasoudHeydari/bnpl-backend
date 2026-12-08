@@ -431,6 +431,57 @@ static_resources:
                             cluster: "bnpl_backend"
                             timeout: 30s
 
+                        # Phase 3 BNPL administration; gateway JWT and trusted scope
+                        # headers still apply, and BNPL checks each route permission.
+                        - match:
+                            path: "/api/v1/admin/agreements/generate"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 45s
+
+                        - match:
+                            path_separated_prefix: "/api/v1/admin/agreements"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        - match:
+                            path_separated_prefix: "/api/v1/admin/agreementtemplates"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        - match:
+                            path_separated_prefix: "/api/v1/admin/signingauthorities"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        - match:
+                            path_separated_prefix: "/api/v1/admin/merchant/participations"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        - match:
+                            path_separated_prefix: "/api/v1/admin/merchant/financingeligibilities"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        - match:
+                            path_separated_prefix: "/api/v1/admin/merchant/purchasechanneleligibilities"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
+                        - match:
+                            safe_regex:
+                              regex: "^/api/v1/admin/business/partners/[^/]+/agreements(/.*)?$"
+                          route:
+                            cluster: "bnpl_backend"
+                            timeout: 30s
+
                         - match:
                             path_separated_prefix: "/api/v1/customer-credit"
                           route:

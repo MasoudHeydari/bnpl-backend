@@ -51,8 +51,10 @@ Compose healthcheck hits the same endpoint inside the container.
 
 ## Security defaults
 
-- `CHROMIUM_DENY_PRIVATE_IPS=true`
-- `CHROMIUM_DENY_PUBLIC_IPS=true`
+- `CHROMIUM_ALLOW_LIST=^file:///tmp/|^data:|^about:blank$` restricts the
+  pinned 8.20.1 renderer to uploaded files and in-document data. Do not
+  replace it with settings absent from that version. The BNPL adapter rejects external asset references before rendering and injects a deny-by-default CSP; do not expose this converter as an unrestricted client endpoint.
+- `API_DISABLE_DOWNLOAD_FROM=true` and `WEBHOOK_DISABLE=true`
 - `CHROMIUM_DISABLE_JAVASCRIPT=true`
 - `LIBREOFFICE_DISABLE_ROUTES=true`
 - `API_BODY_LIMIT=15MB`
@@ -66,4 +68,4 @@ No Envoy / public route is published for Gotenberg. It joins `bnpl-net` only.
 | BNPL fails at startup on Gotenberg config | Set `PDF_RENDERER_PROVIDER=gotenberg` and an absolute `PDF_GOTENBERG_BASE_URL` origin without path; or use `PDF_RENDERER_PROVIDER=noop` in development |
 | Convert returns non-PDF / 503 | `docker compose ... logs gotenberg`; resource limits; concurrent load |
 | Persian glyphs missing | Rebuild image (`make image`) so Vazirmatn is present; adapter also uploads fonts |
-| External CSS/images fail convert | Expected — CSP + deny IPs + `failOnResourceLoadingFailed` |
+| External CSS/images fail convert | Expected — CSP + local-asset allow list + `failOnResourceLoadingFailed` |

@@ -188,7 +188,7 @@ var (
 	MerchantParticipationsManageAny = permission(
 		"bnpl:merchant:participations:manage:any",
 		"Manage any merchant BNPL participation request",
-		"Allows an administrator to start review of, approve, and reject merchant BNPL participation requests. Approval does not activate credit sales.",
+		"Allows an administrator to start review of, approve, and reject merchant BNPL participation requests or separately activate and suspend a merchant. Approval alone never activates credit sales.",
 	)
 	MerchantParticipationsSubmitAny = permission(
 		"bnpl:merchant:participations:submit:any",
@@ -230,6 +230,11 @@ var (
 		"Read any BNPL signing authority",
 		"Allows an administrator to read the signing authorities of merchants and business partners.",
 	)
+	SigningAuthoritiesReviewAny = permission(
+		"bnpl:signingauthorities:review:any",
+		"Review BNPL signing authority evidence",
+		"Allows authorized reviewers to validate, approve, reject, revoke and expire signing authorities with independent approval.",
+	)
 	MerchantCommissionsReadAny = permission(
 		"bnpl:merchantcommissions:read:any",
 		"Read any merchant BNPL commission",
@@ -242,8 +247,8 @@ var (
 	)
 	SigningAuthoritiesManageAny = permission(
 		"bnpl:signingauthorities:manage:any",
-		"Manage any BNPL signing authority",
-		"Allows an administrator to register, approve, reject, and revoke signing authorities of merchants and business partners.",
+		"Submit BNPL signing authority evidence",
+		"Allows a maker to submit or replace immutable signing authority evidence for review.",
 	)
 )
 
@@ -290,6 +295,7 @@ var adminPanel = []Permission{
 	AgreementsReadAny,
 	AgreementsManageAny,
 	SigningAuthoritiesReadAny,
+	SigningAuthoritiesReviewAny,
 	SigningAuthoritiesManageAny,
 	MerchantCommissionsReadAny,
 	MerchantSettlementsReadAny,

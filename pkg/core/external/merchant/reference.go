@@ -32,6 +32,8 @@ func (s OperationalStatus) IsValid() bool {
 // MerchantRef is the Merchant Reference projection for a merchant aggregate.
 type MerchantRef struct {
 	MerchantID       model.ExternalMerchantID
+	LegalName        string
+	RegistrationID   string
 	TradeName        string
 	CommercialStatus OperationalStatus
 	AggregateVersion int64

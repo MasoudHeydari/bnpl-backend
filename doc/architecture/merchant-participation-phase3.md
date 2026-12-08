@@ -1,0 +1,16 @@
+# Merchant participation command boundaries
+
+Merchant Service supplies current commercial projections and versions. BNPL owns participation, approved eligibility, legal agreement governance, and every origination decision. Merchant responses never grant financing or repair a missing local entitlement.
+
+| Action | Required business evidence | Result |
+| --- | --- | --- |
+| Submit (merchant or authorized operator) | Current active Merchant; exact requested outlets owned by that Merchant and matching requested sales surfaces | Original submitted request; one open request per merchant |
+| Start review | Fresh checks of the request's Merchant/outlets | Under-review request at that time; no Decision |
+| Approve | Fresh coherent Merchant/outlet projections; no response below known lifecycle versions | Separate approval Decision with evidence and linked pending-review profile; no activation |
+| Reject | Authenticated operator and review notes | Denial Decision. An unavailable Merchant Service does not prevent an explicit operator rejection. |
+| Activate or reactivate | Approved request for same locked profile, current selling outlet (choose a verified outlet if the approved request supplied none), and the one governing cooperation agreement, effective now, with distinct exact-document acceptances | Active participation status and immutable Decision/evidence; no product/channel grants or commercial provisioning |
+| Suspend | Approved request for same profile and valid local transition | Suspended participation. No external service required; no mutation to previous obligations or agreement history. |
+
+For commands with existing body `command_id` (submit/proxy, approve/reject, channel decisions), keep the UUID across retries. New review/activate/suspend, new channel requests, and all Agreement Template writes require one canonical `Idempotency-Key` UUID header. A command UUID can be used once globally. Authorization is checked for each request; replay binds subject, authenticated tenant/business context, action, target and normalized input and returns the first committed snapshot (the replay marker may change). A differently scoped use is a conflict, not a way to read a prior result. External failures and rollbacks do not create success receipts. Draft/approved/suspended states returned by exact replay are historical; use the current read endpoint for current status. Older commands committed before general receipts are not reconstructed as a false historical snapshot.
+
+The shared merchant profile lock serializes local status, channel and agreement mutations against checkout. An activation retains the governing Agreement id, template version, document hash and validated commercial reference without refetching from the network inside a transaction. The old `merchant_provisioning` evaluator requires an authoritative amount, tenure, and currency declaration that the current Merchant Reference contract no longer supplies. The activation command neither fabricates those fields nor grants them; versioned financed products, eligibility, and signed commercial conditions remain independent gates. This is not a workaround for missing provisioning data or activation of live sales.

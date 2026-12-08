@@ -73,6 +73,8 @@ type Settings struct {
 
 // UseCase owns merchant commission, settlement plans, and settlement payout.
 type UseCase struct {
+	agreement                  repo.Agreement
+	historicalCommission       historicalAgreementCommission
 	pool                       repo.Pool
 	commission                 repo.MerchantCommission
 	plan                       repo.MerchantSettlementPlan

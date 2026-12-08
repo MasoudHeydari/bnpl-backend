@@ -80,8 +80,9 @@ services:
   gotenberg:
     image: registry.hamdocker.ir/parstis-technology/dpay-gotenberg:v0.1.0
     environment:
-      CHROMIUM_DENY_PRIVATE_IPS: "true"
-      CHROMIUM_DENY_PUBLIC_IPS: "true"
+      CHROMIUM_ALLOW_LIST: "^file:///tmp/|^data:|^about:blank$$"
+      API_DISABLE_DOWNLOAD_FROM: "true"
+      WEBHOOK_DISABLE: "true"
       CHROMIUM_DISABLE_JAVASCRIPT: "true"
       LIBREOFFICE_DISABLE_ROUTES: "true"
       API_BODY_LIMIT: "15MB"

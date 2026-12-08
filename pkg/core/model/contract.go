@@ -221,6 +221,9 @@ type Contract struct {
 	// checkout decision allocation at contract creation.
 	AgreementID AgreementID `db:"agreement_id" json:"agreement_id"`
 
+	// GuaranteeAgreementID permanently identifies the sponsor instrument.
+	GuaranteeAgreementID *AgreementID `db:"guarantee_agreement_id" json:"guarantee_agreement_id,omitempty"`
+
 	// AgreementTemplateID and AgreementTemplateVersion denormalize template
 	// evidence from the frozen allocation agreement.
 	AgreementTemplateID      AgreementTemplateID `db:"agreement_template_id" json:"agreement_template_id"`

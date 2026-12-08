@@ -14,9 +14,13 @@ import (
 
 // UseCase manages agreement templates, agreements, and signer acceptances.
 type UseCase struct {
+	generationSource   GenerationSource
+	generationReceipts repo.CommandReceipts
 	pool               repo.Pool
 	agreements         repo.Agreement
 	guaranteeAccounts  repo.GuaranteeCreditAccount
+	commandReceipts    repo.CommandReceipts
+	merchantProfiles   repo.MerchantProfile
 	signingAuthorities repo.SigningAuthority
 	decisions          repo.Decision
 	store              objectstorage.Store

@@ -11,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/merchanttermsfixture"
 )
 
 // cfgStubFinancingPlan returns ACTIVE published plans for the fixture
@@ -47,7 +48,7 @@ func newCfgStubFinancingPlan() *cfgStubFinancingPlan {
 			Version:                1,
 			InstallmentCount:       count,
 			InitialPaymentRequired: initial,
-			ScheduleJSON:           json.RawMessage(`{}`),
+			ScheduleJSON:           merchanttermsfixture.ScheduleJSON(kind, count, initial),
 			PublishedAt:            &now,
 			PublishedBy:            &actor,
 		}
@@ -116,7 +117,7 @@ func (s *cfgStubFinancingPlan) ListVersions(context.Context, model.FinancingPlan
 	return nil, nil
 }
 
-func (s *cfgStubFinancingPlan) Create(context.Context, string, string, model.CreditKind, model.FinancingPlanStatus, time.Time) (model.FinancingPlan, error) {
+func (s *cfgStubFinancingPlan) Create(context.Context, string, string, model.CreditKind, model.FinancingPlanStatus, model.FinancingPlanCatalogRule, time.Time) (model.FinancingPlan, error) {
 	return model.FinancingPlan{}, fmt.Errorf("stub: create not supported")
 }
 
@@ -154,16 +155,18 @@ func (s cfgStubFinancingElig) GetByID(context.Context, model.MerchantFinancingEl
 	return model.MerchantFinancingEligibility{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
 }
 
-func (s cfgStubFinancingElig) GetByMerchantAndPlan(
+func (s cfgStubFinancingElig) GetByMerchantAndPlanVersion(
 	_ context.Context,
 	merchant model.MerchantProfileID,
 	plan model.FinancingPlanID,
+	version model.FinancingPlanVersionID,
 ) (model.MerchantFinancingEligibility, error) {
 	return model.MerchantFinancingEligibility{
-		ID:                model.MerchantFinancingEligibilityID(uuid.New()),
-		MerchantProfileID: merchant,
-		FinancingPlanID:   plan,
-		Status:            model.ApprovedEligibilityStatus,
+		ID:                     model.MerchantFinancingEligibilityID(uuid.New()),
+		MerchantProfileID:      merchant,
+		FinancingPlanID:        plan,
+		FinancingPlanVersionID: version,
+		Status:                 model.ApprovedEligibilityStatus,
 	}, nil
 }
 
@@ -190,11 +193,11 @@ func (s cfgStubFinancingElig) ListByMerchantProfileID(
 	return out, nil
 }
 
-func (s cfgStubFinancingElig) Create(context.Context, model.MerchantProfileID, model.FinancingPlanID, model.EligibilityStatus, time.Time) (model.MerchantFinancingEligibility, error) {
+func (s cfgStubFinancingElig) Create(context.Context, model.MerchantProfileID, model.FinancingPlanID, model.FinancingPlanVersionID, model.EligibilityStatus, time.Time) (model.MerchantFinancingEligibility, error) {
 	return model.MerchantFinancingEligibility{}, fmt.Errorf("stub: create not supported")
 }
 
-func (s cfgStubFinancingElig) LockByMerchantAndPlan(context.Context, model.MerchantProfileID, model.FinancingPlanID) (model.MerchantFinancingEligibility, error) {
+func (s cfgStubFinancingElig) LockByMerchantAndPlanVersion(context.Context, model.MerchantProfileID, model.FinancingPlanID, model.FinancingPlanVersionID) (model.MerchantFinancingEligibility, error) {
 	return model.MerchantFinancingEligibility{}, fmt.Errorf("stub: lock not supported")
 }
 
@@ -245,7 +248,7 @@ func (s cfgStubChannelElig) UpdateStatus(context.Context, model.MerchantPurchase
 	return model.MerchantPurchaseChannelEligibility{}, fmt.Errorf("stub: update not supported")
 }
 
-type cfgStubAgreement struct{}
+type cfgStubAgreement struct{ repo.AgreementTxQueryer }
 
 func (s cfgStubAgreement) Conn(repo.Conn) repo.AgreementConnQueryer { return s }
 func (s cfgStubAgreement) Tx(repo.Tx) repo.AgreementTxQueryer       { return s }
@@ -291,7 +294,16 @@ func (s cfgStubAgreement) FindEffectiveForMerchant(
 	from := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	merchantID := merchant
 
+	catalog := newCfgStubFinancingPlan()
+	var rows []model.MerchantAgreementCommercialRow
+	for _, plan := range catalog.plans {
+		for _, channel := range []model.PurchaseChannel{model.OnlinePurchaseChannel, model.POSPurchaseChannel, model.PaymentLinkPurchaseChannel} {
+			rows = append(rows, merchanttermsfixture.Row(plan, catalog.versions[plan.ID], channel))
+		}
+	}
+
 	return model.Agreement{
+		TermsSnapshot:     merchanttermsfixture.TermsJSON(model.IRRCurrency, rows...),
 		ID:                model.AgreementID(uuid.New()),
 		AgreementType:     model.MerchantCooperationAgreementType,
 		Status:            model.ActiveAgreementStatus,
@@ -355,4 +367,12 @@ func (s cfgStubAgreement) UpdateStatus(context.Context, model.AgreementID, model
 
 func (s cfgStubAgreement) CreateAcceptance(context.Context, model.AgreementAcceptance) (model.AgreementAcceptance, error) {
 	return model.AgreementAcceptance{}, fmt.Errorf("stub: create acceptance not supported")
+}
+
+func (s cfgStubAgreement) FindGoverningHead(context.Context, model.Agreement) (model.Agreement, error) {
+	return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
+}
+
+func (s cfgStubAgreement) GetGenerationByCommandID(context.Context, uuid.UUID) (model.Agreement, error) {
+	return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
 }

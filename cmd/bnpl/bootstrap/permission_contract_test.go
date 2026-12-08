@@ -596,6 +596,18 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.MerchantParticipationsManageAny,
 		},
 		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/participations/" + uuid.NewString() + "/activate",
+			SwaggerPath: "/api/v1/admin/merchant/participations/{id}/activate",
+			Permission:  permission.MerchantParticipationsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/participations/" + uuid.NewString() + "/suspend",
+			SwaggerPath: "/api/v1/admin/merchant/participations/{id}/suspend",
+			Permission:  permission.MerchantParticipationsManageAny,
+		},
+		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/merchant/financingeligibilities",
 			SwaggerPath: "/api/v1/merchant/financingeligibilities",
@@ -738,6 +750,42 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			GinPath:     "/api/v1/admin/agreements/" + uuid.NewString() + "/terminate",
 			SwaggerPath: "/api/v1/admin/agreements/{agreement_id}/terminate",
 			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreements/" + uuid.NewString() + "/activate",
+			SwaggerPath: "/api/v1/admin/agreements/{agreement_id}/activate",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/signingauthorities",
+			SwaggerPath: "/api/v1/admin/signingauthorities",
+			Permission:  permission.SigningAuthoritiesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/signingauthorities",
+			SwaggerPath: "/api/v1/admin/signingauthorities",
+			Permission:  permission.SigningAuthoritiesManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/signingauthorities/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/signingauthorities/{authority_id}",
+			Permission:  permission.SigningAuthoritiesReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/signingauthorities/" + uuid.NewString() + "/document",
+			SwaggerPath: "/api/v1/admin/signingauthorities/{authority_id}/document",
+			Permission:  permission.SigningAuthoritiesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/signingauthorities/" + uuid.NewString() + "/validate",
+			SwaggerPath: "/api/v1/admin/signingauthorities/{authority_id}/{action}",
+			Permission:  permission.SigningAuthoritiesReviewAny,
 		},
 		{
 			Method:      http.MethodGet,

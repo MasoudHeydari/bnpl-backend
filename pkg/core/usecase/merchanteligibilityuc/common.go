@@ -181,10 +181,15 @@ func recordDecision(
 	actor model.SubjectID,
 	identity commandIdentity,
 	now time.Time,
+	previous ...*model.DecisionID,
 ) (model.Decision, error) {
 	const op = "merchanteligibilityuc.recordDecision"
 
 	actorID := actor.UUID()
+	var prior *model.DecisionID
+	if len(previous) > 0 {
+		prior = previous[0]
+	}
 
 	decision, err := decisionQ.Create(
 		ctx,
@@ -198,7 +203,7 @@ func recordDecision(
 		model.IRJurisdiction,
 		model.AdminDecisionActorType,
 		&actorID,
-		nil,
+		prior,
 		nil,
 		nil,
 		now,

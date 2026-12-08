@@ -164,6 +164,10 @@ type MerchantFinancingEligibility struct {
 	// FinancingPlanID is the plan the merchant may offer.
 	FinancingPlanID FinancingPlanID `db:"financing_plan_id" json:"financing_plan_id"`
 
+	// FinancingPlanVersionID is the exact reviewed, published commercial
+	// version. A different version never inherits this approval.
+	FinancingPlanVersionID FinancingPlanVersionID `db:"financing_plan_version_id" json:"financing_plan_version_id"`
+
 	// Status is the eligibility state.
 	Status EligibilityStatus `db:"status" json:"status"`
 
@@ -191,8 +195,8 @@ func (e MerchantFinancingEligibility) Validate() error {
 		return fmt.Errorf("%s: %w: merchant profile id is required", op, ErrInvalidMerchantFinancingEligibility)
 	}
 
-	if e.FinancingPlanID.IsZero() {
-		return fmt.Errorf("%s: %w: financing plan id is required", op, ErrInvalidMerchantFinancingEligibility)
+	if e.FinancingPlanID.IsZero() || e.FinancingPlanVersionID.IsZero() {
+		return fmt.Errorf("%s: %w: financing plan and exact version ids are required", op, ErrInvalidMerchantFinancingEligibility)
 	}
 
 	if !e.Status.IsValid() {
@@ -208,3 +212,12 @@ func (e MerchantFinancingEligibility) Validate() error {
 
 // IsApproved reports whether the merchant may currently offer the plan.
 func (e MerchantFinancingEligibility) IsApproved() bool { return e.Status.IsApproved() }
+
+// AllowsVersion checks exact merchant ownership and published material
+// version. It deliberately does not consult the name or public display flags.
+// New commitments must additionally gate the current plan, merchant, channel,
+// effective Agreement and Checkout policy; historical servicing does not call it.
+func (e MerchantFinancingEligibility) AllowsVersion(merchant MerchantProfileID, plan FinancingPlanID, version FinancingPlanVersionID) bool {
+	return e.IsApproved() && !merchant.IsZero() && !plan.IsZero() && !version.IsZero() &&
+		e.MerchantProfileID == merchant && e.FinancingPlanID == plan && e.FinancingPlanVersionID == version
+}

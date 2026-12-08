@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -20,11 +21,18 @@ const signingAuthorityColumns = `
 	party_id,
 	title,
 	authority_scope,
+ scope,
+ evidence_sha256,
+ evidence_source,
+ submitted_by,
+ supersedes_id,
 	valid_from,
 	valid_to,
 	evidence_reference,
 	evidence_storage_key,
 	status,
+ validated_by,
+ validated_at,
 	reviewed_by,
 	reviewed_at,
 	last_decision_id,
@@ -59,6 +67,11 @@ INSERT INTO signing_authorities (
 	party_id,
 	title,
 	authority_scope,
+ scope,
+ evidence_sha256,
+ evidence_source,
+ submitted_by,
+ supersedes_id,
 	valid_from,
 	valid_to,
 	evidence_reference,
@@ -67,7 +80,7 @@ INSERT INTO signing_authorities (
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending_review', $10, $10)
+VALUES ($1, $2, $3, $4, $5, COALESCE($6::jsonb,'{}'), $7, $8, $9, $10, $11, $12, $13, $14, 'pending_review', $15, $15)
 RETURNING` + signingAuthorityColumns
 
 	authority, err := postgres.QueryOne[model.SigningAuthority](
@@ -80,6 +93,11 @@ RETURNING` + signingAuthorityColumns
 		params.PartyID,
 		params.Title,
 		params.AuthorityScope,
+		[]byte(params.Scope),
+		params.EvidenceSHA256,
+		params.EvidenceSource,
+		params.SubmittedBy,
+		params.SupersedesID,
 		params.ValidFrom,
 		params.ValidTo,
 		params.EvidenceReference,
@@ -202,47 +220,11 @@ LIMIT 1`
 
 // UpdateDetails changes the editable evidence details.
 func UpdateDetails[Q postgres.Queryer](
-	ctx context.Context,
-	q Q,
-	params repo.UpdateSigningAuthorityDetailsParams,
+	_ context.Context,
+	_ Q,
+	_ repo.UpdateSigningAuthorityDetailsParams,
 ) (model.SigningAuthority, error) {
-	const op = "signingauthorityrp.UpdateDetails"
-
-	err := postgres.RequiredTimes(map[string]time.Time{"updated_at": params.UpdatedAt})
-	if err != nil {
-		return model.SigningAuthority{}, err
-	}
-
-	const query = `
-UPDATE signing_authorities
-SET
-	title = $2,
-	authority_scope = $3,
-	valid_to = $4,
-	evidence_reference = $5,
-	evidence_storage_key = $6,
-	updated_at = $7
-WHERE id = $1
-RETURNING` + signingAuthorityColumns
-
-	authority, err := postgres.QueryOne[model.SigningAuthority](
-		ctx,
-		q,
-		"update signing authority details",
-		query,
-		params.ID,
-		params.Title,
-		params.AuthorityScope,
-		params.ValidTo,
-		params.EvidenceReference,
-		params.EvidenceStorageKey,
-		params.UpdatedAt,
-	)
-	if err != nil {
-		return model.SigningAuthority{}, fmt.Errorf("%s: %w", op, err)
-	}
-
-	return authority, nil
+	return model.SigningAuthority{}, cerr.Conflict(fmt.Errorf("immutable signing authority details require a new version"))
 }
 
 // UpdateReview records a review outcome.
@@ -269,8 +251,10 @@ func UpdateReview[Q postgres.Queryer](
 UPDATE signing_authorities
 SET
 	status = $2,
-	reviewed_by = $3,
-	reviewed_at = $4,
+	reviewed_by = CASE WHEN NOT $7 AND status = 'pending_review' THEN $3 ELSE reviewed_by END,
+ reviewed_at = CASE WHEN NOT $7 AND status = 'pending_review' THEN $4 ELSE reviewed_at END,
+ validated_by = CASE WHEN $7 THEN $3 ELSE validated_by END,
+ validated_at = CASE WHEN $7 THEN $4 ELSE validated_at END,
 	last_decision_id = COALESCE($5::uuid, last_decision_id),
 	updated_at = $6
 WHERE id = $1
@@ -287,6 +271,7 @@ RETURNING` + signingAuthorityColumns
 		params.ReviewedAt,
 		postgres.Nullable(params.LastDecisionID),
 		params.UpdatedAt,
+		params.ValidateEvidence,
 	)
 	if err != nil {
 		return model.SigningAuthority{}, fmt.Errorf("%s: %w", op, err)

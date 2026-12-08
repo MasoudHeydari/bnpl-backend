@@ -104,10 +104,11 @@ func (h *harness) expectNewAttemptCreated() model.CheckoutSession {
 	h.branchTx.EXPECT().
 		LockByOutletID(h.ctx, h.storeID).
 		Return(model.MerchantOutlet{
-			ID:                   branchID,
-			ExternalMerchantID:   h.merchantID,
-			Status:               model.ActiveOutletStatus,
-					}, nil).Once()
+			ID:                 branchID,
+			MerchantProfileID:  h.merchantPID,
+			ExternalMerchantID: h.merchantID,
+			Status:             model.ActiveOutletStatus,
+		}, nil).Once()
 	h.sessionTx.EXPECT().
 		GetReturnDestination(h.ctx, branchID, testReturnDestination).
 		Return(model.MerchantReturnDestination{
@@ -132,7 +133,7 @@ func (h *harness) expectNewAttemptCreated() model.CheckoutSession {
 	created.Origin = model.ExternalPartnerCheckoutSessionOrigin
 	created.CustomerPhoneCiphertext = &phoneCiphertext
 	created.CustomerPhoneKeyID = &phoneKeyID
-	
+
 	h.sessionTx.EXPECT().
 		Create(
 			h.ctx,

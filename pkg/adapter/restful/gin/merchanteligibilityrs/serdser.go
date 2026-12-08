@@ -18,7 +18,9 @@ import (
 // requestFinancingRequest is the merchant financing eligibility request body.
 type requestFinancingRequest struct {
 	// PlanCode is the code of a requestable financing plan.
-	PlanCode string `json:"plan_code" binding:"required,max=64" example:"pay_in_4_upfront"`
+	PlanCode  string                       `json:"plan_code" binding:"required,max=64" example:"pay_in_4_upfront"`
+	VersionID model.FinancingPlanVersionID `json:"financing_plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
+	CommandID uuid.UUID                    `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
 }
 
 // requestChannelRequest is the merchant purchase channel eligibility request body.
@@ -36,6 +38,12 @@ type decideRequest struct {
 	ReasonCodes []string `json:"reason_codes,omitempty" binding:"max=20" example:"DOCUMENTS_VERIFIED"`
 }
 
+type decideFinancingRequest struct {
+	VersionID   model.FinancingPlanVersionID `json:"financing_plan_version_id" binding:"required" swaggertype:"string" format:"uuid"`
+	CommandID   uuid.UUID                    `json:"command_id" binding:"required" swaggertype:"string" format:"uuid"`
+	ReasonCodes []string                     `json:"reason_codes,omitempty" binding:"max=20"`
+}
+
 type planResponse struct {
 	ID         model.FinancingPlanID `json:"id" swaggertype:"string" format:"uuid" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"`
 	Code       string                `json:"code" example:"pay_in_4_upfront"`
@@ -49,13 +57,14 @@ type ruleResponse struct {
 }
 
 type financingEligibilityResponse struct {
-	ID                model.MerchantFinancingEligibilityID `json:"id" swaggertype:"string" format:"uuid"`
-	MerchantProfileID model.MerchantProfileID              `json:"merchant_profile_id" swaggertype:"string" format:"uuid"`
-	FinancingPlanID   model.FinancingPlanID                `json:"financing_plan_id" swaggertype:"string" format:"uuid"`
-	Status            model.EligibilityStatus              `json:"status" swaggertype:"string" enums:"requested,approved,suspended,revoked,rejected" example:"requested"`
-	RequestedAt       time.Time                            `json:"requested_at" example:"2026-12-05T10:00:00Z"`
-	DecidedAt         *time.Time                           `json:"decided_at,omitempty" example:"2026-12-05T10:05:00Z"`
-	UpdatedAt         time.Time                            `json:"updated_at" example:"2026-12-05T10:05:00Z"`
+	ID                     model.MerchantFinancingEligibilityID `json:"id" swaggertype:"string" format:"uuid"`
+	MerchantProfileID      model.MerchantProfileID              `json:"merchant_profile_id" swaggertype:"string" format:"uuid"`
+	FinancingPlanID        model.FinancingPlanID                `json:"financing_plan_id" swaggertype:"string" format:"uuid"`
+	FinancingPlanVersionID model.FinancingPlanVersionID         `json:"financing_plan_version_id" swaggertype:"string" format:"uuid"`
+	Status                 model.EligibilityStatus              `json:"status" swaggertype:"string" enums:"requested,approved,suspended,revoked,rejected" example:"requested"`
+	RequestedAt            time.Time                            `json:"requested_at" example:"2026-12-05T10:00:00Z"`
+	DecidedAt              *time.Time                           `json:"decided_at,omitempty" example:"2026-12-05T10:05:00Z"`
+	UpdatedAt              time.Time                            `json:"updated_at" example:"2026-12-05T10:05:00Z"`
 }
 
 type channelEligibilityResponse struct {
@@ -73,6 +82,9 @@ type catalogEntryResponse struct {
 	InstallmentCount int                           `json:"installment_count" example:"4"`
 	Rule             ruleResponse                  `json:"rule"`
 	Eligibility      *financingEligibilityResponse `json:"eligibility,omitempty"`
+	VersionID        model.FinancingPlanVersionID  `json:"financing_plan_version_id" swaggertype:"string" format:"uuid"`
+	Approved         bool                          `json:"approved" example:"false"`
+	Enabled          bool                          `json:"enabled" example:"false"`
 }
 
 // financingRequestResponse is the result of a financing eligibility request.
@@ -103,13 +115,14 @@ type channelDecisionResponse struct {
 
 func toFinancingEligibility(eligibility model.MerchantFinancingEligibility) financingEligibilityResponse {
 	return financingEligibilityResponse{
-		ID:                eligibility.ID,
-		MerchantProfileID: eligibility.MerchantProfileID,
-		FinancingPlanID:   eligibility.FinancingPlanID,
-		Status:            eligibility.Status,
-		RequestedAt:       eligibility.RequestedAt,
-		DecidedAt:         eligibility.DecidedAt,
-		UpdatedAt:         eligibility.UpdatedAt,
+		ID:                     eligibility.ID,
+		MerchantProfileID:      eligibility.MerchantProfileID,
+		FinancingPlanID:        eligibility.FinancingPlanID,
+		FinancingPlanVersionID: eligibility.FinancingPlanVersionID,
+		Status:                 eligibility.Status,
+		RequestedAt:            eligibility.RequestedAt,
+		DecidedAt:              eligibility.DecidedAt,
+		UpdatedAt:              eligibility.UpdatedAt,
 	}
 }
 
@@ -137,6 +150,9 @@ func toCatalogResponse(entries []merchanteligibilityuc.CatalogEntry) []catalogEn
 				CreditKind: entry.Plan.CreditKind,
 			},
 			InstallmentCount: entry.InstallmentCount,
+			VersionID:        entry.VersionID,
+			Approved:         entry.Approved,
+			Enabled:          entry.Enabled,
 			Rule: ruleResponse{
 				Visible:     entry.Rule.Visible,
 				Requestable: entry.Rule.Requestable,

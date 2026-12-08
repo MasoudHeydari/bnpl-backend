@@ -2,6 +2,7 @@ package merchanteligibilityuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -9,86 +10,121 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// ListCatalog lists the active financing plans visible to the authenticated
-// merchant with the catalog rule (visible / requestable) and the merchant's
-// own eligibility per plan.
-//
-// Monthly (pay_next_month) plans are listed as visible but not requestable.
-// A merchant without a profile still sees the catalog, without eligibilities.
-// An empty catalog is a successful empty list.
+// ListCatalog reports discovery, application, merchant approval and local
+// purchase readiness separately in one PostgreSQL snapshot. It never grants
+// a checkout or bypasses the customer's Policy Maker and channel admission.
 func (uc *UseCase) ListCatalog(ctx context.Context, input ListCatalogInput) ([]CatalogEntry, error) {
 	const op = "merchanteligibilityuc.UseCase.ListCatalog"
-
 	merchantID, err := merchantFromAuth(op, input.Auth)
 	if err != nil {
 		return nil, err
 	}
 
 	entries := []CatalogEntry{}
-
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		profileQ := uc.merchantProfile.Conn(conn)
-		planQ := uc.financingPlan.Conn(conn)
-		eligibilityQ := uc.financingEligible.Conn(conn)
-
-		plans, err := planQ.List(ctx, repo.FinancingPlanListFilter{
-			Status: model.ActiveFinancingPlanStatus,
-			Limit:  maxCatalogPlans,
-		})
-		if err != nil {
-			return fmt.Errorf("%s: list financing plans: %w", op, err)
-		}
-
-		byPlan := map[model.FinancingPlanID]model.MerchantFinancingEligibility{}
-
-		profile, err := profileQ.GetByMerchantID(ctx, merchantID)
-		switch {
-		case err == nil:
-			eligibilities, listErr := eligibilityQ.ListByMerchantProfileID(ctx, profile.ID, "")
-			if listErr != nil {
-				return fmt.Errorf("%s: list eligibilities: %w", op, listErr)
-			}
-
-			for _, eligibility := range eligibilities {
-				byPlan[eligibility.FinancingPlanID] = eligibility
-			}
-
-		case cerr.IsCode(err, cerr.CodeResourceNotFound):
-			// No BNPL profile yet: the catalog is still visible.
-
-		default:
-			return fmt.Errorf("%s: load merchant profile: %w", op, err)
-		}
-
-		for _, plan := range plans {
-			version, err := planQ.GetVersionByNumber(ctx, plan.ID, plan.CurrentVersion)
+		return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
+			planQ := uc.financingPlan.Tx(tx)
+			plans, err := planQ.List(ctx, repo.FinancingPlanListFilter{Status: model.ActiveFinancingPlanStatus, CatalogVisibleOnly: true, Limit: maxCatalogPlans})
 			if err != nil {
-				return fmt.Errorf("%s: load plan version: %w", op, err)
+				return fmt.Errorf("%s: list financing plans: %w", op, err)
 			}
 
-			rule := model.CatalogRuleForFinancingPlan(plan, version.InstallmentCount)
-			if !rule.Visible {
-				continue
+			type versionKey struct {
+				plan    model.FinancingPlanID
+				version model.FinancingPlanVersionID
+			}
+			byVersion := make(map[versionKey]model.MerchantFinancingEligibility)
+			profile, err := uc.merchantProfile.Tx(tx).GetByMerchantID(ctx, merchantID)
+			if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				return fmt.Errorf("%s: load merchant profile: %w", op, err)
+			}
+			hasProfile := err == nil
+			localReady := false
+			if hasProfile {
+				rows, err := uc.financingEligible.Tx(tx).ListByMerchantProfileID(ctx, profile.ID, "")
+				if err != nil {
+					return fmt.Errorf("%s: list exact merchant eligibilities: %w", op, err)
+				}
+
+				for _, row := range rows {
+					byVersion[versionKey{row.FinancingPlanID, row.FinancingPlanVersionID}] = row
+				}
+
+				if profile.Status.IsActive() && (profile.CommercialStatus == model.UnspecifiedMerchantCommercialStatus ||
+					profile.CommercialStatus == model.ActiveMerchantCommercialStatus) {
+					localReady, err = uc.catalogLocalReady(ctx, tx, profile.ID)
+					if err != nil {
+						return err
+					}
+				}
 			}
 
-			entry := CatalogEntry{
-				Plan:             plan,
-				InstallmentCount: version.InstallmentCount,
-				Rule:             rule,
+			for _, plan := range plans {
+				if !plan.CatalogVisible {
+					continue
+				}
+
+				version, err := planQ.GetVersionByNumber(ctx, plan.ID, plan.CurrentVersion)
+				if err != nil {
+					return fmt.Errorf("%s: load current plan version: %w", op, err)
+				}
+
+				rule := model.CatalogRuleForFinancingPlan(plan, version)
+				if !rule.Visible {
+					continue
+				}
+
+				scheduleErr := version.ValidateExecutableCheckoutSchedule(plan.CreditKind)
+				if scheduleErr != nil && !errors.Is(scheduleErr, model.ErrFinancingPlanScheduleUnsupported) {
+					return fmt.Errorf("%s: malformed published financing plan schedule: %w", op, scheduleErr)
+				}
+
+				executable := scheduleErr == nil
+				rule.Requestable = rule.Requestable && executable && hasProfile && !profile.Status.IsTerminal()
+				entry := CatalogEntry{Plan: plan, VersionID: version.ID, InstallmentCount: version.InstallmentCount, Rule: rule}
+				if row, ok := byVersion[versionKey{plan.ID, version.ID}]; ok {
+					entry.Eligibility = &row
+					entry.Approved = row.AllowsVersion(profile.ID, plan.ID, version.ID)
+				}
+
+				entry.Enabled = entry.Approved && localReady && executable && plan.CreditKind.IsEnabled()
+				entries = append(entries, entry)
 			}
 
-			if eligibility, ok := byPlan[plan.ID]; ok {
-				entry.Eligibility = &eligibility
-			}
-
-			entries = append(entries, entry)
-		}
-
-		return nil
+			return nil
+		})
 	})
 	if err != nil {
 		return nil, err
 	}
-
 	return entries, nil
+}
+
+func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant model.MerchantProfileID) (bool, error) {
+	at := uc.clock.Now().UTC()
+	agreement, err := uc.agreements.Tx(tx).FindEffectiveForMerchant(ctx, merchant, model.MerchantCooperationAgreementType, at)
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("catalog cooperation agreement: %w", err)
+	}
+
+	if !agreement.IsEffectiveAt(at) {
+		return false, nil
+	}
+
+	channels, err := uc.channelEligible.Tx(tx).ListByMerchantProfileID(ctx, merchant, model.ApprovedEligibilityStatus)
+	if err != nil {
+		return false, fmt.Errorf("catalog purchase channels: %w", err)
+	}
+
+	for _, channel := range channels {
+		if channel.IsApproved() && channel.Channel.IsValid() {
+			return true, nil
+		}
+	}
+
+	return false, nil
 }

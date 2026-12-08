@@ -37,7 +37,7 @@ func TestSigningAuthorityStatusCanTransitionTo(t *testing.T) {
 	)
 
 	allowed := map[model.SigningAuthorityStatus][]model.SigningAuthorityStatus{
-		pending:  {approved, rejected, revoked},
+		pending:  {approved, rejected, revoked, expired},
 		approved: {expired, revoked},
 		rejected: {},
 		expired:  {},
@@ -123,7 +123,7 @@ func TestSigningAuthorityValidate(t *testing.T) {
 	}
 }
 
-func TestSigningAuthorityCanSign(t *testing.T) {
+func TestSigningAuthorityHasPartyBinding(t *testing.T) {
 	t.Parallel()
 
 	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -136,14 +136,14 @@ func TestSigningAuthorityCanSign(t *testing.T) {
 
 	inside := from.Add(24 * time.Hour)
 
-	require.True(t, authority.CanSign(authority.SubjectID, authority.PartyType, authority.PartyID, inside))
+	require.True(t, authority.HasPartyBinding(authority.SubjectID, authority.PartyType, authority.PartyID, inside))
 	require.True(t, authority.IsValidAt(from))
 	require.False(t, authority.IsValidAt(from.Add(-time.Second)))
 	require.False(t, authority.IsValidAt(to))
 
-	require.False(t, authority.CanSign(model.SubjectID(uuid.New()), authority.PartyType, authority.PartyID, inside), "other subject")
-	require.False(t, authority.CanSign(authority.SubjectID, authority.PartyType, uuid.New(), inside), "other party")
-	require.False(t, authority.CanSign(authority.SubjectID, model.BusinessPartnerAgreementPartyType, authority.PartyID, inside), "other party type")
+	require.False(t, authority.HasPartyBinding(model.SubjectID(uuid.New()), authority.PartyType, authority.PartyID, inside), "other subject")
+	require.False(t, authority.HasPartyBinding(authority.SubjectID, authority.PartyType, uuid.New(), inside), "other party")
+	require.False(t, authority.HasPartyBinding(authority.SubjectID, model.BusinessPartnerAgreementPartyType, authority.PartyID, inside), "other party type")
 
 	for _, status := range []model.SigningAuthorityStatus{
 		model.PendingReviewSigningAuthorityStatus,
@@ -154,7 +154,7 @@ func TestSigningAuthorityCanSign(t *testing.T) {
 		notApproved := authority
 		notApproved.Status = status
 
-		require.Falsef(t, notApproved.CanSign(authority.SubjectID, authority.PartyType, authority.PartyID, inside), "status %s", status)
+		require.Falsef(t, notApproved.HasPartyBinding(authority.SubjectID, authority.PartyType, authority.PartyID, inside), "status %s", status)
 	}
 
 	openEnded := authority

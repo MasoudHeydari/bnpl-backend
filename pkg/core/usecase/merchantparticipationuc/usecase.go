@@ -12,6 +12,8 @@ import (
 
 // UseCase manages merchant participation requests.
 type UseCase struct {
+	agreements              repo.Agreement
+	statusWriter            repo.MerchantParticipationStatusWriter
 	pool                    repo.Pool
 	requests                repo.MerchantParticipationRequest
 	merchantProfile         repo.MerchantProfile
@@ -21,6 +23,9 @@ type UseCase struct {
 	fingerprintHasher       fingerprint.Hasher
 	ids                     identifier.Generator
 	clock                   clock.Clock
+	commandReceipts         repo.CommandReceipts
+	versions                repo.MerchantReferenceVersions
+	evidence                repo.ManagedPolicy
 	notificationDestination string
 }
 
@@ -41,6 +46,9 @@ func New(
 	ids identifier.Generator,
 	clk clock.Clock,
 	notificationDestination string,
+	commandReceipts repo.CommandReceipts,
+	versions repo.MerchantReferenceVersions,
+	evidence repo.ManagedPolicy,
 ) (*UseCase, error) {
 	const op = "merchantparticipationuc.New"
 
@@ -80,7 +88,14 @@ func New(
 		return nil, fmt.Errorf("%s: clock is required", op)
 	}
 
+	if commandReceipts == nil || versions == nil || evidence == nil {
+		return nil, fmt.Errorf("%s: command receipts, commercial versions, and Decision evidence are required", op)
+	}
+
 	return &UseCase{
+		commandReceipts:         commandReceipts,
+		versions:                versions,
+		evidence:                evidence,
 		pool:                    pool,
 		requests:                requests,
 		merchantProfile:         merchantProfile,

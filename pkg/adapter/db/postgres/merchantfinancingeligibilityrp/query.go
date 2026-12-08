@@ -10,13 +10,14 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-const uniqueFinancingEligibilityConstraint = "uq_merchant_financing_eligibilities_merchant_plan"
+const uniqueFinancingEligibilityConstraint = "uq_mfe_merchant_plan_version"
 
 // eligibilityColumns is the shared projection used by all queries.
 const eligibilityColumns = `
 	id,
 	merchant_profile_id,
 	financing_plan_id,
+	financing_plan_version_id,
 	status,
 	last_decision_id,
 	requested_at,
@@ -26,12 +27,13 @@ const eligibilityColumns = `
 `
 
 // Create inserts a new eligibility and returns the persisted row. A duplicate
-// (merchant, plan) pair is reported as a conflict.
+// (merchant, plan, version) tuple is reported as a conflict.
 func Create[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantProfileID model.MerchantProfileID,
 	financingPlanID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 	status model.EligibilityStatus,
 	requestedAt time.Time,
 ) (model.MerchantFinancingEligibility, error) {
@@ -50,12 +52,13 @@ func Create[Q postgres.Queryer](
 INSERT INTO merchant_financing_eligibilities (
 	merchant_profile_id,
 	financing_plan_id,
+	financing_plan_version_id,
 	status,
 	requested_at,
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $4, $4)
+VALUES ($1, $2, $3, $4, $5, $5, $5)
 RETURNING` + eligibilityColumns
 
 	eligibility, err := postgres.QueryOne[model.MerchantFinancingEligibility](
@@ -65,6 +68,7 @@ RETURNING` + eligibilityColumns
 		query,
 		merchantProfileID,
 		financingPlanID,
+		versionID,
 		status,
 		requestedAt,
 	)
@@ -90,16 +94,17 @@ func GetByID[Q postgres.Queryer](
 	return postgres.QueryOne[model.MerchantFinancingEligibility](ctx, q, "get merchant financing eligibility by id", query, id)
 }
 
-// GetByMerchantAndPlan returns the eligibility of one merchant for one plan.
-func GetByMerchantAndPlan[Q postgres.Queryer](
+// GetByMerchantAndPlanVersion returns the eligibility of one merchant for one exact published version.
+func GetByMerchantAndPlanVersion[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantProfileID model.MerchantProfileID,
 	financingPlanID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 ) (model.MerchantFinancingEligibility, error) {
 	const query = `SELECT` + eligibilityColumns + `
 FROM merchant_financing_eligibilities
-WHERE merchant_profile_id = $1 AND financing_plan_id = $2`
+WHERE merchant_profile_id = $1 AND financing_plan_id = $2 AND financing_plan_version_id = $3`
 
 	return postgres.QueryOne[model.MerchantFinancingEligibility](
 		ctx,
@@ -108,19 +113,21 @@ WHERE merchant_profile_id = $1 AND financing_plan_id = $2`
 		query,
 		merchantProfileID,
 		financingPlanID,
+		versionID,
 	)
 }
 
-// LockByMerchantAndPlan returns the eligibility and locks it for update.
-func LockByMerchantAndPlan[Q postgres.Queryer](
+// LockByMerchantAndPlanVersion returns the eligibility and locks it for update.
+func LockByMerchantAndPlanVersion[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantProfileID model.MerchantProfileID,
 	financingPlanID model.FinancingPlanID,
+	versionID model.FinancingPlanVersionID,
 ) (model.MerchantFinancingEligibility, error) {
 	const query = `SELECT` + eligibilityColumns + `
 FROM merchant_financing_eligibilities
-WHERE merchant_profile_id = $1 AND financing_plan_id = $2
+WHERE merchant_profile_id = $1 AND financing_plan_id = $2 AND financing_plan_version_id = $3
 FOR UPDATE`
 
 	return postgres.QueryOne[model.MerchantFinancingEligibility](
@@ -130,6 +137,7 @@ FOR UPDATE`
 		query,
 		merchantProfileID,
 		financingPlanID,
+		versionID,
 	)
 }
 
