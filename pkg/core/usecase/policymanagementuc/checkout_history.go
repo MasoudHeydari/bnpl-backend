@@ -24,8 +24,10 @@ type checkoutHistory struct {
 // WithCheckoutHistory wires repositories before Runtime is shared by the
 // application. Managed replays fail closed if the immutable inputs are absent.
 func (r *Runtime) WithCheckoutHistory(allocations repo.CheckoutDecisionAllocation, plans repo.FinancingPlan) error {
+	const op = "policymanagementuc.Runtime.WithCheckoutHistory"
+
 	if allocations == nil || plans == nil {
-		return fmt.Errorf("checkout history requires allocation and financing plan repositories")
+		return fmt.Errorf("%s: checkout history requires allocation and financing plan repositories", op)
 	}
 
 	r.checkoutHistory = checkoutHistory{allocations: allocations, plans: plans}
@@ -60,7 +62,14 @@ func (r *Runtime) HistoricalCheckoutForDecision(ctx context.Context, scope repo.
 		return nil, fmt.Errorf("%s: existing connection or transaction required", op)
 	}
 
-	evaluator, err := buildHistoricalEvaluator[configured.Evaluator](ctx, r, scope, configured.FamilyCode, ref, nil)
+	evaluator, err := buildHistoricalEvaluator[configured.Evaluator](
+		ctx,
+		r,
+		scope,
+		configured.FamilyCode,
+		ref,
+		nil,
+	)
 	if err != nil {
 		return nil, err
 	}

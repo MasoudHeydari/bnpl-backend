@@ -55,11 +55,23 @@ func BuildEvaluator[T any](r *Registry, key EvaluatorKey, ref policy.Ref, raw js
 		}
 	}
 
-	return zero, fmt.Errorf("%w: family=%s schema=%d evaluator=%s", ErrEvaluatorUnavailable, key.Code, key.SchemaVersion, key.EvaluatorVersion)
+	return zero, fmt.Errorf(
+		"%w: family=%s schema=%d evaluator=%s",
+		ErrEvaluatorUnavailable,
+		key.Code,
+		key.SchemaVersion,
+		key.EvaluatorVersion,
+	)
 }
 
 // BuildCandidate uses the identity stamped on the selected durable assignment.
 func BuildCandidate[T any](r *Registry, c Candidate, location *time.Location) (T, error) {
 	key := EvaluatorKey{Code: c.Family, SchemaVersion: c.SchemaVersion, EvaluatorVersion: c.EvaluatorVersion}
-	return BuildEvaluator[T](r, key, policy.Ref{ID: c.PolicyID, Version: c.Version}, c.Configuration, location)
+	return BuildEvaluator[T](
+		r,
+		key,
+		policy.Ref{ID: c.PolicyID, Version: c.Version},
+		c.Configuration,
+		location,
+	)
 }

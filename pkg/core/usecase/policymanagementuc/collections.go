@@ -50,5 +50,12 @@ func (r *Runtime) HistoricalCollections(ctx context.Context, q repo.Queryer, leg
 // CollectionsTerms loads the exact evaluator recorded on an existing obligation.
 func (r *Runtime) CollectionsTerms(ctx context.Context, q repo.Queryer, id, version string, loc *time.Location) (collections.ManagedPolicy, error) {
 	ref := policy.Ref{ID: id, Version: version}
-	return buildHistoricalEvaluator[collections.ManagedPolicy](ctx, r, q, v3.FamilyCode, ref, loc)
+	return buildHistoricalEvaluator[collections.ManagedPolicy](
+		ctx,
+		r,
+		q,
+		v3.FamilyCode,
+		ref,
+		loc,
+	)
 }

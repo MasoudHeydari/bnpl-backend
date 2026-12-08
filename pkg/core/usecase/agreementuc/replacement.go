@@ -10,32 +10,22 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// WithLifecycleRepositories supplies the shared agreement command receipt
-// store and the merchant admission fence. Wire before registering routes.
-func (uc *UseCase) WithLifecycleRepositories(profiles repo.MerchantProfile, receipts repo.CommandReceipts) error {
-	if profiles == nil || receipts == nil {
-		return fmt.Errorf("agreement lifecycle requires merchant profiles and command receipts")
-	}
-
-	uc.merchantProfiles = profiles
-	uc.commandReceipts = receipts
-	return nil
-}
-
-// fenceAgreementParty shares the same mutation lock with the relevant
-// existing capacity or merchant-admission gate. No external service is used.
 func (uc *UseCase) fenceAgreementParty(ctx context.Context, tx repo.Tx, agreement model.Agreement) error {
+	const op = "agreementuc.UseCase.fenceAgreementParty"
+
 	switch {
 	case agreement.AgreementType == model.OrganizationalCreditGuaranteeAgreementType && agreement.BusinessPartnerID != nil:
-		_, err := uc.guaranteeAccounts.Tx(tx).LockBusinessPartner(ctx, *agreement.BusinessPartnerID)
+		guaranteeAccountsQ := uc.guaranteeAccounts.Tx(tx)
+		_, err := guaranteeAccountsQ.LockBusinessPartner(ctx, *agreement.BusinessPartnerID)
 		return err
 
-	case agreement.AgreementType == model.MerchantCooperationAgreementType && agreement.MerchantProfileID != nil && uc.merchantProfiles != nil:
-		_, err := uc.merchantProfiles.Tx(tx).LockByID(ctx, *agreement.MerchantProfileID)
+	case agreement.AgreementType == model.MerchantCooperationAgreementType && agreement.MerchantProfileID != nil:
+		merchantProfilesQ := uc.merchantProfiles.Tx(tx)
+		_, err := merchantProfilesQ.LockByID(ctx, *agreement.MerchantProfileID)
 		return err
 
 	default:
-		return cerr.InternalError(fmt.Errorf("agreement has no configured party fence"))
+		return cerr.InternalError(fmt.Errorf("%s: agreement has no configured party fence", op))
 	}
 }
 
@@ -46,7 +36,8 @@ func (uc *UseCase) validateAgreementLineage(ctx context.Context, tx repo.Tx, suc
 		return err
 	}
 
-	_, err := governingPredecessor(ctx, uc.agreements.Tx(tx), successor)
+	agreementsQ := uc.agreements.Tx(tx)
+	_, err := governingPredecessor(ctx, agreementsQ, successor)
 	return err
 }
 
@@ -102,7 +93,8 @@ func (uc *UseCase) activateAcceptedAgreement(
 	}
 
 	if successor.BusinessPartnerID != nil {
-		accounts, err := uc.guaranteeAccounts.Tx(tx).ListOrganizationalByBusinessPartner(
+		guaranteeAccountsQ2 := uc.guaranteeAccounts.Tx(tx)
+		accounts, err := guaranteeAccountsQ2.ListOrganizationalByBusinessPartner(
 			ctx, *successor.BusinessPartnerID, successor.GuaranteedLimitCurrency,
 		)
 		if err != nil {
@@ -113,7 +105,11 @@ func (uc *UseCase) activateAcceptedAgreement(
 		// retain their signed guarantee; an overcommitted successor fails
 		// closed in credit grant and checkout until obligations run down.
 		if _, err := model.ComputeProjectedGuaranteeCapacity(
-			successor.GuaranteedLimitMinor, successor.GuaranteedLimitCurrency, accounts, now, nil,
+			successor.GuaranteedLimitMinor,
+			successor.GuaranteedLimitCurrency,
+			accounts,
+			now,
+			nil,
 		); err != nil {
 			return model.Agreement{}, fmt.Errorf("validate legal guarantee commitments at cutover: %w", err)
 		}
@@ -125,5 +121,11 @@ func (uc *UseCase) activateAcceptedAgreement(
 		}
 	}
 
-	return q.UpdateStatus(ctx, successor.ID, model.ActiveAgreementStatus, &decisionID, now)
+	return q.UpdateStatus(
+		ctx,
+		successor.ID,
+		model.ActiveAgreementStatus,
+		&decisionID,
+		now,
+	)
 }

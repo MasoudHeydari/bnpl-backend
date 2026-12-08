@@ -34,22 +34,44 @@ import (
 
 func newAgreementLineageUseCase(t *testing.T, f *fixture, at time.Time) *agreementuc.UseCase {
 	t.Helper()
-	uc, err := agreementuc.New(f.pool, agreementrp.New(), creditaccountrp.NewGuaranteeRepo(),
-		signingauthorityrp.New(), decisionrp.New(), storagenoop.New(), pdfnoop.New(), uuidgen.New(),
-		sha256fingerprint.New(), adapterclock.NewFixed(at, time.UTC), model.DevelopmentRuntimeEnvironment)
+	uc, err := agreementuc.New(
+		f.pool,
+		agreementrp.New(),
+		creditaccountrp.NewGuaranteeRepo(),
+		signingauthorityrp.New(),
+		decisionrp.New(),
+		storagenoop.New(),
+		pdfnoop.New(),
+		uuidgen.New(),
+		sha256fingerprint.New(),
+		adapterclock.NewFixed(at, time.UTC),
+		model.DevelopmentRuntimeEnvironment,
+		merchantprofilerp.New(),
+		commandreceiptrp.New(),
+		generationDisabled{},
+	)
 	require.NoError(t, err)
-	require.NoError(t, uc.WithLifecycleRepositories(merchantprofilerp.New(), commandreceiptrp.New()))
 	return uc
 }
 
 func (f *guaranteeFixture) pendingSuccessor(t *testing.T, from, to *time.Time, kind string, predecessor model.AgreementID, limit uint64) model.AgreementID {
 	t.Helper()
 	id := model.AgreementID(uuid.New())
-	f.exec(t, `INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,business_partner_id,status,
+	f.exec(
+		t,
+		`INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,business_partner_id,status,
 	   guaranteed_limit_minor,guaranteed_limit_currency,document_storage_key,document_sha256,created_by,created_at,updated_at,change_kind,predecessor_id,valid_from,valid_to)
 	 SELECT $1,agreement_type,template_id,template_version,party_type,business_partner_id,'pending_acceptance',$2,
 	  guaranteed_limit_currency,'successors/' || ($1::uuid)::text || '.pdf',document_sha256,created_by,$3,$3,$4,id,$6,$7
-	  FROM agreements WHERE id=$5`, id, limit, f.now, kind, predecessor, from, to)
+	  FROM agreements WHERE id=$5`,
+		id,
+		limit,
+		f.now,
+		kind,
+		predecessor,
+		from,
+		to,
+	)
 	return id
 }
 
@@ -82,7 +104,14 @@ func (f *guaranteeFixture) effective(t *testing.T, at time.Time) []model.Agreeme
 func TestPostgreSQLAgreementExplicitCutoverDoesNotResurrect(t *testing.T) {
 	f := makeGuaranteeFixture(t, model.IRRCurrency, 100)
 	start, end := f.now.Add(time.Hour), f.now.Add(2*time.Hour)
-	next := f.pendingSuccessor(t, &start, &end, "addendum", f.guarantee, 90)
+	next := f.pendingSuccessor(
+		t,
+		&start,
+		&end,
+		"addendum",
+		f.guarantee,
+		90,
+	)
 	old, err := f.sign(t, f.agreements, next)
 	require.NoError(t, err)
 	require.Equal(t, model.PendingAcceptanceAgreementStatus, old.Agreement.Status)
@@ -146,18 +175,39 @@ func TestPostgreSQLAgreementHeadRejectsUnrelatedSuccessorAndOrphanHandoff(t *tes
 		{"overlapping renewal", "IRR", "renewal"},
 	} {
 		t.Run(variant.cause, func(t *testing.T) {
-			_, err := f.pool.Exec(f.ctx, `INSERT INTO agreements(agreement_type,template_id,template_version,party_type,business_partner_id,
+			_, err := f.pool.Exec(
+				f.ctx,
+				`INSERT INTO agreements(agreement_type,template_id,template_version,party_type,business_partner_id,
 			   status,guaranteed_limit_minor,guaranteed_limit_currency,created_by,change_kind,predecessor_id,valid_from)
 			  SELECT agreement_type,template_id,template_version,party_type,business_partner_id,'draft',100,$2,created_by,$3,id,$4
-			  FROM agreements WHERE id=$1`, f.guarantee, variant.currency, variant.kind, f.now)
+			  FROM agreements WHERE id=$1`,
+				f.guarantee,
+				variant.currency,
+				variant.kind,
+				f.now,
+			)
 			asPGError(err, "23514")
 		})
 	}
 
 	// Two pending replacements can be drafted; only one accepted lineage can
 	// become authoritative. Retry on the loser does not switch the winner.
-	a := f.pendingSuccessor(t, nil, nil, "replacement", f.guarantee, 100)
-	b := f.pendingSuccessor(t, nil, nil, "replacement", f.guarantee, 120)
+	a := f.pendingSuccessor(
+		t,
+		nil,
+		nil,
+		"replacement",
+		f.guarantee,
+		100,
+	)
+	b := f.pendingSuccessor(
+		t,
+		nil,
+		nil,
+		"replacement",
+		f.guarantee,
+		120,
+	)
 	first, err := f.sign(t, f.agreements, a)
 	require.NoError(t, err)
 	require.Equal(t, model.ActiveAgreementStatus, first.Agreement.Status)
@@ -174,26 +224,75 @@ func TestPostgreSQLAgreementMerchantRenewalHasOneGoverningHead(t *testing.T) {
 	f := newFixture(t, true)
 	merchant, signingSubject, first, renewal := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	digest := strings.Repeat("a", 64)
-	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		12,
+		8,
+		12,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	cutover := now.Add(time.Hour)
 	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction)
 	  VALUES($1,$2,'Renewal fixture','active','low',12,'IR')`, merchant, uuid.New())
 	var authority uuid.UUID
-	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT seed_test_signing_authority($1,$2,'merchant','merchant_cooperation',NULL,$3)`,
-		merchant, signingSubject, now.Add(-time.Hour)).Scan(&authority))
-	f.exec(t, `INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,merchant_profile_id,status,
+	require.NoError(t, f.pool.Pool.QueryRow(
+		f.ctx,
+		`SELECT seed_test_signing_authority($1,$2,'merchant','merchant_cooperation',NULL,$3)`,
+		merchant,
+		signingSubject,
+		now.Add(-time.Hour),
+	).Scan(&authority))
+	f.exec(
+		t,
+		`INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,merchant_profile_id,status,
 	   document_storage_key,document_sha256,created_by,created_at,updated_at,valid_from,valid_to)
 	   VALUES($1,'merchant_cooperation','a1111111-1111-4111-8111-111111111101',1,'merchant',$2,'pending_acceptance',
-	   'merchant-original.pdf',$3,$4,$5,$5,$5,$6)`, first, merchant, digest, signingSubject, now, cutover)
-	f.exec(t, `INSERT INTO agreement_acceptances(agreement_id,signer_subject_id,signing_authority_id,document_sha256,template_version,accepted_at)
-	  VALUES($1,$2,$3,$4,1,$5)`, first, signingSubject, authority, digest, now)
+	   'merchant-original.pdf',$3,$4,$5,$5,$5,$6)`,
+		first,
+		merchant,
+		digest,
+		signingSubject,
+		now,
+		cutover,
+	)
+	f.exec(
+		t,
+		`INSERT INTO agreement_acceptances(agreement_id,signer_subject_id,signing_authority_id,document_sha256,template_version,accepted_at)
+	  VALUES($1,$2,$3,$4,1,$5)`,
+		first,
+		signingSubject,
+		authority,
+		digest,
+		now,
+	)
 	f.exec(t, `UPDATE agreements SET status='active',governing_since=$2,updated_at=$2 WHERE id=$1`, first, now)
-	f.exec(t, `INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,merchant_profile_id,status,
+	f.exec(
+		t,
+		`INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,merchant_profile_id,status,
 	   document_storage_key,document_sha256,created_by,created_at,updated_at,valid_from,change_kind,predecessor_id)
 	   VALUES($1,'merchant_cooperation','a1111111-1111-4111-8111-111111111101',1,'merchant',$2,'pending_acceptance',
-	   'merchant-renewal.pdf',$3,$4,$5,$5,$6,'renewal',$7)`, renewal, merchant, digest, signingSubject, now, cutover, first)
-	f.exec(t, `INSERT INTO agreement_acceptances(agreement_id,signer_subject_id,signing_authority_id,document_sha256,template_version,accepted_at)
-	  VALUES($1,$2,$3,$4,1,$5)`, renewal, signingSubject, authority, digest, now)
+	   'merchant-renewal.pdf',$3,$4,$5,$5,$6,'renewal',$7)`,
+		renewal,
+		merchant,
+		digest,
+		signingSubject,
+		now,
+		cutover,
+		first,
+	)
+	f.exec(
+		t,
+		`INSERT INTO agreement_acceptances(agreement_id,signer_subject_id,signing_authority_id,document_sha256,template_version,accepted_at)
+	  VALUES($1,$2,$3,$4,1,$5)`,
+		renewal,
+		signingSubject,
+		authority,
+		digest,
+		now,
+	)
 
 	find := func(at time.Time) (found model.Agreement, err error) {
 		err = f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {

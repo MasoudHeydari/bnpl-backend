@@ -21,7 +21,13 @@ import (
 func TestPostgreSQLPolicyMaker_RuntimeSimulationHTTP(t *testing.T) {
 	f := newPolicyFixture(t)
 	_, version := f.newPublished(t, reminderv1.FamilyCode, reminderConfig)
-	saved := f.mustActivate(t, version, "global", "*", 1)
+	saved := f.mustActivate(
+		t,
+		version,
+		"global",
+		"*",
+		1,
+	)
 	before := f.scalar(t, "SELECT count(*) FROM decisions")
 	router := gin.New()
 	policymanagementrs.Register(router.Group("/api/v1"), f.uc)

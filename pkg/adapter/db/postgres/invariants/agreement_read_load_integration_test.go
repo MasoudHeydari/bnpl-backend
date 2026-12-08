@@ -46,8 +46,13 @@ func TestPhase3EffectiveAgreementReadLoad(t *testing.T) {
 		merchants[i], agreements[i] = model.MerchantProfileID(merchant), model.AgreementID(agreement)
 	}
 
-	t.Logf("workload=effective agreement lookup merchants=%d workers=%d pool_max=%d duration=%s",
-		sampleSize, workers, f.pool.Pool.Config().MaxConns, duration)
+	t.Logf(
+		"workload=effective agreement lookup merchants=%d workers=%d pool_max=%d duration=%s",
+		sampleSize,
+		workers,
+		f.pool.Pool.Config().MaxConns,
+		duration,
+	)
 	at := time.Now().UTC().Add(time.Second)
 	store := agreementrp.New()
 	for _, rpm := range []int{10_000, 30_000} {
@@ -97,8 +102,14 @@ func TestPhase3EffectiveAgreementReadLoad(t *testing.T) {
 		elapsed := max(time.Since(start), duration)
 		sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
 		p99 := durations[(len(durations)*99+99)/100-1]
-		t.Logf("target_rpm=%d actual_rpm=%.2f completed=%d errors=%d p99=%s",
-			rpm, float64(count)/elapsed.Minutes(), count, faults.Load(), p99)
+		t.Logf(
+			"target_rpm=%d actual_rpm=%.2f completed=%d errors=%d p99=%s",
+			rpm,
+			float64(count)/elapsed.Minutes(),
+			count,
+			faults.Load(),
+			p99,
+		)
 		require.Zero(t, faults.Load())
 	}
 }

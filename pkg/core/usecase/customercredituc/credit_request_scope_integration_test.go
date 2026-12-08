@@ -85,9 +85,14 @@ func newCreditRequestTestPool(t *testing.T, ctx context.Context) *postgres.Pool 
 	require.NoError(t, err)
 	baseline := strings.SplitN(string(ddl), "-- MANAGED DATABASE PERMISSIONS: canonical initial grants (pre-release)", 2)[0]
 	baseline = strings.NewReplacer(
-		"SET search_path TO bnpl;", "SET search_path TO "+schema+";",
-		"bnpl.", schema+".", "pg_catalog, bnpl", "pg_catalog, "+schema,
-		"SET search_path = bnpl, pg_temp", "SET search_path = "+schema+", pg_temp",
+		"SET search_path TO bnpl;",
+		"SET search_path TO "+schema+";",
+		"bnpl.",
+		schema+".",
+		"pg_catalog, bnpl",
+		"pg_catalog, "+schema,
+		"SET search_path = bnpl, pg_temp",
+		"SET search_path = "+schema+", pg_temp",
 	).Replace(baseline)
 	_, err = pool.Exec(ctx, baseline)
 	require.NoError(t, err)
@@ -115,14 +120,39 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 	}
 	_, err := pool.Exec(ctx, "INSERT INTO credit_owners(id,national_code) VALUES($1,$2)", owner.UUID(), identity)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, "INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status) VALUES($1,$2,$3,$4,'IR','active')", customer.UUID(), uuid.New(), external.UUID(), owner.UUID())
+	_, err = pool.Exec(
+		ctx,
+		"INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status) VALUES($1,$2,$3,$4,'IR','active')",
+		customer.UUID(),
+		uuid.New(),
+		external.UUID(),
+		owner.UUID(),
+	)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, "INSERT INTO business_partners(id,external_organization_id,display_name,status) VALUES($1,$2,'test partner','active')", partner, uuid.New())
 	require.NoError(t, err)
 	decision := func(ctx context.Context, tx repo.Tx, dt model.DecisionType, tt model.DecisionTargetType, id uuid.UUID, outcome model.DecisionOutcome, reason string, prior *model.DecisionID) (model.Decision, error) {
 		actor := uuid.New()
-		return decisions.Tx(tx).Create(ctx, dt, tt, id, outcome, []string{reason}, "business-partner-membership", "v1",
-			model.IRJurisdiction, model.AdminDecisionActorType, &actor, prior, nil, nil, now, now, "", "")
+		return decisions.Tx(tx).Create(
+			ctx,
+			dt,
+			tt,
+			id,
+			outcome,
+			[]string{reason},
+			"business-partner-membership",
+			"v1",
+			model.IRJurisdiction,
+			model.AdminDecisionActorType,
+			&actor,
+			prior,
+			nil,
+			nil,
+			now,
+			now,
+			"",
+			"",
+		)
 	}
 	insert := func() model.CreditRequest {
 		var r model.CreditRequest
@@ -176,23 +206,53 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 				return err
 			}
 
-			eligible, err := decision(ctx, tx, model.EligibilityDecisionType, model.CreditOwnerDecisionTargetType,
-				owner.UUID(), model.ApprovedDecisionOutcome, "MEMBERSHIP_ELIGIBILITY_APPROVED", nil)
+			eligible, err := decision(
+				ctx,
+				tx,
+				model.EligibilityDecisionType,
+				model.CreditOwnerDecisionTargetType,
+				owner.UUID(),
+				model.ApprovedDecisionOutcome,
+				"MEMBERSHIP_ELIGIBILITY_APPROVED",
+				nil,
+			)
 			if err != nil {
 				return err
 			}
 
-			if _, err = tx.Exec(ctx, "INSERT INTO business_partner_membership_eligibilities(decision_id,business_partner_id,credit_owner_id) VALUES($1,$2,$3)", eligible.ID.UUID(), partner, owner.UUID()); err != nil {
+			if _, err = tx.Exec(
+				ctx,
+				"INSERT INTO business_partner_membership_eligibilities(decision_id,business_partner_id,credit_owner_id) VALUES($1,$2,$3)",
+				eligible.ID.UUID(),
+				partner,
+				owner.UUID(),
+			); err != nil {
 				return err
 			}
 
-			activation, err = decision(ctx, tx, model.CreditScopeDecisionType, model.CreditOwnerDecisionTargetType,
-				owner.UUID(), model.ApprovedDecisionOutcome, "CREDIT_SCOPE_TRANSFERRED_TO_ORGANIZATIONAL", &eligible.ID)
+			activation, err = decision(
+				ctx,
+				tx,
+				model.CreditScopeDecisionType,
+				model.CreditOwnerDecisionTargetType,
+				owner.UUID(),
+				model.ApprovedDecisionOutcome,
+				"CREDIT_SCOPE_TRANSFERRED_TO_ORGANIZATIONAL",
+				&eligible.ID,
+			)
 			if err != nil {
 				return err
 			}
 
-			if _, err = tx.Exec(ctx, "INSERT INTO business_partner_memberships(id,business_partner_id,credit_owner_id,eligibility_decision_id,status,last_decision_id) VALUES($1,$2,$3,$4,'active',$5)", membership.UUID(), partner, owner.UUID(), eligible.ID.UUID(), activation.ID.UUID()); err != nil {
+			if _, err = tx.Exec(
+				ctx,
+				"INSERT INTO business_partner_memberships(id,business_partner_id,credit_owner_id,eligibility_decision_id,status,last_decision_id) VALUES($1,$2,$3,$4,'active',$5)",
+				membership.UUID(),
+				partner,
+				owner.UUID(),
+				eligible.ID.UUID(),
+				activation.ID.UUID(),
+			); err != nil {
 				return err
 			}
 
@@ -255,13 +315,27 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 		}
 
 		var err error
-		suspension, err = decision(ctx, tx, model.RestrictionDecisionType, model.BusinessPartnerMembershipDecisionTargetType,
-			membership.UUID(), model.RestrictedDecisionOutcome, "MEMBERSHIP_SUSPENDED", &activation.ID)
+		suspension, err = decision(
+			ctx,
+			tx,
+			model.RestrictionDecisionType,
+			model.BusinessPartnerMembershipDecisionTargetType,
+			membership.UUID(),
+			model.RestrictedDecisionOutcome,
+			"MEMBERSHIP_SUSPENDED",
+			&activation.ID,
+		)
 		if err != nil {
 			return err
 		}
 
-		_, err = tx.Exec(ctx, "UPDATE business_partner_memberships SET status='suspended',suspended_at=$2,updated_at=$2,last_decision_id=$3 WHERE id=$1", membership.UUID(), now, suspension.ID.UUID())
+		_, err = tx.Exec(
+			ctx,
+			"UPDATE business_partner_memberships SET status='suspended',suspended_at=$2,updated_at=$2,last_decision_id=$3 WHERE id=$1",
+			membership.UUID(),
+			now,
+			suspension.ID.UUID(),
+		)
 		return err
 	}))
 	now = retry.NextAttemptAt.Add(time.Second)
@@ -286,13 +360,27 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 		}
 
 		var err error
-		reactivate, err = decision(ctx, tx, model.RestrictionDecisionType, model.BusinessPartnerMembershipDecisionTargetType,
-			membership.UUID(), model.UnrestrictedDecisionOutcome, "MEMBERSHIP_REACTIVATED", &suspension.ID)
+		reactivate, err = decision(
+			ctx,
+			tx,
+			model.RestrictionDecisionType,
+			model.BusinessPartnerMembershipDecisionTargetType,
+			membership.UUID(),
+			model.UnrestrictedDecisionOutcome,
+			"MEMBERSHIP_REACTIVATED",
+			&suspension.ID,
+		)
 		if err != nil {
 			return err
 		}
 
-		_, err = tx.Exec(ctx, "UPDATE business_partner_memberships SET status='active',suspended_at=NULL,updated_at=$2,last_decision_id=$3 WHERE id=$1", membership.UUID(), now, reactivate.ID.UUID())
+		_, err = tx.Exec(
+			ctx,
+			"UPDATE business_partner_memberships SET status='active',suspended_at=NULL,updated_at=$2,last_decision_id=$3 WHERE id=$1",
+			membership.UUID(),
+			now,
+			reactivate.ID.UUID(),
+		)
 		return err
 	}))
 	require.NoError(t, run(func(ctx context.Context, tx repo.Tx) error {
@@ -308,7 +396,14 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 	// and guarantee ports. Temporary guarantees can replenish; they are not
 	// decisions against the person. A configured explicit denial is different.
 	entryID := uuid.New()
-	_, err = pool.Exec(ctx, "INSERT INTO credit_eligibility_entries(id,national_code,credit_owner_id,created_by,created_at) VALUES($1,$2,$3,'test',$4)", entryID, identity, owner.UUID(), now)
+	_, err = pool.Exec(
+		ctx,
+		"INSERT INTO credit_eligibility_entries(id,national_code,credit_owner_id,created_by,created_at) VALUES($1,$2,$3,'test',$4)",
+		entryID,
+		identity,
+		owner.UUID(),
+		now,
+	)
 	require.NoError(t, err)
 	putRule := func(strategy model.CreditAllocationStrategy, version int64, limit uint64) model.CreditAllocationRule {
 		var rule model.CreditAllocationRule
@@ -387,13 +482,27 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 			return err
 		}
 
-		end, err := decision(ctx, tx, model.MembershipDecisionType, model.BusinessPartnerMembershipDecisionTargetType,
-			membership.UUID(), model.ApprovedDecisionOutcome, "MEMBERSHIP_TERMINATED", &reactivate.ID)
+		end, err := decision(
+			ctx,
+			tx,
+			model.MembershipDecisionType,
+			model.BusinessPartnerMembershipDecisionTargetType,
+			membership.UUID(),
+			model.ApprovedDecisionOutcome,
+			"MEMBERSHIP_TERMINATED",
+			&reactivate.ID,
+		)
 		if err != nil {
 			return err
 		}
 
-		if _, err = tx.Exec(ctx, "UPDATE business_partner_memberships SET status='terminated',terminated_at=$2,updated_at=$2,last_decision_id=$3 WHERE id=$1", membership.UUID(), now, end.ID.UUID()); err != nil {
+		if _, err = tx.Exec(
+			ctx,
+			"UPDATE business_partner_memberships SET status='terminated',terminated_at=$2,updated_at=$2,last_decision_id=$3 WHERE id=$1",
+			membership.UUID(),
+			now,
+			end.ID.UUID(),
+		); err != nil {
 			return err
 		}
 

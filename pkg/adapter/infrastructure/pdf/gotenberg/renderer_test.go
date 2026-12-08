@@ -294,6 +294,7 @@ func TestRenderHTMLCancellationWhileWaitingForSlot(t *testing.T) {
 	<-started
 	select {
 	case <-entered:
+
 	case err := <-first:
 		t.Fatalf("first call did not reserve a live slot: %v", err)
 	}

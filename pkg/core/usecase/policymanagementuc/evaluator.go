@@ -19,9 +19,15 @@ func buildHistoricalEvaluator[T any](ctx context.Context, r *Runtime, q repo.Que
 		return zero, err
 	}
 
-	selected, err := dynamicpolicy.BuildEvaluator[T](r.registry, dynamicpolicy.EvaluatorKey{
-		Code: family, SchemaVersion: v.SchemaVersion, EvaluatorVersion: v.EvaluatorVersion,
-	}, ref, v.Configuration, location)
+	selected, err := dynamicpolicy.BuildEvaluator[T](
+		r.registry,
+		dynamicpolicy.EvaluatorKey{
+			Code: family, SchemaVersion: v.SchemaVersion, EvaluatorVersion: v.EvaluatorVersion,
+		},
+		ref,
+		v.Configuration,
+		location,
+	)
 	if err != nil {
 		return zero, cerr.ServiceUnavailable(fmt.Errorf("build historical policy %s: %w", ref, err))
 	}

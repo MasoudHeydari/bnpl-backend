@@ -104,7 +104,13 @@ func LockCreditState[Q postgres.Queryer](
 	type ownerRow struct {
 		ID model.CreditOwnerID `db:"id"`
 	}
-	row, err := postgres.QueryOne[ownerRow](ctx, q, "lock credit owner", `SELECT id FROM credit_owners WHERE id=$1 FOR UPDATE`, id)
+	row, err := postgres.QueryOne[ownerRow](
+		ctx,
+		q,
+		"lock credit owner",
+		`SELECT id FROM credit_owners WHERE id=$1 FOR UPDATE`,
+		id,
+	)
 	if err != nil {
 		return model.CreditOwnerCreditState{}, err
 	}
@@ -122,7 +128,13 @@ func LockCreditStateByCustomer[Q postgres.Queryer](
 	}
 	const query = `SELECT co.id FROM credit_owners co JOIN customer_profiles cp ON cp.credit_owner_id=co.id
     WHERE cp.id=$1 FOR UPDATE OF co`
-	row, err := postgres.QueryOne[ownerRow](ctx, q, "lock credit owner by customer", query, id)
+	row, err := postgres.QueryOne[ownerRow](
+		ctx,
+		q,
+		"lock credit owner by customer",
+		query,
+		id,
+	)
 	if err != nil {
 		return model.CreditOwnerCreditState{}, err
 	}

@@ -25,7 +25,16 @@ func TestEvaluateHistoricalObligationGroupsAndPinnedOpeningRecoveryGate(t *testi
 	t.Parallel()
 	a := model.InstallmentID(uuid.MustParse("00000000-0000-0000-0000-000000000001"))
 	b := model.InstallmentID(uuid.MustParse("00000000-0000-0000-0000-000000000002"))
-	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		12,
+		8,
+		0,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	base := collectionsv3.New(time.UTC)
 
 	var openingCalls int

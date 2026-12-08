@@ -59,7 +59,13 @@ type decisionEvidence struct {
 }
 
 func (r *Runtime) selectForEvidence(ctx context.Context, tx repo.Tx, family string, facts map[string]condition.Value, scopes ...dynamicpolicy.Scope) (dynamicpolicy.Candidate, EvidenceInput, error) {
-	selection, err := r.Select(ctx, tx, family, facts, scopes...)
+	selection, err := r.Select(
+		ctx,
+		tx,
+		family,
+		facts,
+		scopes...,
+	)
 	if err != nil {
 		return dynamicpolicy.Candidate{}, EvidenceInput{}, err
 	}
@@ -123,7 +129,13 @@ func (in EvidenceInput) freeze() (policyEvidence, error) {
 // It groups all contributing families on that Decision rather than creating a
 // separate Decision per candidate or per installment.
 func (r *Runtime) RecordSelectionEvidence(ctx context.Context, tx repo.Tx, d model.Decision, selections ...EvidenceInput) error {
-	return r.RecordDecisionEvidence(ctx, tx, d, selections, HistoricalEvidence{})
+	return r.RecordDecisionEvidence(
+		ctx,
+		tx,
+		d,
+		selections,
+		HistoricalEvidence{},
+	)
 }
 
 // RecordDecisionEvidence attaches live and inherited provenance to the same
@@ -144,7 +156,13 @@ func (r *Runtime) RecordDecisionEvidence(ctx context.Context, tx repo.Tx, d mode
 		return err
 	}
 
-	return r.recordEvidence(ctx, tx, d, historical.Facts, append(entries, frozen...))
+	return r.recordEvidence(
+		ctx,
+		tx,
+		d,
+		historical.Facts,
+		append(entries, frozen...),
+	)
 }
 
 // HistoricalEvidenceSource identifies the immutable decision that originally
@@ -196,7 +214,13 @@ func HistoricalEvidenceFromError(err error) HistoricalEvidence {
 // contributing historical policy. It never consults today's assignments, and
 // does not invent an assignment for a compiled evaluator.
 func (r *Runtime) RecordHistoricalEvidence(ctx context.Context, tx repo.Tx, d model.Decision, input HistoricalEvidence) error {
-	return r.RecordDecisionEvidence(ctx, tx, d, nil, input)
+	return r.RecordDecisionEvidence(
+		ctx,
+		tx,
+		d,
+		nil,
+		input,
+	)
 }
 
 func (r *Runtime) loadHistoricalEvidence(ctx context.Context, tx repo.Tx, input HistoricalEvidence) ([]policyEvidence, error) {
@@ -228,7 +252,8 @@ func (r *Runtime) loadHistoricalEvidence(ctx context.Context, tx repo.Tx, input 
 		return nil, nil
 	}
 
-	rows, err := r.store.Tx(tx).OriginalDecisionEvidence(ctx, ids)
+	storeQ := r.store.Tx(tx)
+	rows, err := storeQ.OriginalDecisionEvidence(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -380,7 +405,8 @@ func (r *Runtime) RecordCreditAllocationDenial(ctx context.Context, tx repo.Tx, 
 		return err
 	}
 
-	return r.store.Tx(tx).InsertDecisionReason(ctx, model.DecisionReason{
+	storeQ2 := r.store.Tx(tx)
+	return storeQ2.InsertDecisionReason(ctx, model.DecisionReason{
 		DecisionID: d.ID, Sequence: 1, Code: d.ReasonCodes[0], RuleCode: "credit_allocation",
 		RuleVersion: version, Outcome: "failed", Evidence: raw, CreatedAt: at,
 	})
@@ -390,11 +416,13 @@ func (r *Runtime) RecordCreditAllocationDenial(ctx context.Context, tx repo.Tx, 
 // The HTTP resource requires the existing DecisionsReadAny permission.
 func (uc *UseCase) DecisionEvidence(ctx context.Context, id model.DecisionID) (out []model.DecisionReason, err error) {
 	err = uc.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
-		if _, e := uc.decisions.Conn(c).GetByID(ctx, id); e != nil {
+		decisionsQ := uc.decisions.Conn(c)
+		if _, e := decisionsQ.GetByID(ctx, id); e != nil {
 			return e
 		}
 
-		out, err = uc.policies.Conn(c).ListDecisionReasons(ctx, id)
+		policiesQ := uc.policies.Conn(c)
+		out, err = policiesQ.ListDecisionReasons(ctx, id)
 		return err
 	})
 	if err == nil && out == nil {

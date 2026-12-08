@@ -3,6 +3,8 @@
 package commandreceiptrp_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -22,17 +24,41 @@ import (
 	pdfnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 func TestPhase3AgreementTemplateReceiptsDoNotRestoreOldActivation(t *testing.T) {
 	ctx, pool := runtimePool(t)
-	clock := adapterclock.NewFixed(time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC), time.UTC)
+	clock := adapterclock.NewFixed(time.Date(
+		2026,
+		12,
+		8,
+		0,
+		0,
+		0,
+		0,
+		time.UTC,
+	), time.UTC)
 	service := func() *agreementuc.UseCase {
 		t.Helper()
-		uc, err := agreementuc.New(pool, agreementrp.New(), creditaccountrp.NewGuaranteeRepo(), signingauthorityrp.New(), decisionrp.New(), storagenoop.New(), pdfnoop.New(), uuidgen.New(), sha256fingerprint.New(), clock, model.DevelopmentRuntimeEnvironment)
+		uc, err := agreementuc.New(
+			pool,
+			agreementrp.New(),
+			creditaccountrp.NewGuaranteeRepo(),
+			signingauthorityrp.New(),
+			decisionrp.New(),
+			storagenoop.New(),
+			pdfnoop.New(),
+			uuidgen.New(),
+			sha256fingerprint.New(),
+			clock,
+			model.DevelopmentRuntimeEnvironment,
+			merchantprofilerp.New(),
+			commandreceiptrp.New(),
+			generationDisabled{},
+		)
 		require.NoError(t, err)
-		require.NoError(t, uc.WithLifecycleRepositories(merchantprofilerp.New(), commandreceiptrp.New()))
 		return uc
 	}
 	a, b := service(), service()
@@ -83,4 +109,20 @@ func TestPhase3AgreementTemplateReceiptsDoNotRestoreOldActivation(t *testing.T) 
 	first.Scope.TenantID = model.TenantID(uuid.New())
 	_, err = a.ActivateTemplate(ctx, first)
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+}
+
+// generationDisabled explicitly rejects issuance in tests unrelated to document generation.
+type generationDisabled struct{}
+
+func (generationDisabled) ResolveParties(context.Context, agreementuc.GenerateInput) (model.AgreementPartySnapshot, error) {
+	return model.AgreementPartySnapshot{}, errors.New("agreement generation is not part of this test")
+}
+
+func (generationDisabled) MerchantCommercialTerms(
+	context.Context,
+	repo.Tx,
+	agreementuc.GenerateInput,
+	model.AgreementPartySnapshot,
+) (model.MerchantAgreementTerms, error) {
+	return model.MerchantAgreementTerms{}, errors.New("agreement generation is not part of this test")
 }

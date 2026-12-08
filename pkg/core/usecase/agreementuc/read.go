@@ -210,8 +210,14 @@ func (uc *UseCase) authorizePartnerRead(ctx context.Context, id model.BusinessPa
 	}
 
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		authority, err := uc.signingAuthorities.Conn(conn).FindApprovedForSigner(ctx, auth.SubjectID,
-			model.BusinessPartnerAgreementPartyType, id.UUID(), uc.clock.Now().UTC())
+		signingAuthoritiesQ := uc.signingAuthorities.Conn(conn)
+		authority, err := signingAuthoritiesQ.FindApprovedForSigner(
+			ctx,
+			auth.SubjectID,
+			model.BusinessPartnerAgreementPartyType,
+			id.UUID(),
+			uc.clock.Now().UTC(),
+		)
 		if err != nil {
 			return err
 		}

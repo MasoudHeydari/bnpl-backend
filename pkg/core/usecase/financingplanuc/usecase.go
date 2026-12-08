@@ -78,11 +78,19 @@ func runCommand[T any](
 	}
 
 	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		out, err = commandreceipt.Run(ctx, uc.receipts, tx, id, operation, intent, func() (T, error) {
-			var result T
-			err := mutate(ctx, tx, &result)
-			return result, err
-		})
+		out, err = commandreceipt.Run(
+			ctx,
+			uc.receipts,
+			tx,
+			id,
+			operation,
+			intent,
+			func() (T, error) {
+				var result T
+				err := mutate(ctx, tx, &result)
+				return result, err
+			},
+		)
 
 		return err
 	})

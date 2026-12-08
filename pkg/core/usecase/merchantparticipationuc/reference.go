@@ -112,7 +112,8 @@ func (uc *UseCase) rememberReference(ctx context.Context, observe func(context.C
 	err := uc.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
 		return c.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			var e error
-			fresh, e = observe(ctx, uc.versions.Tx(tx))
+			versionsQ := uc.versions.Tx(tx)
+			fresh, e = observe(ctx, versionsQ)
 			return e
 		})
 	})
@@ -167,7 +168,8 @@ func (uc *UseCase) currentReviewReference(ctx context.Context, requestID model.M
 	var request model.MerchantParticipationRequest
 	err = uc.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
 		var readErr error
-		request, readErr = uc.requests.Conn(c).GetByID(ctx, requestID)
+		requestsQ := uc.requests.Conn(c)
+		request, readErr = requestsQ.GetByID(ctx, requestID)
 		return readErr
 	})
 	if err != nil {
@@ -184,7 +186,8 @@ func (uc *UseCase) recordReferenceEvidence(ctx context.Context, tx repo.Tx, deci
 		return err
 	}
 
-	return uc.evidence.Tx(tx).InsertDecisionReason(ctx, model.DecisionReason{
+	evidenceQ := uc.evidence.Tx(tx)
+	return evidenceQ.InsertDecisionReason(ctx, model.DecisionReason{
 		DecisionID: decision.ID, Sequence: 1, Code: model.MerchantParticipationApprovedDecisionReason,
 		RuleCode: "merchant_commercial_reference", RuleVersion: "v1", Outcome: "passed",
 		Evidence: raw, CreatedAt: decision.DecidedAt,

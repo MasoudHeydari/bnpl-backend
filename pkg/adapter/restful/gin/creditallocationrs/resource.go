@@ -228,7 +228,15 @@ func (rs *resource) PutGroup(c *gin.Context) {
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
-	out, err := rs.allocation.PutGroup(c.Request.Context(), commandID, c.Param("group_code"), req.Name, *req.Enabled, a)
+
+	out, err := rs.allocation.PutGroup(
+		c.Request.Context(),
+		commandID,
+		c.Param("group_code"),
+		req.Name,
+		*req.Enabled,
+		a,
+	)
 	write(c, out, err)
 }
 
@@ -437,6 +445,7 @@ func (rs *resource) PutEligibility(c *gin.Context) {
 	if !serdser.Bind(c, &req, binding.JSON) {
 		return
 	}
+
 	out, err := rs.allocation.PutEligibility(c.Request.Context(), commandID, req, a)
 	write(c, out, err)
 }
@@ -603,6 +612,7 @@ func (rs *resource) ImportEligibility(c *gin.Context) {
 		jsonBodyError(c, err)
 		return
 	}
+
 	out, err := rs.allocation.ImportEligibility(c.Request.Context(), commandID, rows, a)
 	write(c, out, err)
 }

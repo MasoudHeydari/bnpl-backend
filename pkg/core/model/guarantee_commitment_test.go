@@ -10,7 +10,16 @@ import (
 )
 
 func TestGuaranteeCommitmentActualBeforeAndAfter(t *testing.T) {
-	at := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	at := time.Date(
+		2026,
+		12,
+		8,
+		12,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	id := CreditAccountID(uuid.New())
 	expired := at.Add(-time.Hour)
 	for _, tc := range []struct {
@@ -56,7 +65,13 @@ func TestGuaranteeCommitmentActualBeforeAndAfter(t *testing.T) {
 				existing = append(existing, prior)
 			}
 
-			cap, err := ComputeProjectedGuaranteeCapacity(1_000, IRRCurrency, existing, at, &changed)
+			cap, err := ComputeProjectedGuaranteeCapacity(
+				1_000,
+				IRRCurrency,
+				existing,
+				at,
+				&changed,
+			)
 			require.NoError(t, err)
 			require.Equal(t, tc.newAmount, cap.Used)
 		})

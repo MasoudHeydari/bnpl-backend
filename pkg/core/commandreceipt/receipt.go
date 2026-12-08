@@ -1,4 +1,3 @@
-// Package commandreceipt implements immutable, transaction-scoped administrative replay.
 package commandreceipt
 
 import (
@@ -91,7 +90,15 @@ func Run[T any](
 		return zero, err
 	}
 
-	if err := Save(ctx, store, tx, id, operation, fingerprint, result); err != nil {
+	if err := Save(
+		ctx,
+		store,
+		tx,
+		id,
+		operation,
+		fingerprint,
+		result,
+	); err != nil {
 		return zero, err
 	}
 
@@ -133,10 +140,18 @@ func RunInPool[T any](ctx context.Context, pool repo.Pool, store repo.CommandRec
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			var runErr error
 
-			out, runErr = Run(ctx, store, tx, id, operation, intent, func() (T, error) {
-				replayed = false
-				return mutate(ctx, tx)
-			})
+			out, runErr = Run(
+				ctx,
+				store,
+				tx,
+				id,
+				operation,
+				intent,
+				func() (T, error) {
+					replayed = false
+					return mutate(ctx, tx)
+				},
+			)
 			return runErr
 		})
 	})

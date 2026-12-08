@@ -70,7 +70,21 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 	agreements := agreementrp.New()
 	receipts := commandreceiptrp.New()
 	managed := managedpolicyrp.New()
-	participation, err := merchantparticipationuc.New(pool, merchantparticipationrp.NewRequestRepo(), profiles, decisions, outboxrp.New(), reference, sha256fingerprint.New(), uuidgen.New(), clock, "receipt-participation-"+suffix(), receipts, versions, managed)
+	participation, err := merchantparticipationuc.New(
+		pool,
+		merchantparticipationrp.NewRequestRepo(),
+		profiles,
+		decisions,
+		outboxrp.New(),
+		reference,
+		sha256fingerprint.New(),
+		uuidgen.New(),
+		clock,
+		"receipt-participation-"+suffix(),
+		receipts,
+		versions,
+		managed,
+	)
 	require.NoError(t, err)
 	require.NoError(t, participation.WithActivationRepositories(agreements, profiles))
 	scope := permission.AuthContext{SubjectID: model.SubjectID(merchantID), TenantID: model.TenantID(uuid.New()), ContextID: model.ContextID(uuid.New())}
@@ -182,7 +196,19 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 	_, err = participation.Approve(ctx, foreign)
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
 
-	channel, err := merchanteligibilityuc.New(pool, profiles, financingplanrp.New(), merchantfinancingeligibilityrp.New(), merchantpurchasechanneleligibilityrp.New(), decisions, sha256fingerprint.New(), clock, agreements, receipts, managed)
+	channel, err := merchanteligibilityuc.New(
+		pool,
+		profiles,
+		financingplanrp.New(),
+		merchantfinancingeligibilityrp.New(),
+		merchantpurchasechanneleligibilityrp.New(),
+		decisions,
+		sha256fingerprint.New(),
+		clock,
+		agreements,
+		receipts,
+		managed,
+	)
 	require.NoError(t, err)
 	requestChannel := merchanteligibilityuc.RequestChannelInput{Auth: scope, CommandID: uuid.New(), Channel: model.OnlinePurchaseChannel}
 	requested, err := channel.RequestChannel(ctx, requestChannel)

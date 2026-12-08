@@ -296,15 +296,39 @@ func TestGuardReactivatedMembershipKeepsCollectionsRestriction(t *testing.T) {
 func TestNewGuardRequiresDependencies(t *testing.T) {
 	t.Parallel()
 
-	_, err := purchasegate.NewGuard(nil, &fakeInner{}, personalCreditOwners{}, unusedProfiles{}, purchasegate.AllowOrganizationalGuarantee{})
+	_, err := purchasegate.NewGuard(
+		nil,
+		&fakeInner{},
+		personalCreditOwners{},
+		unusedProfiles{},
+		purchasegate.AllowOrganizationalGuarantee{},
+	)
 	require.Error(t, err)
 
-	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, nil, personalCreditOwners{}, unusedProfiles{}, purchasegate.AllowOrganizationalGuarantee{})
+	_, err = purchasegate.NewGuard(
+		purchasegate.AllowAll{},
+		nil,
+		personalCreditOwners{},
+		unusedProfiles{},
+		purchasegate.AllowOrganizationalGuarantee{},
+	)
 	require.Error(t, err)
 
-	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, &fakeInner{}, nil, unusedProfiles{}, purchasegate.AllowOrganizationalGuarantee{})
+	_, err = purchasegate.NewGuard(
+		purchasegate.AllowAll{},
+		&fakeInner{},
+		nil,
+		unusedProfiles{},
+		purchasegate.AllowOrganizationalGuarantee{},
+	)
 	require.Error(t, err)
 
-	_, err = purchasegate.NewGuard(purchasegate.AllowAll{}, &fakeInner{}, personalCreditOwners{}, unusedProfiles{}, nil)
+	_, err = purchasegate.NewGuard(
+		purchasegate.AllowAll{},
+		&fakeInner{},
+		personalCreditOwners{},
+		unusedProfiles{},
+		nil,
+	)
 	require.Error(t, err)
 }

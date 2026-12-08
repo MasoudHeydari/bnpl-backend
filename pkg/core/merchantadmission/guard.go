@@ -102,7 +102,13 @@ func (g *Guard) Preflight(ctx context.Context, outlet model.MerchantOutlet, chan
 		return extmerchant.AdmissionEvidence{}, denied("merchant commercial status is not active")
 	}
 
-	evidence, err := extmerchant.AdmitNewCheckout(ctx, g.reference, outlet.ExternalMerchantID, outlet.ExternalOutletID, channel)
+	evidence, err := extmerchant.AdmitNewCheckout(
+		ctx,
+		g.reference,
+		outlet.ExternalMerchantID,
+		outlet.ExternalOutletID,
+		channel,
+	)
 	if errors.Is(err, extmerchant.ErrNewCheckoutNotAllowed) || errors.Is(err, extmerchant.ErrReferenceNotFound) {
 		return extmerchant.AdmissionEvidence{}, denied("merchant reference denied the checkout")
 	}
@@ -174,12 +180,26 @@ func (g *Guard) RequireCurrent(
 	financingQ := g.financing.Tx(tx)
 	channelQ := g.channels.Tx(tx)
 	agreementQ := g.agreements.Tx(tx)
-	agreement, err := checkGates(ctx, financingQ, channelQ, agreementQ, allocation, g.clock.Now().UTC())
+	agreement, err := checkGates(
+		ctx,
+		financingQ,
+		channelQ,
+		agreementQ,
+		allocation,
+		g.clock.Now().UTC(),
+	)
 	if err != nil {
 		return model.MerchantProfile{}, err
 	}
 
-	if err := g.terms.RequireMerchantAgreementTerms(ctx, tx, agreement, allocation.PurchaseChannel, allocation.Currency, version); err != nil {
+	if err := g.terms.RequireMerchantAgreementTerms(
+		ctx,
+		tx,
+		agreement,
+		allocation.PurchaseChannel,
+		allocation.Currency,
+		version,
+	); err != nil {
 		if cerr.IsCode(err, cerr.CodeConflict) {
 			return model.MerchantProfile{}, denied("current commercial policies are outside the signed agreement")
 		}

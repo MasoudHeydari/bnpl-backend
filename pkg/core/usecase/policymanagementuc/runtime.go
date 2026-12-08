@@ -229,7 +229,13 @@ func (r *Runtime) Historical(ctx context.Context, scope repo.Queryer, family str
 
 	f, ok := r.registry.Evaluator(family, v.SchemaVersion, v.EvaluatorVersion)
 	if !ok {
-		return v, cerr.ServiceUnavailable(fmt.Errorf("%w: family=%s schema=%d evaluator=%s", dynamicpolicy.ErrEvaluatorUnavailable, family, v.SchemaVersion, v.EvaluatorVersion))
+		return v, cerr.ServiceUnavailable(fmt.Errorf(
+			"%w: family=%s schema=%d evaluator=%s",
+			dynamicpolicy.ErrEvaluatorUnavailable,
+			family,
+			v.SchemaVersion,
+			v.EvaluatorVersion,
+		))
 	}
 
 	if err = f.Validate(v.Configuration); err != nil {
@@ -264,7 +270,8 @@ func cloneVersion(v model.ManagedPolicyVersion) model.ManagedPolicyVersion {
 
 // FenceMembership must be acquired before taking customer/credit owner locks.
 func (r *Runtime) FenceMembership(ctx context.Context, tx repo.Tx) error {
-	return r.store.Tx(tx).LockMembershipConfiguration(ctx)
+	storeQ := r.store.Tx(tx)
+	return storeQ.LockMembershipConfiguration(ctx)
 }
 
 // OwnerScopes only uses a locally verified owner and latest group membership.
@@ -274,7 +281,8 @@ func (r *Runtime) OwnerScopes(ctx context.Context, tx repo.Tx, owner model.Credi
 	}
 
 	scopes := []dynamicpolicy.Scope{{Type: "credit_owner", ID: owner.String()}}
-	group, err := r.store.Tx(tx).OwnerGroup(ctx, owner)
+	storeQ := r.store.Tx(tx)
+	group, err := storeQ.OwnerGroup(ctx, owner)
 	if err != nil {
 		return nil, err
 	}

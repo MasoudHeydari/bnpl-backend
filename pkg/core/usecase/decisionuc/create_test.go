@@ -645,7 +645,13 @@ func TestCreate_Denied_NoInstallments_ReturnsReasonCodes(t *testing.T) {
 	reasons := deps.policyStore.Reasons()
 	require.Len(t, reasons, 1)
 	require.Equal(t, "failed", reasons[0].Outcome)
-	assertCheckoutProvenance(t, deps.policyStore, reasons[0], now, 1)
+	assertCheckoutProvenance(
+		t,
+		deps.policyStore,
+		reasons[0],
+		now,
+		1,
+	)
 
 	require.Equal(t, model.MerchantOutletNotActiveDecisionReason, *auditEvent.Data.ReasonCode)
 	require.Equal(t, []any{model.MerchantOutletNotActiveDecisionReason}, auditEvent.Data.Metadata["reason_codes"])
@@ -808,7 +814,13 @@ func TestCreate_Approved_CreatesInstallmentsAndAudit(t *testing.T) {
 	reasons := deps.policyStore.Reasons()
 	require.Len(t, reasons, 1)
 	require.Equal(t, "passed", reasons[0].Outcome)
-	assertCheckoutProvenance(t, deps.policyStore, reasons[0], now, 6)
+	assertCheckoutProvenance(
+		t,
+		deps.policyStore,
+		reasons[0],
+		now,
+		6,
+	)
 
 	require.Equal(t, model.ApprovedFullFinancingDecisionReason, *auditEvent.Data.ReasonCode)
 	require.Equal(t, []any{model.ApprovedFullFinancingDecisionReason}, auditEvent.Data.Metadata["reason_codes"])
@@ -1563,7 +1575,13 @@ func assertCheckoutProvenance(t *testing.T, store *managedpolicyfixture.Store, r
 	for _, entry := range document.Policies {
 		require.Len(t, entry.Selected, 1)
 		selected := entry.Selected[0]
-		candidates, err := store.Conn(nil).RuntimeCandidates(context.Background(), entry.Family, "global", "*", now)
+		candidates, err := store.Conn(nil).RuntimeCandidates(
+			context.Background(),
+			entry.Family,
+			"global",
+			"*",
+			now,
+		)
 		require.NoError(t, err)
 		found := false
 		for _, candidate := range candidates {

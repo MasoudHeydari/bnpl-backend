@@ -156,7 +156,16 @@ func (q txQueryer) Create(
 	catalog model.FinancingPlanCatalogRule,
 	createdAt time.Time,
 ) (model.FinancingPlan, error) {
-	return Create(ctx, q.Tx, code, name, creditKind, status, catalog, createdAt)
+	return Create(
+		ctx,
+		q.Tx,
+		code,
+		name,
+		creditKind,
+		status,
+		catalog,
+		createdAt,
+	)
 }
 
 // LockByID returns the plan and locks it for state changes.

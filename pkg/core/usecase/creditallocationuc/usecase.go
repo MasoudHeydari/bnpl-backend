@@ -47,6 +47,7 @@ func New(
 	if importMaxItems < 1 {
 		return nil, fmt.Errorf("creditallocationuc.New: import item limit must be positive")
 	}
+
 	return &UseCase{
 		pool: pool, allocation: allocation, receipts: receipts, clock: clk,
 		installments: installments, monthly: monthly, outbox: outbox,
@@ -77,15 +78,23 @@ func runConfigurationCommand[T any](ctx context.Context, uc *UseCase, commandID 
 ) (out T, err error) {
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			out, err = commandreceipt.Run(ctx, uc.receipts, tx, commandID, operation, intent, func() (T, error) {
-				q := uc.allocation.Tx(tx)
-				if err := q.LockConfiguration(ctx, true); err != nil {
-					var zero T
-					return zero, err
-				}
+			out, err = commandreceipt.Run(
+				ctx,
+				uc.receipts,
+				tx,
+				commandID,
+				operation,
+				intent,
+				func() (T, error) {
+					q := uc.allocation.Tx(tx)
+					if err := q.LockConfiguration(ctx, true); err != nil {
+						var zero T
+						return zero, err
+					}
 
-				return mutate(ctx, tx, q)
-			})
+					return mutate(ctx, tx, q)
+				},
+			)
 			return err
 		})
 	})

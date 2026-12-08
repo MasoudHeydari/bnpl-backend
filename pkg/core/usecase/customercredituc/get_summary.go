@@ -28,6 +28,7 @@ func (uc *UseCase) GetSummary(ctx context.Context, input Input) (Output, error) 
 	if err != nil {
 		return Output{}, err
 	}
+
 	return summaries.Credits[0], nil
 }
 
@@ -46,8 +47,15 @@ func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model
 		var profile model.CustomerProfile
 		if err := conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			var err error
-			profile, err = uc.ensureActiveCustomerProfile(ctx, uc.customerProfile.Tx(tx),
-				input.SubjectID.AsExternalSubjectID(), identity.ExternalCustomerID, identity.NationalCode, now)
+			customerProfileQ := uc.customerProfile.Tx(tx)
+			profile, err = uc.ensureActiveCustomerProfile(
+				ctx,
+				customerProfileQ,
+				input.SubjectID.AsExternalSubjectID(),
+				identity.ExternalCustomerID,
+				identity.NationalCode,
+				now,
+			)
 			return err
 		}); err != nil {
 			return err
@@ -67,10 +75,12 @@ func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model
 		currency := model.IRRCurrency
 		output.CustomerID = profile.ID
 		return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
-			current, err := uc.customerProfile.Tx(tx).GetByExternalSubjectID(ctx, input.SubjectID.AsExternalSubjectID())
+			customerProfileQ := uc.customerProfile.Tx(tx)
+			current, err := customerProfileQ.GetByExternalSubjectID(ctx, input.SubjectID.AsExternalSubjectID())
 			if err != nil {
 				return err
 			}
+
 			if current.ID != profile.ID || current.ExternalCustomerID != identity.ExternalCustomerID {
 				return cerr.Conflict(fmt.Errorf("customer profile identity changed"))
 			}
@@ -93,6 +103,7 @@ func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model
 				if err != nil {
 					return err
 				}
+
 				item.CreditRequest = request
 				account, err := accountQ.GetByCustomerIDCurrencyAndKind(ctx, profile.ID, currency, kind)
 				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -103,6 +114,7 @@ func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model
 				if err != nil {
 					return err
 				}
+
 				if account.Currency != currency {
 					return cerr.InternalError(fmt.Errorf("credit account currency does not match product jurisdiction"))
 				}
@@ -113,8 +125,18 @@ func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model
 				}
 
 				if !assessed {
-					blocked, restriction, err = newCreditUsageBlocked(ctx, uc.customerRestriction.Tx(tx),
-						uc.installment.Tx(tx), uc.defaultEpisode.Tx(tx), profile.ID, now, uc.collectionsPolicy)
+					customerRestrictionQ := uc.customerRestriction.Tx(tx)
+					installmentQ := uc.installment.Tx(tx)
+					defaultEpisodeQ := uc.defaultEpisode.Tx(tx)
+					blocked, restriction, err = newCreditUsageBlocked(
+						ctx,
+						customerRestrictionQ,
+						installmentQ,
+						defaultEpisodeQ,
+						profile.ID,
+						now,
+						uc.collectionsPolicy,
+					)
 					if err != nil {
 						return err
 					}
@@ -129,7 +151,13 @@ func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model
 
 				monthlyBlocked := false
 				if kind == model.PayNextMonthCreditKind {
-					monthlyBlocked, err = monthlyPreviousCycleBlocked(ctx, accountQ, profile.ID, account.Currency, now)
+					monthlyBlocked, err = monthlyPreviousCycleBlocked(
+						ctx,
+						accountQ,
+						profile.ID,
+						account.Currency,
+						now,
+					)
 					if err != nil {
 						return err
 					}
@@ -149,7 +177,13 @@ func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model
 				if scope.Allowed && item.PurchaseAllowed && kind.IsEnabled() {
 					valid, checked := guaranteeByCurrency[account.Currency]
 					if !checked {
-						switch err := uc.orgGuarantee.ReadForOwner(ctx, tx, profile.CreditOwnerID, account.Currency, now); {
+						switch err := uc.orgGuarantee.ReadForOwner(
+							ctx,
+							tx,
+							profile.CreditOwnerID,
+							account.Currency,
+							now,
+						); {
 						case err == nil:
 							valid = true
 
@@ -181,6 +215,7 @@ func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model
 	if err != nil {
 		return AllSummariesOutput{}, err
 	}
+
 	for _, item := range output.Credits {
 		uc.observer.AvailabilityRetrieved(ctx, item.CustomerID, string(item.Status))
 		if item.CreditUsage.Status == "restricted" {

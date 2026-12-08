@@ -33,7 +33,16 @@ func (p doubledLateFee) LateFee(principal uint64) uint64 {
 
 func TestManagedCollectionsExecutesExactCurrentAndHistoricalAlgorithms(t *testing.T) {
 	t.Parallel()
-	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		12,
+		8,
+		0,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	oldFamily := collectionsv3.Family()
 	newFamily := oldFamily
 	newFamily.EvaluatorVersion = "generation-2"
@@ -75,13 +84,25 @@ func TestManagedCollectionsExecutesExactCurrentAndHistoricalAlgorithms(t *testin
 	require.Equal(t, latest.PolicyID, selected.ID())
 	require.EqualValues(t, 200, selected.LateFee(100_000), "same configuration with new algorithm on a fresh decision")
 
-	historical, err := r.CollectionsTerms(ctx, tx, old.PolicyID, old.Version, time.UTC)
+	historical, err := r.CollectionsTerms(
+		ctx,
+		tx,
+		old.PolicyID,
+		old.Version,
+		time.UTC,
+	)
 	require.NoError(t, err)
 	require.Equal(t, old.PolicyID, historical.ID())
 	require.EqualValues(t, 100, historical.LateFee(100_000), "historical financial calculation uses the original version")
 	// A repeated lookup also exercises immutable version caching without
 	// replacing the pinned evaluator with the current one.
-	historical, err = r.CollectionsTerms(ctx, tx, old.PolicyID, old.Version, time.UTC)
+	historical, err = r.CollectionsTerms(
+		ctx,
+		tx,
+		old.PolicyID,
+		old.Version,
+		time.UTC,
+	)
 	require.NoError(t, err)
 	require.EqualValues(t, 100, historical.LateFee(100_000))
 
@@ -89,7 +110,13 @@ func TestManagedCollectionsExecutesExactCurrentAndHistoricalAlgorithms(t *testin
 	unknown.PolicyID = uuid.NewString()
 	unknown.EvaluatorVersion = "future-unsupported"
 	require.NoError(t, store.Add(unknown))
-	_, err = r.CollectionsTerms(ctx, tx, unknown.PolicyID, unknown.Version, time.UTC)
+	_, err = r.CollectionsTerms(
+		ctx,
+		tx,
+		unknown.PolicyID,
+		unknown.Version,
+		time.UTC,
+	)
 	require.ErrorIs(t, err, dynamicpolicy.ErrEvaluatorUnavailable)
 	_, err = r.CurrentCollections(ctx, tx, time.UTC)
 	require.Error(t, err, "unsupported active generation is not silently discarded")
@@ -135,7 +162,16 @@ func (s frozenPlanReader) GetVersion(_ context.Context, id model.FinancingPlanID
 
 func TestManagedCheckoutHistoryUsesExactPublishedFinancingPlanVersion(t *testing.T) {
 	t.Parallel()
-	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		12,
+		8,
+		0,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	f := configured.Family()
 	registry, err := dynamicpolicy.NewRegistry(f)
 	require.NoError(t, err)

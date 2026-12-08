@@ -94,8 +94,13 @@ func New(
 	logger log.Logger,
 	purchaseGate purchasegate.Decider,
 	orgGuarantee purchasegate.OrganizationalGuarantee,
+	creditOwners repo.CreditOwner,
 ) (*UseCase, error) {
 	const op = "customercredituc.New"
+
+	if creditOwners == nil {
+		return nil, fmt.Errorf("%s: credit owner scope repository is required", op)
+	}
 
 	if collectionsPolicy == nil {
 		return nil, fmt.Errorf("%s: collections policy is required", op)
@@ -198,6 +203,7 @@ func New(
 	}
 
 	return &UseCase{
+		creditOwners:           creditOwners,
 		pool:                   pool,
 		collectionsPolicy:      collectionsPolicy,
 		customerProfile:        customerProfile,
@@ -248,15 +254,4 @@ func (uc *UseCase) WithManagedPolicies(runtime *policymanagementuc.Runtime) erro
 // managed runtime; production wiring must use WithManagedPolicies.
 func (uc *UseCase) WithInitialCreditSource(source InitialCreditSource) {
 	uc.initialCredit = source
-}
-
-// WithCreditOwners installs the scope-generation fence before requests can be
-// submitted or processed. Allocation never infers it from a lease or profile.
-func (uc *UseCase) WithCreditOwners(owners repo.CreditOwner) error {
-	if owners == nil {
-		return fmt.Errorf("customer credit requires the credit owner scope repository")
-	}
-
-	uc.creditOwners = owners
-	return nil
 }

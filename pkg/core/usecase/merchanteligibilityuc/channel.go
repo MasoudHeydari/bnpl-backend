@@ -35,7 +35,13 @@ func (uc *UseCase) RequestChannel(ctx context.Context, input RequestChannelInput
 		Channel  model.PurchaseChannel
 	}{input.Auth.SubjectID, input.Auth.TenantID, input.Auth.ContextID, merchantID, input.Channel}
 
-	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "merchant_channel.request.v1", intent,
+	output, replayed, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		"merchant_channel.request.v1",
+		intent,
 		func(ctx context.Context, tx repo.Tx) (ChannelOutput, error) {
 			profileQ := uc.merchantProfile.Tx(tx)
 			eligibilityQ := uc.channelEligible.Tx(tx)
@@ -100,7 +106,8 @@ func (uc *UseCase) RequestChannel(ctx context.Context, input RequestChannelInput
 					fmt.Errorf("%s: channel eligibility is already %s", op, existing.Status),
 				)
 			}
-		})
+		},
+	)
 	output.Replayed = replayed
 
 	return output, err
@@ -152,9 +159,16 @@ func (uc *UseCase) DecideChannel(ctx context.Context, input DecideChannelInput) 
 		Reasons []string
 	}{admin, input.Auth.TenantID, input.Auth.ContextID, input.MerchantProfileID, input.Channel, input.Action, append([]string(nil), identity.reasons...)}
 
-	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "merchant_channel.decide.v1", intent,
+	output, replayed, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		"merchant_channel.decide.v1",
+		intent,
 		func(ctx context.Context, tx repo.Tx) (DecideChannelOutput, error) {
-			if _, err := uc.merchantProfile.Tx(tx).LockByID(ctx, input.MerchantProfileID); err != nil {
+			merchantProfileQ := uc.merchantProfile.Tx(tx)
+			if _, err := merchantProfileQ.LockByID(ctx, input.MerchantProfileID); err != nil {
 				return DecideChannelOutput{}, err
 			}
 
@@ -196,7 +210,8 @@ func (uc *UseCase) DecideChannel(ctx context.Context, input DecideChannelInput) 
 			}
 
 			return DecideChannelOutput{Eligibility: updated, Decision: decision}, nil
-		})
+		},
+	)
 	output.Replayed = replayed
 
 	return output, err

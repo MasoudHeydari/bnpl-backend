@@ -38,7 +38,14 @@ func (r *Runtime) RequireMerchantAgreementTerms(
 		return cerr.Conflict(errors.New("merchant agreement is not attributable to a merchant profile"))
 	}
 
-	return r.requireSignedFinancialTerms(ctx, tx, *agreement.MerchantProfileID, row, currency, r.clock.Now())
+	return r.requireSignedFinancialTerms(
+		ctx,
+		tx,
+		*agreement.MerchantProfileID,
+		row,
+		currency,
+		r.clock.Now(),
+	)
 }
 
 func (r *Runtime) requireSignedFinancialTerms(

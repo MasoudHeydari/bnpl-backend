@@ -461,10 +461,10 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
 		purchasegate.AllowOrganizationalGuarantee{},
+		personalRequestOwners{},
 	)
 	require.NoError(t, err)
 	require.NoError(t, uc.WithManagedPolicies(runtime))
-	require.NoError(t, uc.WithCreditOwners(personalRequestOwners{}))
 
 	output, err := uc.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{
 		SubjectID:  model.SubjectID(uuid.New()),
@@ -484,7 +484,13 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	rows := store.Reasons()
 	require.Len(t, rows, 1)
 	require.Equal(t, "v1", rows[0].RuleVersion)
-	selected, err := store.Conn(nil).RuntimeCandidates(ctx, initialcreditlimit.FamilyCode, "credit_owner", profile.CreditOwnerID.String(), now)
+	selected, err := store.Conn(nil).RuntimeCandidates(
+		ctx,
+		initialcreditlimit.FamilyCode,
+		"credit_owner",
+		profile.CreditOwnerID.String(),
+		now,
+	)
 	require.NoError(t, err)
 	require.Len(t, selected, 1)
 	require.Contains(t, string(rows[0].Evidence), selected[0].ID.String())

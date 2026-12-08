@@ -14,7 +14,13 @@ func (uc *UseCase) resolveCheckoutDecisionPolicy(ctx context.Context, tx repo.Tx
 
 	selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, tx, uc.checkoutPolicies, decision)
 	if err != nil {
-		return nil, fmt.Errorf("%s: resolve persisted policy %s/%s: %w", op, decision.PolicyID, decision.PolicyVersion, err)
+		return nil, fmt.Errorf(
+			"%s: resolve persisted policy %s/%s: %w",
+			op,
+			decision.PolicyID,
+			decision.PolicyVersion,
+			err,
+		)
 	}
 
 	return selected, nil

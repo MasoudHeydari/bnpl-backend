@@ -180,7 +180,13 @@ func (uc *UseCase) createPaymentPending(
 					// CreditAccount row. No amount is reserved: the account continues to
 					// expose only committed principal. The payment_pending Contract created
 					// below is the durable concurrency gate.
-					account, accountErr := lockCheckoutCreditAccount(ctx, creditAccountQ, profile.ID, allocation.Currency, allocation.CreditKind)
+					account, accountErr := lockCheckoutCreditAccount(
+						ctx,
+						creditAccountQ,
+						profile.ID,
+						allocation.Currency,
+						allocation.CreditKind,
+					)
 					if accountErr != nil {
 						return accountErr
 					}

@@ -132,7 +132,15 @@ func (uc *UseCase) runCommand(
 			}
 
 			canonicalReceiptTimes(&result.Result)
-			return commandreceipt.Save(ctx, uc.receipts, tx, c.ID, operation, hash, result)
+			return commandreceipt.Save(
+				ctx,
+				uc.receipts,
+				tx,
+				c.ID,
+				operation,
+				hash,
+				result,
+			)
 		})
 	})
 	if err != nil {

@@ -84,7 +84,14 @@ func (uc *UseCase) changeParticipationStatus(ctx context.Context, input Activati
 	}{actor, input.Auth.TenantID, input.Auth.ContextID, input.RequestID, input.OutletID, next, reasons}
 	const operation = "merchant_participation.status.v1"
 
-	old, found, err := commandreceipt.Read[ReviewOutput](ctx, uc.pool, uc.commandReceipts, input.CommandID, operation, intent)
+	old, found, err := commandreceipt.Read[ReviewOutput](
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		operation,
+		intent,
+	)
 	if err != nil {
 		return ReviewOutput{}, err
 	}
@@ -109,82 +116,118 @@ func (uc *UseCase) changeParticipationStatus(ctx context.Context, input Activati
 		return ReviewOutput{}, err
 	}
 
-	out, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, operation, intent, func(ctx context.Context, tx repo.Tx) (ReviewOutput, error) {
-		request, err := uc.requests.Tx(tx).LockByID(ctx, input.RequestID)
-		if err != nil {
-			return ReviewOutput{}, err
-		}
-
-		if request.Status != model.ApprovedMerchantParticipationRequestStatus || request.MerchantProfileID == nil {
-			return ReviewOutput{}, cerr.Conflict(fmt.Errorf("participation must be approved and linked to a merchant profile"))
-		}
-
-		profile, err := uc.merchantProfile.Tx(tx).LockByID(ctx, *request.MerchantProfileID)
-		if err != nil {
-			return ReviewOutput{}, err
-		}
-
-		if profile.ExternalMerchantID != request.ExternalMerchantID {
-			return ReviewOutput{}, cerr.Conflict(fmt.Errorf("approved participation belongs to a different merchant"))
-		}
-
-		if err := profile.Status.ValidateTransitionTo(next); err != nil {
-			return ReviewOutput{}, cerr.Conflict(err)
-		}
-
-		now := uc.clock.Now().UTC()
-		rule := "MERCHANT_PARTICIPATION_SUSPENDED"
-		outcome := model.RestrictedDecisionOutcome
-		evidence := map[string]any{"participation_request_id": request.ID, "prior_status": profile.Status, "next_status": next, "operator_subject_id": actor}
-		if reference != nil {
-			if reference.ExternalMerchantID != profile.ExternalMerchantID || len(reference.Outlets) == 0 {
-				return ReviewOutput{}, cerr.Conflict(fmt.Errorf("activation requires a current selling outlet for the approved merchant"))
-			}
-
-			agreement, err := uc.requireCooperation(ctx, tx, profile.ID)
+	out, replayed, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		operation,
+		intent,
+		func(ctx context.Context, tx repo.Tx) (ReviewOutput, error) {
+			requestsQ := uc.requests.Tx(tx)
+			request, err := requestsQ.LockByID(ctx, input.RequestID)
 			if err != nil {
 				return ReviewOutput{}, err
 			}
 
-			if err := reference.requireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+			if request.Status != model.ApprovedMerchantParticipationRequestStatus || request.MerchantProfileID == nil {
+				return ReviewOutput{}, cerr.Conflict(fmt.Errorf("participation must be approved and linked to a merchant profile"))
+			}
+
+			merchantProfileQ := uc.merchantProfile.Tx(tx)
+			profile, err := merchantProfileQ.LockByID(ctx, *request.MerchantProfileID)
+			if err != nil {
 				return ReviewOutput{}, err
 			}
 
-			rule = "MERCHANT_PARTICIPATION_ACTIVATED"
-			outcome = model.UnrestrictedDecisionOutcome
-			evidence["commercial_reference"] = reference
-			evidence["agreement_id"] = agreement.ID
-			evidence["template_version"] = agreement.TemplateVersion
-			evidence["document_sha256"] = agreement.DocumentSHA256
-			evidence["governing_since"] = agreement.GoverningSince
-		}
+			if profile.ExternalMerchantID != request.ExternalMerchantID {
+				return ReviewOutput{}, cerr.Conflict(fmt.Errorf("approved participation belongs to a different merchant"))
+			}
 
-		actorID := actor.UUID()
-		decision, err := uc.decisions.Tx(tx).Create(ctx, model.RestrictionDecisionType, model.MerchantProfileDecisionTargetType,
-			profile.ID.UUID(), outcome, append([]string{rule}, reasons...), decisionPolicyID, "v2",
-			profile.Jurisdiction, model.AdminDecisionActorType, &actorID, nil, nil, nil, now, now, operation+":"+input.CommandID.String(), "sha256:"+digest)
-		if err != nil {
-			return ReviewOutput{}, err
-		}
+			if err := profile.Status.ValidateTransitionTo(next); err != nil {
+				return ReviewOutput{}, cerr.Conflict(err)
+			}
 
-		raw, err := json.Marshal(evidence)
-		if err != nil {
-			return ReviewOutput{}, err
-		}
+			now := uc.clock.Now().UTC()
+			rule := "MERCHANT_PARTICIPATION_SUSPENDED"
+			outcome := model.RestrictedDecisionOutcome
+			evidence := map[string]any{"participation_request_id": request.ID, "prior_status": profile.Status, "next_status": next, "operator_subject_id": actor}
+			if reference != nil {
+				if reference.ExternalMerchantID != profile.ExternalMerchantID || len(reference.Outlets) == 0 {
+					return ReviewOutput{}, cerr.Conflict(fmt.Errorf("activation requires a current selling outlet for the approved merchant"))
+				}
 
-		if err := uc.evidence.Tx(tx).InsertDecisionReason(ctx, model.DecisionReason{
-			DecisionID: decision.ID, Sequence: 1, Code: rule, RuleCode: "merchant_participation_status", RuleVersion: "v2", Outcome: "passed", Evidence: raw, CreatedAt: now,
-		}); err != nil {
-			return ReviewOutput{}, err
-		}
+				agreement, err := uc.requireCooperation(ctx, tx, profile.ID)
+				if err != nil {
+					return ReviewOutput{}, err
+				}
 
-		updated, err := uc.statusWriter.ChangeParticipationStatus(ctx, tx, profile.ID, next, now)
-		if err != nil {
-			return ReviewOutput{}, err
-		}
+				versionsQ := uc.versions.Tx(tx)
+				if err := reference.requireCurrent(ctx, versionsQ); err != nil {
+					return ReviewOutput{}, err
+				}
 
-		return ReviewOutput{Request: request, Decision: &decision, MerchantProfile: &updated}, nil
-	})
+				rule = "MERCHANT_PARTICIPATION_ACTIVATED"
+				outcome = model.UnrestrictedDecisionOutcome
+				evidence["commercial_reference"] = reference
+				evidence["agreement_id"] = agreement.ID
+				evidence["template_version"] = agreement.TemplateVersion
+				evidence["document_sha256"] = agreement.DocumentSHA256
+				evidence["governing_since"] = agreement.GoverningSince
+			}
+
+			actorID := actor.UUID()
+			decisionsQ := uc.decisions.Tx(tx)
+			decision, err := decisionsQ.Create(
+				ctx,
+				model.RestrictionDecisionType,
+				model.MerchantProfileDecisionTargetType,
+				profile.ID.UUID(),
+				outcome,
+				append([]string{rule}, reasons...),
+				decisionPolicyID,
+				"v2",
+				profile.Jurisdiction,
+				model.AdminDecisionActorType,
+				&actorID,
+				nil,
+				nil,
+				nil,
+				now,
+				now,
+				operation+":"+input.CommandID.String(),
+				"sha256:"+digest,
+			)
+			if err != nil {
+				return ReviewOutput{}, err
+			}
+
+			raw, err := json.Marshal(evidence)
+			if err != nil {
+				return ReviewOutput{}, err
+			}
+
+			evidenceQ := uc.evidence.Tx(tx)
+			if err := evidenceQ.InsertDecisionReason(ctx, model.DecisionReason{
+				DecisionID: decision.ID, Sequence: 1, Code: rule, RuleCode: "merchant_participation_status", RuleVersion: "v2", Outcome: "passed", Evidence: raw, CreatedAt: now,
+			}); err != nil {
+				return ReviewOutput{}, err
+			}
+
+			updated, err := uc.statusWriter.ChangeParticipationStatus(
+				ctx,
+				tx,
+				profile.ID,
+				next,
+				now,
+			)
+			if err != nil {
+				return ReviewOutput{}, err
+			}
+
+			return ReviewOutput{Request: request, Decision: &decision, MerchantProfile: &updated}, nil
+		},
+	)
 	out.Replayed = replayed
 	return out, err
 }
@@ -193,7 +236,8 @@ func (uc *UseCase) prepareActivationReference(ctx context.Context, input Activat
 	var request model.MerchantParticipationRequest
 	err := uc.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
 		var err error
-		request, err = uc.requests.Conn(c).GetByID(ctx, input.RequestID)
+		requestsQ2 := uc.requests.Conn(c)
+		request, err = requestsQ2.GetByID(ctx, input.RequestID)
 		return err
 	})
 	if err != nil {

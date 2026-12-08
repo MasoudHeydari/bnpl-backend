@@ -93,9 +93,11 @@ func (v *GuaranteeValidator) AssertCapacity(ctx context.Context, id model.Busine
 	if err != nil {
 		return model.GuaranteeCapacity{}, err
 	}
+
 	if cap.IsOverCommitted() || !cap.CanCommit(additionalMinor) {
 		return cap, ErrGuaranteeCapacityExceeded
 	}
+
 	return cap, nil
 }
 
@@ -103,7 +105,14 @@ func (v *GuaranteeValidator) AssertCapacity(ctx context.Context, id model.Busine
 func (v *GuaranteeValidator) Capacity(ctx context.Context, id model.BusinessPartnerID) (out model.GuaranteeCapacity, err error) {
 	err = v.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
 		return c.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
-			out, err = v.capacityTx(ctx, tx, id, model.IRRCurrency, v.clock.Now(), nil)
+			out, err = v.capacityTx(
+				ctx,
+				tx,
+				id,
+				model.IRRCurrency,
+				v.clock.Now(),
+				nil,
+			)
 			return err
 		})
 	})
@@ -113,11 +122,19 @@ func (v *GuaranteeValidator) Capacity(ctx context.Context, id model.BusinessPart
 // EnsureActiveGuaranteeTx validates the partner's guarantee in the same
 // transaction. Membership lifecycle callers already hold the owner fence.
 func (v *GuaranteeValidator) EnsureActiveGuaranteeTx(ctx context.Context, tx repo.Tx, id model.BusinessPartnerID, currency model.Currency) error {
-	if _, err := v.accounts.Tx(tx).LockBusinessPartner(ctx, id); err != nil {
+	accountsQ := v.accounts.Tx(tx)
+	if _, err := accountsQ.LockBusinessPartner(ctx, id); err != nil {
 		return err
 	}
 
-	_, err := v.capacityTx(ctx, tx, id, currency, v.clock.Now(), nil)
+	_, err := v.capacityTx(
+		ctx,
+		tx,
+		id,
+		currency,
+		v.clock.Now(),
+		nil,
+	)
 	return err
 }
 
@@ -136,13 +153,21 @@ func (v *GuaranteeValidator) capacityTx(ctx context.Context, tx repo.Tx, partner
 		return model.GuaranteeCapacity{}, fmt.Errorf("%s: invalid currency", op)
 	}
 
-	agreement, err := v.effectiveGuarantee(ctx, tx, partner, currency, at)
+	agreement, err := v.effectiveGuarantee(
+		ctx,
+		tx,
+		partner,
+		currency,
+		at,
+	)
 	if err != nil {
 		return model.GuaranteeCapacity{}, err
 	}
+
 	limit := agreement.GuaranteedLimitMinor
 
-	accounts, err := v.accounts.Tx(tx).ListOrganizationalByBusinessPartner(ctx, partner, currency)
+	accountsQ2 := v.accounts.Tx(tx)
+	accounts, err := accountsQ2.ListOrganizationalByBusinessPartner(ctx, partner, currency)
 	if err != nil {
 		return model.GuaranteeCapacity{}, fmt.Errorf("%s: list member commitments: %w", op, err)
 	}
@@ -159,10 +184,12 @@ func (v *GuaranteeValidator) capacityTx(ctx context.Context, tx repo.Tx, partner
 					break
 				}
 			}
+
 			if prior.ID.IsZero() {
 				return model.GuaranteeCapacity{}, fmt.Errorf("%s: previous account is not committed to this partner", op)
 			}
 		}
+
 		adjusted, e := prior.WithLimit(change.amount)
 		if e != nil {
 			return model.GuaranteeCapacity{}, e
@@ -171,13 +198,25 @@ func (v *GuaranteeValidator) capacityTx(ctx context.Context, tx repo.Tx, partner
 		projected = &adjusted
 	}
 
-	capacity, err := model.ComputeProjectedGuaranteeCapacity(limit, currency, accounts, at, projected)
+	capacity, err := model.ComputeProjectedGuaranteeCapacity(
+		limit,
+		currency,
+		accounts,
+		at,
+		projected,
+	)
 	if err != nil {
 		return model.GuaranteeCapacity{}, fmt.Errorf("%s: compute capacity: %w", op, err)
 	}
 
 	if capacity.IsOverCommitted() {
-		return capacity, fmt.Errorf("%s: %w: committed %d exceeds guaranteed %d", op, ErrGuaranteeCapacityExceeded, capacity.Used, capacity.GuaranteedLimit)
+		return capacity, fmt.Errorf(
+			"%s: %w: committed %d exceeds guaranteed %d",
+			op,
+			ErrGuaranteeCapacityExceeded,
+			capacity.Used,
+			capacity.GuaranteedLimit,
+		)
 	}
 
 	return capacity, nil

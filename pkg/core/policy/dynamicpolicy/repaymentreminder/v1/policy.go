@@ -96,12 +96,13 @@ type NotificationDecision struct {
 	EpisodeID *model.DefaultEpisodeID
 }
 
-// Policy is the v1 repayment reminder policy.
+// Evaluator selects repayment reminder notifications from installment facts.
 type Evaluator interface {
 	Configuration() Configuration
 	EvaluateAll(now, businessDate time.Time, facts []InstallmentFact) []NotificationDecision
 }
 
+// Policy is the v1 repayment reminder policy.
 type Policy struct {
 	configuration Configuration
 	version       string

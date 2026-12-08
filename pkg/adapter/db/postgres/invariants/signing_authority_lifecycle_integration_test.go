@@ -52,6 +52,7 @@ func (q pauseAuthorityTx) UpdateReview(ctx context.Context, in repo.UpdateSignin
 		close(q.paused)
 		select {
 		case <-q.proceed:
+
 		case <-ctx.Done():
 			return out, ctx.Err()
 		}
@@ -81,6 +82,7 @@ func (q pauseAgreementTx) CreateAcceptance(ctx context.Context, in model.Agreeme
 		close(q.paused)
 		select {
 		case <-q.proceed:
+
 		case <-ctx.Done():
 			return out, ctx.Err()
 		}
@@ -106,10 +108,23 @@ func TestSigningAuthorityLifecycleAndAcceptanceFence(t *testing.T) {
 	authorities := signingauthorityrp.New()
 	agreements := agreementrp.New()
 	useCase := func(authRepo repo.SigningAuthority, agreementRepo repo.Agreement) *agreementuc.UseCase {
-		uc, err := agreementuc.New(f.runtime, agreementRepo, creditaccountrp.NewGuaranteeRepo(), authRepo, decisionrp.New(), store,
-			pdfnoop.New(), uuidgen.New(), fingerprint.New(), adapterclock.NewSystem(time.UTC, time.UTC), model.DevelopmentRuntimeEnvironment)
+		uc, err := agreementuc.New(
+			f.runtime,
+			agreementRepo,
+			creditaccountrp.NewGuaranteeRepo(),
+			authRepo,
+			decisionrp.New(),
+			store,
+			pdfnoop.New(),
+			uuidgen.New(),
+			fingerprint.New(),
+			adapterclock.NewSystem(time.UTC, time.UTC),
+			model.DevelopmentRuntimeEnvironment,
+			merchants,
+			commandreceiptrp.New(),
+			generationDisabled{},
+		)
 		require.NoError(t, err)
-		require.NoError(t, uc.WithLifecycleRepositories(merchants, commandreceiptrp.New()))
 		return uc
 	}
 	uc := useCase(authorities, agreements)
@@ -140,10 +155,18 @@ func TestSigningAuthorityLifecycleAndAcceptanceFence(t *testing.T) {
 		t.Helper()
 		id := model.AgreementID(uuid.New())
 		digest := strings.Repeat("a", 64)
-		_, err := f.admin.Exec(f.ctx, `INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,
+		_, err := f.admin.Exec(
+			f.ctx,
+			`INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,
     merchant_profile_id,status,document_storage_key,document_sha256,created_by,valid_from,required_acceptance_count)
     VALUES($1,'merchant_cooperation',$2,1,'merchant',$3,'pending_acceptance','fixture/document.pdf',$4,$5,now()-interval '10 second',$6)`,
-			id, agreementfixture.MerchantCooperationTemplateID, profile, digest, maker, required)
+			id,
+			agreementfixture.MerchantCooperationTemplateID,
+			profile,
+			digest,
+			maker,
+			required,
+		)
 		require.NoError(t, err)
 		return agreementuc.AcceptInput{CommandID: uuid.New(), AgreementID: id, DocumentSHA256: digest, TemplateVersion: 1,
 			Evidence: json.RawMessage(`{"actor_id":"untrusted-local-test","user_agent":"ignored"}`)}
@@ -175,18 +198,25 @@ func TestSigningAuthorityLifecycleAndAcceptanceFence(t *testing.T) {
 	}
 	waitBlocked := func(t *testing.T) {
 		t.Helper()
-		require.Eventually(t, func() bool {
-			var blocked bool
-			err := f.admin.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE usename='bnpl'
+		require.Eventually(
+			t,
+			func() bool {
+				var blocked bool
+				err := f.admin.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE usename='bnpl'
      AND datname=current_database() AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0
      AND query LIKE '%signing_authorities WHERE id = $1 FOR UPDATE%')`).Scan(&blocked)
-			return err == nil && blocked
-		}, 5*time.Second, 10*time.Millisecond, "application transaction should wait for the other signing authority row lock")
+				return err == nil && blocked
+			},
+			5*time.Second,
+			10*time.Millisecond,
+			"application transaction should wait for the other signing authority row lock",
+		)
 	}
 	waitPause := func(t *testing.T, paused <-chan struct{}) {
 		t.Helper()
 		select {
 		case <-paused:
+
 		case <-time.After(5 * time.Second):
 			t.Fatal("application transaction did not reach transaction fence")
 		}
@@ -206,6 +236,7 @@ func TestSigningAuthorityLifecycleAndAcceptanceFence(t *testing.T) {
 		stop := func() {
 			select {
 			case <-proceed:
+
 			default:
 				close(proceed)
 			}
@@ -250,6 +281,7 @@ func TestSigningAuthorityLifecycleAndAcceptanceFence(t *testing.T) {
 		stop := func() {
 			select {
 			case <-proceed:
+
 			default:
 				close(proceed)
 			}

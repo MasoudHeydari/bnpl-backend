@@ -32,9 +32,27 @@ func TestAgreementLegalRecordUnderRuntimePrivileges(t *testing.T) {
 		merchant_profile_id,status,document_storage_key,document_sha256,created_by,valid_from)
 		VALUES($1,'merchant_cooperation',$2,1,'merchant',$3,$4,'fixture/document.pdf',$5,$6,now())`
 	hash := strings.Repeat("a", 64)
-	_, err = f.runtime.Exec(f.ctx, issue, agreement, agreementfixture.MerchantCooperationTemplateID, merchant, "active", hash, subject)
+	_, err = f.runtime.Exec(
+		f.ctx,
+		issue,
+		agreement,
+		agreementfixture.MerchantCooperationTemplateID,
+		merchant,
+		"active",
+		hash,
+		subject,
+	)
 	assertViolation(t, err, "23514")
-	_, err = f.runtime.Exec(f.ctx, issue, agreement, agreementfixture.MerchantCooperationTemplateID, merchant, "pending_acceptance", hash, subject)
+	_, err = f.runtime.Exec(
+		f.ctx,
+		issue,
+		agreement,
+		agreementfixture.MerchantCooperationTemplateID,
+		merchant,
+		"pending_acceptance",
+		hash,
+		subject,
+	)
 	require.NoError(t, err)
 
 	for _, tc := range []struct{ name, sql, code string }{
@@ -57,13 +75,41 @@ func TestAgreementLegalRecordUnderRuntimePrivileges(t *testing.T) {
 	require.NoError(t, err)
 	const accept = `INSERT INTO bnpl.agreement_acceptances(agreement_id,signer_subject_id,signing_authority_id,document_sha256,template_version)
 	   VALUES($1,$2,$3,$4,1)`
-	_, err = f.runtime.Exec(f.ctx, accept, agreement, subject, authority, strings.Repeat("c", 64))
+	_, err = f.runtime.Exec(
+		f.ctx,
+		accept,
+		agreement,
+		subject,
+		authority,
+		strings.Repeat("c", 64),
+	)
 	assertViolation(t, err, "23514")
-	_, err = f.runtime.Exec(f.ctx, accept, agreement, uuid.New(), authority, hash)
+	_, err = f.runtime.Exec(
+		f.ctx,
+		accept,
+		agreement,
+		uuid.New(),
+		authority,
+		hash,
+	)
 	assertViolation(t, err, "23514")
-	_, err = f.runtime.Exec(f.ctx, accept, agreement, subject, authority, hash)
+	_, err = f.runtime.Exec(
+		f.ctx,
+		accept,
+		agreement,
+		subject,
+		authority,
+		hash,
+	)
 	require.NoError(t, err)
-	_, err = f.runtime.Exec(f.ctx, accept, agreement, subject, authority, hash)
+	_, err = f.runtime.Exec(
+		f.ctx,
+		accept,
+		agreement,
+		subject,
+		authority,
+		hash,
+	)
 	assertViolation(t, err, "23505")
 
 	_, err = f.runtime.Exec(f.ctx, `UPDATE bnpl.agreements SET status='active',governing_since=now() WHERE id=$1`, agreement)

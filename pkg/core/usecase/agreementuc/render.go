@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
-	"strings"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -116,13 +115,4 @@ func formatOptionalTime(at *time.Time) string {
 	}
 
 	return at.UTC().Format(time.RFC3339)
-}
-
-// snapshotOrEmpty returns the snapshot or an empty JSON object.
-func snapshotOrEmpty(raw json.RawMessage) json.RawMessage {
-	if len(strings.TrimSpace(string(raw))) == 0 {
-		return json.RawMessage(`{}`)
-	}
-
-	return raw
 }

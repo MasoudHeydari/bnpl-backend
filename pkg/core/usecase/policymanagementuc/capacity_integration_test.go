@@ -21,28 +21,60 @@ func TestPostgreSQLPolicyMaker_FutureSnapshotCapacityAndAtomicReorder(t *testing
 	family := reminderv1.FamilyCode
 	now := f.clock.Now()
 	policyID, versionID := f.newPublished(t, family, reminderConfig)
-	initial := f.mustActivate(t, versionID, "global", "*", 10)
+	initial := f.mustActivate(
+		t,
+		versionID,
+		"global",
+		"*",
+		10,
+	)
 	limit := dynamicpolicy.MaxCandidatesPerPartition
 	require.Equal(t, 1000, limit, "phase-one published capacity contract")
 
 	// Future, nonoverlapping policies all consume snapshot slots even when
 	// they have the same priority and are separated by gaps.
-	f.exec(t, `INSERT INTO policy_assignments
+	f.exec(
+		t,
+		`INSERT INTO policy_assignments
 	(id,managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,priority,
 	 valid_from,valid_until,created_by,created_at,updated_at)
 	SELECT gen_random_uuid(),$1,$2,$3,'1','global','*',11,
 	       $4::timestamptz + interval '1 day' + g * interval '1 hour',
 	       $4::timestamptz + interval '1 day' + g * interval '1 hour' + interval '30 minutes',
 	       'fixture',$4,$4
-	FROM generate_series(1,$5::integer) g`, versionID, family, policyID.String(), now, limit-2)
+	FROM generate_series(1,$5::integer) g`,
+		versionID,
+		family,
+		policyID.String(),
+		now,
+		limit-2,
+	)
 
 	const fixtureAssignment = `INSERT INTO policy_assignments
 	(id,managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,priority,
 	 valid_from,valid_until,created_by,created_at,updated_at)
 	VALUES ($1,$2,$3,$4,'1','global','*',12,$5,$6,'fixture',$5,$5)`
 	expiredID := uuid.New()
-	f.exec(t, fixtureAssignment, expiredID, versionID, family, policyID.String(), now.Add(-time.Hour), now)
-	f.exec(t, fixtureAssignment, uuid.New(), versionID, family, policyID.String(), now.Add(time.Hour), now.Add(time.Hour))
+	f.exec(
+		t,
+		fixtureAssignment,
+		expiredID,
+		versionID,
+		family,
+		policyID.String(),
+		now.Add(-time.Hour),
+		now,
+	)
+	f.exec(
+		t,
+		fixtureAssignment,
+		uuid.New(),
+		versionID,
+		family,
+		policyID.String(),
+		now.Add(time.Hour),
+		now.Add(time.Hour),
+	)
 
 	asOfCount := func(at time.Time) int {
 		t.Helper()
@@ -78,6 +110,7 @@ func TestPostgreSQLPolicyMaker_FutureSnapshotCapacityAndAtomicReorder(t *testing
 	if a == nil {
 		a, b = b, a
 	}
+
 	require.NoError(t, b, "one activation must consume the last slot")
 	requireCode(t, a, cerr.CodeConflict)
 	require.ErrorContains(t, a, "candidate capacity exceeded")

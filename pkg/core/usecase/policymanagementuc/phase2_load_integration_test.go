@@ -37,8 +37,15 @@ func TestPostgreSQLPhase2CreditReadLoad(t *testing.T) {
 	for i, owner := range members[:len(customers)] {
 		customer := model.CustomerID(uuid.New())
 		customers[i] = customer
-		f.exec(t, `INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
-        VALUES($1,$2,$3,$4,'IR','active')`, customer, uuid.New(), uuid.New(), owner)
+		f.exec(
+			t,
+			`INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+        VALUES($1,$2,$3,$4,'IR','active')`,
+			customer,
+			uuid.New(),
+			uuid.New(),
+			owner,
+		)
 		f.exec(t, `INSERT INTO credit_accounts(customer_id,currency,credit_kind,status,effective_from,limit_amount_minor)
         SELECT $1,'IRR',kind,'active',now(),100 FROM unnest(ARRAY['pay_in_installments','pay_next_month']) kind`, customer)
 	}

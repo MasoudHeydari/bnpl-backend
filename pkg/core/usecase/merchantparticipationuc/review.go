@@ -43,7 +43,14 @@ func (uc *UseCase) StartReview(ctx context.Context, input StartReviewInput) (Rev
 
 	operation := "merchant_participation.review.v1"
 	intent := reviewIntent{Actor: reviewer, Tenant: input.Auth.TenantID, Context: input.Auth.ContextID, RequestID: input.RequestID}
-	replay, found, err := commandreceipt.Read[ReviewOutput](ctx, uc.pool, uc.commandReceipts, input.CommandID, operation, intent)
+	replay, found, err := commandreceipt.Read[ReviewOutput](
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		operation,
+		intent,
+	)
 	if err != nil {
 		return ReviewOutput{}, err
 	}
@@ -61,51 +68,61 @@ func (uc *UseCase) StartReview(ctx context.Context, input StartReviewInput) (Rev
 		}
 	}
 
-	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, operation, intent, func(ctx context.Context, tx repo.Tx) (ReviewOutput, error) {
-		requestQ := uc.requests.Tx(tx)
+	output, replayed, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		operation,
+		intent,
+		func(ctx context.Context, tx repo.Tx) (ReviewOutput, error) {
+			requestQ := uc.requests.Tx(tx)
 
-		request, err := requestQ.LockByID(ctx, input.RequestID)
-		if err != nil {
-			return ReviewOutput{}, fmt.Errorf("%s: lock request: %w", op, err)
-		}
+			request, err := requestQ.LockByID(ctx, input.RequestID)
+			if err != nil {
+				return ReviewOutput{}, fmt.Errorf("%s: lock request: %w", op, err)
+			}
 
-		if snapshot.ExternalMerchantID != request.ExternalMerchantID {
-			return ReviewOutput{}, fmt.Errorf("%s: prepared reference no longer belongs to request", op)
-		}
+			if snapshot.ExternalMerchantID != request.ExternalMerchantID {
+				return ReviewOutput{}, fmt.Errorf("%s: prepared reference no longer belongs to request", op)
+			}
 
-		if request.MerchantProfileID != nil {
-			if _, err := uc.merchantProfile.Tx(tx).LockByID(ctx, *request.MerchantProfileID); err != nil {
+			if request.MerchantProfileID != nil {
+				merchantProfileQ := uc.merchantProfile.Tx(tx)
+				if _, err := merchantProfileQ.LockByID(ctx, *request.MerchantProfileID); err != nil {
+					return ReviewOutput{}, err
+				}
+			}
+
+			versionsQ := uc.versions.Tx(tx)
+			if err := snapshot.requireCurrent(ctx, versionsQ); err != nil {
 				return ReviewOutput{}, err
 			}
-		}
 
-		if err := snapshot.requireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
-			return ReviewOutput{}, err
-		}
+			now := uc.clock.Now().UTC()
 
-		now := uc.clock.Now().UTC()
+			next, err := request.StartReview(reviewer, now)
+			if err != nil {
+				return ReviewOutput{}, reviewTransitionError(fmt.Errorf("%s: %w", op, err))
+			}
 
-		next, err := request.StartReview(reviewer, now)
-		if err != nil {
-			return ReviewOutput{}, reviewTransitionError(fmt.Errorf("%s: %w", op, err))
-		}
+			updated, err := requestQ.UpdateReview(ctx, repo.UpdateMerchantParticipationRequestReviewParams{
+				ID:                request.ID,
+				Status:            next.Status,
+				MerchantProfileID: request.MerchantProfileID,
+				ReviewNotes:       next.ReviewNotes,
+				LastDecisionID:    request.LastDecisionID,
+				ReviewedBy:        &reviewer,
+				ReviewedAt:        &now,
+				UpdatedAt:         now,
+			})
+			if err != nil {
+				return ReviewOutput{}, fmt.Errorf("%s: update request: %w", op, err)
+			}
 
-		updated, err := requestQ.UpdateReview(ctx, repo.UpdateMerchantParticipationRequestReviewParams{
-			ID:                request.ID,
-			Status:            next.Status,
-			MerchantProfileID: request.MerchantProfileID,
-			ReviewNotes:       next.ReviewNotes,
-			LastDecisionID:    request.LastDecisionID,
-			ReviewedBy:        &reviewer,
-			ReviewedAt:        &now,
-			UpdatedAt:         now,
-		})
-		if err != nil {
-			return ReviewOutput{}, fmt.Errorf("%s: update request: %w", op, err)
-		}
-
-		return ReviewOutput{Request: updated}, nil
-	})
+			return ReviewOutput{Request: updated}, nil
+		},
+	)
 	output.Replayed = replayed
 	return output, err
 }
@@ -177,7 +194,14 @@ func (uc *UseCase) review(
 
 	operation := "merchant_participation." + action + ".v1"
 	intent := reviewIntent{Actor: reviewer, Tenant: input.Auth.TenantID, Context: input.Auth.ContextID, RequestID: input.RequestID, Reasons: reasons, Notes: notes}
-	replay, found, err := commandreceipt.Read[ReviewOutput](ctx, uc.pool, uc.commandReceipts, input.CommandID, operation, intent)
+	replay, found, err := commandreceipt.Read[ReviewOutput](
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		operation,
+		intent,
+	)
 	if err != nil {
 		return ReviewOutput{}, err
 	}
@@ -195,104 +219,127 @@ func (uc *UseCase) review(
 		}
 	}
 
-	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, operation, intent, func(ctx context.Context, tx repo.Tx) (ReviewOutput, error) {
-		requestQ := uc.requests.Tx(tx)
-		decisionQ := uc.decisions.Tx(tx)
+	output, replayed, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		operation,
+		intent,
+		func(ctx context.Context, tx repo.Tx) (ReviewOutput, error) {
+			requestQ := uc.requests.Tx(tx)
+			decisionQ := uc.decisions.Tx(tx)
 
-		request, err := requestQ.LockByID(ctx, input.RequestID)
-		if err != nil {
-			return ReviewOutput{}, fmt.Errorf("%s: lock request: %w", op, err)
-		}
-
-		now := uc.clock.Now().UTC()
-
-		var (
-			next        model.MerchantParticipationRequest
-			outcome     model.DecisionOutcome
-			eventType   string
-			reasonCodes []string
-			profile     *model.MerchantProfile
-		)
-
-		if action == "approve" {
-			next, err = request.Approve(reviewer, notes, now)
-			outcome = model.ApprovedDecisionOutcome
-			eventType = merchantparticipation.EventTypeApproved
-			reasonCodes = append([]string{model.MerchantParticipationApprovedDecisionReason}, reasons...)
-		} else {
-			next, err = request.Reject(reviewer, notes, now)
-			outcome = model.DeniedDecisionOutcome
-			eventType = merchantparticipation.EventTypeRejected
-			reasonCodes = reasons
-
-			if len(reasonCodes) == 0 {
-				reasonCodes = []string{model.MerchantParticipationRejectedDecisionReason}
-			}
-		}
-
-		if err != nil {
-			return ReviewOutput{}, reviewTransitionError(fmt.Errorf("%s: %w", op, err))
-		}
-
-		profileID := request.MerchantProfileID
-
-		if action == "approve" {
-			if snapshot.ExternalMerchantID != request.ExternalMerchantID {
-				return ReviewOutput{}, fmt.Errorf("%s: prepared reference no longer belongs to request", op)
-			}
-			ensured, ensureErr := uc.ensurePendingProfile(ctx, tx, request, snapshot.TradeName, now)
-			if ensureErr != nil {
-				return ReviewOutput{}, fmt.Errorf("%s: %w", op, ensureErr)
+			request, err := requestQ.LockByID(ctx, input.RequestID)
+			if err != nil {
+				return ReviewOutput{}, fmt.Errorf("%s: lock request: %w", op, err)
 			}
 
-			if err := snapshot.requireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
-				return ReviewOutput{}, err
+			now := uc.clock.Now().UTC()
+
+			var (
+				next        model.MerchantParticipationRequest
+				outcome     model.DecisionOutcome
+				eventType   string
+				reasonCodes []string
+				profile     *model.MerchantProfile
+			)
+
+			if action == "approve" {
+				next, err = request.Approve(reviewer, notes, now)
+				outcome = model.ApprovedDecisionOutcome
+				eventType = merchantparticipation.EventTypeApproved
+				reasonCodes = append([]string{model.MerchantParticipationApprovedDecisionReason}, reasons...)
+			} else {
+				next, err = request.Reject(reviewer, notes, now)
+				outcome = model.DeniedDecisionOutcome
+				eventType = merchantparticipation.EventTypeRejected
+				reasonCodes = reasons
+
+				if len(reasonCodes) == 0 {
+					reasonCodes = []string{model.MerchantParticipationRejectedDecisionReason}
+				}
 			}
 
-			profile = &ensured
-			profileID = &ensured.ID
-		}
-
-		decision, err := recordDecision(ctx, decisionQ, decisionSpec{
-			outcome:     outcome,
-			targetID:    request.ID.UUID(),
-			reasonCodes: reasonCodes,
-			actorID:     reviewer.UUID(),
-			key:         key,
-			fingerprint: fingerprint,
-			now:         now,
-		})
-		if err != nil {
-			return ReviewOutput{}, fmt.Errorf("%s: %w", op, err)
-		}
-
-		if action == "approve" {
-			if err := uc.recordReferenceEvidence(ctx, tx, decision, snapshot); err != nil {
-				return ReviewOutput{}, err
+			if err != nil {
+				return ReviewOutput{}, reviewTransitionError(fmt.Errorf("%s: %w", op, err))
 			}
-		}
 
-		updated, err := requestQ.UpdateReview(ctx, repo.UpdateMerchantParticipationRequestReviewParams{
-			ID:                request.ID,
-			Status:            next.Status,
-			MerchantProfileID: profileID,
-			ReviewNotes:       next.ReviewNotes,
-			LastDecisionID:    &decision.ID,
-			ReviewedBy:        &reviewer,
-			ReviewedAt:        &now,
-			UpdatedAt:         now,
-		})
-		if err != nil {
-			return ReviewOutput{}, fmt.Errorf("%s: update request: %w", op, err)
-		}
+			profileID := request.MerchantProfileID
 
-		err = uc.publishEvent(ctx, tx, eventType, updated, reasonCodes, now)
-		if err != nil {
-			return ReviewOutput{}, fmt.Errorf("%s: %w", op, err)
-		}
+			if action == "approve" {
+				if snapshot.ExternalMerchantID != request.ExternalMerchantID {
+					return ReviewOutput{}, fmt.Errorf("%s: prepared reference no longer belongs to request", op)
+				}
 
-		return ReviewOutput{Request: updated, Decision: &decision, MerchantProfile: profile}, nil
-	})
+				ensured, ensureErr := uc.ensurePendingProfile(
+					ctx,
+					tx,
+					request,
+					snapshot.TradeName,
+					now,
+				)
+				if ensureErr != nil {
+					return ReviewOutput{}, fmt.Errorf("%s: %w", op, ensureErr)
+				}
+
+				versionsQ := uc.versions.Tx(tx)
+				if err := snapshot.requireCurrent(ctx, versionsQ); err != nil {
+					return ReviewOutput{}, err
+				}
+
+				profile = &ensured
+				profileID = &ensured.ID
+			}
+
+			decision, err := recordDecision(ctx, decisionQ, decisionSpec{
+				outcome:     outcome,
+				targetID:    request.ID.UUID(),
+				reasonCodes: reasonCodes,
+				actorID:     reviewer.UUID(),
+				key:         key,
+				fingerprint: fingerprint,
+				now:         now,
+			})
+			if err != nil {
+				return ReviewOutput{}, fmt.Errorf("%s: %w", op, err)
+			}
+
+			if action == "approve" {
+				if err := uc.recordReferenceEvidence(ctx, tx, decision, snapshot); err != nil {
+					return ReviewOutput{}, err
+				}
+			}
+
+			updated, err := requestQ.UpdateReview(ctx, repo.UpdateMerchantParticipationRequestReviewParams{
+				ID:                request.ID,
+				Status:            next.Status,
+				MerchantProfileID: profileID,
+				ReviewNotes:       next.ReviewNotes,
+				LastDecisionID:    &decision.ID,
+				ReviewedBy:        &reviewer,
+				ReviewedAt:        &now,
+				UpdatedAt:         now,
+			})
+			if err != nil {
+				return ReviewOutput{}, fmt.Errorf("%s: update request: %w", op, err)
+			}
+
+			err = uc.publishEvent(
+				ctx,
+				tx,
+				eventType,
+				updated,
+				reasonCodes,
+				now,
+			)
+			if err != nil {
+				return ReviewOutput{}, fmt.Errorf("%s: %w", op, err)
+			}
+
+			return ReviewOutput{Request: updated, Decision: &decision, MerchantProfile: profile}, nil
+		},
+	)
 	output.Replayed = replayed
 	return output, err
 }

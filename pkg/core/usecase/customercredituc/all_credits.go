@@ -72,6 +72,7 @@ func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummari
 	if err != nil {
 		return AllSummariesOutput{}, err
 	}
+
 	out.Status = AggregateCreditStatus(out.Credits)
 	return out, nil
 }

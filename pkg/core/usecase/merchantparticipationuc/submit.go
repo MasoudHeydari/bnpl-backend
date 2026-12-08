@@ -116,7 +116,14 @@ func (uc *UseCase) submit(ctx context.Context, cmd submission) (SubmitOutput, er
 		Key      string
 		Payload  model.MerchantParticipationRequestPayload
 	}{cmd.submittedBy, cmd.tenant, cmd.contextID, cmd.merchantID, cmd.actorKind, key, cmd.payload}
-	replay, found, err := commandreceipt.Read[SubmitOutput](ctx, uc.pool, uc.commandReceipts, cmd.commandID, operation, intent)
+	replay, found, err := commandreceipt.Read[SubmitOutput](
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		cmd.commandID,
+		operation,
+		intent,
+	)
 	if err != nil {
 		return SubmitOutput{}, err
 	}
@@ -141,67 +148,84 @@ func (uc *UseCase) submit(ctx context.Context, cmd submission) (SubmitOutput, er
 		return SubmitOutput{}, err
 	}
 
-	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, cmd.commandID, operation, intent, func(ctx context.Context, tx repo.Tx) (SubmitOutput, error) {
-		requestQ := uc.requests.Tx(tx)
-		profileQ := uc.merchantProfile.Tx(tx)
+	output, replayed, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		cmd.commandID,
+		operation,
+		intent,
+		func(ctx context.Context, tx repo.Tx) (SubmitOutput, error) {
+			requestQ := uc.requests.Tx(tx)
+			profileQ := uc.merchantProfile.Tx(tx)
 
-		// A legacy alias is still unique; a new command UUID may not claim
-		// an existing alias or use it to obtain a mutable snapshot.
-		if _, err := requestQ.GetByIdempotencyKey(ctx, key); err == nil {
-			return SubmitOutput{}, idempotencyConflict(fmt.Errorf("%s: idempotency key already used", op))
-		} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return SubmitOutput{}, err
-		}
-
-		_, err := requestQ.FindOpenByExternalMerchantID(ctx, cmd.merchantID)
-		if err == nil {
-			return SubmitOutput{}, cerr.Conflict(fmt.Errorf("%s: merchant already has an open participation request", op))
-		}
-
-		if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return SubmitOutput{}, fmt.Errorf("%s: find open request: %w", op, err)
-		}
-
-		var profileID *model.MerchantProfileID
-
-		profile, err := profileQ.GetByMerchantID(ctx, cmd.merchantID)
-		if err == nil {
-			if _, err := profileQ.LockByID(ctx, profile.ID); err != nil {
+			// A legacy alias is still unique; a new command UUID may not claim
+			// an existing alias or use it to obtain a mutable snapshot.
+			if _, err := requestQ.GetByIdempotencyKey(ctx, key); err == nil {
+				return SubmitOutput{}, idempotencyConflict(fmt.Errorf("%s: idempotency key already used", op))
+			} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 				return SubmitOutput{}, err
 			}
-			profileID = &profile.ID
-		} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return SubmitOutput{}, fmt.Errorf("%s: load merchant profile: %w", op, err)
-		}
 
-		if err := snapshot.requireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
-			return SubmitOutput{}, err
-		}
+			_, err := requestQ.FindOpenByExternalMerchantID(ctx, cmd.merchantID)
+			if err == nil {
+				return SubmitOutput{}, cerr.Conflict(fmt.Errorf("%s: merchant already has an open participation request", op))
+			}
 
-		now := uc.clock.Now().UTC()
-		request, err := requestQ.Create(ctx, repo.CreateMerchantParticipationRequestParams{
-			ExternalMerchantID:        cmd.merchantID,
-			MerchantProfileID:         profileID,
-			SubmittedBy:               cmd.submittedBy,
-			ActorKind:                 cmd.actorKind,
-			CommandID:                 cmd.commandID,
-			IdempotencyKey:            key,
-			IdempotencyFingerprint:    "sha256:" + digest,
-			MerchantReferenceSnapshot: snapshotJSON,
-			Payload:                   cmd.payload,
-			CreatedAt:                 now,
-		})
-		if err != nil {
-			return SubmitOutput{}, fmt.Errorf("%s: create request: %w", op, err)
-		}
+			if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				return SubmitOutput{}, fmt.Errorf("%s: find open request: %w", op, err)
+			}
 
-		err = uc.publishEvent(ctx, tx, merchantparticipation.EventTypeSubmitted, request, nil, now)
-		if err != nil {
-			return SubmitOutput{}, fmt.Errorf("%s: %w", op, err)
-		}
+			var profileID *model.MerchantProfileID
 
-		return SubmitOutput{Request: request}, nil
-	})
+			profile, err := profileQ.GetByMerchantID(ctx, cmd.merchantID)
+			if err == nil {
+				if _, err := profileQ.LockByID(ctx, profile.ID); err != nil {
+					return SubmitOutput{}, err
+				}
+
+				profileID = &profile.ID
+			} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				return SubmitOutput{}, fmt.Errorf("%s: load merchant profile: %w", op, err)
+			}
+
+			versionsQ := uc.versions.Tx(tx)
+			if err := snapshot.requireCurrent(ctx, versionsQ); err != nil {
+				return SubmitOutput{}, err
+			}
+
+			now := uc.clock.Now().UTC()
+			request, err := requestQ.Create(ctx, repo.CreateMerchantParticipationRequestParams{
+				ExternalMerchantID:        cmd.merchantID,
+				MerchantProfileID:         profileID,
+				SubmittedBy:               cmd.submittedBy,
+				ActorKind:                 cmd.actorKind,
+				CommandID:                 cmd.commandID,
+				IdempotencyKey:            key,
+				IdempotencyFingerprint:    "sha256:" + digest,
+				MerchantReferenceSnapshot: snapshotJSON,
+				Payload:                   cmd.payload,
+				CreatedAt:                 now,
+			})
+			if err != nil {
+				return SubmitOutput{}, fmt.Errorf("%s: create request: %w", op, err)
+			}
+
+			err = uc.publishEvent(
+				ctx,
+				tx,
+				merchantparticipation.EventTypeSubmitted,
+				request,
+				nil,
+				now,
+			)
+			if err != nil {
+				return SubmitOutput{}, fmt.Errorf("%s: %w", op, err)
+			}
+
+			return SubmitOutput{Request: request}, nil
+		},
+	)
 	output.Replayed = replayed
 	return output, err
 }

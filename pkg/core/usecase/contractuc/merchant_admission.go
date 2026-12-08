@@ -81,7 +81,13 @@ func (uc *UseCase) requireMerchantAdmission(
 	}
 
 	if guarantees, ok := uc.newCreditUsageGuard.(purchasegate.GuaranteeEvidenceResolver); ok {
-		guaranteeID, err := guarantees.ResolveGuaranteeForCheckout(ctx, tx, allocation.CustomerID, allocation.Currency, uc.clock.Now().UTC())
+		guaranteeID, err := guarantees.ResolveGuaranteeForCheckout(
+			ctx,
+			tx,
+			allocation.CustomerID,
+			allocation.Currency,
+			uc.clock.Now().UTC(),
+		)
 		if err != nil {
 			return model.MerchantProfile{}, err
 		}

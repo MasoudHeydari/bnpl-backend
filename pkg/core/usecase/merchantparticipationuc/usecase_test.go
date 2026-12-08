@@ -34,7 +34,9 @@ func TestNewRequiresDependencies(t *testing.T) {
 		&fakeIDs{},
 		adapterclock.NewFixed(time.Now(), time.UTC),
 		"",
-		nil, nil, nil,
+		nil,
+		nil,
+		nil,
 	)
 	require.ErrorContains(t, err, "pool is required")
 }

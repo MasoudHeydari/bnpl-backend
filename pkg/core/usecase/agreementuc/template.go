@@ -72,7 +72,13 @@ func (uc *UseCase) CreateTemplate(
 	// fingerprint. The gateway authorizes every attempt independently.
 	input.Scope = permission.AuthContext{TenantID: input.Scope.TenantID, ContextID: input.Scope.ContextID}
 
-	created, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "agreement_template.createtemplate.v1", input,
+	created, _, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		"agreement_template.createtemplate.v1",
+		input,
 		func(ctx context.Context, tx repo.Tx) (model.AgreementTemplate, error) {
 			agreementQ := uc.agreements.Tx(tx)
 
@@ -89,7 +95,8 @@ func (uc *UseCase) CreateTemplate(
 			}
 
 			return created, nil
-		})
+		},
+	)
 	if err != nil {
 		return model.AgreementTemplate{}, err
 	}
@@ -156,7 +163,13 @@ func (uc *UseCase) CreateVersion(
 	// fingerprint. The gateway authorizes every attempt independently.
 	input.Scope = permission.AuthContext{TenantID: input.Scope.TenantID, ContextID: input.Scope.ContextID}
 
-	created, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "agreement_template.createversion.v1", input,
+	created, _, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		"agreement_template.createversion.v1",
+		input,
 		func(ctx context.Context, tx repo.Tx) (model.AgreementTemplateVersion, error) {
 			agreementQ := uc.agreements.Tx(tx)
 
@@ -180,7 +193,8 @@ func (uc *UseCase) CreateVersion(
 			}
 
 			return created, nil
-		})
+		},
+	)
 	if err != nil {
 		return model.AgreementTemplateVersion{}, err
 	}
@@ -230,7 +244,13 @@ func (uc *UseCase) PublishVersion(
 	// fingerprint. The gateway authorizes every attempt independently.
 	input.Scope = permission.AuthContext{TenantID: input.Scope.TenantID, ContextID: input.Scope.ContextID}
 
-	published, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "agreement_template.publishversion.v1", input,
+	published, _, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		"agreement_template.publishversion.v1",
+		input,
 		func(ctx context.Context, tx repo.Tx) (model.AgreementTemplateVersion, error) {
 			agreementQ := uc.agreements.Tx(tx)
 
@@ -259,7 +279,8 @@ func (uc *UseCase) PublishVersion(
 			}
 
 			return published, nil
-		})
+		},
+	)
 	if err != nil {
 		return model.AgreementTemplateVersion{}, err
 	}
@@ -309,7 +330,13 @@ func (uc *UseCase) ActivateTemplate(
 	// fingerprint. The gateway authorizes every attempt independently.
 	input.Scope = permission.AuthContext{TenantID: input.Scope.TenantID, ContextID: input.Scope.ContextID}
 
-	activated, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID, "agreement_template.activatetemplate.v1", input,
+	activated, _, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		"agreement_template.activatetemplate.v1",
+		input,
 		func(ctx context.Context, tx repo.Tx) (model.AgreementTemplate, error) {
 			agreementQ := uc.agreements.Tx(tx)
 
@@ -349,7 +376,8 @@ func (uc *UseCase) ActivateTemplate(
 			}
 
 			return activated, nil
-		})
+		},
+	)
 	if err != nil {
 		return model.AgreementTemplate{}, err
 	}

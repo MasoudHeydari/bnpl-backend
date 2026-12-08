@@ -46,14 +46,34 @@ func TestPostgreSQLFinancingEligibilityPinsVersionAndPreservesCommercialHistory(
 	pool, err := postgres.NewPool(ctx, cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, pool.Close()) })
-	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		12,
+		8,
+		12,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	clock := adapterclock.NewFixed(now, time.UTC)
 	planRepo := financingplanrp.New()
 	eligibilityRepo := merchantfinancingeligibilityrp.New()
 	plans, err := financingplanuc.New(pool, planRepo, clock, commandreceiptrp.New())
 	require.NoError(t, err)
-	uc, err := merchanteligibilityuc.New(pool, merchantprofilerp.New(), planRepo, eligibilityRepo, merchantpurchasechanneleligibilityrp.New(),
-		decisionrp.New(), sha256fingerprint.New(), clock, agreementrp.New(), commandreceiptrp.New(), managedpolicyrp.New())
+	uc, err := merchanteligibilityuc.New(
+		pool,
+		merchantprofilerp.New(),
+		planRepo,
+		eligibilityRepo,
+		merchantpurchasechanneleligibilityrp.New(),
+		decisionrp.New(),
+		sha256fingerprint.New(),
+		clock,
+		agreementrp.New(),
+		commandreceiptrp.New(),
+		managedpolicyrp.New(),
+	)
 	require.NoError(t, err)
 	merchant, profile, admin := uuid.New(), model.MerchantProfileID(uuid.New()), model.SubjectID(uuid.New())
 	_, err = pool.Exec(ctx, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction)

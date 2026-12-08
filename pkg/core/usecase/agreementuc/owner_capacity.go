@@ -25,12 +25,19 @@ func NewOwnerCapacityChecker(owners repo.CreditOwner, memberships repo.BusinessP
 	if owners == nil || memberships == nil || guarantees == nil {
 		return nil, fmt.Errorf("agreementuc.NewOwnerCapacityChecker: owner, membership and guarantee dependencies are required")
 	}
+
 	return &OwnerCapacityChecker{owners: owners, memberships: memberships, guarantees: guarantees}, nil
 }
 
 // FenceForOwner acquires the common sponsor fence for the owner.
 func (c *OwnerCapacityChecker) FenceForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID) error {
-	_, err := c.membership(ctx, tx, owner, true, false)
+	_, err := c.membership(
+		ctx,
+		tx,
+		owner,
+		true,
+		false,
+	)
 	return err
 }
 
@@ -38,12 +45,24 @@ func (c *OwnerCapacityChecker) FenceForOwner(ctx context.Context, tx repo.Tx, ow
 // organizational obligation. It is called alongside the capacity gate under
 // the same owner + partner fence, not during historical repayment.
 func (c *OwnerCapacityChecker) ResolveForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency) (*model.AgreementID, error) {
-	m, err := c.membership(ctx, tx, owner, true, true)
+	m, err := c.membership(
+		ctx,
+		tx,
+		owner,
+		true,
+		true,
+	)
 	if err != nil || m == nil {
 		return nil, err
 	}
 
-	agreement, err := c.guarantees.effectiveGuarantee(ctx, tx, m.BusinessPartnerID, currency, c.guarantees.clock.Now())
+	agreement, err := c.guarantees.effectiveGuarantee(
+		ctx,
+		tx,
+		m.BusinessPartnerID,
+		currency,
+		c.guarantees.clock.Now(),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -53,21 +72,51 @@ func (c *OwnerCapacityChecker) ResolveForOwner(ctx context.Context, tx repo.Tx, 
 
 // AssertForOwner verifies current sponsored commitment against its ceiling.
 func (c *OwnerCapacityChecker) AssertForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, at time.Time) error {
-	return c.check(ctx, tx, owner, currency, at, true, nil)
+	return c.check(
+		ctx,
+		tx,
+		owner,
+		currency,
+		at,
+		true,
+		nil,
+	)
 }
 
 // ReadForOwner checks coverage in a caller-supplied read snapshot.
 func (c *OwnerCapacityChecker) ReadForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, at time.Time) error {
-	return c.check(ctx, tx, owner, currency, at, false, nil)
+	return c.check(
+		ctx,
+		tx,
+		owner,
+		currency,
+		at,
+		false,
+		nil,
+	)
 }
 
 // AssertForLimit verifies a proposed limit against the remaining capacity.
 func (c *OwnerCapacityChecker) AssertForLimit(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, prior model.CreditAccountID, limit uint64, at time.Time) error {
-	return c.check(ctx, tx, owner, currency, at, true, &limitChange{previousID: prior, amount: limit})
+	return c.check(
+		ctx,
+		tx,
+		owner,
+		currency,
+		at,
+		true,
+		&limitChange{previousID: prior, amount: limit},
+	)
 }
 
 func (c *OwnerCapacityChecker) check(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, at time.Time, lock bool, change *limitChange) error {
-	m, err := c.membership(ctx, tx, owner, lock, true)
+	m, err := c.membership(
+		ctx,
+		tx,
+		owner,
+		lock,
+		true,
+	)
 	if err != nil || m == nil {
 		return err
 	}
@@ -78,7 +127,14 @@ func (c *OwnerCapacityChecker) check(ctx context.Context, tx repo.Tx, owner mode
 		at = c.guarantees.clock.Now()
 	}
 
-	_, err = c.guarantees.capacityTx(ctx, tx, m.BusinessPartnerID, currency, at, change)
+	_, err = c.guarantees.capacityTx(
+		ctx,
+		tx,
+		m.BusinessPartnerID,
+		currency,
+		at,
+		change,
+	)
 	return err
 }
 
@@ -100,7 +156,8 @@ func (c *OwnerCapacityChecker) membership(ctx context.Context, tx repo.Tx, owner
 		return nil, fmt.Errorf("organizational owner has no open membership")
 	}
 
-	m, err := c.memberships.Tx(tx).GetByID(ctx, *state.OpenMembershipID)
+	membershipsQ := c.memberships.Tx(tx)
+	m, err := membershipsQ.GetByID(ctx, *state.OpenMembershipID)
 	if err != nil {
 		return nil, err
 	}

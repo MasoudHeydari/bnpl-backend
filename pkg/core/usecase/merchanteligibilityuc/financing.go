@@ -20,6 +20,7 @@ func (uc *UseCase) RequestFinancing(ctx context.Context, input RequestFinancingI
 	if err != nil {
 		return FinancingOutput{}, err
 	}
+
 	if err := model.ValidateFinancingPlanCode(input.PlanCode); err != nil {
 		return FinancingOutput{}, cerr.InvalidArgument(err)
 	}
@@ -34,8 +35,14 @@ func (uc *UseCase) RequestFinancing(ctx context.Context, input RequestFinancingI
 		Version model.FinancingPlanVersionID
 	}{input.Auth.SubjectID, input.PlanCode, input.VersionID}
 
-	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID,
-		"merchant.financing.request", intent, func(ctx context.Context, tx repo.Tx) (FinancingOutput, error) {
+	output, replayed, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		"merchant.financing.request",
+		intent,
+		func(ctx context.Context, tx repo.Tx) (FinancingOutput, error) {
 			profileQ, planQ := uc.merchantProfile.Tx(tx), uc.financingPlan.Tx(tx)
 			profile, err := profileQ.LockByMerchantID(ctx, merchant)
 			if err != nil {
@@ -68,7 +75,14 @@ func (uc *UseCase) RequestFinancing(ctx context.Context, input RequestFinancingI
 			now := uc.clock.Now().UTC()
 			existing, err := q.LockByMerchantAndPlanVersion(ctx, profile.ID, plan.ID, version.ID)
 			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				created, err := q.Create(ctx, profile.ID, plan.ID, version.ID, model.RequestedEligibilityStatus, now)
+				created, err := q.Create(
+					ctx,
+					profile.ID,
+					plan.ID,
+					version.ID,
+					model.RequestedEligibilityStatus,
+					now,
+				)
 				return FinancingOutput{Eligibility: canonicalFinancingEligibility(created)}, err
 			}
 
@@ -81,13 +95,21 @@ func (uc *UseCase) RequestFinancing(ctx context.Context, input RequestFinancingI
 				return FinancingOutput{Eligibility: canonicalFinancingEligibility(existing), Replayed: true}, nil
 
 			case model.RejectedEligibilityStatus, model.RevokedEligibilityStatus:
-				reopened, err := q.UpdateStatus(ctx, existing.ID, model.RequestedEligibilityStatus, existing.LastDecisionID, nil, now)
+				reopened, err := q.UpdateStatus(
+					ctx,
+					existing.ID,
+					model.RequestedEligibilityStatus,
+					existing.LastDecisionID,
+					nil,
+					now,
+				)
 				return FinancingOutput{Eligibility: canonicalFinancingEligibility(reopened)}, err
 
 			default:
 				return FinancingOutput{}, cerr.Conflict(fmt.Errorf("%s: exact version eligibility is already %s", op, existing.Status))
 			}
-		})
+		},
+	)
 	output.Replayed = output.Replayed || replayed
 	return output, err
 }
@@ -101,17 +123,28 @@ func (uc *UseCase) DecideFinancing(ctx context.Context, input DecideFinancingInp
 	if err != nil {
 		return DecideFinancingOutput{}, err
 	}
+
 	if input.MerchantProfileID.IsZero() || input.FinancingPlanID.IsZero() || input.VersionID.IsZero() {
 		return DecideFinancingOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: merchant, financing plan and version ids are required", op))
 	}
+
 	spec, ok := input.Action.spec()
 	if !ok {
 		return DecideFinancingOutput{}, cerr.InvalidArgument(fmt.Errorf("%s: unknown action %q", op, input.Action))
 	}
-	identity, err := uc.identity(op, "financing", input.Action, input.MerchantProfileID.String()+"/"+input.FinancingPlanID.String()+"/"+input.VersionID.String(), input.CommandID, input.ReasonCodes)
+
+	identity, err := uc.identity(
+		op,
+		"financing",
+		input.Action,
+		input.MerchantProfileID.String()+"/"+input.FinancingPlanID.String()+"/"+input.VersionID.String(),
+		input.CommandID,
+		input.ReasonCodes,
+	)
 	if err != nil {
 		return DecideFinancingOutput{}, err
 	}
+
 	intent := struct {
 		Actor    model.SubjectID
 		Merchant model.MerchantProfileID
@@ -121,9 +154,16 @@ func (uc *UseCase) DecideFinancing(ctx context.Context, input DecideFinancingInp
 		Reasons  []string
 	}{admin, input.MerchantProfileID, input.FinancingPlanID, input.VersionID, input.Action, identity.reasons}
 
-	output, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, input.CommandID,
-		"merchant.financing.decide", intent, func(ctx context.Context, tx repo.Tx) (DecideFinancingOutput, error) {
-			profile, err := uc.merchantProfile.Tx(tx).LockByID(ctx, input.MerchantProfileID)
+	output, replayed, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		input.CommandID,
+		"merchant.financing.decide",
+		intent,
+		func(ctx context.Context, tx repo.Tx) (DecideFinancingOutput, error) {
+			merchantProfileQ := uc.merchantProfile.Tx(tx)
+			profile, err := merchantProfileQ.LockByID(ctx, input.MerchantProfileID)
 			if err != nil {
 				return DecideFinancingOutput{}, err
 			}
@@ -155,7 +195,14 @@ func (uc *UseCase) DecideFinancing(ctx context.Context, input DecideFinancingInp
 			// active version explicitly; request and approval share this commit.
 			rule := model.CatalogRuleForFinancingPlan(approvedPlan, reviewed)
 			if cerr.IsCode(err, cerr.CodeResourceNotFound) && input.Action == ApproveAction && rule.Visible && !rule.Requestable {
-				row, err = q.Create(ctx, input.MerchantProfileID, input.FinancingPlanID, input.VersionID, model.RequestedEligibilityStatus, now)
+				row, err = q.Create(
+					ctx,
+					input.MerchantProfileID,
+					input.FinancingPlanID,
+					input.VersionID,
+					model.RequestedEligibilityStatus,
+					now,
+				)
 			}
 
 			if err != nil {
@@ -167,23 +214,51 @@ func (uc *UseCase) DecideFinancing(ctx context.Context, input DecideFinancingInp
 			}
 
 			reasons := append([]string{spec.financingReason}, identity.reasons...)
-			decision, err := recordDecision(ctx, uc.decisions.Tx(tx), model.MerchantFinancingEligibilityDecisionTargetType, row.ID.UUID(), spec, reasons, admin, identity, now, row.LastDecisionID)
+			decisionsQ := uc.decisions.Tx(tx)
+			decision, err := recordDecision(
+				ctx,
+				decisionsQ,
+				model.MerchantFinancingEligibilityDecisionTargetType,
+				row.ID.UUID(),
+				spec,
+				reasons,
+				admin,
+				identity,
+				now,
+				row.LastDecisionID,
+			)
 			if err != nil {
 				return DecideFinancingOutput{}, err
 			}
 
-			if err := recordFinancingDecisionEvidence(ctx, uc.evidence.Tx(tx), decision, row, reviewed, spec.status); err != nil {
+			evidenceQ := uc.evidence.Tx(tx)
+			if err := recordFinancingDecisionEvidence(
+				ctx,
+				evidenceQ,
+				decision,
+				row,
+				reviewed,
+				spec.status,
+			); err != nil {
 				return DecideFinancingOutput{}, err
 			}
 
-			updated, err := q.UpdateStatus(ctx, row.ID, spec.status, &decision.ID, &now, now)
+			updated, err := q.UpdateStatus(
+				ctx,
+				row.ID,
+				spec.status,
+				&decision.ID,
+				&now,
+				now,
+			)
 			if err != nil {
 				return DecideFinancingOutput{}, err
 			}
 
 			decision.CreatedAt, decision.DecidedAt = decision.CreatedAt.UTC(), decision.DecidedAt.UTC()
 			return DecideFinancingOutput{Eligibility: canonicalFinancingEligibility(updated), Decision: decision}, nil
-		})
+		},
+	)
 	output.Replayed = replayed
 	return output, err
 }

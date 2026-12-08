@@ -10,7 +10,16 @@ import (
 
 func TestMerchantAgreementBindsPolicyBoundsAndMaterialPlanTerms(t *testing.T) {
 	plan, version := FinancingPlanID{1}, FinancingPlanVersionID{1}
-	published := time.Date(2026, time.December, 8, 12, 0, 0, 0, time.UTC)
+	published := time.Date(
+		2026,
+		time.December,
+		8,
+		12,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	schedule := FinancingSchedule{Installments: []FinancingScheduleEntry{
 		{Sequence: 1, DueKind: AtPurchaseFinancingDue},
 		{Sequence: 2, DueKind: MonthsAfterPurchaseFinancingDue, Months: 1},

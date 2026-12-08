@@ -106,7 +106,13 @@ func (r *Runtime) CurrentCustomerFinancingFees(
 	for order := 1; order <= query.InstallmentCount; order++ {
 		facts := customerfinancingfee.Facts(order, query.FinancingPlanCode, query.MerchantProfileID)
 
-		candidate, evidence, resolveErr := r.selectForEvidence(ctx, tx, customerfinancingfee.FamilyCode, facts, scopes...)
+		candidate, evidence, resolveErr := r.selectForEvidence(
+			ctx,
+			tx,
+			customerfinancingfee.FamilyCode,
+			facts,
+			scopes...,
+		)
 		if resolveErr != nil {
 			if errors.Is(resolveErr, dynamicpolicy.ErrNotConfigured) {
 				return CustomerFinancingFees{}, fmt.Errorf(

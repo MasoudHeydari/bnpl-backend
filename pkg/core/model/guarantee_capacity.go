@@ -61,7 +61,14 @@ func ComputeGuaranteeCapacity(
 	for i, account := range accounts {
 		projected[i] = GuaranteeAccountCommitment{CreditAccount: account, CurrentAttribution: true}
 	}
-	return ComputeProjectedGuaranteeCapacity(guaranteedLimitMinor, currency, projected, at, nil)
+
+	return ComputeProjectedGuaranteeCapacity(
+		guaranteedLimitMinor,
+		currency,
+		projected,
+		at,
+		nil,
+	)
 }
 
 // GuaranteeCapacity computes the capacity of this guarantee agreement against

@@ -70,7 +70,13 @@ func NewSnapshot(registry *Registry, candidates []Candidate) (*Snapshot, error) 
 		ids[c.AssignmentID] = true
 		family, ok := registry.Evaluator(c.Family, c.SchemaVersion, c.EvaluatorVersion)
 		if !ok {
-			return nil, fmt.Errorf("%w: %s schema %d evaluator %s", ErrEvaluatorUnavailable, c.Family, c.SchemaVersion, c.EvaluatorVersion)
+			return nil, fmt.Errorf(
+				"%w: %s schema %d evaluator %s",
+				ErrEvaluatorUnavailable,
+				c.Family,
+				c.SchemaVersion,
+				c.EvaluatorVersion,
+			)
 		}
 
 		if err := family.Validate(c.Configuration); err != nil {
@@ -128,7 +134,13 @@ type Selection struct {
 // Priority is compared only inside one scope/subject. Missing facts and
 // evaluator errors fail closed.
 func (s *Snapshot) Select(family Family, scopes []Scope, facts map[string]condition.Value, now time.Time) (Selection, error) {
-	return s.selectWithTrace(family, scopes, facts, now, nil)
+	return s.selectWithTrace(
+		family,
+		scopes,
+		facts,
+		now,
+		nil,
+	)
 }
 
 // TraceEntry records the production predicate result before composition.
@@ -147,7 +159,13 @@ type SelectionTrace struct {
 // lower-priority partitions for diagnostics, without changing the selection.
 func (s *Snapshot) Trace(family Family, scopes []Scope, facts map[string]condition.Value, now time.Time) (Selection, SelectionTrace, error) {
 	var trace SelectionTrace
-	selection, err := s.selectWithTrace(family, scopes, facts, now, &trace)
+	selection, err := s.selectWithTrace(
+		family,
+		scopes,
+		facts,
+		now,
+		&trace,
+	)
 	return selection, trace, err
 }
 
@@ -170,7 +188,14 @@ func (s *Snapshot) selectWithTrace(family Family, scopes []Scope, facts map[stri
 
 	switch composition {
 	case CompositionCollectMatches:
-		matches, err := s.collectOrderedMatches(family.Code, order, applicable, facts, now, trace)
+		matches, err := s.collectOrderedMatches(
+			family.Code,
+			order,
+			applicable,
+			facts,
+			now,
+			trace,
+		)
 		if err != nil {
 			return out, err
 		}
@@ -187,7 +212,14 @@ func (s *Snapshot) selectWithTrace(family Family, scopes []Scope, facts map[stri
 			return out, fmt.Errorf("deny_overrides requires ClassifyEffect")
 		}
 
-		matches, err := s.collectOrderedMatches(family.Code, order, applicable, facts, now, trace)
+		matches, err := s.collectOrderedMatches(
+			family.Code,
+			order,
+			applicable,
+			facts,
+			now,
+			trace,
+		)
 		if err != nil {
 			return out, err
 		}
@@ -251,7 +283,15 @@ func (s *Snapshot) selectWithTrace(family Family, scopes []Scope, facts map[stri
 				continue
 			}
 
-			matches, err := s.matchesInPartition(family.Code, scopeType, subjectID, facts, now, trace, len(out.Selected) > 0 || outcome != nil)
+			matches, err := s.matchesInPartition(
+				family.Code,
+				scopeType,
+				subjectID,
+				facts,
+				now,
+				trace,
+				len(out.Selected) > 0 || outcome != nil,
+			)
 			if len(out.Selected) > 0 || outcome != nil {
 				if err != nil {
 					return out, err
@@ -367,7 +407,15 @@ func (s *Snapshot) collectOrderedMatches(
 			continue
 		}
 
-		part, err := s.matchesInPartition(family, scopeType, subjectID, facts, now, trace, false)
+		part, err := s.matchesInPartition(
+			family,
+			scopeType,
+			subjectID,
+			facts,
+			now,
+			trace,
+			false,
+		)
 		if err != nil {
 			return nil, err
 		}

@@ -240,7 +240,14 @@ func (uc *UseCase) AssertNewCreditAllowed(
 	}
 
 	installmentQ := uc.installment.Tx(tx)
-	evaluation, factByID, evalErr := uc.evaluateObligationsWithFacts(ctx, tx, installmentQ, customerID, now, false)
+	evaluation, factByID, evalErr := uc.evaluateObligationsWithFacts(
+		ctx,
+		tx,
+		installmentQ,
+		customerID,
+		now,
+		false,
+	)
 	if evalErr != nil {
 		return fmt.Errorf("%s: evaluate live obligations: %w", op, evalErr)
 	}
@@ -258,7 +265,14 @@ func (uc *UseCase) AssertNewCreditAllowed(
 		return fmt.Errorf("%s: check legal person obligations: %w", op, err)
 	}
 
-	personEvaluation, err := uc.versionedObligations(ctx, tx, obligations, now, false, nil)
+	personEvaluation, err := uc.versionedObligations(
+		ctx,
+		tx,
+		obligations,
+		now,
+		false,
+		nil,
+	)
 	if err != nil {
 		return err
 	}
@@ -502,7 +516,14 @@ func (uc *UseCase) evaluateObligationsWithFacts(
 		episodePolicy = selected[0]
 	}
 
-	evaluation, err := uc.versionedObligations(ctx, tx, obligations, now, currentlyDefaulted, episodePolicy)
+	evaluation, err := uc.versionedObligations(
+		ctx,
+		tx,
+		obligations,
+		now,
+		currentlyDefaulted,
+		episodePolicy,
+	)
 	if err != nil {
 		return collections.Evaluation{}, nil, err
 	}

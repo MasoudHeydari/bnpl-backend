@@ -36,7 +36,13 @@ func (uc *UseCase) PublishVersion(
 ) (model.FinancingPlanVersion, error) {
 	const op = "financingplanuc.UseCase.PublishVersion"
 
-	return runCommand(ctx, uc, input.CommandID, input.Actor, "finance.version.publish", input,
+	return runCommand(
+		ctx,
+		uc,
+		input.CommandID,
+		input.Actor,
+		"finance.version.publish",
+		input,
 		func(ctx context.Context, tx repo.Tx, published *model.FinancingPlanVersion) error {
 			if input.PlanID.IsZero() || input.VersionID.IsZero() {
 				return cerr.InvalidArgument(
@@ -73,5 +79,6 @@ func (uc *UseCase) PublishVersion(
 			}
 
 			return nil
-		})
+		},
+	)
 }

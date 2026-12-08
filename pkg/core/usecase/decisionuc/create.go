@@ -333,7 +333,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			}
 
 			return uc.persistCheckoutDecision(
-				ctx, tx,
+				ctx,
+				tx,
 				decisionQ,
 				allocationQ,
 				outboxQ,
@@ -384,9 +385,20 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 					Jurisdiction: customerProfile.Jurisdiction,
 				}
 				return uc.persistCheckoutDecision(
-					ctx, tx, decisionQ, allocationQ, outboxQ, input, customerID,
-					merchantProfileID, &merchantOutletID, fingerprint,
-					selectedPolicy, monthlyDenial, 0, installmentCount,
+					ctx,
+					tx,
+					decisionQ,
+					allocationQ,
+					outboxQ,
+					input,
+					customerID,
+					merchantProfileID,
+					&merchantOutletID,
+					fingerprint,
+					selectedPolicy,
+					monthlyDenial,
+					0,
+					installmentCount,
 					financingPlanFreeze,
 					planResolution.Evidence,
 					policymanagementuc.HistoricalEvidence{},
@@ -401,7 +413,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 						PurchaseSourceID:   input.PurchaseContext.sourceID(),
 						MerchantOrderID:    input.PurchaseContext.merchantOrderIDPointer(),
 					},
-					now, &output,
+					now,
+					&output,
 				)
 			}
 		}
@@ -425,7 +438,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		// decisions so an idempotent replay returns the original response.
 		if prerequisiteEvaluation.Outcome == model.DeniedDecisionOutcome {
 			return uc.persistCheckoutDecision(
-				ctx, tx,
+				ctx,
+				tx,
 				decisionQ,
 				allocationQ,
 				outboxQ,
@@ -458,7 +472,8 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		}
 
 		return uc.persistCheckoutDecisionWithAllocation(
-			ctx, tx,
+			ctx,
+			tx,
 			decisionQ,
 			allocationQ,
 			installmentQ,
@@ -755,7 +770,13 @@ func (uc *UseCase) persistCheckoutDecision(
 	checkoutEvidence.Facts["available_credit_minor"] = availableCreditMinor
 	checkoutEvidence.Facts["channel"] = input.PurchaseContext.Channel
 	checkoutEvidence.Facts["financing_plan_code"] = freeze.FinancingPlanCode
-	if err := uc.managedRuntime.RecordDecisionEvidence(ctx, tx, decision, []policymanagementuc.EvidenceInput{checkoutEvidence}, history); err != nil {
+	if err := uc.managedRuntime.RecordDecisionEvidence(
+		ctx,
+		tx,
+		decision,
+		[]policymanagementuc.EvidenceInput{checkoutEvidence},
+		history,
+	); err != nil {
 		return err
 	}
 
@@ -871,7 +892,13 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	}
 
 	if guarantees, ok := uc.newCreditUsageGuard.(purchasegate.GuaranteeEvidenceResolver); ok {
-		guaranteeID, guardErr := guarantees.ResolveGuaranteeForCheckout(ctx, tx, customerID, input.Currency, now)
+		guaranteeID, guardErr := guarantees.ResolveGuaranteeForCheckout(
+			ctx,
+			tx,
+			customerID,
+			input.Currency,
+			now,
+		)
 		if guardErr != nil {
 			return guardErr
 		}
@@ -919,7 +946,8 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	if outcomeCreatesInstallmentOffer(decision.Outcome) &&
 		allocation.ApprovedFinancedAmountMinor > 0 {
 		offer, action, offerEvidence, offerErr := uc.createApprovedDecisionInstallments(
-			ctx, tx,
+			ctx,
+			tx,
 			selectedPolicy,
 			installmentQ,
 			installmentChargeQ,

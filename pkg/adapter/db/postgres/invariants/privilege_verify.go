@@ -51,7 +51,11 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
 				Name string `db:"name"`
 				Safe bool   `db:"safe"`
 			}
-			facts, e := postgres.QueryAll[fact](ctx, q, "verify database role and ownership safety", `
+			facts, e := postgres.QueryAll[fact](
+				ctx,
+				q,
+				"verify database role and ownership safety",
+				`
  SELECT 'runtime attributes/membership' AS name, EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname=$1 AND r.rolcanlogin AND NOT(r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolbypassrls OR r.rolreplication) AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid)) AS safe
  UNION ALL SELECT 'owner attributes', EXISTS(SELECT 1 FROM pg_roles WHERE rolname=$2 AND NOT(rolcanlogin OR rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication))
  UNION ALL SELECT 'migrator attributes/membership', EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname=$3 AND r.rolcanlogin AND NOT(r.rolinherit OR r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolbypassrls OR r.rolreplication) AND EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles o ON o.oid=m.roleid WHERE m.member=r.oid AND o.rolname=$2) AND NOT EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles o ON o.oid=m.roleid WHERE m.member=r.oid AND (o.rolname<>$2 OR m.admin_option OR coalesce((to_jsonb(m)->>'inherit_option')::boolean,false) OR NOT coalesce((to_jsonb(m)->>'set_option')::boolean,true))))
@@ -80,7 +84,13 @@ func VerifyPrivileges(ctx context.Context, p repo.Pool) error {
  WHERE rights.is_grantable AND (rights.grantee=0 OR rights.grantee=(SELECT oid FROM pg_roles WHERE rolname=$1)))
  UNION ALL SELECT 'future object default deny', NOT EXISTS(SELECT 1 FROM pg_default_acl d JOIN pg_roles r ON r.oid=d.defaclrole LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace CROSS JOIN LATERAL aclexplode(d.defaclacl) a WHERE r.rolname=$2 AND (n.nspname='bnpl' OR d.defaclnamespace=0) AND a.grantee<>r.oid AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','USAGE','EXECUTE'))
  UNION ALL SELECT 'future function PUBLIC execute revoked', EXISTS(SELECT 1 FROM pg_default_acl d JOIN pg_roles r ON r.oid=d.defaclrole WHERE r.rolname=$2 AND d.defaclnamespace=0 AND d.defaclobjtype='f' AND NOT EXISTS(SELECT 1 FROM aclexplode(d.defaclacl) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))
- `, string(repo.NormalRole), string(repo.OwnerRole), string(repo.MigratorRole), string(repo.AdminRole), policyRevisionTrigger)
+ `,
+				string(repo.NormalRole),
+				string(repo.OwnerRole),
+				string(repo.MigratorRole),
+				string(repo.AdminRole),
+				policyRevisionTrigger,
+			)
 			if e != nil {
 				return fmt.Errorf("privilege verification cannot inspect role/ownership catalogs: %w", e)
 			}

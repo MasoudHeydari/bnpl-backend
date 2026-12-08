@@ -34,14 +34,17 @@ func (uc *UseCase) ListCatalog(ctx context.Context, input ListCatalogInput) ([]C
 				version model.FinancingPlanVersionID
 			}
 			byVersion := make(map[versionKey]model.MerchantFinancingEligibility)
-			profile, err := uc.merchantProfile.Tx(tx).GetByMerchantID(ctx, merchantID)
+			merchantProfileQ := uc.merchantProfile.Tx(tx)
+			profile, err := merchantProfileQ.GetByMerchantID(ctx, merchantID)
 			if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 				return fmt.Errorf("%s: load merchant profile: %w", op, err)
 			}
+
 			hasProfile := err == nil
 			localReady := false
 			if hasProfile {
-				rows, err := uc.financingEligible.Tx(tx).ListByMerchantProfileID(ctx, profile.ID, "")
+				financingEligibleQ := uc.financingEligible.Tx(tx)
+				rows, err := financingEligibleQ.ListByMerchantProfileID(ctx, profile.ID, "")
 				if err != nil {
 					return fmt.Errorf("%s: list exact merchant eligibilities: %w", op, err)
 				}
@@ -97,12 +100,14 @@ func (uc *UseCase) ListCatalog(ctx context.Context, input ListCatalogInput) ([]C
 	if err != nil {
 		return nil, err
 	}
+
 	return entries, nil
 }
 
 func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant model.MerchantProfileID) (bool, error) {
 	at := uc.clock.Now().UTC()
-	agreement, err := uc.agreements.Tx(tx).FindEffectiveForMerchant(ctx, merchant, model.MerchantCooperationAgreementType, at)
+	agreementsQ := uc.agreements.Tx(tx)
+	agreement, err := agreementsQ.FindEffectiveForMerchant(ctx, merchant, model.MerchantCooperationAgreementType, at)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return false, nil
 	}
@@ -115,7 +120,8 @@ func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant m
 		return false, nil
 	}
 
-	channels, err := uc.channelEligible.Tx(tx).ListByMerchantProfileID(ctx, merchant, model.ApprovedEligibilityStatus)
+	channelEligibleQ := uc.channelEligible.Tx(tx)
+	channels, err := channelEligibleQ.ListByMerchantProfileID(ctx, merchant, model.ApprovedEligibilityStatus)
 	if err != nil {
 		return false, fmt.Errorf("catalog purchase channels: %w", err)
 	}

@@ -231,7 +231,8 @@ func (uc *UseCase) createApprovedDecisionInstallments(
 	}
 
 	installments, charges, collectionsEvidence, err := uc.persistOfferedInstallments(
-		ctx, tx,
+		ctx,
+		tx,
 		installmentQ,
 		installmentChargeQ,
 		allocation,

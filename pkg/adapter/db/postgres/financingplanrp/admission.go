@@ -12,5 +12,11 @@ import (
 func (q txQueryer) LockByIDForAdmission(ctx context.Context, id model.FinancingPlanID) (model.FinancingPlan, error) {
 	const query = `SELECT` + planColumns + `FROM financing_plans WHERE id = $1 FOR SHARE`
 
-	return postgres.QueryOne[model.FinancingPlan](ctx, q.Tx, "fence financing plan for checkout", query, id)
+	return postgres.QueryOne[model.FinancingPlan](
+		ctx,
+		q.Tx,
+		"fence financing plan for checkout",
+		query,
+		id,
+	)
 }

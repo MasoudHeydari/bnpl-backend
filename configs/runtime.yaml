@@ -52,6 +52,12 @@ gin:
     max_body_bytes: ${GIN_RESPONSE_LOGGING_MAX_BODY_BYTES}
 
 usecases:
+  agreement_issuer:
+    external_id: "${BNPL_AGREEMENT_ISSUER_ID}"
+    legal_name: "${BNPL_AGREEMENT_ISSUER_LEGAL_NAME}"
+    registration_id: "${BNPL_AGREEMENT_ISSUER_REGISTRATION_ID}"
+    revision: "${BNPL_AGREEMENT_ISSUER_REVISION}"
+
   credit_allocation:
     import_max_items: ${CREDIT_ELIGIBILITY_IMPORT_MAX_ITEMS}
     import_max_body_bytes: ${CREDIT_ELIGIBILITY_IMPORT_MAX_BODY_BYTES}

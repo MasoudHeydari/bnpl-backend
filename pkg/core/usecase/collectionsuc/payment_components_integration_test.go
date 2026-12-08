@@ -359,7 +359,14 @@ WHERE i.id = $1`, installment).Scan(&owner, &nationalCode, &kind, &currency))
 				}
 
 				require.Equal(t, &owner, bound.CreditOwnerID)
-				got, err := q.GetRule(ctx, scope, nil, &bound.ID, kind, currency)
+				got, err := q.GetRule(
+					ctx,
+					scope,
+					nil,
+					&bound.ID,
+					kind,
+					currency,
+				)
 				if err != nil {
 					return err
 				}

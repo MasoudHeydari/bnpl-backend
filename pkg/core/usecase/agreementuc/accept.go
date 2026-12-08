@@ -85,7 +85,8 @@ func (uc *UseCase) Accept(ctx context.Context, in AcceptInput) (Output, error) {
 	// Check immutable ownership and offer before touching a global command receipt.
 	// The check is repeated against the locked agreement for new writes.
 	if err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		agreement, err := uc.agreements.Conn(conn).GetByID(ctx, in.AgreementID)
+		agreementsQ := uc.agreements.Conn(conn)
+		agreement, err := agreementsQ.GetByID(ctx, in.AgreementID)
 		if err != nil {
 			return err
 		}
@@ -95,16 +96,19 @@ func (uc *UseCase) Accept(ctx context.Context, in AcceptInput) (Output, error) {
 		return Output{}, err
 	}
 
-	if uc.commandReceipts == nil {
-		return Output{}, cerr.InternalError(fmt.Errorf("%s: command receipt store is required", op))
-	}
-
 	intent := acceptIntent{in.AgreementID, auth.SubjectID, in.partyType, in.partyID,
 		auth.TenantID, auth.ContextID, in.DocumentSHA256, in.TemplateVersion}
-	out, replayed, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, in.CommandID, "agreement.accept", intent,
+	out, replayed, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		in.CommandID,
+		"agreement.accept",
+		intent,
 		func(ctx context.Context, tx repo.Tx) (Output, error) {
 			return uc.acceptLocked(ctx, tx, in, auth)
-		})
+		},
+	)
 	if err != nil {
 		return Output{}, err
 	}
@@ -209,16 +213,38 @@ func (uc *UseCase) acceptLocked(ctx context.Context, tx repo.Tx, in AcceptInput,
 	}
 
 	actor := auth.SubjectID.UUID()
-	decision, err := uc.decisions.Tx(tx).Create(ctx, model.EligibilityDecisionType,
-		model.AgreementDecisionTargetType, agreement.ID.UUID(), model.ApprovedDecisionOutcome,
-		[]string{model.AgreementActivatedDecisionReason}, decisionPolicyID, decisionPolicyVersion,
-		model.IRJurisdiction, model.SystemDecisionActorType, &actor, agreement.LastDecisionID,
-		nil, nil, now, now, "", "")
+	decisionsQ := uc.decisions.Tx(tx)
+	decision, err := decisionsQ.Create(
+		ctx,
+		model.EligibilityDecisionType,
+		model.AgreementDecisionTargetType,
+		agreement.ID.UUID(),
+		model.ApprovedDecisionOutcome,
+		[]string{model.AgreementActivatedDecisionReason},
+		decisionPolicyID,
+		decisionPolicyVersion,
+		model.IRJurisdiction,
+		model.SystemDecisionActorType,
+		&actor,
+		agreement.LastDecisionID,
+		nil,
+		nil,
+		now,
+		now,
+		"",
+		"",
+	)
 	if err != nil {
 		return Output{}, fmt.Errorf("%s: record activation decision: %w", op, err)
 	}
 
-	activated, err := uc.activateAcceptedAgreement(ctx, tx, agreement, decision.ID, now)
+	activated, err := uc.activateAcceptedAgreement(
+		ctx,
+		tx,
+		agreement,
+		decision.ID,
+		now,
+	)
 	if err != nil {
 		return Output{}, fmt.Errorf("%s: activate agreement: %w", op, err)
 	}

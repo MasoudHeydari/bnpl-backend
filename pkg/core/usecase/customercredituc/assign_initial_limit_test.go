@@ -138,12 +138,12 @@ func (d assignInitialLimitDeps) newUseCase() *customercredituc.UseCase {
 		mock.NewLogger(d.t),
 		purchasegate.AllowAll{},
 		purchasegate.AllowOrganizationalGuarantee{},
+		personalRequestOwners{},
 	)
 	if err != nil {
 		panic(err)
 	}
 
-	require.NoError(d.t, uc.WithCreditOwners(personalRequestOwners{}))
 	return uc
 }
 

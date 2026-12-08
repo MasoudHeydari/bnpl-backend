@@ -49,28 +49,25 @@ type AuthoritativeGenerationSource struct {
 // NewAuthoritativeGenerationSource creates a source that refuses to generate
 // legal documents if the required issuer evidence has not been configured.
 func NewAuthoritativeGenerationSource(
-	pool repo.Pool, profiles repo.MerchantProfile, partners repo.BusinessPartner,
-	plans repo.FinancingPlan, merchantRefs merchant.ReferenceClient, identities identityorg.OrganizationClient,
-	policies AgreementPolicies, issuer model.AgreementPartyFacts, clk clock.Clock,
+	pool repo.Pool,
+	profiles repo.MerchantProfile,
+	partners repo.BusinessPartner,
+	plans repo.FinancingPlan,
+	merchantRefs merchant.ReferenceClient,
+	identities identityorg.OrganizationClient,
+	policies AgreementPolicies,
+	issuer model.AgreementPartyFacts,
+	clk clock.Clock,
 ) (*AuthoritativeGenerationSource, error) {
+	const op = "agreementuc.NewAuthoritativeGenerationSource"
+
 	if pool == nil || profiles == nil || partners == nil || plans == nil ||
 		merchantRefs == nil || identities == nil || policies == nil || clk == nil {
-		return nil, errors.New("authoritative agreement generation dependencies are required")
+		return nil, fmt.Errorf("%s: authoritative agreement generation dependencies are required", op)
 	}
 
 	return &AuthoritativeGenerationSource{pool: pool, profiles: profiles, partners: partners,
 		plans: plans, merchant: merchantRefs, identity: identities, policies: policies, issuer: issuer, clock: clk}, nil
-}
-
-// ConfigureGeneration wires exact authoritative sources and the shared
-// administrative command receipts at startup, before the API is exposed.
-func (uc *UseCase) ConfigureGeneration(source GenerationSource, receipts repo.CommandReceipts) error {
-	if source == nil || receipts == nil {
-		return errors.New("agreement generation source and command receipts are required")
-	}
-
-	uc.generationSource, uc.generationReceipts = source, receipts
-	return nil
 }
 
 // ResolveParties reads the BNPL identity link, releases its connection, then
@@ -87,12 +84,14 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 	)
 	err := s.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		if in.AgreementType == model.MerchantCooperationAgreementType {
-			record, err := s.profiles.Conn(conn).GetByID(ctx, *in.MerchantProfileID)
+			profilesQ := s.profiles.Conn(conn)
+			record, err := profilesQ.GetByID(ctx, *in.MerchantProfileID)
 			merchantID = record.ExternalMerchantID
 			return err
 		}
 
-		record, err := s.partners.Conn(conn).GetByID(ctx, *in.BusinessPartnerID)
+		partnersQ := s.partners.Conn(conn)
+		record, err := partnersQ.GetByID(ctx, *in.BusinessPartnerID)
 		orgID = record.ExternalOrganizationID
 		return err
 	})

@@ -11,32 +11,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-// lockCreditOwnerForAssignment serializes grant decisions of two accounts with
-// one legal owner. A missing or mismatched owner is an identity conflict, never
-// an opportunity to skip the lock.
-func (uc *UseCase) lockCreditOwnerForAssignment(
-	ctx context.Context,
-	tx repo.Tx,
-	profile model.CustomerProfile,
-) error {
-	const op = "customercredituc.UseCase.lockCreditOwnerForAssignment"
-	if profile.CreditOwnerID.IsZero() {
-		return cerr.InternalError(fmt.Errorf("%s: legal-person identity is missing", op))
-	}
-
-	sharedCreditQ := uc.sharedCredit.Tx(tx)
-	ownerID, err := sharedCreditQ.LockOwnerByCustomer(ctx, profile.ID)
-	if err != nil {
-		return fmt.Errorf("%s: lock owner: %w", op, err)
-	}
-
-	if ownerID != profile.CreditOwnerID {
-		return cerr.Conflict(fmt.Errorf("%s: customer identity disagrees with the locked legal person", op))
-	}
-
-	return nil
-}
-
 // enrollExistingSharedCredit is exclusively used by authenticated credit
 // initiation. It grants only per-account access and cannot increase the shared
 // limit; GET and merchant Checkout never call it. The caller holds the

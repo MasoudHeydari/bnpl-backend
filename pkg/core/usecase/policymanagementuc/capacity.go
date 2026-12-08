@@ -22,7 +22,13 @@ func enforcePartitionCapacity(
 	at time.Time,
 	additions int,
 ) error {
-	count, err := q.CountRuntimeCandidates(ctx, assignment.Family, assignment.Scope, assignment.SubjectID, at)
+	count, err := q.CountRuntimeCandidates(
+		ctx,
+		assignment.Family,
+		assignment.Scope,
+		assignment.SubjectID,
+		at,
+	)
 	if err != nil {
 		return err
 	}

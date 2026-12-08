@@ -118,6 +118,7 @@ func assignmentMetadata(items []customercredituc.AssignInitialLimitOutput) (int,
 		case customercredituc.AssignInitialLimitResultPending:
 			pending = true
 			newPending = newPending || item.RequestCreated
+
 		case customercredituc.AssignInitialLimitResultCanceled:
 			canceled = true
 
@@ -142,6 +143,7 @@ func assignmentMetadata(items []customercredituc.AssignInitialLimitOutput) (int,
 	if rejected && !active {
 		return http.StatusOK, serdser.SuccessCodeCreditRequestRejected, serdser.SuccessMessageCreditRequestRejected
 	}
+
 	if canceled && !active {
 		return http.StatusOK, serdser.SuccessCodeCreditRequestCanceled, serdser.SuccessMessageCreditRequestCanceled
 	}

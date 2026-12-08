@@ -23,7 +23,13 @@ func TestPostgreSQLDecisionEvidence_OriginalAssignmentAndAtomicRollback(t *testi
 	const family = "collections"
 	const configuration = `{"default_after_days":5,"late_fee_rate_numerator":10}`
 	policyID, versionID := f.newPublished(t, family, configuration)
-	assignment := f.mustActivate(t, versionID, "global", "*", 10)
+	assignment := f.mustActivate(
+		t,
+		versionID,
+		"global",
+		"*",
+		10,
+	)
 	ref := policy.Ref{ID: policyID.String(), Version: "1"}
 	decisions := decisionrp.New()
 	run := func(fn func(context.Context, repo.Tx) error) error {
@@ -33,10 +39,26 @@ func TestPostgreSQLDecisionEvidence_OriginalAssignmentAndAtomicRollback(t *testi
 	}
 	newDecision := func(ctx context.Context, tx repo.Tx) (model.Decision, error) {
 		now := f.clock.Now()
-		return decisions.Tx(tx).Create(ctx, model.RestrictionDecisionType, model.CustomerProfileDecisionTargetType,
-			uuid.New(), model.RestrictedDecisionOutcome, []string{model.CollectionsDefaultEligibilityReachedDecisionReason},
-			ref.ID, ref.Version, model.IRJurisdiction, model.SystemDecisionActorType,
-			nil, nil, nil, nil, now, now, "", "")
+		return decisions.Tx(tx).Create(
+			ctx,
+			model.RestrictionDecisionType,
+			model.CustomerProfileDecisionTargetType,
+			uuid.New(),
+			model.RestrictedDecisionOutcome,
+			[]string{model.CollectionsDefaultEligibilityReachedDecisionReason},
+			ref.ID,
+			ref.Version,
+			model.IRJurisdiction,
+			model.SystemDecisionActorType,
+			nil,
+			nil,
+			nil,
+			nil,
+			now,
+			now,
+			"",
+			"",
+		)
 	}
 	var origin model.Decision
 	require.NoError(t, run(func(ctx context.Context, tx repo.Tx) error {
@@ -44,17 +66,25 @@ func TestPostgreSQLDecisionEvidence_OriginalAssignmentAndAtomicRollback(t *testi
 		if err != nil {
 			return err
 		}
+
 		_, evidence, err := f.runtime.CurrentCollectionsWithEvidence(ctx, tx, time.UTC)
 		if err != nil {
 			return err
 		}
+
 		origin = d
 		return f.runtime.RecordSelectionEvidence(ctx, tx, d, evidence)
 	}))
 
 	f.clock.Advance(time.Hour)
 	_, replacementVersion := f.newPublished(t, family, configuration)
-	replacement := f.mustActivate(t, replacementVersion, "global", "*", 20)
+	replacement := f.mustActivate(
+		t,
+		replacementVersion,
+		"global",
+		"*",
+		20,
+	)
 	writeHistorical := func(d *model.Decision, outcome error) error {
 		return run(func(ctx context.Context, tx repo.Tx) error {
 			var err error
@@ -62,6 +92,7 @@ func TestPostgreSQLDecisionEvidence_OriginalAssignmentAndAtomicRollback(t *testi
 			if err != nil {
 				return err
 			}
+
 			err = f.runtime.RecordHistoricalEvidence(ctx, tx, *d, policymanagementuc.HistoricalEvidence{
 				Family:  family,
 				Sources: []policymanagementuc.HistoricalEvidenceSource{{DecisionID: origin.ID, Ref: ref}},
@@ -69,6 +100,7 @@ func TestPostgreSQLDecisionEvidence_OriginalAssignmentAndAtomicRollback(t *testi
 			if err != nil {
 				return err
 			}
+
 			return outcome
 		})
 	}

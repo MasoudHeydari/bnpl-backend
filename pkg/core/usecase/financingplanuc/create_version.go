@@ -44,7 +44,13 @@ func (uc *UseCase) CreateVersion(
 ) (model.FinancingPlanVersion, error) {
 	const op = "financingplanuc.UseCase.CreateVersion"
 
-	return runCommand(ctx, uc, input.CommandID, input.Actor, "finance.version.create", input,
+	return runCommand(
+		ctx,
+		uc,
+		input.CommandID,
+		input.Actor,
+		"finance.version.create",
+		input,
 		func(ctx context.Context, tx repo.Tx, version *model.FinancingPlanVersion) error {
 			if input.PlanID.IsZero() {
 				return cerr.InvalidArgument(fmt.Errorf("%s: plan id is required", op))
@@ -95,7 +101,8 @@ func (uc *UseCase) CreateVersion(
 			}
 
 			return nil
-		})
+		},
+	)
 }
 
 func resolveSchedule(

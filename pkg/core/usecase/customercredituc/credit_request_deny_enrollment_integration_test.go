@@ -69,7 +69,14 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 	}
 	_, err := pool.Exec(ctx, "INSERT INTO credit_owners(id,national_code) VALUES($1,$2)", owner.UUID(), nationalCode)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, "INSERT INTO credit_eligibility_entries(id,national_code,credit_owner_id,created_by,created_at) VALUES($1,$2,$3,'test',$4)", entry, nationalCode, owner.UUID(), now)
+	_, err = pool.Exec(
+		ctx,
+		"INSERT INTO credit_eligibility_entries(id,national_code,credit_owner_id,created_by,created_at) VALUES($1,$2,$3,'test',$4)",
+		entry,
+		nationalCode,
+		owner.UUID(),
+		now,
+	)
 	require.NoError(t, err)
 
 	type fixtureProfile struct {
@@ -86,7 +93,14 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 			external: model.ExternalCustomerID(uuid.New()), mobile: fmt.Sprintf("+9891212345%02d", i),
 		}
 		profiles[i], byMobile[p.mobile] = p, p.external
-		_, err = pool.Exec(ctx, "INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status) VALUES($1,$2,$3,$4,'IR','active')", p.id.UUID(), uuid.UUID(p.subject), p.external.UUID(), owner.UUID())
+		_, err = pool.Exec(
+			ctx,
+			"INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status) VALUES($1,$2,$3,$4,'IR','active')",
+			p.id.UUID(),
+			uuid.UUID(p.subject),
+			p.external.UUID(),
+			owner.UUID(),
+		)
 		require.NoError(t, err)
 	}
 
@@ -119,19 +133,53 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 		}
 
 		var err error
-		grant, err = decisions.Tx(tx).Create(ctx, model.CreditLimitDecisionType, model.CustomerProfileDecisionTargetType,
-			profiles[0].id.UUID(), model.LimitSetDecisionOutcome, []string{"FIXED_CREDIT_ALLOCATION_APPROVED"}, "fixture_existing_limit", "v1",
-			model.IRJurisdiction, model.SystemDecisionActorType, nil, nil, nil, nil, now, now, "", "")
+		grant, err = decisions.Tx(tx).Create(
+			ctx,
+			model.CreditLimitDecisionType,
+			model.CustomerProfileDecisionTargetType,
+			profiles[0].id.UUID(),
+			model.LimitSetDecisionOutcome,
+			[]string{"FIXED_CREDIT_ALLOCATION_APPROVED"},
+			"fixture_existing_limit",
+			"v1",
+			model.IRJurisdiction,
+			model.SystemDecisionActorType,
+			nil,
+			nil,
+			nil,
+			nil,
+			now,
+			now,
+			"",
+			"",
+		)
 		if err != nil {
 			return err
 		}
 
-		account, err = accountStore.Tx(tx).CreateWithLimitForKind(ctx, profiles[0].id, currency, kind, 1000, grant.ID, now, &expiry, now, now)
+		account, err = accountStore.Tx(tx).CreateWithLimitForKind(
+			ctx,
+			profiles[0].id,
+			currency,
+			kind,
+			1000,
+			grant.ID,
+			now,
+			&expiry,
+			now,
+			now,
+		)
 		if err != nil {
 			return err
 		}
 
-		_, err = sharedStore.Tx(tx).EnrollCustomer(ctx, profiles[1].id, account.ID, owner, now)
+		_, err = sharedStore.Tx(tx).EnrollCustomer(
+			ctx,
+			profiles[1].id,
+			account.ID,
+			owner,
+			now,
+		)
 		return err
 	}))
 
@@ -251,6 +299,7 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 	var writerPID int
 	select {
 	case writerPID = <-writerReady:
+
 	case failed := <-writerDone:
 		t.Fatalf("configuration writer failed before holding the fence: %v", failed.err)
 
@@ -261,12 +310,18 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 		t.Fatal(ctx.Err())
 	}
 
-	require.Eventually(t, func() bool {
-		var waiting bool
-		err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+	require.Eventually(
+		t,
+		func() bool {
+			var waiting bool
+			err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
 			WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE '%credit_allocation_control%FOR SHARE%')`, writerPID).Scan(&waiting)
-		return err == nil && waiting
-	}, 3*time.Second, 10*time.Millisecond, "worker must wait for the independent writer's real PostgreSQL configuration lock")
+			return err == nil && waiting
+		},
+		3*time.Second,
+		10*time.Millisecond,
+		"worker must wait for the independent writer's real PostgreSQL configuration lock",
+	)
 	release()
 	committed := <-writerDone
 	require.NoError(t, committed.err)
@@ -327,7 +382,14 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 	require.EqualValues(t, account.Version, version)
 	require.NoError(t, pool.Pool.QueryRow(ctx, "SELECT count(*) FROM credit_transactions WHERE credit_account_id=$1", account.ID.UUID()).Scan(&journals))
 	require.Zero(t, journals)
-	require.NoError(t, pool.Pool.QueryRow(ctx, "SELECT count(*) FROM decision_reasons WHERE decision_id IN ($1,$2,$3) AND rule_code='credit_allocation' AND rule_version='2' AND evidence->>'allocation_rule_id'=$4", worker.Decision.ID.UUID(), fresh.Decision.ID.UUID(), renewal.Decision.ID.UUID(), denyRule.ID.String()).Scan(&reasons))
+	require.NoError(t, pool.Pool.QueryRow(
+		ctx,
+		"SELECT count(*) FROM decision_reasons WHERE decision_id IN ($1,$2,$3) AND rule_code='credit_allocation' AND rule_version='2' AND evidence->>'allocation_rule_id'=$4",
+		worker.Decision.ID.UUID(),
+		fresh.Decision.ID.UUID(),
+		renewal.Decision.ID.UUID(),
+		denyRule.ID.String(),
+	).Scan(&reasons))
 	require.Equal(t, 3, reasons)
 
 	allowedRule, err := putRule(model.FixedLimitCreditAllocationStrategy, 3, 1250)
@@ -341,7 +403,13 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 	require.Equal(t, account.ID, approved.CreditLimit.ID)
 	require.EqualValues(t, 1250, approved.CreditLimit.LimitAmountMinor)
 	var allowedRequests int
-	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM credit_requests WHERE id=$1 AND allocation_rule_id=$2 AND decision_id=$3", approved.CreditRequest.ID.UUID(), allowedRule.ID.UUID(), approved.Decision.ID.UUID()).Scan(&allowedRequests))
+	require.NoError(t, pool.QueryRow(
+		ctx,
+		"SELECT count(*) FROM credit_requests WHERE id=$1 AND allocation_rule_id=$2 AND decision_id=$3",
+		approved.CreditRequest.ID.UUID(),
+		allowedRule.ID.UUID(),
+		approved.Decision.ID.UUID(),
+	).Scan(&allowedRequests))
 	require.Equal(t, 1, allowedRequests)
 	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM credit_transactions WHERE credit_account_id=$1", account.ID.UUID()).Scan(&journals))
 	require.Equal(t, 1, journals)

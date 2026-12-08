@@ -42,7 +42,13 @@ func (uc *UseCase) CreatePlan(ctx context.Context, input CreatePlanInput) (model
 	input.Code = strings.TrimSpace(input.Code)
 	input.Name = strings.TrimSpace(input.Name)
 
-	return runCommand(ctx, uc, input.CommandID, input.Actor, "finance.plan.create", input,
+	return runCommand(
+		ctx,
+		uc,
+		input.CommandID,
+		input.Actor,
+		"finance.plan.create",
+		input,
 		func(ctx context.Context, tx repo.Tx, plan *model.FinancingPlan) error {
 			err := model.ValidateFinancingPlanCode(input.Code)
 			if err != nil {
@@ -80,5 +86,6 @@ func (uc *UseCase) CreatePlan(ctx context.Context, input CreatePlanInput) (model
 			}
 
 			return nil
-		})
+		},
+	)
 }

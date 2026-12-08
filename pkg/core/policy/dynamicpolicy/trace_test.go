@@ -29,7 +29,16 @@ func TestTraceAgreesWithProductionAndClassifiesCandidates(t *testing.T) {
 			}
 
 			f, _ = r.Family(f.Code)
-			at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			at := time.Date(
+				2026,
+				1,
+				1,
+				0,
+				0,
+				0,
+				0,
+				time.UTC,
+			)
 			owner := Candidate{AssignmentID: "owner", PolicyID: "p", Version: "1", Family: f.Code, Scope: "credit_owner", SubjectID: "owner", Priority: 1, ValidFrom: at, SchemaVersion: 1, EvaluatorVersion: "v1", Configuration: json.RawMessage(`{}`)}
 			lower := owner
 			lower.AssignmentID = "lower"
@@ -112,7 +121,16 @@ func TestTraceConflictIdentifiesOnlyWinningPriorityTie(t *testing.T) {
 	}
 
 	f, _ = r.Family(f.Code)
-	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		1,
+		1,
+		0,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	c := Candidate{AssignmentID: "a", PolicyID: "p", Version: "1", Family: f.Code, Scope: "global", SubjectID: "*", Priority: 20, ValidFrom: now, SchemaVersion: 1, EvaluatorVersion: "v1", Configuration: json.RawMessage(`{}`)}
 	b := c
 	b.AssignmentID = "b"

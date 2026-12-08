@@ -694,12 +694,10 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.Logger,
 		purchaseGate,
 		ownerCapacityChecker,
+		a.Repos.CreditOwner,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize customer credit use case: %w", op, err)
-	}
-	if err := customerCreditUseCase.WithCreditOwners(a.Repos.CreditOwner); err != nil {
-		return UseCases{}, fmt.Errorf("%s: wire customer credit scope fence: %w", op, err)
 	}
 
 	installmentLimitPolicy, err := initialCreditLimitPolicies.Resolve(initialcreditcatalog.DefaultRef())
@@ -934,6 +932,30 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: initialize agreement pdf renderer: %w", op, err)
 	}
 
+	managedRuntime, err := policymanagementuc.NewRuntime(a.Repos.ManagedPolicy, policyRegistry, a.Infrastructure.Clock)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct managed runtime: %w", op, err)
+	}
+
+	generationSource, err := agreementuc.NewAuthoritativeGenerationSource(
+		a.Pool,
+		a.Repos.MerchantProfile,
+		a.Repos.BusinessPartner,
+		a.Repos.FinancingPlan,
+		a.External.MerchantReferenceClient,
+		a.External.IdentityOrganizationClient,
+		managedRuntime,
+		a.Config.Usecases.AgreementIssuer.PartyFacts(),
+		a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct agreement generation source: %w", op, err)
+	}
+
+	if err = managedRuntime.WithCheckoutHistory(a.Repos.CheckoutDecisionAllocation, a.Repos.FinancingPlan); err != nil {
+		return UseCases{}, fmt.Errorf("%s: wire checkout policy history: %w", op, err)
+	}
+
 	// agreementuc.New rejects a disabled object store in production, so
 	// agreement documents can never be generated without durable storage.
 	agreementUseCase, err := agreementuc.New(
@@ -948,13 +970,12 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.FingerprintHasher,
 		a.Infrastructure.Clock,
 		runtimeEnvironment,
+		a.Repos.MerchantProfile,
+		commandreceiptrp.New(),
+		generationSource,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct agreement use case: %w", op, err)
-	}
-
-	if err := agreementUseCase.WithLifecycleRepositories(a.Repos.MerchantProfile, commandreceiptrp.New()); err != nil {
-		return UseCases{}, fmt.Errorf("%s: construct agreement lifecycle: %w", op, err)
 	}
 
 	merchantAgreementAccess, err := agreementuc.NewMerchantAccess(
@@ -1007,28 +1028,6 @@ func (a *App) NewUseCases() (UseCases, error) {
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct business partner obligation use case: %w", op, err)
-	}
-
-	managedRuntime, err := policymanagementuc.NewRuntime(a.Repos.ManagedPolicy, policyRegistry, a.Infrastructure.Clock)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: construct managed runtime: %w", op, err)
-	}
-
-	generationSource, err := agreementuc.NewAuthoritativeGenerationSource(
-		a.Pool, a.Repos.MerchantProfile, a.Repos.BusinessPartner, a.Repos.FinancingPlan,
-		a.External.MerchantReferenceClient, a.External.IdentityOrganizationClient, managedRuntime,
-		agreementIssuerFactsFromEnvironment(), a.Infrastructure.Clock,
-	)
-	if err != nil {
-		return UseCases{}, fmt.Errorf("%s: construct agreement generation source: %w", op, err)
-	}
-
-	if err = agreementUseCase.ConfigureGeneration(generationSource, commandreceiptrp.New()); err != nil {
-		return UseCases{}, fmt.Errorf("%s: wire agreement generation: %w", op, err)
-	}
-
-	if err = managedRuntime.WithCheckoutHistory(a.Repos.CheckoutDecisionAllocation, a.Repos.FinancingPlan); err != nil {
-		return UseCases{}, fmt.Errorf("%s: wire checkout policy history: %w", op, err)
 	}
 
 	finalMerchantAdmission, err := merchantadmission.New(

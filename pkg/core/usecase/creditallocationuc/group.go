@@ -27,11 +27,17 @@ func (uc *UseCase) PutGroup(ctx context.Context, commandID uuid.UUID, code, name
 	if !validActor(actor) {
 		return model.CreditGroup{}, invalidInput("actor")
 	}
+
 	intent := struct {
 		Code, Name, Actor string
 		Enabled           bool
 	}{code, name, actor, enabled}
-	return runConfigurationCommand(ctx, uc, commandID, "credit.group.put", intent,
+	return runConfigurationCommand(
+		ctx,
+		uc,
+		commandID,
+		"credit.group.put",
+		intent,
 		func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) (model.CreditGroup, error) {
 			existing, err := q.GetGroup(ctx, code)
 			if err == nil && existing.Name == name && existing.Enabled == enabled {
@@ -49,14 +55,31 @@ func (uc *UseCase) PutGroup(ctx context.Context, commandID uuid.UUID, code, name
 			}
 
 			if enabled {
-				if err := q.QueueEligibility(ctx, nil, &code, nil, nil, now); err != nil {
+				if err := q.QueueEligibility(
+					ctx,
+					nil,
+					&code,
+					nil,
+					nil,
+					now,
+				); err != nil {
 					return model.CreditGroup{}, err
 				}
 			}
 
-			err = uc.auditChange(ctx, tx, actor, "credit_group.put", "credit_group", code, map[string]any{"enabled": enabled, "name": name}, now)
+			err = uc.auditChange(
+				ctx,
+				tx,
+				actor,
+				"credit_group.put",
+				"credit_group",
+				code,
+				map[string]any{"enabled": enabled, "name": name},
+				now,
+			)
 			return out, err
-		})
+		},
+	)
 
 }
 

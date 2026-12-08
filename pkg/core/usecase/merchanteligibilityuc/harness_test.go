@@ -113,7 +113,9 @@ func newHarness(t *testing.T) *harness {
 		decision,
 		sha256fingerprint.New(),
 		adapterclock.NewFixed(now, time.UTC),
-		noFinancingAgreement{}, newTestCommandReceipts(), noFinancingPolicy{},
+		noFinancingAgreement{},
+		newTestCommandReceipts(),
+		noFinancingPolicy{},
 	)
 	require.NoError(t, err)
 
@@ -242,7 +244,16 @@ func (f *fakePlans) addVersion(plan model.FinancingPlan, number, installmentCoun
 		panic(err)
 	}
 
-	now := time.Date(2026, time.December, 6, 9, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		time.December,
+		6,
+		9,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	v := model.FinancingPlanVersion{ID: model.FinancingPlanVersionID(uuid.New()), PlanID: plan.ID, Version: number, InstallmentCount: installmentCount, InitialPaymentRequired: upfront, ScheduleJSON: raw, PublishedAt: &now}
 	f.versions[plan.ID] = v
 	f.history[v.ID] = v

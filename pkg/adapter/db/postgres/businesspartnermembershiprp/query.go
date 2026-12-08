@@ -265,7 +265,15 @@ RETURNING decision_id`
 	type inserted struct {
 		DecisionID model.DecisionID `db:"decision_id"`
 	}
-	_, err := postgres.QueryOne[inserted](ctx, q, "insert partner membership eligibility", query, decisionID, partner, owner)
+	_, err := postgres.QueryOne[inserted](
+		ctx,
+		q,
+		"insert partner membership eligibility",
+		query,
+		decisionID,
+		partner,
+		owner,
+	)
 	return err
 }
 
@@ -276,5 +284,11 @@ SELECT e.decision_id, e.business_partner_id, e.credit_owner_id, m.id AS consumed
 FROM business_partner_membership_eligibilities e
 LEFT JOIN business_partner_memberships m ON m.eligibility_decision_id = e.decision_id
 WHERE e.decision_id = $1`
-	return postgres.QueryOne[model.BusinessPartnerMembershipEligibility](ctx, q, "get partner membership eligibility", query, decisionID)
+	return postgres.QueryOne[model.BusinessPartnerMembershipEligibility](
+		ctx,
+		q,
+		"get partner membership eligibility",
+		query,
+		decisionID,
+	)
 }

@@ -16,6 +16,7 @@ type GuaranteeCreditAccountQueryer interface {
 	) ([]model.GuaranteeAccountCommitment, error)
 }
 
+// GuaranteeCreditAccountConnQueryer reads commitments without acquiring an enrollment fence.
 type GuaranteeCreditAccountConnQueryer interface {
 	GuaranteeCreditAccountQueryer
 }
@@ -29,6 +30,7 @@ type GuaranteeCreditAccountTxQueryer interface {
 	GetBusinessPartner(context.Context, model.BusinessPartnerID) (model.BusinessPartner, error)
 }
 
+// GuaranteeCreditAccount binds sponsor commitment reads to the caller’s connection or transaction.
 type GuaranteeCreditAccount interface {
 	Conn(Conn) GuaranteeCreditAccountConnQueryer
 	Tx(Tx) GuaranteeCreditAccountTxQueryer

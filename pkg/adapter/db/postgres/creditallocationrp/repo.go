@@ -100,16 +100,40 @@ func (q txQueryer) GetRequest(ctx context.Context, id model.CreditRequestID, loc
 	return postgres.QueryOne[model.CreditRequest](ctx, q.Tx, "get credit request", query, id)
 }
 func (q txQueryer) InsertRequest(ctx context.Context, r model.CreditRequest) (model.CreditRequest, error) {
-	return postgres.QueryOne[model.CreditRequest](ctx, q.Tx, "insert credit request", `INSERT INTO credit_requests(credit_owner_id,credit_scope,scope_generation,membership_id,
+	return postgres.QueryOne[model.CreditRequest](
+		ctx,
+		q.Tx,
+		"insert credit request",
+		`INSERT INTO credit_requests(credit_owner_id,credit_scope,scope_generation,membership_id,
  customer_id,external_customer_id,mobile_e164,national_code,credit_kind,currency,status,queue_source,next_attempt_at,requested_at,updated_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending',$11,$12,$13,$13) RETURNING *`,
-		r.CreditOwnerID, r.Scope, r.ScopeGeneration, r.MembershipID, r.CustomerID, r.ExternalCustomerID,
-		r.MobileE164, r.NationalCode, r.CreditKind, r.Currency, r.QueueSource, r.NextAttemptAt, r.RequestedAt)
+		r.CreditOwnerID,
+		r.Scope,
+		r.ScopeGeneration,
+		r.MembershipID,
+		r.CustomerID,
+		r.ExternalCustomerID,
+		r.MobileE164,
+		r.NationalCode,
+		r.CreditKind,
+		r.Currency,
+		r.QueueSource,
+		r.NextAttemptAt,
+		r.RequestedAt,
+	)
 }
 func (q txQueryer) ClaimRequest(ctx context.Context, id model.CreditRequestID, now, until time.Time) (model.CreditRequest, error) {
-	return postgres.QueryOne[model.CreditRequest](ctx, q.Tx, "claim credit request", `UPDATE credit_requests SET status='processing',attempt_count=LEAST(attempt_count+1,1000000),
+	return postgres.QueryOne[model.CreditRequest](
+		ctx,
+		q.Tx,
+		"claim credit request",
+		`UPDATE credit_requests SET status='processing',attempt_count=LEAST(attempt_count+1,1000000),
  lease_token=gen_random_uuid(),lease_until=$3,updated_at=$2
- WHERE id=$1 AND queue_source IS NOT NULL AND next_attempt_at<=$2 AND (status='pending' OR (status='processing' AND lease_until<=$2)) RETURNING *`, id, now, until)
+ WHERE id=$1 AND queue_source IS NOT NULL AND next_attempt_at<=$2 AND (status='pending' OR (status='processing' AND lease_until<=$2)) RETURNING *`,
+		id,
+		now,
+		until,
+	)
 }
 
 // QueuePublicRequests wakes a bounded batch of dormant requests after public

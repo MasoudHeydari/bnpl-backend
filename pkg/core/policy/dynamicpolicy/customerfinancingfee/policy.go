@@ -15,12 +15,13 @@ type Evaluation struct {
 	PolicyVersion    string         `json:"policy_version"`
 }
 
-// Policy is an immutable customer financing fee evaluator.
+// Evaluator computes financing fees for an installment and financed principal.
 type Evaluator interface {
 	Evaluate(installmentOrder int) (Evaluation, error)
 	FeeForPrincipal(installmentOrder int, principalMinor uint64) (uint64, error)
 }
 
+// Policy is an immutable customer financing fee evaluator.
 type Policy struct {
 	configuration Configuration
 	version       string

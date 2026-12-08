@@ -88,7 +88,14 @@ func (r *Runtime) CurrentMerchantSettlement(
 // HistoricalMerchantCommission loads the published merchant_commission version
 // accepted at agreement issuance without consulting current assignments.
 func (r *Runtime) HistoricalMerchantCommission(ctx context.Context, q repo.Queryer, ref policy.Ref) (merchantcommission.Evaluator, error) {
-	return buildHistoricalEvaluator[merchantcommission.Evaluator](ctx, r, q, merchantcommission.FamilyCode, ref, nil)
+	return buildHistoricalEvaluator[merchantcommission.Evaluator](
+		ctx,
+		r,
+		q,
+		merchantcommission.FamilyCode,
+		ref,
+		nil,
+	)
 }
 
 // HistoricalMerchantSettlement loads the exact published merchant_settlement
@@ -100,7 +107,14 @@ func (r *Runtime) HistoricalMerchantSettlement(
 	q repo.Queryer,
 	ref policy.Ref,
 ) (merchantsettlement.Evaluator, error) {
-	return buildHistoricalEvaluator[merchantsettlement.Evaluator](ctx, r, q, merchantsettlement.FamilyCode, ref, nil)
+	return buildHistoricalEvaluator[merchantsettlement.Evaluator](
+		ctx,
+		r,
+		q,
+		merchantsettlement.FamilyCode,
+		ref,
+		nil,
+	)
 }
 
 func merchantProfileScopes(merchantProfileID model.MerchantProfileID) []dynamicpolicy.Scope {

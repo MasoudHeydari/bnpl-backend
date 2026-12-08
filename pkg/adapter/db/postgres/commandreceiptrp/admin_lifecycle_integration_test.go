@@ -58,7 +58,13 @@ func TestReceiptRuntimePrivilegeIsAppendOnly(t *testing.T) {
 	err := pool.QueryRow(ctx, `SELECT has_table_privilege('admin_command_receipts','SELECT'),
 		has_table_privilege('admin_command_receipts','INSERT'),has_table_privilege('admin_command_receipts','UPDATE'),
 		has_table_privilege('admin_command_receipts','DELETE'),has_table_privilege('admin_command_receipts','TRUNCATE')`).
-		Scan(&selectAllowed, &insertAllowed, &updateAllowed, &deleteAllowed, &truncateAllowed)
+		Scan(
+			&selectAllowed,
+			&insertAllowed,
+			&updateAllowed,
+			&deleteAllowed,
+			&truncateAllowed,
+		)
 	require.NoError(t, err)
 	require.True(t, selectAllowed && insertAllowed)
 	require.False(t, updateAllowed || deleteAllowed || truncateAllowed)
@@ -66,7 +72,16 @@ func TestReceiptRuntimePrivilegeIsAppendOnly(t *testing.T) {
 
 func TestFinancingCommandReceiptSerializesSameUUIDAndPreservesPreviousActivation(t *testing.T) {
 	ctx, pool := runtimePool(t)
-	clock := adapterclock.NewFixed(time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC), time.UTC)
+	clock := adapterclock.NewFixed(time.Date(
+		2026,
+		12,
+		8,
+		0,
+		0,
+		0,
+		0,
+		time.UTC,
+	), time.UTC)
 	first, err := financingplanuc.New(pool, financingplanrp.New(), clock, commandreceiptrp.New())
 	require.NoError(t, err)
 	second, err := financingplanuc.New(pool, financingplanrp.New(), clock, commandreceiptrp.New())
@@ -133,22 +148,69 @@ func TestFinancingCommandReceiptSerializesSameUUIDAndPreservesPreviousActivation
 func TestEligibilityBatchReplayPreservesGroupHistoryAndAppendOnlyAudit(t *testing.T) {
 	ctx, pool := runtimePool(t)
 	ctx = trace.WithTraceID(trace.WithCorrelationID(ctx, uuid.NewString()), strings.Repeat("a", 32))
-	clock := adapterclock.NewFixed(time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC), time.UTC)
+	clock := adapterclock.NewFixed(time.Date(
+		2026,
+		12,
+		8,
+		0,
+		0,
+		0,
+		0,
+		time.UTC,
+	), time.UTC)
 	destination := "receipt-audit-" + suffix()
-	uc, err := creditallocationuc.New(pool, creditallocationrp.New(), clock, initialv1.New(), initialv3.New(),
-		outboxrp.New(), uuidgen.New(), destination, 1000, commandreceiptrp.New())
+	uc, err := creditallocationuc.New(
+		pool,
+		creditallocationrp.New(),
+		clock,
+		initialv1.New(),
+		initialv3.New(),
+		outboxrp.New(),
+		uuidgen.New(),
+		destination,
+		1000,
+		commandreceiptrp.New(),
+	)
 	require.NoError(t, err)
 
 	actor, g1, g2 := uuid.NewString(), "receipt_primary_"+suffix(), "receipt_secondary_"+suffix()
 	groupCommand := uuid.New()
-	createdGroup, err := uc.PutGroup(ctx, groupCommand, g1, "Primary", true, actor)
+	createdGroup, err := uc.PutGroup(
+		ctx,
+		groupCommand,
+		g1,
+		"Primary",
+		true,
+		actor,
+	)
 	require.NoError(t, err)
-	_, err = uc.PutGroup(ctx, uuid.New(), g1, "Secondary label", true, actor)
+	_, err = uc.PutGroup(
+		ctx,
+		uuid.New(),
+		g1,
+		"Secondary label",
+		true,
+		actor,
+	)
 	require.NoError(t, err)
-	replayedGroup, err := uc.PutGroup(ctx, groupCommand, g1, "Primary", true, actor)
+	replayedGroup, err := uc.PutGroup(
+		ctx,
+		groupCommand,
+		g1,
+		"Primary",
+		true,
+		actor,
+	)
 	require.NoError(t, err)
 	equalJSON(t, createdGroup, replayedGroup)
-	_, err = uc.PutGroup(ctx, uuid.New(), g2, "Secondary", true, actor)
+	_, err = uc.PutGroup(
+		ctx,
+		uuid.New(),
+		g2,
+		"Secondary",
+		true,
+		actor,
+	)
 	require.NoError(t, err)
 
 	rows := make([]creditallocationuc.EligibilityInput, 1000)
@@ -212,10 +274,29 @@ func equalJSON(t *testing.T, want, got any) {
 func TestEligibilityBatchRollbackHasNeitherFirstRowNorReceipt(t *testing.T) {
 	ctx, pool := runtimePool(t)
 	ctx = trace.WithTraceID(trace.WithCorrelationID(ctx, uuid.NewString()), strings.Repeat("b", 32))
-	clock := adapterclock.NewFixed(time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC), time.UTC)
+	clock := adapterclock.NewFixed(time.Date(
+		2026,
+		12,
+		8,
+		0,
+		0,
+		0,
+		0,
+		time.UTC,
+	), time.UTC)
 	destination := "receipt-rollback-" + suffix()
-	uc, err := creditallocationuc.New(pool, creditallocationrp.New(), clock, initialv1.New(), initialv3.New(),
-		outboxrp.New(), uuidgen.New(), destination, 1000, commandreceiptrp.New())
+	uc, err := creditallocationuc.New(
+		pool,
+		creditallocationrp.New(),
+		clock,
+		initialv1.New(),
+		initialv3.New(),
+		outboxrp.New(),
+		uuidgen.New(),
+		destination,
+		1000,
+		commandreceiptrp.New(),
+	)
 	require.NoError(t, err)
 
 	actor, missingGroup := uuid.NewString(), "receipt_missing_"+suffix()
@@ -236,7 +317,14 @@ func TestEligibilityBatchRollbackHasNeitherFirstRowNorReceipt(t *testing.T) {
 	require.Zero(t, audit)
 	require.Zero(t, receipts)
 
-	_, err = uc.PutGroup(ctx, uuid.New(), missingGroup, "Temporarily absent group", true, actor)
+	_, err = uc.PutGroup(
+		ctx,
+		uuid.New(),
+		missingGroup,
+		"Temporarily absent group",
+		true,
+		actor,
+	)
 	require.NoError(t, err)
 	accepted, err := uc.ImportEligibility(ctx, command, rows, actor)
 	require.NoError(t, err)

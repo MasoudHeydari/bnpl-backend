@@ -76,3 +76,25 @@ Financial Core remains the sole source of financial outcomes. No commit, push, d
   activation, a production rollout, independent acceptance or legal
   certification. The missing live contractual inputs, separately governed
   Gateway scopes, and disabled automatic orphan deletion remain explicit.
+
+
+## Coding-standards follow-up on `23f9a230` plus local patch
+
+The preceding verification is historical. The entry below records the subsequent conformance audit; it does not change the Phase 3 scope or supersede a production gate.
+
+- Development and production builds: exit 0
+- Required `make test-all`, normal tests: 3,330 reported, 0 skipped, 0 failed, 0 harness errors (exit 0 for the command).
+- PostgreSQL integration (same `make test-all`): 3,587 reported, 2 skipped, 0 failed, 0 harness errors (exit 0 for the command).
+- Targeted PostgreSQL and Go Race Detector: 278 reported, 1 skipped, 0 failed, 0 harness errors (exit 0 for the command).
+- Skips: `pkg/adapter/db/postgres/invariants.TestPhase3EffectiveAgreementReadLoad`, `pkg/core/usecase/policymanagementuc.TestPostgreSQLPhase2CreditReadLoad`.
+
+The earlier disposable PostgreSQL 18.7 fixture stalled on forced test-database cleanup (`DROP DATABASE ... WITH (FORCE)`) under its image default. The unchanged singled-out policy-revision test passed in 6.31 seconds with `io_method=sync` on an image derived from the same pinned PostgreSQL image. The rerun uses `postgres -c io_method=sync` only in the isolated loopback test container. This changes the PostgreSQL I/O scheduling method; it does not change synchronous_commit, transaction isolation, SQL, roles, migrations, app code, assertions, or production settings. The tracked deployment and runtime configs contain no io_method override introduced by this audit. The effective I/O setting on any live cluster was not queried, and rerun timing is not a production performance claim. Framework harness uses separate temporary admin/migrator/runtime roles and Gotenberg 8.20.1; override the renderer URL on the Make command line so the tracked `.env.example` does not silently select port 3000. The final disposable server reported version 18.7 and `io_method=sync`, source `command line`, boot value `worker`, context `postmaster`. [PostgreSQL 18 documentation](https://www.postgresql.org/docs/18/runtime-config-resource.html#GUC-IO-METHOD) describes `worker` as the upstream default and confirms this parameter takes effect at server startup only. It does not establish the deployed value.
+
+- Follow-up fixes kept the same transaction/lock order and repository interfaces: named Conn/Tx queryers in `policymanagementuc/{evidence,runtime,usecase}.go`; expanded governance decision call; one-per-line parameters and internal operation label in `agreementuc/generation_source.go`.
+- Six remaining inline queryer arguments were bound locally in customer credit summary and merchant financing approval. Profile creation and repeatable read remain two deliberately separate steps on one leased connection, and repository reads, locks, decisions and audit evidence stay within their original transaction boundaries.
+- Exact Git checkout testing exposed a missed assessor fixture from Phase 2 after constructor injection. `customercredituc/assessor_test.go` now uses the already-established `personalRequestOwners` fake. No assertions were disabled. The failed pre-fix checkout and the corrected source are reported separately.
+- No new `nolint`, Linter config, Git Hook changes, generated-code edits, Phase 4 work, commit or push during the resumed work. The prior singular `23f9a230` commit was a separate, explicitly authorized action; the current follow-up is uncommitted.
+- Taken together, 314 present non-generated Go files in 70 packages were inventoried. No added dependency of core production code on adapter/bootstrap, production environment read, new metrics setter, or inline queryer was found by the scoped scans; those scans do not substitute for a transaction or layering review. Three narrow historical suppressions (two non-secret business constants and a synthetic signing-test context) were preserved.
+- Future task gate: read applicable local rules and analogous in-repository implementations before changing code. Verify business correctness, architecture and coding conventions before reporting completion.
+
+[Full conformance and Lint evidence](coding-standards-conformance.md).

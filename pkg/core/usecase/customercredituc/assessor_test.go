@@ -72,6 +72,7 @@ func newAssessUseCase(
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
 		purchasegate.AllowOrganizationalGuarantee{},
+		personalRequestOwners{},
 	)
 	require.NoError(t, err)
 	uc.WithInitialCreditSource(fixedInitialCreditSource{selected: selected})

@@ -20,7 +20,22 @@ import (
 func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 	h := newHarness(t)
 
-	_, err := New(nil, h.agreements, &fakeGuaranteeAccounts{}, h.authorities, h.decisions, h.store, h.renderer, nil, nil, nil, "")
+	_, err := New(
+		nil,
+		h.agreements,
+		&fakeGuaranteeAccounts{},
+		h.authorities,
+		h.decisions,
+		h.store,
+		h.renderer,
+		nil,
+		nil,
+		nil,
+		"",
+		h.uc.merchantProfiles,
+		h.uc.commandReceipts,
+		h.uc.generationSource,
+	)
 	require.Error(t, err)
 
 	disabled := newMemoryStore()
@@ -38,6 +53,9 @@ func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 		h.uc.fingerprintHasher,
 		h.uc.clock,
 		model.ProductionRuntimeEnvironment,
+		h.uc.merchantProfiles,
+		h.uc.commandReceipts,
+		h.uc.generationSource,
 	)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "disabled object store")
@@ -54,8 +72,29 @@ func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 		h.uc.fingerprintHasher,
 		h.uc.clock,
 		model.DevelopmentRuntimeEnvironment,
+		h.uc.merchantProfiles,
+		h.uc.commandReceipts,
+		h.uc.generationSource,
 	)
 	require.NoError(t, err)
+	_, err = New(
+		fakePool{},
+		h.agreements,
+		&fakeGuaranteeAccounts{},
+		h.authorities,
+		h.decisions,
+		h.store,
+		h.renderer,
+		h.uc.idGenerator,
+		h.uc.fingerprintHasher,
+		h.uc.clock,
+		model.DevelopmentRuntimeEnvironment,
+		h.uc.merchantProfiles,
+		nil,
+		h.uc.generationSource,
+	)
+	require.ErrorContains(t, err, "command receipts")
+
 }
 
 func TestTemplateLifecycle(t *testing.T) {

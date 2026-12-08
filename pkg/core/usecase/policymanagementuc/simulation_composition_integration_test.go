@@ -31,25 +31,51 @@ func TestPostgreSQLPolicyMaker_CompositionRuntimeSimulationAndReorder(t *testing
 				if c.PreDueHour == 8 {
 					return dynamicpolicy.EffectDeny, err
 				}
+
 				return dynamicpolicy.EffectAllow, err
 			}
 			reg, err := dynamicpolicy.NewRegistry(family)
 			require.NoError(t, err)
-			f.uc, err = policymanagementuc.New(f.pool, f.store, decisionrp.New(), f.clock, reg)
+			f.uc, err = policymanagementuc.New(
+				f.pool,
+				f.store,
+				decisionrp.New(),
+				f.clock,
+				reg,
+			)
 			require.NoError(t, err)
 			f.runtime, err = policymanagementuc.NewRuntime(f.store, reg, f.clock)
 			require.NoError(t, err)
 			owner := f.seedOwner(t)
 			_, allow := f.newPublished(t, family.Code, reminderConfig)
 			_, deny := f.newPublished(t, family.Code, reminderAltCfg)
-			higher := f.mustActivate(t, allow, "credit_owner", owner.String(), 1)
-			lower := f.mustActivate(t, deny, "global", "*", 99)
-			_, collision := f.activate(allow, "global", "*", 99, uuid.New())
+			higher := f.mustActivate(
+				t,
+				allow,
+				"credit_owner",
+				owner.String(),
+				1,
+			)
+			lower := f.mustActivate(
+				t,
+				deny,
+				"global",
+				"*",
+				99,
+			)
+			_, collision := f.activate(
+				allow,
+				"global",
+				"*",
+				99,
+				uuid.New(),
+			)
 			if strategy == dynamicpolicy.CompositionCollectMatches {
 				require.NoError(t, collision)
 			} else {
 				require.Error(t, collision)
 			}
+
 			_, future := f.newPublished(t, family.Code, reminderThirdCfg)
 			futureID := uuid.New()
 			_, err = f.uc.Activate(f.ctx, policymanagementuc.AssignmentInput{ID: futureID, Scope: "global", SubjectID: "*", VersionID: future, Priority: 101, ValidFrom: f.clock.Now().Add(time.Hour), Reason: "future fixture"}, uuid.New())
@@ -60,7 +86,13 @@ func TestPostgreSQLPolicyMaker_CompositionRuntimeSimulationAndReorder(t *testing
 				require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, c repo.Conn) error {
 					return c.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 						var e error
-						out, e = f.runtime.Select(ctx, tx, family.Code, nil, ownerScope(owner))
+						out, e = f.runtime.Select(
+							ctx,
+							tx,
+							family.Code,
+							nil,
+							ownerScope(owner),
+						)
 						return e
 					})
 				}))
@@ -82,10 +114,12 @@ func TestPostgreSQLPolicyMaker_CompositionRuntimeSimulationAndReorder(t *testing
 				require.Equal(t, higher.ID.String(), sim.Selected[0].AssignmentID)
 				require.Len(t, sim.Shadowed, 1)
 				require.JSONEq(t, `{"pre_due_hour":9,"due_today_hour":10,"grace_hour":11}`, string(sim.Output))
+
 			case dynamicpolicy.CompositionCollectMatches:
 				require.Len(t, sim.Outputs, 3)
 				require.Empty(t, sim.Output)
 				require.Empty(t, sim.Shadowed)
+
 			case dynamicpolicy.CompositionDenyOverrides:
 				require.True(t, sim.Denied)
 				require.Equal(t, lower.ID.String(), sim.Denials[0].AssignmentID)
@@ -105,6 +139,7 @@ func TestPostgreSQLPolicyMaker_CompositionRuntimeSimulationAndReorder(t *testing
 			if strategy == dynamicpolicy.CompositionFirstMatch {
 				require.Len(t, sim.Conflicts, 2)
 			}
+
 			require.Equal(t, before, f.scalar(t, "SELECT count(*) FROM decisions"))
 			require.Equal(t, live, read())
 			replacement := uuid.New()

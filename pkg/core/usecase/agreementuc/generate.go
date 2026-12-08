@@ -70,10 +70,6 @@ func (uc *UseCase) GenerateAgreement(ctx context.Context, input GenerateInput) (
 		return Output{}, err
 	}
 
-	if uc.generationSource == nil || uc.generationReceipts == nil {
-		return Output{}, cerr.ServiceUnavailable(errors.New("agreement generation authority is not configured"))
-	}
-
 	fingerprint, err := commandreceipt.Fingerprint(input)
 	if err != nil {
 		return Output{}, err
@@ -110,7 +106,13 @@ func (uc *UseCase) GenerateAgreement(ctx context.Context, input GenerateInput) (
 		return Output{}, err
 	}
 
-	return uc.finalizeGeneration(ctx, input.CommandID, fingerprint, reservation, document)
+	return uc.finalizeGeneration(
+		ctx,
+		input.CommandID,
+		fingerprint,
+		reservation,
+		document,
+	)
 }
 
 func normalizeGeneration(in GenerateInput) GenerateInput {
@@ -203,7 +205,7 @@ func validateGenerateInput(op string, in GenerateInput) error {
 func (uc *UseCase) reserveGeneration(ctx context.Context, in GenerateInput, fingerprint string, facts *model.AgreementPartySnapshot) (generation, error) {
 	out := generation{}
 	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		if err := uc.generationReceipts.Lock(ctx, tx, in.CommandID); err != nil {
+		if err := uc.commandReceipts.Lock(ctx, tx, in.CommandID); err != nil {
 			return err
 		}
 
@@ -220,7 +222,14 @@ func (uc *UseCase) reserveGeneration(ctx context.Context, in GenerateInput, fing
 				return nil
 			}
 
-			draft, err = uc.createGenerationDraft(ctx, tx, q, in, fingerprint, *facts)
+			draft, err = uc.createGenerationDraft(
+				ctx,
+				tx,
+				q,
+				in,
+				fingerprint,
+				*facts,
+			)
 		}
 
 		if err != nil {
@@ -239,6 +248,7 @@ func (uc *UseCase) reserveGeneration(ctx context.Context, in GenerateInput, fing
 		if err != nil {
 			return err
 		}
+
 		version, err := q.GetTemplateVersion(ctx, draft.TemplateID, draft.TemplateVersion)
 		if err != nil {
 			return err
@@ -272,15 +282,23 @@ func (uc *UseCase) createGenerationDraft(
 	if err != nil {
 		return model.Agreement{}, err
 	}
+
 	template, err = q.LockTemplateByID(ctx, template.ID)
 	if err != nil {
 		return model.Agreement{}, err
 	}
+
 	if template.Status != model.ActiveAgreementTemplateStatus || template.CurrentVersion <= 0 || template.AgreementType != in.AgreementType {
 		return model.Agreement{}, cerr.Conflict(errors.New("active template does not match agreement type"))
 	}
 
-	party, terms, err := snapshotJSON(ctx, tx, uc.generationSource, in, facts)
+	party, terms, err := snapshotJSON(
+		ctx,
+		tx,
+		uc.generationSource,
+		in,
+		facts,
+	)
 	if err != nil {
 		return model.Agreement{}, err
 	}
@@ -298,10 +316,11 @@ func (uc *UseCase) createGenerationDraft(
 }
 
 func (uc *UseCase) loadGenerationReceipt(ctx context.Context, tx repo.Tx, id uuid.UUID, fingerprint string) (*Output, error) {
-	saved, err := uc.generationReceipts.Get(ctx, tx, id)
+	saved, err := uc.commandReceipts.Get(ctx, tx, id)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return nil, nil
 	}
+
 	if err != nil {
 		return nil, err
 	}
@@ -320,9 +339,10 @@ func (uc *UseCase) loadGenerationReceipt(ctx context.Context, tx repo.Tx, id uui
 func (uc *UseCase) finalizeGeneration(ctx context.Context, id uuid.UUID, fingerprint string, reservation generation, document storedDocument) (Output, error) {
 	var out Output
 	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		if err := uc.generationReceipts.Lock(ctx, tx, id); err != nil {
+		if err := uc.commandReceipts.Lock(ctx, tx, id); err != nil {
 			return err
 		}
+
 		replay, err := uc.loadGenerationReceipt(ctx, tx, id, fingerprint)
 		if err != nil {
 			return err
@@ -359,14 +379,27 @@ func (uc *UseCase) finalizeGeneration(ctx context.Context, id uuid.UUID, fingerp
 			return err
 		}
 
-		pending, err := q.UpdateStatus(ctx, draft.ID, model.PendingAcceptanceAgreementStatus, nil, now)
+		pending, err := q.UpdateStatus(
+			ctx,
+			draft.ID,
+			model.PendingAcceptanceAgreementStatus,
+			nil,
+			now,
+		)
 		if err != nil {
 			return err
 		}
 
 		out = Output{Agreement: pending}
-		return commandreceipt.Save(ctx, uc.generationReceipts, tx, id, generationOperation, fingerprint,
-			generationReceipt{Result: out, StorageKey: document.storageKey})
+		return commandreceipt.Save(
+			ctx,
+			uc.commandReceipts,
+			tx,
+			id,
+			generationOperation,
+			fingerprint,
+			generationReceipt{Result: out, StorageKey: document.storageKey},
+		)
 	})
 	return out, err
 }

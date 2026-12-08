@@ -64,12 +64,14 @@ func (r *generationFixtureRenderer) RenderHTML(ctx context.Context, html string)
 	if ready != nil {
 		select {
 		case ready <- struct{}{}:
+
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
 
 		select {
 		case <-release:
+
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
@@ -137,11 +139,26 @@ func TestPostgreSQLAgreementGenerationRecoversAfterArtifactWrittenAndFinalizeRol
 	partner := model.BusinessPartnerID(rawPartnerID)
 	templateID, actor := uuid.New(), model.SubjectID(uuid.New())
 	command := uuid.New()
-	now := time.Date(2026, time.December, 8, 12, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		time.December,
+		8,
+		12,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	f.exec(t, `INSERT INTO agreement_templates(id,code,agreement_type,name,status,current_version,created_by)
 	  VALUES($1,'generation_fixture','organizational_credit_guarantee','Fixture','active',1,$2)`, templateID, actor)
-	f.exec(t, `INSERT INTO agreement_template_versions(template_id,version,html_body,published_at,published_by,created_by)
-	  VALUES($1,1,'<html><body>PINNED_V1 {{.Party.name}}</body></html>',$2,$3,$3)`, templateID, now.Add(-time.Hour), actor)
+	f.exec(
+		t,
+		`INSERT INTO agreement_template_versions(template_id,version,html_body,published_at,published_by,created_by)
+	  VALUES($1,1,'<html><body>PINNED_V1 {{.Party.name}}</body></html>',$2,$3,$3)`,
+		templateID,
+		now.Add(-time.Hour),
+		actor,
+	)
 
 	// Make the actual finalizing DB transaction fail, after the renderer and
 	// object store have succeeded. The short reservation transaction commits.
@@ -150,12 +167,23 @@ func TestPostgreSQLAgreementGenerationRecoversAfterArtifactWrittenAndFinalizeRol
 	store := &generationFixtureStorage{values: make(map[string]generationBlob)}
 	renderer := &generationFixtureRenderer{}
 	receipts := commandreceiptrp.New()
-	use, err := agreementuc.New(f.pool, agreementrp.New(), creditaccountrp.NewGuaranteeRepo(),
-		signingauthorityrp.New(), decisionrp.New(), store, renderer, uuidgen.New(), sha256fingerprint.New(),
-		adapterclock.NewFixed(now, time.UTC), model.DevelopmentRuntimeEnvironment)
+	use, err := agreementuc.New(
+		f.pool,
+		agreementrp.New(),
+		creditaccountrp.NewGuaranteeRepo(),
+		signingauthorityrp.New(),
+		decisionrp.New(),
+		store,
+		renderer,
+		uuidgen.New(),
+		sha256fingerprint.New(),
+		adapterclock.NewFixed(now, time.UTC),
+		model.DevelopmentRuntimeEnvironment,
+		merchantprofilerp.New(),
+		receipts,
+		generationFixtureParties{},
+	)
 	require.NoError(t, err)
-	require.NoError(t, use.WithLifecycleRepositories(merchantprofilerp.New(), receipts))
-	require.NoError(t, use.ConfigureGeneration(generationFixtureParties{}, receipts))
 
 	input := agreementuc.GenerateInput{CommandID: command, TemplateCode: "generation_fixture",
 		AgreementType: model.OrganizationalCreditGuaranteeAgreementType, BusinessPartnerID: &partner,
@@ -177,8 +205,14 @@ func TestPostgreSQLAgreementGenerationRecoversAfterArtifactWrittenAndFinalizeRol
 	require.Zero(t, receiptCount)
 
 	f.exec(t, `ALTER TABLE agreements DROP CONSTRAINT generation_fixture_fail_finalize`)
-	f.exec(t, `INSERT INTO agreement_template_versions(template_id,version,html_body,published_at,published_by,created_by)
-	  VALUES($1,2,'<html><body>CHANGED_V2</body></html>',$2,$3,$3)`, templateID, now, actor)
+	f.exec(
+		t,
+		`INSERT INTO agreement_template_versions(template_id,version,html_body,published_at,published_by,created_by)
+	  VALUES($1,2,'<html><body>CHANGED_V2</body></html>',$2,$3,$3)`,
+		templateID,
+		now,
+		actor,
+	)
 	f.exec(t, `UPDATE agreement_templates SET current_version=2 WHERE id=$1`, templateID)
 	out, err := use.GenerateAgreement(f.ctx, input)
 	require.NoError(t, err)
@@ -221,6 +255,7 @@ func TestPostgreSQLAgreementGenerationRecoversAfterArtifactWrittenAndFinalizeRol
 	for range 2 {
 		select {
 		case <-ready:
+
 		case <-f.ctx.Done():
 			t.Fatal(f.ctx.Err())
 		}
@@ -237,4 +272,20 @@ func TestPostgreSQLAgreementGenerationRecoversAfterArtifactWrittenAndFinalizeRol
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT count(*) FROM admin_command_receipts WHERE command_id = $1`, input.CommandID).Scan(&receiptCount))
 	require.Equal(t, 1, receiptCount)
 
+}
+
+// generationDisabled explicitly rejects issuance in tests unrelated to document generation.
+type generationDisabled struct{}
+
+func (generationDisabled) ResolveParties(context.Context, agreementuc.GenerateInput) (model.AgreementPartySnapshot, error) {
+	return model.AgreementPartySnapshot{}, errors.New("agreement generation is not part of this test")
+}
+
+func (generationDisabled) MerchantCommercialTerms(
+	context.Context,
+	repo.Tx,
+	agreementuc.GenerateInput,
+	model.AgreementPartySnapshot,
+) (model.MerchantAgreementTerms, error) {
+	return model.MerchantAgreementTerms{}, errors.New("agreement generation is not part of this test")
 }

@@ -105,34 +105,6 @@ func (uc *UseCase) identity(c command) (string, string, error) {
 	return key, value.String(), nil
 }
 
-// findReplay returns the Decision already recorded for a command key. A
-// recorded Decision with a different fingerprint is an idempotency conflict.
-func findReplay(
-	ctx context.Context,
-	decisionQ repo.DecisionQueryer,
-	key string,
-	fingerprint string,
-) (model.Decision, bool, error) {
-	const op = "agreementuc.findReplay"
-
-	existing, err := decisionQ.GetByIdempotencyKey(ctx, key)
-	if err != nil {
-		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return model.Decision{}, false, nil
-		}
-
-		return model.Decision{}, false, fmt.Errorf("%s: load decision: %w", op, err)
-	}
-
-	if existing.IdempotencyFingerprint != fingerprint {
-		return model.Decision{}, false, idempotencyConflict(
-			fmt.Errorf("%s: command id reused with different inputs", op),
-		)
-	}
-
-	return existing, true, nil
-}
-
 // idempotencyConflict reports a command id reused with different inputs.
 func idempotencyConflict(cause error) error {
 	return cerr.NewPublic(

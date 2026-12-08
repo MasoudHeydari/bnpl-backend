@@ -17,12 +17,25 @@ FROM agreements WHERE business_partner_id = $1 AND agreement_type = $2 AND guara
 	AND governing_since IS NOT NULL AND superseded_at IS NULL`
 
 	if scope.BusinessPartnerID != nil {
-		return postgres.QueryOne[model.Agreement](ctx, q, "find governing partner agreement head", partner,
-			*scope.BusinessPartnerID, scope.AgreementType, scope.GuaranteedLimitCurrency)
+		return postgres.QueryOne[model.Agreement](
+			ctx,
+			q,
+			"find governing partner agreement head",
+			partner,
+			*scope.BusinessPartnerID,
+			scope.AgreementType,
+			scope.GuaranteedLimitCurrency,
+		)
 	}
 
-	return postgres.QueryOne[model.Agreement](ctx, q, "find governing merchant agreement head", merchant,
-		postgres.Nullable(scope.MerchantProfileID), scope.AgreementType)
+	return postgres.QueryOne[model.Agreement](
+		ctx,
+		q,
+		"find governing merchant agreement head",
+		merchant,
+		postgres.Nullable(scope.MerchantProfileID),
+		scope.AgreementType,
+	)
 }
 
 func supersede[Q postgres.Queryer](ctx context.Context, q Q, id model.AgreementID, at time.Time) error {
@@ -36,6 +49,13 @@ RETURNING id`
 	type row struct {
 		ID model.AgreementID `db:"id"`
 	}
-	_, err := postgres.QueryOne[row](ctx, q, "supersede governing agreement", query, id, at)
+	_, err := postgres.QueryOne[row](
+		ctx,
+		q,
+		"supersede governing agreement",
+		query,
+		id,
+		at,
+	)
 	return err
 }

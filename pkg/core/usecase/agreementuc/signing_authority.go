@@ -69,10 +69,6 @@ func (uc *UseCase) SubmitSigningAuthority(ctx context.Context, in SubmitAuthorit
 		return model.SigningAuthority{}, err
 	}
 
-	if uc.commandReceipts == nil {
-		return model.SigningAuthority{}, cerr.InternalError(fmt.Errorf("authority command receipt store is required"))
-	}
-
 	if in.CommandID == uuid.Nil || in.Signer.IsZero() || in.PartyID == uuid.Nil {
 		return model.SigningAuthority{}, cerr.InvalidArgument(fmt.Errorf("command, signer and party are required"))
 	}
@@ -117,13 +113,26 @@ func (uc *UseCase) SubmitSigningAuthority(ctx context.Context, in SubmitAuthorit
 		SHA256 string
 	}{actor, in, digest}
 	const operation = "signing_authority.submit.v1"
-	if prior, found, err := commandreceipt.Read[model.SigningAuthority](ctx, uc.pool, uc.commandReceipts, in.CommandID, operation, intent); err != nil || found {
+	if prior, found, err := commandreceipt.Read[model.SigningAuthority](
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		in.CommandID,
+		operation,
+		intent,
+	); err != nil || found {
 		return prior, err
 	}
 
-	if _, err := uc.store.PutIfAbsent(ctx, key, bytes.NewReader(document), int64(len(document)), objectstorage.PutOptions{
-		ContentType: pdfContentType, Metadata: map[string]string{"sha256": digest},
-	}); err != nil && !errors.Is(err, objectstorage.ErrExists) {
+	if _, err := uc.store.PutIfAbsent(
+		ctx,
+		key,
+		bytes.NewReader(document),
+		int64(len(document)),
+		objectstorage.PutOptions{
+			ContentType: pdfContentType, Metadata: map[string]string{"sha256": digest},
+		},
+	); err != nil && !errors.Is(err, objectstorage.ErrExists) {
 		return model.SigningAuthority{}, cerr.ServiceUnavailable(fmt.Errorf("store supporting document: %w", err))
 	}
 
@@ -131,7 +140,13 @@ func (uc *UseCase) SubmitSigningAuthority(ctx context.Context, in SubmitAuthorit
 		return model.SigningAuthority{}, err
 	}
 
-	out, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, in.CommandID, operation, intent,
+	out, _, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		in.CommandID,
+		operation,
+		intent,
 		func(ctx context.Context, tx repo.Tx) (model.SigningAuthority, error) {
 			q := uc.signingAuthorities.Tx(tx)
 			if in.SupersedesID != nil {
@@ -157,7 +172,8 @@ func (uc *UseCase) SubmitSigningAuthority(ctx context.Context, in SubmitAuthorit
 				EvidenceSource: in.EvidenceSource, SubmittedBy: &actor.Subject, SupersedesID: in.SupersedesID,
 				ValidFrom: in.ValidFrom, ValidTo: in.ValidTo, CreatedAt: now,
 			})
-		})
+		},
+	)
 	return out, err
 }
 
@@ -187,10 +203,6 @@ func (uc *UseCase) ReviewSigningAuthority(ctx context.Context, in ReviewAuthorit
 		return model.SigningAuthority{}, err
 	}
 
-	if uc.commandReceipts == nil {
-		return model.SigningAuthority{}, cerr.InternalError(fmt.Errorf("authority command receipt store is required"))
-	}
-
 	if in.CommandID == uuid.Nil || in.AuthorityID.IsZero() || !in.Action.valid() {
 		return model.SigningAuthority{}, cerr.InvalidArgument(fmt.Errorf("command, authority and supported action are required"))
 	}
@@ -200,7 +212,14 @@ func (uc *UseCase) ReviewSigningAuthority(ctx context.Context, in ReviewAuthorit
 		Input ReviewAuthorityInput
 	}{actor, in}
 	const operation = "signing_authority.review.v1"
-	if prior, found, err := commandreceipt.Read[model.SigningAuthority](ctx, uc.pool, uc.commandReceipts, in.CommandID, operation, intent); err != nil || found {
+	if prior, found, err := commandreceipt.Read[model.SigningAuthority](
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		in.CommandID,
+		operation,
+		intent,
+	); err != nil || found {
 		return prior, err
 	}
 
@@ -217,10 +236,23 @@ func (uc *UseCase) ReviewSigningAuthority(ctx context.Context, in ReviewAuthorit
 		}
 	}
 
-	out, _, err := commandreceipt.RunInPool(ctx, uc.pool, uc.commandReceipts, in.CommandID, operation, intent,
+	out, _, err := commandreceipt.RunInPool(
+		ctx,
+		uc.pool,
+		uc.commandReceipts,
+		in.CommandID,
+		operation,
+		intent,
 		func(ctx context.Context, tx repo.Tx) (model.SigningAuthority, error) {
-			return uc.reviewAuthorityLocked(ctx, tx, actor.Subject, authority, in.Action)
-		})
+			return uc.reviewAuthorityLocked(
+				ctx,
+				tx,
+				actor.Subject,
+				authority,
+				in.Action,
+			)
+		},
+	)
 	return out, err
 }
 
@@ -287,14 +319,31 @@ func (uc *UseCase) reviewAuthorityLocked(ctx context.Context, tx repo.Tx, actor 
 		}
 
 		if prior.Status == model.ApprovedSigningAuthorityStatus {
-			if _, err := uc.recordAuthorityReview(ctx, tx, actor, prior, model.RevokedSigningAuthorityStatus,
-				model.RestrictedDecisionOutcome, "SIGNING_AUTHORITY_REPLACED", now); err != nil {
+			if _, err := uc.recordAuthorityReview(
+				ctx,
+				tx,
+				actor,
+				prior,
+				model.RevokedSigningAuthorityStatus,
+				model.RestrictedDecisionOutcome,
+				"SIGNING_AUTHORITY_REPLACED",
+				now,
+			); err != nil {
 				return model.SigningAuthority{}, err
 			}
 		}
 	}
 
-	return uc.recordAuthorityReview(ctx, tx, actor, authority, next, outcome, reason, now)
+	return uc.recordAuthorityReview(
+		ctx,
+		tx,
+		actor,
+		authority,
+		next,
+		outcome,
+		reason,
+		now,
+	)
 }
 
 func ensureUniqueAuthoritySuccessor(ctx context.Context, q repo.SigningAuthorityTxQueryer, authority model.SigningAuthority) error {
@@ -370,10 +419,27 @@ func (uc *UseCase) recordAuthorityReview(ctx context.Context, tx repo.Tx, actor 
 			decisionType = model.RestrictionDecisionType
 		}
 
-		decision, err := uc.decisions.Tx(tx).Create(ctx, decisionType,
-			model.SigningAuthorityDecisionTargetType, a.ID.UUID(), outcome, []string{reason},
-			"signing_authority", "v1", model.IRJurisdiction, model.AdminDecisionActorType, &actorID, a.LastDecisionID,
-			nil, nil, now, now, "", "")
+		decisionsQ := uc.decisions.Tx(tx)
+		decision, err := decisionsQ.Create(
+			ctx,
+			decisionType,
+			model.SigningAuthorityDecisionTargetType,
+			a.ID.UUID(),
+			outcome,
+			[]string{reason},
+			"signing_authority",
+			"v1",
+			model.IRJurisdiction,
+			model.AdminDecisionActorType,
+			&actorID,
+			a.LastDecisionID,
+			nil,
+			nil,
+			now,
+			now,
+			"",
+			"",
+		)
 		if err != nil {
 			return model.SigningAuthority{}, err
 		}
@@ -381,7 +447,8 @@ func (uc *UseCase) recordAuthorityReview(ctx context.Context, tx repo.Tx, actor 
 		decisionID = &decision.ID
 	}
 
-	return uc.signingAuthorities.Tx(tx).UpdateReview(ctx, repo.UpdateSigningAuthorityReviewParams{
+	signingAuthoritiesQ := uc.signingAuthorities.Tx(tx)
+	return signingAuthoritiesQ.UpdateReview(ctx, repo.UpdateSigningAuthorityReviewParams{
 		ID: a.ID, Status: next, ReviewedBy: actor, ReviewedAt: now, UpdatedAt: now, LastDecisionID: decisionID,
 	})
 }
@@ -402,7 +469,8 @@ func (uc *UseCase) getSigningAuthority(ctx context.Context, id model.SigningAuth
 
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		var err error
-		out, err = uc.signingAuthorities.Conn(conn).GetByID(ctx, id)
+		signingAuthoritiesQ2 := uc.signingAuthorities.Conn(conn)
+		out, err = signingAuthoritiesQ2.GetByID(ctx, id)
 		return err
 	})
 	return out, err
@@ -420,7 +488,8 @@ func (uc *UseCase) ListSigningAuthorityHistory(ctx context.Context, party model.
 
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		var err error
-		items, err = uc.signingAuthorities.Conn(conn).ListByParty(ctx, party, id, "")
+		signingAuthoritiesQ3 := uc.signingAuthorities.Conn(conn)
+		items, err = signingAuthoritiesQ3.ListByParty(ctx, party, id, "")
 		return err
 	})
 	if items == nil && err == nil {

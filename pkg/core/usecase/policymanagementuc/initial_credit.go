@@ -81,7 +81,14 @@ func (r *Runtime) HistoricalInitialCredit(
 		return resolveLegacyInitialCredit(op, legacy, ref)
 	}
 
-	return buildHistoricalEvaluator[initialcreditlimit.Policy](ctx, r, q, initialcreditlimit.FamilyCode, ref, nil)
+	return buildHistoricalEvaluator[initialcreditlimit.Policy](
+		ctx,
+		r,
+		q,
+		initialcreditlimit.FamilyCode,
+		ref,
+		nil,
+	)
 }
 
 // ReadInitialCredit is for callers outside any database connection or

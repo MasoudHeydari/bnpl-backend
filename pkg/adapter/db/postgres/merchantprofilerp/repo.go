@@ -153,5 +153,13 @@ func (q txQueryer) ApplyReferenceProjection(
 // independently of authority-owned commercial Reference and product terms.
 func (*Repo) ChangeParticipationStatus(ctx context.Context, tx repo.Tx, id model.MerchantProfileID, next model.MerchantStatus, at time.Time) (model.MerchantProfile, error) {
 	const statement = `UPDATE merchant_profiles SET status=$2, updated_at=$3 WHERE id=$1 RETURNING` + merchantProfileColumns
-	return postgres.QueryOne[model.MerchantProfile](ctx, postgres.MustTx(tx), "change BNPL merchant participation status", statement, id, next, at)
+	return postgres.QueryOne[model.MerchantProfile](
+		ctx,
+		postgres.MustTx(tx),
+		"change BNPL merchant participation status",
+		statement,
+		id,
+		next,
+		at,
+	)
 }

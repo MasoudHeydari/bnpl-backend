@@ -26,7 +26,13 @@ func TestPostgreSQLPolicyMaker_VersionedCollectionsExecution(t *testing.T) {
 	const terms = `{"default_after_days":90,"late_fee_rate_numerator":100}`
 	familyV1 := collectionsv3.Family()
 	oldPolicy, oldVersion := f.newPublished(t, familyV1.Code, terms)
-	f.mustActivate(t, oldVersion, "global", "*", 10)
+	f.mustActivate(
+		t,
+		oldVersion,
+		"global",
+		"*",
+		10,
+	)
 	oldDraftPolicy, oldDraftVersion := f.newDraft(t, familyV1.Code, terms, uuid.New())
 	f.clock.Advance(time.Minute)
 
@@ -37,11 +43,18 @@ func TestPostgreSQLPolicyMaker_VersionedCollectionsExecution(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
+
 		return doubledLateFee{p}, nil
 	})
 	registry, err := dynamicpolicy.NewRegistryWithHistorical([]dynamicpolicy.Family{familyV2}, []dynamicpolicy.Family{familyV1})
 	require.NoError(t, err)
-	f.uc, err = policymanagementuc.New(f.pool, f.store, decisionrp.New(), f.clock, registry)
+	f.uc, err = policymanagementuc.New(
+		f.pool,
+		f.store,
+		decisionrp.New(),
+		f.clock,
+		registry,
+	)
 	require.NoError(t, err)
 	f.runtime, err = policymanagementuc.NewRuntime(f.store, registry, f.clock)
 	require.NoError(t, err)
@@ -54,6 +67,7 @@ func TestPostgreSQLPolicyMaker_VersionedCollectionsExecution(t *testing.T) {
 				if err != nil {
 					return err
 				}
+
 				fee = p.LateFee(100_000)
 				return nil
 			})
@@ -63,22 +77,47 @@ func TestPostgreSQLPolicyMaker_VersionedCollectionsExecution(t *testing.T) {
 	fee, err := currentFee()
 	require.NoError(t, err)
 	require.EqualValues(t, 100, fee, "existing active assignment runs its own generation")
-	_, err = f.activate(oldVersion, "global", "*", 50, uuid.New())
+	_, err = f.activate(
+		oldVersion,
+		"global",
+		"*",
+		50,
+		uuid.New(),
+	)
 	require.Error(t, err, "retired versions cannot be activated again")
-	_, err = f.uc.Publish(f.ctx, oldDraftPolicy, oldDraftVersion, policymanagementuc.PublishInput{CommandID: uuid.New(), ExpectedRevision: 1, Reason: "obsolete"}, uuid.New())
+	_, err = f.uc.Publish(
+		f.ctx,
+		oldDraftPolicy,
+		oldDraftVersion,
+		policymanagementuc.PublishInput{CommandID: uuid.New(), ExpectedRevision: 1, Reason: "obsolete"},
+		uuid.New(),
+	)
 	require.Error(t, err, "obsolete drafts cannot be published")
 
 	_, newVersion := f.newPublished(t, familyV2.Code, terms)
-	f.mustActivate(t, newVersion, "global", "*", 20)
+	f.mustActivate(
+		t,
+		newVersion,
+		"global",
+		"*",
+		20,
+	)
 	fee, err = currentFee()
 	require.NoError(t, err)
 	require.EqualValues(t, 200, fee, "the current policy uses the new executable")
 
 	err = f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
-		p, err := f.runtime.CollectionsTerms(ctx, conn, oldPolicy.String(), "1", time.UTC)
+		p, err := f.runtime.CollectionsTerms(
+			ctx,
+			conn,
+			oldPolicy.String(),
+			"1",
+			time.UTC,
+		)
 		if err == nil {
 			require.EqualValues(t, 100, p.LateFee(100_000), "identical historical config still runs original arithmetic")
 		}
+
 		return err
 	})
 	require.NoError(t, err)

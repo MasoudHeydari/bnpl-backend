@@ -76,7 +76,11 @@ func (uc *UseCase) Families() []FamilyDescription {
 // Registry exposes the runtime policy-family definitions.
 func (uc *UseCase) Registry() *dynamicpolicy.Registry { return uc.registry }
 func (uc *UseCase) read(ctx context.Context, fn func(context.Context, repo.ManagedPolicyReader) error) error {
-	return uc.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error { return fn(ctx, uc.policies.Conn(c)) })
+	return uc.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
+		policiesQ := uc.policies.Conn(c)
+
+		return fn(ctx, policiesQ)
+	})
 }
 func (uc *UseCase) tx(ctx context.Context, family string, fn func(context.Context, repo.Tx, repo.ManagedPolicyTx) error) error {
 	return uc.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
@@ -110,24 +114,34 @@ func (uc *UseCase) CreatePolicy(ctx context.Context, in DefinitionInput, actor u
 	}
 
 	err = uc.tx(ctx, in.Family, func(ctx context.Context, _ repo.Tx, q repo.ManagedPolicyTx) error {
-		return withReceipt(ctx, q, "create_policy", in.ID, actor, uuid.Nil, in, &out, func() error {
-			existing, e := q.GetPolicy(ctx, in.ID)
-			if e == nil {
-				if existing.Family != in.Family || existing.Code != in.Code || existing.Name != in.Name || existing.CreatedBy != actor {
-					return cerr.IdempotencyConflict(fmt.Errorf("policy id already used"))
+		return withReceipt(
+			ctx,
+			q,
+			"create_policy",
+			in.ID,
+			actor,
+			uuid.Nil,
+			in,
+			&out,
+			func() error {
+				existing, e := q.GetPolicy(ctx, in.ID)
+				if e == nil {
+					if existing.Family != in.Family || existing.Code != in.Code || existing.Name != in.Name || existing.CreatedBy != actor {
+						return cerr.IdempotencyConflict(fmt.Errorf("policy id already used"))
+					}
+
+					out = existing
+					return nil
 				}
 
-				out = existing
-				return nil
-			}
+				if !cerr.IsCode(e, cerr.CodeResourceNotFound) {
+					return e
+				}
 
-			if !cerr.IsCode(e, cerr.CodeResourceNotFound) {
-				return e
-			}
-
-			out = model.ManagedPolicy{ID: in.ID, Family: in.Family, Code: in.Code, Name: in.Name, CreatedBy: actor, CreatedAt: uc.clock.Now()}
-			return q.InsertPolicy(ctx, out)
-		})
+				out = model.ManagedPolicy{ID: in.ID, Family: in.Family, Code: in.Code, Name: in.Name, CreatedBy: actor, CreatedAt: uc.clock.Now()}
+				return q.InsertPolicy(ctx, out)
+			},
+		)
 	})
 	return
 }
@@ -217,26 +231,49 @@ func (uc *UseCase) CreateVersion(ctx context.Context, policyID uuid.UUID, in Ver
 	}
 
 	err = uc.tx(ctx, p.Family, func(ctx context.Context, _ repo.Tx, q repo.ManagedPolicyTx) error {
-		return withReceipt(ctx, q, "create_version", in.ID, actor, policyID, in, &out, func() error {
-			existing, e := q.GetVersion(ctx, in.ID)
-			if e == nil {
-				if existing.PolicyID != p.ID || existing.Version != in.Version || existing.CreatedBy != actor ||
-					canonical(existing.Configuration) != canonical(in.Configuration) || canonical(existing.Conditions) != canonical(in.Conditions) {
-					return cerr.IdempotencyConflict(fmt.Errorf("policy version id already used"))
+		return withReceipt(
+			ctx,
+			q,
+			"create_version",
+			in.ID,
+			actor,
+			policyID,
+			in,
+			&out,
+			func() error {
+				existing, e := q.GetVersion(ctx, in.ID)
+				if e == nil {
+					if existing.PolicyID != p.ID || existing.Version != in.Version || existing.CreatedBy != actor ||
+						canonical(existing.Configuration) != canonical(in.Configuration) || canonical(existing.Conditions) != canonical(in.Conditions) {
+						return cerr.IdempotencyConflict(fmt.Errorf("policy version id already used"))
+					}
+
+					out = existing
+					return nil
 				}
 
-				out = existing
-				return nil
-			}
+				if !cerr.IsCode(e, cerr.CodeResourceNotFound) {
+					return e
+				}
 
-			if !cerr.IsCode(e, cerr.CodeResourceNotFound) {
-				return e
-			}
-
-			now := uc.clock.Now().UTC().Truncate(time.Microsecond)
-			out = model.ManagedPolicyVersion{ID: in.ID, PolicyID: p.ID, Version: in.Version, Revision: 1, SchemaVersion: f.SchemaVersion, EvaluatorVersion: f.EvaluatorVersion, Configuration: in.Configuration, Conditions: in.Conditions, CreatedBy: actor, CreatedAt: now, UpdatedAt: now, UpdatedBy: actor}
-			return q.InsertVersion(ctx, out)
-		})
+				now := uc.clock.Now().UTC().Truncate(time.Microsecond)
+				out = model.ManagedPolicyVersion{
+					ID:               in.ID,
+					PolicyID:         p.ID,
+					Version:          in.Version,
+					Revision:         1,
+					SchemaVersion:    f.SchemaVersion,
+					EvaluatorVersion: f.EvaluatorVersion,
+					Configuration:    in.Configuration,
+					Conditions:       in.Conditions,
+					CreatedBy:        actor,
+					CreatedAt:        now,
+					UpdatedAt:        now,
+					UpdatedBy:        actor,
+				}
+				return q.InsertVersion(ctx, out)
+			},
+		)
 	})
 	return
 }
@@ -256,43 +293,53 @@ func (uc *UseCase) EditDraft(ctx context.Context, policyID, versionID uuid.UUID,
 	}
 
 	err = uc.tx(ctx, p.Family, func(ctx context.Context, _ repo.Tx, q repo.ManagedPolicyTx) error {
-		return withReceipt(ctx, q, "edit_draft", in.CommandID, actor, versionID, struct {
-			PolicyID uuid.UUID
-			Input    VersionInput
-		}{policyID, in}, &out, func() error {
-			v, e := q.GetVersion(ctx, versionID)
-			if e != nil {
+		return withReceipt(
+			ctx,
+			q,
+			"edit_draft",
+			in.CommandID,
+			actor,
+			versionID,
+			struct {
+				PolicyID uuid.UUID
+				Input    VersionInput
+			}{policyID, in},
+			&out,
+			func() error {
+				v, e := q.GetVersion(ctx, versionID)
+				if e != nil {
+					return e
+				}
+
+				if v.PolicyID != p.ID {
+					return cerr.ResourceNotFound(fmt.Errorf("version not in policy"))
+				}
+
+				if v.PublishedAt != nil {
+					return cerr.Conflict(fmt.Errorf("published version immutable"))
+				}
+
+				f, ok := uc.registry.Family(p.Family)
+				if !ok || v.SchemaVersion != f.SchemaVersion || v.EvaluatorVersion != f.EvaluatorVersion {
+					return cerr.Conflict(fmt.Errorf("draft schema/evaluator unsupported"))
+				}
+
+				if v.Revision != in.ExpectedRevision {
+					return cerr.Conflict(fmt.Errorf("draft revision changed"))
+				}
+
+				v.Configuration = in.Configuration
+				v.Conditions = in.Conditions
+				v.UpdatedAt = uc.clock.Now()
+				v.UpdatedBy = actor
+				if e = q.UpdateDraft(ctx, v, in.ExpectedRevision); e != nil {
+					return e
+				}
+
+				out, e = q.GetVersion(ctx, versionID)
 				return e
-			}
-
-			if v.PolicyID != p.ID {
-				return cerr.ResourceNotFound(fmt.Errorf("version not in policy"))
-			}
-
-			if v.PublishedAt != nil {
-				return cerr.Conflict(fmt.Errorf("published version immutable"))
-			}
-
-			f, ok := uc.registry.Family(p.Family)
-			if !ok || v.SchemaVersion != f.SchemaVersion || v.EvaluatorVersion != f.EvaluatorVersion {
-				return cerr.Conflict(fmt.Errorf("draft schema/evaluator unsupported"))
-			}
-
-			if v.Revision != in.ExpectedRevision {
-				return cerr.Conflict(fmt.Errorf("draft revision changed"))
-			}
-
-			v.Configuration = in.Configuration
-			v.Conditions = in.Conditions
-			v.UpdatedAt = uc.clock.Now()
-			v.UpdatedBy = actor
-			if e = q.UpdateDraft(ctx, v, in.ExpectedRevision); e != nil {
-				return e
-			}
-
-			out, e = q.GetVersion(ctx, versionID)
-			return e
-		})
+			},
+		)
 	})
 	return
 }
@@ -317,57 +364,80 @@ func (uc *UseCase) Publish(ctx context.Context, policyID, versionID uuid.UUID, i
 	}
 
 	err = uc.tx(ctx, p.Family, func(ctx context.Context, t repo.Tx, q repo.ManagedPolicyTx) error {
-		return withReceipt(ctx, q, "publish", in.CommandID, actor, versionID, struct {
-			PolicyID uuid.UUID
-			Input    PublishInput
-		}{policyID, in}, &out, func() error {
-			v, e := q.GetVersion(ctx, versionID)
-			if e != nil {
+		return withReceipt(
+			ctx,
+			q,
+			"publish",
+			in.CommandID,
+			actor,
+			versionID,
+			struct {
+				PolicyID uuid.UUID
+				Input    PublishInput
+			}{policyID, in},
+			&out,
+			func() error {
+				v, e := q.GetVersion(ctx, versionID)
+				if e != nil {
+					return e
+				}
+
+				if v.PolicyID != p.ID {
+					return cerr.ResourceNotFound(fmt.Errorf("version not in policy"))
+				}
+
+				if v.PublishedAt != nil {
+					return cerr.Conflict(fmt.Errorf("version already published"))
+				}
+
+				if v.Revision != in.ExpectedRevision {
+					return cerr.Conflict(fmt.Errorf("draft revision changed"))
+				}
+
+				f, ok := uc.registry.Family(p.Family)
+				if !ok || v.SchemaVersion != f.SchemaVersion || v.EvaluatorVersion != f.EvaluatorVersion {
+					return cerr.Conflict(fmt.Errorf("draft schema/evaluator unsupported"))
+				}
+
+				edited, e := q.HasDraftEditor(ctx, v.ID, actor)
+				if e != nil {
+					return e
+				}
+
+				if v.CreatedBy == actor || v.UpdatedBy == actor || edited {
+					return cerr.Forbidden(fmt.Errorf("publisher must differ from draft creator and all editors"))
+				}
+
+				if _, e = uc.Validate(p.Family, v.Configuration, v.Conditions); e != nil {
+					return e
+				}
+
+				now := uc.clock.Now().UTC().Truncate(time.Microsecond)
+				if e = q.Publish(ctx, v.ID, in.ExpectedRevision, actor, now); e != nil {
+					return e
+				}
+
+				if e = uc.record(
+					ctx,
+					t,
+					q,
+					model.PolicyVersionDecisionTargetType,
+					v.ID,
+					p.ID.String(),
+					strconv.Itoa(v.Version),
+					actor,
+					"POLICY_VERSION_PUBLISHED",
+					in.Reason,
+					map[string]any{"family": p.Family, "schema_version": v.SchemaVersion, "evaluator_version": v.EvaluatorVersion},
+					now,
+				); e != nil {
+					return e
+				}
+
+				out, e = q.GetVersion(ctx, v.ID)
 				return e
-			}
-
-			if v.PolicyID != p.ID {
-				return cerr.ResourceNotFound(fmt.Errorf("version not in policy"))
-			}
-
-			if v.PublishedAt != nil {
-				return cerr.Conflict(fmt.Errorf("version already published"))
-			}
-
-			if v.Revision != in.ExpectedRevision {
-				return cerr.Conflict(fmt.Errorf("draft revision changed"))
-			}
-
-			f, ok := uc.registry.Family(p.Family)
-			if !ok || v.SchemaVersion != f.SchemaVersion || v.EvaluatorVersion != f.EvaluatorVersion {
-				return cerr.Conflict(fmt.Errorf("draft schema/evaluator unsupported"))
-			}
-
-			edited, e := q.HasDraftEditor(ctx, v.ID, actor)
-			if e != nil {
-				return e
-			}
-
-			if v.CreatedBy == actor || v.UpdatedBy == actor || edited {
-				return cerr.Forbidden(fmt.Errorf("publisher must differ from draft creator and all editors"))
-			}
-
-			if _, e = uc.Validate(p.Family, v.Configuration, v.Conditions); e != nil {
-				return e
-			}
-
-			now := uc.clock.Now().UTC().Truncate(time.Microsecond)
-			if e = q.Publish(ctx, v.ID, in.ExpectedRevision, actor, now); e != nil {
-				return e
-			}
-
-			if e = uc.record(ctx, t, q, model.PolicyVersionDecisionTargetType, v.ID, p.ID.String(), strconv.Itoa(v.Version), actor, "POLICY_VERSION_PUBLISHED", in.Reason, map[string]any{"family": p.Family, "schema_version": v.SchemaVersion, "evaluator_version": v.EvaluatorVersion}, now); e != nil {
-				return e
-			}
-
-			out, e = q.GetVersion(ctx, v.ID)
-			return e
-		})
+			},
+		)
 	})
 	return
 }
@@ -410,120 +480,155 @@ func (uc *UseCase) Activate(ctx context.Context, in AssignmentInput, actor uuid.
 	}
 
 	err = uc.tx(ctx, p.Family, func(ctx context.Context, t repo.Tx, q repo.ManagedPolicyTx) error {
-		return withReceipt(ctx, q, "activate", in.ID, actor, in.VersionID, in, &out, func() error {
-			existing, e := q.GetAssignment(ctx, in.ID)
-			if e == nil {
-				if existing.Scope != in.Scope || existing.SubjectID != in.SubjectID || existing.VersionID != in.VersionID || existing.Priority != in.Priority ||
-					!existing.ValidFrom.Equal(in.ValidFrom) || existing.Reason != in.Reason || (existing.ValidUntil == nil) != (in.ValidUntil == nil) ||
-					(existing.ValidUntil != nil && !existing.ValidUntil.Equal(*in.ValidUntil)) || existing.CreatedBy != actor.String() {
-					return cerr.IdempotencyConflict(fmt.Errorf("assignment id already used"))
+		return withReceipt(
+			ctx,
+			q,
+			"activate",
+			in.ID,
+			actor,
+			in.VersionID,
+			in,
+			&out,
+			func() error {
+				existing, e := q.GetAssignment(ctx, in.ID)
+				if e == nil {
+					if existing.Scope != in.Scope || existing.SubjectID != in.SubjectID || existing.VersionID != in.VersionID || existing.Priority != in.Priority ||
+						!existing.ValidFrom.Equal(in.ValidFrom) || existing.Reason != in.Reason || (existing.ValidUntil == nil) != (in.ValidUntil == nil) ||
+						(existing.ValidUntil != nil && !existing.ValidUntil.Equal(*in.ValidUntil)) || existing.CreatedBy != actor.String() {
+						return cerr.IdempotencyConflict(fmt.Errorf("assignment id already used"))
+					}
+
+					out = existing
+					return nil
 				}
 
-				out = existing
-				return nil
-			}
-
-			if !cerr.IsCode(e, cerr.CodeResourceNotFound) {
-				return e
-			}
-
-			v, e = q.GetVersion(ctx, in.VersionID)
-			if e != nil {
-				return e
-			}
-
-			if v.PublishedAt == nil {
-				return cerr.Conflict(fmt.Errorf("publish policy before activation"))
-			}
-
-			f, ok := uc.registry.Family(p.Family)
-			if !ok || v.SchemaVersion != f.SchemaVersion || v.EvaluatorVersion != f.EvaluatorVersion {
-				return cerr.Conflict(fmt.Errorf("published schema/evaluator unsupported"))
-			}
-
-			if _, e = uc.Validate(p.Family, v.Configuration, v.Conditions); e != nil {
-				return e
-			}
-
-			now := uc.clock.Now().UTC().Truncate(time.Microsecond)
-			// Match the database's microsecond resolution before testing the interval.
-			var until *time.Time
-			if in.ValidUntil != nil {
-				end := in.ValidUntil.UTC().Truncate(time.Microsecond)
-				if !end.After(now) {
-					return cerr.InvalidArgument(fmt.Errorf("assignment already expired"))
+				if !cerr.IsCode(e, cerr.CodeResourceNotFound) {
+					return e
 				}
 
-				until = &end
-			}
-
-			// Allow immediate activation with a client timestamp, but not backdating
-			// historical business conditions. A five-second clock/transport tolerance
-			// is normalized to the authoritative instant.
-			from := in.ValidFrom.UTC().Truncate(time.Microsecond)
-			if from.Before(now) {
-				if now.Sub(from) > 5*time.Second {
-					return cerr.InvalidArgument(fmt.Errorf("cannot backdate assignment"))
+				v, e = q.GetVersion(ctx, in.VersionID)
+				if e != nil {
+					return e
 				}
 
-				from = now
-			}
-
-			if until != nil && !until.After(from) {
-				return cerr.InvalidArgument(fmt.Errorf("empty interval"))
-			}
-
-			allowed := false
-			for _, scope := range f.Scopes {
-				if scope == in.Scope {
-					allowed = true
-					break
+				if v.PublishedAt == nil {
+					return cerr.Conflict(fmt.Errorf("publish policy before activation"))
 				}
-			}
 
-			if !allowed {
-				return cerr.InvalidArgument(fmt.Errorf("scope unsupported for family"))
-			}
-
-			if in.Scope == "global" && in.SubjectID != "*" {
-				return cerr.InvalidArgument(fmt.Errorf("global subject must be *"))
-			}
-
-			if in.Scope == "credit_owner" || in.Scope == "merchant_profile" {
-				parsed, e := uuid.Parse(in.SubjectID)
-				if e != nil || parsed == uuid.Nil || parsed.String() != in.SubjectID {
-					return cerr.InvalidArgument(fmt.Errorf("canonical internal subject UUID required"))
+				f, ok := uc.registry.Family(p.Family)
+				if !ok || v.SchemaVersion != f.SchemaVersion || v.EvaluatorVersion != f.EvaluatorVersion {
+					return cerr.Conflict(fmt.Errorf("published schema/evaluator unsupported"))
 				}
-			}
 
-			exists, e := q.ScopeExists(ctx, in.Scope, in.SubjectID)
-			if e != nil {
-				return e
-			}
+				if _, e = uc.Validate(p.Family, v.Configuration, v.Conditions); e != nil {
+					return e
+				}
 
-			if !exists {
-				return cerr.ResourceNotFound(fmt.Errorf("policy subject not found"))
-			}
+				now := uc.clock.Now().UTC().Truncate(time.Microsecond)
+				// Match the database's microsecond resolution before testing the interval.
+				var until *time.Time
+				if in.ValidUntil != nil {
+					end := in.ValidUntil.UTC().Truncate(time.Microsecond)
+					if !end.After(now) {
+						return cerr.InvalidArgument(fmt.Errorf("assignment already expired"))
+					}
 
-			out = model.ManagedPolicyAssignment{
-				ID: in.ID, VersionID: v.ID, Family: p.Family, PolicyID: p.ID.String(), PolicyVersion: strconv.Itoa(v.Version), Scope: in.Scope, SubjectID: in.SubjectID,
-				Priority: in.Priority, Reason: in.Reason, ValidFrom: from, ValidUntil: until,
-				CreatedBy: actor.String(), CreatedAt: now, UpdatedAt: now,
-			}
-			if e = enforcePartitionCapacity(ctx, q, out, now, 1); e != nil {
-				return e
-			}
+					until = &end
+				}
 
-			if e = enforcePriorityConflict(ctx, q, f, out); e != nil {
-				return e
-			}
+				// Allow immediate activation with a client timestamp, but not backdating
+				// historical business conditions. A five-second clock/transport tolerance
+				// is normalized to the authoritative instant.
+				from := in.ValidFrom.UTC().Truncate(time.Microsecond)
+				if from.Before(now) {
+					if now.Sub(from) > 5*time.Second {
+						return cerr.InvalidArgument(fmt.Errorf("cannot backdate assignment"))
+					}
 
-			if e = q.InsertAssignment(ctx, out); e != nil {
-				return e
-			}
+					from = now
+				}
 
-			return uc.record(ctx, t, q, model.PolicyAssignmentDecisionTargetType, out.ID, out.PolicyID, out.PolicyVersion, actor, "POLICY_ASSIGNMENT_ACTIVATED", in.Reason, map[string]any{"scope": out.Scope, "subject_id": out.SubjectID, "priority": out.Priority, "valid_from": out.ValidFrom, "valid_until": out.ValidUntil}, now)
-		})
+				if until != nil && !until.After(from) {
+					return cerr.InvalidArgument(fmt.Errorf("empty interval"))
+				}
+
+				allowed := false
+				for _, scope := range f.Scopes {
+					if scope == in.Scope {
+						allowed = true
+						break
+					}
+				}
+
+				if !allowed {
+					return cerr.InvalidArgument(fmt.Errorf("scope unsupported for family"))
+				}
+
+				if in.Scope == "global" && in.SubjectID != "*" {
+					return cerr.InvalidArgument(fmt.Errorf("global subject must be *"))
+				}
+
+				if in.Scope == "credit_owner" || in.Scope == "merchant_profile" {
+					parsed, e := uuid.Parse(in.SubjectID)
+					if e != nil || parsed == uuid.Nil || parsed.String() != in.SubjectID {
+						return cerr.InvalidArgument(fmt.Errorf("canonical internal subject UUID required"))
+					}
+				}
+
+				exists, e := q.ScopeExists(ctx, in.Scope, in.SubjectID)
+				if e != nil {
+					return e
+				}
+
+				if !exists {
+					return cerr.ResourceNotFound(fmt.Errorf("policy subject not found"))
+				}
+
+				out = model.ManagedPolicyAssignment{
+					ID: in.ID, VersionID: v.ID, Family: p.Family, PolicyID: p.ID.String(), PolicyVersion: strconv.Itoa(v.Version), Scope: in.Scope, SubjectID: in.SubjectID,
+					Priority: in.Priority, Reason: in.Reason, ValidFrom: from, ValidUntil: until,
+					CreatedBy: actor.String(), CreatedAt: now, UpdatedAt: now,
+				}
+				if e = enforcePartitionCapacity(
+					ctx,
+					q,
+					out,
+					now,
+					1,
+				); e != nil {
+					return e
+				}
+
+				if e = enforcePriorityConflict(ctx, q, f, out); e != nil {
+					return e
+				}
+
+				if e = q.InsertAssignment(ctx, out); e != nil {
+					return e
+				}
+
+				return uc.record(
+					ctx,
+					t,
+					q,
+					model.PolicyAssignmentDecisionTargetType,
+					out.ID,
+					out.PolicyID,
+					out.PolicyVersion,
+					actor,
+					"POLICY_ASSIGNMENT_ACTIVATED",
+					in.Reason,
+					map[string]any{
+						"scope":       out.Scope,
+						"subject_id":  out.SubjectID,
+						"priority":    out.Priority,
+						"valid_from":  out.ValidFrom,
+						"valid_until": out.ValidUntil,
+					},
+					now,
+				)
+			},
+		)
 	})
 	return
 }
@@ -549,43 +654,99 @@ func (uc *UseCase) Expire(ctx context.Context, id uuid.UUID, in ExpireInput, act
 
 	family := out.Family
 	err = uc.tx(ctx, family, func(ctx context.Context, t repo.Tx, q repo.ManagedPolicyTx) error {
-		return withReceipt(ctx, q, "expire", in.CommandID, actor, id, in, &out, func() error {
-			a, e := q.GetAssignment(ctx, id)
-			if e != nil {
+		return withReceipt(
+			ctx,
+			q,
+			"expire",
+			in.CommandID,
+			actor,
+			id,
+			in,
+			&out,
+			func() error {
+				a, e := q.GetAssignment(ctx, id)
+				if e != nil {
+					return e
+				}
+
+				now := uc.clock.Now().UTC().Truncate(time.Microsecond)
+				until := in.ValidUntil.UTC().Truncate(time.Microsecond)
+				if until.Before(now) && now.Sub(until) <= 5*time.Second {
+					until = now
+				}
+
+				if until.Before(a.ValidFrom) && !now.After(a.ValidFrom) {
+					until = a.ValidFrom
+				}
+
+				if until.Before(now) || until.Before(a.ValidFrom) || a.ValidUntil != nil && !until.Before(*a.ValidUntil) {
+					return cerr.Conflict(fmt.Errorf("expiration can only shorten an effective interval"))
+				}
+
+				if e = q.CloseAssignment(ctx, id, until, now); e != nil {
+					return e
+				}
+
+				if e = uc.record(
+					ctx,
+					t,
+					q,
+					model.PolicyAssignmentDecisionTargetType,
+					a.ID,
+					a.PolicyID,
+					a.PolicyVersion,
+					actor,
+					"POLICY_ASSIGNMENT_EXPIRED",
+					in.Reason,
+					map[string]any{"valid_until": until},
+					now,
+				); e != nil {
+					return e
+				}
+
+				out, e = q.GetAssignment(ctx, id)
 				return e
-			}
-
-			now := uc.clock.Now().UTC().Truncate(time.Microsecond)
-			until := in.ValidUntil.UTC().Truncate(time.Microsecond)
-			if until.Before(now) && now.Sub(until) <= 5*time.Second {
-				until = now
-			}
-
-			if until.Before(a.ValidFrom) && !now.After(a.ValidFrom) {
-				until = a.ValidFrom
-			}
-
-			if until.Before(now) || until.Before(a.ValidFrom) || a.ValidUntil != nil && !until.Before(*a.ValidUntil) {
-				return cerr.Conflict(fmt.Errorf("expiration can only shorten an effective interval"))
-			}
-
-			if e = q.CloseAssignment(ctx, id, until, now); e != nil {
-				return e
-			}
-
-			if e = uc.record(ctx, t, q, model.PolicyAssignmentDecisionTargetType, a.ID, a.PolicyID, a.PolicyVersion, actor, "POLICY_ASSIGNMENT_EXPIRED", in.Reason, map[string]any{"valid_until": until}, now); e != nil {
-				return e
-			}
-
-			out, e = q.GetAssignment(ctx, id)
-			return e
-		})
+			},
+		)
 	})
 	return
 }
 
-func (uc *UseCase) record(ctx context.Context, t repo.Tx, q repo.ManagedPolicyTx, target model.DecisionTargetType, id uuid.UUID, policyID, version string, actor uuid.UUID, code, reason string, evidence map[string]any, now time.Time) error {
-	d, err := uc.decisions.Tx(t).Create(ctx, model.PolicyGovernanceDecisionType, target, id, model.ApprovedDecisionOutcome, []string{code}, policyID, version, model.IRJurisdiction, model.AdminDecisionActorType, &actor, nil, nil, nil, now, now, "", "")
+func (uc *UseCase) record(
+	ctx context.Context,
+	t repo.Tx,
+	q repo.ManagedPolicyTx,
+	target model.DecisionTargetType,
+	id uuid.UUID,
+	policyID string,
+	version string,
+	actor uuid.UUID,
+	code string,
+	reason string,
+	evidence map[string]any,
+	now time.Time,
+) error {
+	decisionsQ := uc.decisions.Tx(t)
+	d, err := decisionsQ.Create(
+		ctx,
+		model.PolicyGovernanceDecisionType,
+		target,
+		id,
+		model.ApprovedDecisionOutcome,
+		[]string{code},
+		policyID,
+		version,
+		model.IRJurisdiction,
+		model.AdminDecisionActorType,
+		&actor,
+		nil,
+		nil,
+		nil,
+		now,
+		now,
+		"",
+		"",
+	)
 	if err != nil {
 		return err
 	}

@@ -748,6 +748,7 @@ func (q guaranteeQ) ListOrganizationalByBusinessPartner(
 			out = append(out, model.GuaranteeAccountCommitment{CreditAccount: account, CurrentAttribution: true})
 		}
 	}
+
 	return out, nil
 }
 
@@ -805,12 +806,11 @@ func (h *harness) newUseCase(t *testing.T, store objectstorage.Store, env model.
 		sha256fingerprint.New(),
 		adapterclock.NewFixed(h.now, time.UTC),
 		env,
+		fakeMerchantLifecycleProfiles{},
+		commandreceiptfixture.New(),
+		fixtureGenerationSource{},
 	)
 	require.NoError(t, err)
-
-	require.NoError(t, uc.WithLifecycleRepositories(fakeMerchantLifecycleProfiles{}, commandreceiptfixture.New()))
-
-	require.NoError(t, uc.ConfigureGeneration(fixtureGenerationSource{}, commandreceiptfixture.New()))
 
 	return uc
 }

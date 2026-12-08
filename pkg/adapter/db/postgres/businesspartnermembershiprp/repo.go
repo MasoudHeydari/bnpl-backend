@@ -96,7 +96,13 @@ func (q txQueryer) LockOpenByCreditOwner(
 }
 
 func (q txQueryer) InsertEligibility(ctx context.Context, decisionID model.DecisionID, partner model.BusinessPartnerID, owner model.CreditOwnerID) error {
-	return InsertEligibility(ctx, q.Tx, decisionID, partner, owner)
+	return InsertEligibility(
+		ctx,
+		q.Tx,
+		decisionID,
+		partner,
+		owner,
+	)
 }
 
 func (q txQueryer) GetEligibility(ctx context.Context, decisionID model.DecisionID) (model.BusinessPartnerMembershipEligibility, error) {

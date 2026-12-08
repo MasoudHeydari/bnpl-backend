@@ -77,22 +77,56 @@ func newPGMembershipFixture(t *testing.T) pgMembershipFixture {
 	ddl, err := os.ReadFile("../../../adapter/db/postgres/migrationsrp/000_schema.sql")
 	require.NoError(t, err)
 	sql := strings.SplitN(string(ddl), "-- MANAGED DATABASE PERMISSIONS: canonical initial grants (pre-release)", 2)[0]
-	sql = strings.NewReplacer("SET search_path TO bnpl;", "SET search_path TO "+schema+";", "bnpl.", schema+".", "SET search_path = bnpl, pg_temp", "SET search_path = "+schema+", pg_temp", "pg_catalog, bnpl", "pg_catalog, "+schema).Replace(sql)
+	sql = strings.NewReplacer(
+		"SET search_path TO bnpl;",
+		"SET search_path TO "+schema+";",
+		"bnpl.",
+		schema+".",
+		"SET search_path = bnpl, pg_temp",
+		"SET search_path = "+schema+", pg_temp",
+		"pg_catalog, bnpl",
+		"pg_catalog, "+schema,
+	).Replace(sql)
 	_, err = pool.Exec(ctx, sql)
 	require.NoError(t, err)
 
-	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		12,
+		8,
+		12,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	part, secondPart := model.BusinessPartnerID(uuid.New()), model.BusinessPartnerID(uuid.New())
 	owner, otherOwner := model.CreditOwnerID(uuid.New()), model.CreditOwnerID(uuid.New())
-	_, err = pool.Exec(ctx, `INSERT INTO business_partners(id,external_organization_id,display_name,status)
-VALUES ($1,$2,'A','active'),($3,$4,'B','active')`, part, uuid.New(), secondPart, uuid.New())
+	_, err = pool.Exec(
+		ctx,
+		`INSERT INTO business_partners(id,external_organization_id,display_name,status)
+VALUES ($1,$2,'A','active'),($3,$4,'B','active')`,
+		part,
+		uuid.New(),
+		secondPart,
+		uuid.New(),
+	)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO credit_owners(id,national_code) VALUES ($1,'1000000011'),($2,'1000000012')`, owner, otherOwner)
 	require.NoError(t, err)
 	membershipRepo := businesspartnermembershiprp.New()
 	validator := &noopPartnerValidator{}
 	newUC := func(p repo.Pool) *businesspartnermembershipuc.UseCase {
-		uc, err := businesspartnermembershipuc.New(p, businesspartnerrp.New(), membershipRepo, creditownerrp.New(), decisionrp.New(), validator, commandreceiptrp.New(), adapterclock.NewFixed(now, time.UTC))
+		uc, err := businesspartnermembershipuc.New(
+			p,
+			businesspartnerrp.New(),
+			membershipRepo,
+			creditownerrp.New(),
+			decisionrp.New(),
+			validator,
+			commandreceiptrp.New(),
+			adapterclock.NewFixed(now, time.UTC),
+		)
 		require.NoError(t, err)
 		return uc
 	}
@@ -248,7 +282,16 @@ func TestPostgreSQLMembership_ReciprocalFenceAtCommit(t *testing.T) {
 	eligible := f.approve(t, f.partner, f.owner)
 	err := f.pool.Conn(f.ctx, func(ctx context.Context, c repo.Conn) error {
 		return c.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			_, err := f.memberships.Tx(tx).Insert(ctx, f.partner, f.owner, model.PendingBusinessPartnerMembershipStatus, eligible, &eligible, f.now, f.now)
+			_, err := f.memberships.Tx(tx).Insert(
+				ctx,
+				f.partner,
+				f.owner,
+				model.PendingBusinessPartnerMembershipStatus,
+				eligible,
+				&eligible,
+				f.now,
+				f.now,
+			)
 			return err
 		})
 	})
@@ -278,10 +321,25 @@ func TestPostgreSQLMembership_RevalidatesPartnerAfterWaitingForDeactivation(t *t
 	require.NoError(t, err)
 	partRepo := businesspartnerrp.New()
 	clk := adapterclock.NewFixed(f.now, time.UTC)
-	actualLocalValidator, err := businesspartneruc.New(f.second, partRepo, identityPortNotCalled{}, businesspartneruc.RequireGuarantee{}, clk)
+	actualLocalValidator, err := businesspartneruc.New(
+		f.second,
+		partRepo,
+		identityPortNotCalled{},
+		businesspartneruc.RequireGuarantee{},
+		clk,
+	)
 	require.NoError(t, err)
 	probe := simulatedIdentityAdmission{UseCase: actualLocalValidator, admitted: make(chan struct{})}
-	activator, err := businesspartnermembershipuc.New(f.second, partRepo, f.memberships, creditownerrp.New(), decisionrp.New(), probe, commandreceiptrp.New(), clk)
+	activator, err := businesspartnermembershipuc.New(
+		f.second,
+		partRepo,
+		f.memberships,
+		creditownerrp.New(),
+		decisionrp.New(),
+		probe,
+		commandreceiptrp.New(),
+		clk,
+	)
 	require.NoError(t, err)
 
 	deactivator, err := f.pool.Begin(f.ctx)
@@ -305,15 +363,22 @@ func TestPostgreSQLMembership_RevalidatesPartnerAfterWaitingForDeactivation(t *t
 
 	select {
 	case <-probe.admitted:
+
 	case <-f.ctx.Done():
 		t.Fatal("external admission did not complete")
 	}
 
-	require.Eventually(t, func() bool {
-		var blocked bool
-		err := f.pool.Pool.QueryRow(f.ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::integer=ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&blocked)
-		return err == nil && blocked
-	}, 5*time.Second, 10*time.Millisecond, "activation must wait for the in-flight partner mutation")
+	require.Eventually(
+		t,
+		func() bool {
+			var blocked bool
+			err := f.pool.Pool.QueryRow(f.ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::integer=ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&blocked)
+			return err == nil && blocked
+		},
+		5*time.Second,
+		10*time.Millisecond,
+		"activation must wait for the in-flight partner mutation",
+	)
 	require.NoError(t, deactivator.Commit(f.ctx))
 	select {
 	case err := <-terminal:

@@ -87,16 +87,37 @@ func (r txQueryer) Publish(ctx context.Context, id uuid.UUID, expected int, acto
 }
 func (r txQueryer) InsertAssignment(ctx context.Context, a model.ManagedPolicyAssignment) error {
 	// The assignment trigger owns the atomic family revision bump.
-	return r.exec(ctx, `INSERT INTO policy_assignments
+	return r.exec(
+		ctx,
+		`INSERT INTO policy_assignments
         (id,managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,priority,
          reason,source,valid_from,valid_until,created_by,created_at,updated_at)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'policy_maker',$10,$11,$12,$13,$14)`,
-		a.ID, a.VersionID, a.Family, a.PolicyID, a.PolicyVersion, a.Scope, a.SubjectID, a.Priority,
-		a.Reason, a.ValidFrom, a.ValidUntil, a.CreatedBy, a.CreatedAt, a.UpdatedAt)
+		a.ID,
+		a.VersionID,
+		a.Family,
+		a.PolicyID,
+		a.PolicyVersion,
+		a.Scope,
+		a.SubjectID,
+		a.Priority,
+		a.Reason,
+		a.ValidFrom,
+		a.ValidUntil,
+		a.CreatedBy,
+		a.CreatedAt,
+		a.UpdatedAt,
+	)
 }
 func (r txQueryer) CloseAssignment(ctx context.Context, id uuid.UUID, until, now time.Time) error {
-	return r.exec(ctx, `UPDATE policy_assignments SET valid_until=$2,updated_at=$3
- WHERE id=$1 AND managed_version_id IS NOT NULL AND valid_from<=$2 AND (valid_until IS NULL OR valid_until>$2)`, id, until, now)
+	return r.exec(
+		ctx,
+		`UPDATE policy_assignments SET valid_until=$2,updated_at=$3
+ WHERE id=$1 AND managed_version_id IS NOT NULL AND valid_from<=$2 AND (valid_until IS NULL OR valid_until>$2)`,
+		id,
+		until,
+		now,
+	)
 }
 func (r txQueryer) HasPriorityConflict(ctx context.Context, a model.ManagedPolicyAssignment) (bool, error) {
 	type result struct {
@@ -113,8 +134,17 @@ func (r txQueryer) CountRuntimeCandidates(ctx context.Context, family, scope, su
 	// The Write side only distinguishes "room left" from "at/over capacity".
 	// Use the very same predicate as RuntimeCandidates to keep both in sync.
 	const query = `SELECT count(*)::int AS count FROM (SELECT 1` + runtimeCandidateSet + ` LIMIT $5) candidates`
-	v, err := postgres.QueryOne[result](ctx, r.q, "count managed policy snapshot candidates", query,
-		family, scope, subject, asOf, dynamicpolicy.MaxCandidatesPerPartition)
+	v, err := postgres.QueryOne[result](
+		ctx,
+		r.q,
+		"count managed policy snapshot candidates",
+		query,
+		family,
+		scope,
+		subject,
+		asOf,
+		dynamicpolicy.MaxCandidatesPerPartition,
+	)
 	return v.Count, err
 }
 func (r txQueryer) InsertDecisionReason(ctx context.Context, d model.DecisionReason) error {
@@ -161,8 +191,17 @@ func (r reader[Q]) RuntimeCandidates(ctx context.Context, family, scope, subject
         a.valid_from,a.valid_until,a.created_by,a.created_at,a.updated_at,v.schema_version,v.evaluator_version,v.configuration,v.conditions` +
 		runtimeCandidateSet + ` ORDER BY a.priority DESC,a.id LIMIT $5`
 	// The extra row is deliberately retained; Runtime rejects overflow.
-	return postgres.QueryAll[model.ManagedPolicyCandidate](ctx, r.q, "load policy runtime snapshot", query,
-		family, scope, subject, now, dynamicpolicy.MaxCandidatesPerPartition+1)
+	return postgres.QueryAll[model.ManagedPolicyCandidate](
+		ctx,
+		r.q,
+		"load policy runtime snapshot",
+		query,
+		family,
+		scope,
+		subject,
+		now,
+		dynamicpolicy.MaxCandidatesPerPartition+1,
+	)
 }
 
 // LockCommand serializes the same idempotency key even across families.
@@ -251,6 +290,12 @@ func (r reader[Q]) OriginalDecisionEvidence(ctx context.Context, ids []model.Dec
 		uuids[i] = id.UUID()
 	}
 
-	return postgres.QueryAll[model.DecisionReason](ctx, r.q, "read frozen decision evidence", `SELECT decision_id,sequence_no,reason_code,rule_code,rule_version,evaluation_outcome,evidence,created_at
- FROM decision_reasons WHERE decision_id = ANY($1::uuid[]) AND sequence_no=1 ORDER BY decision_id`, uuids)
+	return postgres.QueryAll[model.DecisionReason](
+		ctx,
+		r.q,
+		"read frozen decision evidence",
+		`SELECT decision_id,sequence_no,reason_code,rule_code,rule_version,evaluation_outcome,evidence,created_at
+ FROM decision_reasons WHERE decision_id = ANY($1::uuid[]) AND sequence_no=1 ORDER BY decision_id`,
+		uuids,
+	)
 }

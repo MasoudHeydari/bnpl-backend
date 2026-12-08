@@ -26,130 +26,165 @@ func (uc *UseCase) moveTerminationRequest(ctx context.Context, input MembershipI
 	if cancel {
 		name = "cancel_termination"
 	}
-	return uc.runCommand(ctx, name, onMembership(input), false, func(ctx context.Context, tx repo.Tx, id decisionIdentity) (receiptResult, error) {
-		locked, err := uc.lockMembership(ctx, tx, input.BusinessPartnerID, input.MembershipID)
-		if err != nil {
-			return receiptResult{}, err
-		}
 
-		membership := locked.membership
-		active := model.ActiveBusinessPartnerMembershipStatus
-		suspended := model.SuspendedBusinessPartnerMembershipStatus
-		target := model.PendingTerminationBusinessPartnerMembershipStatus
-		outcome := model.RestrictedDecisionOutcome
-		reason := model.MembershipTerminationRequestedDecisionReason
-		if cancel {
-			if membership.Status != target || membership.TerminationPriorStatus == nil {
-				return receiptResult{}, cerr.Conflict(fmt.Errorf("membership has no open termination request"))
-			}
-
-			target = *membership.TerminationPriorStatus
-			if target != active && target != suspended {
-				return receiptResult{}, cerr.InternalError(fmt.Errorf("invalid stored membership termination prior status"))
-			}
-
-			outcome = model.UnrestrictedDecisionOutcome
-			reason = model.MembershipTerminationCancelledDecisionReason
-			if target == active {
-				if err := uc.partnerValidator.ValidatePartnerForCreditTx(ctx, tx, input.BusinessPartnerID); err != nil {
-					return receiptResult{}, err
-				}
-			}
-		} else if membership.Status != active && membership.Status != suspended {
-			return receiptResult{}, transitionError(name, membership.Status, target)
-		}
-
-		now := uc.clock.Now().UTC()
-		var decision *model.Decision
-		var decisionID *model.DecisionID
-		if membership.Status == active || target == active {
-			row, err := recordDecision(ctx, uc.decisions.Tx(tx), decisionSpec{
-				decisionType: model.RestrictionDecisionType, targetType: model.BusinessPartnerMembershipDecisionTargetType,
-				targetID: membership.ID.UUID(), outcome: outcome, reasonCodes: []string{reason},
-				actorID: input.ActorID, prior: membership.LastDecisionID, key: id.key, fingerprint: id.fingerprint, now: now,
-			})
+	return uc.runCommand(
+		ctx,
+		name,
+		onMembership(input),
+		false,
+		func(ctx context.Context, tx repo.Tx, id decisionIdentity) (receiptResult, error) {
+			locked, err := uc.lockMembership(ctx, tx, input.BusinessPartnerID, input.MembershipID)
 			if err != nil {
 				return receiptResult{}, err
 			}
-			decision, decisionID = &row, &row.ID
-		}
 
-		updated, err := uc.memberships.Tx(tx).UpdateStatus(ctx, membership.ID, target, decisionID, now)
-		if err != nil {
-			return receiptResult{}, err
-		}
+			membership := locked.membership
+			active := model.ActiveBusinessPartnerMembershipStatus
+			suspended := model.SuspendedBusinessPartnerMembershipStatus
+			target := model.PendingTerminationBusinessPartnerMembershipStatus
+			outcome := model.RestrictedDecisionOutcome
+			reason := model.MembershipTerminationRequestedDecisionReason
+			if cancel {
+				if membership.Status != target || membership.TerminationPriorStatus == nil {
+					return receiptResult{}, cerr.Conflict(fmt.Errorf("membership has no open termination request"))
+				}
 
-		return receiptResult{Result: Output{Membership: updated, Decision: decision}}, nil
-	})
+				target = *membership.TerminationPriorStatus
+				if target != active && target != suspended {
+					return receiptResult{}, cerr.InternalError(fmt.Errorf("invalid stored membership termination prior status"))
+				}
+
+				outcome = model.UnrestrictedDecisionOutcome
+				reason = model.MembershipTerminationCancelledDecisionReason
+				if target == active {
+					if err := uc.partnerValidator.ValidatePartnerForCreditTx(ctx, tx, input.BusinessPartnerID); err != nil {
+						return receiptResult{}, err
+					}
+				}
+			} else if membership.Status != active && membership.Status != suspended {
+				return receiptResult{}, transitionError(name, membership.Status, target)
+			}
+
+			now := uc.clock.Now().UTC()
+			var decision *model.Decision
+			var decisionID *model.DecisionID
+			if membership.Status == active || target == active {
+				decisionsQ := uc.decisions.Tx(tx)
+				row, err := recordDecision(ctx, decisionsQ, decisionSpec{
+					decisionType: model.RestrictionDecisionType, targetType: model.BusinessPartnerMembershipDecisionTargetType,
+					targetID: membership.ID.UUID(), outcome: outcome, reasonCodes: []string{reason},
+					actorID: input.ActorID, prior: membership.LastDecisionID, key: id.key, fingerprint: id.fingerprint, now: now,
+				})
+				if err != nil {
+					return receiptResult{}, err
+				}
+
+				decision, decisionID = &row, &row.ID
+			}
+
+			membershipsQ := uc.memberships.Tx(tx)
+			updated, err := membershipsQ.UpdateStatus(
+				ctx,
+				membership.ID,
+				target,
+				decisionID,
+				now,
+			)
+			if err != nil {
+				return receiptResult{}, err
+			}
+
+			return receiptResult{Result: Output{Membership: updated, Decision: decision}}, nil
+		},
+	)
 }
 
 // Terminate drains all obligations before closing an open membership. A
 // prior organizational limit never becomes available on the personal scope.
 func (uc *UseCase) Terminate(ctx context.Context, input MembershipInput) (Output, error) {
 	const op = "businesspartnermembershipuc.UseCase.Terminate"
-	return uc.runCommand(ctx, "terminate", onMembership(input), false, func(ctx context.Context, tx repo.Tx, id decisionIdentity) (receiptResult, error) {
-		ownerQ := uc.creditOwners.Tx(tx)
-		decisionQ := uc.decisions.Tx(tx)
-		locked, err := uc.lockMembership(ctx, tx, input.BusinessPartnerID, input.MembershipID)
-		if err != nil {
-			return receiptResult{}, err
-		}
-
-		membership := locked.membership
-		target := model.TerminatedBusinessPartnerMembershipStatus
-		if !membership.Status.CanTransitionTo(target) {
-			return receiptResult{}, transitionError(op, membership.Status, target)
-		}
-
-		obligations, err := ownerQ.CountOpenObligations(ctx, membership.CreditOwnerID)
-		if err != nil {
-			return receiptResult{}, fmt.Errorf("count open obligations: %w", err)
-		}
-
-		now := uc.clock.Now().UTC()
-		spec := decisionSpec{
-			decisionType: model.MembershipDecisionType, targetType: model.BusinessPartnerMembershipDecisionTargetType,
-			targetID: membership.ID.UUID(), outcome: model.ApprovedDecisionOutcome,
-			reasonCodes: []string{model.MembershipTerminatedDecisionReason},
-			actorID:     input.ActorID, prior: membership.LastDecisionID, key: id.key, fingerprint: id.fingerprint, now: now,
-		}
-		organizational := locked.state.IsOrganizational()
-		if obligations.HasOpen() {
-			spec.outcome = model.DeniedDecisionOutcome
-			spec.reasonCodes = []string{model.MembershipTerminationDeniedOpenObligationsDecisionReason}
-		} else if organizational {
-			spec.reasonCodes = append(spec.reasonCodes, model.MembershipCreditAccountsExpiredDecisionReason)
-		}
-
-		decision, err := recordDecision(ctx, decisionQ, spec)
-		if err != nil {
-			return receiptResult{}, err
-		}
-
-		if obligations.HasOpen() {
-			return receiptResult{Result: Output{Membership: membership, Decision: &decision}, OpenObligations: &obligations}, nil
-		}
-
-		scope := locked.state.ActiveScope
-		if organizational {
-			// Membership termination and its historical credit expiry have
-			// one business result; no extra synthetic Decision is needed.
-			if _, err := ownerQ.ExpireCreditAccounts(ctx, membership.CreditOwnerID, now); err != nil {
-				return receiptResult{}, fmt.Errorf("expire credit accounts: %w", err)
+	return uc.runCommand(
+		ctx,
+		"terminate",
+		onMembership(input),
+		false,
+		func(ctx context.Context, tx repo.Tx, id decisionIdentity) (receiptResult, error) {
+			ownerQ := uc.creditOwners.Tx(tx)
+			decisionQ := uc.decisions.Tx(tx)
+			locked, err := uc.lockMembership(ctx, tx, input.BusinessPartnerID, input.MembershipID)
+			if err != nil {
+				return receiptResult{}, err
 			}
 
-			scope = personalScope()
-		}
+			membership := locked.membership
+			target := model.TerminatedBusinessPartnerMembershipStatus
+			if !membership.Status.CanTransitionTo(target) {
+				return receiptResult{}, transitionError(op, membership.Status, target)
+			}
 
-		updated, err := uc.memberships.Tx(tx).UpdateStatus(ctx, membership.ID, target, &decision.ID, now)
-		if err != nil {
-			return receiptResult{}, err
-		}
+			obligations, err := ownerQ.CountOpenObligations(ctx, membership.CreditOwnerID)
+			if err != nil {
+				return receiptResult{}, fmt.Errorf("count open obligations: %w", err)
+			}
 
-		if err := restoreScope(ctx, ownerQ, membership.CreditOwnerID, scope, nil); err != nil {
-			return receiptResult{}, err
-		}
+			now := uc.clock.Now().UTC()
+			spec := decisionSpec{
+				decisionType: model.MembershipDecisionType, targetType: model.BusinessPartnerMembershipDecisionTargetType,
+				targetID: membership.ID.UUID(), outcome: model.ApprovedDecisionOutcome,
+				reasonCodes: []string{model.MembershipTerminatedDecisionReason},
+				actorID:     input.ActorID, prior: membership.LastDecisionID, key: id.key, fingerprint: id.fingerprint, now: now,
+			}
+			organizational := locked.state.IsOrganizational()
+			if obligations.HasOpen() {
+				spec.outcome = model.DeniedDecisionOutcome
+				spec.reasonCodes = []string{model.MembershipTerminationDeniedOpenObligationsDecisionReason}
+			} else if organizational {
+				spec.reasonCodes = append(spec.reasonCodes, model.MembershipCreditAccountsExpiredDecisionReason)
+			}
 
-		return receiptResult{Result: Output{Membership: updated, Decision: &decision}}, nil
-	})
+			decision, err := recordDecision(ctx, decisionQ, spec)
+			if err != nil {
+				return receiptResult{}, err
+			}
+
+			if obligations.HasOpen() {
+				return receiptResult{Result: Output{Membership: membership, Decision: &decision}, OpenObligations: &obligations}, nil
+			}
+
+			scope := locked.state.ActiveScope
+			if organizational {
+				// Membership termination and its historical credit expiry have
+				// one business result; no extra synthetic Decision is needed.
+				if _, err := ownerQ.ExpireCreditAccounts(ctx, membership.CreditOwnerID, now); err != nil {
+					return receiptResult{}, fmt.Errorf("expire credit accounts: %w", err)
+				}
+
+				scope = personalScope()
+			}
+
+			membershipsQ2 := uc.memberships.Tx(tx)
+			updated, err := membershipsQ2.UpdateStatus(
+				ctx,
+				membership.ID,
+				target,
+				&decision.ID,
+				now,
+			)
+			if err != nil {
+				return receiptResult{}, err
+			}
+
+			if err := restoreScope(
+				ctx,
+				ownerQ,
+				membership.CreditOwnerID,
+				scope,
+				nil,
+			); err != nil {
+				return receiptResult{}, err
+			}
+
+			return receiptResult{Result: Output{Membership: updated, Decision: &decision}}, nil
+		},
+	)
 }

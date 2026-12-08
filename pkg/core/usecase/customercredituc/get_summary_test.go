@@ -98,6 +98,7 @@ func newSummaryUseCase(
 		mock.NewLogger(t),
 		purchasegate.AllowAll{},
 		guarantee,
+		personalRequestOwners{},
 	)
 	require.NoError(t, err)
 
@@ -287,7 +288,13 @@ type testSummaryGuarantee struct {
 }
 
 func (g testSummaryGuarantee) ReadForOwner(ctx context.Context, tx repo.Tx, owner model.CreditOwnerID, currency model.Currency, at time.Time) error {
-	return g.read(ctx, tx, owner, currency, at)
+	return g.read(
+		ctx,
+		tx,
+		owner,
+		currency,
+		at,
+	)
 }
 
 func assertGetActiveSummary(t *testing.T, guaranteeErr error, all, technical bool) {

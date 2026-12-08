@@ -124,52 +124,6 @@ func (uc *UseCase) identity(
 	}, nil
 }
 
-// idempotencyConflict reports a command id reused with different inputs.
-func idempotencyConflict(cause error) error {
-	return cerr.NewPublic(
-		cerr.CodeIdempotencyConflict,
-		"error.idempotency_key_conflicts_with_an_existing_request",
-		cause,
-		cerr.Details{
-			Fields: []string{"command_id"},
-			Violations: []cerr.Violation{
-				{
-					Code:       "IDEMPOTENCY_CONFLICT",
-					MessageKey: "error.idempotency_key_conflicts_with_an_existing_request",
-					Fields:     []string{"command_id"},
-				},
-			},
-		},
-	)
-}
-
-// findDecisionReplay returns the Decision already recorded for a command key.
-// A recorded Decision with a different fingerprint is an idempotency conflict.
-func findDecisionReplay(
-	ctx context.Context,
-	decisionQ repo.DecisionTxQueryer,
-	identity commandIdentity,
-) (model.Decision, bool, error) {
-	const op = "merchanteligibilityuc.findDecisionReplay"
-
-	existing, err := decisionQ.GetByIdempotencyKey(ctx, identity.key)
-	if err != nil {
-		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return model.Decision{}, false, nil
-		}
-
-		return model.Decision{}, false, fmt.Errorf("%s: load decision: %w", op, err)
-	}
-
-	if existing.IdempotencyFingerprint != identity.fingerprint {
-		return model.Decision{}, false, idempotencyConflict(
-			fmt.Errorf("%s: command id reused with different inputs", op),
-		)
-	}
-
-	return existing, true, nil
-}
-
 // recordDecision persists an immutable admin Decision for an eligibility.
 func recordDecision(
 	ctx context.Context,

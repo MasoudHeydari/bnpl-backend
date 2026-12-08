@@ -45,6 +45,7 @@ func (s *SigningScope) UnmarshalJSON(raw []byte) error {
 
 		switch key {
 		case "version", "agreement_type", "currency", "max_amount_minor", "minimum_signers":
+
 		default:
 			return fmt.Errorf("%w: unsupported scope key", ErrInvalidSigningAuthority)
 		}

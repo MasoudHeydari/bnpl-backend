@@ -29,7 +29,15 @@ func (r *Runtime) CurrentCheckout(
 	owner model.CreditOwnerID,
 	merchant model.MerchantProfileID,
 ) (configured.Configuration, policy.Ref, error) {
-	evaluator, ref, _, err := r.currentCheckoutWithEvidence(ctx, tx, kind, currency, amount, owner, merchant)
+	evaluator, ref, _, err := r.currentCheckoutWithEvidence(
+		ctx,
+		tx,
+		kind,
+		currency,
+		amount,
+		owner,
+		merchant,
+	)
 	if err != nil {
 		return configured.Configuration{}, policy.Ref{}, err
 	}
@@ -57,7 +65,13 @@ func (r *Runtime) currentCheckoutWithEvidence(
 		scopes = append(scopes, dynamicpolicy.Scope{Type: "merchant_profile", ID: merchant.String()})
 	}
 
-	c, evidence, err := r.selectForEvidence(ctx, tx, configured.FamilyCode, configured.Facts(kind, currency, amount), scopes...)
+	c, evidence, err := r.selectForEvidence(
+		ctx,
+		tx,
+		configured.FamilyCode,
+		configured.Facts(kind, currency, amount),
+		scopes...,
+	)
 	if err != nil {
 		return nil, policy.Ref{}, EvidenceInput{}, err
 	}
@@ -94,7 +108,15 @@ func (r *Runtime) CurrentCheckoutWithPlan(
 ) (checkout.Policy, CheckoutFinancingPlanResolution, error) {
 	const op = "policymanagementuc.Runtime.CurrentCheckoutWithPlan"
 
-	evaluator, _, evidence, err := r.currentCheckoutWithEvidence(ctx, tx, kind, currency, amount, owner, merchant)
+	evaluator, _, evidence, err := r.currentCheckoutWithEvidence(
+		ctx,
+		tx,
+		kind,
+		currency,
+		amount,
+		owner,
+		merchant,
+	)
 	if err != nil {
 		return nil, CheckoutFinancingPlanResolution{}, err
 	}
@@ -109,7 +131,14 @@ func (r *Runtime) CurrentCheckoutWithPlan(
 		At:                          r.clock.Now(),
 		RequireCooperationAgreement: true,
 		verifyTerms: func(agreement model.Agreement, plan model.FinancingPlanVersion) error {
-			return r.RequireMerchantAgreementTerms(ctx, tx, agreement, channel, currency, plan)
+			return r.RequireMerchantAgreementTerms(
+				ctx,
+				tx,
+				agreement,
+				channel,
+				currency,
+				plan,
+			)
 		},
 		bind: func(plan model.FinancingPlanVersion) (checkout.Policy, error) {
 			return evaluator.Bind(plan, businessrule.Active().FinancingMode)
@@ -140,7 +169,14 @@ func (r *Runtime) HistoricalCheckout(ctx context.Context, q repo.Queryer, legacy
 		return resolveLegacyCheckout(op, legacy, ref)
 	}
 
-	if _, err := buildHistoricalEvaluator[configured.Evaluator](ctx, r, q, configured.FamilyCode, ref, nil); err != nil {
+	if _, err := buildHistoricalEvaluator[configured.Evaluator](
+		ctx,
+		r,
+		q,
+		configured.FamilyCode,
+		ref,
+		nil,
+	); err != nil {
 		return nil, err
 	}
 

@@ -114,17 +114,25 @@ func (uc *UseCase) applyLifecycle(
 		input.ReasonCodes = nil
 	}
 
-	if uc.commandReceipts == nil {
-		return Output{}, cerr.InternalError(fmt.Errorf("%s: command receipt store is not configured", t.op))
-	}
-
 	var output Output
 	var applied bool
 	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
-		out, err := commandreceipt.Run(ctx, uc.commandReceipts, tx, input.CommandID, "agreement."+t.action, input,
+		out, err := commandreceipt.Run(
+			ctx,
+			uc.commandReceipts,
+			tx,
+			input.CommandID,
+			"agreement."+t.action,
+			input,
 			func() (Output, error) {
 				applied = true
-				return uc.mutateLifecycle(ctx, tx, input, t, reasonCodes)
+				return uc.mutateLifecycle(
+					ctx,
+					tx,
+					input,
+					t,
+					reasonCodes,
+				)
 			},
 		)
 		output = out
@@ -160,9 +168,11 @@ func (uc *UseCase) mutateLifecycle(ctx context.Context, tx repo.Tx, input Lifecy
 		if err != nil {
 			return Output{}, err
 		}
+
 		if !agreement.HasRequiredAcceptances(accepted) {
 			return Output{}, cerr.Conflict(fmt.Errorf("%s: required acceptances are incomplete", t.op))
 		}
+
 		decisionType, outcome = model.EligibilityDecisionType, model.ApprovedDecisionOutcome
 	}
 
@@ -178,7 +188,8 @@ func (uc *UseCase) mutateLifecycle(ctx context.Context, tx repo.Tx, input Lifecy
 		return Output{}, err
 	}
 
-	decision, err := recordDecision(ctx, uc.decisions.Tx(tx), decisionSpec{
+	decisionsQ := uc.decisions.Tx(tx)
+	decision, err := recordDecision(ctx, decisionsQ, decisionSpec{
 		decisionType: decisionType,
 		targetID:     agreement.ID,
 		outcome:      outcome,
@@ -195,9 +206,21 @@ func (uc *UseCase) mutateLifecycle(ctx context.Context, tx repo.Tx, input Lifecy
 
 	var updated model.Agreement
 	if t.requireAcceptance {
-		updated, err = uc.activateAcceptedAgreement(ctx, tx, agreement, decision.ID, now)
+		updated, err = uc.activateAcceptedAgreement(
+			ctx,
+			tx,
+			agreement,
+			decision.ID,
+			now,
+		)
 	} else {
-		updated, err = agreementQ.UpdateStatus(ctx, agreement.ID, t.to, &decision.ID, now)
+		updated, err = agreementQ.UpdateStatus(
+			ctx,
+			agreement.ID,
+			t.to,
+			&decision.ID,
+			now,
+		)
 	}
 
 	if err != nil {

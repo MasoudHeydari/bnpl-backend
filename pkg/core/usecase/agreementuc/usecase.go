@@ -15,7 +15,6 @@ import (
 // UseCase manages agreement templates, agreements, and signer acceptances.
 type UseCase struct {
 	generationSource   GenerationSource
-	generationReceipts repo.CommandReceipts
 	pool               repo.Pool
 	agreements         repo.Agreement
 	guaranteeAccounts  repo.GuaranteeCreditAccount
@@ -47,6 +46,9 @@ func New(
 	fingerprintHasher fingerprint.Hasher,
 	clk clock.Clock,
 	env model.RuntimeEnvironment,
+	merchantProfiles repo.MerchantProfile,
+	commandReceipts repo.CommandReceipts,
+	generationSource GenerationSource,
 ) (*UseCase, error) {
 	const op = "agreementuc.New"
 
@@ -90,11 +92,18 @@ func New(
 		return nil, fmt.Errorf("%s: clock is required", op)
 	}
 
+	if merchantProfiles == nil || commandReceipts == nil || generationSource == nil {
+		return nil, fmt.Errorf("%s: merchant profiles, command receipts, and generation source are required", op)
+	}
+
 	if env == model.ProductionRuntimeEnvironment && objectstorage.IsDisabled(store) {
 		return nil, fmt.Errorf("%s: a disabled object store is not allowed in production", op)
 	}
 
 	return &UseCase{
+		merchantProfiles:   merchantProfiles,
+		commandReceipts:    commandReceipts,
+		generationSource:   generationSource,
 		pool:               pool,
 		agreements:         agreements,
 		guaranteeAccounts:  guaranteeAccounts,

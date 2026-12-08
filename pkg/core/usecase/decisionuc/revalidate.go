@@ -141,7 +141,13 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 			}
 
 			if guarantees, ok := uc.newCreditUsageGuard.(purchasegate.GuaranteeEvidenceResolver); ok {
-				guaranteeID, err := guarantees.ResolveGuaranteeForCheckout(ctx, tx, allocation.CustomerID, allocation.Currency, now)
+				guaranteeID, err := guarantees.ResolveGuaranteeForCheckout(
+					ctx,
+					tx,
+					allocation.CustomerID,
+					allocation.Currency,
+					now,
+				)
 				if err != nil {
 					if cerr.IsCode(err, cerr.CodeConflict) {
 						invalidReason = offerInvalidReasonNewCreditRestricted

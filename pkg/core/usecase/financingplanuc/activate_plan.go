@@ -37,7 +37,13 @@ func (uc *UseCase) ActivatePlan(
 ) (model.FinancingPlan, error) {
 	const op = "financingplanuc.UseCase.ActivatePlan"
 
-	return runCommand(ctx, uc, input.CommandID, input.Actor, "finance.plan.activate", input,
+	return runCommand(
+		ctx,
+		uc,
+		input.CommandID,
+		input.Actor,
+		"finance.plan.activate",
+		input,
 		func(ctx context.Context, tx repo.Tx, activated *model.FinancingPlan) error {
 			if input.PlanID.IsZero() || input.VersionID.IsZero() {
 				return cerr.InvalidArgument(
@@ -88,5 +94,6 @@ func (uc *UseCase) ActivatePlan(
 			}
 
 			return nil
-		})
+		},
+	)
 }

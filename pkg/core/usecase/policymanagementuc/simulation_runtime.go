@@ -148,7 +148,13 @@ func (uc *UseCase) SimulateRuntime(ctx context.Context, family string, in Runtim
 					loadAt = now
 				}
 
-				rows, e := q.RuntimeCandidates(ctx, family, scope.Type, scope.ID, loadAt)
+				rows, e := q.RuntimeCandidates(
+					ctx,
+					family,
+					scope.Type,
+					scope.ID,
+					loadAt,
+				)
 				if e != nil {
 					return e
 				}
@@ -185,7 +191,14 @@ func (uc *UseCase) SimulateRuntime(ctx context.Context, family string, in Runtim
 		return RuntimeSimulationResult{}, cerr.ServiceUnavailable(err)
 	}
 
-	return uc.simulationResult(f, snapshot, applicable, facts, in.Facts, now)
+	return uc.simulationResult(
+		f,
+		snapshot,
+		applicable,
+		facts,
+		in.Facts,
+		now,
+	)
 }
 
 func (uc *UseCase) simulationResult(f dynamicpolicy.Family, snapshot *dynamicpolicy.Snapshot, applicable []dynamicpolicy.Scope,

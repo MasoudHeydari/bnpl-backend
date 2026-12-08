@@ -73,7 +73,8 @@ func (uc *UseCase) ValidatePartnerForCredit(
 // ValidatePartnerForCreditTx rechecks only local facts under the shared
 // BusinessPartner fence. The external Identity preflight stays outside the TX.
 func (uc *UseCase) ValidatePartnerForCreditTx(ctx context.Context, tx repo.Tx, id model.BusinessPartnerID) error {
-	partner, err := uc.partners.Tx(tx).LockByID(ctx, id)
+	partnersQ := uc.partners.Tx(tx)
+	partner, err := partnersQ.LockByID(ctx, id)
 	if err != nil {
 		return err
 	}

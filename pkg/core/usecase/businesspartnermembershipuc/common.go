@@ -94,17 +94,6 @@ func recordDecision(
 	return decision, nil
 }
 
-// validateMembershipInput rejects commands that do not identify a membership.
-func validateMembershipInput(op string, input MembershipInput) error {
-	if input.BusinessPartnerID.IsZero() || input.MembershipID.IsZero() {
-		return cerr.InvalidArgument(
-			fmt.Errorf("%s: business partner id and membership id are required", op),
-		)
-	}
-
-	return nil
-}
-
 // lockedMembership is a membership together with the locked credit scope
 // state of its owner.
 type lockedMembership struct {
@@ -150,7 +139,8 @@ func (uc *UseCase) lockMembership(
 
 	// Capacity release and check paths use the same partner fence. A hold,
 	// cancellation or release must remain possible for an inactive partner.
-	if _, err := uc.partners.Tx(tx).LockByID(ctx, businessPartnerID); err != nil {
+	partnersQ := uc.partners.Tx(tx)
+	if _, err := partnersQ.LockByID(ctx, businessPartnerID); err != nil {
 		return lockedMembership{}, fmt.Errorf("%s: lock business partner: %w", op, err)
 	}
 

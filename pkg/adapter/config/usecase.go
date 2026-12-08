@@ -49,6 +49,9 @@ import (
 // Usecases groups configuration sections used to build application-layer
 // use cases.
 type Usecases struct {
+	// AgreementIssuer supplies deployment-controlled agreement identity.
+	AgreementIssuer AgreementIssuer `yaml:"agreement_issuer"`
+
 	// CreditAllocation bounds administrative eligibility imports.
 	CreditAllocation CreditAllocation `yaml:"credit_allocation"`
 
@@ -730,6 +733,7 @@ func (CustomerCredit) newUseCase(
 	logger log.Logger,
 	purchaseGate purchasegate.Decider,
 	orgGuarantee purchasegate.OrganizationalGuarantee,
+	creditOwners repo.CreditOwner,
 ) (*customercredituc.UseCase, error) {
 	return customercredituc.New(
 		pool,
@@ -757,6 +761,7 @@ func (CustomerCredit) newUseCase(
 		logger,
 		purchaseGate,
 		orgGuarantee,
+		creditOwners,
 	)
 }
 

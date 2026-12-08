@@ -59,6 +59,7 @@ func canonicalPayload(payload model.MerchantParticipationRequestPayload) model.M
 	if len(payload.RequestedExternalOutletIDs) == 0 {
 		payload.RequestedExternalOutletIDs = nil
 	}
+
 	payload.ApplicantNotes = strings.TrimSpace(payload.ApplicantNotes)
 	return payload
 }

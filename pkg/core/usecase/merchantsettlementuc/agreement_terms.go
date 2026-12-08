@@ -38,7 +38,8 @@ func (uc *UseCase) signedQuotePolicies(
 	}
 
 	const op = "merchantsettlementuc.UseCase.signedQuotePolicies"
-	agreement, err := uc.agreement.Tx(tx).GetByID(ctx, contract.AgreementID)
+	agreementQ := uc.agreement.Tx(tx)
+	agreement, err := agreementQ.GetByID(ctx, contract.AgreementID)
 	if err != nil {
 		return merchantcommission.Evaluation{}, policy.Ref{}, policy.Ref{}, fmt.Errorf("%s: read signed agreement: %w", op, err)
 

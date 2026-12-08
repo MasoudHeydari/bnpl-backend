@@ -11,11 +11,13 @@ import (
 
 var _ repo.GuaranteeCreditAccount = (*GuaranteeRepo)(nil)
 
+// GuaranteeRepo reads credit commitments attributable to an organizational sponsor.
 type GuaranteeRepo struct{}
 
 // NewGuaranteeRepo constructs the transaction-scoped commitment reader.
 func NewGuaranteeRepo() *GuaranteeRepo { return &GuaranteeRepo{} }
 
+// Conn binds the read-only commitment queryer to an existing connection.
 func (r *GuaranteeRepo) Conn(c repo.Conn) repo.GuaranteeCreditAccountConnQueryer {
 	return guaranteeReader[*postgres.Conn]{postgres.MustConn(c)}
 }
@@ -62,5 +64,12 @@ func (r guaranteeReader[Q]) ListOrganizationalByBusinessPartner(ctx context.Cont
 				SELECT m.id FROM business_partner_memberships m WHERE m.business_partner_id = $1
 			)
 	) attributed`
-	return postgres.QueryAll[model.GuaranteeAccountCommitment](ctx, r.q, "load guarantor account commitments", query, partner, currency)
+	return postgres.QueryAll[model.GuaranteeAccountCommitment](
+		ctx,
+		r.q,
+		"load guarantor account commitments",
+		query,
+		partner,
+		currency,
+	)
 }

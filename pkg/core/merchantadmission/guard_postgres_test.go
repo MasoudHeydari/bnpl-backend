@@ -100,9 +100,14 @@ func setup(t testing.TB, channel model.PurchaseChannel) *fixture {
 	require.NoError(t, err)
 	body := strings.SplitN(string(ddl), "-- MANAGED DATABASE PERMISSIONS: canonical initial grants (pre-release)", 2)[0]
 	body = strings.NewReplacer(
-		"SET search_path TO bnpl;", "SET search_path TO "+schema+";",
-		"bnpl.", schema+".", "pg_catalog, bnpl", "pg_catalog, "+schema,
-		"SET search_path = bnpl, pg_temp", "SET search_path = "+schema+", pg_temp",
+		"SET search_path TO bnpl;",
+		"SET search_path TO "+schema+";",
+		"bnpl.",
+		schema+".",
+		"pg_catalog, bnpl",
+		"pg_catalog, "+schema,
+		"SET search_path = bnpl, pg_temp",
+		"SET search_path = "+schema+", pg_temp",
 	).Replace(body)
 	f.exec(t, body)
 	f.exec(t, financingplanfixture.SeedSQL)
@@ -128,14 +133,32 @@ func setup(t testing.TB, channel model.PurchaseChannel) *fixture {
 	}, channel))
 	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction)
         VALUES($1,$2,'test','active','low',12,'IR')`, merchant.UUID(), externalMerchant.UUID())
-	f.exec(t, `INSERT INTO merchant_outlets(id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction)
+	f.exec(
+		t,
+		`INSERT INTO merchant_outlets(id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction)
         VALUES($1,$2,$3,$4,'active','["VIRTUAL","PHYSICAL"]','IR')`,
-		outlet.UUID(), merchant.UUID(), externalMerchant.UUID(), externalOutlet.UUID())
-	f.exec(t, `INSERT INTO merchant_financing_eligibilities(merchant_profile_id,financing_plan_id,financing_plan_version_id,status,decided_at)
-	    VALUES($1,$2,$3,'approved',now())`, merchant.UUID(), plan.UUID(), version.UUID())
+		outlet.UUID(),
+		merchant.UUID(),
+		externalMerchant.UUID(),
+		externalOutlet.UUID(),
+	)
+	f.exec(
+		t,
+		`INSERT INTO merchant_financing_eligibilities(merchant_profile_id,financing_plan_id,financing_plan_version_id,status,decided_at)
+	    VALUES($1,$2,$3,'approved',now())`,
+		merchant.UUID(),
+		plan.UUID(),
+		version.UUID(),
+	)
 	f.exec(t, `INSERT INTO merchant_purchase_channel_eligibilities(merchant_profile_id,channel,status,decided_at)
 	    VALUES($1,$2,'approved',now())`, merchant.UUID(), string(channel))
-	f.seedSignedAgreement(t, pool.Pool, doc, nil, time.Now().UTC().Add(-time.Minute))
+	f.seedSignedAgreement(
+		t,
+		pool.Pool,
+		doc,
+		nil,
+		time.Now().UTC().Add(-time.Minute),
+	)
 	f.exec(t, `UPDATE agreements SET status='active', governing_since=now() WHERE id=$1`, doc.UUID())
 	ref := referenceStub{
 		merchant: extmerchant.MerchantRef{MerchantID: externalMerchant, AggregateVersion: 1, CommercialStatus: extmerchant.OperationalStatusActive},
@@ -146,9 +169,16 @@ func setup(t testing.TB, channel model.PurchaseChannel) *fixture {
 		},
 	}
 	f.guard, err = merchantadmission.New(
-		merchantprofilerp.New(), merchantoutletrp.New(), financingplanrp.New(), merchantfinancingeligibilityrp.New(),
-		merchantpurchasechanneleligibilityrp.New(), agreementrp.New(), merchantreferenceversionrp.New(),
-		ref, adapterclock.NewFixed(f.at, time.UTC), signedTerms{},
+		merchantprofilerp.New(),
+		merchantoutletrp.New(),
+		financingplanrp.New(),
+		merchantfinancingeligibilityrp.New(),
+		merchantpurchasechanneleligibilityrp.New(),
+		agreementrp.New(),
+		merchantreferenceversionrp.New(),
+		ref,
+		adapterclock.NewFixed(f.at, time.UTC),
+		signedTerms{},
 	)
 	require.NoError(t, err)
 	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
@@ -187,16 +217,36 @@ func (f *fixture) seedSignedAgreement(t testing.TB, e sqlExecutor, id model.Agre
 	actor := agreementfixture.SeedActorSubjectID
 	digest := strings.Repeat("a", 64)
 	party := `{"schema":1,"name":"Test Merchant","counterparty":{"legal_name":"Test Merchant","registration_id":"T1","external_id":"m","source":"fixture","source_revision":1},"issuer":{"legal_name":"Test Issuer","registration_id":"T2","external_id":"i","source":"fixture","source_revision":1}}`
-	_, err := e.Exec(f.ctx, `INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,merchant_profile_id,
+	_, err := e.Exec(
+		f.ctx,
+		`INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,merchant_profile_id,
       status,change_kind,predecessor_id,party_snapshot,terms_snapshot,created_by,valid_from,document_storage_key,document_sha256)
 	    VALUES($1,'merchant_cooperation',$2,1,'merchant',$3,'pending_acceptance',$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10,$11)`,
-		id.UUID(), agreementfixture.MerchantCooperationTemplateID, f.allocation.MerchantProfileID.UUID(), kind, prior,
-		party, string(f.terms), actor, issued, "test/"+id.String()+".pdf", digest)
+		id.UUID(),
+		agreementfixture.MerchantCooperationTemplateID,
+		f.allocation.MerchantProfileID.UUID(),
+		kind,
+		prior,
+		party,
+		string(f.terms),
+		actor,
+		issued,
+		"test/"+id.String()+".pdf",
+		digest,
+	)
 	require.NoError(t, err)
-	_, err = e.Exec(f.ctx, `WITH authority AS (
+	_, err = e.Exec(
+		f.ctx,
+		`WITH authority AS (
 	  SELECT seed_test_signing_authority($1,$2,'merchant','merchant_cooperation',NULL,$3::timestamptz - interval '1 minute') AS id)
 	  INSERT INTO agreement_acceptances(agreement_id,signer_subject_id,signing_authority_id,document_sha256,template_version,accepted_at)
-	  SELECT $4,$2,id,$5,1,$3 FROM authority`, f.allocation.MerchantProfileID.UUID(), actor, issued, id.UUID(), digest)
+	  SELECT $4,$2,id,$5,1,$3 FROM authority`,
+		f.allocation.MerchantProfileID.UUID(),
+		actor,
+		issued,
+		id.UUID(),
+		digest,
+	)
 	require.NoError(t, err)
 }
 
@@ -245,7 +295,13 @@ func TestPostgreSQLMerchantAdmissionObservedFence(t *testing.T) {
 				old := f.allocation.AgreementID
 				successor := model.AgreementID(uuid.New())
 				at := time.Now().UTC().Truncate(time.Microsecond)
-				f.seedSignedAgreement(t, tx, successor, &old, at)
+				f.seedSignedAgreement(
+					t,
+					tx,
+					successor,
+					&old,
+					at,
+				)
 				_, err := tx.Exec(f.ctx, `UPDATE agreements SET status='superseded',superseded_at=$2 WHERE id=$1`, old.UUID(), at)
 				require.NoError(t, err)
 				_, err = tx.Exec(f.ctx, `UPDATE agreements SET status='active',governing_since=$2 WHERE id=$1`, successor.UUID(), at)
@@ -268,12 +324,18 @@ func TestPostgreSQLMerchantAdmissionObservedFence(t *testing.T) {
 			tc.mutate(t, f, writer)
 			done := make(chan error, 1)
 			go func() { done <- f.check() }()
-			require.Eventually(t, func() bool {
-				var waiting bool
-				err := f.pool.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+			require.Eventually(
+				t,
+				func() bool {
+					var waiting bool
+					err := f.pool.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
                     WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE '%merchant_profiles%FOR UPDATE%')`, writerPID).Scan(&waiting)
-				return err == nil && waiting
-			}, 2*time.Second, 20*time.Millisecond, "checkout must wait for the actual PostgreSQL merchant lock")
+					return err == nil && waiting
+				},
+				2*time.Second,
+				20*time.Millisecond,
+				"checkout must wait for the actual PostgreSQL merchant lock",
+			)
 			require.NoError(t, writer.Commit(f.ctx))
 			err = <-done
 			require.ErrorIs(t, err, merchantadmission.ErrDenied)
@@ -303,12 +365,18 @@ func TestPostgreSQLMerchantAdmissionFencesFinancingPlanActivation(t *testing.T) 
 	require.NoError(t, writer.QueryRow(f.ctx, "SELECT pg_backend_pid()").Scan(&writerPID))
 	done := make(chan error, 1)
 	go func() { done <- f.check() }()
-	require.Eventually(t, func() bool {
-		var waiting bool
-		err := f.pool.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+	require.Eventually(
+		t,
+		func() bool {
+			var waiting bool
+			err := f.pool.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
           WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE '%financing_plans%FOR SHARE%')`, writerPID).Scan(&waiting)
-		return err == nil && waiting
-	}, 2*time.Second, 20*time.Millisecond, "the merchant fence does not substitute for the plan lifecycle fence")
+			return err == nil && waiting
+		},
+		2*time.Second,
+		20*time.Millisecond,
+		"the merchant fence does not substitute for the plan lifecycle fence",
+	)
 	require.NoError(t, writer.Commit(f.ctx))
 	require.ErrorIs(t, <-done, merchantadmission.ErrDenied)
 }

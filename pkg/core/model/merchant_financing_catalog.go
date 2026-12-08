@@ -23,6 +23,7 @@ func CatalogRuleForFinancingPlan(plan FinancingPlan, version FinancingPlanVersio
 	if plan.Status != ActiveFinancingPlanStatus || version.PlanID != plan.ID || version.Version != plan.CurrentVersion || !version.IsPublished() {
 		return FinancingPlanCatalogRule{}
 	}
+
 	return FinancingPlanCatalogRule{Visible: plan.CatalogVisible, Requestable: plan.CatalogVisible && plan.CatalogRequestable && plan.CreditKind.IsEnabled()}
 }
 
@@ -68,5 +69,6 @@ func (v FinancingPlanVersion) ValidateExecutableCheckoutSchedule(kind CreditKind
 
 		return nil
 	}
+
 	return fmt.Errorf("%w: due-date shape does not match the credit-kind evaluator", ErrFinancingPlanScheduleUnsupported)
 }

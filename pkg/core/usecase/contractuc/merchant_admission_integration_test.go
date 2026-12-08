@@ -79,36 +79,85 @@ func TestPostgreSQLPrepareCheckoutContractUsesFinalMerchantFence(t *testing.T) {
 			err := f.pool.QueryRow(f.ctx, `SELECT m.id,m.external_merchant_id,p.external_subject_id,c.agreement_id,c.agreement_template_id,c.agreement_template_version
                 FROM contracts c JOIN merchant_profiles m ON m.id=c.merchant_profile_id
                 JOIN customer_profiles p ON p.id=c.customer_id WHERE c.id=$1`, f.contract).
-				Scan(&merchantID, &externalMerchant, &subjectID, &agreementID, &templateID, &templateVersion)
+				Scan(
+					&merchantID,
+					&externalMerchant,
+					&subjectID,
+					&agreementID,
+					&templateID,
+					&templateVersion,
+				)
 			require.NoError(t, err)
 			outletID, externalOutlet, decisionID, installmentID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 			checkoutKey := uuid.NewString()
-			f.exec(t, `INSERT INTO merchant_outlets(id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction)
+			f.exec(
+				t,
+				`INSERT INTO merchant_outlets(id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction)
 	             VALUES($1,$2,$3,$4,'active','["VIRTUAL"]','IR')`,
-				outletID, merchantID, externalMerchant, externalOutlet)
-			f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,
+				outletID,
+				merchantID,
+				externalMerchant,
+				externalOutlet,
+			)
+			f.exec(
+				t,
+				`INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,
                 actor_type,decided_at,expires_at,idempotency_key,idempotency_fingerprint)
 	            VALUES($1,'contract_approval','checkout_key',$2,'approved',ARRAY['CHECKOUT_APPROVED'],$3,$4,'IR','system',$5,$6,$7,$8)`,
-				decisionID, model.CheckoutKeyTargetID(checkoutKey), tc.ref.ID, tc.ref.Version, now, now.Add(time.Hour), checkoutKey, "sha256:"+strings.Repeat("1", 64))
-			f.exec(t, `INSERT INTO checkout_decision_allocations(decision_id,checkout_key,customer_id,merchant_profile_id,merchant_outlet_id,
+				decisionID,
+				model.CheckoutKeyTargetID(checkoutKey),
+				tc.ref.ID,
+				tc.ref.Version,
+				now,
+				now.Add(time.Hour),
+				checkoutKey,
+				"sha256:"+strings.Repeat("1", 64),
+			)
+			f.exec(
+				t,
+				`INSERT INTO checkout_decision_allocations(decision_id,checkout_key,customer_id,merchant_profile_id,merchant_outlet_id,
                 purchase_channel,purchase_source_id,requested_amount_minor,approved_financed_amount_minor,upfront_amount_minor,
                 available_credit_minor,currency,installment_count,credit_kind,financing_plan_id,financing_plan_version_id,
                 financing_plan_code,initial_payment_required,agreement_id,agreement_template_id,agreement_template_version,
                 business_rule_id,business_rule_version,expires_at)
                 VALUES($1,$2,$3,$4,$5,'online',$6,100,100,0,1000,'IRR',3,'pay_in_installments',
 	                'b2222222-2222-4222-8222-222222222201','b2222222-2222-4222-8222-222222222202','pay_in_3',false,
-	                $7,$8,$9,'checkout_full_financing_only','v1',$10)`, decisionID, checkoutKey, f.customer, merchantID,
-				outletID, externalOutlet, agreementID, templateID, templateVersion, now.Add(time.Hour))
-			f.exec(t, `INSERT INTO installments(id,decision_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,
+	                $7,$8,$9,'checkout_full_financing_only','v1',$10)`,
+				decisionID,
+				checkoutKey,
+				f.customer,
+				merchantID,
+				outletID,
+				externalOutlet,
+				agreementID,
+				templateID,
+				templateVersion,
+				now.Add(time.Hour),
+			)
+			f.exec(
+				t,
+				`INSERT INTO installments(id,decision_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,
           total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status)
 	    VALUES($1,$2,$3,$4,1,'IRR',100,100,$5,2,'collections_default','v3',90,'offered')`,
-				installmentID, decisionID, f.customer, merchantID, now.Add(time.Hour))
+				installmentID,
+				decisionID,
+				f.customer,
+				merchantID,
+				now.Add(time.Hour),
+			)
 			clk := adapterclock.NewFixed(now, time.UTC)
 			profiles := merchantprofilerp.New()
 			guard, err := merchantadmission.New(
-				profiles, merchantoutletrp.New(), financingplanrp.New(), merchantfinancingeligibilityrp.New(),
-				merchantpurchasechanneleligibilityrp.New(), agreementrp.New(), merchantreferenceversionrp.New(),
-				activeAdmissionReference{}, clk, unusedFinalAdmissionTerms{},
+				profiles,
+				merchantoutletrp.New(),
+				financingplanrp.New(),
+				merchantfinancingeligibilityrp.New(),
+				merchantpurchasechanneleligibilityrp.New(),
+				agreementrp.New(),
+				merchantreferenceversionrp.New(),
+				activeAdmissionReference{},
+				clk,
+				unusedFinalAdmissionTerms{},
 			)
 			require.NoError(t, err)
 			uc := &UseCase{
@@ -140,12 +189,18 @@ func TestPostgreSQLPrepareCheckoutContractUsesFinalMerchantFence(t *testing.T) {
 				})
 				done <- err
 			}()
-			require.Eventually(t, func() bool {
-				var waiting bool
-				err := f.pool.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+			require.Eventually(
+				t,
+				func() bool {
+					var waiting bool
+					err := f.pool.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
 		             WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE '%merchant_profiles%FOR UPDATE%')`, pid).Scan(&waiting)
-				return err == nil && waiting
-			}, time.Second, 10*time.Millisecond, "the actual PrepareCheckoutContract must acquire the merchant fence")
+					return err == nil && waiting
+				},
+				time.Second,
+				10*time.Millisecond,
+				"the actual PrepareCheckoutContract must acquire the merchant fence",
+			)
 			require.NoError(t, writer.Commit(f.ctx))
 			require.ErrorIs(t, <-done, merchantadmission.ErrDenied)
 			var contracts int

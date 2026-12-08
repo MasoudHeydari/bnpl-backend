@@ -75,7 +75,13 @@ func (uc *UseCase) renderAndStore(ctx context.Context, reservation generation) (
 	}
 
 	const op = "agreementuc.renderAndStore"
-	html, err := renderAgreementHTML(op, reservation.template, reservation.version, reservation.draft, reservation.draft.CreatedAt)
+	html, err := renderAgreementHTML(
+		op,
+		reservation.template,
+		reservation.version,
+		reservation.draft,
+		reservation.draft.CreatedAt,
+	)
 	if err != nil {
 		return storedDocument{}, err
 	}
@@ -95,10 +101,16 @@ func (uc *UseCase) renderAndStore(ctx context.Context, reservation generation) (
 
 	hash := sha256.Sum256(content)
 	sum := hex.EncodeToString(hash[:])
-	_, err = uc.store.PutIfAbsent(ctx, key, bytes.NewReader(content), int64(len(content)), objectstorage.PutOptions{
-		ContentType: pdfContentType,
-		Metadata:    map[string]string{"sha256": sum, "agreement-snapshot-sha256": digest},
-	})
+	_, err = uc.store.PutIfAbsent(
+		ctx,
+		key,
+		bytes.NewReader(content),
+		int64(len(content)),
+		objectstorage.PutOptions{
+			ContentType: pdfContentType,
+			Metadata:    map[string]string{"sha256": sum, "agreement-snapshot-sha256": digest},
+		},
+	)
 	if err != nil && !errors.Is(err, objectstorage.ErrExists) {
 		return storedDocument{}, cerr.ServiceUnavailable(fmt.Errorf("%s: store agreement document: %w", op, err))
 	}
@@ -170,7 +182,13 @@ func completeAgreementPDF(content []byte) bool {
 	var objectID, generation int
 	prefix := xref[:min(1024, len(xref))]
 	var kind string
-	n, err = fmt.Sscanf(string(prefix), "%d %d %s", &objectID, &generation, &kind)
+	n, err = fmt.Sscanf(
+		string(prefix),
+		"%d %d %s",
+		&objectID,
+		&generation,
+		&kind,
+	)
 	return err == nil && n == 3 && objectID > 0 && generation >= 0 && kind == "obj" &&
 		bytes.Contains(prefix, []byte("/XRef")) && bytes.Contains(prefix, []byte("/Root"))
 }

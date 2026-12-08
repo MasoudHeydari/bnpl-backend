@@ -27,7 +27,13 @@ func (uc *UseCase) RetirePlan(
 ) (model.FinancingPlan, error) {
 	const op = "financingplanuc.UseCase.RetirePlan"
 
-	return runCommand(ctx, uc, input.CommandID, input.Actor, "finance.plan.retire", input,
+	return runCommand(
+		ctx,
+		uc,
+		input.CommandID,
+		input.Actor,
+		"finance.plan.retire",
+		input,
 		func(ctx context.Context, tx repo.Tx, retired *model.FinancingPlan) error {
 			if input.PlanID.IsZero() {
 				return cerr.InvalidArgument(fmt.Errorf("%s: plan id is required", op))
@@ -59,5 +65,6 @@ func (uc *UseCase) RetirePlan(
 			}
 
 			return nil
-		})
+		},
+	)
 }

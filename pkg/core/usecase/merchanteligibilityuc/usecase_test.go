@@ -28,7 +28,9 @@ func TestNewRequiresDependencies(t *testing.T) {
 		mock.NewDecision(t),
 		sha256fingerprint.New(),
 		adapterclock.NewFixed(time.Now(), time.UTC),
-		nil, nil, nil,
+		nil,
+		nil,
+		nil,
 	)
 	require.ErrorContains(t, err, "pool is required")
 }

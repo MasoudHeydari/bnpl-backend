@@ -21,7 +21,16 @@ import (
 func TestDecisionEvidence_RequiresRealSelectionAndPreservesHistoricalAssignment(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		12,
+		8,
+		12,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	ref := policy.Ref{ID: uuid.NewString(), Version: "42"}
 	raw := json.RawMessage(`{"default_after_days":5,"late_fee_rate_numerator":10}`)
 	runtime, store := managedpolicyfixture.NewRuntimeWithStore(t, adapterclock.NewFixed(now, time.UTC),
@@ -84,7 +93,16 @@ func TestDecisionEvidence_RequiresRealSelectionAndPreservesHistoricalAssignment(
 
 func TestDecisionEvidence_CompiledPolicyWithoutAssignmentWritesNothing(t *testing.T) {
 	t.Parallel()
-	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	now := time.Date(
+		2026,
+		12,
+		8,
+		12,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
 	runtime, store := managedpolicyfixture.NewRuntimeWithStore(t, adapterclock.NewFixed(now, time.UTC))
 	require.NoError(t, runtime.RecordSelectionEvidence(context.Background(), fixtureTx, model.Decision{
 		ID: model.DecisionID(uuid.New()), PolicyID: "compiled_policy", PolicyVersion: "v1",
@@ -100,7 +118,16 @@ func TestDecisionEvidence_RecordsEveryContributingMatchOrDenial(t *testing.T) {
 	} {
 		t.Run(string(composition), func(t *testing.T) {
 			ctx := context.Background()
-			now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+			now := time.Date(
+				2026,
+				12,
+				8,
+				12,
+				0,
+				0,
+				0,
+				time.UTC,
+			)
 			family := v3.Family()
 			family.Composition = composition
 			family.ClassifyEffect = func(raw json.RawMessage) (dynamicpolicy.Effect, error) {

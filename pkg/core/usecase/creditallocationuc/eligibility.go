@@ -103,13 +103,25 @@ func sameGroup(a, b *string) bool {
 // and all identity conflicts are checked before the transaction commits.
 // JSON decoding belongs to the transport adapter; the core accepts typed rows.
 func (uc *UseCase) ImportEligibility(ctx context.Context, commandID uuid.UUID, rows []EligibilityInput, actor string) ([]model.CreditEligibilityEntry, error) {
-	return uc.importEligibility(ctx, commandID, "credit.eligibility.import", rows, actor)
+	return uc.importEligibility(
+		ctx,
+		commandID,
+		"credit.eligibility.import",
+		rows,
+		actor,
+	)
 }
 
 // PutEligibility adds an alias or changes/removes a person's group. It has a
 // separate operation identity from a one-row batch import.
 func (uc *UseCase) PutEligibility(ctx context.Context, commandID uuid.UUID, row EligibilityInput, actor string) ([]model.CreditEligibilityEntry, error) {
-	return uc.importEligibility(ctx, commandID, "credit.eligibility.put", []EligibilityInput{row}, actor)
+	return uc.importEligibility(
+		ctx,
+		commandID,
+		"credit.eligibility.put",
+		[]EligibilityInput{row},
+		actor,
+	)
 }
 
 func (uc *UseCase) importEligibility(
@@ -122,12 +134,18 @@ func (uc *UseCase) importEligibility(
 	if !validActor(actor) {
 		return nil, invalidInput("actor")
 	}
+
 	intent := struct {
 		Actor string
 		Rows  []EligibilityInput
 	}{actor, rows}
 
-	return runConfigurationCommand(ctx, uc, commandID, operation, intent,
+	return runConfigurationCommand(
+		ctx,
+		uc,
+		commandID,
+		operation,
+		intent,
 		func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) ([]model.CreditEligibilityEntry, error) {
 			if err := prevalidateImportBatch(rows, uc.importMaxItems); err != nil {
 				return nil, err
@@ -136,20 +154,35 @@ func (uc *UseCase) importEligibility(
 			now := uc.clock.Now().UTC()
 			out := make([]model.CreditEligibilityEntry, 0, len(rows))
 			for _, row := range rows {
-				entry, err := RegisterEligibilityInTx(ctx, q, row, actor, now)
+				entry, err := RegisterEligibilityInTx(
+					ctx,
+					q,
+					row,
+					actor,
+					now,
+				)
 				if err != nil {
 					return nil, err
 				}
 
 				out = append(out, entry)
-				if err := uc.auditChange(ctx, tx, actor, "credit_eligibility.put", "credit_eligibility", entry.ID.String(),
-					map[string]any{"group_code": row.GroupCode}, now); err != nil {
+				if err := uc.auditChange(
+					ctx,
+					tx,
+					actor,
+					"credit_eligibility.put",
+					"credit_eligibility",
+					entry.ID.String(),
+					map[string]any{"group_code": row.GroupCode},
+					now,
+				); err != nil {
 					return nil, err
 				}
 			}
 
 			return out, nil
-		})
+		},
+	)
 }
 
 func (uc *UseCase) GetEligibility(ctx context.Context, id uuid.UUID) (EligibilityOutput, error) {

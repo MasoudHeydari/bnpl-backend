@@ -24,32 +24,79 @@ func seedPeriodFixture(t *testing.T, f *fixture) (uuid.UUID, uuid.UUID, uuid.UUI
 	t.Helper()
 	owner, customer, partner, approval := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	f.exec(t, `INSERT INTO credit_owners(id,national_code) VALUES($1,'7149036318')`, owner)
-	f.exec(t, `INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
- VALUES($1,$2,$3,$4,'IR','active')`, customer, uuid.New(), uuid.New(), owner)
+	f.exec(
+		t,
+		`INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+ VALUES($1,$2,$3,$4,'IR','active')`,
+		customer,
+		uuid.New(),
+		uuid.New(),
+		owner,
+	)
 	f.exec(t, `INSERT INTO business_partners(id,external_organization_id,display_name,status) VALUES($1,$2,'Phase two test partner','active')`, partner, uuid.New())
-	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint)
+	f.exec(
+		t,
+		`INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint)
  VALUES($1,'eligibility','credit_owner',$2,'approved',ARRAY['MEMBERSHIP_ELIGIBILITY_APPROVED'],'business-partner-membership','v1','IR','system',now(),$3,$4)`,
-		approval, owner, uuid.NewString(), "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
-	f.exec(t, `INSERT INTO business_partner_membership_eligibilities(decision_id,business_partner_id,credit_owner_id) VALUES($1,$2,$3)`, approval, partner, owner)
+		approval,
+		owner,
+		uuid.NewString(),
+		"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+	)
+	f.exec(
+		t,
+		`INSERT INTO business_partner_membership_eligibilities(decision_id,business_partner_id,credit_owner_id) VALUES($1,$2,$3)`,
+		approval,
+		partner,
+		owner,
+	)
 	return owner, customer, partner, approval
 }
 func periodDecision(t *testing.T, f *fixture, kind, targetType, outcome, reason string, target, prior uuid.UUID) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
-	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint,prior_decision_id)
- VALUES($1,$2,$3,$4,$5,ARRAY[$6]::text[],'business-partner-membership','v1','IR','system',now(),$7,$8,$9)`, id, kind, targetType, target, outcome, reason, uuid.NewString(),
-		"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", prior)
+	f.exec(
+		t,
+		`INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint,prior_decision_id)
+ VALUES($1,$2,$3,$4,$5,ARRAY[$6]::text[],'business-partner-membership','v1','IR','system',now(),$7,$8,$9)`,
+		id,
+		kind,
+		targetType,
+		target,
+		outcome,
+		reason,
+		uuid.NewString(),
+		"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		prior,
+	)
 	return id
 }
 
 func activateTestPeriod(t *testing.T, f *fixture, owner, partner, approval uuid.UUID) uuid.UUID {
 	t.Helper()
 	membership := uuid.New()
-	decision := periodDecision(t, f, "credit_scope", "credit_owner", "approved", "CREDIT_SCOPE_TRANSFERRED_TO_ORGANIZATIONAL", owner, approval)
+	decision := periodDecision(
+		t,
+		f,
+		"credit_scope",
+		"credit_owner",
+		"approved",
+		"CREDIT_SCOPE_TRANSFERRED_TO_ORGANIZATIONAL",
+		owner,
+		approval,
+	)
 	tx, e := f.pool.Begin(f.ctx)
 	require.NoError(t, e)
 	defer requirePeriodRollback(t, f.ctx, tx)
-	_, e = tx.Exec(f.ctx, `INSERT INTO business_partner_memberships(id,business_partner_id,credit_owner_id,eligibility_decision_id,status,last_decision_id) VALUES($1,$2,$3,$4,'active',$5)`, membership, partner, owner, approval, decision)
+	_, e = tx.Exec(
+		f.ctx,
+		`INSERT INTO business_partner_memberships(id,business_partner_id,credit_owner_id,eligibility_decision_id,status,last_decision_id) VALUES($1,$2,$3,$4,'active',$5)`,
+		membership,
+		partner,
+		owner,
+		approval,
+		decision,
+	)
 	require.NoError(t, e)
 	_, e = tx.Exec(f.ctx, `UPDATE credit_owners SET credit_scope='organizational',open_membership_id=$2 WHERE id=$1`, owner, membership)
 	require.NoError(t, e)
@@ -84,7 +131,13 @@ func TestCreditAccountPeriodsKeepHistoricalIdentity(t *testing.T) {
 	require.EqualValues(t, 1, a.ScopeGeneration)
 	require.Nil(t, a.MembershipID)
 
-	membership := activateTestPeriod(t, f, owner, partner, approval)
+	membership := activateTestPeriod(
+		t,
+		f,
+		owner,
+		partner,
+		approval,
+	)
 	_, e = current()
 	require.True(t, cerr.IsCode(e, cerr.CodeResourceNotFound), "%v", e)
 	org := insert(300)
@@ -106,7 +159,16 @@ func TestCreditAccountPeriodsKeepHistoricalIdentity(t *testing.T) {
 	}))
 	var prior uuid.UUID
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT last_decision_id FROM business_partner_memberships WHERE id=$1`, membership).Scan(&prior))
-	decision := periodDecision(t, f, "membership", "business_partner_membership", "approved", "MEMBERSHIP_TERMINATED", membership, prior)
+	decision := periodDecision(
+		t,
+		f,
+		"membership",
+		"business_partner_membership",
+		"approved",
+		"MEMBERSHIP_TERMINATED",
+		membership,
+		prior,
+	)
 	tx, e := f.pool.Begin(f.ctx)
 	require.NoError(t, e)
 	defer requirePeriodRollback(t, f.ctx, tx)
@@ -130,10 +192,25 @@ func TestCreditAccountPeriodsKeepHistoricalIdentity(t *testing.T) {
 func TestCreditOwnerFenceReadsCommittedMembershipState(t *testing.T) {
 	f := newFixture(t, true)
 	owner, customer, partner, approval := seedPeriodFixture(t, f)
-	membership := activateTestPeriod(t, f, owner, partner, approval)
+	membership := activateTestPeriod(
+		t,
+		f,
+		owner,
+		partner,
+		approval,
+	)
 	var prior uuid.UUID
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT last_decision_id FROM business_partner_memberships WHERE id=$1`, membership).Scan(&prior))
-	decision := periodDecision(t, f, "restriction", "business_partner_membership", "restricted", "MEMBERSHIP_SUSPENDED", membership, prior)
+	decision := periodDecision(
+		t,
+		f,
+		"restriction",
+		"business_partner_membership",
+		"restricted",
+		"MEMBERSHIP_SUSPENDED",
+		membership,
+		prior,
+	)
 	writer, e := f.pool.Begin(f.ctx)
 	require.NoError(t, e)
 	defer requirePeriodRollback(t, f.ctx, writer)
