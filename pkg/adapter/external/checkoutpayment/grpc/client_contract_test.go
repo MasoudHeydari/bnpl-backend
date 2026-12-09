@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+	merchantentitlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantentitlement/v1"
 	paymentv1 "github.com/parstis/bnpl-backend/gen/proto/financial/payment/v1"
 	cbnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker/noop"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
@@ -83,6 +84,7 @@ func (s *capturingCheckoutPaymentServer) GetPaymentStatus(
 func startCheckoutPaymentBufconn(
 	t *testing.T,
 	srv *capturingCheckoutPaymentServer,
+	entitlementServers ...merchantentitlementv1.MerchantEntitlementServiceServer,
 ) *Client {
 	t.Helper()
 
@@ -106,6 +108,9 @@ func startCheckoutPaymentBufconn(
 		},
 	))
 	paymentv1.RegisterCheckoutPaymentServiceServer(server, srv)
+	for _, entitlement := range entitlementServers {
+		merchantentitlementv1.RegisterMerchantEntitlementServiceServer(server, entitlement)
+	}
 
 	go func() {
 		_ = server.Serve(listener)
@@ -364,4 +369,61 @@ func TestGetPaymentStatus_GRPCContract_NoDelegation(t *testing.T) {
 	require.Equal(t, "bnpl_contract", srv.lastStatusReq.GetSource().GetType())
 	require.Equal(t, "contract-1", srv.lastStatusReq.GetSource().GetId())
 	require.Equal(t, "pi-1", srv.lastStatusReq.GetPaymentIntentId())
+}
+
+type merchantEntitlementRecognitionServer struct {
+	merchantentitlementv1.UnimplementedMerchantEntitlementServiceServer
+
+	recognizedAt *timestamppb.Timestamp
+}
+
+func (s merchantEntitlementRecognitionServer) RecordMerchantEntitlement(
+	context.Context,
+	*merchantentitlementv1.RecordMerchantEntitlementRequest,
+) (*merchantentitlementv1.RecordMerchantEntitlementResponse, error) {
+	return &merchantentitlementv1.RecordMerchantEntitlementResponse{
+		MerchantEntitlementId:  "entitlement-recognition",
+		ReusedIdempotentResult: true,
+		RecognizedAt:           s.recognizedAt,
+	}, nil
+}
+
+func TestMerchantEntitlementRecognitionTimestamp_GRPCContract(t *testing.T) {
+	recognizedAt := time.Unix(1_795_293_799, 123_456_000).UTC()
+	for _, tc := range []struct {
+		name          string
+		timestamp     *timestamppb.Timestamp
+		wantAt        time.Time
+		wantAmbiguous bool
+	}{
+		{name: "stable_replay", timestamp: timestamppb.New(recognizedAt), wantAt: recognizedAt},
+		{name: "legacy_absence"},
+		{name: "invalid_wire_timestamp", timestamp: &timestamppb.Timestamp{Nanos: -1}, wantAmbiguous: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := startCheckoutPaymentBufconn(
+				t,
+				&capturingCheckoutPaymentServer{},
+				merchantEntitlementRecognitionServer{recognizedAt: tc.timestamp},
+			)
+			got, err := client.RecordMerchantEntitlement(
+				withTestCorrelation(context.Background()),
+				extcheckoutpayment.RecordMerchantEntitlementInput{
+					SourceType: "bnpl_contract",
+					SourceID:   "contract-recognition",
+				},
+			)
+			if tc.wantAmbiguous {
+				var failure *extcheckoutpayment.ClassifiedFailure
+				require.ErrorAs(t, err, &failure)
+				require.Equal(t, extcheckoutpayment.FailureClassAmbiguous, failure.Class)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.True(t, got.ReusedIdempotentResult)
+			require.True(t, tc.wantAt.Equal(got.RecognizedAt))
+		})
+	}
 }

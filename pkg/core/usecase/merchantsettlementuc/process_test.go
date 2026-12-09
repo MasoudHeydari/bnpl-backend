@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -53,7 +54,7 @@ func TestProcessDue_SecondWorkerCannotClaimLeasedInstallment(t *testing.T) {
 	require.Equal(t, "fc-instruction:"+row.IdempotencyKey, *row.FinancialSettlementInstructionID)
 }
 
-func TestProcessDue_TimeoutIsNotTerminalAndRetryReusesIdempotencyKey(t *testing.T) {
+func TestProcessDue_TimeoutIsNotTerminalAndReconcilesOriginalKey(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -70,7 +71,7 @@ func TestProcessDue_TimeoutIsNotTerminalAndRetryReusesIdempotencyKey(t *testing.
 	require.Equal(t, 1, result.Claimed)
 	require.Equal(t, 1, result.Unresolved)
 	require.Zero(t, result.Sent)
-	require.Equal(t, model.ClaimedMerchantSettlementInstallmentStatus, h.installments()[0].Status)
+	require.Equal(t, model.SentMerchantSettlementInstallmentStatus, h.installments()[0].Status)
 
 	// The lease is the retry backoff: nothing is re-executed while it holds.
 	result, err = uc.ProcessDue(ctx)
@@ -80,15 +81,8 @@ func TestProcessDue_TimeoutIsNotTerminalAndRetryReusesIdempotencyKey(t *testing.
 
 	h.clock.Set(due.Add(time.Hour + 6*time.Minute))
 
-	result, err = uc.ProcessDue(ctx)
-	require.NoError(t, err)
-	require.Equal(t, 1, result.Claimed)
-	require.Equal(t, 1, result.Sent)
-
 	keys := h.client.executeKeys()
-	require.Len(t, keys, 2)
-	require.Equal(t, keys[0], keys[1])
-	require.Equal(t, InstallmentIdempotencyKey(h.plan().ID, 1), keys[0])
+	require.Equal(t, []string{InstallmentIdempotencyKey(h.plan().ID, 1)}, keys)
 
 	row := h.installments()[0]
 	require.Equal(t, model.SentMerchantSettlementInstallmentStatus, row.Status)
@@ -113,21 +107,25 @@ func TestProcessDue_NotSupportedNeverMarksSettled(t *testing.T) {
 	h.client.notSupported = true
 	h.clock.Set(h.installments()[1].DueAt.Add(time.Hour))
 
-	for run := 0; run < 2; run++ {
-		result, err := uc.ProcessDue(ctx)
-		require.NoError(t, err)
-		require.True(t, result.NotSupported)
-		require.Equal(t, 2, result.Claimed)
-		require.Equal(t, 2, result.Released)
-		require.Zero(t, result.Sent)
-		require.Zero(t, result.Succeeded)
-	}
+	result, err := uc.ProcessDue(ctx)
+	require.NoError(t, err)
+	require.True(t, result.NotSupported)
+	require.Equal(t, 2, result.Claimed)
+	require.Equal(t, 1, result.Released)
+	require.Equal(t, 1, result.Unresolved)
+	require.Zero(t, result.Succeeded)
 
+	var sent int
 	for _, row := range h.installments() {
-		require.Equal(t, model.PendingMerchantSettlementInstallmentStatus, row.Status)
+		if row.Status == model.SentMerchantSettlementInstallmentStatus {
+			sent++
+		}
+
 		require.Nil(t, row.ClaimOwner)
 		require.Nil(t, row.SucceededAt)
 	}
+
+	require.Equal(t, 1, sent)
 
 	require.Equal(t, model.PendingMerchantSettlementPlanStatus, h.plan().Status)
 }
@@ -179,6 +177,7 @@ func TestReconcile_LateSuccessAfterCancelIsRecordedAsRecoverable(t *testing.T) {
 
 	// Financial Core later confirms the in-flight payout.
 	h.client.succeed(t, sent, h.clock.Now())
+	h.clock.Set(h.clock.Now().Add(time.Minute))
 
 	result, err = uc.ProcessDue(ctx)
 	require.NoError(t, err)
@@ -240,4 +239,65 @@ func TestCancelForContract_BlockedWhileClaimedThenCancelsUnpaid(t *testing.T) {
 	require.Equal(t, model.CanceledMerchantSettlementPlanStatus, plan.Status)
 	require.Zero(t, plan.RecoverableAmountMinor)
 	require.Equal(t, model.CanceledMerchantCommissionStatus, h.commission().Status)
+}
+
+func TestFinancialResultNeedsExactCorrelation(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t, settlementAzarFifth)
+	uc := h.useCase(defaultSettings("worker-authority"))
+	h.activate(uc)
+	h.clock.Set(h.installments()[0].DueAt.Add(time.Hour))
+
+	ctx := context.Background()
+	_, err := uc.ProcessDue(ctx)
+	require.NoError(t, err)
+	row := h.installments()[0]
+	net, err := model.AmountMinorInt64(row.AmountMinor)
+	require.NoError(t, err)
+	h.clock.Set(h.clock.Now().Add(time.Minute))
+	now := h.clock.Now()
+	valid := exactStatus(row, extmerchantsettlement.StatusSucceeded, now, net)
+
+	cases := map[string]func(*extmerchantsettlement.GetStatusResult){
+		"instruction": func(r *extmerchantsettlement.GetStatusResult) { r.InstructionID = "another-instruction" },
+		"key":         func(r *extmerchantsettlement.GetStatusResult) { r.IdempotencyKey = "another-key" },
+		"source type": func(r *extmerchantsettlement.GetStatusResult) { r.SourceType = "other" },
+		"source id":   func(r *extmerchantsettlement.GetStatusResult) { r.SourceID = "other" },
+		"merchant":    func(r *extmerchantsettlement.GetStatusResult) { r.ExternalMerchantID = "other" },
+		"entitlement": func(r *extmerchantsettlement.GetStatusResult) { r.MerchantEntitlementID = "other" },
+		"currency":    func(r *extmerchantsettlement.GetStatusResult) { r.Currency = "" },
+		"net":         func(r *extmerchantsettlement.GetStatusResult) { r.NetAmountMinor++ },
+		"timestamp":   func(r *extmerchantsettlement.GetStatusResult) { r.OccurredAt = nil },
+	}
+
+	for label, mutate := range cases {
+		t.Run(label, func(t *testing.T) {
+			result := valid
+			mutate(&result)
+			var outcome ProcessResult
+			require.NoError(t, uc.applySucceeded(t.Context(), row, result, &outcome))
+			require.Equal(t, 1, outcome.Mismatched)
+			stored, err := (installmentQ{s: h.store}).GetByID(t.Context(), row.ID)
+			require.NoError(t, err)
+			require.Equal(t, model.SentMerchantSettlementInstallmentStatus, stored.Status)
+		})
+	}
+
+	invalidFailure := valid
+	invalidFailure.Status = extmerchantsettlement.StatusFailed
+	invalidFailure.DefinitivelyNotSettled = true
+	invalidFailure.ExternalMerchantID = "another-merchant"
+	var failure ProcessResult
+	require.NoError(t, uc.applyFailed(ctx, row, invalidFailure, &failure))
+	require.Equal(t, 1, failure.Mismatched)
+	require.Zero(t, failure.Failed)
+	require.Equal(t, model.SentMerchantSettlementInstallmentStatus, h.installments()[0].Status)
+
+	var outcome ProcessResult
+	require.NoError(t, uc.applySucceeded(ctx, row, valid, &outcome))
+	require.Equal(t, 1, outcome.Succeeded)
+	require.Equal(t, now, *h.installments()[0].SucceededAt)
+	require.NoError(t, uc.applySucceeded(ctx, row, valid, &outcome))
+	require.Equal(t, 1, outcome.Succeeded)
 }

@@ -17,6 +17,10 @@ var ErrInFlight = errors.New("merchant settlement: instruction in flight")
 // ErrAlreadySucceeded means the idempotency key already settled successfully.
 var ErrAlreadySucceeded = errors.New("merchant settlement: already succeeded")
 
+// ErrPayloadConflict reports a changed command for an existing financial key.
+// It is not proof of non-settlement.
+var ErrPayloadConflict = errors.New("merchant settlement: financial key payload conflict")
+
 // ExecuteInput starts or retries one settlement installment instruction.
 type ExecuteInput struct {
 	// IdempotencyKey is stable per settlement installment for all retries.
@@ -52,12 +56,14 @@ type ExecuteResult struct {
 // Status is the authoritative FC settlement state for one instruction.
 type Status string
 
+// Financial Core instruction statuses.
 const (
-	StatusUnknown    Status = "unknown"
-	StatusAccepted   Status = "accepted"
-	StatusSucceeded  Status = "succeeded"
-	StatusFailed     Status = "failed"
-	StatusCanceled   Status = "canceled"
+	StatusUnknown   Status = "unknown"
+	StatusNotFound  Status = "not_found"
+	StatusAccepted  Status = "accepted"
+	StatusSucceeded Status = "succeeded"
+	StatusFailed    Status = "failed"
+	StatusCanceled  Status = "canceled"
 )
 
 // GetStatusInput looks up an instruction by FC id or BNPL idempotency key.
@@ -66,27 +72,50 @@ type GetStatusInput struct {
 	IdempotencyKey string
 }
 
+// DispatchRetryAuthority states which settlement recovery guarantee Financial Core
+// has confirmed for this exact key. An ordinary NotFound is not such evidence.
+type DispatchRetryAuthority uint8
+
+const (
+	// DispatchRetryUnconfirmed does not authorize another Execute.
+	DispatchRetryUnconfirmed DispatchRetryAuthority = iota
+	// DispatchRetryFencedAbsence means FC guarantees there is no committed or
+	// in-flight instruction for this key and resubmission of the same command is safe.
+	DispatchRetryFencedAbsence
+	// DispatchRetryExactReplay means the same key and payload can safely be
+	// replayed without another monetary effect, including an ambiguous first call.
+	DispatchRetryExactReplay
+)
+
 // GetStatusResult is the authoritative settlement outcome.
 type GetStatusResult struct {
-	InstructionID string
-	AttemptID     string
-	Status        Status
-	FailureCode   string
-	SettledAt     *time.Time
-	NetAmountMinor int64
-	Currency      string
+	DispatchRetryAuthority DispatchRetryAuthority
+	IdempotencyKey         string
+	SourceType             string
+	SourceID               string
+	ExternalMerchantID     string
+	MerchantEntitlementID  string
+	OccurredAt             *time.Time
+	DefinitivelyNotSettled bool
+	InstructionID          string
+	AttemptID              string
+	Status                 Status
+	FailureCode            string
+	SettledAt              *time.Time
+	NetAmountMinor         int64
+	Currency               string
 }
 
 // AdjustInput requests FC-side recovery/adjustment after refund overpayment.
 type AdjustInput struct {
-	IdempotencyKey        string
-	SourceType            string
-	SourceID              string
-	ExternalMerchantID    string
-	MerchantEntitlementID string
-	Currency              string
+	IdempotencyKey         string
+	SourceType             string
+	SourceID               string
+	ExternalMerchantID     string
+	MerchantEntitlementID  string
+	Currency               string
 	RecoverableAmountMinor int64
-	ReasonCode            string
+	ReasonCode             string
 }
 
 // AdjustResult acknowledges an adjustment instruction (not money moved yet).

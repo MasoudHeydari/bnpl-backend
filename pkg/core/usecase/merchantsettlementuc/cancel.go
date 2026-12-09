@@ -16,6 +16,11 @@ import (
 // plan cannot safely change.
 var ErrSettlementInFlight = errors.New("merchant settlement: installment execution in flight")
 
+// ErrRecoveryCancellationOverlap indicates a previously dispatched recovery may
+// cover the same payout as the requested cancellation. Financial Core must
+// reconcile how that coverage affects reversal before BNPL initiates either again.
+var ErrRecoveryCancellationOverlap = errors.New("merchant settlement: prior recovery may overlap cancellation")
+
 // CancelOutcome reports whether the settlement plan was canceled.
 type CancelOutcome struct {
 	// Blocked reports that a worker currently holds an installment claim; no
@@ -51,6 +56,16 @@ func (uc *UseCase) EnsureCancelableTx(ctx context.Context, tx repo.Tx, contractI
 		return cerr.Conflict(fmt.Errorf("%s: %w", op, ErrSettlementInFlight))
 	}
 
+	adjustmentQ := uc.adjustment.Tx(tx)
+	recovery, err := adjustmentQ.SummaryByPlanID(ctx, plan.ID)
+	if err != nil {
+		return fmt.Errorf("%s: read recovery exposure: %w", op, err)
+	}
+
+	if recovery.CancellationRequiresReview {
+		return cerr.Conflict(fmt.Errorf("%s: %w", op, ErrRecoveryCancellationOverlap))
+	}
+
 	return nil
 }
 
@@ -84,6 +99,18 @@ func (uc *UseCase) CancelForContractTx(
 		return CancelOutcome{}, nil
 	}
 
+	commissionQ := uc.commission.Tx(tx)
+	commission, err := commissionQ.LockByContractID(ctx, contractID)
+	if err != nil {
+		return CancelOutcome{}, fmt.Errorf("%s: lock commission: %w", op, err)
+	}
+
+	// A completed plan is historical payout evidence. The commission
+	// disposition also provides an idempotent commercial cancellation marker.
+	if commission.Status == model.CanceledMerchantCommissionStatus {
+		return CancelOutcome{}, nil
+	}
+
 	installmentQ := uc.installment.Tx(tx)
 	installments, err := installmentQ.ListByPlanID(ctx, plan.ID)
 	if err != nil {
@@ -110,8 +137,7 @@ func (uc *UseCase) CancelForContractTx(
 	for _, installment := range installments {
 		switch installment.Status {
 		case model.PendingMerchantSettlementInstallmentStatus,
-			model.AdjustedMerchantSettlementInstallmentStatus,
-			model.FailedMerchantSettlementInstallmentStatus:
+			model.AdjustedMerchantSettlementInstallmentStatus:
 			if _, err = installmentQ.MarkCanceled(ctx, installment.ID, now); err != nil {
 				return CancelOutcome{}, fmt.Errorf("%s: cancel installment %d: %w", op, installment.Sequence, err)
 			}
@@ -161,12 +187,6 @@ func (uc *UseCase) CancelForContractTx(
 		UpdatedAt:              now,
 	}); err != nil {
 		return CancelOutcome{}, fmt.Errorf("%s: cancel settlement plan: %w", op, err)
-	}
-
-	commissionQ := uc.commission.Tx(tx)
-	commission, err := commissionQ.LockByContractID(ctx, contractID)
-	if err != nil {
-		return CancelOutcome{}, fmt.Errorf("%s: lock commission: %w", op, err)
 	}
 
 	if !commission.Status.CanTransitionTo(model.CanceledMerchantCommissionStatus) {

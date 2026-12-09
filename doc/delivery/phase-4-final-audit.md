@@ -1,5 +1,10 @@
 # Phase 4 Final Audit — Delivery Report
 
+> Historical checkpoint. For the revised Phase 4 semantics, current verification
+> and remaining external dependencies, see the
+> [Phase 4 independent review](phase-4-independent-review.md) and
+> [coordination register](../coordination/README.md).
+
 **Stop here:** Phase 5 must not start without an explicit instruction.
 
 Companion financial detail:

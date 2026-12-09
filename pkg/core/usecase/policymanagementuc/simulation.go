@@ -208,6 +208,12 @@ func decodeSimulationFacts(f dynamicpolicy.Family, raw map[string]json.RawMessag
 	facts := make(map[string]condition.Value, len(raw))
 
 	for name, value := range raw {
+		// Activation is the evaluator's date anchor, never an assignment
+		// fact: origination must select the policy before activation occurs.
+		if f.Code == merchantsettlement.FamilyCode && name == "activation_at" {
+			continue
+		}
+
 		kind, ok := f.Fields[name]
 		if !ok {
 			return nil, cerr.InvalidArgument(fmt.Errorf("%s: unknown simulation fact %s", op, name))

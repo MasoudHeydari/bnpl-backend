@@ -35,6 +35,13 @@ const installmentColumns = `
 	status,
 	claim_owner,
 	claim_until,
+	claim_generation,
+	last_reconciled_at,
+	next_reconcile_at,
+	reconcile_attempt_count,
+	dispatch_merchant_id,
+	dispatch_entitlement_id,
+	failed_at,
 	idempotency_key,
 	financial_settlement_instruction_id,
 	financial_settlement_attempt_id,
@@ -341,7 +348,11 @@ WITH picked AS (
 		)
 	  )
 	  AND (i.claim_until IS NULL OR i.claim_until <= $1)
-	ORDER BY i.due_at ASC, i.id ASC
+	  AND (i.status = $6 OR NOT EXISTS (
+		SELECT 1 FROM merchant_settlement_refund_inbox r
+		WHERE r.contract_id = p.contract_id AND r.applied_at IS NULL
+	  ))
+	ORDER BY GREATEST(i.due_at, i.claim_until) ASC, i.id ASC
 	LIMIT $7
 	FOR UPDATE OF i SKIP LOCKED
 )
@@ -350,6 +361,7 @@ SET
 	status = $6,
 	claim_owner = $8,
 	claim_until = $9,
+	claim_generation = si.claim_generation + 1,
 	updated_at = GREATEST(si.updated_at, $1)
 FROM picked
 WHERE si.id = picked.picked_id
@@ -377,6 +389,59 @@ RETURNING` + installmentColumns
 	return rows, nil
 }
 
+// ClaimReconciliation leases due status lookups by advancing their next-poll
+// time in the same statement that selects the rows. It never rewrites UpdatedAt.
+func ClaimReconciliation[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	now time.Time,
+	delay time.Duration,
+	limit int,
+) ([]model.MerchantSettlementInstallment, error) {
+	if limit <= 0 {
+		return nil, cerr.InvalidArgument(ErrInvalidClaimLimit, map[string]any{"limit": limit})
+	}
+
+	if err := postgres.RequiredTime("now", now); err != nil {
+		return nil, err
+	}
+
+	const query = `
+WITH picked AS (
+	SELECT id AS picked_id FROM merchant_settlement_installments
+	WHERE status = 'sent' AND next_reconcile_at <= $1
+	ORDER BY next_reconcile_at, id
+	LIMIT $2
+	FOR UPDATE SKIP LOCKED
+)
+UPDATE merchant_settlement_installments AS si
+SET last_reconciled_at = $1,
+	next_reconcile_at = $1 + (
+		LEAST(3600::double precision, GREATEST(15::double precision, $3::double precision)
+			* power(2, LEAST(si.reconcile_attempt_count, 8))
+			+ get_byte(uuid_send(si.id), 0)::double precision / 25) * INTERVAL '1 second'
+	),
+	reconcile_attempt_count = si.reconcile_attempt_count + 1,
+	last_error_code = CASE
+		WHEN si.reconcile_attempt_count + 1 >= $4::integer
+		THEN COALESCE(si.last_error_code, 'manual_review_unresolved_dispatch')
+		ELSE si.last_error_code
+	END
+FROM picked WHERE si.id = picked.picked_id
+RETURNING` + installmentColumns
+
+	return postgres.QueryAll[model.MerchantSettlementInstallment](
+		ctx,
+		q,
+		"claim merchant settlement reconciliation",
+		query,
+		now,
+		limit,
+		delay.Seconds(),
+		repo.MerchantSettlementManualReviewAttempts,
+	)
+}
+
 // MarkSent moves a row claimed by claimOwner to sent and releases the lease.
 func MarkSent[Q postgres.Queryer](
 	ctx context.Context,
@@ -391,19 +456,41 @@ func MarkSent[Q postgres.Queryer](
 	}
 
 	const query = `
-UPDATE merchant_settlement_installments
+UPDATE merchant_settlement_installments AS si
 SET
 	status = $2,
 	claim_owner = NULL,
 	claim_until = NULL,
-	financial_settlement_instruction_id = COALESCE($3, financial_settlement_instruction_id),
-	financial_settlement_attempt_id = COALESCE($4, financial_settlement_attempt_id),
-	last_error_code = NULL,
-	updated_at = $5
-WHERE id = $1
-  AND status = $6
-  AND claim_owner = $7
+	financial_settlement_instruction_id = COALESCE(si.financial_settlement_instruction_id, $3::text),
+	financial_settlement_attempt_id = COALESCE(si.financial_settlement_attempt_id, $4::text),
+	dispatch_merchant_id = COALESCE(si.dispatch_merchant_id, NULLIF($9::text, '')),
+	dispatch_entitlement_id = COALESCE(si.dispatch_entitlement_id, NULLIF($10::text, '')),
+	next_reconcile_at = CASE
+		WHEN si.status = $2 AND si.last_reconciled_at IS NULL THEN LEAST(si.next_reconcile_at, $11::timestamptz)
+		ELSE COALESCE(si.next_reconcile_at, $11::timestamptz)
+	END,
+	updated_at = GREATEST(si.updated_at, $5::timestamptz)
+WHERE si.id = $1
+  AND si.claim_generation = $8::bigint AND $8::bigint > 0
+  AND si.reconcile_attempt_count = $12::integer
+  AND (
+	(si.status = $6 AND si.claim_owner = $7 AND si.claim_until > $5::timestamptz
+		AND $9::text <> '' AND $10::text <> '' AND $11::timestamptz IS NOT NULL
+		AND NOT EXISTS (
+			SELECT 1 FROM merchant_settlement_plans p
+			JOIN merchant_settlement_refund_inbox r ON r.contract_id = p.contract_id
+			WHERE p.id = si.plan_id AND r.applied_at IS NULL
+		))
+	OR (si.status = $2 AND $3::text IS NOT NULL AND $9::text = '' AND $10::text = ''
+		AND (si.financial_settlement_instruction_id IS NULL OR si.financial_settlement_instruction_id = $3::text)
+		AND (si.financial_settlement_attempt_id IS NULL OR si.financial_settlement_attempt_id = $4::text))
+  )
 RETURNING` + installmentColumns
+
+	var reconcileAt *time.Time
+	if !params.ReconcileAt.IsZero() {
+		reconcileAt = &params.ReconcileAt
+	}
 
 	row, err := postgres.QueryOne[model.MerchantSettlementInstallment](
 		ctx,
@@ -417,6 +504,11 @@ RETURNING` + installmentColumns
 		params.UpdatedAt,
 		model.ClaimedMerchantSettlementInstallmentStatus,
 		strings.TrimSpace(params.ClaimOwner),
+		params.ClaimGeneration,
+		strings.TrimSpace(params.DispatchMerchantID),
+		strings.TrimSpace(params.DispatchEntitlementID),
+		reconcileAt,
+		params.ReconcileGeneration,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -453,13 +545,16 @@ SET
 	status = $2,
 	claim_owner = NULL,
 	claim_until = NULL,
-	financial_settlement_instruction_id = COALESCE($3, financial_settlement_instruction_id),
-	financial_settlement_attempt_id = COALESCE($4, financial_settlement_attempt_id),
+	financial_settlement_instruction_id = COALESCE($3::text, financial_settlement_instruction_id),
+	financial_settlement_attempt_id = COALESCE($4::text, financial_settlement_attempt_id),
 	last_error_code = NULL,
-	succeeded_at = $5,
-	updated_at = $6
+	succeeded_at = $5::timestamptz,
+	updated_at = $6::timestamptz
 WHERE id = $1
-  AND status IN ($7, $8, $9)
+  AND status = $7
+  AND NULLIF($3::text, '') IS NOT NULL
+  AND (financial_settlement_instruction_id IS NULL OR financial_settlement_instruction_id = $3::text)
+  AND (financial_settlement_attempt_id IS NULL OR financial_settlement_attempt_id = $4::text)
 RETURNING` + installmentColumns
 
 	row, err := postgres.QueryOne[model.MerchantSettlementInstallment](
@@ -473,9 +568,7 @@ RETURNING` + installmentColumns
 		postgres.Nullable(params.FinancialSettlementAttemptID),
 		params.SucceededAt,
 		params.UpdatedAt,
-		model.ClaimedMerchantSettlementInstallmentStatus,
 		model.SentMerchantSettlementInstallmentStatus,
-		model.FailedMerchantSettlementInstallmentStatus,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -502,7 +595,7 @@ func MarkFailed[Q postgres.Queryer](
 		return model.MerchantSettlementInstallment{}, fmt.Errorf("%s: error code is required", op)
 	}
 
-	err := postgres.RequiredTimes(map[string]time.Time{"updated_at": params.UpdatedAt})
+	err := postgres.RequiredTimes(map[string]time.Time{"updated_at": params.UpdatedAt, "failed_at": params.FailedAt})
 	if err != nil {
 		return model.MerchantSettlementInstallment{}, err
 	}
@@ -513,10 +606,16 @@ SET
 	status = $2,
 	claim_owner = NULL,
 	claim_until = NULL,
-	last_error_code = $3,
-	updated_at = $4
+	last_error_code = $3::text,
+	updated_at = $4::timestamptz,
+	failed_at = $6::timestamptz,
+	financial_settlement_instruction_id = $7::text,
+	financial_settlement_attempt_id = COALESCE(NULLIF($8::text, ''), financial_settlement_attempt_id)
 WHERE id = $1
-  AND status IN ($5, $6)
+  AND status = $5
+  AND $7::text <> ''
+  AND (financial_settlement_instruction_id IS NULL OR financial_settlement_instruction_id = $7::text)
+  AND (financial_settlement_attempt_id IS NULL OR financial_settlement_attempt_id = $8::text)
 RETURNING` + installmentColumns
 
 	row, err := postgres.QueryOne[model.MerchantSettlementInstallment](
@@ -528,8 +627,10 @@ RETURNING` + installmentColumns
 		model.FailedMerchantSettlementInstallmentStatus,
 		params.ErrorCode,
 		params.UpdatedAt,
-		model.ClaimedMerchantSettlementInstallmentStatus,
 		model.SentMerchantSettlementInstallmentStatus,
+		params.FailedAt,
+		params.FinancialSettlementInstructionID,
+		params.FinancialSettlementAttemptID,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -566,7 +667,7 @@ SET
 	claim_until = NULL,
 	updated_at = $3
 WHERE id = $1
-  AND status IN ($4, $5, $6)
+  AND status IN ($4, $5)
 RETURNING` + installmentColumns
 
 	row, err := postgres.QueryOne[model.MerchantSettlementInstallment](
@@ -579,7 +680,6 @@ RETURNING` + installmentColumns
 		updatedAt,
 		model.PendingMerchantSettlementInstallmentStatus,
 		model.AdjustedMerchantSettlementInstallmentStatus,
-		model.FailedMerchantSettlementInstallmentStatus,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -622,7 +722,7 @@ SET
 	claim_until = NULL,
 	updated_at = $4
 WHERE id = $1
-  AND status IN ($5, $6, $7)
+  AND status IN ($5, $6)
 RETURNING` + installmentColumns
 
 	row, err := postgres.QueryOne[model.MerchantSettlementInstallment](
@@ -636,7 +736,6 @@ RETURNING` + installmentColumns
 		updatedAt,
 		model.PendingMerchantSettlementInstallmentStatus,
 		model.AdjustedMerchantSettlementInstallmentStatus,
-		model.FailedMerchantSettlementInstallmentStatus,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -663,7 +762,6 @@ func UpdateStatus[Q postgres.Queryer](
 
 	switch status {
 	case model.PendingMerchantSettlementInstallmentStatus,
-		model.FailedMerchantSettlementInstallmentStatus,
 		model.CanceledMerchantSettlementInstallmentStatus,
 		model.AdjustedMerchantSettlementInstallmentStatus:
 	default:
@@ -687,7 +785,7 @@ SET
 	claim_until = NULL,
 	updated_at = $3
 WHERE id = $1
-  AND status NOT IN ($4, $5)
+  AND status IN ($4, $5, $6)
 RETURNING` + installmentColumns
 
 	row, err := postgres.QueryOne[model.MerchantSettlementInstallment](
@@ -698,8 +796,9 @@ RETURNING` + installmentColumns
 		id,
 		status,
 		updatedAt,
-		model.SucceededMerchantSettlementInstallmentStatus,
-		model.CanceledMerchantSettlementInstallmentStatus,
+		model.ClaimedMerchantSettlementInstallmentStatus,
+		model.PendingMerchantSettlementInstallmentStatus,
+		model.AdjustedMerchantSettlementInstallmentStatus,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {

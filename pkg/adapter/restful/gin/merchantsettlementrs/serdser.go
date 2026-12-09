@@ -154,7 +154,11 @@ type adminSettlementPlanResponse struct {
 	PolicyVersion            string                               `json:"policy_version" example:"1"`
 	AgreementID              *model.AgreementID                   `json:"agreement_id,omitempty" format:"uuid"`
 	Status                   model.MerchantSettlementPlanStatus   `json:"status" example:"pending"`
+	ContractStatus           model.ContractStatus                 `json:"contract_status" example:"active"`
+	Payout                   settlementPayoutResponse             `json:"payout"`
 	ActivationRecognizedAt   time.Time                            `json:"activation_recognized_at" example:"2026-08-09T12:00:00Z"`
+	RevisedFinancialTerms    *settlementRevisionResponse          `json:"revised_financial_terms,omitempty"`
+	Recovery                 settlementRecoveryResponse           `json:"recovery"`
 	RecoverableAmountMinor   uint64                               `json:"recoverable_amount_minor" example:"0"`
 	Metadata                 json.RawMessage                      `json:"metadata" swaggertype:"object"`
 	CreatedAt                time.Time                            `json:"created_at" example:"2026-08-09T12:00:00Z"`
@@ -201,7 +205,11 @@ func toAdminSettlementPlanResponse(view merchantsettlementuc.SettlementPlanView)
 		PolicyVersion:            plan.PolicyVersion,
 		AgreementID:              plan.AgreementID,
 		Status:                   plan.Status,
+		ContractStatus:           view.ContractStatus,
+		Payout:                   toSettlementPayoutResponse(view.Payout),
 		ActivationRecognizedAt:   plan.ActivationRecognizedAt,
+		RevisedFinancialTerms:    toSettlementRevisionResponse(view.Adjustments.Latest),
+		Recovery:                 toSettlementRecoveryResponse(view.Adjustments),
 		RecoverableAmountMinor:   plan.RecoverableAmountMinor,
 		Metadata:                 normalizeMetadata(plan.Metadata),
 		CreatedAt:                plan.CreatedAt,
@@ -235,7 +243,11 @@ type merchantSettlementPlanResponse struct {
 	Currency                 model.Currency                          `json:"currency" example:"IRR"`
 	AgreementID              *model.AgreementID                      `json:"agreement_id,omitempty" format:"uuid"`
 	Status                   model.MerchantSettlementPlanStatus      `json:"status" example:"pending"`
+	ContractStatus           model.ContractStatus                    `json:"contract_status" example:"active"`
+	Payout                   settlementPayoutResponse                `json:"payout"`
 	ActivationRecognizedAt   time.Time                               `json:"activation_recognized_at" example:"2026-08-09T12:00:00Z"`
+	RevisedFinancialTerms    *settlementRevisionResponse             `json:"revised_financial_terms,omitempty"`
+	Recovery                 settlementRecoveryResponse              `json:"recovery"`
 	RecoverableAmountMinor   uint64                                  `json:"recoverable_amount_minor" example:"0"`
 	CreatedAt                time.Time                               `json:"created_at" example:"2026-08-09T12:00:00Z"`
 	UpdatedAt                time.Time                               `json:"updated_at" example:"2026-08-09T12:00:00Z"`
@@ -268,11 +280,70 @@ func toMerchantSettlementPlanResponse(view merchantsettlementuc.SettlementPlanVi
 		Currency:                 plan.Currency,
 		AgreementID:              plan.AgreementID,
 		Status:                   plan.Status,
+		ContractStatus:           view.ContractStatus,
+		Payout:                   toSettlementPayoutResponse(view.Payout),
 		ActivationRecognizedAt:   plan.ActivationRecognizedAt,
+		RevisedFinancialTerms:    toSettlementRevisionResponse(view.Adjustments.Latest),
+		Recovery:                 toSettlementRecoveryResponse(view.Adjustments),
 		RecoverableAmountMinor:   plan.RecoverableAmountMinor,
 		CreatedAt:                plan.CreatedAt,
 		UpdatedAt:                plan.UpdatedAt,
 		Installments:             installments,
+	}
+}
+
+// settlementRevisionResponse presents revised economics separately from the original plan.
+type settlementRevisionResponse struct {
+	GrossAmountMinor         uint64 `json:"gross_amount_minor"`
+	CommissionAmountMinor    uint64 `json:"commission_amount_minor"`
+	NetAmountMinor           uint64 `json:"net_amount_minor"`
+	ManualPayableAmountMinor uint64 `json:"manual_payable_amount_minor"`
+}
+
+type settlementPayoutResponse struct {
+	AuthoritativelyPaidAmountMinor uint64 `json:"authoritatively_paid_amount_minor"`
+	ScheduledAmountMinor           uint64 `json:"scheduled_amount_minor"`
+	UnresolvedAmountMinor          uint64 `json:"unresolved_amount_minor"`
+	ResidualPayableAmountMinor     uint64 `json:"residual_payable_amount_minor"`
+}
+
+func toSettlementPayoutResponse(payout merchantsettlementuc.SettlementPayoutView) settlementPayoutResponse {
+	return settlementPayoutResponse{
+		AuthoritativelyPaidAmountMinor: payout.AuthoritativelyPaidAmountMinor,
+		ScheduledAmountMinor:           payout.ScheduledAmountMinor,
+		UnresolvedAmountMinor:          payout.UnresolvedAmountMinor,
+		ResidualPayableAmountMinor:     payout.ResidualPayableAmountMinor,
+	}
+}
+
+type settlementRecoveryResponse struct {
+	RequestedAmountMinor       uint64 `json:"requested_amount_minor"`
+	AcceptedAmountMinor        uint64 `json:"accepted_amount_minor"`
+	SucceededAmountMinor       uint64 `json:"succeeded_amount_minor"`
+	OutstandingAmountMinor     uint64 `json:"outstanding_amount_minor"`
+	CancellationRequiresReview bool   `json:"cancellation_requires_review"`
+}
+
+func toSettlementRevisionResponse(adjustment *model.MerchantSettlementAdjustment) *settlementRevisionResponse {
+	if adjustment == nil {
+		return nil
+	}
+
+	return &settlementRevisionResponse{
+		GrossAmountMinor:         adjustment.RevisedGrossAmountMinor,
+		CommissionAmountMinor:    adjustment.RevisedCommissionAmountMinor,
+		NetAmountMinor:           adjustment.RevisedNetAmountMinor,
+		ManualPayableAmountMinor: adjustment.ManualPayableAmountMinor,
+	}
+}
+
+func toSettlementRecoveryResponse(summary model.MerchantSettlementAdjustmentSummary) settlementRecoveryResponse {
+	return settlementRecoveryResponse{
+		RequestedAmountMinor:       summary.RequestedAmountMinor,
+		AcceptedAmountMinor:        summary.AcceptedAmountMinor,
+		SucceededAmountMinor:       summary.SucceededAmountMinor,
+		OutstandingAmountMinor:     summary.OutstandingAmountMinor,
+		CancellationRequiresReview: summary.CancellationRequiresReview,
 	}
 }
 

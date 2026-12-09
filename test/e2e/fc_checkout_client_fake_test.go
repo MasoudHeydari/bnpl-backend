@@ -673,6 +673,7 @@ func (c *controllableCheckoutPaymentClient) RecordMerchantEntitlement(
 
 	result := extcheckoutpayment.RecordMerchantEntitlementResult{
 		MerchantEntitlementID: fmt.Sprintf("entitlement-%s", input.SourceID),
+		RecognizedAt:          time.Now().UTC(),
 	}
 
 	c.mu.Lock()

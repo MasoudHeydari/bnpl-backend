@@ -79,6 +79,12 @@ func (NoHostedCheckout) ApplyPaymentPendingContractExpired(context.Context, repo
 // Settlement models an isolated fixture with no merchant settlement records.
 type Settlement struct{}
 
+// FreezeOriginationTx substitutes the settlement collaborator in tests
+// that isolate contract mechanics.
+func (Settlement) FreezeOriginationTx(context.Context, repo.Tx, model.Contract) error {
+	return nil
+}
+
 // QuoteActivation returns an unassessed quote for the isolated activation.
 func (Settlement) QuoteActivation(context.Context, model.Contract) (merchantsettlementuc.ActivationQuote, error) {
 	return merchantsettlementuc.ActivationQuote{}, nil

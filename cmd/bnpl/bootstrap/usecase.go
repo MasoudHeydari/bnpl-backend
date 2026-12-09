@@ -381,6 +381,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.MerchantCommission,
 		a.Repos.MerchantSettlementPlan,
 		a.Repos.MerchantSettlementInstallment,
+		a.Repos.MerchantSettlementAdjustment,
 		a.Repos.Contract,
 		a.Repos.MerchantProfile,
 		a.Repos.CheckoutDecisionAllocation,
@@ -1076,6 +1077,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.MerchantCommission,
 		a.Repos.MerchantSettlementPlan,
 		a.Repos.MerchantSettlementInstallment,
+		a.Repos.MerchantSettlementAdjustment,
 		a.Repos.Contract,
 		a.Repos.MerchantProfile,
 	)

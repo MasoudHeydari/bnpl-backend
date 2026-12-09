@@ -246,8 +246,16 @@ type GetMerchantSettlementResponse struct {
 	SettledAt      *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=settled_at,json=settledAt,proto3" json:"settled_at,omitempty"`
 	NetAmountMinor int64                  `protobuf:"varint,6,opt,name=net_amount_minor,json=netAmountMinor,proto3" json:"net_amount_minor,omitempty"`
 	Currency       string                 `protobuf:"bytes,7,opt,name=currency,proto3" json:"currency,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Echo the stored instruction identity; never infer these from the lookup.
+	IdempotencyKey        string                      `protobuf:"bytes,8,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	Source                *v1.BusinessSourceReference `protobuf:"bytes,9,opt,name=source,proto3" json:"source,omitempty"`
+	MerchantId            string                      `protobuf:"bytes,10,opt,name=merchant_id,json=merchantId,proto3" json:"merchant_id,omitempty"`
+	MerchantEntitlementId string                      `protobuf:"bytes,11,opt,name=merchant_entitlement_id,json=merchantEntitlementId,proto3" json:"merchant_entitlement_id,omitempty"`
+	OccurredAt            *timestamppb.Timestamp      `protobuf:"bytes,12,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	// True only when this instruction cannot settle now or in the future.
+	DefinitivelyNotSettled bool `protobuf:"varint,13,opt,name=definitively_not_settled,json=definitivelyNotSettled,proto3" json:"definitively_not_settled,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetMerchantSettlementResponse) Reset() {
@@ -327,6 +335,48 @@ func (x *GetMerchantSettlementResponse) GetCurrency() string {
 		return x.Currency
 	}
 	return ""
+}
+
+func (x *GetMerchantSettlementResponse) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *GetMerchantSettlementResponse) GetSource() *v1.BusinessSourceReference {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *GetMerchantSettlementResponse) GetMerchantId() string {
+	if x != nil {
+		return x.MerchantId
+	}
+	return ""
+}
+
+func (x *GetMerchantSettlementResponse) GetMerchantEntitlementId() string {
+	if x != nil {
+		return x.MerchantEntitlementId
+	}
+	return ""
+}
+
+func (x *GetMerchantSettlementResponse) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
+}
+
+func (x *GetMerchantSettlementResponse) GetDefinitivelyNotSettled() bool {
+	if x != nil {
+		return x.DefinitivelyNotSettled
+	}
+	return false
 }
 
 type AdjustMerchantSettlementRequest struct {
@@ -502,7 +552,7 @@ const file_financial_merchantsettlement_v1_merchant_settlement_proto_rawDesc = "
 	"\x18reused_idempotent_result\x18\x04 \x01(\bR\x16reusedIdempotentResult\"\x83\x01\n" +
 	"\x1cGetMerchantSettlementRequest\x12:\n" +
 	"\x19settlement_instruction_id\x18\x01 \x01(\tR\x17settlementInstructionId\x12'\n" +
-	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"\xcb\x02\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"\x92\x05\n" +
 	"\x1dGetMerchantSettlementResponse\x12:\n" +
 	"\x19settlement_instruction_id\x18\x01 \x01(\tR\x17settlementInstructionId\x122\n" +
 	"\x15settlement_attempt_id\x18\x02 \x01(\tR\x13settlementAttemptId\x12\x16\n" +
@@ -511,7 +561,16 @@ const file_financial_merchantsettlement_v1_merchant_settlement_proto_rawDesc = "
 	"\n" +
 	"settled_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tsettledAt\x12(\n" +
 	"\x10net_amount_minor\x18\x06 \x01(\x03R\x0enetAmountMinor\x12\x1a\n" +
-	"\bcurrency\x18\a \x01(\tR\bcurrency\"\xe8\x02\n" +
+	"\bcurrency\x18\a \x01(\tR\bcurrency\x12'\n" +
+	"\x0fidempotency_key\x18\b \x01(\tR\x0eidempotencyKey\x12L\n" +
+	"\x06source\x18\t \x01(\v24.parstis.financial.common.v1.BusinessSourceReferenceR\x06source\x12\x1f\n" +
+	"\vmerchant_id\x18\n" +
+	" \x01(\tR\n" +
+	"merchantId\x126\n" +
+	"\x17merchant_entitlement_id\x18\v \x01(\tR\x15merchantEntitlementId\x12;\n" +
+	"\voccurred_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAt\x128\n" +
+	"\x18definitively_not_settled\x18\r \x01(\bR\x16definitivelyNotSettled\"\xe8\x02\n" +
 	"\x1fAdjustMerchantSettlementRequest\x12L\n" +
 	"\x06source\x18\x01 \x01(\v24.parstis.financial.common.v1.BusinessSourceReferenceR\x06source\x12'\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\x12\x1f\n" +
@@ -558,18 +617,20 @@ var file_financial_merchantsettlement_v1_merchant_settlement_proto_depIdxs = []i
 	6, // 0: parstis.financial.merchantsettlement.v1.ExecuteMerchantSettlementRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
 	7, // 1: parstis.financial.merchantsettlement.v1.ExecuteMerchantSettlementRequest.due_at:type_name -> google.protobuf.Timestamp
 	7, // 2: parstis.financial.merchantsettlement.v1.GetMerchantSettlementResponse.settled_at:type_name -> google.protobuf.Timestamp
-	6, // 3: parstis.financial.merchantsettlement.v1.AdjustMerchantSettlementRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
-	0, // 4: parstis.financial.merchantsettlement.v1.MerchantSettlementService.ExecuteMerchantSettlement:input_type -> parstis.financial.merchantsettlement.v1.ExecuteMerchantSettlementRequest
-	2, // 5: parstis.financial.merchantsettlement.v1.MerchantSettlementService.GetMerchantSettlement:input_type -> parstis.financial.merchantsettlement.v1.GetMerchantSettlementRequest
-	4, // 6: parstis.financial.merchantsettlement.v1.MerchantSettlementService.AdjustMerchantSettlement:input_type -> parstis.financial.merchantsettlement.v1.AdjustMerchantSettlementRequest
-	1, // 7: parstis.financial.merchantsettlement.v1.MerchantSettlementService.ExecuteMerchantSettlement:output_type -> parstis.financial.merchantsettlement.v1.ExecuteMerchantSettlementResponse
-	3, // 8: parstis.financial.merchantsettlement.v1.MerchantSettlementService.GetMerchantSettlement:output_type -> parstis.financial.merchantsettlement.v1.GetMerchantSettlementResponse
-	5, // 9: parstis.financial.merchantsettlement.v1.MerchantSettlementService.AdjustMerchantSettlement:output_type -> parstis.financial.merchantsettlement.v1.AdjustMerchantSettlementResponse
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	6, // 3: parstis.financial.merchantsettlement.v1.GetMerchantSettlementResponse.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	7, // 4: parstis.financial.merchantsettlement.v1.GetMerchantSettlementResponse.occurred_at:type_name -> google.protobuf.Timestamp
+	6, // 5: parstis.financial.merchantsettlement.v1.AdjustMerchantSettlementRequest.source:type_name -> parstis.financial.common.v1.BusinessSourceReference
+	0, // 6: parstis.financial.merchantsettlement.v1.MerchantSettlementService.ExecuteMerchantSettlement:input_type -> parstis.financial.merchantsettlement.v1.ExecuteMerchantSettlementRequest
+	2, // 7: parstis.financial.merchantsettlement.v1.MerchantSettlementService.GetMerchantSettlement:input_type -> parstis.financial.merchantsettlement.v1.GetMerchantSettlementRequest
+	4, // 8: parstis.financial.merchantsettlement.v1.MerchantSettlementService.AdjustMerchantSettlement:input_type -> parstis.financial.merchantsettlement.v1.AdjustMerchantSettlementRequest
+	1, // 9: parstis.financial.merchantsettlement.v1.MerchantSettlementService.ExecuteMerchantSettlement:output_type -> parstis.financial.merchantsettlement.v1.ExecuteMerchantSettlementResponse
+	3, // 10: parstis.financial.merchantsettlement.v1.MerchantSettlementService.GetMerchantSettlement:output_type -> parstis.financial.merchantsettlement.v1.GetMerchantSettlementResponse
+	5, // 11: parstis.financial.merchantsettlement.v1.MerchantSettlementService.AdjustMerchantSettlement:output_type -> parstis.financial.merchantsettlement.v1.AdjustMerchantSettlementResponse
+	9, // [9:12] is the sub-list for method output_type
+	6, // [6:9] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_financial_merchantsettlement_v1_merchant_settlement_proto_init() }

@@ -226,10 +226,40 @@ var privileges = []TablePrivilegePolicy{
 		UpdateColumns: []string{"status", "recoverable_amount_minor", "metadata", "updated_at"},
 	},
 	{
-		Schema: "bnpl", Table: "merchant_settlement_installments", Migration: PrivilegeMigration,
-		Description:   "Scheduled merchant payout shares; schedule identity and idempotency key are read-only, claim lease, payout lifecycle, FC evidence, and revised unpaid amount are column-granted.",
+		Schema: "bnpl", Table: "merchant_settlement_refund_inbox", Migration: PrivilegeMigration,
+		Description:   "Immutable authoritative refund payload; only retry and applied markers may update.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"amount_minor", "claim_owner", "claim_until", "financial_settlement_attempt_id", "financial_settlement_instruction_id", "last_error_code", "metadata", "status", "succeeded_at", "updated_at"},
+		UpdateColumns: []string{"applied_at", "next_attempt_at"},
+	},
+	{
+		Schema: "bnpl", Table: "merchant_settlement_adjustments", Migration: PrivilegeMigration,
+		Description:   "Immutable refund financial identity and amounts; only recovery lifecycle fields may update.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"authoritative_occurred_at", "authoritative_result_ref", "claim_generation", "financial_adjustment_id", "next_attempt_at", "state", "updated_at"},
+	},
+	{
+		Schema: "bnpl", Table: "merchant_settlement_installments", Migration: PrivilegeMigration,
+		Description: "Scheduled merchant payout shares; schedule identity, idempotency key, and failure revision attribution are read-only; " +
+			"claim lease, payout lifecycle, FC evidence, and revised unpaid amount are column-granted.",
+		Operations: []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{
+			"amount_minor",
+			"claim_generation",
+			"claim_owner",
+			"claim_until",
+			"dispatch_entitlement_id",
+			"dispatch_merchant_id",
+			"failed_at",
+			"financial_settlement_attempt_id",
+			"financial_settlement_instruction_id",
+			"last_error_code",
+			"last_reconciled_at",
+			"next_reconcile_at",
+			"reconcile_attempt_count",
+			"status",
+			"succeeded_at",
+			"updated_at",
+		},
 	},
 	{
 		Schema: "bnpl", Table: "payment_attempt_payers", Migration: PrivilegeMigration,
@@ -276,9 +306,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:7dd9876db772a208404b38da85b67bb376618f2c99a3bafd1e58e9545b0469f2"
+const PrivilegeMigrationSHA256 = "sha256:e5f5dabfadaa604b3be3854e1c0d09f733044d3de4260ca4caa22e774b1bff11"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:7dd9876db772a208404b38da85b67bb376618f2c99a3bafd1e58e9545b0469f2"
+const PermissionHistoryMigrationSHA256 = "sha256:e5f5dabfadaa604b3be3854e1c0d09f733044d3de4260ca4caa22e774b1bff11"

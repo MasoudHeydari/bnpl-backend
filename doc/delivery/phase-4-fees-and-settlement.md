@@ -1,5 +1,10 @@
 # Phase 4 delivery — Commission, Customer Fee & Settlement
 
+> Historical checkpoint. For the revised Phase 4 semantics, current verification
+> and remaining external dependencies, see the
+> [Phase 4 independent review](phase-4-independent-review.md) and
+> [coordination register](../coordination/README.md).
+
 **Status:** BNPL-side responsibilities complete. Do **not** start Phase 5 without
 an explicit instruction.
 

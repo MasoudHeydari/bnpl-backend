@@ -1,12 +1,13 @@
 package model
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 )
 
-// MerchantCommissionQuote pins the commission assessed for a contract before
-// the first Financial Core merchant entitlement call. Every retry of the
+// MerchantCommissionQuote freezes the commission and settlement rules at
+// Contract creation, before any Financial Core call. Every retry of the
 // entitlement call and the later activation record replay this exact quote, so
 // a policy change, removal, or fee-gate flip between attempts can never make
 // BNPL send or record a different merchant transaction fee than Financial
@@ -50,6 +51,11 @@ type MerchantCommissionQuote struct {
 	SettlementPolicyID      string `db:"settlement_policy_id" json:"settlement_policy_id"`
 	SettlementPolicyVersion string `db:"settlement_policy_version" json:"settlement_policy_version"`
 
+	// RelativeSchedule records the selected Jalali schedule before activation
+	// supplies the date anchor. SelectionEvidence records both assignment decisions.
+	RelativeSchedule  []AgreementSettlementTerm `db:"relative_schedule" json:"relative_schedule"`
+	SelectionEvidence json.RawMessage           `db:"selection_evidence" json:"selection_evidence"`
+
 	// CreatedAt is when the quote was pinned.
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 }
@@ -89,9 +95,53 @@ func (q MerchantCommissionQuote) Validate() error {
 		return fmt.Errorf("%s: %w: policy identities required", op, ErrInvalidMerchantCommission)
 	}
 
+	shares := make([]RateBPS, 0, len(q.RelativeSchedule))
+	for _, term := range q.RelativeSchedule {
+		if term.MonthOffset < 0 || term.DayOfMonth < 1 || term.DayOfMonth > 31 || term.ShareBPS == 0 {
+			return fmt.Errorf("%s: %w: frozen relative settlement schedule", op, ErrInvalidMerchantCommission)
+		}
+
+		shares = append(shares, term.ShareBPS)
+	}
+
+	if _, err = AllocateByShareBPS(0, shares); err != nil {
+		return fmt.Errorf("%s: %w: validate relative schedule shares: %w", op, ErrInvalidMerchantCommission, err)
+	}
+
+	if !q.validSelectionEvidence() {
+		return fmt.Errorf("%s: %w: commission and settlement assignment evidence is required", op, ErrInvalidMerchantCommission)
+	}
+
 	if q.CreatedAt.IsZero() {
 		return fmt.Errorf("%s: %w: created at required", op, ErrInvalidMerchantCommission)
 	}
 
 	return nil
+}
+
+func (q MerchantCommissionQuote) validSelectionEvidence() bool {
+	type selection struct {
+		Family     string    `json:"family"`
+		SelectedAt time.Time `json:"selection_timestamp"`
+		Denied     bool      `json:"denied"`
+		Selected   []struct {
+			AssignmentID  string `json:"assignment_id"`
+			PolicyID      string `json:"policy_id"`
+			PolicyVersion string `json:"policy_configuration_version"`
+		} `json:"selected"`
+	}
+
+	var entries []selection
+	if err := json.Unmarshal(q.SelectionEvidence, &entries); err != nil || len(entries) != 2 {
+		return false
+	}
+
+	matches := func(item selection, family, id, version string) bool {
+		return item.Family == family && !item.SelectedAt.IsZero() && !item.Denied &&
+			len(item.Selected) == 1 && item.Selected[0].AssignmentID != "" &&
+			item.Selected[0].PolicyID == id && item.Selected[0].PolicyVersion == version
+	}
+
+	return matches(entries[0], "merchant_commission", q.CommissionPolicyID, q.CommissionPolicyVersion) &&
+		matches(entries[1], "merchant_settlement", q.SettlementPolicyID, q.SettlementPolicyVersion)
 }

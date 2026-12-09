@@ -3670,6 +3670,10 @@ definitions:
         example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
         format: uuid
         type: string
+      contract_status:
+        allOf:
+        - $ref: '#/definitions/model.ContractStatus'
+        example: active
       created_at:
         example: "2026-08-09T12:00:00Z"
         type: string
@@ -3701,6 +3705,8 @@ definitions:
       net_settlement_amount_minor:
         example: 97500000
         type: integer
+      payout:
+        $ref: '#/definitions/merchantsettlementrs.settlementPayoutResponse'
       policy_id:
         example: merchant-settlement-default
         type: string
@@ -3710,6 +3716,10 @@ definitions:
       recoverable_amount_minor:
         example: 0
         type: integer
+      recovery:
+        $ref: '#/definitions/merchantsettlementrs.settlementRecoveryResponse'
+      revised_financial_terms:
+        $ref: '#/definitions/merchantsettlementrs.settlementRevisionResponse'
       status:
         allOf:
         - $ref: '#/definitions/model.MerchantSettlementPlanStatus'
@@ -3794,6 +3804,10 @@ definitions:
         example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
         format: uuid
         type: string
+      contract_status:
+        allOf:
+        - $ref: '#/definitions/model.ContractStatus'
+        example: active
       created_at:
         example: "2026-08-09T12:00:00Z"
         type: string
@@ -3819,9 +3833,15 @@ definitions:
       net_settlement_amount_minor:
         example: 97500000
         type: integer
+      payout:
+        $ref: '#/definitions/merchantsettlementrs.settlementPayoutResponse'
       recoverable_amount_minor:
         example: 0
         type: integer
+      recovery:
+        $ref: '#/definitions/merchantsettlementrs.settlementRecoveryResponse'
+      revised_financial_terms:
+        $ref: '#/definitions/merchantsettlementrs.settlementRevisionResponse'
       status:
         allOf:
         - $ref: '#/definitions/model.MerchantSettlementPlanStatus'
@@ -3910,6 +3930,41 @@ definitions:
         example: pending
       succeeded_at:
         type: string
+    type: object
+  merchantsettlementrs.settlementPayoutResponse:
+    properties:
+      authoritatively_paid_amount_minor:
+        type: integer
+      residual_payable_amount_minor:
+        type: integer
+      scheduled_amount_minor:
+        type: integer
+      unresolved_amount_minor:
+        type: integer
+    type: object
+  merchantsettlementrs.settlementRecoveryResponse:
+    properties:
+      accepted_amount_minor:
+        type: integer
+      cancellation_requires_review:
+        type: boolean
+      outstanding_amount_minor:
+        type: integer
+      requested_amount_minor:
+        type: integer
+      succeeded_amount_minor:
+        type: integer
+    type: object
+  merchantsettlementrs.settlementRevisionResponse:
+    properties:
+      commission_amount_minor:
+        type: integer
+      gross_amount_minor:
+        type: integer
+      manual_payable_amount_minor:
+        type: integer
+      net_amount_minor:
+        type: integer
     type: object
   merchantterminalrs.GetResponseSchema:
     properties:
@@ -21723,10 +21778,10 @@ paths:
       consumes:
       - application/json
       description: |-
-        Starts cancellation of an active BNPL contract owned by the authenticated customer (active → canceling).
+        New cancellation is deferred and returns 503 for an active contract owned by the authenticated customer.
         x-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer identity in path or body.
         Financial Core remains authoritative for canceling → canceled. This endpoint never marks a contract canceled.
-        Requires Idempotency-Key. A new request returns 202 only after Financial Core synchronously accepts the cancellation for processing; temporary handoff failures return 503 while durable retry remains scheduled. Exact replay returns 200.
+        Requires Idempotency-Key. Exact replay of an existing cancellation remains available and returns 200.
       parameters:
       - description: Stable authenticated subject identifier issued by Identity Service
           (customer_profiles.external_subject_id)

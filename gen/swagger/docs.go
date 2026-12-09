@@ -23363,7 +23363,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Starts cancellation of an active BNPL contract owned by the authenticated customer (active → canceling).\nx-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer identity in path or body.\nFinancial Core remains authoritative for canceling → canceled. This endpoint never marks a contract canceled.\nRequires Idempotency-Key. A new request returns 202 only after Financial Core synchronously accepts the cancellation for processing; temporary handoff failures return 503 while durable retry remains scheduled. Exact replay returns 200.",
+                "description": "New cancellation is deferred and returns 503 for an active contract owned by the authenticated customer.\nx-auth-subject-id is the stable Identity Service subject ID (customer_profiles.external_subject_id). Do not send customer identity in path or body.\nFinancial Core remains authoritative for canceling → canceled. This endpoint never marks a contract canceled.\nRequires Idempotency-Key. Exact replay of an existing cancellation remains available and returns 200.",
                 "consumes": [
                     "application/json"
                 ],
@@ -39154,6 +39154,14 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
                 },
+                "contract_status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.ContractStatus"
+                        }
+                    ],
+                    "example": "active"
+                },
                 "created_at": {
                     "type": "string",
                     "example": "2026-08-09T12:00:00Z"
@@ -39198,6 +39206,9 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 97500000
                 },
+                "payout": {
+                    "$ref": "#/definitions/merchantsettlementrs.settlementPayoutResponse"
+                },
                 "policy_id": {
                     "type": "string",
                     "example": "merchant-settlement-default"
@@ -39209,6 +39220,12 @@ const docTemplate = `{
                 "recoverable_amount_minor": {
                     "type": "integer",
                     "example": 0
+                },
+                "recovery": {
+                    "$ref": "#/definitions/merchantsettlementrs.settlementRecoveryResponse"
+                },
+                "revised_financial_terms": {
+                    "$ref": "#/definitions/merchantsettlementrs.settlementRevisionResponse"
                 },
                 "status": {
                     "allOf": [
@@ -39337,6 +39354,14 @@ const docTemplate = `{
                     "format": "uuid",
                     "example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
                 },
+                "contract_status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.ContractStatus"
+                        }
+                    ],
+                    "example": "active"
+                },
                 "created_at": {
                     "type": "string",
                     "example": "2026-08-09T12:00:00Z"
@@ -39373,9 +39398,18 @@ const docTemplate = `{
                     "type": "integer",
                     "example": 97500000
                 },
+                "payout": {
+                    "$ref": "#/definitions/merchantsettlementrs.settlementPayoutResponse"
+                },
                 "recoverable_amount_minor": {
                     "type": "integer",
                     "example": 0
+                },
+                "recovery": {
+                    "$ref": "#/definitions/merchantsettlementrs.settlementRecoveryResponse"
+                },
+                "revised_financial_terms": {
+                    "$ref": "#/definitions/merchantsettlementrs.settlementRevisionResponse"
                 },
                 "status": {
                     "allOf": [
@@ -39507,6 +39541,60 @@ const docTemplate = `{
                 },
                 "succeeded_at": {
                     "type": "string"
+                }
+            }
+        },
+        "merchantsettlementrs.settlementPayoutResponse": {
+            "type": "object",
+            "properties": {
+                "authoritatively_paid_amount_minor": {
+                    "type": "integer"
+                },
+                "residual_payable_amount_minor": {
+                    "type": "integer"
+                },
+                "scheduled_amount_minor": {
+                    "type": "integer"
+                },
+                "unresolved_amount_minor": {
+                    "type": "integer"
+                }
+            }
+        },
+        "merchantsettlementrs.settlementRecoveryResponse": {
+            "type": "object",
+            "properties": {
+                "accepted_amount_minor": {
+                    "type": "integer"
+                },
+                "cancellation_requires_review": {
+                    "type": "boolean"
+                },
+                "outstanding_amount_minor": {
+                    "type": "integer"
+                },
+                "requested_amount_minor": {
+                    "type": "integer"
+                },
+                "succeeded_amount_minor": {
+                    "type": "integer"
+                }
+            }
+        },
+        "merchantsettlementrs.settlementRevisionResponse": {
+            "type": "object",
+            "properties": {
+                "commission_amount_minor": {
+                    "type": "integer"
+                },
+                "gross_amount_minor": {
+                    "type": "integer"
+                },
+                "manual_payable_amount_minor": {
+                    "type": "integer"
+                },
+                "net_amount_minor": {
+                    "type": "integer"
                 }
             }
         },

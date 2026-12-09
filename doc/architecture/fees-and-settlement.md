@@ -1,5 +1,7 @@
 # Phase 4 — Merchant Commission, Customer Fee & Settlement
 
+**Phase 4: APPROVED IN REDUCED SCOPE.** The purchase, commission, financing fee and normal settlement flow are in scope. Financial Core contracts and real integration remain release gates. New active contract cancellation, standalone Refund, new recovery dispatch and entitlement reversal are deferred. Historical results and exact cancellation replay remain supported. The scheduled settlement job continues processing payouts and authoritative existing results but only observes earlier recovery attempts; it leaves unclaimed recovery untouched. Descriptions of deferred flows below are retained design history, not enabled capabilities. See the [closure decision](../delivery/phase-4-independent-review.md#closure-decision).
+
 English architecture. Persian summary:
 [`fees-and-settlement.fa.md`](fees-and-settlement.fa.md).
 
@@ -41,15 +43,17 @@ RecordMerchantEntitlement fields (proposed semantics):
 FC must **not** subtract commission again when executing a settlement
 instruction that already carries the net amount.
 
-**Production gate:** until FC confirms Option A, BNPL must not send non-zero
-`merchant_transaction_fee_amount_minor` on the live adapter. Do not silently
-zero commission to bypass the gate — fail closed or keep the feature flag off.
-Accounting of commission in FC ledgers is FC’s responsibility.
+**Production gate:** until FC confirms Option A, BNPL must not send a non-zero
+merchant fee to the live adapter. The execution gate does not change or remove
+the mandatory frozen quote. A zero commission must come from an effective,
+explicit zero-rate policy. FC owns accounting and money movement.
 
 ## Settlement schedule
 
-- **Anchor:** authoritative Contract activation instant (FC-confirmed recognition),
-  not checkout create and not Kafka/retry wall clock for rewriting the month.
+- **Anchor:** the original FC payment `PaidAt` for initial-payment purchases;
+  FC’s immutable `recognized_at` on merchant-funding purchases. Missing or
+  invalid recognition evidence leaves merchant funding unresolved. Never
+  substitute response, retry, Kafka delivery, or local time.
 - **Calendar:** Jalali day-of-month via `pkg/core/calendar/jalali`, business
   location `Asia/Tehran`, Clock abstraction.
 - **Current default policy:** due on day **5** of Jalali month
@@ -63,7 +67,8 @@ Accounting of commission in FC ledgers is FC’s responsibility.
 
 ## Tables
 
-- `merchant_commissions` — assessed commission snapshot per contract
+- `merchant_commission_quotes` — original selected commission, schedule and policy evidence
+- `merchant_commissions` — recognized commission snapshot per contract
 - `merchant_settlement_plans` — gross/commission/net + policy/agreement refs
 - `merchant_settlement_installments` — shares, due_at, claim lease, FC ids,
   idempotency key
@@ -72,23 +77,41 @@ Customer fees continue to use `installment_charges` (`bnpl_fee`).
 
 ## Lifecycle
 
-1. Offer/decision may stamp customer fee rates into installment drafts.
-2. On FC-authoritative activation: assess commission, create settlement plan +
-   installments, record entitlement (gated fee field).
-3. Settlement task claims due installments (`SKIP LOCKED`), calls FC outside TX,
-   reconciles authoritative results. Success of RPC ≠ settled money.
-4. Cancel before any successful/in-flight settlement: reverse entitlement per FC,
-   cancel plan/unpaid installments; keep history.
-5. Refund: recompute using **original** rates; adjust unpaid lines; never rewrite
-   successful installment amounts; overpayment → recoverable obligation recorded
-   for FC recovery (no parallel BNPL ledger, no silent cross-purchase offset).
+1. Decision freezes the customer financing fees on the installment snapshots.
+2. Contract origination selects and freezes merchant commission and settlement
+   terms atomically with the contract. Missing policies fail closed. Record a
+   zero quote too when explicitly authorized by policy.
+3. At authoritative activation, use the frozen terms to derive actual due
+   dates; activation never reselects an assignment. A zero-value share is not
+   an instruction to transfer money.
+4. A worker claims due installments with a lease generation. Persist the
+   external payload identity before RPC. Read acknowledged or unresolved
+   results on a separately scheduled, bounded reconciliation queue. Transport
+   acceptance, timeout, and unknown outcomes are not financial success.
+5. A confirmed refund revision uses the original rate and durable immutable
+   history. Previously successful payouts are not edited. A recovery claim is
+   not proof of recovery; only an authoritative FC result confirms it.
+
+The latest binding and outstanding cross-team checks are in the
+[Financial Core coordination register](../coordination/financial-core/README.md).
+The proposed wire changes are not evidence of live service support.
+
+### Dispatch recovery and economic disposition
+
+- The durable sent row preserves the original installment, financial key and payload before RPC. The execution worker and reconciliation keep their fences separate from verified Financial Core evidence. An absent/unknown lookup is not negative proof. Real retry requires a confirmed, key-scoped fenced absence or an exact-key/payload replay guarantee; otherwise reconcile and raise the item for review, leaving the debt visible.
+- A net-zero plan records its frozen schedule and commission in the activation transaction and completes only after local obligations are settled by the zero-transfer disposition. No zero payout or fabricated success timestamp exists.
+- Historical payout success is immutable. Commercial contract cancellation, settled amount, unsettled schedule, unresolved instruction, and remaining residual payable are distinct. A definitive dispatch failure leaves the commercial residual visible; a completed schedule does not imply confirmed recovery.
+- Refund and cancellation serialize locally; unresolved or successful Recovery cannot be assumed already included in a new reversal. Confirmed results for earlier operations remain admissible. Financial Core agreement on overlap and finality is still pending; see [FC-005](../coordination/financial-core/README.md#fc-005) and [FC-008](../coordination/financial-core/README.md#fc-008).
 
 ## HTTP API (read-only)
 
 Package `pkg/adapter/restful/gin/merchantsettlementrs`, backed by
-`merchantsettlementuc.Reader`. The reader works regardless of
-`merchant_settlement.assessment_enabled`: while assessment is off no commission
-or plan exists, so these routes return 404 for the missing resource.
+`merchantsettlementuc.Reader`. Authorization, plan, installments, and refund
+summary are read in one read-only database snapshot. Original monetary
+amounts remain in their original fields. `revised_financial_terms` is present
+when a revision exists; `recovery` separately reports requested, accepted,
+authoritatively succeeded, and outstanding amounts. Acceptance can overlap
+success; it is not an amount to add to success.
 
 | Surface | Route | Permission |
 | --- | --- | --- |
@@ -111,6 +134,14 @@ or plan exists, so these routes return 404 for the missing resource.
 - These endpoints only read; there are no write endpoints for commission or
   settlement. Changes go through activation, cancel, refund, and the settlement
   task.
+
+The same settlement plan response now includes `contract_status` and a `payout`
+object: authoritative paid, scheduled, unresolved, and residual payable
+amounts. `status` remains the settlement plan state; a completed plan may
+belong to a canceled contract and still show its payments. A recovery intent
+without a dispatch claim is not a requested transfer; a requested transfer
+is not an accepted or confirmed one. Accepted amounts never reduce
+outstanding recovery by themselves.
 
 ## BusinessPartner repayment
 

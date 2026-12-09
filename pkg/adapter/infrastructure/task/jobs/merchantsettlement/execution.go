@@ -2,6 +2,7 @@ package merchantsettlement
 
 import (
 	"context"
+	"errors"
 
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/task"
@@ -18,7 +19,11 @@ func Execution(
 	traceProvider trace.Provider,
 ) task.Job {
 	return func(ctx context.Context) error {
-		out, err := uc.ProcessDue(trace.EnsureIdentifiers(ctx, traceProvider))
+		ctx = trace.EnsureIdentifiers(ctx, traceProvider)
+		out, err := uc.ProcessDue(ctx)
+		// Preserve authoritative refund intake and status lookup, but do not
+		// dispatch new recovery instructions before the Financial Core contract is ready.
+		err = errors.Join(err, uc.ProcessAuthoritativeRefunds(ctx), uc.ReconcileRecoveries(ctx))
 		if err != nil {
 			logger.With(
 				"error",
@@ -49,6 +54,8 @@ func Execution(
 			out.Unresolved,
 			"mismatched_count",
 			out.Mismatched,
+			"manual_review_count",
+			out.ManualReview,
 		)
 
 		if out.NotSupported {

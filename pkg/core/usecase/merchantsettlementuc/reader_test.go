@@ -16,24 +16,45 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
 
+type adjustmentSummaryFixture struct {
+	repo.MerchantSettlementAdjustmentTxQueryer
+}
+
+func (f adjustmentSummaryFixture) Tx(repo.Tx) repo.MerchantSettlementAdjustmentTxQueryer {
+	return f
+}
+
+func (f adjustmentSummaryFixture) SummaryByPlanID(context.Context, model.MerchantSettlementPlanID) (model.MerchantSettlementAdjustmentSummary, error) {
+	return model.MerchantSettlementAdjustmentSummary{}, nil
+}
+
 type readerHarness struct {
 	reader *merchantsettlementuc.Reader
 
-	commissionQ  *mock.MerchantCommissionConnQueryer
-	planQ        *mock.MerchantSettlementPlanConnQueryer
-	installmentQ *mock.MerchantSettlementInstallmentConnQueryer
-	contractQ    *mock.ContractConnQueryer
-	profileQ     *mock.MerchantProfileConnQueryer
+	commissionQ  *mock.MerchantCommissionTxQueryer
+	planQ        *mock.MerchantSettlementPlanTxQueryer
+	installmentQ *mock.MerchantSettlementInstallmentTxQueryer
+	contractQ    *mock.ContractTxQueryer
+	profileQ     *mock.MerchantProfileTxQueryer
 }
 
 func newReaderHarness(t *testing.T) *readerHarness {
 	t.Helper()
 
 	pool := mock.NewPool(t)
+	conn := mock.NewConn(t)
+	tx := mock.NewTx(t)
+	conn.EXPECT().
+		ReadSnapshot(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, fn repo.TxHandler) error {
+			return fn(ctx, tx)
+		}).
+		Maybe()
+
 	pool.EXPECT().
 		Conn(testifymock.Anything, testifymock.Anything).
 		RunAndReturn(func(ctx context.Context, fn repo.ConnHandler) error {
-			return fn(ctx, nil)
+			return fn(ctx, conn)
 		}).
 		Maybe()
 
@@ -44,20 +65,28 @@ func newReaderHarness(t *testing.T) *readerHarness {
 	profile := mock.NewMerchantProfile(t)
 
 	h := &readerHarness{
-		commissionQ:  mock.NewMerchantCommissionConnQueryer(t),
-		planQ:        mock.NewMerchantSettlementPlanConnQueryer(t),
-		installmentQ: mock.NewMerchantSettlementInstallmentConnQueryer(t),
-		contractQ:    mock.NewContractConnQueryer(t),
-		profileQ:     mock.NewMerchantProfileConnQueryer(t),
+		commissionQ:  mock.NewMerchantCommissionTxQueryer(t),
+		planQ:        mock.NewMerchantSettlementPlanTxQueryer(t),
+		installmentQ: mock.NewMerchantSettlementInstallmentTxQueryer(t),
+		contractQ:    mock.NewContractTxQueryer(t),
+		profileQ:     mock.NewMerchantProfileTxQueryer(t),
 	}
 
-	commission.EXPECT().Conn(testifymock.Anything).Return(h.commissionQ).Maybe()
-	plan.EXPECT().Conn(testifymock.Anything).Return(h.planQ).Maybe()
-	installment.EXPECT().Conn(testifymock.Anything).Return(h.installmentQ).Maybe()
-	contract.EXPECT().Conn(testifymock.Anything).Return(h.contractQ).Maybe()
-	profile.EXPECT().Conn(testifymock.Anything).Return(h.profileQ).Maybe()
+	commission.EXPECT().Tx(tx).Return(h.commissionQ).Maybe()
+	plan.EXPECT().Tx(tx).Return(h.planQ).Maybe()
+	installment.EXPECT().Tx(tx).Return(h.installmentQ).Maybe()
+	contract.EXPECT().Tx(tx).Return(h.contractQ).Maybe()
+	profile.EXPECT().Tx(tx).Return(h.profileQ).Maybe()
 
-	reader, err := merchantsettlementuc.NewReader(pool, commission, plan, installment, contract, profile)
+	reader, err := merchantsettlementuc.NewReader(
+		pool,
+		commission,
+		plan,
+		installment,
+		adjustmentSummaryFixture{},
+		contract,
+		profile,
+	)
 	require.NoError(t, err)
 
 	h.reader = reader
@@ -68,8 +97,33 @@ func newReaderHarness(t *testing.T) *readerHarness {
 func TestNewReader_RequiresDependencies(t *testing.T) {
 	t.Parallel()
 
-	_, err := merchantsettlementuc.NewReader(nil, nil, nil, nil, nil, nil)
+	_, err := merchantsettlementuc.NewReader(
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
 	require.Error(t, err)
+}
+
+func TestNewReader_RejectsTypedNilAdjustmentRepository(t *testing.T) {
+	t.Parallel()
+
+	var missing *adjustmentSummaryFixture
+
+	_, err := merchantsettlementuc.NewReader(
+		mock.NewPool(t),
+		mock.NewMerchantCommission(t),
+		mock.NewMerchantSettlementPlan(t),
+		mock.NewMerchantSettlementInstallment(t),
+		missing,
+		mock.NewContract(t),
+		mock.NewMerchantProfile(t),
+	)
+	require.ErrorContains(t, err, "adjustment repositories are required")
 }
 
 func TestReader_Admin_UnknownContractIsContractNotFound(t *testing.T) {
@@ -162,16 +216,17 @@ func TestReader_Admin_PlanReturnsInstallments(t *testing.T) {
 	contractID := model.ContractID(uuid.New())
 	planID := model.MerchantSettlementPlanID(uuid.New())
 	rows := []model.MerchantSettlementInstallment{
-		{ID: model.MerchantSettlementInstallmentID(uuid.New()), PlanID: planID, Sequence: 1},
-		{ID: model.MerchantSettlementInstallmentID(uuid.New()), PlanID: planID, Sequence: 2},
+		{PlanID: planID, Sequence: 1, AmountMinor: 400, Status: model.SucceededMerchantSettlementInstallmentStatus},
+		{PlanID: planID, Sequence: 2, AmountMinor: 200, Status: model.SentMerchantSettlementInstallmentStatus},
+		{PlanID: planID, Sequence: 3, AmountMinor: 300, Status: model.AdjustedMerchantSettlementInstallmentStatus},
 	}
 
 	h.contractQ.EXPECT().
 		GetByID(testifymock.Anything, contractID).
-		Return(model.Contract{ID: contractID}, nil)
+		Return(model.Contract{ID: contractID, Status: model.ActiveContractStatus}, nil)
 	h.planQ.EXPECT().
 		GetByContractID(testifymock.Anything, contractID).
-		Return(model.MerchantSettlementPlan{ID: planID, ContractID: contractID}, nil)
+		Return(model.MerchantSettlementPlan{ID: planID, ContractID: contractID, NetSettlementAmountMinor: 1_000}, nil)
 	h.installmentQ.EXPECT().
 		ListByPlanID(testifymock.Anything, planID).
 		Return(rows, nil)
@@ -179,6 +234,13 @@ func TestReader_Admin_PlanReturnsInstallments(t *testing.T) {
 	view, err := h.reader.GetSettlementPlanByContractID(context.Background(), contractID)
 	require.NoError(t, err)
 	require.Equal(t, rows, view.Installments)
+	require.Equal(t, model.ActiveContractStatus, view.ContractStatus)
+	require.Equal(t, merchantsettlementuc.SettlementPayoutView{
+		AuthoritativelyPaidAmountMinor: 400,
+		ScheduledAmountMinor:           300,
+		UnresolvedAmountMinor:          200,
+		ResidualPayableAmountMinor:     100,
+	}, view.Payout)
 }
 
 func TestReader_Merchant_OtherMerchantContractIsContractNotFound(t *testing.T) {

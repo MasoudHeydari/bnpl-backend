@@ -125,6 +125,24 @@ func (in EvidenceInput) freeze() (policyEvidence, error) {
 	return entry, err
 }
 
+// MarshalSelectionEvidence freezes an authoritative selection for a durable
+// business event that is not itself a Decision, such as contract origination.
+func MarshalSelectionEvidence(inputs ...EvidenceInput) (json.RawMessage, error) {
+	const op = "policymanagementuc.MarshalSelectionEvidence"
+
+	entries := make([]policyEvidence, 0, len(inputs))
+	for _, input := range inputs {
+		entry, err := input.freeze()
+		if err != nil {
+			return nil, fmt.Errorf("%s: freeze selection evidence: %w", op, err)
+		}
+
+		entries = append(entries, entry)
+	}
+
+	return json.Marshal(entries)
+}
+
 // RecordSelectionEvidence records one evidence document in the Decision's TX.
 // It groups all contributing families on that Decision rather than creating a
 // separate Decision per candidate or per installment.

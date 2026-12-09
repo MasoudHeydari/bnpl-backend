@@ -24,6 +24,8 @@ const quoteColumns = `
 	commission_policy_version,
 	settlement_policy_id,
 	settlement_policy_version,
+	relative_schedule,
+	selection_evidence,
 	created_at
 `
 
@@ -78,9 +80,11 @@ INSERT INTO merchant_commission_quotes (
 	commission_policy_version,
 	settlement_policy_id,
 	settlement_policy_version,
+	relative_schedule,
+	selection_evidence,
 	created_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 ON CONFLICT (contract_id) DO NOTHING
 RETURNING` + quoteColumns
 
@@ -102,6 +106,8 @@ RETURNING` + quoteColumns
 		quote.CommissionPolicyVersion,
 		quote.SettlementPolicyID,
 		quote.SettlementPolicyVersion,
+		quote.RelativeSchedule,
+		quote.SelectionEvidence,
 		quote.CreatedAt,
 	)
 	if err == nil {

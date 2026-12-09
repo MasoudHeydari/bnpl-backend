@@ -40,23 +40,41 @@ func (r *Runtime) CurrentMerchantCommission(
 	tx repo.Tx,
 	query MerchantCommissionQuery,
 ) (merchantcommission.Evaluator, policy.Ref, error) {
-	const op = "policymanagementuc.Runtime.CurrentMerchantCommission"
+	selected, ref, _, err := r.CurrentMerchantCommissionWithEvidence(ctx, tx, query)
+
+	return selected, ref, err
+}
+
+// CurrentMerchantCommissionWithEvidence returns the evaluator and the same
+// selection's provenance, held under the policy-family revision fence.
+func (r *Runtime) CurrentMerchantCommissionWithEvidence(
+	ctx context.Context,
+	tx repo.Tx,
+	query MerchantCommissionQuery,
+) (merchantcommission.Evaluator, policy.Ref, EvidenceInput, error) {
+	const op = "policymanagementuc.Runtime.CurrentMerchantCommissionWithEvidence"
 
 	facts := merchantcommission.Facts(query.PurchaseChannel, query.FinancingPlanCode, query.MerchantProfileID)
 
-	candidate, err := r.Resolve(ctx, tx, merchantcommission.FamilyCode, facts, merchantProfileScopes(query.MerchantProfileID)...)
+	candidate, evidence, err := r.selectForEvidence(
+		ctx,
+		tx,
+		merchantcommission.FamilyCode,
+		facts,
+		merchantProfileScopes(query.MerchantProfileID)...,
+	)
 	if err != nil {
-		return nil, policy.Ref{}, fmt.Errorf("%s: resolve: %w", op, err)
+		return nil, policy.Ref{}, EvidenceInput{}, fmt.Errorf("%s: resolve: %w", op, err)
 	}
 
 	ref := policy.Ref{ID: candidate.PolicyID, Version: candidate.Version}
 
 	selected, err := dynamicpolicy.BuildCandidate[merchantcommission.Evaluator](r.registry, candidate, nil)
 	if err != nil {
-		return nil, policy.Ref{}, fmt.Errorf("%s: bind policy: %w", op, err)
+		return nil, policy.Ref{}, EvidenceInput{}, fmt.Errorf("%s: bind policy: %w", op, err)
 	}
 
-	return selected, ref, nil
+	return selected, ref, evidence, nil
 }
 
 // CurrentMerchantSettlement resolves merchant_settlement for one merchant.
@@ -66,23 +84,41 @@ func (r *Runtime) CurrentMerchantSettlement(
 	tx repo.Tx,
 	query MerchantSettlementQuery,
 ) (merchantsettlement.Evaluator, policy.Ref, error) {
-	const op = "policymanagementuc.Runtime.CurrentMerchantSettlement"
+	selected, ref, _, err := r.CurrentMerchantSettlementWithEvidence(ctx, tx, query)
+
+	return selected, ref, err
+}
+
+// CurrentMerchantSettlementWithEvidence returns the evaluator and the same
+// selection's provenance, held under the policy-family revision fence.
+func (r *Runtime) CurrentMerchantSettlementWithEvidence(
+	ctx context.Context,
+	tx repo.Tx,
+	query MerchantSettlementQuery,
+) (merchantsettlement.Evaluator, policy.Ref, EvidenceInput, error) {
+	const op = "policymanagementuc.Runtime.CurrentMerchantSettlementWithEvidence"
 
 	facts := merchantsettlement.Facts(query.MerchantProfileID, query.FinancingPlanCode)
 
-	candidate, err := r.Resolve(ctx, tx, merchantsettlement.FamilyCode, facts, merchantProfileScopes(query.MerchantProfileID)...)
+	candidate, evidence, err := r.selectForEvidence(
+		ctx,
+		tx,
+		merchantsettlement.FamilyCode,
+		facts,
+		merchantProfileScopes(query.MerchantProfileID)...,
+	)
 	if err != nil {
-		return nil, policy.Ref{}, fmt.Errorf("%s: resolve: %w", op, err)
+		return nil, policy.Ref{}, EvidenceInput{}, fmt.Errorf("%s: resolve: %w", op, err)
 	}
 
 	ref := policy.Ref{ID: candidate.PolicyID, Version: candidate.Version}
 
 	selected, err := dynamicpolicy.BuildCandidate[merchantsettlement.Evaluator](r.registry, candidate, nil)
 	if err != nil {
-		return nil, policy.Ref{}, fmt.Errorf("%s: bind policy: %w", op, err)
+		return nil, policy.Ref{}, EvidenceInput{}, fmt.Errorf("%s: bind policy: %w", op, err)
 	}
 
-	return selected, ref, nil
+	return selected, ref, evidence, nil
 }
 
 // HistoricalMerchantCommission loads the published merchant_commission version

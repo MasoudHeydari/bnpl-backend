@@ -234,6 +234,26 @@ func TestSimulateMerchantSettlementReturnsSchedule(t *testing.T) {
 	require.EqualValues(t, 10000, out.Items[0].ShareBPS)
 }
 
+func TestMerchantSettlementActivationDateIsNotAnAssignmentFact(t *testing.T) {
+	uc := newSimulationUseCase(t)
+	family, ok := uc.registry.Family(merchantsettlement.FamilyCode)
+	require.True(t, ok)
+	require.NotContains(t, family.Fields, "activation_at")
+
+	input := SimulationInput{
+		Facts: facts(t, map[string]any{
+			"activation_at": "not-a-date",
+		}),
+		Configuration: json.RawMessage(`{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`),
+	}
+	_, err := uc.Simulate(merchantsettlement.FamilyCode, input)
+	require.ErrorContains(t, err, "activation_at must be RFC3339")
+
+	input.Conditions = json.RawMessage(`{"field":"activation_at","operator":"eq","value":"2025-11-06T15:30:00+03:30"}`)
+	_, err = uc.Simulate(merchantsettlement.FamilyCode, input)
+	require.ErrorContains(t, err, "activation_at")
+}
+
 func TestFamiliesExposeComposition(t *testing.T) {
 	uc := newSimulationUseCase(t)
 

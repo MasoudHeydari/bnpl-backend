@@ -83,10 +83,10 @@ func TestPostgreSQLRepayment_RejectsSecondPaymentAfterPaid(t *testing.T) {
 	customer, installment := f.seed(t)
 	f.settleFixture(t, installment, f.now.Add(-time.Hour))
 
-	f.exec(t, `UPDATE contracts SET financial_merchant_entitlement_id='entitlement-1' WHERE customer_id=$1`, customer)
 	var contract model.ContractID
 	var externalSubjectID model.ExternalSubjectID
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT contract_id FROM installments WHERE id=$1`, installment).Scan(&contract))
+	f.pinMerchantRecognition(t, contract, "entitlement-1")
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT external_subject_id FROM customer_profiles WHERE id=$1`, customer).Scan(&externalSubjectID))
 	uc, e := installmentrepaymentuc.New(
 		f.pool,
@@ -113,6 +113,38 @@ func TestPostgreSQLRepayment_RejectsSecondPaymentAfterPaid(t *testing.T) {
 	_, e = uc.CreatePaymentAttempt(ctx, input)
 	require.Error(t, e)
 	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM payment_attempts WHERE installment_id=$1`, installment))
+}
+
+// pinMerchantRecognition attaches synthetic Financial Core evidence only
+// after a coherent frozen quote has been committed by the test fixture.
+func (f *collectionsFixture) pinMerchantRecognition(t *testing.T, contract model.ContractID, entitlement string) {
+	t.Helper()
+
+	f.exec(t, `
+        INSERT INTO merchant_commission_quotes (
+            contract_id, merchant_profile_id, purchase_channel, financing_plan_code,
+            gross_purchase_amount_minor, commission_rate_bps, commission_amount_minor, used_default_rate,
+            currency, commission_policy_id, commission_policy_version, settlement_policy_id, settlement_policy_version,
+            relative_schedule, selection_evidence
+        )
+        SELECT id, merchant_profile_id, purchase_channel, financing_plan_code,
+            requested_amount_minor, 0, 0, false, currency, 'fixture-commission', 'v1', 'fixture-settlement', 'v1',
+            '[{"month_offset":1,"day_of_month":10,"share_bps":10000}]',
+            jsonb_build_array(
+                jsonb_build_object('family','merchant_commission','selection_timestamp',created_at,'denied',false,'selected',
+                    jsonb_build_array(jsonb_build_object('assignment_id','collections-fixture-commission',
+                        'policy_id','fixture-commission','policy_configuration_version','v1'))),
+                jsonb_build_object('family','merchant_settlement','selection_timestamp',created_at,'denied',false,'selected',
+                    jsonb_build_array(jsonb_build_object('assignment_id','collections-fixture-settlement',
+                        'policy_id','fixture-settlement','policy_configuration_version','v1')))
+            )
+        FROM contracts WHERE id=$1`, contract)
+	f.exec(
+		t,
+		`UPDATE contracts SET financial_merchant_entitlement_id=$2 WHERE id=$1`,
+		contract,
+		entitlement,
+	)
 }
 
 // Only the external monetary port is faked; assert the generic FC contract
@@ -165,7 +197,8 @@ func testFullCommandSettlement(t *testing.T, restricted bool) {
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT id,contract_id FROM installments WHERE customer_id=$1 AND id<>$2`, customer, first).Scan(&target, &contract))
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT external_subject_id FROM customer_profiles WHERE id=$1`, customer).Scan(&externalSubjectID))
 	f.exec(t, `UPDATE installments SET due_at=$2,grace_period_days=0 WHERE id=$1`, target, f.now.Add(-48*time.Hour))
-	f.exec(t, `UPDATE contracts SET requested_amount_minor=200,approved_financed_amount_minor=200,remaining_principal_amount_minor=100,financial_merchant_entitlement_id='entitlement-complete' WHERE id=$1`, contract)
+	f.exec(t, `UPDATE contracts SET requested_amount_minor=200,approved_financed_amount_minor=200,remaining_principal_amount_minor=100 WHERE id=$1`, contract)
+	f.pinMerchantRecognition(t, contract, "entitlement-complete")
 	f.exec(t, `UPDATE credit_accounts SET limit_amount_minor=1000,exposure_amount_minor=100 WHERE customer_id=$1`, customer)
 	f.exec(t, `INSERT INTO installment_charges(installment_id,charge_type,charge_status,amount_minor,currency,payer_type,recipient_type,policy_id,policy_version,assessed_at,metadata) VALUES($1,'late_fee','applied',20,'IRR','customer','platform','test','v1',$2,'{}'),($1,'discount','applied',10,'IRR','customer','platform','test','v1',$2,'{}')`, target, f.now)
 	individualDeny := f.denyAllocationForInstallment(t, target)

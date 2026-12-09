@@ -26,6 +26,8 @@ type record struct {
 	net           int64
 	currency      string
 	settledAt     *time.Time
+	occurredAt    *time.Time
+	execute       merchantsettlement.ExecuteInput
 }
 
 var _ merchantsettlement.Client = (*Client)(nil)
@@ -59,11 +61,11 @@ func (c *Client) Execute(_ context.Context, input merchantsettlement.ExecuteInpu
 	instructionID := uuid.NewString()
 	attemptID := uuid.NewString()
 	status := merchantsettlement.StatusAccepted
+	now := time.Now().UTC()
 	var settledAt *time.Time
 
 	if c.Succeed {
 		status = merchantsettlement.StatusSucceeded
-		now := time.Now().UTC()
 		settledAt = &now
 	} else {
 		status = merchantsettlement.StatusFailed
@@ -76,6 +78,8 @@ func (c *Client) Execute(_ context.Context, input merchantsettlement.ExecuteInpu
 		net:           input.NetAmountMinor,
 		currency:      input.Currency,
 		settledAt:     settledAt,
+		occurredAt:    &now,
+		execute:       input,
 	}
 
 	return merchantsettlement.ExecuteResult{
@@ -94,13 +98,20 @@ func (c *Client) GetStatus(_ context.Context, input merchantsettlement.GetStatus
 		if (input.IdempotencyKey != "" && key == input.IdempotencyKey) ||
 			(input.InstructionID != "" && rec.instructionID == input.InstructionID) {
 			return merchantsettlement.GetStatusResult{
-				InstructionID:  rec.instructionID,
-				AttemptID:      rec.attemptID,
-				Status:         rec.status,
-				FailureCode:    c.FailCode,
-				SettledAt:      rec.settledAt,
-				NetAmountMinor: rec.net,
-				Currency:       rec.currency,
+				InstructionID:          rec.instructionID,
+				AttemptID:              rec.attemptID,
+				Status:                 rec.status,
+				FailureCode:            c.FailCode,
+				SettledAt:              rec.settledAt,
+				NetAmountMinor:         rec.net,
+				Currency:               rec.currency,
+				IdempotencyKey:         rec.execute.IdempotencyKey,
+				SourceType:             rec.execute.SourceType,
+				SourceID:               rec.execute.SourceID,
+				ExternalMerchantID:     rec.execute.ExternalMerchantID,
+				MerchantEntitlementID:  rec.execute.MerchantEntitlementID,
+				OccurredAt:             rec.occurredAt,
+				DefinitivelyNotSettled: rec.status == merchantsettlement.StatusFailed,
 			}, nil
 		}
 	}

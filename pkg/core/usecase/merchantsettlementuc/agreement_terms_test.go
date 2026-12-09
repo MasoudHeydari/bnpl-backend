@@ -11,6 +11,7 @@ import (
 
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -85,8 +86,8 @@ func fixtureSignedTerms(t *testing.T, policies *fakePolicies, at time.Time) json
 				{Sequence: 4, DueKind: model.MonthsAfterPurchaseFinancingDue, Months: 3},
 			}},
 			CommissionAtIssueBPS: rate.RateBPS,
-			CommissionMinBPS:     bounds.min,
-			CommissionMaxBPS:     bounds.max,
+			CommissionMinBPS:     min(bounds.min, rate.RateBPS),
+			CommissionMaxBPS:     max(bounds.max, rate.RateBPS),
 			CommissionPolicy:     model.AgreementPolicyRef(policies.commissionRef),
 			SettlementPolicy:     model.AgreementPolicyRef(policies.settlementRef),
 			SettlementSchedule:   policymanagementuc.SettlementAgreementTerms(issuedSchedule),
@@ -151,6 +152,7 @@ func TestNewRequiresAgreementAndBothHistoricalEvaluators(t *testing.T) {
 				commissionRepo{s: h.store},
 				planRepo{s: h.store},
 				installmentRepo{s: h.store},
+				adjustmentRepo{s: h.store},
 				contractRepo{s: h.store},
 				merchantRepo{s: h.store},
 				allocationRepo{s: h.store},
@@ -159,6 +161,7 @@ func TestNewRequiresAgreementAndBothHistoricalEvaluators(t *testing.T) {
 				tc.historicalCommission,
 				tc.historicalSettlement,
 				h.client,
+				extmerchantsettlement.UnavailableRecoveryStatus{},
 				h.clock,
 				lognoop.New(),
 				defaultSettings("test"),
@@ -176,6 +179,7 @@ func TestContractActivationQuoteNeverAppliesTermsOutsideSignedAgreement(t *testi
 	h := newHarness(t, settlementAzarFifth)
 	uc := h.useCase(defaultSettings("test"))
 
+	require.NoError(t, uc.FreezeOriginationTx(ctx, fakeTx{}, h.contract))
 	h.policies.publish(
 		"v2",
 		`{"default_rate_bps":500,"channel_rates":{},"currency":"IRR"}`,
@@ -211,12 +215,14 @@ func TestQuoteActivationWithinSignedBoundsMayPinCurrentPolicy(t *testing.T) {
 		settlementAzarFifth,
 	)
 
-	got, err := h.useCase(defaultSettings("test")).QuoteActivation(context.Background(), h.contract)
+	uc := h.useCase(defaultSettings("test"))
+	require.NoError(t, uc.FreezeOriginationTx(context.Background(), fakeTx{}, h.contract))
+	got, err := uc.QuoteActivation(context.Background(), h.contract)
 	require.NoError(t, err)
 	require.Equal(t, model.RateBPS(325), got.CommissionRateBPS)
 	require.Equal(t, "v2", got.CommissionPolicy.Version)
 	require.Equal(t, "v2", got.SettlementPolicy.Version)
-	require.Empty(t, h.policies.historicalCommissionLoaded)
+	require.Equal(t, []policy.Ref{got.CommissionPolicy}, h.policies.historicalCommissionLoaded)
 }
 
 func TestQuoteActivationRejectsMissingOrUnsignedAgreement(t *testing.T) {
@@ -256,7 +262,7 @@ func TestQuoteActivationRejectsMissingOrUnsignedAgreement(t *testing.T) {
 			h := newHarness(t, settlementAzarFifth)
 			tc.edit(h)
 
-			_, err := h.useCase(defaultSettings("test")).QuoteActivation(context.Background(), h.contract)
+			err := h.useCase(defaultSettings("test")).FreezeOriginationTx(context.Background(), fakeTx{}, h.contract)
 			require.True(t, cerr.IsCode(err, tc.code), "%v", err)
 			require.Empty(t, h.store.quotes)
 			require.Zero(t, h.policies.calls, "invalid agreement must fail before payment policy selection")
@@ -278,7 +284,7 @@ func TestQuoteActivationCurrentPolicyFailureDoesNotSelectAnAlternateRate(t *test
 				h.policies.settlementFailure = cerr.ServiceUnavailable(dependencyErr)
 			}
 
-			_, err := h.useCase(defaultSettings("test")).QuoteActivation(context.Background(), h.contract)
+			err := h.useCase(defaultSettings("test")).FreezeOriginationTx(context.Background(), fakeTx{}, h.contract)
 			require.ErrorIs(t, err, dependencyErr)
 			require.Empty(t, h.policies.historicalCommissionLoaded)
 			require.Empty(t, h.policies.historicalLoaded)
@@ -287,28 +293,29 @@ func TestQuoteActivationCurrentPolicyFailureDoesNotSelectAnAlternateRate(t *test
 	}
 }
 
-func TestQuoteActivationUsesExactIssueTermsAfterWithdrawal(t *testing.T) {
+func TestFreezeOriginationRejectsWithdrawnPolicyWithoutIssueFallback(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t, settlementAzarFifth)
 	h.policies.withdrawn = true
+	uc := h.useCase(defaultSettings("test"))
 
-	got, err := h.useCase(defaultSettings("test")).QuoteActivation(context.Background(), h.contract)
-	require.NoError(t, err)
-	require.Equal(t, model.RateBPS(300), got.CommissionRateBPS)
-	require.Equal(t, h.policies.commissionRef, got.CommissionPolicy)
-	require.Equal(t, h.policies.settlementRef, got.SettlementPolicy)
+	err := uc.FreezeOriginationTx(context.Background(), fakeTx{}, h.contract)
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
+	require.Empty(t, h.store.quotes)
+	require.Empty(t, h.policies.historicalCommissionLoaded)
 }
 
-func TestQuoteActivationMissingHistoricalSettlementCannotPinObligation(t *testing.T) {
+func TestQuoteActivationMissingHistoricalSettlementFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t, settlementAzarFifth)
-	h.policies.withdrawn = true
+	uc := h.useCase(defaultSettings("test"))
+	require.NoError(t, uc.FreezeOriginationTx(context.Background(), fakeTx{}, h.contract))
 	delete(h.policies.history, h.policies.settlementRef)
 
-	_, err := h.useCase(defaultSettings("test")).QuoteActivation(context.Background(), h.contract)
+	_, err := uc.QuoteActivation(context.Background(), h.contract)
 	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
 	require.Equal(t, []policy.Ref{h.policies.settlementRef}, h.policies.historicalLoaded)
-	require.Empty(t, h.store.quotes)
+	require.Len(t, h.store.quotes, 1)
 }

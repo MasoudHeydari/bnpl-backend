@@ -123,6 +123,8 @@ type store struct {
 	commissions  map[model.ContractID]model.MerchantCommission
 	plans        map[model.MerchantSettlementPlanID]model.MerchantSettlementPlan
 	installments map[model.MerchantSettlementInstallmentID]model.MerchantSettlementInstallment
+	adjustments  map[model.MerchantSettlementAdjustmentID]model.MerchantSettlementAdjustment
+	refunds      map[string]model.AuthoritativeMerchantRefund
 }
 
 type storeSnapshot struct {
@@ -130,6 +132,8 @@ type storeSnapshot struct {
 	commissions  map[model.ContractID]model.MerchantCommission
 	plans        map[model.MerchantSettlementPlanID]model.MerchantSettlementPlan
 	installments map[model.MerchantSettlementInstallmentID]model.MerchantSettlementInstallment
+	adjustments  map[model.MerchantSettlementAdjustmentID]model.MerchantSettlementAdjustment
+	refunds      map[string]model.AuthoritativeMerchantRefund
 }
 
 func newStore() *store {
@@ -141,6 +145,8 @@ func newStore() *store {
 		commissions:  map[model.ContractID]model.MerchantCommission{},
 		plans:        map[model.MerchantSettlementPlanID]model.MerchantSettlementPlan{},
 		installments: map[model.MerchantSettlementInstallmentID]model.MerchantSettlementInstallment{},
+		adjustments:  map[model.MerchantSettlementAdjustmentID]model.MerchantSettlementAdjustment{},
+		refunds:      map[string]model.AuthoritativeMerchantRefund{},
 	}
 }
 
@@ -162,6 +168,8 @@ func (s *store) snapshot() storeSnapshot {
 		commissions:  copyMap(s.commissions),
 		plans:        copyMap(s.plans),
 		installments: copyMap(s.installments),
+		adjustments:  copyMap(s.adjustments),
+		refunds:      copyMap(s.refunds),
 	}
 }
 
@@ -173,6 +181,8 @@ func (s *store) restore(snapshot storeSnapshot) {
 	s.commissions = snapshot.commissions
 	s.plans = snapshot.plans
 	s.installments = snapshot.installments
+	s.adjustments = snapshot.adjustments
+	s.refunds = snapshot.refunds
 }
 
 func (s *store) planInstallments(planID model.MerchantSettlementPlanID) []model.MerchantSettlementInstallment {
@@ -218,6 +228,10 @@ func (q contractTxQ) GetByID(_ context.Context, id model.ContractID) (model.Cont
 	}
 
 	return row, nil
+}
+
+func (q contractTxQ) LockByID(ctx context.Context, id model.ContractID) (model.Contract, error) {
+	return q.GetByID(ctx, id)
 }
 
 type merchantRepo struct{ s *store }
@@ -600,6 +614,45 @@ func (q installmentQ) ListSent(
 	return out, nil
 }
 
+func (q installmentQ) ClaimReconciliation(
+	_ context.Context,
+	now time.Time,
+	delay time.Duration,
+	limit int,
+) ([]model.MerchantSettlementInstallment, error) {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+
+	out := make([]model.MerchantSettlementInstallment, 0)
+	for _, row := range q.s.installments {
+		if row.Status == model.SentMerchantSettlementInstallmentStatus &&
+			row.NextReconcileAt != nil && !row.NextReconcileAt.After(now) {
+			out = append(out, row)
+		}
+	}
+
+	sort.Slice(out, func(i, j int) bool { return out[i].NextReconcileAt.Before(*out[j].NextReconcileAt) })
+
+	if len(out) > limit {
+		out = out[:limit]
+	}
+
+	for i, row := range out {
+		next := now.Add(max(delay, 15*time.Second))
+		row.LastReconciledAt, row.NextReconcileAt = &now, &next
+		row.ReconcileAttemptCount++
+		if row.ReconcileAttemptCount >= repo.MerchantSettlementManualReviewAttempts && row.LastErrorCode == nil {
+			code := "manual_review_unresolved_dispatch"
+			row.LastErrorCode = &code
+		}
+
+		q.s.installments[row.ID] = row
+		out[i] = row
+	}
+
+	return out, nil
+}
+
 func (q installmentQ) Create(
 	_ context.Context,
 	params repo.CreateMerchantSettlementInstallmentParams,
@@ -673,12 +726,31 @@ func (q installmentQ) ClaimDue(
 		row.Status = model.ClaimedMerchantSettlementInstallmentStatus
 		row.ClaimOwner = &owner
 		row.ClaimUntil = &until
+		row.ClaimGeneration++
 		row.UpdatedAt = params.Now
 		q.s.installments[row.ID] = row
 		candidates[i] = row
 	}
 
 	return candidates, nil
+}
+
+func (q installmentQ) RecordReconciliationMismatch(
+	_ context.Context,
+	id model.MerchantSettlementInstallmentID,
+	attempt int,
+) error {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+
+	row := q.s.installments[id]
+	if row.Status == model.SentMerchantSettlementInstallmentStatus && row.ReconcileAttemptCount == attempt {
+		code := repo.MerchantSettlementResultMismatch
+		row.LastErrorCode = &code
+		q.s.installments[id] = row
+	}
+
+	return nil
 }
 
 func (q installmentQ) MarkSent(
@@ -693,16 +765,41 @@ func (q installmentQ) MarkSent(
 		return model.MerchantSettlementInstallment{}, notFound()
 	}
 
-	if row.Status != model.ClaimedMerchantSettlementInstallmentStatus ||
-		row.ClaimOwner == nil || *row.ClaimOwner != params.ClaimOwner {
+	if row.ClaimGeneration != params.ClaimGeneration || row.ClaimGeneration <= 0 ||
+		row.ReconcileAttemptCount != params.ReconcileGeneration {
 		return model.MerchantSettlementInstallment{}, conflict()
 	}
 
-	row.Status = model.SentMerchantSettlementInstallmentStatus
-	row.ClaimOwner = nil
-	row.ClaimUntil = nil
-	row.FinancialSettlementInstructionID = params.FinancialSettlementInstructionID
-	row.FinancialSettlementAttemptID = params.FinancialSettlementAttemptID
+	switch row.Status {
+	case model.ClaimedMerchantSettlementInstallmentStatus:
+		if row.ClaimOwner == nil || *row.ClaimOwner != params.ClaimOwner ||
+			row.ClaimUntil == nil || !row.ClaimUntil.After(params.UpdatedAt) ||
+			params.DispatchMerchantID == "" || params.DispatchEntitlementID == "" || params.ReconcileAt.IsZero() {
+			return model.MerchantSettlementInstallment{}, conflict()
+		}
+
+		row.DispatchMerchantID = &params.DispatchMerchantID
+		row.DispatchEntitlementID = &params.DispatchEntitlementID
+		row.NextReconcileAt = &params.ReconcileAt
+		row.Status = model.SentMerchantSettlementInstallmentStatus
+		row.ClaimOwner = nil
+		row.ClaimUntil = nil
+
+	case model.SentMerchantSettlementInstallmentStatus:
+		if params.FinancialSettlementInstructionID == nil {
+			return model.MerchantSettlementInstallment{}, conflict()
+		}
+
+		row.FinancialSettlementInstructionID = params.FinancialSettlementInstructionID
+		row.FinancialSettlementAttemptID = params.FinancialSettlementAttemptID
+		if row.LastReconciledAt == nil {
+			row.NextReconcileAt = &params.ReconcileAt
+		}
+
+	default:
+		return model.MerchantSettlementInstallment{}, conflict()
+	}
+
 	row.UpdatedAt = params.UpdatedAt
 	q.s.installments[row.ID] = row
 
@@ -909,41 +1006,61 @@ func (p *fakePolicies) publish(version, commissionJSON, settlementJSON string) {
 	p.withdrawn = false
 }
 
-func (p *fakePolicies) CurrentMerchantCommission(
+func (p *fakePolicies) CurrentMerchantCommissionWithEvidence(
 	_ context.Context,
 	_ repo.Tx,
 	query policymanagementuc.MerchantCommissionQuery,
-) (merchantcommission.Evaluator, policy.Ref, error) {
+) (merchantcommission.Evaluator, policy.Ref, policymanagementuc.EvidenceInput, error) {
 	p.calls++
 	p.commissionQuery = query
 
 	if p.currentFailure != nil {
-		return nil, policy.Ref{}, p.currentFailure
+		return nil, policy.Ref{}, policymanagementuc.EvidenceInput{}, p.currentFailure
 	}
 
 	if p.withdrawn {
-		return nil, policy.Ref{}, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
+		return nil, policy.Ref{}, policymanagementuc.EvidenceInput{}, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
 	}
 
-	return p.commission, p.commissionRef, nil
+	return p.commission, p.commissionRef, settlementFixtureEvidence(merchantcommission.FamilyCode, p.commissionRef), nil
 }
 
-func (p *fakePolicies) CurrentMerchantSettlement(
+func (p *fakePolicies) CurrentMerchantSettlementWithEvidence(
 	_ context.Context,
 	_ repo.Tx,
 	query policymanagementuc.MerchantSettlementQuery,
-) (settlementpolicy.Evaluator, policy.Ref, error) {
+) (settlementpolicy.Evaluator, policy.Ref, policymanagementuc.EvidenceInput, error) {
 	p.settlementQuery = query
 
 	if p.settlementFailure != nil {
-		return nil, policy.Ref{}, p.settlementFailure
+		return nil, policy.Ref{}, policymanagementuc.EvidenceInput{}, p.settlementFailure
 	}
 
 	if p.withdrawn {
-		return nil, policy.Ref{}, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
+		return nil, policy.Ref{}, policymanagementuc.EvidenceInput{}, cerr.ServiceUnavailable(dynamicpolicy.ErrNotConfigured)
 	}
 
-	return p.settlement, p.settlementRef, nil
+	return p.settlement, p.settlementRef, settlementFixtureEvidence(settlementpolicy.FamilyCode, p.settlementRef), nil
+}
+
+func settlementFixtureEvidence(family string, ref policy.Ref) policymanagementuc.EvidenceInput {
+	return policymanagementuc.EvidenceInput{
+		Family: family,
+		Selection: dynamicpolicy.Selection{
+			EvaluatedAt:     time.Date(2025, time.November, 6, 12, 0, 0, 0, time.UTC),
+			ScopePrecedence: []string{"global"},
+			Selected: []dynamicpolicy.Candidate{{
+				AssignmentID:     family + "-fixture-assignment",
+				PolicyID:         ref.ID,
+				Version:          ref.Version,
+				Family:           family,
+				Scope:            "global",
+				SubjectID:        "*",
+				SchemaVersion:    1,
+				EvaluatorVersion: "v1",
+			}},
+		},
+	}
 }
 
 func (p *fakePolicies) HistoricalMerchantCommission(
@@ -1068,12 +1185,27 @@ func (c *fakeClient) succeed(t *testing.T, row model.MerchantSettlementInstallme
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.statuses[row.IdempotencyKey] = extmerchantsettlement.GetStatusResult{
-		InstructionID:  "fc-instruction:" + row.IdempotencyKey,
-		Status:         extmerchantsettlement.StatusSucceeded,
-		SettledAt:      &at,
-		NetAmountMinor: net,
-		Currency:       string(model.IRRCurrency),
+	c.statuses[row.IdempotencyKey] = exactStatus(row, extmerchantsettlement.StatusSucceeded, at, net)
+}
+
+func exactStatus(
+	row model.MerchantSettlementInstallment,
+	status extmerchantsettlement.Status,
+	at time.Time,
+	net int64,
+) extmerchantsettlement.GetStatusResult {
+	return extmerchantsettlement.GetStatusResult{
+		InstructionID:          "fc-instruction:" + row.IdempotencyKey,
+		IdempotencyKey:         row.IdempotencyKey,
+		SourceType:             InstallmentSourceType,
+		SourceID:               row.ID.String(),
+		ExternalMerchantID:     derefString(row.DispatchMerchantID),
+		MerchantEntitlementID:  derefString(row.DispatchEntitlementID),
+		Status:                 status,
+		OccurredAt:             &at,
+		NetAmountMinor:         net,
+		Currency:               string(model.IRRCurrency),
+		DefinitivelyNotSettled: status == extmerchantsettlement.StatusFailed,
 	}
 }
 
@@ -1118,7 +1250,7 @@ type harness struct {
 
 func defaultSettings(owner string) Settings {
 	return Settings{
-		AssessmentEnabled:       true,
+
 		FinancialCoreFeeEnabled: true,
 		BatchSize:               10,
 		ClaimLease:              5 * time.Minute,
@@ -1153,18 +1285,21 @@ func newHarness(t *testing.T, settlementJSON string) *harness {
 		FinancialMerchantEntitlementID: &entitlement,
 		ActivatedAt:                    &activatedAt,
 		FinancingPlanCode:              planCode,
+		FinancingPlanVersionID:         settlementFixturePlanVersionID,
+		PurchaseChannel:                model.POSPurchaseChannel,
 		AgreementID:                    model.AgreementID(uuid.New()),
 		AgreementTemplateID:            settlementFixtureTemplateID,
 		AgreementTemplateVersion:       1,
 	}
 	s.contracts[contract.ID] = contract
 	s.allocations[contract.DecisionID] = model.CheckoutDecisionAllocation{
-		DecisionID:        contract.DecisionID,
-		MerchantProfileID: merchant.ID,
-		PurchaseChannel:   model.POSPurchaseChannel,
-		InstallmentCount:  4,
-		FinancingPlanCode: planCode,
-		FinancingPlanID:   settlementFixturePlanID,
+		DecisionID:             contract.DecisionID,
+		MerchantProfileID:      merchant.ID,
+		PurchaseChannel:        model.POSPurchaseChannel,
+		InstallmentCount:       4,
+		FinancingPlanCode:      planCode,
+		FinancingPlanID:        settlementFixturePlanID,
+		FinancingPlanVersionID: settlementFixturePlanVersionID,
 	}
 
 	policies := newFakePolicies(t, commissionThreePercent, settlementJSON)
@@ -1198,6 +1333,7 @@ func (h *harness) useCase(settings Settings) *UseCase {
 		commissionRepo{s: h.store},
 		planRepo{s: h.store},
 		installmentRepo{s: h.store},
+		adjustmentRepo{s: h.store},
 		contractRepo{s: h.store},
 		merchantRepo{s: h.store},
 		allocationRepo{s: h.store},
@@ -1206,6 +1342,7 @@ func (h *harness) useCase(settings Settings) *UseCase {
 		h.policies,
 		h.policies,
 		h.client,
+		extmerchantsettlement.UnavailableRecoveryStatus{},
 		h.clock,
 		lognoop.New(),
 		settings,
@@ -1215,13 +1352,13 @@ func (h *harness) useCase(settings Settings) *UseCase {
 	return uc
 }
 
-// activate runs the activation hooks in the same order as contractuc:
-// quote before the entitlement call, then record in the binding transaction.
+// activate runs the origination freeze followed by authoritative binding.
 func (h *harness) activate(uc *UseCase) ActivationQuote {
 	h.t.Helper()
 
 	ctx := context.Background()
 
+	require.NoError(h.t, uc.FreezeOriginationTx(ctx, fakeTx{}, h.contract))
 	quote, err := uc.QuoteActivation(ctx, h.contract)
 	require.NoError(h.t, err)
 	require.NoError(h.t, uc.RecordActivationTx(ctx, fakeTx{}, quote, *h.contract.ActivatedAt))

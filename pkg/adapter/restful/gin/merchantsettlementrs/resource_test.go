@@ -23,14 +23,26 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
 
+type adjustmentSummaryFixture struct {
+	repo.MerchantSettlementAdjustmentTxQueryer
+}
+
+func (f adjustmentSummaryFixture) Tx(repo.Tx) repo.MerchantSettlementAdjustmentTxQueryer {
+	return f
+}
+
+func (f adjustmentSummaryFixture) SummaryByPlanID(context.Context, model.MerchantSettlementPlanID) (model.MerchantSettlementAdjustmentSummary, error) {
+	return model.MerchantSettlementAdjustmentSummary{}, nil
+}
+
 type routeHarness struct {
 	engine *gin.Engine
 
-	commissionQ  *mock.MerchantCommissionConnQueryer
-	planQ        *mock.MerchantSettlementPlanConnQueryer
-	installmentQ *mock.MerchantSettlementInstallmentConnQueryer
-	contractQ    *mock.ContractConnQueryer
-	profileQ     *mock.MerchantProfileConnQueryer
+	commissionQ  *mock.MerchantCommissionTxQueryer
+	planQ        *mock.MerchantSettlementPlanTxQueryer
+	installmentQ *mock.MerchantSettlementInstallmentTxQueryer
+	contractQ    *mock.ContractTxQueryer
+	profileQ     *mock.MerchantProfileTxQueryer
 }
 
 func newRouteHarness(t *testing.T, perms ...permission.Permission) *routeHarness {
@@ -39,10 +51,19 @@ func newRouteHarness(t *testing.T, perms ...permission.Permission) *routeHarness
 	gin.SetMode(gin.TestMode)
 
 	pool := mock.NewPool(t)
+	conn := mock.NewConn(t)
+	tx := mock.NewTx(t)
+	conn.EXPECT().
+		ReadSnapshot(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, fn repo.TxHandler) error {
+			return fn(ctx, tx)
+		}).
+		Maybe()
+
 	pool.EXPECT().
 		Conn(testifymock.Anything, testifymock.Anything).
 		RunAndReturn(func(ctx context.Context, fn repo.ConnHandler) error {
-			return fn(ctx, nil)
+			return fn(ctx, conn)
 		}).
 		Maybe()
 
@@ -53,20 +74,28 @@ func newRouteHarness(t *testing.T, perms ...permission.Permission) *routeHarness
 	profile := mock.NewMerchantProfile(t)
 
 	h := &routeHarness{
-		commissionQ:  mock.NewMerchantCommissionConnQueryer(t),
-		planQ:        mock.NewMerchantSettlementPlanConnQueryer(t),
-		installmentQ: mock.NewMerchantSettlementInstallmentConnQueryer(t),
-		contractQ:    mock.NewContractConnQueryer(t),
-		profileQ:     mock.NewMerchantProfileConnQueryer(t),
+		commissionQ:  mock.NewMerchantCommissionTxQueryer(t),
+		planQ:        mock.NewMerchantSettlementPlanTxQueryer(t),
+		installmentQ: mock.NewMerchantSettlementInstallmentTxQueryer(t),
+		contractQ:    mock.NewContractTxQueryer(t),
+		profileQ:     mock.NewMerchantProfileTxQueryer(t),
 	}
 
-	commission.EXPECT().Conn(testifymock.Anything).Return(h.commissionQ).Maybe()
-	plan.EXPECT().Conn(testifymock.Anything).Return(h.planQ).Maybe()
-	installment.EXPECT().Conn(testifymock.Anything).Return(h.installmentQ).Maybe()
-	contract.EXPECT().Conn(testifymock.Anything).Return(h.contractQ).Maybe()
-	profile.EXPECT().Conn(testifymock.Anything).Return(h.profileQ).Maybe()
+	commission.EXPECT().Tx(tx).Return(h.commissionQ).Maybe()
+	plan.EXPECT().Tx(tx).Return(h.planQ).Maybe()
+	installment.EXPECT().Tx(tx).Return(h.installmentQ).Maybe()
+	contract.EXPECT().Tx(tx).Return(h.contractQ).Maybe()
+	profile.EXPECT().Tx(tx).Return(h.profileQ).Maybe()
 
-	reader, err := merchantsettlementuc.NewReader(pool, commission, plan, installment, contract, profile)
+	reader, err := merchantsettlementuc.NewReader(
+		pool,
+		commission,
+		plan,
+		installment,
+		adjustmentSummaryFixture{},
+		contract,
+		profile,
+	)
 	require.NoError(t, err)
 
 	h.engine = newEngine(reader, perms...)
@@ -344,6 +373,47 @@ func TestMerchantGetCommission_OtherMerchantContractIs404(t *testing.T) {
 	resp := h.get(t, "/api/v1/merchant/contracts/"+contractID.String()+"/commission", allOutlets(merchantID))
 	require.Equal(t, http.StatusNotFound, resp.status)
 	require.Equal(t, string(cerr.CodeContractNotFound), resp.body["code"])
+}
+
+func TestSettlementPlanResponseSeparatesOriginalRevisionAndAuthoritativeRecovery(t *testing.T) {
+	view := merchantsettlementuc.SettlementPlanView{
+		Plan: model.MerchantSettlementPlan{
+			GrossPurchaseAmountMinor: 100,
+			CommissionAmountMinor:    10,
+			NetSettlementAmountMinor: 90,
+			RecoverableAmountMinor:   30,
+			Status:                   model.CompletedMerchantSettlementPlanStatus,
+		},
+		ContractStatus: model.CanceledContractStatus,
+		Payout:         merchantsettlementuc.SettlementPayoutView{AuthoritativelyPaidAmountMinor: 90},
+		Adjustments: model.MerchantSettlementAdjustmentSummary{
+			Latest: &model.MerchantSettlementAdjustment{
+				RevisedGrossAmountMinor:      60,
+				RevisedCommissionAmountMinor: 6,
+				RevisedNetAmountMinor:        54,
+			},
+			RequestedAmountMinor:   30,
+			AcceptedAmountMinor:    20,
+			SucceededAmountMinor:   0,
+			OutstandingAmountMinor: 30,
+		},
+	}
+
+	got := toMerchantSettlementPlanResponse(view)
+	require.Equal(t, uint64(90), got.NetSettlementAmountMinor)
+	require.NotNil(t, got.RevisedFinancialTerms)
+	require.Equal(t, uint64(54), got.RevisedFinancialTerms.NetAmountMinor)
+	require.Equal(t, uint64(20), got.Recovery.AcceptedAmountMinor)
+	require.Zero(t, got.Recovery.SucceededAmountMinor)
+	require.Equal(t, uint64(30), got.Recovery.OutstandingAmountMinor)
+	require.Equal(t, model.CompletedMerchantSettlementPlanStatus, got.Status)
+	require.Equal(t, model.CanceledContractStatus, got.ContractStatus)
+	require.Equal(t, uint64(90), got.Payout.AuthoritativelyPaidAmountMinor)
+	require.Zero(t, got.Payout.ResidualPayableAmountMinor)
+	admin := toAdminSettlementPlanResponse(view)
+	require.Equal(t, got.Recovery, admin.Recovery)
+	require.Equal(t, got.ContractStatus, admin.ContractStatus)
+	require.Equal(t, got.Payout, admin.Payout)
 }
 
 func TestGetSettlementPlan_EmptyInstallmentsSerializeAsArray(t *testing.T) {

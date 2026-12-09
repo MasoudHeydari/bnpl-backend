@@ -25,6 +25,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantcommissionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementadjustmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementinstallmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementplanrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
@@ -34,6 +35,7 @@ import (
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
@@ -74,10 +76,6 @@ func (c *recordingCheckoutPaymentClient) RecordMerchantEntitlement(
 	return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "fc-entitlement-fee-aware"}, nil
 }
 
-type unusedSettlementClient struct {
-	extmerchantsettlement.Client
-}
-
 type fixedMerchantPolicies struct {
 	commission merchantcommission.Policy
 	settlement settlementpolicy.Policy
@@ -88,20 +86,40 @@ var (
 	feeAwareSettlementRef = policy.Ref{ID: "merchant-settlement", Version: "it-1"}
 )
 
-func (p fixedMerchantPolicies) CurrentMerchantCommission(
+func (p fixedMerchantPolicies) CurrentMerchantCommissionWithEvidence(
 	context.Context,
 	repo.Tx,
 	policymanagementuc.MerchantCommissionQuery,
-) (merchantcommission.Evaluator, policy.Ref, error) {
-	return p.commission, feeAwareCommissionRef, nil
+) (merchantcommission.Evaluator, policy.Ref, policymanagementuc.EvidenceInput, error) {
+	return p.commission, feeAwareCommissionRef, feeAwareSelectionEvidence("merchant_commission", feeAwareCommissionRef), nil
 }
 
-func (p fixedMerchantPolicies) CurrentMerchantSettlement(
+func (p fixedMerchantPolicies) CurrentMerchantSettlementWithEvidence(
 	context.Context,
 	repo.Tx,
 	policymanagementuc.MerchantSettlementQuery,
-) (settlementpolicy.Evaluator, policy.Ref, error) {
-	return p.settlement, feeAwareSettlementRef, nil
+) (settlementpolicy.Evaluator, policy.Ref, policymanagementuc.EvidenceInput, error) {
+	return p.settlement, feeAwareSettlementRef, feeAwareSelectionEvidence("merchant_settlement", feeAwareSettlementRef), nil
+}
+
+func feeAwareSelectionEvidence(family string, ref policy.Ref) policymanagementuc.EvidenceInput {
+	return policymanagementuc.EvidenceInput{
+		Family: family,
+		Selection: dynamicpolicy.Selection{
+			EvaluatedAt:     time.Date(2025, time.November, 6, 12, 0, 0, 0, time.UTC),
+			ScopePrecedence: []string{"global"},
+			Selected: []dynamicpolicy.Candidate{{
+				AssignmentID:     family + "-fixture-assignment",
+				PolicyID:         ref.ID,
+				Version:          ref.Version,
+				Family:           family,
+				Scope:            "global",
+				SubjectID:        "*",
+				SchemaVersion:    1,
+				EvaluatorVersion: "v1",
+			}},
+		},
+	}
 }
 
 func (p fixedMerchantPolicies) HistoricalMerchantCommission(
@@ -251,13 +269,16 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 	checkoutPolicies, err := checkout.NewRegistry(feeAwareActivationCheckoutPolicy{})
 	require.NoError(t, err)
 
-	clk := adapterclock.NewFixed(now, time.UTC)
+	fixedClock := adapterclock.NewFixed(now, time.UTC)
+	clk := &fixedClock
+	settlementClient := &cancellationSettlementProvider{}
 	policies := fixedMerchantPolicies{commission: commission, settlement: settlement}
 	settlementUC, err := merchantsettlementuc.New(
 		f.pool,
 		merchantcommissionrp.New(),
 		merchantsettlementplanrp.New(),
 		merchantsettlementinstallmentrp.New(),
+		merchantsettlementadjustmentrp.New(),
 		contractrp.New(),
 		merchantprofilerp.New(),
 		checkoutdecisionallocationrp.New(),
@@ -265,11 +286,11 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 		policies,
 		policies,
 		policies,
-		unusedSettlementClient{},
+		settlementClient,
+		extmerchantsettlement.UnavailableRecoveryStatus{},
 		clk,
 		lognoop.New(),
 		merchantsettlementuc.Settings{
-			AssessmentEnabled:       true,
 			FinancialCoreFeeEnabled: true,
 			BatchSize:               10,
 			ClaimLease:              time.Minute,
@@ -296,6 +317,18 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 		clock:                      clk,
 		merchantSettlement:         settlementUC,
 	}
+
+	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			contractQ := uc.contract.Tx(tx)
+			row, loadErr := contractQ.GetByID(ctx, model.ContractID(f.contract))
+			if loadErr != nil {
+				return loadErr
+			}
+
+			return settlementUC.FreezeOriginationTx(ctx, tx, row)
+		})
+	}))
 
 	out, err := uc.ActivateFromFinancialCorePaymentResult(f.ctx, ActivateFromFinancialCorePaymentResultInput{
 		ContractID:       model.ContractID(f.contract),
@@ -359,4 +392,8 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 	var plans int
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT count(*) FROM merchant_settlement_plans WHERE contract_id=$1`, f.contract).Scan(&plans))
 	require.Equal(t, 1, plans)
+
+	t.Run("completed settlement survives cancellation saga restart and late refund", func(t *testing.T) {
+		verifyCancellationOfCompletedSettlement(t, f, uc, settlementUC, settlementClient, clk)
+	})
 }

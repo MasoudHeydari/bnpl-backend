@@ -6,7 +6,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/calendar/jalali"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -62,6 +61,7 @@ func TestQuoteActivation_FailsClosedWhenFinancialCoreFeeIsNotEnabled(t *testing.
 	settings.FinancialCoreFeeEnabled = false
 	uc := h.useCase(settings)
 
+	require.NoError(t, uc.FreezeOriginationTx(context.Background(), fakeTx{}, h.contract))
 	_, err := uc.QuoteActivation(context.Background(), h.contract)
 	require.ErrorIs(t, err, ErrFinancialCoreFeeNotEnabled)
 	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable))
@@ -75,6 +75,7 @@ func TestQuoteActivation_ZeroCommissionPassesClosedGate(t *testing.T) {
 	h := newHarness(t, settlementAzarFifth)
 	allocation := h.store.allocations[h.contract.DecisionID]
 	allocation.PurchaseChannel = model.OnlinePurchaseChannel
+	h.contract.PurchaseChannel = model.OnlinePurchaseChannel
 	h.store.allocations[h.contract.DecisionID] = allocation
 
 	settings := defaultSettings("worker-a")
@@ -85,20 +86,25 @@ func TestQuoteActivation_ZeroCommissionPassesClosedGate(t *testing.T) {
 	require.True(t, quote.Assessed())
 	require.Zero(t, quote.MerchantTransactionFeeAmountMinor())
 	require.Equal(t, testGrossAmountMinor, h.plan().NetSettlementAmountMinor)
+	pinned := h.store.quotes[h.contract.ID]
+	require.Zero(t, pinned.CommissionAmountMinor)
+	require.NotEmpty(t, pinned.SelectionEvidence)
+
+	replayed, err := uc.QuoteActivation(context.Background(), h.contract)
+	require.NoError(t, err)
+	require.True(t, replayed.Assessed())
+	require.Zero(t, replayed.MerchantTransactionFeeAmountMinor())
 }
 
-func TestQuoteActivation_DisabledAssessmentKeepsLegacyZeroFee(t *testing.T) {
+func TestRecordActivationRejectsUnassessedTerms(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t, settlementAzarFifth)
 	settings := defaultSettings("worker-a")
-	settings.AssessmentEnabled = false
-	settings.FinancialCoreFeeEnabled = false
 	uc := h.useCase(settings)
 
-	quote := h.activate(uc)
-	require.False(t, quote.Assessed())
-	require.Zero(t, quote.MerchantTransactionFeeAmountMinor())
+	err := uc.RecordActivationTx(context.Background(), fakeTx{}, ActivationQuote{}, *h.contract.ActivatedAt)
+	require.True(t, cerr.IsCode(err, cerr.CodeInternalError))
 	require.Zero(t, h.policies.calls)
 	require.Empty(t, h.store.commissions)
 	require.Empty(t, h.store.plans)
@@ -110,6 +116,7 @@ func TestQuoteActivation_PassesFinancingPlanCodeToBothPolicies(t *testing.T) {
 	h := newHarness(t, settlementAzarFifth)
 	uc := h.useCase(defaultSettings("worker-a"))
 
+	require.NoError(t, uc.FreezeOriginationTx(context.Background(), fakeTx{}, h.contract))
 	quote, err := uc.QuoteActivation(context.Background(), h.contract)
 	require.NoError(t, err)
 
@@ -128,6 +135,15 @@ func TestQuoteActivation_PolicyChangeBetweenEntitlementRetriesKeepsPinnedFee(t *
 	ctx := context.Background()
 	h := newHarness(t, settlementAzarFifth)
 	uc := h.useCase(defaultSettings("worker-a"))
+
+	require.NoError(t, uc.FreezeOriginationTx(ctx, fakeTx{}, h.contract))
+	// This publication is still within the existing signed rate limits.
+	// Even the very first external attempt must charge the original rate.
+	h.policies.publish(
+		"within-agreement",
+		`{"default_rate_bps":325,"channel_rates":{},"currency":"IRR"}`,
+		settlementAzarFifth,
+	)
 
 	first, err := uc.QuoteActivation(ctx, h.contract)
 	require.NoError(t, err)
@@ -162,6 +178,7 @@ func TestQuoteActivation_WithdrawnCurrentPolicyDoesNotBreakPinnedActivation(t *t
 	h := newHarness(t, settlementAzarFifth)
 	uc := h.useCase(defaultSettings("worker-a"))
 
+	require.NoError(t, uc.FreezeOriginationTx(ctx, fakeTx{}, h.contract))
 	first, err := uc.QuoteActivation(ctx, h.contract)
 	require.NoError(t, err)
 
@@ -173,61 +190,34 @@ func TestQuoteActivation_WithdrawnCurrentPolicyDoesNotBreakPinnedActivation(t *t
 	require.Contains(t, h.policies.historicalLoaded, first.SettlementPolicy)
 }
 
-func TestQuoteActivation_MissingCurrentAndHistoricalPolicyFailsClosedWithoutPin(t *testing.T) {
+func TestQuoteActivation_MissingFrozenTermsFailsClosedWithoutResolvingPolicies(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t, settlementAzarFifth)
-	h.policies.withdrawn = true
-	delete(h.policies.commissionHistory, h.policies.commissionRef)
 	uc := h.useCase(defaultSettings("worker-a"))
 
 	_, err := uc.QuoteActivation(context.Background(), h.contract)
 	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable))
 	require.Empty(t, h.store.quotes)
+	require.Zero(t, h.policies.calls)
 }
 
-func TestQuoteActivation_PinnedFeeSurvivesAssessmentDisableButRespectsFeeGate(t *testing.T) {
+func TestQuoteActivation_PinnedFeeRemainsNonzeroWithClosedGate(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
 	h := newHarness(t, settlementAzarFifth)
 
-	_, err := h.useCase(defaultSettings("worker-a")).QuoteActivation(ctx, h.contract)
+	owner := h.useCase(defaultSettings("worker-a"))
+	require.NoError(t, owner.FreezeOriginationTx(ctx, fakeTx{}, h.contract))
+	_, err := owner.QuoteActivation(ctx, h.contract)
 	require.NoError(t, err)
 
 	disabled := defaultSettings("worker-a")
-	disabled.AssessmentEnabled = false
 	disabled.FinancialCoreFeeEnabled = false
 
 	// The pinned non-zero fee is neither zeroed nor sent while the gate is closed.
 	_, err = h.useCase(disabled).QuoteActivation(ctx, h.contract)
 	require.ErrorIs(t, err, ErrFinancialCoreFeeNotEnabled)
 	require.Len(t, h.store.quotes, 1)
-}
-
-func TestNew_RejectsFinancialCoreFeeWithoutAssessment(t *testing.T) {
-	t.Parallel()
-
-	h := newHarness(t, settlementAzarFifth)
-	settings := defaultSettings("worker-a")
-	settings.AssessmentEnabled = false
-
-	_, err := New(
-		fakePool{s: h.store},
-		commissionRepo{s: h.store},
-		planRepo{s: h.store},
-		installmentRepo{s: h.store},
-		contractRepo{s: h.store},
-		merchantRepo{s: h.store},
-		allocationRepo{s: h.store},
-		h.agreement,
-		h.policies,
-		h.policies,
-		h.policies,
-		h.client,
-		h.clock,
-		lognoop.New(),
-		settings,
-	)
-	require.ErrorContains(t, err, "financial core fee requires commission assessment")
 }

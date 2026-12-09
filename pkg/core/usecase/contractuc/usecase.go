@@ -25,6 +25,9 @@ import (
 // contract-cancellation-request Saga. Generic worker batch and lease settings
 // belong to the Saga executor configuration.
 type CancellationSagaSettings struct {
+	// AllowInitiation permits new cancellation requests; existing replay is independent.
+	AllowInitiation bool
+
 	// RetryBaseDelay is the initial retry delay.
 	RetryBaseDelay time.Duration
 	// RetryMaxDelay is the upper bound for exponential backoff.
@@ -100,7 +103,7 @@ type UseCase struct {
 	// contract is safely expired.
 	hostedCheckoutSync HostedCheckoutSync
 
-	// merchantSettlement assesses commission at activation and guards
+	// merchantSettlement freezes the contract's commercial terms and guards
 	// cancellation while settlement is in flight.
 	merchantSettlement MerchantSettlementPlanner
 }

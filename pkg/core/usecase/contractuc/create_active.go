@@ -407,6 +407,10 @@ func (uc *UseCase) prepareMerchantFunding(
 				return cerr.Conflict(fmt.Errorf("%s: another pre-activation contract already occupies the credit account", op))
 			}
 
+			if err = uc.merchantSettlement.FreezeOriginationTx(ctx, tx, contractRow); err != nil {
+				return err
+			}
+
 			affected, err := installmentQ.AttachContractToOfferedByDecisionID(
 				ctx,
 				input.DecisionID,
@@ -549,8 +553,12 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 			}
 
 			// Activation without a customer checkout payment has no payment step.
-			// Recurring dues still use the business-timezone civil date of this instant.
-			activationAt := now.In(uc.clock.BusinessLocation())
+			// Use the original Financial Core instant, not the response or retry time.
+			if err = validateMerchantFundingRecognitionTime(recorded.RecognizedAt, contractRow.CreatedAt); err != nil {
+				return financialCoreCheckoutPaymentUnavailableError(err)
+			}
+
+			activationAt := recorded.RecognizedAt.In(uc.clock.BusinessLocation())
 			installments, err = finalizeOfferedInstallmentDueDatesAtActivation(
 				ctx,
 				installmentQ,
@@ -616,19 +624,14 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				nil,
 				nil,
 				plan.ReceivableAmountMinor,
-				now,
+				recorded.RecognizedAt,
 				now,
 			)
 			if err != nil {
 				return err
 			}
 
-			activatedAt := now
-			if activated.ActivatedAt != nil {
-				activatedAt = *activated.ActivatedAt
-			}
-
-			if err = uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, activatedAt); err != nil {
+			if err = uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, recorded.RecognizedAt); err != nil {
 				return err
 			}
 
@@ -707,6 +710,10 @@ func (uc *UseCase) loadContract(ctx context.Context, contractID model.ContractID
 
 func financialRecognitionMatches(contractRow model.Contract, recorded merchantEntitlementRecord) bool {
 	if !contractHasFinancialRecognition(contractRow) {
+		return false
+	}
+
+	if !recorded.AlreadyBound && (contractRow.ActivatedAt == nil || !recorded.RecognizedAt.Equal(*contractRow.ActivatedAt)) {
 		return false
 	}
 

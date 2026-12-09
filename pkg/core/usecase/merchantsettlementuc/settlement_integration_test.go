@@ -25,6 +25,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantcommissionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementadjustmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementinstallmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementplanrp"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
@@ -32,7 +33,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // pgSettlementFixture runs the settlement use case against a disposable
@@ -54,6 +57,12 @@ type pgSettlementFixture struct {
 }
 
 func newPGSettlementFixture(t *testing.T, settlementJSON string) *pgSettlementFixture {
+	t.Helper()
+
+	return newPGSettlementFixtureWithPolicies(t, commissionThreePercent, settlementJSON)
+}
+
+func newPGSettlementFixtureWithPolicies(t *testing.T, commissionJSON string, settlementJSON string) *pgSettlementFixture {
 	t.Helper()
 
 	dsn := os.Getenv("COLLECTIONS_TEST_DATABASE_URL")
@@ -81,7 +90,7 @@ func newPGSettlementFixture(t *testing.T, settlementJSON string) *pgSettlementFi
 		pool:        pool,
 		clock:       newTestClock(activatedAt),
 		client:      newFakeClient(),
-		policies:    newFakePolicies(t, commissionThreePercent, settlementJSON),
+		policies:    newFakePolicies(t, commissionJSON, settlementJSON),
 		customer:    uuid.New(),
 		account:     uuid.New(),
 		merchant:    uuid.New(),
@@ -142,6 +151,12 @@ func (f *pgSettlementFixture) exec(t *testing.T, sql string, args ...any) {
 func (f *pgSettlementFixture) contract(t *testing.T) model.Contract {
 	t.Helper()
 
+	return f.contractWithGross(t, testGrossAmountMinor)
+}
+
+func (f *pgSettlementFixture) contractWithGross(t *testing.T, gross uint64) model.Contract {
+	t.Helper()
+
 	contractID, decisionID := uuid.New(), uuid.New()
 	entitlement := "fc-entitlement-" + contractID.String()
 
@@ -158,8 +173,8 @@ func (f *pgSettlementFixture) contract(t *testing.T) model.Contract {
 		) VALUES(
 			$1,$2,$3,$4,$5,$6,
 			'pos','pay_in_installments','b2222222-2222-4222-8222-222222222102','pay_in_4_upfront',
-			$10,$11,$12,
-			'IRR',$7,$7,4,0,$7,'active',now(),$8,$9,$9
+			$9,$10,$11,
+			'IRR',$7,$7,4,0,$7,'active',now(),$8,NULL,NULL
 		)`,
 		contractID,
 		decisionID,
@@ -167,9 +182,8 @@ func (f *pgSettlementFixture) contract(t *testing.T) model.Contract {
 		f.customer,
 		f.account,
 		f.merchant,
-		testGrossAmountMinor,
+		gross,
 		f.activatedAt,
-		entitlement,
 		f.agreementID,
 		agreementfixture.MerchantCooperationTemplateID,
 		agreementfixture.TemplateVersion,
@@ -200,7 +214,7 @@ func (f *pgSettlementFixture) contract(t *testing.T) model.Contract {
 		DecisionID:                     model.DecisionID(decisionID),
 		MerchantProfileID:              model.MerchantProfileID(f.merchant),
 		Currency:                       model.IRRCurrency,
-		RequestedAmountMinor:           testGrossAmountMinor,
+		RequestedAmountMinor:           gross,
 		Status:                         model.ActiveContractStatus,
 		FinancialMerchantEntitlementID: &entitlement,
 		ActivatedAt:                    &activatedAt,
@@ -209,10 +223,22 @@ func (f *pgSettlementFixture) contract(t *testing.T) model.Contract {
 		AgreementTemplateVersion:       agreementfixture.TemplateVersion,
 		FinancingPlanCode:              "pay_in_4_upfront",
 		FinancingPlanVersionID:         settlementFixturePlanVersionID,
+		PurchaseChannel:                model.POSPurchaseChannel,
 	}
 }
 
 func (f *pgSettlementFixture) useCase(t *testing.T, owner string, client extmerchantsettlement.Client) *UseCase {
+	t.Helper()
+
+	return f.useCaseWithRecovery(t, owner, client, extmerchantsettlement.UnavailableRecoveryStatus{})
+}
+
+func (f *pgSettlementFixture) useCaseWithRecovery(
+	t *testing.T,
+	owner string,
+	client extmerchantsettlement.Client,
+	recovery extmerchantsettlement.RecoveryStatusClient,
+) *UseCase {
 	t.Helper()
 
 	uc, err := New(
@@ -220,6 +246,7 @@ func (f *pgSettlementFixture) useCase(t *testing.T, owner string, client extmerc
 		merchantcommissionrp.New(),
 		merchantsettlementplanrp.New(),
 		merchantsettlementinstallmentrp.New(),
+		merchantsettlementadjustmentrp.New(),
 		contractrp.New(),
 		merchantprofilerp.New(),
 		checkoutdecisionallocationrp.New(),
@@ -228,6 +255,7 @@ func (f *pgSettlementFixture) useCase(t *testing.T, owner string, client extmerc
 		f.policies,
 		f.policies,
 		client,
+		recovery,
 		f.clock,
 		lognoop.New(),
 		defaultSettings(owner),
@@ -237,19 +265,50 @@ func (f *pgSettlementFixture) useCase(t *testing.T, owner string, client extmerc
 	return uc
 }
 
-// activate runs the production activation order: quote (and pin) before the
-// Financial Core entitlement call, then record in the binding transaction.
+func (f *pgSettlementFixture) freeze(uc *UseCase, contract model.Contract) error {
+	return f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			return uc.FreezeOriginationTx(ctx, tx, contract)
+		})
+	})
+}
+
+// activate binds the authoritative activation to already frozen terms.
 func (f *pgSettlementFixture) activate(t *testing.T, uc *UseCase, contract model.Contract) {
 	t.Helper()
 
-	quote, err := uc.QuoteActivation(f.ctx, contract)
-	require.NoError(t, err)
+	quote := f.activationQuote(t, uc, contract)
 
 	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			return uc.RecordActivationTx(ctx, tx, quote, *contract.ActivatedAt)
 		})
 	}))
+}
+
+func (f *pgSettlementFixture) activationQuote(t *testing.T, uc *UseCase, contract model.Contract) ActivationQuote {
+	t.Helper()
+
+	var frozen bool
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx,
+		`SELECT EXISTS (SELECT 1 FROM merchant_commission_quotes WHERE contract_id = $1)`,
+		contract.ID,
+	).Scan(&frozen))
+	if !frozen {
+		require.NoError(t, f.freeze(uc, contract))
+	}
+
+	f.exec(t, `UPDATE contracts
+	    SET financial_merchant_entitlement_id = $2, financial_receivable_id = $2
+	    WHERE id = $1 AND financial_merchant_entitlement_id IS NULL`,
+		contract.ID,
+		*contract.FinancialMerchantEntitlementID,
+	)
+
+	quote, err := uc.QuoteActivation(f.ctx, contract)
+	require.NoError(t, err)
+
+	return quote
 }
 
 func (f *pgSettlementFixture) plan(t *testing.T, contractID model.ContractID) model.MerchantSettlementPlan {
@@ -419,7 +478,81 @@ func TestPostgreSQLSettlement_LeaseExpiryReclaimsWithSameKeyAndFencesStaleWorker
 	require.Equal(t, "fc-instruction:"+row.IdempotencyKey, *row.FinancialSettlementInstructionID)
 }
 
-func TestPostgreSQLSettlement_TimeoutIsNotTerminalAndRetryReusesKey(t *testing.T) {
+func TestPostgreSQLSettlement_SameWorkerLeaseGenerationFencesReleaseAndDispatch(t *testing.T) {
+	f := newPGSettlementFixture(t, settlementAzarFifth)
+	uc := f.useCase(t, "same-worker", f.client)
+	contract := f.contract(t)
+	f.activate(t, uc, contract)
+
+	now := f.installments(t, contract.ID)[0].DueAt.Add(time.Hour)
+	f.clock.Set(now)
+	old, err := uc.claimDue(f.ctx)
+	require.NoError(t, err)
+	require.Len(t, old, 1)
+	f.clock.Set(now.Add(6 * time.Minute))
+	current, err := uc.claimDue(f.ctx)
+	require.NoError(t, err)
+	require.Len(t, current, 1)
+	require.Equal(t, old[0].ClaimGeneration+1, current[0].ClaimGeneration)
+	require.Equal(t, old[0].IdempotencyKey, current[0].IdempotencyKey)
+
+	require.NoError(t, uc.releaseClaim(f.ctx, old[0]))
+	_, ok, err := uc.prepareExecution(f.ctx, old[0])
+	require.NoError(t, err)
+	require.False(t, ok)
+	row := f.installments(t, contract.ID)[0]
+	require.Equal(t, current[0].ClaimGeneration, row.ClaimGeneration)
+	require.Equal(t, model.ClaimedMerchantSettlementInstallmentStatus, row.Status)
+
+	var result ProcessResult
+	_, err = uc.executeClaimed(f.ctx, current[0], &result)
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Sent)
+	require.Equal(t, []string{row.IdempotencyKey}, f.client.executeKeys())
+}
+
+func TestPostgreSQLSettlement_ReconcileBatchRotatesIndependentlyOfBusinessTimestamp(t *testing.T) {
+	f := newPGSettlementFixture(t, settlementAzarFifth)
+	uc := f.useCase(t, "fair-workers", f.client)
+	uc.settings.BatchSize = 50
+	contracts := make([]model.Contract, 0, 52)
+	var due time.Time
+	for range 52 {
+		contract := f.contract(t)
+		f.activate(t, uc, contract)
+		contracts = append(contracts, contract)
+		due = f.installments(t, contract.ID)[0].DueAt
+	}
+
+	f.clock.Set(due.Add(time.Hour))
+	for _, count := range []int{50, 2} {
+		result, err := uc.ProcessDue(f.ctx)
+		require.NoError(t, err)
+		require.Equal(t, count, result.Claimed)
+	}
+
+	f.clock.Set(f.clock.Now().Add(10 * time.Minute))
+	before := make(map[model.MerchantSettlementInstallmentID]time.Time, len(contracts))
+	for _, contract := range contracts {
+		row := f.installments(t, contract.ID)[0]
+		before[row.ID] = row.UpdatedAt
+	}
+
+	for range 2 {
+		_, err := uc.ProcessDue(f.ctx)
+		require.NoError(t, err)
+	}
+
+	for _, contract := range contracts {
+		row := f.installments(t, contract.ID)[0]
+		require.NotNil(t, row.LastReconciledAt)
+		require.NotNil(t, row.NextReconcileAt)
+		require.True(t, row.NextReconcileAt.After(f.clock.Now()))
+		require.Equal(t, before[row.ID], row.UpdatedAt, "polling has an independent technical clock")
+	}
+}
+
+func TestPostgreSQLSettlement_TimeoutIsNotTerminalAndReconcilesOriginalKey(t *testing.T) {
 	f := newPGSettlementFixture(t, settlementAzarFifth)
 	uc := f.useCase(t, "worker-a", f.client)
 
@@ -436,8 +569,9 @@ func TestPostgreSQLSettlement_TimeoutIsNotTerminalAndRetryReusesKey(t *testing.T
 	require.Zero(t, result.Failed)
 
 	row := f.installments(t, contract.ID)[0]
-	require.Equal(t, model.ClaimedMerchantSettlementInstallmentStatus, row.Status, "timeout keeps the lease")
-	require.NotNil(t, row.ClaimUntil)
+	require.Equal(t, model.SentMerchantSettlementInstallmentStatus, row.Status, "timeout retains the frozen instruction")
+	require.Nil(t, row.ClaimUntil)
+	require.NotNil(t, row.NextReconcileAt)
 	require.Nil(t, row.SucceededAt)
 
 	result, err = uc.ProcessDue(f.ctx)
@@ -446,14 +580,11 @@ func TestPostgreSQLSettlement_TimeoutIsNotTerminalAndRetryReusesKey(t *testing.T
 
 	f.clock.Set(due.Add(time.Hour + 6*time.Minute))
 
+	f.client.succeed(t, row, f.clock.Now())
 	result, err = uc.ProcessDue(f.ctx)
 	require.NoError(t, err)
-	require.Equal(t, 1, result.Sent)
-
-	keys := f.client.executeKeys()
-	require.Len(t, keys, 2)
-	require.Equal(t, keys[0], keys[1])
-	require.Equal(t, InstallmentIdempotencyKey(f.plan(t, contract.ID).ID, 1), keys[0])
+	require.Equal(t, 1, result.Succeeded)
+	require.Equal(t, []string{row.IdempotencyKey}, f.client.executeKeys())
 }
 
 func TestPostgreSQLSettlement_SucceededInstallmentCannotBeReexecutedOrRewritten(t *testing.T) {
@@ -470,6 +601,7 @@ func TestPostgreSQLSettlement_SucceededInstallmentCannotBeReexecutedOrRewritten(
 	require.NoError(t, err)
 
 	f.client.succeed(t, f.installments(t, contract.ID)[0], f.clock.Now())
+	f.clock.Set(f.clock.Now().Add(10 * time.Minute))
 
 	result, err := uc.ProcessDue(f.ctx)
 	require.NoError(t, err)
@@ -562,6 +694,7 @@ func TestPostgreSQLSettlement_ReconcileRecoversInFlightAndSentInstallments(t *te
 	for _, contract := range []model.Contract{inFlight, accepted} {
 		f.client.succeed(t, f.installments(t, contract.ID)[0], f.clock.Now())
 	}
+	f.clock.Set(f.clock.Now().Add(10 * time.Minute))
 
 	result, err = uc.ProcessDue(f.ctx)
 	require.NoError(t, err)
@@ -637,6 +770,7 @@ func TestPostgreSQLSettlement_RefundsAfterPartialPayoutAreCumulativeAndNeverRewr
 
 	first := f.installments(t, contract.ID)[0]
 	f.client.succeed(t, first, f.clock.Now())
+	f.clock.Set(f.clock.Now().Add(10 * time.Minute))
 
 	result, err := uc.ProcessDue(f.ctx)
 	require.NoError(t, err)
@@ -654,7 +788,11 @@ func TestPostgreSQLSettlement_RefundsAfterPartialPayoutAreCumulativeAndNeverRewr
 	require.Equal(t, uint64(29_100_000), out.RevisedNetAmountMinor)
 	require.Equal(t, uint64(38_800_000), out.PaidAmountMinor)
 	require.Equal(t, uint64(9_700_000), out.RecoverableAmountMinor)
-	require.True(t, out.RecoverySubmitted)
+	require.False(t, out.RecoverySubmitted)
+	require.Empty(t, f.client.adjusts)
+	restarted := f.useCase(t, "worker-after-restart", f.client)
+	require.NoError(t, restarted.ProcessRecoveries(f.ctx))
+	require.Len(t, f.client.adjusts, 1)
 
 	rows := f.installments(t, contract.ID)
 	require.Equal(t, model.SucceededMerchantSettlementInstallmentStatus, rows[0].Status)
@@ -698,6 +836,7 @@ func TestPostgreSQLSettlement_CancelThenLateSuccessIsRecoverable(t *testing.T) {
 	require.Equal(t, model.CanceledMerchantSettlementPlanStatus, f.plan(t, contract.ID).Status)
 
 	f.client.succeed(t, rows[0], f.clock.Now())
+	f.clock.Set(f.clock.Now().Add(10 * time.Minute))
 
 	result, err = uc.ProcessDue(f.ctx)
 	require.NoError(t, err)
@@ -724,12 +863,11 @@ func TestPostgreSQLSettlement_AuthoritativeFailureIsTerminalAndNeverReclaimed(t 
 
 	row := f.installments(t, contract.ID)[0]
 	f.client.mu.Lock()
-	f.client.statuses[row.IdempotencyKey] = extmerchantsettlement.GetStatusResult{
-		InstructionID: "fc-instruction:" + row.IdempotencyKey,
-		Status:        extmerchantsettlement.StatusFailed,
-		FailureCode:   "beneficiary_rejected",
-	}
+	net, err := model.AmountMinorInt64(row.AmountMinor)
+	require.NoError(t, err)
+	f.client.statuses[row.IdempotencyKey] = exactStatus(row, extmerchantsettlement.StatusFailed, f.clock.Now(), net)
 	f.client.mu.Unlock()
+	f.clock.Set(f.clock.Now().Add(time.Hour))
 
 	result, err := uc.ProcessDue(f.ctx)
 	require.NoError(t, err)
@@ -755,7 +893,17 @@ func TestPostgreSQLCommissionQuote_ConcurrentPinFirstWins(t *testing.T) {
 		amount, err := model.ApplyBPS(testGrossAmountMinor, model.RateBPS(rate))
 		require.NoError(t, err)
 
+		commissionRef := policy.Ref{ID: "merchant-commission", Version: fmt.Sprintf("v%d", rate)}
+		settlementRef := policy.Ref{ID: "merchant-settlement", Version: "v1"}
+		evidence, err := policymanagementuc.MarshalSelectionEvidence(
+			settlementFixtureEvidence("merchant_commission", commissionRef),
+			settlementFixtureEvidence("merchant_settlement", settlementRef),
+		)
+		require.NoError(t, err)
+
 		return model.MerchantCommissionQuote{
+			SelectionEvidence:        evidence,
+			RelativeSchedule:         []model.AgreementSettlementTerm{{MonthOffset: 1, DayOfMonth: 5, ShareBPS: 10000}},
 			ContractID:               contract.ID,
 			MerchantProfileID:        contract.MerchantProfileID,
 			PurchaseChannel:          model.POSPurchaseChannel,
@@ -844,11 +992,38 @@ func TestPostgreSQLCommissionQuote_ConcurrentPinFirstWins(t *testing.T) {
 	require.Equal(t, 1, count)
 }
 
+func TestPostgreSQLCommissionQuote_FreezeRollsBackWithOrigination(t *testing.T) {
+	f := newPGSettlementFixture(t, settlementAzarFifth)
+	uc := f.useCase(t, "origination", f.client)
+	contract := f.contract(t)
+
+	rollback := errors.New("abort origination after freezing terms")
+	err := f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			if freezeErr := uc.FreezeOriginationTx(ctx, tx, contract); freezeErr != nil {
+				return freezeErr
+			}
+
+			return rollback
+		})
+	})
+	require.ErrorIs(t, err, rollback)
+
+	var count int
+	require.NoError(t, f.pool.Pool.QueryRow(
+		f.ctx,
+		`SELECT count(*) FROM merchant_commission_quotes WHERE contract_id = $1`,
+		contract.ID,
+	).Scan(&count))
+	require.Zero(t, count, "origination rollback must remove the frozen selection")
+}
+
 func TestPostgreSQLCommissionQuote_PolicyChangeBetweenRetriesKeepsPinnedActivation(t *testing.T) {
 	f := newPGSettlementFixture(t, settlementAzarFifth)
 	uc := f.useCase(t, "worker-a", f.client)
 	contract := f.contract(t)
 
+	require.NoError(t, f.freeze(uc, contract))
 	first, err := uc.QuoteActivation(f.ctx, contract)
 	require.NoError(t, err)
 	require.Equal(t, uint64(3_000_000), first.MerchantTransactionFeeAmountMinor())
@@ -889,7 +1064,7 @@ func TestPostgreSQLCommissionQuote_SignedHistoricalTermsAndTechnicalFailure(t *t
 	policyStoreErr := errors.New("settlement policy store temporarily unavailable")
 	f.policies.settlementFailure = cerr.ServiceUnavailable(policyStoreErr)
 
-	_, err := uc.QuoteActivation(f.ctx, contract)
+	err := f.freeze(uc, contract)
 	require.ErrorIs(t, err, policyStoreErr)
 	require.Empty(t, f.policies.historicalCommissionLoaded)
 
@@ -903,8 +1078,9 @@ func TestPostgreSQLCommissionQuote_SignedHistoricalTermsAndTechnicalFailure(t *t
 
 	// Old obligations continue even after the signed and previously governing
 	// agreement expires and both current assignments are withdrawn.
-	f.exec(t, `UPDATE agreements SET status = 'expired' WHERE id = $1`, contract.AgreementID)
 	f.policies.settlementFailure = nil
+	require.NoError(t, f.freeze(uc, contract))
+	f.exec(t, `UPDATE agreements SET status = 'expired' WHERE id = $1`, contract.AgreementID)
 	f.policies.withdrawn = true
 
 	quote, err := uc.QuoteActivation(f.ctx, contract)

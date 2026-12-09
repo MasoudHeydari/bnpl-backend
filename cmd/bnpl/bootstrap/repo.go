@@ -31,6 +31,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpurchasechanneleligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementadjustmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementinstallmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementplanrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantterminalrp"
@@ -109,6 +110,9 @@ type Repos struct {
 
 	// MerchantSettlementInstallment stores settlement payout shares and claims.
 	MerchantSettlementInstallment repo.MerchantSettlementInstallment
+
+	// MerchantSettlementAdjustment stores authoritative refunds and their recovery commands.
+	MerchantSettlementAdjustment repo.MerchantSettlementAdjustment
 
 	// SigningAuthority stores who may sign agreements for a party.
 	SigningAuthority repo.SigningAuthority
@@ -216,6 +220,7 @@ func NewRepos() Repos {
 		MerchantCommission:                 merchantcommissionrp.New(),
 		MerchantSettlementPlan:             merchantsettlementplanrp.New(),
 		MerchantSettlementInstallment:      merchantsettlementinstallmentrp.New(),
+		MerchantSettlementAdjustment:       merchantsettlementadjustmentrp.New(),
 		SigningAuthority:                   signingauthorityrp.New(),
 		GuaranteeCreditAccount:             creditaccountrp.NewGuaranteeRepo(),
 		MerchantPurchaseChannelEligibility: merchantpurchasechanneleligibilityrp.New(),

@@ -18,6 +18,7 @@ type merchantEntitlementRecord struct {
 	MerchantEntitlementID string
 	ReceivableID          string
 	AlreadyBound          bool
+	RecognizedAt          time.Time
 
 	// Quote is the commission assessed before the Financial Core call. It is
 	// persisted with the settlement plan in the transaction that binds the
@@ -260,15 +261,42 @@ func (uc *UseCase) recordMerchantEntitlement(
 		)
 	}
 
-	// Financial Core (FC target draft) returns only merchant_entitlement_id. Existing-receivable
+	recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
+	if plan.ActivationMode == checkout.ActivationAfterMerchantFunding {
+		err = validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt)
+		if err != nil {
+			return merchantEntitlementRecord{}, financialCoreCheckoutPaymentUnavailableError(
+				extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, err),
+			)
+		}
+	}
+
+	// Financial Core (FC target draft) does not return a separate receivable id. Existing-receivable
 	// collection targets that entitlement; receivable_id is no longer a separate
 	// public response field. Persist the entitlement id in both bindings so
 	// legacy receivable-gated paths remain durable until they are retired.
 	return merchantEntitlementRecord{
 		MerchantEntitlementID: entitlementID,
 		ReceivableID:          entitlementID,
+		RecognizedAt:          recognizedAt,
 		Quote:                 quote,
 	}, nil
+}
+
+// validateMerchantFundingRecognitionTime rejects absent or impossible FC evidence.
+// The provider can recognize an earlier instant than the retry or response time.
+func validateMerchantFundingRecognitionTime(recognizedAt, createdAt time.Time) error {
+	const op = "contractuc.validateMerchantFundingRecognitionTime"
+
+	if recognizedAt.IsZero() {
+		return fmt.Errorf("%s: Financial Core recognition timestamp is missing", op)
+	}
+
+	if !createdAt.IsZero() && recognizedAt.Before(createdAt.Truncate(time.Microsecond)) {
+		return fmt.Errorf("%s: Financial Core recognition predates contract creation", op)
+	}
+
+	return nil
 }
 
 func contractStatusAllowed(status model.ContractStatus, allowed []model.ContractStatus) bool {

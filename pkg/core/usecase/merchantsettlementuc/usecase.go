@@ -20,19 +20,19 @@ import (
 // PolicyResolver resolves the merchant managed policies inside the caller's
 // transaction. *policymanagementuc.Runtime implements it.
 type PolicyResolver interface {
-	// CurrentMerchantCommission resolves merchant_commission for one purchase.
-	CurrentMerchantCommission(
+	// CurrentMerchantCommissionWithEvidence selects merchant commission and records why.
+	CurrentMerchantCommissionWithEvidence(
 		ctx context.Context,
 		tx repo.Tx,
 		query policymanagementuc.MerchantCommissionQuery,
-	) (merchantcommission.Evaluator, policy.Ref, error)
+	) (merchantcommission.Evaluator, policy.Ref, policymanagementuc.EvidenceInput, error)
 
-	// CurrentMerchantSettlement resolves merchant_settlement for one merchant.
-	CurrentMerchantSettlement(
+	// CurrentMerchantSettlementWithEvidence selects merchant settlement and records why.
+	CurrentMerchantSettlementWithEvidence(
 		ctx context.Context,
 		tx repo.Tx,
 		query policymanagementuc.MerchantSettlementQuery,
-	) (settlementpolicy.Evaluator, policy.Ref, error)
+	) (settlementpolicy.Evaluator, policy.Ref, policymanagementuc.EvidenceInput, error)
 }
 
 // AgreementRepository binds reads of the original accepted instrument to the
@@ -61,18 +61,12 @@ type HistoricalSettlementEvaluator interface {
 	) (settlementpolicy.Evaluator, error)
 }
 
-// Settings controls commission assessment, the Financial Core fee gate, and
-// the settlement worker.
+// Settings controls the Financial Core fee gate and the settlement worker.
 type Settings struct {
-	// AssessmentEnabled turns on commission assessment and settlement planning
-	// at activation. When false, activation sends a zero merchant transaction
-	// fee and creates no plan (legacy behavior).
-	AssessmentEnabled bool
-
 	// FinancialCoreFeeEnabled allows a non-zero commission to be sent to
 	// Financial Core as merchant_transaction_fee. It must stay false until
-	// Financial Core confirms Option A semantics. With assessment enabled and
-	// this gate closed, activation of a contract with non-zero commission fails.
+	// Financial Core confirms Option A semantics. While this gate is closed,
+	// contracts with non-zero commission cannot call Financial Core.
 	FinancialCoreFeeEnabled bool
 
 	// BatchSize bounds the installments claimed and reconciled per run.
@@ -99,11 +93,13 @@ type UseCase struct {
 	commission                 repo.MerchantCommission
 	plan                       repo.MerchantSettlementPlan
 	installment                repo.MerchantSettlementInstallment
+	adjustment                 repo.MerchantSettlementAdjustment
 	contract                   repo.Contract
 	merchantProfile            repo.MerchantProfile
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation
 	policies                   PolicyResolver
 	client                     extmerchantsettlement.Client
+	recoveryStatus             extmerchantsettlement.RecoveryStatusClient
 	clock                      clock.Clock
 	logger                     log.Logger
 	settings                   Settings
@@ -117,6 +113,7 @@ func New(
 	commission repo.MerchantCommission,
 	plan repo.MerchantSettlementPlan,
 	installment repo.MerchantSettlementInstallment,
+	adjustment repo.MerchantSettlementAdjustment,
 	contract repo.Contract,
 	merchantProfile repo.MerchantProfile,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
@@ -125,6 +122,7 @@ func New(
 	historicalCommission HistoricalCommissionEvaluator,
 	historicalSettlement HistoricalSettlementEvaluator,
 	client extmerchantsettlement.Client,
+	recoveryStatus extmerchantsettlement.RecoveryStatusClient,
 	clk clock.Clock,
 	logger log.Logger,
 	settings Settings,
@@ -145,6 +143,14 @@ func New(
 
 	if installment == nil {
 		return nil, fmt.Errorf("%s: settlement installment repository is required", op)
+	}
+
+	if nilDependency(adjustment) {
+		return nil, fmt.Errorf("%s: settlement adjustment repository is required", op)
+	}
+
+	if nilDependency(recoveryStatus) {
+		return nil, fmt.Errorf("%s: settlement recovery status client is required", op)
 	}
 
 	if contract == nil {
@@ -187,10 +193,6 @@ func New(
 		return nil, fmt.Errorf("%s: logger is required", op)
 	}
 
-	if settings.FinancialCoreFeeEnabled && !settings.AssessmentEnabled {
-		return nil, fmt.Errorf("%s: financial core fee requires commission assessment", op)
-	}
-
 	if settings.BatchSize <= 0 {
 		return nil, fmt.Errorf("%s: batch size must be positive", op)
 	}
@@ -213,6 +215,8 @@ func New(
 		commission:                 commission,
 		plan:                       plan,
 		installment:                installment,
+		adjustment:                 adjustment,
+		recoveryStatus:             recoveryStatus,
 		contract:                   contract,
 		merchantProfile:            merchantProfile,
 		checkoutDecisionAllocation: checkoutDecisionAllocation,

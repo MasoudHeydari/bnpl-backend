@@ -22,6 +22,7 @@ func TestSagasApplyDefaultsAndValidate(t *testing.T) {
 	require.Equal(t, DefaultCheckoutConfirmationSagaMaxRetry, sagas.CheckoutConfirmation.MaxRetryAttempts)
 	require.Equal(t, DefaultContractCancellationSagaRetryBase, sagas.ContractCancellation.RetryBaseDelay)
 	require.Equal(t, DefaultContractCancellationSagaRetryMax, sagas.ContractCancellation.RetryMaxDelay)
+	require.False(t, sagas.ContractCancellation.ToUseCaseSettings().AllowInitiation)
 	require.NoError(t, sagas.validate())
 }
 

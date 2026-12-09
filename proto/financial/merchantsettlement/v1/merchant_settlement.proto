@@ -55,6 +55,14 @@ message GetMerchantSettlementResponse {
   google.protobuf.Timestamp settled_at = 5;
   int64 net_amount_minor = 6;
   string currency = 7;
+  // Echo the stored instruction identity; never infer these from the lookup.
+  string idempotency_key = 8;
+  parstis.financial.common.v1.BusinessSourceReference source = 9;
+  string merchant_id = 10;
+  string merchant_entitlement_id = 11;
+  google.protobuf.Timestamp occurred_at = 12;
+  // True only when this instruction cannot settle now or in the future.
+  bool definitively_not_settled = 13;
 }
 
 message AdjustMerchantSettlementRequest {

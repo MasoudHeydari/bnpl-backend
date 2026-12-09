@@ -872,6 +872,9 @@ type Topics struct {
 	// events.
 	PaymentResults string `yaml:"payment_results"`
 
+	// MerchantRefundResults is enabled only after producer ACL and the Financial Core contract are confirmed.
+	MerchantRefundResults string `yaml:"merchant_refund_results"`
+
 	// AuditEvents is the Kafka destination for BNPL audit-event outbox messages.
 	AuditEvents string `yaml:"audit_events"`
 

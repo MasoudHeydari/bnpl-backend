@@ -1,0 +1,24 @@
+# هماهنگی BNPL با Identity و Customer Reference
+
+Identity مرجع Subject، سازمان و ویژگی‌های حقوقی معتبر خودش است. Customer Reference (CRS) مرجع `external_customer_id` است. BNPL صاحب CustomerProfile، CreditOwner، BusinessPartner داخلی، اعتبار و چرخهٔ Signing Authority است. این شناسه‌ها معادل یکدیگر نیستند.
+
+<a id="identity-001"></a>
+
+## IDENTITY-001: Subject، Person و اعتبار مشترک
+**فاز:** ۱/۲ · **اولویت:** بالا · **وضعیت:** `integration_pending` · **مانع Production:** برای اثرگذاری هویت واقعی و اعتبار مشترک بله.
+
+JWT و Gateway شناسهٔ `x-auth-subject-id` را می‌دهد؛ مسیر اعتبار با موبایل canonical از CRS و وضعیت `ACTIVE` به `external_customer_id` می‌رسد. مالک شخصی باید به یک شناسهٔ پایدار شخص و شواهد مجاز مرتبط باشد؛ شناسهٔ پروفایل، شمارهٔ تلفن یا اپراتور جای Owner نیست. از Identity/CRS توافق دربارهٔ ثبات Person identity، پیوند Subject/Customer، تغییر موبایل، چند پروفایل، و رسید قابل بازپخش درخواست می‌شود. در حال حاضر [Proto CRS](../../../proto/customer/reference/v1/customer.proto) سطح `ResolveCustomerByMobile` و `GetCustomer` را نشان می‌دهد؛ وجود فیلد/Feed تازه برای Person از همین Proto نتیجه نمی‌شود. نمونهٔ مفهومی `authenticated_subject_id → CRS customer_id → stable person evidence`. پاسخ ناقص/غیرفعال اعتبار جدید نسازد و تغییر بعدی هویت نباید بدهی تاریخی را جابه‌جا کند. تکرار همان درخواست تحت همان شواهد باید بدون مالک دوگانه عمل کند. پذیرش: دو پروفایل یک شخص، تغییر شماره، مغایرت Subject و CRS، و سرویس خارج از دسترس. منابع: [معماری اعتبار](../../architecture/credit-architecture.md)، [گزارش فاز ۲](../../delivery/phase-2-independent-review.md).
+
+<a id="identity-002"></a>
+
+## IDENTITY-002: Organization و BusinessPartner
+**فاز:** ۲/۳ · **اولویت:** بالا · **وضعیت:** `external_implementation_pending` · **مانع Production:** برای ثبت و بهره‌برداری سازمانی بله.
+
+[Proto پیشنهادی](../../../proto/identity/organization/v1/organization.proto) `OrganizationService.GetOrganization`: درخواست `{"organization_id":"<identity-org-id>"}`، پاسخ `{"organization_id":"<same-id>","display_name":"<verified-name>","status":"ORGANIZATION_STATUS_ACTIVE","aggregate_version":12}`. دسترسی سرویس‌به‌سرویس mTLS؛ شناسهٔ خارجی باید دقیقاً با درخواست منطبق باشد. برای non-ACTIVE/نامعتبر/timeout، ایجاد BusinessPartner جدید انجام نشود. تکرار همان Organization به همان BusinessPartner داخلی برگردد؛ عملیات و بازپرداخت تاریخی به وضعیت تازه سازمان وابسته نشود. تیم Identity RPC نسخه‌دار، وضعیت‌ها و معنای version را با طرف قرارداد تأیید کند. پذیرش: چهار وضعیت، malformed، هم‌زمانی lifecycle با bind و تکرار ثبت. مرجع: [Organization contract](../../integration/identity/organization-contract.md) و [BusinessPartner](../../architecture/business-partner-integration.md).
+
+<a id="identity-003"></a>
+
+## IDENTITY-003: رویهٔ اثبات اختیار امضا و Authorization Context
+**فاز:** ۳، وابستگی عملیات فاز ۴ · **اولویت:** بالا · **وضعیت:** `awaiting_confirmation` · **مانع Production:** برای صدور یا پذیرش حقوقی معتبر بله.
+
+از Identity/Merchant دربارهٔ شواهد قانونی قابل تصدیق، نقش نماینده، سازمان/فروشنده هدف، دامنه مبلغ/ارز، بازه اعتبار و شناسه یا نسخهٔ تاریخی مدرک توافق لازم است. نمونهٔ مفهومی `subject + external_party_id + verified_authority_evidence + authority_scope + validity`. قالب مدرک یا RPC جدید تأیید نشده است؛ [مدل تثبیت‌شدهٔ BNPL](../../../pkg/core/model/signing_scope.go) سیاست داخلی و [حاکمیت Agreement](../../architecture/agreement-governance.md) قفل و نگهداری تاریخچه را مشخص می‌کنند. Permission پنل به تنهایی اختیار امضا نیست. Acceptance Context باید actor/resolved party و سند/version دقیق را پیوند دهد، بدون افشای جزئیات خصوصی. replay با همان idempotency key محتوای تازه یا صلاحیت تازه نسازد؛ فقدان/ابطال مدرک پذیرش جدید را منع می‌کند، نه servicing سند معتبر قبلی. پذیرش مشترک: چند امضاکننده در صورت نیاز، هم‌زمانی ابطال و پذیرش، برخورد شناسهٔ tenant/context و بازیابی مدرک قدیمی. [Phase 3 review](../../delivery/phase-3-independent-review.md).

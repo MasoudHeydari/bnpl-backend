@@ -186,6 +186,86 @@ func (_c *MerchantSettlementInstallmentTxQueryer_ClaimDue_Call) RunAndReturn(run
 	return _c
 }
 
+// ClaimReconciliation provides a mock function for the type MerchantSettlementInstallmentTxQueryer
+func (_mock *MerchantSettlementInstallmentTxQueryer) ClaimReconciliation(ctx context.Context, now time.Time, delay time.Duration, limit int) ([]model.MerchantSettlementInstallment, error) {
+	ret := _mock.Called(ctx, now, delay, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ClaimReconciliation")
+	}
+
+	var r0 []model.MerchantSettlementInstallment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, time.Duration, int) ([]model.MerchantSettlementInstallment, error)); ok {
+		return returnFunc(ctx, now, delay, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, time.Duration, int) []model.MerchantSettlementInstallment); ok {
+		r0 = returnFunc(ctx, now, delay, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.MerchantSettlementInstallment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time, time.Duration, int) error); ok {
+		r1 = returnFunc(ctx, now, delay, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ClaimReconciliation'
+type MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call struct {
+	*mock.Call
+}
+
+// ClaimReconciliation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - now time.Time
+//   - delay time.Duration
+//   - limit int
+func (_e *MerchantSettlementInstallmentTxQueryer_Expecter) ClaimReconciliation(ctx any, now any, delay any, limit any) *MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call {
+	return &MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call{Call: _e.mock.On("ClaimReconciliation", ctx, now, delay, limit)}
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call) Run(run func(ctx context.Context, now time.Time, delay time.Duration, limit int)) *MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 time.Time
+		if args[1] != nil {
+			arg1 = args[1].(time.Time)
+		}
+		var arg2 time.Duration
+		if args[2] != nil {
+			arg2 = args[2].(time.Duration)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call) Return(merchantSettlementInstallments []model.MerchantSettlementInstallment, err error) *MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call {
+	_c.Call.Return(merchantSettlementInstallments, err)
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call) RunAndReturn(run func(ctx context.Context, now time.Time, delay time.Duration, limit int) ([]model.MerchantSettlementInstallment, error)) *MerchantSettlementInstallmentTxQueryer_ClaimReconciliation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Create provides a mock function for the type MerchantSettlementInstallmentTxQueryer
 func (_mock *MerchantSettlementInstallmentTxQueryer) Create(ctx context.Context, params repo.CreateMerchantSettlementInstallmentParams) (model.MerchantSettlementInstallment, error) {
 	ret := _mock.Called(ctx, params)
@@ -866,6 +946,69 @@ func (_c *MerchantSettlementInstallmentTxQueryer_MarkSucceeded_Call) Return(merc
 }
 
 func (_c *MerchantSettlementInstallmentTxQueryer_MarkSucceeded_Call) RunAndReturn(run func(ctx context.Context, params repo.MarkMerchantSettlementInstallmentSucceededParams) (model.MerchantSettlementInstallment, error)) *MerchantSettlementInstallmentTxQueryer_MarkSucceeded_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RecordReconciliationMismatch provides a mock function for the type MerchantSettlementInstallmentTxQueryer
+func (_mock *MerchantSettlementInstallmentTxQueryer) RecordReconciliationMismatch(ctx context.Context, id model.MerchantSettlementInstallmentID, attempt int) error {
+	ret := _mock.Called(ctx, id, attempt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordReconciliationMismatch")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantSettlementInstallmentID, int) error); ok {
+		r0 = returnFunc(ctx, id, attempt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordReconciliationMismatch'
+type MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call struct {
+	*mock.Call
+}
+
+// RecordReconciliationMismatch is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.MerchantSettlementInstallmentID
+//   - attempt int
+func (_e *MerchantSettlementInstallmentTxQueryer_Expecter) RecordReconciliationMismatch(ctx any, id any, attempt any) *MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call {
+	return &MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call{Call: _e.mock.On("RecordReconciliationMismatch", ctx, id, attempt)}
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call) Run(run func(ctx context.Context, id model.MerchantSettlementInstallmentID, attempt int)) *MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantSettlementInstallmentID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantSettlementInstallmentID)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call) Return(err error) *MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call) RunAndReturn(run func(ctx context.Context, id model.MerchantSettlementInstallmentID, attempt int) error) *MerchantSettlementInstallmentTxQueryer_RecordReconciliationMismatch_Call {
 	_c.Call.Return(run)
 	return _c
 }

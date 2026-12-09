@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -12,6 +13,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	settlementpolicy "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // ErrFinancialCoreFeeNotEnabled is returned before the Financial Core
@@ -32,13 +34,17 @@ const IdempotencyKeyPrefix = "bnpl:merchant_settlement"
 // The zero value is an unassessed quote: a zero merchant transaction fee and
 // no settlement plan.
 type ActivationQuote struct {
-	assessed   bool
-	settlement settlementpolicy.Evaluator
+	assessed          bool
+	settlement        settlementpolicy.Evaluator
+	relativeSchedule  []model.AgreementSettlementTerm
+	selectionEvidence json.RawMessage
 
 	// ContractID is the contract being activated.
 	ContractID model.ContractID
 	// MerchantProfileID identifies the merchant BNPL profile.
 	MerchantProfileID model.MerchantProfileID
+	// AgreementID identifies the governing instrument frozen on the Contract.
+	AgreementID model.AgreementID
 	// PurchaseChannel drove the commission rate selection.
 	PurchaseChannel model.PurchaseChannel
 	// FinancingPlanCode is the optional plan identity used in policy facts.
@@ -72,57 +78,59 @@ func (q ActivationQuote) MerchantTransactionFeeAmountMinor() uint64 {
 	return q.CommissionAmountMinor
 }
 
-// QuoteActivation assesses merchant commission for a contract that is about to
-// be recognized by Financial Core. It runs in a short transaction and never
-// calls Financial Core.
-//
-// The first assessment is pinned before it is returned, so every retry of the
-// entitlement call (and the later activation record) replays the exact fee and
-// settlement policy version Financial Core may already have recognized, even
-// when the current policy has since changed or been withdrawn. A pin is
-// honored even when assessment has been disabled in the meantime.
-//
-// A missing or invalid policy fails closed. A non-zero commission while the
-// Financial Core fee gate is closed returns ErrFinancialCoreFeeNotEnabled
-// (service unavailable) so the entitlement call is never made.
+// FreezeOriginationTx freezes commercial terms in the Contract creation
+// transaction. The caller has already checked current merchant admission and
+// holds the Agreement and policy-family fences; no external call is made.
+func (uc *UseCase) FreezeOriginationTx(ctx context.Context, tx repo.Tx, contract model.Contract) error {
+	const op = "merchantsettlementuc.UseCase.FreezeOriginationTx"
+
+	if err := validateQuoteContract(contract); err != nil {
+		return err
+	}
+
+	quote, err := uc.assessCurrentQuote(ctx, tx, contract)
+	if err != nil {
+		return err
+	}
+
+	commissionQ := uc.commission.Tx(tx)
+	pinned, err := commissionQ.PinQuote(ctx, quote.pin(uc.clock.Now().UTC()))
+	if err != nil {
+		return fmt.Errorf("%s: pin contract terms: %w", op, err)
+	}
+
+	if pinned.ContractID != quote.ContractID || pinned.MerchantProfileID != quote.MerchantProfileID ||
+		pinned.PurchaseChannel != quote.PurchaseChannel || pinned.FinancingPlanCode != quote.FinancingPlanCode ||
+		pinned.GrossPurchaseAmountMinor != quote.GrossAmountMinor || pinned.Currency != quote.Currency ||
+		pinned.CommissionRateBPS != int(quote.CommissionRateBPS) ||
+		pinned.CommissionAmountMinor != quote.CommissionAmountMinor ||
+		!slices.Equal(pinned.RelativeSchedule, quote.relativeSchedule) ||
+		pinned.CommissionPolicyID != quote.CommissionPolicy.ID ||
+		pinned.CommissionPolicyVersion != quote.CommissionPolicy.Version ||
+		pinned.SettlementPolicyID != quote.SettlementPolicy.ID ||
+		pinned.SettlementPolicyVersion != quote.SettlementPolicy.Version {
+		return cerr.Conflict(errors.New("pinned merchant terms differ from initial contract selection"))
+	}
+
+	return nil
+}
+
+// QuoteActivation loads the terms fixed at Contract creation. Current
+// assignments and issue-time Agreement policies never substitute for the pin.
 func (uc *UseCase) QuoteActivation(ctx context.Context, contract model.Contract) (ActivationQuote, error) {
 	const op = "merchantsettlementuc.UseCase.QuoteActivation"
 
-	if contract.ID.IsZero() || contract.MerchantProfileID.IsZero() || contract.DecisionID.IsZero() {
-		return ActivationQuote{}, cerr.InternalError(fmt.Errorf("%s: contract identities are required", op))
-	}
-
-	if err := model.ValidatePositiveAmountMinor(contract.RequestedAmountMinor); err != nil {
-		return ActivationQuote{}, cerr.InternalError(fmt.Errorf("%s: gross purchase amount: %w", op, err))
+	if err := validateQuoteContract(contract); err != nil {
+		return ActivationQuote{}, err
 	}
 
 	var quote ActivationQuote
-
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			commissionQ := uc.commission.Tx(tx)
 			pinned, err := commissionQ.GetQuoteByContractID(ctx, contract.ID)
-			if err == nil {
-				quote, err = uc.replayPinnedQuote(ctx, tx, contract, pinned)
-				return err
-			}
-
-			if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				return fmt.Errorf("%s: load pinned quote: %w", op, err)
-			}
-
-			if !uc.settings.AssessmentEnabled {
-				return nil
-			}
-
-			quote, err = uc.assessCurrentQuote(ctx, tx, contract)
 			if err != nil {
-				return err
-			}
-
-			pinned, err = commissionQ.PinQuote(ctx, quote.pin(uc.clock.Now().UTC()))
-			if err != nil {
-				return fmt.Errorf("%s: pin quote: %w", op, err)
+				return cerr.ServiceUnavailable(fmt.Errorf("%s: load frozen merchant terms: %w", op, err))
 			}
 
 			quote, err = uc.replayPinnedQuote(ctx, tx, contract, pinned)
@@ -137,8 +145,24 @@ func (uc *UseCase) QuoteActivation(ctx context.Context, contract model.Contract)
 	return quote, nil
 }
 
+func validateQuoteContract(contract model.Contract) error {
+	const op = "merchantsettlementuc.validateQuoteContract"
+
+	if contract.ID.IsZero() || contract.MerchantProfileID.IsZero() || contract.DecisionID.IsZero() ||
+		contract.AgreementID.IsZero() || contract.AgreementTemplateID.IsZero() || contract.AgreementTemplateVersion < 1 ||
+		contract.FinancingPlanVersionID.IsZero() || !contract.PurchaseChannel.IsValid() {
+		return cerr.InternalError(fmt.Errorf("%s: contract attribution is incomplete", op))
+	}
+
+	if err := model.ValidatePositiveAmountMinor(contract.RequestedAmountMinor); err != nil {
+		return cerr.InternalError(fmt.Errorf("%s: gross purchase amount: %w", op, err))
+	}
+
+	return nil
+}
+
 // assessCurrentQuote resolves the current merchant policies for a contract
-// that has no pinned quote and checks the Financial Core fee gate.
+// that is being originated. Financial Core capability does not affect the terms.
 func (uc *UseCase) assessCurrentQuote(
 	ctx context.Context,
 	tx repo.Tx,
@@ -152,12 +176,13 @@ func (uc *UseCase) assessCurrentQuote(
 		return ActivationQuote{}, fmt.Errorf("%s: load checkout allocation: %w", op, err)
 	}
 
-	financingPlanCode := contract.FinancingPlanCode
-	if financingPlanCode == "" {
-		financingPlanCode = allocation.FinancingPlanCode
+	if allocation.FinancingPlanVersionID != contract.FinancingPlanVersionID ||
+		allocation.FinancingPlanCode != contract.FinancingPlanCode ||
+		allocation.PurchaseChannel != contract.PurchaseChannel {
+		return ActivationQuote{}, cerr.Conflict(errors.New("frozen checkout allocation differs from contract terms"))
 	}
 
-	if err := model.ValidateFinancingPlanCode(financingPlanCode); err != nil {
+	if err := model.ValidateFinancingPlanCode(contract.FinancingPlanCode); err != nil {
 		return ActivationQuote{}, fmt.Errorf("%s: frozen financing_plan_code: %w", op, err)
 	}
 
@@ -165,13 +190,14 @@ func (uc *UseCase) assessCurrentQuote(
 		assessed:          true,
 		ContractID:        contract.ID,
 		MerchantProfileID: contract.MerchantProfileID,
+		AgreementID:       contract.AgreementID,
 		PurchaseChannel:   allocation.PurchaseChannel,
-		FinancingPlanCode: financingPlanCode,
+		FinancingPlanCode: contract.FinancingPlanCode,
 		GrossAmountMinor:  contract.RequestedAmountMinor,
 		Currency:          contract.Currency,
 	}
 
-	evaluation, commissionRef, settlementRef, err := uc.signedQuotePolicies(
+	selection, err := uc.signedQuotePolicies(
 		ctx,
 		tx,
 		contract,
@@ -182,20 +208,18 @@ func (uc *UseCase) assessCurrentQuote(
 		return ActivationQuote{}, fmt.Errorf("%s: resolve signed merchant policies: %w", op, err)
 	}
 
-	commission, err := model.ApplyBPS(quote.GrossAmountMinor, evaluation.RateBPS)
+	commission, err := model.ApplyBPS(quote.GrossAmountMinor, selection.rate.RateBPS)
 	if err != nil {
 		return ActivationQuote{}, cerr.InternalError(fmt.Errorf("%s: apply commission rate: %w", op, err))
 	}
 
-	quote.CommissionRateBPS = evaluation.RateBPS
+	quote.CommissionRateBPS = selection.rate.RateBPS
 	quote.CommissionAmountMinor = commission
-	quote.CommissionUsedDefault = evaluation.UsedDefault
-	quote.CommissionPolicy = commissionRef
-	quote.SettlementPolicy = settlementRef
-
-	if commission > 0 && !uc.settings.FinancialCoreFeeEnabled {
-		return ActivationQuote{}, cerr.ServiceUnavailable(fmt.Errorf("%s: %w", op, ErrFinancialCoreFeeNotEnabled))
-	}
+	quote.CommissionUsedDefault = selection.rate.UsedDefault
+	quote.CommissionPolicy = selection.commission
+	quote.SettlementPolicy = selection.settlement
+	quote.relativeSchedule = selection.schedule
+	quote.selectionEvidence = selection.evidence
 
 	return quote, nil
 }
@@ -212,7 +236,8 @@ func (uc *UseCase) replayPinnedQuote(
 ) (ActivationQuote, error) {
 	const op = "merchantsettlementuc.UseCase.replayPinnedQuote"
 
-	if pinned.MerchantProfileID != contract.MerchantProfileID ||
+	if pinned.ContractID != contract.ID || pinned.MerchantProfileID != contract.MerchantProfileID ||
+		pinned.PurchaseChannel != contract.PurchaseChannel || pinned.FinancingPlanCode != contract.FinancingPlanCode ||
 		pinned.GrossPurchaseAmountMinor != contract.RequestedAmountMinor ||
 		pinned.Currency != contract.Currency {
 		return ActivationQuote{}, cerr.Conflict(fmt.Errorf("%s: pinned quote does not match contract", op))
@@ -220,6 +245,26 @@ func (uc *UseCase) replayPinnedQuote(
 
 	if pinned.CommissionAmountMinor > 0 && !uc.settings.FinancialCoreFeeEnabled {
 		return ActivationQuote{}, cerr.ServiceUnavailable(fmt.Errorf("%s: %w", op, ErrFinancialCoreFeeNotEnabled))
+	}
+
+	if err := pinned.Validate(); err != nil {
+		return ActivationQuote{}, cerr.ServiceUnavailable(fmt.Errorf("%s: validate frozen quote: %w", op, err))
+	}
+
+	commissionRef := policy.Ref{ID: pinned.CommissionPolicyID, Version: pinned.CommissionPolicyVersion}
+	historicalCommission, err := uc.historicalCommission.HistoricalMerchantCommission(ctx, tx, commissionRef)
+	if err != nil {
+		return ActivationQuote{}, cerr.ServiceUnavailable(fmt.Errorf("%s: load pinned commission: %w", op, err))
+	}
+
+	rate, err := historicalCommission.Evaluate(pinned.PurchaseChannel)
+	if err != nil {
+		return ActivationQuote{}, cerr.ServiceUnavailable(fmt.Errorf("%s: evaluate pinned commission: %w", op, err))
+	}
+
+	if int(rate.RateBPS) != pinned.CommissionRateBPS || rate.Currency != pinned.Currency ||
+		rate.Channel != pinned.PurchaseChannel || rate.UsedDefault != pinned.UsedDefaultRate {
+		return ActivationQuote{}, cerr.Conflict(errors.New("historical commission does not match frozen terms"))
 	}
 
 	settlementRef := policy.Ref{ID: pinned.SettlementPolicyID, Version: pinned.SettlementPolicyVersion}
@@ -236,6 +281,10 @@ func (uc *UseCase) replayPinnedQuote(
 	schedule, err := settlement.Evaluate(uc.clock.Now())
 	if err != nil {
 		return ActivationQuote{}, cerr.ServiceUnavailable(fmt.Errorf("%s: evaluate merchant settlement: %w", op, err))
+	}
+
+	if !slices.Equal(policymanagementuc.SettlementAgreementTerms(schedule), pinned.RelativeSchedule) {
+		return ActivationQuote{}, cerr.Conflict(errors.New("historical settlement does not match frozen schedule"))
 	}
 
 	net, err := model.SubtractAmountMinor(pinned.GrossPurchaseAmountMinor, pinned.CommissionAmountMinor)
@@ -257,6 +306,7 @@ func (uc *UseCase) replayPinnedQuote(
 		settlement:            settlement,
 		ContractID:            pinned.ContractID,
 		MerchantProfileID:     pinned.MerchantProfileID,
+		AgreementID:           contract.AgreementID,
 		PurchaseChannel:       pinned.PurchaseChannel,
 		FinancingPlanCode:     pinned.FinancingPlanCode,
 		GrossAmountMinor:      pinned.GrossPurchaseAmountMinor,
@@ -264,8 +314,9 @@ func (uc *UseCase) replayPinnedQuote(
 		CommissionAmountMinor: pinned.CommissionAmountMinor,
 		CommissionUsedDefault: pinned.UsedDefaultRate,
 		Currency:              pinned.Currency,
-		CommissionPolicy:      policy.Ref{ID: pinned.CommissionPolicyID, Version: pinned.CommissionPolicyVersion},
+		CommissionPolicy:      commissionRef,
 		SettlementPolicy:      settlementRef,
+		relativeSchedule:      pinned.RelativeSchedule,
 	}, nil
 }
 
@@ -284,6 +335,8 @@ func (q ActivationQuote) pin(now time.Time) model.MerchantCommissionQuote {
 		CommissionPolicyVersion:  q.CommissionPolicy.Version,
 		SettlementPolicyID:       q.SettlementPolicy.ID,
 		SettlementPolicyVersion:  q.SettlementPolicy.Version,
+		RelativeSchedule:         q.relativeSchedule,
+		SelectionEvidence:        q.selectionEvidence,
 		CreatedAt:                now,
 	}
 }
@@ -301,7 +354,7 @@ func (uc *UseCase) RecordActivationTx(
 	const op = "merchantsettlementuc.UseCase.RecordActivationTx"
 
 	if !quote.assessed {
-		return nil
+		return cerr.InternalError(fmt.Errorf("%s: assessed merchant terms are required", op))
 	}
 
 	if activatedAt.IsZero() {
@@ -344,6 +397,7 @@ func (uc *UseCase) RecordActivationTx(
 		CommissionRateBPS:        int(quote.CommissionRateBPS),
 		CommissionAmountMinor:    quote.CommissionAmountMinor,
 		Currency:                 quote.Currency,
+		AgreementID:              &quote.AgreementID,
 		PolicyID:                 quote.CommissionPolicy.ID,
 		PolicyVersion:            quote.CommissionPolicy.Version,
 		Status:                   model.AssessedMerchantCommissionStatus,
@@ -365,6 +419,10 @@ func (uc *UseCase) RecordActivationTx(
 		return cerr.ServiceUnavailable(fmt.Errorf("%s: evaluate settlement schedule: %w", op, err))
 	}
 
+	if !slices.Equal(policymanagementuc.SettlementAgreementTerms(schedule), quote.relativeSchedule) {
+		return cerr.Conflict(errors.New("activation schedule does not match frozen relative terms"))
+	}
+
 	shares := make([]model.RateBPS, len(schedule.Items))
 	for i, item := range schedule.Items {
 		shares[i] = item.ShareBPS
@@ -373,6 +431,14 @@ func (uc *UseCase) RecordActivationTx(
 	amounts, err := model.AllocateNetByShareBPS(net, shares)
 	if err != nil {
 		return cerr.ServiceUnavailable(fmt.Errorf("%s: allocate net settlement: %w", op, err))
+	}
+
+	// Zero-value entries preserve the signed schedule and its rounding
+	// allocation without creating a payable or a Financial Core success.
+	zeroTransfer := json.RawMessage(`{"disposition":"zero_amount_no_transfer"}`)
+	var planMetadata json.RawMessage
+	if net == 0 {
+		planMetadata = zeroTransfer
 	}
 
 	planQ := uc.plan.Tx(tx)
@@ -384,9 +450,11 @@ func (uc *UseCase) RecordActivationTx(
 		CommissionAmountMinor:    quote.CommissionAmountMinor,
 		NetSettlementAmountMinor: net,
 		Currency:                 quote.Currency,
+		AgreementID:              &quote.AgreementID,
 		PolicyID:                 quote.SettlementPolicy.ID,
 		PolicyVersion:            quote.SettlementPolicy.Version,
 		Status:                   model.PendingMerchantSettlementPlanStatus,
+		Metadata:                 planMetadata,
 		ActivationRecognizedAt:   activatedAt,
 		CreatedAt:                now,
 	})
@@ -396,13 +464,21 @@ func (uc *UseCase) RecordActivationTx(
 
 	installments := make([]model.MerchantSettlementInstallment, len(schedule.Items))
 	for i, item := range schedule.Items {
+		status := model.PendingMerchantSettlementInstallmentStatus
+		var metadata json.RawMessage
+		if amounts[i] == 0 {
+			status = model.CanceledMerchantSettlementInstallmentStatus
+			metadata = zeroTransfer
+		}
+
 		installments[i] = model.MerchantSettlementInstallment{
 			PlanID:         plan.ID,
 			Sequence:       i + 1,
 			ShareBPS:       int(item.ShareBPS),
 			AmountMinor:    amounts[i],
 			DueAt:          item.DueAt.UTC(),
-			Status:         model.PendingMerchantSettlementInstallmentStatus,
+			Status:         status,
+			Metadata:       metadata,
 			IdempotencyKey: InstallmentIdempotencyKey(plan.ID, i+1),
 		}
 	}
@@ -420,11 +496,16 @@ func (uc *UseCase) RecordActivationTx(
 			AmountMinor:    installment.AmountMinor,
 			DueAt:          installment.DueAt,
 			Status:         installment.Status,
+			Metadata:       installment.Metadata,
 			IdempotencyKey: installment.IdempotencyKey,
 			CreatedAt:      now,
 		}); err != nil {
 			return fmt.Errorf("%s: create settlement installment %d: %w", op, installment.Sequence, err)
 		}
+	}
+
+	if net == 0 {
+		return uc.completePlanIfSettled(ctx, planQ, installmentQ, plan, now)
 	}
 
 	return nil

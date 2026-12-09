@@ -22,16 +22,10 @@ const (
 
 // MerchantSettlement configures merchant commission assessment and payout.
 //
-// Both gates default to false. AssessmentEnabled persists commission and
-// settlement plans at activation. FinancialCoreFeeEnabled allows a non-zero
-// commission to be sent to Financial Core as merchant_transaction_fee and must
-// stay false in production until Financial Core confirms Option A semantics.
-// With assessment enabled and the fee gate closed, activating a contract with
-// non-zero commission fails closed; there is no zero-commission fallback.
+// Commission assessment is mandatory. FinancialCoreFeeEnabled only permits
+// transport of a non-zero merchant_transaction_fee to Financial Core. Keep it
+// false until Financial Core confirms Option A semantics.
 type MerchantSettlement struct {
-	// AssessmentEnabled turns on commission assessment and plan creation.
-	AssessmentEnabled bool `yaml:"assessment_enabled"`
-
 	// FinancialCoreFeeEnabled allows sending non-zero merchant transaction fees.
 	FinancialCoreFeeEnabled bool `yaml:"financial_core_fee_enabled"`
 
@@ -74,10 +68,6 @@ func (m MerchantSettlement) Validate() error {
 
 	m.ApplyDefaults()
 
-	if m.FinancialCoreFeeEnabled && !m.AssessmentEnabled {
-		return fmt.Errorf("%s: financial_core_fee_enabled requires assessment_enabled", op)
-	}
-
 	if m.BatchSize < 0 {
 		return fmt.Errorf("%s: batch_size must be positive", op)
 	}
@@ -115,6 +105,7 @@ func (c *Config) NewMerchantSettlementUseCase(
 	commission repo.MerchantCommission,
 	plan repo.MerchantSettlementPlan,
 	installment repo.MerchantSettlementInstallment,
+	adjustment repo.MerchantSettlementAdjustment,
 	contract repo.Contract,
 	merchantProfile repo.MerchantProfile,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
@@ -132,6 +123,7 @@ func (c *Config) NewMerchantSettlementUseCase(
 		commission,
 		plan,
 		installment,
+		adjustment,
 		contract,
 		merchantProfile,
 		checkoutDecisionAllocation,
@@ -151,6 +143,7 @@ func (m MerchantSettlement) newUseCase(
 	commission repo.MerchantCommission,
 	plan repo.MerchantSettlementPlan,
 	installment repo.MerchantSettlementInstallment,
+	adjustment repo.MerchantSettlementAdjustment,
 	contract repo.Contract,
 	merchantProfile repo.MerchantProfile,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
@@ -170,6 +163,7 @@ func (m MerchantSettlement) newUseCase(
 		commission,
 		plan,
 		installment,
+		adjustment,
 		contract,
 		merchantProfile,
 		checkoutDecisionAllocation,
@@ -178,10 +172,10 @@ func (m MerchantSettlement) newUseCase(
 		historicalCommission,
 		historicalSettlement,
 		client,
+		extmerchantsettlement.UnavailableRecoveryStatus{},
 		clk,
 		logger,
 		merchantsettlementuc.Settings{
-			AssessmentEnabled:       m.AssessmentEnabled,
 			FinancialCoreFeeEnabled: m.FinancialCoreFeeEnabled,
 			BatchSize:               m.BatchSize,
 			ClaimLease:              m.ClaimLease,

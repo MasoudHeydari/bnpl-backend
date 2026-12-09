@@ -284,6 +284,10 @@ func (uc *UseCase) createPaymentPending(
 						return cerr.Conflict(fmt.Errorf("%s: contract create conflict could not be resolved", op))
 					}
 
+					if err = uc.merchantSettlement.FreezeOriginationTx(ctx, tx, contractRow); err != nil {
+						return err
+					}
+
 					affected, attachErr := installmentQ.AttachContractToOfferedByDecisionID(
 						ctx,
 						input.DecisionID,

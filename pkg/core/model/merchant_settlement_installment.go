@@ -97,7 +97,6 @@ var merchantSettlementInstallmentStatusTransitions = newStatusTransitionTable(
 		ClaimedMerchantSettlementInstallmentStatus: {
 			SentMerchantSettlementInstallmentStatus,
 			PendingMerchantSettlementInstallmentStatus,
-			FailedMerchantSettlementInstallmentStatus,
 			CanceledMerchantSettlementInstallmentStatus,
 			AdjustedMerchantSettlementInstallmentStatus,
 		},
@@ -105,18 +104,13 @@ var merchantSettlementInstallmentStatusTransitions = newStatusTransitionTable(
 			SucceededMerchantSettlementInstallmentStatus,
 			FailedMerchantSettlementInstallmentStatus,
 		},
-		FailedMerchantSettlementInstallmentStatus: {
-			ClaimedMerchantSettlementInstallmentStatus,
-			PendingMerchantSettlementInstallmentStatus,
-			CanceledMerchantSettlementInstallmentStatus,
-			AdjustedMerchantSettlementInstallmentStatus,
-		},
 		AdjustedMerchantSettlementInstallmentStatus: {
 			CanceledMerchantSettlementInstallmentStatus,
 			AdjustedMerchantSettlementInstallmentStatus,
 		},
 	},
 	[]MerchantSettlementInstallmentStatus{
+		FailedMerchantSettlementInstallmentStatus,
 		SucceededMerchantSettlementInstallmentStatus,
 		CanceledMerchantSettlementInstallmentStatus,
 	},
@@ -139,8 +133,8 @@ func (s MerchantSettlementInstallmentStatus) ValidateTransitionTo(
 	return merchantSettlementInstallmentStatusTransitions.validateTransitionTo(s, next)
 }
 
-// IsTerminal reports whether the installment status is terminal for new Execute
-// calls (succeeded/canceled). Sent rows still reconcile via Get.
+// IsTerminal reports whether this historical payout attempt can no longer
+// execute. A terminal failure does not imply the plan has been paid.
 func (s MerchantSettlementInstallmentStatus) IsTerminal() bool {
 	return merchantSettlementInstallmentStatusTransitions.isTerminal(s)
 }
@@ -174,6 +168,19 @@ type MerchantSettlementInstallment struct {
 
 	// ClaimOwner is the worker that currently holds the processing lease.
 	ClaimOwner *string `db:"claim_owner" json:"claim_owner,omitempty"`
+
+	// ClaimGeneration distinguishes successive leases, even for the same worker.
+	ClaimGeneration int64 `db:"claim_generation" json:"-"`
+
+	// LastReconciledAt and NextReconcileAt track technical status polling.
+	LastReconciledAt      *time.Time `db:"last_reconciled_at" json:"-"`
+	NextReconcileAt       *time.Time `db:"next_reconcile_at" json:"-"`
+	ReconcileAttemptCount int        `db:"reconcile_attempt_count" json:"-"`
+
+	// Dispatch identities are frozen before handing an instruction to Financial Core.
+	DispatchMerchantID    *string    `db:"dispatch_merchant_id" json:"-"`
+	DispatchEntitlementID *string    `db:"dispatch_entitlement_id" json:"-"`
+	FailedAt              *time.Time `db:"failed_at" json:"-"`
 
 	// ClaimUntil is when the processing lease expires.
 	ClaimUntil *time.Time `db:"claim_until" json:"claim_until,omitempty"`

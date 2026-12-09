@@ -120,7 +120,6 @@ usecases:
 
   merchant_settlement:
     # Assess merchant commission and create net settlement plans on activation.
-    assessment_enabled: ${MERCHANT_SETTLEMENT_ASSESSMENT_ENABLED}
     # Keep false until Financial Core confirms Option A entitlement semantics
     # (merchant_payable = gross, merchant_transaction_fee = commission). While
     # false, activations with non-zero commission fail closed.

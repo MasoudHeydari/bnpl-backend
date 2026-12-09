@@ -1,0 +1,52 @@
+# هماهنگی BNPL با Gateway
+
+Gateway توکن را اعتبارسنجی، هدرهای اعتماد دریافتی از مشتری را حذف و هدرهای معتبر را برای مسیرهای مجاز تزریق می‌کند. خواندن کمیسیون و تسویه در زیر از route واقعی Gin استخراج شده؛ وجود route و Permission در BNPL اثبات ثبت در Issuer، grant یک operator یا استقرار Gateway نیست.
+
+<a id="gateway-001"></a>
+
+## GATEWAY-001: Trusted Auth و Merchant Workspace
+**فاز:** ۳–۶ · **اولویت:** حیاتی · **وضعیت:** `integration_pending` · **مانع Production:** برای پنل‌ها بله.
+
+قرارداد موجود: `x-auth-subject-id` برای Actor، `x-auth-tenant-id`، `x-auth-context-id` و `x-auth-permissions` برای فضای اعتماد. Merchant workspace از `ResolveMerchantWorkspace` و `x-auth-merchant-id`، `x-auth-outlet-scope` و `x-auth-outlet-ids` می‌آید؛ نمونهٔ مجاز فقط پس از resolve: `x-auth-outlet-scope: ALL_OUTLETS` و `x-auth-outlet-ids: []`. Scope منتخب/خالی، داده منقضی، هدر چندمقداری یا هدر ادعایی مرورگر نباید به All تبدیل شود. هدر workspace جای Permission، مالکیت Contract و SigningAuthority نیست. تکرار یک درخواست نباید امکان استفاده از workspace یا actor قبلیِ غیرمجاز بدهد. تست مشترک: دسترسی cross-merchant/tenant، `SELECTED_OUTLETS` روی گزارش‌های merchant-wide و حذف headerهای جعلی. مراجع: [Gateway workspace](../../integration/merchant/contract/gateway.fa.md)، [Proto resolve workspace](../../../proto/merchant/workspace/access/v1/merchant_workspace_access.proto)، [پیکربندی Envoy](../../../deploy/gateway/hamravesh/envoy/envoy.yaml).
+
+<a id="gateway-002"></a>
+
+## GATEWAY-002: خواندن Commission/Settlement و Agreement
+**فاز:** ۳/۴ · **اولویت:** بالا · **وضعیت:** `integration_pending` · **مانع Production:** برای این مسیرهای پنل بله.
+
+| مسیر BNPL | Permission واقعی | شرط اضافی |
+|---|---|---|
+| `GET /api/v1/admin/contracts/{contract_id}/merchant-commission` | `bnpl:merchantcommissions:read:any` | نقش Admin معتبر |
+| `GET /api/v1/admin/contracts/{contract_id}/merchant-settlement-plan` | `bnpl:merchantsettlements:read:any` | نقش Admin معتبر |
+| `GET /api/v1/merchant/contracts/{contract_id}/commission` | `bnpl:merchantcommissions:read:merchant` | `ALL_OUTLETS` و مالکیت Merchant |
+| `GET /api/v1/merchant/contracts/{contract_id}/settlement-plan` | `bnpl:merchantsettlements:read:merchant` | `ALL_OUTLETS` و مالکیت Merchant |
+| `GET /api/v1/merchant/agreements/{id}/document` | `bnpl:agreements:read:merchant` | `ALL_OUTLETS` و دامنه مالک |
+| `POST /api/v1/merchant/agreements/{id}/accept` | `bnpl:agreements:accept:merchant` | `ALL_OUTLETS` و اختیار امضای معتبر |
+| `GET /api/v1/admin/agreements` | `bnpl:agreements:read:any` | نقش Admin معتبر |
+| `POST /api/v1/admin/agreements/generate` | `bnpl:agreements:manage:any` | نقش Admin معتبر |
+
+Gateway و Identity باید route ownership و grantهای کمینه را تأیید کنند. HTTP بدون Auth یا بدون Permission پذیرفته نشود؛ خواندن replay مکانیزم mutation ایجاد نمی‌کند و فرمان امضا در BNPL با همان actor، سند و فرمان باید همان نتیجه را بازگرداند. آزمون grant تفکیکی Commission و Settlement، محروم‌کردن Outlet واحد، و امضای نامعتبر حتی با Permission مثبت انجام شود. منابع: [مالی](../../../pkg/adapter/restful/gin/merchantsettlementrs/resource.go)، [Agreement](../../../pkg/adapter/restful/gin/agreementrs/resource.go)، [کاتالوگ](../../../pkg/core/permission).
+
+<a id="gateway-003"></a>
+
+## GATEWAY-003: BusinessPartner، Actor و مسیرهای مجاز
+**فاز:** ۲–۴ · **اولویت:** بالا · **وضعیت:** `integration_pending` · **مانع Production:** برای عملیات BusinessPartner بله.
+
+| مسیر BNPL | Permission واقعی |
+|---|---|
+| `GET /api/v1/admin/business/partners/{id}/obligations` | `bnpl:businesspartners:read:any` |
+| `GET /api/v1/business/partners/{id}/obligations` | `bnpl:obligations:read:businesspartner` |
+| `POST /api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay` | `bnpl:payments:start:businesspartner` |
+| `POST /api/v1/admin/business/partners/{id}/agreements/{agreement_id}/accept` | `bnpl:agreements:accept:businesspartner` |
+
+نمونه actor همان Subject معتبر است، `{id}` BusinessPartner داخلی مرجع path است، external org و اختیار اپراتور در BNPL کنترل می‌شوند؛ payer مجاز بودن با debtor بودن یکی نیست. هدر جدید BusinessPartner حدس زده نشده است. تکرار همان پرداخت به یک Attempt معتبر ختم شود، تغییر payload نباید خطای نامعلوم ایجاد کند. با مجوز درست ولی FC نگاشت‌نشده اثر مالی رخ نمی‌دهد. پذیرش: Admin مجاز، اپراتور مجاز از واحد مربوط، اپراتور سازمان دیگر و revoked authority؛ [BusinessPartner routes](../../../pkg/adapter/restful/gin/businesspartnerrs/resource.go)، [FC-007](../financial-core/README.md#fc-007).
+
+<a id="gateway-004"></a>
+
+## GATEWAY-004: مرز Hosted، Terminal، Payment Link و Policy Maker
+**فاز:** ۱ و موارد ثبت‌شدهٔ ۵/۶ · **اولویت:** بالا · **وضعیت:** `integration_pending` · **مانع Production:** برای مسیرهای مربوط بله.
+
+- `/api/v1/partner/checkout-sessions/**` از هویت Terminal استفاده می‌کند. کاتالوگ BNPL برای create/read به‌ترتیب `bnpl:checkoutsessions:create:merchant` و `bnpl:checkoutsessions:read:merchant` می‌خواهد؛ هدرهای ادعایی actor جای credential ترمینال پذیرفته نیست. Hosted با token و OTP تک‌مصرف، نه ارث از هویت Terminal.
+- `GET/POST /api/v1/merchant/payment/links` به‌ترتیب `bnpl:merchantpaymentlinks:read:merchant` و `bnpl:merchantpaymentlinks:manage:merchant` و workspace می‌خواهند. `GET /api/v1/payment/links/{token}` عمومی است؛ Gateway در صورت client-bucket فعال، `x-internal-payment-link-proxy-proof` را خودش تزریق می‌کند. مقدار در سند/Log ثبت نشود.
+- Policy Maker فقط برای نقش‌های Admin با `bnpl:policies:read:any`، `bnpl:policies:manage:any`، `bnpl:policies:publish:any`، `bnpl:policies:activate:any` ثبت شود؛ هیچ نسبت‌دادن grant جدید خارج از کاتالوگ.
+- پذیرش: route table واقعی، نفی نشت هویت یا redirect به مسیر قدیمی، token rotate با همان فرمان idempotent، replay و proof نامعتبر؛ تست مجوزهای عملیات Policy جدا. منابع [Checkout routes](../../../pkg/adapter/restful/gin/checkoutsessionrs/resource.go)، [Payment Link routes](../../../pkg/adapter/restful/gin/merchantpaymentlinkrs/resource.go)، [Policy Maker](../../architecture/policy-maker.md).

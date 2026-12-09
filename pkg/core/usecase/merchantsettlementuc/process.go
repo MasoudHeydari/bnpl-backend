@@ -31,12 +31,12 @@ type ProcessResult struct {
 	// Released is the number of claims returned to pending without Execute
 	// (blocked contract or plan, or unsupported capability).
 	Released int
-	// Unresolved is the number of claims left leased after an ambiguous
-	// Execute outcome; they are retried with the same key after the lease.
+	// Unresolved counts outcomes that have not been authoritatively recorded.
 	Unresolved int
-	// Mismatched is the number of Financial Core results whose amount or
-	// currency differs from the installment; they need manual review.
+	// Mismatched counts invalid or incorrectly correlated Financial Core results.
 	Mismatched int
+	// ManualReview counts still-unresolved instructions flagged for operators.
+	ManualReview int
 	// NotSupported reports that Financial Core does not support settlement.
 	// Nothing was marked settled locally.
 	NotSupported bool
@@ -63,29 +63,34 @@ func (uc *UseCase) ProcessDue(ctx context.Context) (ProcessResult, error) {
 
 	result.Claimed = len(claimed)
 
+	var executionErr error
 	for i, installment := range claimed {
 		if err = ctx.Err(); err != nil {
-			return result, err
+			return result, errors.Join(executionErr, err)
 		}
 
 		notSupported, execErr := uc.executeClaimed(ctx, installment, &result)
 		if execErr != nil {
-			return result, fmt.Errorf("%s: execute installment %s: %w", op, installment.ID, execErr)
+			result.Unresolved++
+			executionErr = errors.Join(executionErr, fmt.Errorf("%s: execute installment %s: %w", op, installment.ID, execErr))
+
+			continue
 		}
 
 		if notSupported {
 			result.NotSupported = true
 			uc.releaseClaims(ctx, claimed[i+1:], &result)
 
-			return result, nil
+			break
 		}
 	}
 
-	if err = uc.reconcileSent(ctx, &result); err != nil {
-		return result, fmt.Errorf("%s: reconcile sent installments: %w", op, err)
+	err = uc.reconcileSent(ctx, &result)
+	if err != nil {
+		return result, errors.Join(executionErr, fmt.Errorf("%s: reconcile sent installments: %w", op, err))
 	}
 
-	return result, nil
+	return result, executionErr
 }
 
 func (uc *UseCase) claimDue(ctx context.Context) ([]model.MerchantSettlementInstallment, error) {
@@ -112,14 +117,12 @@ func (uc *UseCase) claimDue(ctx context.Context) ([]model.MerchantSettlementInst
 }
 
 // executeClaimed runs one claimed installment. It reports notSupported when
-// Financial Core does not support settlement; the claim is then released.
+// Financial Core does not support settlement; the durably submitted instruction remains unresolved.
 func (uc *UseCase) executeClaimed(
 	ctx context.Context,
 	installment model.MerchantSettlementInstallment,
 	result *ProcessResult,
 ) (bool, error) {
-	const op = "merchantsettlementuc.UseCase.executeClaimed"
-
 	target, ok, err := uc.prepareExecution(ctx, installment)
 	if err != nil {
 		return false, err
@@ -130,6 +133,17 @@ func (uc *UseCase) executeClaimed(
 
 		return false, nil
 	}
+
+	return uc.executeTarget(ctx, target, result)
+}
+
+// executeTarget sends the exact payout persisted in the installment and plan.
+func (uc *UseCase) executeTarget(
+	ctx context.Context,
+	target executionTarget,
+	result *ProcessResult,
+) (bool, error) {
+	const op = "merchantsettlementuc.UseCase.executeTarget"
 
 	netMinor, err := model.AmountMinorInt64(target.installment.AmountMinor)
 	if err != nil {
@@ -147,43 +161,62 @@ func (uc *UseCase) executeClaimed(
 		DueAt:                 target.installment.DueAt,
 	})
 
-	switch {
-	case errors.Is(execErr, extmerchantsettlement.ErrNotSupported):
-		if releaseErr := uc.releaseClaim(ctx, target.installment); releaseErr != nil {
-			return true, releaseErr
-		}
-
-		result.Released++
+	switch classifyDispatch(executed, execErr) {
+	case dispatchUnsupported:
+		result.Unresolved++
 
 		return true, nil
 
-	case errors.Is(execErr, extmerchantsettlement.ErrInFlight):
-		return false, uc.markSent(ctx, target.installment, "", "", result)
+	case dispatchAccepted:
+		return false, uc.markSent(ctx, target.installment, executed.InstructionID, executed.AttemptID, result)
 
-	case errors.Is(execErr, extmerchantsettlement.ErrAlreadySucceeded):
-		return false, uc.settleAlreadySucceeded(ctx, target.installment, result)
+	case dispatchPayloadConflict:
+		result.Unresolved++
+		result.Mismatched++
+		result.ManualReview++
+		uc.logger.WithContext(ctx).Error(
+			log.Text("merchant_settlement.dispatch.payload_conflict", "merchant settlement payload conflict requires manual review"),
+			log.TextAttr("installment_id", target.installment.ID.String()),
+		)
 
-	case execErr != nil:
-		// Timeouts and transport failures are ambiguous, never terminal. The
-		// claim stays leased; after it expires the row is re-claimed and
-		// executed again with the same idempotency key.
+		return false, uc.recordReconciliationMismatch(ctx, target.installment)
+
+	default:
 		result.Unresolved++
 		uc.logger.WithContext(ctx).Warn(
 			log.Text("merchant_settlement.execute.unresolved", "merchant settlement execute outcome unresolved"),
 			log.TextAttr("installment_id", target.installment.ID.String()),
-			log.TextAttr("error", execErr.Error()),
 		)
 
 		return false, nil
-
-	case !executed.Accepted && strings.TrimSpace(executed.InstructionID) == "":
-		result.Unresolved++
-
-		return false, nil
-
-	default:
-		return false, uc.markSent(ctx, target.installment, executed.InstructionID, executed.AttemptID, result)
 	}
+}
+
+type dispatchOutcome uint8
+
+const (
+	dispatchUnresolved dispatchOutcome = iota
+	dispatchUnsupported
+	dispatchAccepted
+	dispatchPayloadConflict
+)
+
+// classifyDispatch never treats a transport or incomplete reply as definitive
+// failure; the previously persisted instruction remains queued for status lookup.
+func classifyDispatch(result extmerchantsettlement.ExecuteResult, err error) dispatchOutcome {
+	if errors.Is(err, extmerchantsettlement.ErrNotSupported) {
+		return dispatchUnsupported
+	}
+
+	if errors.Is(err, extmerchantsettlement.ErrPayloadConflict) {
+		return dispatchPayloadConflict
+	}
+
+	if err != nil || !result.Accepted || strings.TrimSpace(result.InstructionID) == "" {
+		return dispatchUnresolved
+	}
+
+	return dispatchAccepted
 }
 
 // prepareExecution re-reads a claimed installment under the plan lock and
@@ -215,7 +248,7 @@ func (uc *UseCase) prepareExecution(
 				return err
 			}
 
-			if !claimedBy(installment, uc.settings.ClaimOwner) {
+			if !claimedBy(installment, claimed, uc.settings.ClaimOwner, uc.clock.Now().UTC()) {
 				return nil
 			}
 
@@ -240,15 +273,52 @@ func (uc *UseCase) prepareExecution(
 				return err
 			}
 
+			// A zero-value share is not a Financial Core instruction.
+			if installment.AmountMinor == 0 {
+				_, err = installmentQ.UpdateStatus(ctx, installment.ID, model.CanceledMerchantSettlementInstallmentStatus, uc.clock.Now().UTC())
+				if err != nil {
+					return err
+				}
+
+				return uc.completePlanIfSettled(ctx, planQ, installmentQ, plan, uc.clock.Now().UTC())
+			}
+
 			merchant, err := merchantProfileQ.GetByID(ctx, plan.MerchantProfileID)
 			if err != nil {
 				return err
 			}
 
+			now := uc.clock.Now().UTC()
+			merchantID := merchant.ExternalMerchantID.String()
+			if merchant.ExternalMerchantID.IsZero() {
+				return cerr.ServiceUnavailable(errors.New("settlement merchant identity is unavailable"))
+			}
+
+			prepared, err := installmentQ.MarkSent(ctx, repo.MarkMerchantSettlementInstallmentSentParams{
+				ID:                    installment.ID,
+				ClaimOwner:            uc.settings.ClaimOwner,
+				ClaimGeneration:       installment.ClaimGeneration,
+				DispatchMerchantID:    merchantID,
+				DispatchEntitlementID: entitlementID,
+				ReconcileAt:           now.Add(max(uc.settings.ReconcileDelay, uc.settings.ClaimLease)),
+				UpdatedAt:             now,
+			})
+			if cerr.IsCode(err, cerr.CodeConflict) {
+				// An authoritative refund can arrive after batch selection.
+				// Only the current still-locked pre-dispatch claim is released.
+				_, err = installmentQ.UpdateStatus(ctx, installment.ID, model.PendingMerchantSettlementInstallmentStatus, now)
+
+				return err
+			}
+
+			if err != nil {
+				return err
+			}
+
 			target = executionTarget{
-				installment:        installment,
+				installment:        prepared,
 				plan:               plan,
-				externalMerchantID: merchant.ExternalMerchantID.String(),
+				externalMerchantID: merchantID,
 				entitlementID:      entitlementID,
 			}
 			ok = true
@@ -277,9 +347,11 @@ func (uc *UseCase) markSent(
 			installmentQ := uc.installment.Tx(tx)
 			_, err := installmentQ.MarkSent(ctx, repo.MarkMerchantSettlementInstallmentSentParams{
 				ID:                               installment.ID,
-				ClaimOwner:                       uc.settings.ClaimOwner,
+				ClaimGeneration:                  installment.ClaimGeneration,
+				ReconcileGeneration:              installment.ReconcileAttemptCount,
 				FinancialSettlementInstructionID: optionalString(instructionID),
 				FinancialSettlementAttemptID:     optionalString(attemptID),
+				ReconcileAt:                      uc.clock.Now().UTC().Add(uc.settings.ReconcileDelay),
 				UpdatedAt:                        uc.clock.Now().UTC(),
 			})
 
@@ -287,8 +359,8 @@ func (uc *UseCase) markSent(
 		})
 	})
 	if cerr.IsCode(err, cerr.CodeConflict) {
-		// The lease expired and another worker re-claimed the row; it will
-		// reuse the same idempotency key and record the outcome.
+		// Another generation owns reconciliation. The late ACK cannot
+		// overwrite it; authoritative lookup can still record the result.
 		result.Unresolved++
 
 		return nil
@@ -301,23 +373,6 @@ func (uc *UseCase) markSent(
 	result.Sent++
 
 	return nil
-}
-
-func (uc *UseCase) settleAlreadySucceeded(
-	ctx context.Context,
-	installment model.MerchantSettlementInstallment,
-	result *ProcessResult,
-) error {
-	status, err := uc.client.GetStatus(ctx, extmerchantsettlement.GetStatusInput{
-		IdempotencyKey: installment.IdempotencyKey,
-	})
-	if err != nil || status.Status != extmerchantsettlement.StatusSucceeded {
-		result.Unresolved++
-
-		return nil
-	}
-
-	return uc.applySucceeded(ctx, installment, status, result)
 }
 
 // releaseClaim returns an installment claimed by this worker to pending.
@@ -335,7 +390,7 @@ func (uc *UseCase) releaseClaim(ctx context.Context, claimed model.MerchantSettl
 				return err
 			}
 
-			if !claimedBy(installment, uc.settings.ClaimOwner) {
+			if !claimedBy(installment, claimed, uc.settings.ClaimOwner, uc.clock.Now().UTC()) {
 				return nil
 			}
 
@@ -374,16 +429,23 @@ func (uc *UseCase) releaseClaims(
 // reconcileSent asks Financial Core for the authoritative outcome of sent
 // installments. Accepted and unknown outcomes stay sent.
 func (uc *UseCase) reconcileSent(ctx context.Context, result *ProcessResult) error {
-	updatedBefore := uc.clock.Now().UTC().Add(-uc.settings.ReconcileDelay)
+	now := uc.clock.Now().UTC()
 
 	var sent []model.MerchantSettlementInstallment
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		installmentQ := uc.installment.Conn(conn)
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			installmentQ := uc.installment.Tx(tx)
 
-		var err error
-		sent, err = installmentQ.ListSent(ctx, updatedBefore, uc.settings.BatchSize)
+			var err error
+			sent, err = installmentQ.ClaimReconciliation(
+				ctx,
+				now,
+				uc.settings.ReconcileDelay,
+				uc.settings.BatchSize,
+			)
 
-		return err
+			return err
+		})
 	})
 	if err != nil {
 		return err
@@ -398,38 +460,225 @@ func (uc *UseCase) reconcileSent(ctx context.Context, result *ProcessResult) err
 			InstructionID:  derefString(installment.FinancialSettlementInstructionID),
 			IdempotencyKey: installment.IdempotencyKey,
 		})
-		if errors.Is(statusErr, extmerchantsettlement.ErrNotSupported) {
-			result.NotSupported = true
-
-			return nil
-		}
-
 		if statusErr != nil {
+			uc.reportUnresolvedDispatch(ctx, installment, result)
+			if errors.Is(statusErr, extmerchantsettlement.ErrNotSupported) {
+				result.NotSupported = true
+
+				continue
+			}
+
 			uc.logger.WithContext(ctx).Warn(
 				log.Text("merchant_settlement.status.unavailable", "merchant settlement status lookup failed"),
 				log.TextAttr("installment_id", installment.ID.String()),
-				log.TextAttr("error", statusErr.Error()),
 			)
 
 			continue
 		}
 
-		switch status.Status {
-		case extmerchantsettlement.StatusSucceeded:
-			if err = uc.applySucceeded(ctx, installment, status, result); err != nil {
-				return err
-			}
+		priorMismatch := result.Mismatched
+		priorManualReview := result.ManualReview
+		priorTerminal := result.Failed + result.Succeeded
+		applyErr := uc.applyReconciliationStatus(ctx, installment, status, result)
+		if result.Mismatched > priorMismatch && result.ManualReview == priorManualReview {
+			applyErr = errors.Join(applyErr, uc.recordReconciliationMismatch(ctx, installment))
+		}
 
-		case extmerchantsettlement.StatusFailed, extmerchantsettlement.StatusCanceled:
-			if err = uc.applyFailed(ctx, installment, status, result); err != nil {
-				return err
+		if result.Failed+result.Succeeded == priorTerminal {
+			if result.ManualReview > priorManualReview {
+				result.Unresolved++
+			} else {
+				uc.reportUnresolvedDispatch(ctx, installment, result)
 			}
+		}
 
-		default:
+		if applyErr != nil {
+			uc.logger.WithContext(ctx).Warn(
+				log.Text("merchant_settlement.status.apply_failed", "merchant settlement result could not be recorded"),
+				log.TextAttr("installment_id", installment.ID.String()),
+			)
 		}
 	}
 
 	return nil
+}
+
+func (uc *UseCase) reportUnresolvedDispatch(
+	ctx context.Context,
+	installment model.MerchantSettlementInstallment,
+	result *ProcessResult,
+) {
+	result.Unresolved++
+	if installment.ReconcileAttemptCount < repo.MerchantSettlementManualReviewAttempts {
+		return
+	}
+
+	result.ManualReview++
+	uc.logger.WithContext(ctx).Warn(
+		log.Text("merchant_settlement.dispatch.manual_review", "merchant settlement dispatch requires manual review"),
+		log.TextAttr("installment_id", installment.ID.String()),
+	)
+}
+
+func (uc *UseCase) applyReconciliationStatus(
+	ctx context.Context,
+	installment model.MerchantSettlementInstallment,
+	status extmerchantsettlement.GetStatusResult,
+	result *ProcessResult,
+) error {
+	switch status.Status {
+	case extmerchantsettlement.StatusSucceeded:
+		return uc.applySucceeded(ctx, installment, status, result)
+
+	case extmerchantsettlement.StatusFailed, extmerchantsettlement.StatusCanceled:
+		if status.DefinitivelyNotSettled {
+			return uc.applyFailed(ctx, installment, status, result)
+		}
+
+	case extmerchantsettlement.StatusAccepted:
+		target, matched, err := uc.reconciliationTarget(ctx, installment, status)
+		if err != nil {
+			return err
+		}
+
+		if !matched {
+			result.Mismatched++
+
+			return nil
+		}
+
+		if !target.installment.ID.IsZero() && target.installment.FinancialSettlementInstructionID == nil {
+			return uc.markSent(ctx, target.installment, status.InstructionID, status.AttemptID, result)
+		}
+
+	case extmerchantsettlement.StatusUnknown, extmerchantsettlement.StatusNotFound:
+		if !canRetryDispatch(installment, status) {
+			return nil
+		}
+
+		target, _, err := uc.reconciliationTarget(ctx, installment, status)
+		if err != nil {
+			return err
+		}
+
+		if !target.installment.ID.IsZero() {
+			// executeTarget already records its own initial transport outcome.
+			// The reconciliation caller records one unresolved status per lookup.
+			var retry ProcessResult
+			unsupported, execErr := uc.executeTarget(ctx, target, &retry)
+			result.Sent += retry.Sent
+			result.Mismatched += retry.Mismatched
+			result.ManualReview += retry.ManualReview
+			result.NotSupported = result.NotSupported || unsupported
+
+			return execErr
+		}
+	}
+
+	return nil
+}
+
+// A raw NotFound, a lookup failure, or definitive non-settlement of an existing
+// instruction never authorizes a retry. The adapter must be able to attest the
+// provider's guarantee for the exact key, and no ACK may already be known.
+func canRetryDispatch(
+	installment model.MerchantSettlementInstallment,
+	status extmerchantsettlement.GetStatusResult,
+) bool {
+	if status.IdempotencyKey != installment.IdempotencyKey || status.IdempotencyKey == "" ||
+		status.InstructionID != "" || status.AttemptID != "" || status.DefinitivelyNotSettled ||
+		installment.FinancialSettlementInstructionID != nil ||
+		derefString(installment.LastErrorCode) == repo.MerchantSettlementResultMismatch {
+		return false
+	}
+
+	return (status.Status == extmerchantsettlement.StatusNotFound &&
+		status.DispatchRetryAuthority == extmerchantsettlement.DispatchRetryFencedAbsence) ||
+		((status.Status == extmerchantsettlement.StatusUnknown || status.Status == extmerchantsettlement.StatusNotFound) &&
+			status.DispatchRetryAuthority == extmerchantsettlement.DispatchRetryExactReplay)
+}
+
+// Re-read the frozen transaction before using a certified retry or recording
+// discovered acceptance. The network call still happens after releasing locks.
+func (uc *UseCase) reconciliationTarget(
+	ctx context.Context,
+	leased model.MerchantSettlementInstallment,
+	status extmerchantsettlement.GetStatusResult,
+) (executionTarget, bool, error) {
+	var target executionTarget
+	matched := true
+
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			planQ := uc.plan.Tx(tx)
+			installmentQ := uc.installment.Tx(tx)
+
+			plan, err := planQ.LockByID(ctx, leased.PlanID)
+			if err != nil {
+				return err
+			}
+
+			current, err := installmentQ.LockByID(ctx, leased.ID)
+			if err != nil {
+				return err
+			}
+
+			if current.Status != model.SentMerchantSettlementInstallmentStatus ||
+				current.ClaimGeneration != leased.ClaimGeneration ||
+				current.ReconcileAttemptCount != leased.ReconcileAttemptCount ||
+				current.NextReconcileAt == nil || !current.NextReconcileAt.After(uc.clock.Now().UTC()) {
+				return nil
+			}
+
+			if status.Status == extmerchantsettlement.StatusAccepted {
+				matched = matchesFinancialResult(current, plan, status)
+				if !matched {
+					return nil
+				}
+			} else {
+				if !canRetryDispatch(current, status) || !planAllowsPayout(plan.Status) {
+					return nil
+				}
+
+				contractQ := uc.contract.Tx(tx)
+				contract, err := contractQ.GetByID(ctx, plan.ContractID)
+				if err != nil {
+					return err
+				}
+
+				if !contractAllowsPayout(contract.Status) {
+					return nil
+				}
+			}
+
+			merchantID := derefString(current.DispatchMerchantID)
+			entitlementID := derefString(current.DispatchEntitlementID)
+			if merchantID == "" || entitlementID == "" || current.AmountMinor == 0 {
+				return nil
+			}
+
+			target = executionTarget{
+				installment:        current,
+				plan:               plan,
+				externalMerchantID: merchantID,
+				entitlementID:      entitlementID,
+			}
+
+			return nil
+		})
+	})
+
+	return target, matched, err
+}
+
+func (uc *UseCase) recordReconciliationMismatch(ctx context.Context, installment model.MerchantSettlementInstallment) error {
+	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			installmentQ := uc.installment.Tx(tx)
+
+			return installmentQ.RecordReconciliationMismatch(ctx, installment.ID, installment.ReconcileAttemptCount)
+		})
+	})
 }
 
 func (uc *UseCase) applySucceeded(
@@ -438,32 +687,31 @@ func (uc *UseCase) applySucceeded(
 	status extmerchantsettlement.GetStatusResult,
 	result *ProcessResult,
 ) error {
-	expectedNet, err := model.AmountMinorInt64(installment.AmountMinor)
-	if err != nil {
-		return cerr.InternalError(err)
-	}
-
-	if status.NetAmountMinor != expectedNet {
-		result.Mismatched++
-		uc.logger.WithContext(ctx).Error(
-			log.Text("merchant_settlement.status.mismatch", "merchant settlement result does not match installment"),
-			log.TextAttr("installment_id", installment.ID.String()),
-		)
-
-		return nil
-	}
-
 	now := uc.clock.Now().UTC()
-	settledAt := now
-	if status.SettledAt != nil && !status.SettledAt.IsZero() {
-		settledAt = status.SettledAt.UTC()
+	occurredAt := status.OccurredAt
+	if occurredAt == nil {
+		occurredAt = status.SettledAt
 	}
 
 	var applied, mismatched bool
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			planQ := uc.plan.Tx(tx)
 			installmentQ := uc.installment.Tx(tx)
+
+			link, err := planQ.GetByID(ctx, installment.PlanID)
+			if err != nil {
+				return err
+			}
+
+			// A late payout can write a new adjustment referencing the
+			// contract. Take the contract lock before its plan to match
+			// cancellation and authoritative refund processing.
+			contractQ := uc.contract.Tx(tx)
+			contract, err := contractQ.LockByID(ctx, link.ContractID)
+			if err != nil {
+				return err
+			}
 
 			plan, err := planQ.LockByID(ctx, installment.PlanID)
 			if err != nil {
@@ -475,31 +723,41 @@ func (uc *UseCase) applySucceeded(
 				return err
 			}
 
-			if current.Status != model.SentMerchantSettlementInstallmentStatus &&
-				!claimedBy(current, uc.settings.ClaimOwner) {
+			if current.Status != model.SentMerchantSettlementInstallmentStatus {
 				return nil
 			}
 
-			if currency := strings.TrimSpace(status.Currency); currency != "" && currency != string(plan.Currency) {
+			if status.Status != extmerchantsettlement.StatusSucceeded ||
+				!matchesFinancialResult(current, plan, status) ||
+				!validFinancialOccurrence(occurredAt, current, now) ||
+				(status.SettledAt != nil && !status.SettledAt.Equal(*occurredAt)) {
 				mismatched = true
 
 				return nil
 			}
 
-			if _, err = installmentQ.MarkSucceeded(ctx, repo.MarkMerchantSettlementInstallmentSucceededParams{
+			settled, err := installmentQ.MarkSucceeded(ctx, repo.MarkMerchantSettlementInstallmentSucceededParams{
 				ID:                               current.ID,
 				FinancialSettlementInstructionID: optionalString(status.InstructionID),
 				FinancialSettlementAttemptID:     optionalString(status.AttemptID),
-				SucceededAt:                      settledAt,
+				SucceededAt:                      occurredAt.UTC(),
 				UpdatedAt:                        now,
-			}); err != nil {
+			})
+			if err != nil {
 				return err
 			}
 
 			applied = true
 
-			if plan.Status == model.CanceledMerchantSettlementPlanStatus {
-				return uc.recordLateSuccessAfterCancel(ctx, planQ, plan, current, now)
+			if contract.Status == model.CanceledContractStatus || plan.Status == model.CanceledMerchantSettlementPlanStatus {
+				return uc.recordLateSuccessAfterCancel(
+					ctx,
+					tx,
+					planQ,
+					plan,
+					settled,
+					now,
+				)
 			}
 
 			return uc.completePlanIfSettled(ctx, planQ, installmentQ, plan, now)
@@ -535,11 +793,13 @@ func (uc *UseCase) applyFailed(
 		code = "financial_core_" + string(status.Status)
 	}
 
-	applied := false
+	var applied, mismatched bool
+	now := uc.clock.Now().UTC()
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			planQ := uc.plan.Tx(tx)
-			if _, err := planQ.LockByID(ctx, installment.PlanID); err != nil {
+			plan, err := planQ.LockByID(ctx, installment.PlanID)
+			if err != nil {
 				return err
 			}
 
@@ -553,10 +813,22 @@ func (uc *UseCase) applyFailed(
 				return nil
 			}
 
+			if (status.Status != extmerchantsettlement.StatusFailed && status.Status != extmerchantsettlement.StatusCanceled) ||
+				!status.DefinitivelyNotSettled ||
+				!matchesFinancialResult(current, plan, status) ||
+				!validFinancialOccurrence(status.OccurredAt, current, now) {
+				mismatched = true
+
+				return nil
+			}
+
 			if _, err = installmentQ.MarkFailed(ctx, repo.MarkMerchantSettlementInstallmentFailedParams{
-				ID:        current.ID,
-				ErrorCode: code,
-				UpdatedAt: uc.clock.Now().UTC(),
+				ID:                               current.ID,
+				ErrorCode:                        code,
+				UpdatedAt:                        now,
+				FailedAt:                         status.OccurredAt.UTC(),
+				FinancialSettlementInstructionID: status.InstructionID,
+				FinancialSettlementAttemptID:     status.AttemptID,
 			}); err != nil {
 				return err
 			}
@@ -568,6 +840,14 @@ func (uc *UseCase) applyFailed(
 	})
 	if err != nil {
 		return err
+	}
+
+	if mismatched {
+		result.Mismatched++
+		uc.logger.WithContext(ctx).Error(
+			log.Text("merchant_settlement.status.mismatch", "merchant settlement result does not match installment"),
+			log.TextAttr("installment_id", installment.ID.String()),
+		)
 	}
 
 	if applied {
@@ -583,6 +863,7 @@ func (uc *UseCase) applyFailed(
 // money left; recovering it stays Financial Core-owned.
 func (uc *UseCase) recordLateSuccessAfterCancel(
 	ctx context.Context,
+	tx repo.Tx,
 	planQ repo.MerchantSettlementPlanTxQueryer,
 	plan model.MerchantSettlementPlan,
 	installment model.MerchantSettlementInstallment,
@@ -618,7 +899,7 @@ func (uc *UseCase) recordLateSuccessAfterCancel(
 		return fmt.Errorf("%s: update settlement plan: %w", op, err)
 	}
 
-	return nil
+	return uc.recordLateSettlementRecoveryTx(ctx, tx, plan, installment, recoverable, now)
 }
 
 // completePlanIfSettled moves an open plan to completed once every
@@ -640,7 +921,8 @@ func (uc *UseCase) completePlanIfSettled(
 	}
 
 	for _, installment := range installments {
-		if !installment.Status.IsTerminal() {
+		if installment.Status != model.SucceededMerchantSettlementInstallmentStatus &&
+			installment.Status != model.CanceledMerchantSettlementInstallmentStatus {
 			return nil
 		}
 	}
@@ -654,10 +936,45 @@ func (uc *UseCase) completePlanIfSettled(
 	return err
 }
 
-func claimedBy(installment model.MerchantSettlementInstallment, owner string) bool {
-	return installment.Status == model.ClaimedMerchantSettlementInstallmentStatus &&
-		installment.ClaimOwner != nil &&
-		*installment.ClaimOwner == owner
+func claimedBy(
+	current model.MerchantSettlementInstallment,
+	claim model.MerchantSettlementInstallment,
+	owner string,
+	now time.Time,
+) bool {
+	return current.Status == model.ClaimedMerchantSettlementInstallmentStatus &&
+		current.ClaimOwner != nil && *current.ClaimOwner == owner &&
+		current.ClaimUntil != nil && current.ClaimUntil.After(now) &&
+		current.ClaimGeneration > 0 && current.ClaimGeneration == claim.ClaimGeneration
+}
+
+func matchesFinancialResult(
+	current model.MerchantSettlementInstallment,
+	plan model.MerchantSettlementPlan,
+	result extmerchantsettlement.GetStatusResult,
+) bool {
+	net, err := model.AmountMinorInt64(current.AmountMinor)
+	if err != nil {
+		return false
+	}
+
+	instructionID := strings.TrimSpace(result.InstructionID)
+	merchantID := derefString(current.DispatchMerchantID)
+	entitlementID := derefString(current.DispatchEntitlementID)
+
+	return instructionID != "" && (current.FinancialSettlementInstructionID == nil ||
+		instructionID == derefString(current.FinancialSettlementInstructionID)) &&
+		(current.FinancialSettlementAttemptID == nil || result.AttemptID == derefString(current.FinancialSettlementAttemptID)) &&
+		result.IdempotencyKey == current.IdempotencyKey &&
+		result.SourceType == InstallmentSourceType && result.SourceID == current.ID.String() &&
+		merchantID != "" && result.ExternalMerchantID == merchantID &&
+		entitlementID != "" && result.MerchantEntitlementID == entitlementID &&
+		result.Currency != "" && result.Currency == string(plan.Currency) &&
+		result.NetAmountMinor == net
+}
+
+func validFinancialOccurrence(at *time.Time, installment model.MerchantSettlementInstallment, now time.Time) bool {
+	return at != nil && !at.IsZero() && !at.Before(installment.CreatedAt) && !at.After(now)
 }
 
 func planAllowsPayout(status model.MerchantSettlementPlanStatus) bool {

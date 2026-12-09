@@ -119,7 +119,6 @@ func Family() dynamicpolicy.Family {
 		Fields: map[string]condition.Kind{
 			"merchant_profile_id": condition.String,
 			"financing_plan_code": condition.String,
-			"activation_at":       condition.String,
 		},
 		Validate: func(raw json.RawMessage) error {
 			_, err := DecodeConfiguration(raw)

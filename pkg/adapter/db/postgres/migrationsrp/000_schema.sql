@@ -3845,6 +3845,14 @@ CREATE TABLE IF NOT EXISTS merchant_commission_quotes (
     commission_policy_version text NOT NULL,
     settlement_policy_id text NOT NULL,
     settlement_policy_version text NOT NULL,
+    relative_schedule jsonb NOT NULL,
+    selection_evidence jsonb NOT NULL,
+    CONSTRAINT chk_merchant_commission_quotes_schedule CHECK (
+        jsonb_typeof(relative_schedule) = 'array' AND jsonb_array_length(relative_schedule) > 0
+    ),
+    CONSTRAINT chk_merchant_commission_quotes_evidence CHECK (
+        jsonb_typeof(selection_evidence) = 'array' AND jsonb_array_length(selection_evidence) = 2
+    ),
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT chk_merchant_commission_quotes_channel CHECK (purchase_channel IN ('pos', 'online', 'payment_link')),
     CONSTRAINT chk_merchant_commission_quotes_gross CHECK (gross_purchase_amount_minor > 0),
@@ -3921,6 +3929,13 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
     status text NOT NULL,
     claim_owner text NULL,
     claim_until timestamptz NULL,
+    claim_generation bigint NOT NULL DEFAULT 0 CHECK (claim_generation >= 0),
+    last_reconciled_at timestamptz NULL,
+    next_reconcile_at timestamptz NULL,
+    reconcile_attempt_count integer NOT NULL DEFAULT 0 CHECK (reconcile_attempt_count >= 0),
+    dispatch_merchant_id text NULL,
+    dispatch_entitlement_id text NULL,
+    failed_at timestamptz NULL,
     idempotency_key text NOT NULL,
     financial_settlement_instruction_id text NULL,
     financial_settlement_attempt_id text NULL,
@@ -3966,9 +3981,715 @@ WHERE
 
 -- Reconciliation scan for instructions sent to Financial Core but unresolved.
 CREATE INDEX IF NOT EXISTS idx_merchant_settlement_installments_sent
-ON merchant_settlement_installments (updated_at)
+ON merchant_settlement_installments (next_reconcile_at, id)
 WHERE
     status = 'sent';
+
+-- Authoritative refund inbox: unresolved entries fence new settlement claims.
+CREATE TABLE IF NOT EXISTS merchant_settlement_refund_inbox (
+    event_id text PRIMARY KEY CHECK (char_length(event_id) BETWEEN 1 AND 128),
+    refund_id text NOT NULL UNIQUE CHECK (char_length(refund_id) BETWEEN 1 AND 128),
+    contract_id uuid NOT NULL REFERENCES contracts (id),
+    revision bigint NOT NULL CHECK (revision > 0),
+    financial_refund_ref text NOT NULL UNIQUE CHECK (char_length(financial_refund_ref) BETWEEN 1 AND 128),
+    external_merchant_id uuid NOT NULL,
+    currency text NOT NULL CHECK (currency IN ('IRR', 'EUR', 'USD')),
+    remaining_gross_amount_minor bigint NOT NULL CHECK (remaining_gross_amount_minor >= 0),
+    reason_code text NOT NULL CHECK (char_length(reason_code) BETWEEN 1 AND 128),
+    occurred_at timestamptz NOT NULL,
+    correlation_id text NOT NULL CHECK (char_length(correlation_id) BETWEEN 1 AND 128),
+    fingerprint bytea NOT NULL CHECK (octet_length(fingerprint) = 32),
+    created_at timestamptz NOT NULL,
+    next_attempt_at timestamptz NOT NULL,
+    applied_at timestamptz,
+    UNIQUE (contract_id, revision)
+);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_settlement_refund_inbox_due
+ON merchant_settlement_refund_inbox (next_attempt_at, event_id)
+WHERE applied_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_merchant_settlement_refund_inbox_pending_contract
+ON merchant_settlement_refund_inbox (contract_id)
+WHERE applied_at IS NULL;
+
+-- This queue records the commercial adjustment and the recovery instruction,
+-- not a ledger entry. Financial success requires separate authoritative evidence.
+CREATE TABLE IF NOT EXISTS merchant_settlement_adjustments (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    plan_id uuid NOT NULL REFERENCES merchant_settlement_plans (id),
+    contract_id uuid NOT NULL REFERENCES contracts (id),
+    command_key text NOT NULL CHECK (char_length(command_key) BETWEEN 1 AND 128),
+    fingerprint bytea NOT NULL CHECK (octet_length(fingerprint) = 32),
+    reason_code text NOT NULL CHECK (char_length(reason_code) BETWEEN 1 AND 128),
+    external_merchant_id uuid NOT NULL,
+    merchant_entitlement_id text NOT NULL,
+    currency text NOT NULL CHECK (currency IN ('IRR', 'EUR', 'USD')),
+    original_gross_amount_minor bigint NOT NULL,
+    prior_gross_amount_minor bigint NOT NULL,
+    revised_gross_amount_minor bigint NOT NULL,
+    commission_rate_bps integer NOT NULL CHECK (commission_rate_bps BETWEEN 0 AND 10000),
+    revised_commission_amount_minor bigint NOT NULL,
+    revised_net_amount_minor bigint NOT NULL,
+    paid_amount_minor bigint NOT NULL CHECK (paid_amount_minor >= 0),
+    recoverable_amount_minor bigint NOT NULL,
+    recovery_delta_amount_minor bigint NOT NULL,
+    manual_payable_amount_minor bigint NOT NULL,
+    financial_idempotency_key text NOT NULL UNIQUE,
+    state text NOT NULL CHECK (state IN ('not_required', 'pending', 'accepted', 'unresolved', 'succeeded', 'failed', 'manual_review')),
+    financial_adjustment_id text UNIQUE,
+    authoritative_result_ref text UNIQUE,
+    authoritative_occurred_at timestamptz,
+    claim_generation bigint NOT NULL DEFAULT 0 CHECK (claim_generation >= 0),
+    next_attempt_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    CONSTRAINT uq_merchant_settlement_adjustments_command UNIQUE (command_key),
+    CHECK (original_gross_amount_minor >= prior_gross_amount_minor AND prior_gross_amount_minor >= revised_gross_amount_minor),
+    CHECK (revised_gross_amount_minor >= 0 AND revised_commission_amount_minor >= 0 AND revised_net_amount_minor >= 0),
+    CHECK (revised_gross_amount_minor - revised_commission_amount_minor = revised_net_amount_minor),
+    CHECK (recoverable_amount_minor = greatest(paid_amount_minor - revised_net_amount_minor, 0)),
+    CHECK (recovery_delta_amount_minor BETWEEN 0 AND recoverable_amount_minor),
+    CHECK (manual_payable_amount_minor BETWEEN 0 AND greatest(revised_net_amount_minor - paid_amount_minor, 0)),
+    CHECK (recovery_delta_amount_minor = 0 OR btrim(merchant_entitlement_id) <> ''),
+    CHECK ((state = 'not_required') = (recovery_delta_amount_minor = 0)),
+    CHECK (state NOT IN ('accepted', 'succeeded') OR financial_adjustment_id IS NOT NULL),
+    CHECK (state NOT IN ('succeeded', 'failed') OR
+        (financial_adjustment_id IS NOT NULL AND authoritative_result_ref IS NOT NULL AND authoritative_occurred_at IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS idx_merchant_settlement_adjustments_recovery_due
+ON merchant_settlement_adjustments (next_attempt_at, id)
+WHERE state IN ('pending', 'accepted', 'unresolved');
+
+-- A later commercial revision absorbs or reallocates older failed amounts.
+-- Pin definitive failures to the then-current commercial adjustment, not a
+-- timestamp: provider/BNPL clocks and retries need not share an ordering.
+ALTER TABLE merchant_settlement_installments
+    ADD COLUMN IF NOT EXISTS failed_commercial_adjustment_id uuid
+    REFERENCES merchant_settlement_adjustments (id);
+
+
+-- Phase 4 financial snapshots and lifecycle are protected for direct Runtime
+-- SQL as well as repository calls. Triggers do not verify external messages:
+-- the adapter/use case still owns Financial Core authority and correlation.
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_commission_quote () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF NEW.commission_amount_minor <>
+            div(NEW.gross_purchase_amount_minor::numeric * NEW.commission_rate_bps + 5000, 10000)
+        OR coalesce(NEW.selection_evidence #>> '{0,family}', '') <> 'merchant_commission'
+        OR coalesce(NEW.selection_evidence #>> '{1,family}', '') <> 'merchant_settlement'
+        OR jsonb_array_length(NEW.selection_evidence #> '{0,selected}') IS DISTINCT FROM 1
+        OR jsonb_array_length(NEW.selection_evidence #> '{1,selected}') IS DISTINCT FROM 1
+        OR coalesce(btrim(NEW.selection_evidence #>> '{0,selected,0,assignment_id}'), '') = ''
+        OR coalesce(btrim(NEW.selection_evidence #>> '{1,selected,0,assignment_id}'), '') = ''
+        OR coalesce(NEW.selection_evidence #>> '{0,selection_timestamp}', '') = ''
+        OR coalesce(NEW.selection_evidence #>> '{1,selection_timestamp}', '') = ''
+        OR coalesce(NEW.selection_evidence #>> '{0,denied}', 'true') <> 'false'
+        OR coalesce(NEW.selection_evidence #>> '{1,denied}', 'true') <> 'false'
+        OR (NEW.selection_evidence #>> '{0,selected,0,policy_id}') IS DISTINCT FROM NEW.commission_policy_id
+        OR (NEW.selection_evidence #>> '{0,selected,0,policy_configuration_version}') IS DISTINCT FROM NEW.commission_policy_version
+        OR (NEW.selection_evidence #>> '{1,selected,0,policy_id}') IS DISTINCT FROM NEW.settlement_policy_id
+        OR (NEW.selection_evidence #>> '{1,selected,0,policy_configuration_version}') IS DISTINCT FROM NEW.settlement_policy_version
+        OR NOT EXISTS (
+            SELECT 1
+            FROM bnpl.contracts c
+            JOIN bnpl.agreements a ON a.id = c.agreement_id
+            WHERE c.id = NEW.contract_id
+                AND c.merchant_profile_id = NEW.merchant_profile_id
+                AND c.purchase_channel = NEW.purchase_channel
+                AND c.financing_plan_code = NEW.financing_plan_code
+                AND c.requested_amount_minor = NEW.gross_purchase_amount_minor
+                AND c.currency = NEW.currency
+                AND a.merchant_profile_id = c.merchant_profile_id
+                AND a.template_id = c.agreement_template_id
+                AND a.template_version = c.agreement_template_version
+        ) THEN
+        RAISE EXCEPTION '%', 'merchant commission quote does not match the contract terms'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_commission_quote';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_merchant_commission_quote ON merchant_commission_quotes;
+CREATE TRIGGER guard_merchant_commission_quote
+BEFORE INSERT ON merchant_commission_quotes
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commission_quote ();
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_commission_snapshot () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status <> 'assessed'
+            OR NOT EXISTS (
+                SELECT 1
+                FROM bnpl.merchant_commission_quotes q
+                JOIN bnpl.contracts c ON c.id = q.contract_id
+                WHERE q.contract_id = NEW.contract_id
+                    AND c.agreement_id = NEW.agreement_id
+                    AND c.activated_at = NEW.activation_recognized_at
+                    AND q.merchant_profile_id = NEW.merchant_profile_id
+                    AND q.purchase_channel = NEW.purchase_channel
+                    AND q.financing_plan_code = NEW.financing_plan_code
+                    AND q.gross_purchase_amount_minor = NEW.gross_purchase_amount_minor
+                    AND q.commission_rate_bps = NEW.commission_rate_bps
+                    AND q.commission_amount_minor = NEW.commission_amount_minor
+                    AND q.currency = NEW.currency
+                    AND q.commission_policy_id = NEW.policy_id
+                    AND q.commission_policy_version = NEW.policy_version
+            ) THEN
+            RAISE EXCEPTION '%', 'merchant commission does not match the frozen quote'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_commission_snapshot';
+        END IF;
+    ELSIF (to_jsonb(NEW) - '{status,metadata,updated_at}'::text[])
+            IS DISTINCT FROM (to_jsonb(OLD) - '{status,metadata,updated_at}'::text[])
+        OR jsonb_typeof(coalesce(NEW.metadata->'history', '[]'::jsonb)) <> 'array'
+        OR (NEW.metadata - 'history') IS DISTINCT FROM (OLD.metadata - 'history')
+        OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(coalesce(OLD.metadata->'history', '[]'::jsonb))
+                WITH ORDINALITY AS prior(entry, entry_no)
+            WHERE prior.entry IS DISTINCT FROM (NEW.metadata->'history')->(prior.entry_no::integer - 1)
+        )
+        OR (NEW.status IS DISTINCT FROM OLD.status
+            AND NOT (OLD.status IN ('assessed', 'adjusted') AND NEW.status IN ('adjusted', 'canceled'))) THEN
+        RAISE EXCEPTION '%', 'merchant commission history cannot be rewritten'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_commission_snapshot';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_merchant_commission_snapshot ON merchant_commissions;
+CREATE TRIGGER guard_merchant_commission_snapshot
+BEFORE INSERT OR UPDATE ON merchant_commissions
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commission_snapshot ();
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_plan_snapshot () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status <> 'pending'
+            OR NEW.recoverable_amount_minor <> 0
+            OR NOT EXISTS (
+                SELECT 1
+                FROM bnpl.merchant_commissions m
+                JOIN bnpl.merchant_commission_quotes q ON q.contract_id = m.contract_id
+                WHERE m.id = NEW.merchant_commission_id
+                    AND m.contract_id = NEW.contract_id
+                    AND m.merchant_profile_id = NEW.merchant_profile_id
+                    AND m.gross_purchase_amount_minor = NEW.gross_purchase_amount_minor
+                    AND m.commission_amount_minor = NEW.commission_amount_minor
+                    AND m.currency = NEW.currency
+                    AND m.agreement_id = NEW.agreement_id
+                    AND m.activation_recognized_at = NEW.activation_recognized_at
+                    AND q.settlement_policy_id = NEW.policy_id
+                    AND q.settlement_policy_version = NEW.policy_version
+            ) THEN
+            RAISE EXCEPTION '%', 'settlement plan does not match its own frozen quote and commission'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_plan_snapshot';
+        END IF;
+    ELSIF (to_jsonb(NEW) - '{status,recoverable_amount_minor,metadata,updated_at}'::text[])
+            IS DISTINCT FROM (to_jsonb(OLD) - '{status,recoverable_amount_minor,metadata,updated_at}'::text[])
+        OR jsonb_typeof(coalesce(NEW.metadata->'history', '[]'::jsonb)) <> 'array'
+        OR (NEW.metadata - 'history') IS DISTINCT FROM (OLD.metadata - 'history')
+        OR EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(coalesce(OLD.metadata->'history', '[]'::jsonb))
+                WITH ORDINALITY AS prior(entry, entry_no)
+            WHERE prior.entry IS DISTINCT FROM (NEW.metadata->'history')->(prior.entry_no::integer - 1)
+        )
+        OR (NEW.status IS DISTINCT FROM OLD.status
+            AND NOT (OLD.status IN ('pending', 'adjusted') AND NEW.status IN ('adjusted', 'completed', 'canceled'))) THEN
+        RAISE EXCEPTION '%', 'settlement plan history or lifecycle is invalid'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_plan_snapshot';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_merchant_settlement_plan_snapshot ON merchant_settlement_plans;
+CREATE TRIGGER guard_merchant_settlement_plan_snapshot
+BEFORE INSERT OR UPDATE ON merchant_settlement_plans
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_plan_snapshot ();
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_installment () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NOT (NEW.status = 'pending' OR (NEW.status = 'canceled' AND NEW.amount_minor = 0))
+            OR NEW.claim_generation <> 0
+            OR NEW.failed_commercial_adjustment_id IS NOT NULL
+            OR num_nonnulls(NEW.financial_settlement_instruction_id, NEW.financial_settlement_attempt_id,
+                NEW.dispatch_merchant_id, NEW.dispatch_entitlement_id, NEW.succeeded_at, NEW.failed_at) <> 0 THEN
+            RAISE EXCEPTION '%', 'settlement installments must start as unsent scheduled amounts'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF NEW.failed_commercial_adjustment_id IS DISTINCT FROM OLD.failed_commercial_adjustment_id THEN
+        RAISE EXCEPTION '%', 'failed settlement attribution is assigned by the database'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
+    END IF;
+
+    IF ROW(NEW.id, NEW.plan_id, NEW.sequence, NEW.share_bps, NEW.due_at, NEW.idempotency_key, NEW.created_at, NEW.metadata)
+        IS DISTINCT FROM
+        ROW(OLD.id, OLD.plan_id, OLD.sequence, OLD.share_bps, OLD.due_at, OLD.idempotency_key, OLD.created_at, OLD.metadata)
+        OR (NEW.status IS DISTINCT FROM OLD.status AND NOT (
+            (OLD.status = 'pending' AND NEW.status IN ('adjusted', 'claimed', 'canceled'))
+            OR (OLD.status = 'adjusted' AND NEW.status IN ('claimed', 'canceled'))
+            OR (OLD.status = 'claimed' AND NEW.status IN ('pending', 'adjusted', 'sent', 'canceled'))
+            OR (OLD.status = 'sent' AND NEW.status IN ('succeeded', 'failed'))
+        ))
+        OR (OLD.status IN ('sent', 'succeeded', 'failed', 'canceled') AND OLD.amount_minor <> NEW.amount_minor)
+        OR (NEW.amount_minor <> OLD.amount_minor AND NEW.status <> 'adjusted')
+        OR (OLD.financial_settlement_instruction_id IS NOT NULL AND NEW.financial_settlement_instruction_id IS DISTINCT FROM OLD.financial_settlement_instruction_id)
+        OR (OLD.financial_settlement_attempt_id IS NOT NULL AND NEW.financial_settlement_attempt_id IS DISTINCT FROM OLD.financial_settlement_attempt_id)
+        OR (OLD.dispatch_merchant_id IS NOT NULL AND NEW.dispatch_merchant_id IS DISTINCT FROM OLD.dispatch_merchant_id)
+        OR (OLD.dispatch_entitlement_id IS NOT NULL AND NEW.dispatch_entitlement_id IS DISTINCT FROM OLD.dispatch_entitlement_id)
+        OR (OLD.succeeded_at IS NOT NULL AND NEW.succeeded_at IS DISTINCT FROM OLD.succeeded_at)
+        OR (OLD.failed_at IS NOT NULL AND NEW.failed_at IS DISTINCT FROM OLD.failed_at)
+        OR (OLD.status IN ('succeeded', 'failed', 'canceled') AND NEW IS DISTINCT FROM OLD)
+        OR (NEW.status = 'claimed' AND (OLD.status <> 'claimed' OR ROW(OLD.claim_owner, OLD.claim_until) IS DISTINCT FROM ROW(NEW.claim_owner, NEW.claim_until))
+            AND NEW.claim_generation::numeric <> OLD.claim_generation::numeric + 1)
+        OR (NEW.claim_generation <> OLD.claim_generation AND NOT (
+            NEW.status = 'claimed'
+            AND (OLD.status <> 'claimed' OR (
+                OLD.claim_until <= NEW.updated_at
+                AND ROW(OLD.claim_owner, OLD.claim_until) IS DISTINCT FROM ROW(NEW.claim_owner, NEW.claim_until)
+            ))
+        )) THEN
+        RAISE EXCEPTION '%', 'settlement installment history, claim generation, or lifecycle is invalid'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
+    END IF;
+
+    IF OLD.status IS DISTINCT FROM NEW.status AND NEW.status = 'failed' THEN
+        IF NEW.failed_at IS NULL OR coalesce(btrim(NEW.financial_settlement_instruction_id), '') = '' THEN
+            RAISE EXCEPTION '%', 'failed settlement requires an authoritative identity and instant'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_installment';
+        END IF;
+
+        SELECT id INTO NEW.failed_commercial_adjustment_id
+        FROM bnpl.merchant_settlement_adjustments
+        WHERE plan_id = NEW.plan_id AND reason_code <> 'late_settlement_after_cancel'
+        ORDER BY revised_gross_amount_minor ASC, created_at DESC, id DESC
+        LIMIT 1;
+    END IF;
+
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_merchant_settlement_installment ON merchant_settlement_installments;
+CREATE TRIGGER guard_merchant_settlement_installment
+BEFORE INSERT OR UPDATE ON merchant_settlement_installments
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_installment ();
+
+CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_initial_totals () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    total_shares bigint;
+    total_minor numeric;
+BEGIN
+    SELECT sum(share_bps), sum(amount_minor) INTO total_shares, total_minor
+    FROM bnpl.merchant_settlement_installments
+    WHERE plan_id = NEW.id;
+
+    IF total_shares IS DISTINCT FROM 10000::bigint
+        OR total_minor IS DISTINCT FROM NEW.net_settlement_amount_minor::numeric THEN
+        RAISE EXCEPTION '%', 'initial settlement installments must sum to the plan net and full share'
+            USING ERRCODE = '23514', CONSTRAINT = 'verify_merchant_settlement_initial_totals';
+    END IF;
+    RETURN NULL;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS verify_merchant_settlement_initial_totals ON merchant_settlement_plans;
+CREATE CONSTRAINT TRIGGER verify_merchant_settlement_initial_totals
+AFTER INSERT ON merchant_settlement_plans
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_initial_totals ();
+
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_refund_inbox () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.applied_at IS NOT NULL OR NOT EXISTS (
+            SELECT 1
+            FROM bnpl.contracts c
+            JOIN bnpl.merchant_profiles m ON m.id = c.merchant_profile_id
+            WHERE c.id = NEW.contract_id
+                AND c.currency = NEW.currency
+                AND m.external_merchant_id = NEW.external_merchant_id
+                AND NEW.remaining_gross_amount_minor <= c.requested_amount_minor
+        ) THEN
+            RAISE EXCEPTION '%', 'refund receipt does not match the purchasing contract'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_refund_inbox';
+        END IF;
+    ELSIF (to_jsonb(NEW) - '{next_attempt_at,applied_at}'::text[])
+            IS DISTINCT FROM (to_jsonb(OLD) - '{next_attempt_at,applied_at}'::text[])
+        OR (OLD.applied_at IS NOT NULL AND NEW IS DISTINCT FROM OLD) THEN
+        RAISE EXCEPTION '%', 'applied refund receipt and receipt identity are immutable'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_refund_inbox';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_merchant_settlement_refund_inbox ON merchant_settlement_refund_inbox;
+CREATE TRIGGER guard_merchant_settlement_refund_inbox
+BEFORE INSERT OR UPDATE ON merchant_settlement_refund_inbox
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_refund_inbox ();
+
+-- At most one value-changing refund can spend the same prior gross.
+-- This also fences competing writers using a repeatable-read snapshot.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_msa_nonzero_prior_gross
+ON merchant_settlement_adjustments (plan_id, prior_gross_amount_minor)
+WHERE revised_gross_amount_minor < prior_gross_amount_minor AND reason_code <> 'late_settlement_after_cancel';
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_settlement_adjustment () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    previous_gross bigint;
+    late_after_cancel boolean;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        late_after_cancel := NEW.reason_code = 'late_settlement_after_cancel'
+            OR starts_with(NEW.command_key, 'late_settlement:');
+        IF ((late_after_cancel AND NEW.state <> 'manual_review')
+                OR (NOT late_after_cancel AND NEW.state NOT IN ('not_required', 'pending')))
+            OR NEW.claim_generation <> 0
+            OR num_nonnulls(NEW.financial_adjustment_id, NEW.authoritative_result_ref, NEW.authoritative_occurred_at) <> 0
+            OR NEW.revised_commission_amount_minor <>
+                div(NEW.revised_gross_amount_minor::numeric * NEW.commission_rate_bps + 5000, 10000)
+            OR NOT EXISTS (
+                SELECT 1
+                FROM bnpl.merchant_settlement_plans p
+                JOIN bnpl.merchant_commissions m ON m.id = p.merchant_commission_id
+                JOIN bnpl.contracts c ON c.id = p.contract_id
+                JOIN bnpl.merchant_profiles mp ON mp.id = p.merchant_profile_id
+                WHERE p.id = NEW.plan_id
+                    AND c.id = NEW.contract_id
+                    AND p.currency = NEW.currency
+                    AND p.gross_purchase_amount_minor = NEW.original_gross_amount_minor
+                    AND m.commission_rate_bps = NEW.commission_rate_bps
+                    AND mp.external_merchant_id = NEW.external_merchant_id
+                    AND coalesce(c.financial_merchant_entitlement_id, '') = NEW.merchant_entitlement_id
+                FOR UPDATE OF p
+            ) THEN
+            RAISE EXCEPTION '%', 'settlement adjustment does not match its financial commitment'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_adjustment';
+        END IF;
+
+        SELECT coalesce(min(revised_gross_amount_minor), NEW.original_gross_amount_minor)
+        INTO previous_gross
+        FROM bnpl.merchant_settlement_adjustments
+        WHERE plan_id = NEW.plan_id AND reason_code <> 'late_settlement_after_cancel';
+
+        IF late_after_cancel AND (
+            NEW.reason_code <> 'late_settlement_after_cancel' OR NEW.revised_gross_amount_minor <> 0
+            OR NEW.revised_net_amount_minor <> 0 OR NEW.manual_payable_amount_minor <> 0
+            OR NOT EXISTS (
+                SELECT 1
+                FROM bnpl.merchant_settlement_installments i
+                JOIN bnpl.merchant_settlement_plans p ON p.id = i.plan_id
+                JOIN bnpl.merchant_commissions m ON m.id = p.merchant_commission_id
+                JOIN bnpl.contracts c ON c.id = p.contract_id
+                WHERE p.id = NEW.plan_id
+                    AND (p.status = 'canceled' OR m.status = 'canceled')
+                    AND c.status IN ('canceling', 'canceled')
+                    AND i.status = 'succeeded'
+                    AND NEW.command_key = 'late_settlement:' || i.id::text
+                    AND NEW.recovery_delta_amount_minor = i.amount_minor
+            )
+        ) THEN
+            RAISE EXCEPTION '%', 'late recovery must match a paid installment on the canceled plan'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_adjustment';
+        END IF;
+
+        IF NEW.prior_gross_amount_minor <> previous_gross THEN
+            RAISE EXCEPTION '%', 'settlement adjustment uses a superseded gross amount'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_adjustment';
+        END IF;
+    ELSIF (to_jsonb(NEW) - '{state,financial_adjustment_id,authoritative_result_ref,authoritative_occurred_at,claim_generation,next_attempt_at,updated_at}'::text[])
+            IS DISTINCT FROM (to_jsonb(OLD) - '{state,financial_adjustment_id,authoritative_result_ref,authoritative_occurred_at,claim_generation,next_attempt_at,updated_at}'::text[])
+        OR (OLD.state IN ('not_required', 'succeeded', 'failed', 'manual_review') AND NEW IS DISTINCT FROM OLD)
+        OR NEW.claim_generation::numeric NOT BETWEEN OLD.claim_generation::numeric AND OLD.claim_generation::numeric + 1
+        OR (OLD.financial_adjustment_id IS NOT NULL AND NEW.financial_adjustment_id IS DISTINCT FROM OLD.financial_adjustment_id)
+        OR (OLD.authoritative_result_ref IS NOT NULL AND NEW.authoritative_result_ref IS DISTINCT FROM OLD.authoritative_result_ref)
+        OR (OLD.authoritative_occurred_at IS NOT NULL AND NEW.authoritative_occurred_at IS DISTINCT FROM OLD.authoritative_occurred_at)
+        OR (NEW.state NOT IN ('succeeded', 'failed') AND num_nonnulls(NEW.authoritative_result_ref, NEW.authoritative_occurred_at) <> 0) THEN
+        RAISE EXCEPTION '%', 'settlement recovery identity or outcome is immutable'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_settlement_adjustment';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_merchant_settlement_adjustment ON merchant_settlement_adjustments;
+CREATE TRIGGER guard_merchant_settlement_adjustment
+BEFORE INSERT OR UPDATE ON merchant_settlement_adjustments
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_settlement_adjustment ();
+
+CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_adjusted_totals () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    paid_minor numeric;
+    remaining_minor numeric;
+    canceled_plan boolean;
+BEGIN
+    -- Several adjustments in a transaction may supersede this row before
+    -- the deferred check. The current settlement rows reflect only the last gross.
+    IF NEW.reason_code <> 'late_settlement_after_cancel' AND EXISTS (
+        SELECT 1
+        FROM bnpl.merchant_settlement_adjustments a
+        WHERE a.plan_id = NEW.plan_id
+            AND a.reason_code <> 'late_settlement_after_cancel'
+            AND a.revised_gross_amount_minor < NEW.revised_gross_amount_minor
+    ) THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT coalesce(sum(amount_minor) FILTER (WHERE status = 'succeeded'), 0),
+        coalesce(sum(amount_minor) FILTER (WHERE status IN ('pending', 'adjusted', 'claimed', 'sent')), 0)
+    INTO paid_minor, remaining_minor
+    FROM bnpl.merchant_settlement_installments
+    WHERE plan_id = NEW.plan_id;
+
+    SELECT p.status = 'canceled' OR m.status = 'canceled' INTO STRICT canceled_plan
+    FROM bnpl.merchant_settlement_plans p
+    JOIN bnpl.merchant_commissions m ON m.id = p.merchant_commission_id
+    WHERE p.id = NEW.plan_id;
+
+    IF paid_minor <> NEW.paid_amount_minor
+        OR (canceled_plan AND NEW.manual_payable_amount_minor <> 0)
+        OR (NOT canceled_plan AND remaining_minor + NEW.manual_payable_amount_minor <>
+            greatest(NEW.revised_net_amount_minor - NEW.paid_amount_minor, 0)) THEN
+        RAISE EXCEPTION '%', 'revised settlement installment totals do not match refund evidence'
+            USING ERRCODE = '23514', CONSTRAINT = 'verify_merchant_settlement_adjusted_totals';
+    END IF;
+    RETURN NULL;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS verify_merchant_settlement_adjusted_totals ON merchant_settlement_adjustments;
+CREATE CONSTRAINT TRIGGER verify_merchant_settlement_adjusted_totals
+AFTER INSERT ON merchant_settlement_adjustments
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_adjusted_totals ();
+
+
+CREATE OR REPLACE FUNCTION bnpl.guard_contract_merchant_financial_binding () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF (OLD.financial_merchant_entitlement_id IS NOT NULL AND
+                NEW.financial_merchant_entitlement_id IS DISTINCT FROM OLD.financial_merchant_entitlement_id)
+            OR (OLD.financial_merchant_entitlement_id IS NOT NULL AND OLD.activated_at IS NOT NULL AND
+                NEW.activated_at IS DISTINCT FROM OLD.activated_at) THEN
+            RAISE EXCEPTION '%', 'recognized merchant financial identity and activation anchor are immutable'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_contract_merchant_financial_binding';
+        END IF;
+
+        IF ROW(NEW.id, NEW.merchant_profile_id, NEW.purchase_channel, NEW.financing_plan_version_id,
+                NEW.financing_plan_code, NEW.agreement_id, NEW.agreement_template_id, NEW.agreement_template_version,
+                NEW.currency, NEW.requested_amount_minor)
+            IS DISTINCT FROM
+            ROW(OLD.id, OLD.merchant_profile_id, OLD.purchase_channel, OLD.financing_plan_version_id,
+                OLD.financing_plan_code, OLD.agreement_id, OLD.agreement_template_id, OLD.agreement_template_version,
+                OLD.currency, OLD.requested_amount_minor)
+            AND EXISTS (SELECT 1 FROM bnpl.merchant_commission_quotes WHERE contract_id = OLD.id) THEN
+            RAISE EXCEPTION '%', 'contract facts frozen by the merchant quote cannot change'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_contract_merchant_financial_binding';
+        END IF;
+
+        IF NEW.financial_merchant_entitlement_id IS NOT DISTINCT FROM OLD.financial_merchant_entitlement_id THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+
+    IF NEW.financial_merchant_entitlement_id IS NOT NULL AND (
+        btrim(NEW.financial_merchant_entitlement_id) = ''
+        OR NOT EXISTS (SELECT 1 FROM bnpl.merchant_commission_quotes WHERE contract_id = NEW.id)
+    ) THEN
+        RAISE EXCEPTION '%', 'merchant financial recognition requires a frozen contract quote'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_contract_merchant_financial_binding';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_contract_merchant_financial_binding ON contracts;
+CREATE TRIGGER guard_contract_merchant_financial_binding
+BEFORE UPDATE ON contracts
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_merchant_financial_binding ();
+
+DROP TRIGGER IF EXISTS verify_contract_insert_merchant_financial_binding ON contracts;
+CREATE CONSTRAINT TRIGGER verify_contract_insert_merchant_financial_binding
+AFTER INSERT ON contracts
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_merchant_financial_binding ();
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_settlement_instruction_identity
+ON merchant_settlement_installments (financial_settlement_instruction_id)
+WHERE financial_settlement_instruction_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION bnpl.verify_merchant_settlement_installment_totals () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    settlement_plan_id uuid;
+    plan_status text;
+    plan_net bigint;
+    plan_recoverable bigint;
+    commission_status text;
+    contract_status text;
+    latest_adjustment uuid;
+    revised_net bigint;
+    manual_payable bigint;
+    paid numeric;
+    scheduled numeric;
+    failed_current numeric;
+    recovery_authorized numeric;
+    scheduled_count bigint;
+    unsent_count bigint;
+    share_total bigint;
+    original_minor numeric;
+    commercially_canceled boolean;
+BEGIN
+    IF TG_TABLE_NAME = 'merchant_settlement_installments' THEN
+        settlement_plan_id := NEW.plan_id;
+
+        IF TG_OP = 'INSERT' THEN
+            SELECT sum(share_bps), sum(amount_minor) INTO share_total, original_minor
+            FROM bnpl.merchant_settlement_installments
+            WHERE plan_id = settlement_plan_id;
+
+            SELECT net_settlement_amount_minor INTO STRICT plan_net
+            FROM bnpl.merchant_settlement_plans WHERE id = settlement_plan_id;
+
+            IF share_total IS DISTINCT FROM 10000::bigint OR original_minor IS DISTINCT FROM plan_net::numeric THEN
+                RAISE EXCEPTION '%', 'settlement installment insert exceeds the frozen schedule'
+                    USING ERRCODE = '23514', CONSTRAINT = 'verify_merchant_settlement_installment_totals';
+            END IF;
+            RETURN NULL;
+        END IF;
+
+        -- Lease/dispatch/reconciliation transitions within the same payable
+        -- class do not change the financial position.
+        IF NEW.amount_minor = OLD.amount_minor AND (NEW.status = OLD.status OR (
+            NEW.status IN ('pending', 'adjusted', 'claimed', 'sent')
+            AND OLD.status IN ('pending', 'adjusted', 'claimed', 'sent')
+        )) THEN
+            RETURN NULL;
+        END IF;
+    ELSIF TG_TABLE_NAME = 'merchant_settlement_plans' THEN
+        IF ROW(NEW.status, NEW.recoverable_amount_minor) IS NOT DISTINCT FROM
+            ROW(OLD.status, OLD.recoverable_amount_minor) THEN
+            RETURN NULL;
+        END IF;
+
+        settlement_plan_id := NEW.id;
+    ELSIF TG_TABLE_NAME = 'merchant_commissions' THEN
+        IF NEW.status = OLD.status OR NEW.status <> 'canceled' THEN
+            RETURN NULL;
+        END IF;
+
+        SELECT id INTO settlement_plan_id FROM bnpl.merchant_settlement_plans WHERE merchant_commission_id = NEW.id;
+        IF NOT FOUND THEN
+            RETURN NULL;
+        END IF;
+    ELSE
+        settlement_plan_id := NEW.plan_id;
+    END IF;
+
+    SELECT p.status, p.net_settlement_amount_minor, p.recoverable_amount_minor, m.status, c.status
+    INTO STRICT plan_status, plan_net, plan_recoverable, commission_status, contract_status
+    FROM bnpl.merchant_settlement_plans p
+    JOIN bnpl.merchant_commissions m ON m.id = p.merchant_commission_id
+    JOIN bnpl.contracts c ON c.id = p.contract_id
+    WHERE p.id = settlement_plan_id
+    FOR UPDATE OF p;
+
+    SELECT id, revised_net_amount_minor, manual_payable_amount_minor
+    INTO latest_adjustment, revised_net, manual_payable
+    FROM bnpl.merchant_settlement_adjustments
+    WHERE plan_id = settlement_plan_id AND reason_code <> 'late_settlement_after_cancel'
+    ORDER BY revised_gross_amount_minor ASC, created_at DESC, id DESC
+    LIMIT 1;
+
+    SELECT coalesce(sum(amount_minor) FILTER (WHERE status = 'succeeded'), 0),
+        coalesce(sum(amount_minor) FILTER (WHERE status IN ('pending', 'adjusted', 'claimed', 'sent')), 0),
+        coalesce(sum(amount_minor) FILTER (WHERE status = 'failed'
+            AND failed_commercial_adjustment_id IS NOT DISTINCT FROM latest_adjustment), 0),
+        count(*) FILTER (WHERE status IN ('pending', 'adjusted', 'claimed', 'sent')),
+        count(*) FILTER (WHERE status IN ('pending', 'adjusted', 'claimed'))
+    INTO paid, scheduled, failed_current, scheduled_count, unsent_count
+    FROM bnpl.merchant_settlement_installments
+    WHERE plan_id = settlement_plan_id;
+
+    SELECT coalesce(sum(recovery_delta_amount_minor), 0) INTO recovery_authorized
+    FROM bnpl.merchant_settlement_adjustments WHERE plan_id = settlement_plan_id;
+
+    commercially_canceled := plan_status = 'canceled' OR commission_status = 'canceled';
+    revised_net := coalesce(revised_net, plan_net);
+    manual_payable := coalesce(manual_payable, 0);
+
+    IF (commercially_canceled AND (
+            commission_status <> 'canceled' OR contract_status NOT IN ('canceling', 'canceled') OR unsent_count <> 0
+            OR plan_recoverable <> paid OR recovery_authorized > paid
+        ))
+        OR (NOT commercially_canceled AND (
+            scheduled + failed_current + manual_payable <> greatest(revised_net - paid, 0)
+            OR plan_recoverable <> greatest(paid - revised_net, 0) OR recovery_authorized <> plan_recoverable
+            OR (manual_payable > 0 AND (scheduled_count <> 0 OR NOT EXISTS (
+                SELECT 1 FROM bnpl.merchant_settlement_installments
+                WHERE plan_id = settlement_plan_id AND status = 'failed'
+            )))
+        ))
+        OR (plan_status = 'completed' AND (scheduled_count <> 0 OR (NOT commercially_canceled AND failed_current + manual_payable <> 0)))
+    THEN
+        RAISE EXCEPTION '%', 'settlement financial position does not match its durable disposition'
+            USING ERRCODE = '23514', CONSTRAINT = 'verify_merchant_settlement_installment_totals';
+    END IF;
+
+    IF TG_TABLE_NAME = 'merchant_settlement_installments' AND TG_OP = 'UPDATE' THEN
+        IF NEW.amount_minor IS DISTINCT FROM OLD.amount_minor AND (latest_adjustment IS NULL OR commercially_canceled) THEN
+            RAISE EXCEPTION '%', 'changing a scheduled amount requires matching refund evidence on an open plan'
+                USING ERRCODE = '23514', CONSTRAINT = 'verify_merchant_settlement_installment_totals';
+        END IF;
+    END IF;
+
+    RETURN NULL;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS verify_merchant_settlement_installment_totals ON merchant_settlement_installments;
+CREATE CONSTRAINT TRIGGER verify_merchant_settlement_installment_totals
+AFTER INSERT OR UPDATE ON merchant_settlement_installments
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals ();
+
+DROP TRIGGER IF EXISTS verify_merchant_settlement_plan_position ON merchant_settlement_plans;
+CREATE CONSTRAINT TRIGGER verify_merchant_settlement_plan_position
+AFTER UPDATE ON merchant_settlement_plans
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals ();
+
+DROP TRIGGER IF EXISTS verify_merchant_commission_cancel_position ON merchant_commissions;
+CREATE CONSTRAINT TRIGGER verify_merchant_commission_cancel_position
+AFTER UPDATE ON merchant_commissions
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals ();
+
+DROP TRIGGER IF EXISTS verify_merchant_adjustment_position ON merchant_settlement_adjustments;
+CREATE CONSTRAINT TRIGGER verify_merchant_adjustment_position
+AFTER INSERT ON merchant_settlement_adjustments
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION bnpl.verify_merchant_settlement_installment_totals ();
 
 -- -----------------------------------------------------------------------------
 -- Repayment Reminders (per-installment SMS request audit + semantic dedupe)
@@ -5152,7 +5873,12 @@ GRANT UPDATE (status, recoverable_amount_minor, metadata, updated_at) ON bnpl.me
 GRANT SELECT, INSERT ON bnpl.merchant_settlement_installments TO bnpl;
 
 -- due_at, share_bps, sequence, plan_id, and idempotency_key are immutable.
-GRANT UPDATE (amount_minor, claim_owner, claim_until, financial_settlement_attempt_id, financial_settlement_instruction_id, last_error_code, metadata, status, succeeded_at, updated_at) ON bnpl.merchant_settlement_installments TO bnpl;
+GRANT UPDATE (amount_minor, claim_owner, claim_until, claim_generation, dispatch_merchant_id, dispatch_entitlement_id, financial_settlement_attempt_id, financial_settlement_instruction_id, last_error_code, last_reconciled_at, next_reconcile_at, reconcile_attempt_count, failed_at, status, succeeded_at, updated_at) ON bnpl.merchant_settlement_installments TO bnpl;
+
+-- Immutable refund input and commercial revision; workers may update lifecycle fields only.
+GRANT SELECT, INSERT ON bnpl.merchant_settlement_refund_inbox, bnpl.merchant_settlement_adjustments TO bnpl;
+GRANT UPDATE (next_attempt_at, applied_at) ON bnpl.merchant_settlement_refund_inbox TO bnpl;
+GRANT UPDATE (state, financial_adjustment_id, authoritative_result_ref, authoritative_occurred_at, claim_generation, next_attempt_at, updated_at) ON bnpl.merchant_settlement_adjustments TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_financing_plan_version_update () TO bnpl;
 
@@ -5182,3 +5908,16 @@ GRANT SELECT, INSERT ON bnpl.business_partner_memberships TO bnpl;
 GRANT UPDATE (status, suspended_at, termination_requested_at, termination_prior_status, terminated_at, last_decision_id, updated_at) ON bnpl.business_partner_memberships TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_installment_charge (), bnpl.guard_installment_settlement (), bnpl.guard_payment_attempt_freeze (), bnpl.guard_payment_items (), bnpl.verify_payment_snapshot_commit (), bnpl.reject_claimed_installment_payment_attempt () TO bnpl;
+
+GRANT EXECUTE ON FUNCTION
+    bnpl.guard_merchant_commission_quote (),
+    bnpl.guard_merchant_commission_snapshot (),
+    bnpl.guard_merchant_settlement_plan_snapshot (),
+    bnpl.guard_merchant_settlement_installment (),
+    bnpl.verify_merchant_settlement_initial_totals (),
+    bnpl.guard_merchant_settlement_refund_inbox (),
+    bnpl.guard_merchant_settlement_adjustment (),
+    bnpl.verify_merchant_settlement_adjusted_totals ()
+TO bnpl;
+
+GRANT EXECUTE ON FUNCTION bnpl.guard_contract_merchant_financial_binding (), bnpl.verify_merchant_settlement_installment_totals () TO bnpl;

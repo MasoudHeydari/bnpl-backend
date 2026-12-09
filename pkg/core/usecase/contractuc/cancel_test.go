@@ -81,6 +81,7 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 	t.Helper()
 
 	settings := testCancellationSagaSettings()
+	settings.AllowInitiation = true
 	definition, err := NewCancellationSagaDefinition(
 		d.pool,
 		d.contract,

@@ -221,7 +221,9 @@ type RecordMerchantEntitlementInput struct {
 
 // RecordMerchantEntitlementResult identifies the durable FC merchant entitlement.
 type RecordMerchantEntitlementResult struct {
-	MerchantEntitlementID  string
+	MerchantEntitlementID string
+	// RecognizedAt is Financial Core’s original recognition instant, unchanged on replay.
+	RecognizedAt           time.Time
 	ReusedIdempotentResult bool
 }
 

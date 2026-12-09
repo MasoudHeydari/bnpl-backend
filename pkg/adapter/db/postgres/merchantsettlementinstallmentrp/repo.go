@@ -2,6 +2,7 @@ package merchantsettlementinstallmentrp
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
@@ -124,6 +125,38 @@ func (q txQueryer) ClaimDue(
 	params repo.ClaimDueMerchantSettlementInstallmentsParams,
 ) ([]model.MerchantSettlementInstallment, error) {
 	return ClaimDue(ctx, q.Tx, params)
+}
+
+func (q txQueryer) ClaimReconciliation(
+	ctx context.Context,
+	now time.Time,
+	delay time.Duration,
+	limit int,
+) ([]model.MerchantSettlementInstallment, error) {
+	return ClaimReconciliation(ctx, q.Tx, now, delay, limit)
+}
+
+func (q txQueryer) RecordReconciliationMismatch(
+	ctx context.Context,
+	id model.MerchantSettlementInstallmentID,
+	attempt int,
+) error {
+	const op = "merchantsettlementinstallmentrp.RecordReconciliationMismatch"
+
+	_, err := q.Exec(
+		ctx,
+		`UPDATE merchant_settlement_installments
+SET last_error_code = $3
+WHERE id = $1 AND status = 'sent' AND reconcile_attempt_count = $2`,
+		id,
+		attempt,
+		repo.MerchantSettlementResultMismatch,
+	)
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+
+	return nil
 }
 
 func (q txQueryer) MarkSent(

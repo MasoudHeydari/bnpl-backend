@@ -153,15 +153,26 @@ func (c *Client) GetStatus(
 	}
 
 	result := extmerchantsettlement.GetStatusResult{
-		InstructionID:  strings.TrimSpace(response.GetSettlementInstructionId()),
-		AttemptID:      strings.TrimSpace(response.GetSettlementAttemptId()),
-		Status:         mapStatus(response.GetStatus()),
-		FailureCode:    strings.TrimSpace(response.GetFailureCode()),
-		NetAmountMinor: response.GetNetAmountMinor(),
-		Currency:       strings.TrimSpace(response.GetCurrency()),
+		InstructionID:          strings.TrimSpace(response.GetSettlementInstructionId()),
+		AttemptID:              strings.TrimSpace(response.GetSettlementAttemptId()),
+		Status:                 mapStatus(response.GetStatus()),
+		FailureCode:            strings.TrimSpace(response.GetFailureCode()),
+		NetAmountMinor:         response.GetNetAmountMinor(),
+		Currency:               strings.TrimSpace(response.GetCurrency()),
+		IdempotencyKey:         strings.TrimSpace(response.GetIdempotencyKey()),
+		SourceType:             response.GetSource().GetType(),
+		SourceID:               response.GetSource().GetId(),
+		ExternalMerchantID:     response.GetMerchantId(),
+		MerchantEntitlementID:  response.GetMerchantEntitlementId(),
+		DefinitivelyNotSettled: response.GetDefinitivelyNotSettled(),
 	}
 
-	if settledAt := response.GetSettledAt(); settledAt != nil {
+	if occurredAt := response.GetOccurredAt(); occurredAt != nil && occurredAt.IsValid() {
+		value := occurredAt.AsTime().UTC()
+		result.OccurredAt = &value
+	}
+
+	if settledAt := response.GetSettledAt(); settledAt != nil && settledAt.IsValid() {
 		value := settledAt.AsTime().UTC()
 		result.SettledAt = &value
 	}

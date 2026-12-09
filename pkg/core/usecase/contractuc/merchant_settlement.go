@@ -13,8 +13,12 @@ import (
 // settlement plan lifecycle around contract activation and cancellation.
 // Implemented by merchantsettlementuc.UseCase.
 type MerchantSettlementPlanner interface {
-	// QuoteActivation assesses commission before the Financial Core
-	// entitlement call. An error must abort activation (fail closed).
+	// FreezeOriginationTx persists the actual commercial selection on the
+	// same transaction as the first Contract insert.
+	FreezeOriginationTx(ctx context.Context, tx repo.Tx, contract model.Contract) error
+
+	// QuoteActivation loads the frozen commercial terms before calling
+	// Financial Core. Missing or invalid terms fail closed.
 	QuoteActivation(ctx context.Context, contract model.Contract) (merchantsettlementuc.ActivationQuote, error)
 
 	// RecordActivationTx persists commission and plan in the activation

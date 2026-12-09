@@ -68,7 +68,10 @@ func TestAdjustForRefund_FailsClosedWhileExecutionInFlight(t *testing.T) {
 	require.Equal(t, uint64(48_500_000), out.PaidAmountMinor)
 	require.Equal(t, uint64(9_700_000), out.RecoverableAmountMinor)
 	require.Equal(t, uint64(9_700_000), out.RecoverableDeltaAmountMinor)
-	require.True(t, out.RecoverySubmitted)
+	require.False(t, out.RecoverySubmitted)
+	require.Empty(t, h.client.adjusts, "refund transaction does not dispatch")
+	restarted := h.useCase(defaultSettings("restarted-worker"))
+	require.NoError(t, restarted.ProcessRecoveries(ctx))
 
 	installments = h.installments()
 	require.Equal(t, model.SucceededMerchantSettlementInstallmentStatus, installments[0].Status)
@@ -85,12 +88,12 @@ func TestAdjustForRefund_FailsClosedWhileExecutionInFlight(t *testing.T) {
 	require.Equal(t, AdjustmentIdempotencyKey(plan.ID, "refund-1"), h.client.adjusts[0].IdempotencyKey)
 	require.Equal(t, testEntitlementID, h.client.adjusts[0].MerchantEntitlementID)
 
-	// A replay is idempotent locally and resubmits the same recovery key.
+	// A replay returns the durable original revision without dispatching again.
 	replay, err := uc.AdjustForRefund(ctx, refund)
 	require.NoError(t, err)
 	require.True(t, replay.AlreadyApplied)
-	require.Len(t, h.client.adjusts, 2)
-	require.Equal(t, h.client.adjusts[0].IdempotencyKey, h.client.adjusts[1].IdempotencyKey)
+	require.True(t, replay.RecoverySubmitted)
+	require.Len(t, h.client.adjusts, 1)
 
 	_, err = uc.AdjustForRefund(ctx, AdjustForRefundInput{
 		ContractID:                h.contract.ID,
@@ -115,6 +118,7 @@ func TestAdjustForRefund_MultipleRefundsAfterFullSettlementAreCumulative(t *test
 	require.Equal(t, 1, result.Sent)
 
 	h.client.succeed(t, h.installments()[0], h.clock.Now())
+	h.clock.Set(h.clock.Now().Add(10 * time.Minute))
 
 	result, err = uc.ProcessDue(ctx)
 	require.NoError(t, err)
@@ -167,10 +171,10 @@ func TestAdjustForRefund_MultipleRefundsAfterFullSettlementAreCumulative(t *test
 	require.Equal(t, model.SucceededMerchantSettlementInstallmentStatus, succeeded.Status)
 	require.Equal(t, uint64(97_000_000), succeeded.AmountMinor, "succeeded history is never rewritten")
 
+	require.NoError(t, uc.ProcessRecoveries(ctx))
 	adjusts := h.client.adjusts
-	require.GreaterOrEqual(t, len(adjusts), 2)
-	require.Equal(t, int64(19_400_000), adjusts[0].RecoverableAmountMinor)
-	require.Equal(t, int64(29_100_000), adjusts[1].RecoverableAmountMinor)
+	require.Len(t, adjusts, 2)
+	require.ElementsMatch(t, []int64{19_400_000, 29_100_000}, []int64{adjusts[0].RecoverableAmountMinor, adjusts[1].RecoverableAmountMinor})
 	require.NotEqual(t, adjusts[0].IdempotencyKey, adjusts[1].IdempotencyKey)
 }
 
@@ -188,6 +192,7 @@ func TestAdjustForRefund_RecoveryNotSupportedIsRecordedLocallyOnly(t *testing.T)
 	require.NoError(t, err)
 
 	h.client.succeed(t, h.installments()[0], h.clock.Now())
+	h.clock.Set(h.clock.Now().Add(10 * time.Minute))
 
 	_, err = uc.ProcessDue(ctx)
 	require.NoError(t, err)
@@ -200,7 +205,13 @@ func TestAdjustForRefund_RecoveryNotSupportedIsRecordedLocallyOnly(t *testing.T)
 		AdjustmentKey:             "refund-1",
 	})
 	require.NoError(t, err)
-	require.True(t, out.RecoveryNotSupported)
+	require.NoError(t, uc.ProcessRecoveries(ctx))
+	require.Empty(t, h.client.adjusts)
+	for _, row := range h.store.adjustments {
+		require.Equal(t, model.MerchantRecoveryUnresolved, row.State)
+		require.Nil(t, row.FinancialAdjustmentID)
+	}
+
 	require.False(t, out.RecoverySubmitted, "an unsupported recovery is never reported as submitted")
 	require.Equal(t, uint64(19_400_000), h.plan().RecoverableAmountMinor)
 }

@@ -15,20 +15,72 @@ type SettlementPlanView struct {
 	// Plan is the frozen settlement plan header.
 	Plan model.MerchantSettlementPlan
 
+	// ContractStatus reports commercial cancellation independently of historical payout.
+	ContractStatus model.ContractStatus
+
+	// Payout separates confirmed payments from the remaining and unresolved obligations.
+	Payout SettlementPayoutView
+
 	// Installments are the plan's scheduled shares ordered by sequence. It is
 	// never nil; a plan without installments yields an empty slice.
 	Installments []model.MerchantSettlementInstallment
+
+	// Adjustments summarizes the latest revision and authoritative recovery in the same snapshot.
+	Adjustments model.MerchantSettlementAdjustmentSummary
+}
+
+// SettlementPayoutView is a read-only projection of the validated payout schedule.
+// An unresolved instruction is not an authoritative payout or a retryable balance.
+type SettlementPayoutView struct {
+	AuthoritativelyPaidAmountMinor uint64
+	ScheduledAmountMinor           uint64
+	UnresolvedAmountMinor          uint64
+	ResidualPayableAmountMinor     uint64
+}
+
+func (v SettlementPlanView) payout() SettlementPayoutView {
+	var payout SettlementPayoutView
+
+	for _, row := range v.Installments {
+		switch row.Status {
+		case model.SucceededMerchantSettlementInstallmentStatus:
+			payout.AuthoritativelyPaidAmountMinor += row.AmountMinor
+
+		case model.PendingMerchantSettlementInstallmentStatus,
+			model.ClaimedMerchantSettlementInstallmentStatus,
+			model.AdjustedMerchantSettlementInstallmentStatus:
+			payout.ScheduledAmountMinor += row.AmountMinor
+
+		case model.SentMerchantSettlementInstallmentStatus:
+			payout.UnresolvedAmountMinor += row.AmountMinor
+		}
+	}
+
+	if v.ContractStatus.IsCanceled() || v.Plan.Status == model.CanceledMerchantSettlementPlanStatus {
+		return payout
+	}
+
+	net := v.Plan.NetSettlementAmountMinor
+	if latest := v.Adjustments.Latest; latest != nil {
+		net = latest.RevisedNetAmountMinor
+	}
+
+	remaining := net - min(net, payout.AuthoritativelyPaidAmountMinor)
+	remaining -= min(remaining, payout.ScheduledAmountMinor)
+	payout.ResidualPayableAmountMinor = remaining - min(remaining, payout.UnresolvedAmountMinor)
+
+	return payout
 }
 
 // Reader serves read-only merchant commission and settlement plan queries.
 //
-// It is independent of the activation and payout Settings so that history stays
-// readable even while assessment is disabled.
+// Historical reads remain available independently of payout worker settings.
 type Reader struct {
 	pool            repo.Pool
 	commission      repo.MerchantCommission
 	plan            repo.MerchantSettlementPlan
 	installment     repo.MerchantSettlementInstallment
+	adjustment      repo.MerchantSettlementAdjustment
 	contract        repo.Contract
 	merchantProfile repo.MerchantProfile
 }
@@ -39,20 +91,21 @@ func NewReader(
 	commission repo.MerchantCommission,
 	plan repo.MerchantSettlementPlan,
 	installment repo.MerchantSettlementInstallment,
+	adjustment repo.MerchantSettlementAdjustment,
 	contract repo.Contract,
 	merchantProfile repo.MerchantProfile,
 ) (*Reader, error) {
 	const op = "merchantsettlementuc.NewReader"
 
-	if pool == nil {
+	if nilDependency(pool) {
 		return nil, fmt.Errorf("%s: pool is required", op)
 	}
 
-	if commission == nil || plan == nil || installment == nil {
-		return nil, fmt.Errorf("%s: commission, plan, and installment repositories are required", op)
+	if nilDependency(commission) || nilDependency(plan) || nilDependency(installment) || nilDependency(adjustment) {
+		return nil, fmt.Errorf("%s: commission, plan, installment, and adjustment repositories are required", op)
 	}
 
-	if contract == nil || merchantProfile == nil {
+	if nilDependency(contract) || nilDependency(merchantProfile) {
 		return nil, fmt.Errorf("%s: contract and merchant profile repositories are required", op)
 	}
 
@@ -61,6 +114,7 @@ func NewReader(
 		commission:      commission,
 		plan:            plan,
 		installment:     installment,
+		adjustment:      adjustment,
 		contract:        contract,
 		merchantProfile: merchantProfile,
 	}, nil
@@ -173,24 +227,26 @@ func (r *Reader) getCommission(
 	var commission model.MerchantCommission
 
 	err := r.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		scopeErr := r.ensureContractVisible(ctx, conn, externalMerchantID, contractID)
-		if scopeErr != nil {
-			return scopeErr
-		}
-
-		commissionQ := r.commission.Conn(conn)
-		found, getErr := commissionQ.GetByContractID(ctx, contractID)
-		if getErr != nil {
-			if cerr.IsCode(getErr, cerr.CodeResourceNotFound) {
-				return commissionNotFoundError(getErr)
+		return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
+			_, scopeErr := r.visibleContract(ctx, tx, externalMerchantID, contractID)
+			if scopeErr != nil {
+				return scopeErr
 			}
 
-			return fmt.Errorf("%s: get commission: %w", op, getErr)
-		}
+			commissionQ := r.commission.Tx(tx)
+			found, getErr := commissionQ.GetByContractID(ctx, contractID)
+			if getErr != nil {
+				if cerr.IsCode(getErr, cerr.CodeResourceNotFound) {
+					return commissionNotFoundError(getErr)
+				}
 
-		commission = found
+				return fmt.Errorf("%s: get commission: %w", op, getErr)
+			}
 
-		return nil
+			commission = found
+
+			return nil
+		})
 	})
 	if err != nil {
 		return model.MerchantCommission{}, err
@@ -209,34 +265,48 @@ func (r *Reader) getSettlementPlan(
 	var view SettlementPlanView
 
 	err := r.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		scopeErr := r.ensureContractVisible(ctx, conn, externalMerchantID, contractID)
-		if scopeErr != nil {
-			return scopeErr
-		}
-
-		planQ := r.plan.Conn(conn)
-		plan, getErr := planQ.GetByContractID(ctx, contractID)
-		if getErr != nil {
-			if cerr.IsCode(getErr, cerr.CodeResourceNotFound) {
-				return settlementPlanNotFoundError(getErr)
+		return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
+			contract, scopeErr := r.visibleContract(ctx, tx, externalMerchantID, contractID)
+			if scopeErr != nil {
+				return scopeErr
 			}
 
-			return fmt.Errorf("%s: get plan: %w", op, getErr)
-		}
+			planQ := r.plan.Tx(tx)
+			plan, getErr := planQ.GetByContractID(ctx, contractID)
+			if getErr != nil {
+				if cerr.IsCode(getErr, cerr.CodeResourceNotFound) {
+					return settlementPlanNotFoundError(getErr)
+				}
 
-		installmentQ := r.installment.Conn(conn)
-		installments, listErr := installmentQ.ListByPlanID(ctx, plan.ID)
-		if listErr != nil {
-			return fmt.Errorf("%s: list installments: %w", op, listErr)
-		}
+				return fmt.Errorf("%s: get plan: %w", op, getErr)
+			}
 
-		if installments == nil {
-			installments = []model.MerchantSettlementInstallment{}
-		}
+			installmentQ := r.installment.Tx(tx)
+			installments, listErr := installmentQ.ListByPlanID(ctx, plan.ID)
+			if listErr != nil {
+				return fmt.Errorf("%s: list installments: %w", op, listErr)
+			}
 
-		view = SettlementPlanView{Plan: plan, Installments: installments}
+			if installments == nil {
+				installments = []model.MerchantSettlementInstallment{}
+			}
 
-		return nil
+			adjustmentQ := r.adjustment.Tx(tx)
+			adjustments, summaryErr := adjustmentQ.SummaryByPlanID(ctx, plan.ID)
+			if summaryErr != nil {
+				return fmt.Errorf("%s: summarize settlement adjustments: %w", op, summaryErr)
+			}
+
+			view = SettlementPlanView{
+				Plan:           plan,
+				ContractStatus: contract.Status,
+				Installments:   installments,
+				Adjustments:    adjustments,
+			}
+			view.Payout = view.payout()
+
+			return nil
+		})
 	})
 	if err != nil {
 		return SettlementPlanView{}, err
@@ -245,44 +315,44 @@ func (r *Reader) getSettlementPlan(
 	return view, nil
 }
 
-// ensureContractVisible verifies that the contract exists and, when
+// visibleContract verifies that the contract exists and, when
 // externalMerchantID is non-nil, belongs to that merchant. Every failure mode
 // that would reveal another merchant's contract collapses to CONTRACT_NOT_FOUND.
-func (r *Reader) ensureContractVisible(
+func (r *Reader) visibleContract(
 	ctx context.Context,
-	conn repo.Conn,
+	tx repo.Tx,
 	externalMerchantID *model.ExternalMerchantID,
 	contractID model.ContractID,
-) error {
-	const op = "merchantsettlementuc.Reader.ensureContractVisible"
+) (model.Contract, error) {
+	const op = "merchantsettlementuc.Reader.visibleContract"
 
-	contractQ := r.contract.Conn(conn)
+	contractQ := r.contract.Tx(tx)
 	contract, err := contractQ.GetByID(ctx, contractID)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return contractNotFoundError(err)
+			return model.Contract{}, contractNotFoundError(err)
 		}
 
-		return fmt.Errorf("%s: get contract: %w", op, err)
+		return model.Contract{}, fmt.Errorf("%s: get contract: %w", op, err)
 	}
 
 	if externalMerchantID == nil {
-		return nil
+		return contract, nil
 	}
 
-	merchantProfileQ := r.merchantProfile.Conn(conn)
+	merchantProfileQ := r.merchantProfile.Tx(tx)
 	profile, err := merchantProfileQ.GetByMerchantID(ctx, *externalMerchantID)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return contractNotFoundError(err)
+			return model.Contract{}, contractNotFoundError(err)
 		}
 
-		return fmt.Errorf("%s: get merchant profile: %w", op, err)
+		return model.Contract{}, fmt.Errorf("%s: get merchant profile: %w", op, err)
 	}
 
 	if contract.MerchantProfileID != profile.ID {
-		return contractNotFoundError(nil)
+		return model.Contract{}, contractNotFoundError(nil)
 	}
 
-	return nil
+	return contract, nil
 }

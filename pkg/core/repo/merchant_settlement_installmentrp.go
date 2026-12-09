@@ -55,14 +55,29 @@ type ClaimDueMerchantSettlementInstallmentsParams struct {
 	Limit int
 }
 
+// MerchantSettlementManualReviewAttempts is the number of unresolved scheduled
+// status lookups after which a sent instruction is flagged for operator review.
+const MerchantSettlementManualReviewAttempts = 8
+
+// MerchantSettlementResultMismatch marks an identity or payload conflict.
+// The worker must continue authoritative lookup without replaying Execute.
+const MerchantSettlementResultMismatch = "manual_review_result_mismatch"
+
 // MarkMerchantSettlementInstallmentSentParams records that a Financial Core
 // instruction was accepted for a claimed installment.
 type MarkMerchantSettlementInstallmentSentParams struct {
 	// ID identifies the installment.
 	ID model.MerchantSettlementInstallmentID
 
-	// ClaimOwner must match the current lease owner (fencing).
-	ClaimOwner string
+	// ClaimOwner and ClaimGeneration identify the precise dispatch lease.
+	ClaimOwner      string
+	ClaimGeneration int64
+	// ReconcileGeneration fences an ACK from a status lookup or replay.
+	// Zero belongs to the original dispatch, before reconciliation claims it.
+	ReconcileGeneration   int
+	DispatchMerchantID    string
+	DispatchEntitlementID string
+	ReconcileAt           time.Time
 
 	// FinancialSettlementInstructionID and FinancialSettlementAttemptID are the
 	// Financial Core identities of the accepted instruction.
@@ -97,7 +112,10 @@ type MarkMerchantSettlementInstallmentFailedParams struct {
 	ID model.MerchantSettlementInstallmentID
 
 	// ErrorCode is the stable machine code of the failure.
-	ErrorCode string
+	ErrorCode                        string
+	FailedAt                         time.Time
+	FinancialSettlementInstructionID string
+	FinancialSettlementAttemptID     string
 
 	// UpdatedAt is the modification time.
 	UpdatedAt time.Time
@@ -174,6 +192,12 @@ type MerchantSettlementInstallmentTxQueryer interface {
 		params ClaimDueMerchantSettlementInstallmentsParams,
 	) ([]model.MerchantSettlementInstallment, error)
 
+	// ClaimReconciliation reserves one batch of due status lookups.
+	ClaimReconciliation(ctx context.Context, now time.Time, delay time.Duration, limit int) ([]model.MerchantSettlementInstallment, error)
+
+	// RecordReconciliationMismatch stores only a non-sensitive triage code.
+	RecordReconciliationMismatch(ctx context.Context, id model.MerchantSettlementInstallmentID, attempt int) error
+
 	// MarkSent moves a row claimed by params.ClaimOwner to sent and releases
 	// the lease. A row that is not claimed by that owner is reported as a
 	// conflict.
@@ -182,32 +206,27 @@ type MerchantSettlementInstallmentTxQueryer interface {
 		params MarkMerchantSettlementInstallmentSentParams,
 	) (model.MerchantSettlementInstallment, error)
 
-	// MarkSucceeded moves a claimed, sent, or failed row to succeeded and
-	// releases any lease. Marking an already succeeded row is a conflict.
+	// MarkSucceeded records a validated authoritative success on a sent row.
 	MarkSucceeded(
 		ctx context.Context,
 		params MarkMerchantSettlementInstallmentSucceededParams,
 	) (model.MerchantSettlementInstallment, error)
 
-	// MarkFailed moves a claimed or sent row to failed, records the error
-	// code, and releases any lease. Failed rows are not re-claimed until
-	// UpdateStatus resets them to pending.
+	// MarkFailed records validated, irreversible failure on a sent row.
 	MarkFailed(
 		ctx context.Context,
 		params MarkMerchantSettlementInstallmentFailedParams,
 	) (model.MerchantSettlementInstallment, error)
 
-	// MarkCanceled moves a pending, adjusted, or failed row to canceled. Rows
-	// that are claimed, sent, or succeeded are reported as a conflict.
+	// MarkCanceled moves an editable pending or adjusted row to canceled.
 	MarkCanceled(
 		ctx context.Context,
 		id model.MerchantSettlementInstallmentID,
 		updatedAt time.Time,
 	) (model.MerchantSettlementInstallment, error)
 
-	// AdjustAmount revises the amount of a pending, adjusted, or failed row
-	// and marks it adjusted. Claimed, sent, succeeded, and canceled rows are
-	// reported as a conflict because successful amounts are never rewritten.
+	// AdjustAmount revises a pending or adjusted row; dispatched attempts
+	// are immutable regardless of their outcome.
 	AdjustAmount(
 		ctx context.Context,
 		id model.MerchantSettlementInstallmentID,

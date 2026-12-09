@@ -1,5 +1,10 @@
 # Phase 4 Final Audit — Commission, Fees, Settlement, BP Repayment
 
+> Historical checkpoint. For the revised Phase 4 semantics, current verification
+> and remaining external dependencies, see the
+> [Phase 4 independent review](phase-4-independent-review.md) and
+> [coordination register](../coordination/README.md).
+
 Scope: Final Audit sections 2–9 for the BNPL backend. Statuses:
 
 - **PASS** — verified in code and tests; no change needed.

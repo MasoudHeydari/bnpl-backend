@@ -11,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantoutletlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantparticipationlifecycle"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/merchantrefund"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/paymentreconciliation"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers/paymentresult"
 )
@@ -100,6 +101,17 @@ func (a *App) RegisterConsumers() (*consumers.Registry, error) {
 		return nil, fmt.Errorf("%s: register payment reconciliation consumer: %w", op, err)
 	}
 
+	if topic := strings.TrimSpace(a.Config.Infrastructure.Messaging.Kafka.Topics.MerchantRefundResults); topic != "" {
+		handler, err := merchantrefund.New(a.UseCases.MerchantSettlement)
+		if err != nil {
+			return nil, fmt.Errorf("%s: create merchant refund handler: %w", op, err)
+		}
+
+		if err := registry.Register(topic, handler.Handle); err != nil {
+			return nil, fmt.Errorf("%s: register merchant refund handler: %w", op, err)
+		}
+	}
+
 	return registry, nil
 }
 
@@ -176,6 +188,15 @@ func validateConsumerSubscriptions(cfg *config.Config) error {
 				b.handlerEnv,
 			)
 		}
+	}
+
+	if topic := strings.TrimSpace(m.Kafka.Topics.MerchantRefundResults); topic != "" {
+		bindings = append(bindings, consumerTopicBinding{
+			name:         "merchant_refund_results",
+			handlerEnv:   "infrastructure.messaging.kafka.topics.merchant_refund_results",
+			consumerEnv:  "infrastructure.messaging.kafka.consumer.topics",
+			handlerTopic: topic,
+		})
 	}
 
 	configured := make(map[string]consumerTopicBinding, len(bindings))
