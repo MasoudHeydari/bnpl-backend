@@ -87,7 +87,7 @@ type selectSelectionResponse struct {
 	SelectedCreditKind   model.CreditKind            `json:"selected_credit_kind" enums:"pay_in_installments,pay_next_month"`
 	EvaluationGeneration int                         `json:"evaluation_generation" example:"1"`
 	ExpiresAt            time.Time                   `json:"expires_at"`
-	Offer                *hostedExternalOfferSchema  `json:"offer,omitempty"`
+	Offer                *HostedOfferSchema          `json:"offer,omitempty"`
 }
 
 // statusResponse is the authoritative merchant inquiry projection.

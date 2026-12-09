@@ -1,5 +1,7 @@
 # Performance report — Phases 1–6 close
 
+> Earlier measurements have their original scope and are not production Payment Link HTTP or shared Redis capacity. See the current addendum.
+
 **Date:** 2026-12-07  
 **Persian:** [`performance-report.fa.md`](performance-report.fa.md)  
 **Rule:** numbers below are **measured** or explicitly marked **not measured**.
@@ -112,3 +114,9 @@ load ~2.9 ms on cache miss).
   targets (2026-12-05).
 - **No** claim for 1M members, HTTP payment-link/import/checkout rpm, or
   production multi-node SLOs.
+
+## Phase 6 remediation measurements and limitations
+
+A pure Go canonical token validation microbenchmark measured 176.1–308.3 ns/op and 0 allocations under the local fixture. Real Envoy v1.39.0 configuration validation and one ordinary loopback request verified header propagation and log redaction; this is not HTTP capacity or real edge provenance. The Redis adapter was verified against miniredis, including fixed-window TTL, not native shared Redis. Real PostgreSQL lifecycle/Sales tests verify invariants and query shape, not production capacity. No 10k/30k requests-per-minute Payment Link result is claimed. Existing operational goals still need a representative configured frontend/Gateway/BNPL/Redis stack and confirmed usage profile.
+
+Historical sales query shape was checked on a synthetic 111-contract / 104-sale PostgreSQL 18.7 fixture: a 20-row page used the activated-merchant sales and checkout contract indexes (1.582 ms, 66 shared hits). Count used a sequential scan over the small merchant cohort plus the checkout index (5.981 ms, 220 shared hits). These timings do not establish a service SLA or a large-merchant capacity figure.

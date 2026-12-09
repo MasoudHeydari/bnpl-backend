@@ -37,6 +37,7 @@ import (
 //	@Header			404					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Header			429					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			429					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			429					{integer}	Retry-After		"Seconds until another attempt"
 //	@Header			429					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
@@ -80,17 +81,18 @@ func (rs *resource) ResolvePublic(c *gin.Context) {
 //	@Param			x-auth-tenant-id		header		string								true	"Authenticated tenant UUID"					format(uuid)
 //	@Param			x-auth-context-id		header		string								true	"Authenticated business-context UUID"		format(uuid)
 //	@Param			x-auth-permissions		header		string								true	"Comma-separated gateway permissions"		example(bnpl:checkoutsessions:start:self)
-//	@Param			Idempotency-Key			header		string								true	"Caller idempotency key"
+//	@Param			Idempotency-Key			header		string								true	"Trimmed 1–256 byte idempotency key scoped to this customer and logical link"
 //	@Param			X-Trace-Id				header		string								false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id			header		string								false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id		header		string								false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			body					body		createCheckoutSessionRequest		true	"Requested purchase amount"
 //	@Success		201						{object}	CreateCheckoutSessionSuccessSchema	"Checkout session created"
-//	@Success		200						{object}	CreateCheckoutSessionSuccessSchema	"Idempotent replay"
+//	@Success		200						{object}	CreateCheckoutSessionSuccessSchema	"Exact idempotent replay"
 //	@Failure		400						{object}	serdser.ErrorResponse
 //	@Failure		401						{object}	serdser.ErrorResponse
 //	@Failure		403						{object}	serdser.ErrorResponse
 //	@Failure		404						{object}	serdser.ErrorResponse
+//	@Failure		409						{object}	serdser.ErrorResponse	"Incompatible amount, currency, or source version under the same key"
 //	@Failure		422						{object}	serdser.ErrorResponse
 //	@Failure		500						{object}	serdser.ErrorResponse
 //	@Header			200						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
@@ -111,6 +113,9 @@ func (rs *resource) ResolvePublic(c *gin.Context) {
 //	@Header			404						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			404						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			404						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
+//	@Header			409						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
+//	@Header			409						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
+//	@Header			409						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Header			422						{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			422						{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			422						{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
@@ -156,7 +161,7 @@ func (rs *resource) CreateCheckoutSession(c *gin.Context) {
 // GetCheckoutSession handles GET .../checkout/sessions/{session_token}.
 //
 //	@Summary		Get payment-link checkout session
-//	@Description	JWT customer loads own payment-link checkout session and credit options. No OTP.
+//	@Description	JWT customer loads their checkout, credit options and any frozen Offer terms. No OTP.
 //	@Tags			Payment Links
 //	@Produce		json
 //	@Param			token					path		string							true	"Public payment-link token"
@@ -207,14 +212,14 @@ func (rs *resource) GetCheckoutSession(c *gin.Context) {
 		http.StatusOK,
 		serdser.SuccessCodePaymentLinkCheckoutSessionRetrieved,
 		serdser.SuccessMessagePaymentLinkCheckoutSessionRetrieved,
-		toGetCheckoutSessionResponse(output),
+		toGetCheckoutSessionResponse(c.Request.Context(), output),
 	)
 }
 
 // SelectSelection handles PUT .../checkout/sessions/{session_token}/selection.
 //
 //	@Summary		Select payment-link credit kind
-//	@Description	JWT customer selects credit kind on own payment-link checkout session. No OTP.
+//	@Description	JWT customer selects a credit kind and receives the actual approved Offer or safe denial. No OTP.
 //	@Tags			Payment Links
 //	@Accept			json
 //	@Produce		json
@@ -275,14 +280,14 @@ func (rs *resource) SelectSelection(c *gin.Context) {
 		http.StatusOK,
 		serdser.SuccessCodePaymentLinkCheckoutSelectionUpdated,
 		serdser.SuccessMessagePaymentLinkCheckoutSelectionUpdated,
-		toSelectSelectionResponse(output),
+		toSelectSelectionResponse(c.Request.Context(), output),
 	)
 }
 
 // Confirm handles POST .../checkout/sessions/{session_token}/confirm.
 //
 //	@Summary		Confirm payment-link checkout
-//	@Description	JWT customer confirms own payment-link checkout session without OTP.
+//	@Description	JWT customer confirms the selected evaluation generation without OTP. Reconfirmation returns the updated Offer and no payment continuation.
 //	@Tags			Payment Links
 //	@Accept			json
 //	@Produce		json
@@ -343,6 +348,6 @@ func (rs *resource) Confirm(c *gin.Context) {
 		http.StatusOK,
 		serdser.SuccessCodePaymentLinkCheckoutConfirmed,
 		serdser.SuccessMessagePaymentLinkCheckoutConfirmed,
-		toConfirmResponse(output),
+		toConfirmResponse(c.Request.Context(), output),
 	)
 }

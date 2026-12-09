@@ -27,6 +27,7 @@ type MerchantPaymentLinkQueryer interface {
 	ListByMerchant(
 		ctx context.Context,
 		merchantID model.ExternalMerchantID,
+		scope model.MerchantOutletScope,
 	) ([]model.MerchantPaymentLink, error)
 
 	ListHistoryByRoot(
@@ -65,6 +66,10 @@ type MerchantPaymentLinkTxQueryer interface {
 		ctx context.Context,
 		rootID model.MerchantPaymentLinkID,
 	) (model.MerchantPaymentLink, error)
+
+	// LockRotationParents acquires FK parents in merchant, outlet, presence
+	// order before the caller takes a root lock and inserts the new version.
+	LockRotationParents(ctx context.Context, link model.MerchantPaymentLink) error
 
 	// LockVersionsForRotation locks active and retiring versions of a root,
 	// ordered by version ascending.

@@ -12,10 +12,10 @@ import (
 // Create handles POST /api/v1/merchant/payment/links.
 //
 //	@Summary		Create merchant payment link
-//	@Description	Creates an active payment link bound to an outlet presence for the authenticated merchant.
+//	@Description	Creates an active payment link bound to an authorized outlet presence for the authenticated merchant.
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
 //	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.
-//	@Description	Idempotent per merchant and Idempotency-Key within the replay window (replayed=true).
+//	@Description	Idempotent per merchant and Idempotency-Key within the replay window; current outlet authorization applies to replay.
 //	@Tags			Merchant Payment Links
 //	@Accept			json
 //	@Produce		json
@@ -37,6 +37,7 @@ import (
 //	@Failure		409					{object}	serdser.ErrorResponse
 //	@Failure		422					{object}	serdser.ErrorResponse
 //	@Failure		500					{object}	serdser.ErrorResponse
+//	@Failure		503					{object}	serdser.ErrorResponse
 //	@Header			200					{string}	X-Trace-Id			"Always set: reuse inbound value or generate"
 //	@Header			200					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			200					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
@@ -65,6 +66,9 @@ import (
 //	@Header			500					{string}	X-Request-Id		"Always set: reuse inbound value or generate"
 //	@Header			500					{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Security		PermissionAuth
+//	@Header			503	{string}	X-Trace-Id	"Always set: reuse inbound value or generate"
+//	@Header			503	{string}	X-Request-Id	"Always set: reuse inbound value or generate"
+//	@Header			503	{string}	X-Correlation-Id	"Always set: reuse inbound value or generate"
 //	@Router			/api/v1/merchant/payment/links [post]
 func (rs *resource) Create(c *gin.Context) {
 	input, ok := toCreateInput(c)
@@ -111,7 +115,7 @@ func (rs *resource) Create(c *gin.Context) {
 // List handles GET /api/v1/merchant/payment/links.
 //
 //	@Summary		List merchant payment links
-//	@Description	Returns current payment-link versions for the authenticated merchant. Empty list is 200, not 404.
+//	@Description	Returns current payment-link versions for authorized outlets only. Empty scope or empty list returns 200 with no items.
 //	@Description	Requires bnpl:merchantpaymentlinks:read:merchant. Never returns public_token plaintext.
 //	@Tags			Merchant Payment Links
 //	@Produce		json
@@ -141,13 +145,14 @@ func (rs *resource) Create(c *gin.Context) {
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/payment/links [get]
 func (rs *resource) List(c *gin.Context) {
-	merchantID, ok := authenticatedMerchantID(c)
+	workspace, ok := authenticatedWorkspace(c)
 	if !ok {
 		return
 	}
 
 	output, err := rs.paymentLink.List(c.Request.Context(), merchantpaymentlinkuc.ListInput{
-		ExternalMerchantID: merchantID,
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
 	})
 	if err != nil {
 		serdser.SerErr(c, err)
@@ -207,7 +212,7 @@ func (rs *resource) List(c *gin.Context) {
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/payment/links/{id} [get]
 func (rs *resource) Get(c *gin.Context) {
-	merchantID, ok := authenticatedMerchantID(c)
+	workspace, ok := authenticatedWorkspace(c)
 	if !ok {
 		return
 	}
@@ -218,7 +223,8 @@ func (rs *resource) Get(c *gin.Context) {
 	}
 
 	output, err := rs.paymentLink.Get(c.Request.Context(), merchantpaymentlinkuc.GetInput{
-		ExternalMerchantID: merchantID,
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
 		LinkID:             linkID,
 	})
 	if err != nil {
@@ -240,7 +246,7 @@ func (rs *resource) Get(c *gin.Context) {
 //
 //	@Summary		Rotate merchant payment link token
 //	@Description	Issues a new public_token version; previous active version becomes retiring for the grace window.
-//	@Description	Show-once public_token. Idempotent per Idempotency-Key; grace mismatch on same key is 409.
+//	@Description	Show-once public_token. Idempotent per logical link and Idempotency-Key; grace mismatch on same key is 409.
 //	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant.
 //	@Tags			Merchant Payment Links
 //	@Accept			json
@@ -345,7 +351,7 @@ func (rs *resource) Rotate(c *gin.Context) {
 // Revoke handles POST /api/v1/merchant/payment/links/{id}/revoke.
 //
 //	@Summary		Revoke merchant payment link chain
-//	@Description	Revokes the entire root version chain so no token remains usable.
+//	@Description	Revokes the active/retiring root versions. A retry returns the original revocation IDs and time.
 //	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant.
 //	@Tags			Merchant Payment Links
 //	@Produce		json
@@ -380,7 +386,7 @@ func (rs *resource) Rotate(c *gin.Context) {
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/payment/links/{id}/revoke [post]
 func (rs *resource) Revoke(c *gin.Context) {
-	merchantID, ok := authenticatedMerchantID(c)
+	workspace, ok := authenticatedWorkspace(c)
 	if !ok {
 		return
 	}
@@ -391,7 +397,8 @@ func (rs *resource) Revoke(c *gin.Context) {
 	}
 
 	output, err := rs.paymentLink.Revoke(c.Request.Context(), merchantpaymentlinkuc.RevokeInput{
-		ExternalMerchantID: merchantID,
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
 		LinkID:             linkID,
 	})
 	if err != nil {
@@ -451,7 +458,7 @@ func (rs *resource) Revoke(c *gin.Context) {
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/payment/links/{id}/history [get]
 func (rs *resource) History(c *gin.Context) {
-	merchantID, ok := authenticatedMerchantID(c)
+	workspace, ok := authenticatedWorkspace(c)
 	if !ok {
 		return
 	}
@@ -462,7 +469,8 @@ func (rs *resource) History(c *gin.Context) {
 	}
 
 	output, err := rs.paymentLink.History(c.Request.Context(), merchantpaymentlinkuc.HistoryInput{
-		ExternalMerchantID: merchantID,
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
 		LinkID:             linkID,
 	})
 	if err != nil {

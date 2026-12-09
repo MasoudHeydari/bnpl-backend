@@ -1,9 +1,11 @@
 package contractuc
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -1100,4 +1102,12 @@ func monthlyPreviousCycleUnpaidError() error {
 			}},
 		},
 	)
+}
+
+var errPaymentLinkCommitmentAlreadyLinked = errors.New("payment link commitment was already linked")
+
+func invalidPaymentLinkCommitment() error {
+	const op = "contractuc.invalidPaymentLinkCommitment"
+
+	return cerr.Conflict(fmt.Errorf("%s: missing or mismatched checkout source: %w", op, merchantadmission.ErrDenied))
 }

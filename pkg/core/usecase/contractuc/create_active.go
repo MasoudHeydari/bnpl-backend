@@ -185,6 +185,10 @@ func (uc *UseCase) prepareMerchantFunding(
 			creditAccountQ := uc.creditAccount.Tx(tx)
 			installmentQ := uc.installment.Tx(tx)
 
+			if err := uc.lockPaymentLinkCommitment(ctx, tx, &input); err != nil {
+				return err
+			}
+
 			// Collections and new merchant-funded commitments serialize on
 			// the same legal person before locking the account profile.
 			if err := uc.newCreditUsageGuard.LockCreditOwnerForCheckout(

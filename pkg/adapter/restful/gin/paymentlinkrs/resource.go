@@ -1,17 +1,35 @@
 package paymentlinkrs
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 )
 
+type paymentLinks interface {
+	TrustedClientKey(clientAddress, proxyProof string) string
+	ResolvePublic(context.Context, merchantpaymentlinkuc.ResolvePublicInput) (merchantpaymentlinkuc.ResolvePublicOutput, error)
+	LoadUsableByPublicToken(context.Context, string) (model.MerchantPaymentLink, error)
+	LoadHistoricalByPublicToken(context.Context, string) (model.MerchantPaymentLink, error)
+}
+
+type paymentLinkCheckout interface {
+	CreateFromPaymentLink(context.Context, checkoutsessionuc.CreateFromPaymentLinkInput) (checkoutsessionuc.CreateFromPaymentLinkOutput, error)
+	ExternalCustomerIDForSubject(context.Context, model.ExternalSubjectID) (model.ExternalCustomerID, error)
+	GetPaymentLinkSession(context.Context, checkoutsessionuc.GetPaymentLinkSessionInput) (checkoutsessionuc.GetPaymentLinkSessionOutput, error)
+	SelectPaymentLinkSelection(context.Context, checkoutsessionuc.SelectPaymentLinkSelectionInput) (checkoutsessionuc.SelectSelectionOutput, error)
+	ConfirmPaymentLink(context.Context, checkoutsessionuc.ConfirmPaymentLinkInput) (checkoutsessionuc.ConfirmOutput, error)
+}
+
 type resource struct {
-	paymentLink     *merchantpaymentlinkuc.UseCase
-	checkoutSession *checkoutsessionuc.UseCase
+	paymentLink     paymentLinks
+	checkoutSession paymentLinkCheckout
 }
 
 // RegisterOptions configures payment-link customer route registration.
@@ -76,4 +94,10 @@ func RegisterCustomer(
 		requireStart,
 		rs.Confirm,
 	)
+
+	// The hosted return URL carries the session token, not the link token.
+	// These routes reuse the same JWT, ownership, and payment_link channel gates.
+	links.GET("/checkout/sessions/:session_token", requireRead, rs.GetContinuation)
+	links.PUT("/checkout/sessions/:session_token/selection", requireStart, rs.SelectContinuation)
+	links.POST("/checkout/sessions/:session_token/confirm", requireStart, rs.ConfirmContinuation)
 }

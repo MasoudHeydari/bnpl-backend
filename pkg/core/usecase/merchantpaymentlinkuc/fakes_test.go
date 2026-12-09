@@ -11,9 +11,9 @@ import (
 	testifymock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	merchantfake "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/fake"
 	cachenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache/noop"
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cache"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -230,6 +230,7 @@ func (f *fakeLinks) GetActiveByRoot(
 func (f *fakeLinks) ListByMerchant(
 	_ context.Context,
 	merchantID model.ExternalMerchantID,
+	scope model.MerchantOutletScope,
 ) ([]model.MerchantPaymentLink, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -237,6 +238,7 @@ func (f *fakeLinks) ListByMerchant(
 	out := make([]model.MerchantPaymentLink, 0)
 	for _, link := range f.links {
 		if link.ExternalMerchantID == merchantID &&
+			scope.AllowsOutlet(link.ExternalOutletID) &&
 			(link.Status == model.ActiveMerchantPaymentLinkStatus ||
 				link.Status == model.RetiringMerchantPaymentLinkStatus) {
 			out = append(out, link)
@@ -280,6 +282,10 @@ func (f *fakeLinks) LockActiveByRoot(
 	rootID model.MerchantPaymentLinkID,
 ) (model.MerchantPaymentLink, error) {
 	return f.GetActiveByRoot(ctx, rootID)
+}
+
+func (f *fakeLinks) LockRotationParents(context.Context, model.MerchantPaymentLink) error {
+	return nil
 }
 
 func (f *fakeLinks) LockVersionsForRotation(
@@ -670,6 +676,7 @@ func (h *harness) create(key string) CreateOutput {
 
 	out, err := h.uc.Create(h.ctx, CreateInput{
 		ExternalMerchantID: h.merchantID,
+		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 		ExternalOutletID:   h.outletID,
 		ExternalPresenceID: h.presenceID,
 		IdempotencyKey:     key,

@@ -80,9 +80,10 @@ type HTTPDebugLoggerOptions struct {
 // Eligible request/response metadata and bodies are recorded without intentional
 // redaction or sanitization, subject to (a) explicit capture size limits and
 // (b) HTTP transport constraints (e.g. hijacked connections, unread request
-// bodies). SanitizeHTTPPathForLog / SanitizeHTTPRefererForLog are deliberately
-// not applied to the fields this middleware emits; those helpers remain for
-// operational / error-reporting paths that still need them.
+// bodies). Payment Link exchanges are excluded entirely because they carry
+// reusable link credentials and the Gateway proof. For other routes this
+// middleware does not apply SanitizeHTTPPathForLog or SanitizeHTTPRefererForLog.
+// Those helpers remain for operational and error-reporting paths.
 //
 // Capture behavior:
 //   - mirrors request body bytes the handler actually reads (bounded)
@@ -135,6 +136,11 @@ func HTTPDebugLogger(
 	}
 
 	return func(c *gin.Context) {
+		if isPaymentLinkHTTPExchange(c.Request.URL.Path) {
+			c.Next()
+			return
+		}
+
 		startedAt := time.Now()
 
 		request := c.Request
@@ -516,4 +522,16 @@ func authLogFields(ctx context.Context) authLogFieldValues {
 		contextID:        authCtx.ContextID.String(),
 		permissionsCount: len(authCtx.Permissions),
 	}
+}
+
+// isPaymentLinkHTTPExchange identifies both families regardless of whether a
+// request matches a registered route. Merchant issuance responses carry tokens.
+func isPaymentLinkHTTPExchange(path string) bool {
+	const (
+		customerPath = "/api/v1/payment/links"
+		merchantPath = "/api/v1/merchant/payment/links"
+	)
+
+	return path == customerPath || strings.HasPrefix(path, customerPath+"/") ||
+		path == merchantPath || strings.HasPrefix(path, merchantPath+"/")
 }

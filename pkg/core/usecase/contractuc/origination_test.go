@@ -149,6 +149,7 @@ func (d originationDeps) newUseCase(t *testing.T) *UseCase {
 		newTestObserver(t),
 		testManagedPolicies(t, d.clock),
 		d.merchantAdmissionFixture(),
+		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 		contractfixture.Settlement{},
 		contractfixture.NoHostedCheckout{},
 	)

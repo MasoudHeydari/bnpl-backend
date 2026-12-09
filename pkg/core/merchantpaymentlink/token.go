@@ -40,16 +40,18 @@ func GeneratePublicToken(r io.Reader) (string, error) {
 // by GeneratePublicToken. It does not verify that the token is issued.
 func ValidatePublicTokenFormat(token string) error {
 	encoded, ok := strings.CutPrefix(token, TokenPrefix)
-	if !ok {
+	if !ok || len(encoded) != base64.RawURLEncoding.EncodedLen(tokenRandomBytes) {
 		return ErrInvalidTokenFormat
 	}
 
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
+	var raw [tokenRandomBytes]byte
+
+	decoded, err := base64.RawURLEncoding.Strict().Decode(raw[:], []byte(encoded))
 	if err != nil {
 		return ErrInvalidTokenFormat
 	}
 
-	if len(raw) != tokenRandomBytes {
+	if decoded != tokenRandomBytes {
 		return ErrInvalidTokenFormat
 	}
 

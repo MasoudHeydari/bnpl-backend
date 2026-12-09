@@ -3,6 +3,7 @@ package serdser
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -148,6 +149,10 @@ func SerErr(c *gin.Context, err error) {
 	if code == cerr.CodeInternalError {
 		messageKey = cerr.DefaultMessageKey(cerr.CodeInternalError)
 		details = emptyDetails()
+	}
+
+	if statusCode == http.StatusTooManyRequests && details.RetryAfterSeconds != nil && *details.RetryAfterSeconds > 0 {
+		c.Header("Retry-After", strconv.Itoa(*details.RetryAfterSeconds))
 	}
 
 	c.JSON(

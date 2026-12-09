@@ -114,6 +114,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			newTestObserver(t),
 			testManagedPolicies(t, clock),
 			admission,
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
 		)
@@ -243,6 +244,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			newTestObserver(t),
 			testManagedPolicies(t, clock),
 			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
 		)
@@ -292,6 +294,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			newTestObserver(t),
 			testManagedPolicies(t, clock),
 			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
 		)
@@ -345,6 +348,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			newTestObserver(t),
 			testManagedPolicies(t, clock),
 			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
 		)
@@ -390,6 +394,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			newTestObserver(t),
 			testManagedPolicies(t, clock),
 			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
 		)

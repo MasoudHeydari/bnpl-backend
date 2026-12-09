@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -120,6 +121,10 @@ SET
 	aggregate_version = EXCLUDED.aggregate_version,
 	updated_at = EXCLUDED.updated_at
 WHERE merchant_presences.aggregate_version < EXCLUDED.aggregate_version
+	AND merchant_presences.merchant_profile_id = EXCLUDED.merchant_profile_id
+	AND merchant_presences.merchant_outlet_id = EXCLUDED.merchant_outlet_id
+	AND merchant_presences.external_merchant_id = EXCLUDED.external_merchant_id
+	AND merchant_presences.external_outlet_id = EXCLUDED.external_outlet_id
 RETURNING` + merchantPresenceColumns
 
 	row, err := postgres.QueryOne[model.MerchantPresence](
@@ -142,7 +147,11 @@ RETURNING` + merchantPresenceColumns
 		return row, nil
 	}
 
-	// No row returned when ON CONFLICT skipped the update (stale version).
+	if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return model.MerchantPresence{}, err
+	}
+
+	// The conflict update was skipped for a stale version or different owner.
 	existing, loadErr := GetByExternalPresenceID(ctx, q, presence.ExternalPresenceID)
 	if loadErr != nil {
 		return model.MerchantPresence{}, fmt.Errorf("%s: %w", op, err)

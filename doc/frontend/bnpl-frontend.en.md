@@ -5,7 +5,7 @@
 > **Wire contract update:** 2026-12-07 — Phase 5 Partner Checkout Session for **online and POS**; Hosted customer `PUT .../selection` + phone OTP; direct `POST /checkout-decisions` removed. Dual credit products and repayment batches unchanged. External-ID delta: [changelog](bnpl-frontend-external-ids-changelog.en.md).  
 > **API prefix:** `/api/v1`, without a service-name prefix. The origin and frontend route for Hosted Checkout are deployment configuration, **not** hard-coded by this document.  
 > **Related merchant-server documentation:** [Partner integration (EN)](../integration/partner-checkout.en.md) / [فارسی](../integration/partner-checkout.md).  
-> **Architecture:** [Checkout Phase 5](../architecture/checkout-architecture.md). `payment_link` issuance is **Phase 6** (not started).
+> **Architecture:** [Checkout Phase 5](../architecture/checkout-architecture.md). Phase 6 Payment Link is a separate authenticated checkout flow (section 10); shared-environment acceptance remains open.
 
 This guide specifies **what the current Go backend actually exposes**. It distinguishes APIs for three trust surfaces. Not every backend feature is available through a browser API, and a redirect or optimistic UI state is never proof of a financial operation.
 
@@ -373,8 +373,7 @@ High-level path:
 Full Partner contract: [partner-checkout.en.md](../integration/partner-checkout.en.md).
 Hosted wire details: section 10 below.
 
-`payment_link` as a purchase channel exists in the model for plumbing only;
-**issuance is Phase 6** and is not available to frontend clients yet.
+Payment Link uses the same financing engine without Partner terminal credentials. See section 10 for its JWT customer routes.
 
 ### Historical note (removed wire)
 
@@ -496,11 +495,13 @@ These are **gateway-authenticated merchant dashboard routes**, **not** the termi
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
 | `GET` | `/api/v1/merchant/branches` | `bnpl:outlets:read:merchant` | Physical and online branches (`external_outlet_id`) |
-| `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Active BNPL sales |
+| `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Successful historical BNPL sales in the authorized outlet scope |
 | `GET` | `/api/v1/merchant/terminal` | `bnpl:merchantterminals:manage:merchant` | Terminal list and credential metadata; **never plaintext key** |
 | `POST` | `/api/v1/merchant/terminal` | Same | Provision one terminal; `Idempotency-Key` required; `201`/`200` |
 | `POST` | `/api/v1/merchant/terminal/credentials/rotate` | Same | Rotate key; `Idempotency-Key` required; optional `{"grace_period_seconds":3600}` |
 | `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | Same | Retire a key according to backend policy |
+
+**Merchant Sales:** Payment Link purchases appear after automatic completion; Online/POS purchases appear only after merchant verification. `checkout_completed_at` and `completion_method` describe the sale. The existing `status` is the current contract state, and `remaining_principal_amount_minor` is the remaining debt, not the sale amount. Use `requested_amount_minor` for original gross purchase amount. Full repayment, default, and changing link status do not remove successful sales. Filter with `purchase_channel=online|pos|payment_link`; current outlet permissions still apply. Pending or failed purchases and missed merchant verification are not sales. This is not a cancellation, refund, or net-settlement report.
 
 One merchant currently has at most one terminal. The terminal list is an array in `data` and may be empty.
 
@@ -533,8 +534,7 @@ only:
 
 `POST .../start` is **removed**. Offer preparation happens on selection.
 
-Online and POS both use phone + SMS OTP on this surface. `payment_link` with
-normal login is **Phase 6**.
+Online and POS both use phone + SMS OTP on this surface. Payment Link uses ordinary customer login and the separate endpoints below.
 
 ### Step A: GET (initial render)
 
@@ -625,6 +625,45 @@ The receiving merchant webpage must treat the return as UX only and ask its own 
 ### Hosted session status state machine
 
 `open → confirming → processing → verify_pending → verified_by_merchant` (and related completed UX) is a common path. Terminal statuses include `canceled`, `expired` and `unavailable`. Successful merchant-funded checkouts may complete without a PSP redirect; failed payment initiation may return to `open`. Cancellation/expiration is **not** permitted in every in-progress state. Always use the server state and current generation instead of assuming all transitions are legal.
+
+### Payment Link: authenticated customer Checkout and browser return
+
+| Step | Method and path | UI behavior |
+| --- | --- | --- |
+| Landing | `GET /api/v1/payment/links/{token}` | Public display only. An unusable link cannot start a new purchase. |
+| Create | `POST /api/v1/payment/links/{token}/checkout/sessions` | After customer login, submit `requested_amount_minor` and `currency` with `Idempotency-Key`. Keep the session token in the hosted page URL. |
+| Read or resume | `GET /api/v1/payment/links/checkout/sessions/{session_token}` | Authenticated owner reads status, `credit_options`, current generation and the available Offer. |
+| Select | `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection` | Send `credit_kind` and `expected_evaluation_generation`. Render the resulting Offer without recalculating it. |
+| Confirm | `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm` | Submit the `evaluation_generation` the customer explicitly accepted. No checkout OTP or terminal credential. |
+
+One reusable link can admit multiple independent purchases. A create key represents one purchase for this customer and logical link. Retry with the original key and unchanged request; after rotation do not rebind the purchase to the replacement link or create it again. Use a fresh key for each independently intended purchase.
+
+Expose the actual FinancingPlan code, version, installment count and initial-payment requirement. Render all returned installments with due date and principal/fee split, the amount due now, total payable, and expiry. Do not guess omitted values or infer plan identity from installment count. A denial for one credit product need not deny the other. If `reconfirm_required` is true, replace the displayed terms and get explicit approval for the returned generation. Never auto-submit acceptance.
+
+Example selection response data (minor units; excerpt of the schedule only):
+
+```json
+{
+  "selected_credit_kind": "pay_in_installments",
+  "evaluation_generation": 3,
+  "offer": {
+    "outcome": "approved",
+    "financing_plan": {"code": "pay_in_4_upfront", "version": 1, "installment_count": 4, "initial_payment_required": true},
+    "requested_amount_minor": 100000000,
+    "payable_now_amount_minor": 25000000,
+    "total_payable_amount_minor": 100000000,
+    "customer_financing_fee_amount_minor": 0,
+    "currency": "IRR",
+    "installments": [
+      {"installment_order": 1, "due_at": "2027-01-01T08:00:00Z", "total_amount_minor": 25000000, "principal_amount_minor": 25000000, "base_fee_amount_minor": 0}
+    ]
+  }
+}
+```
+
+If a payment is required and Confirm returns `redirect_url`, navigate to it. Financial Core returns the browser to hosted `/checkout/{session_token}`. Re-establish normal customer login where needed and read the authenticated continuation API, also after page refresh. It needs neither a still-valid public link token nor tab memory. Existing nested routes still bind the exact original link version. Do not switch channels or log either token. A return or timeout is not financial success; read status while processing. Authoritative financial success leads to automatic `completed`, with no merchant Verify screen. A revoked or expired source bars new financial commitments but not owning-customer history, recovery of previously authorized operations, or repayments. A historical Offer is not permission to proceed; preserve it as history if the server blocks the next step.
+
+See [Frontend coordination](../coordination/frontend/README.md#frontend-001) for pending browser, gateway, and Financial Core acceptance.
 
 ## 11. UI state management and error/recovery table
 

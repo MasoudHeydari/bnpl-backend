@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -104,11 +105,17 @@ func ListByMerchant[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantID model.ExternalMerchantID,
+	scope model.MerchantOutletScope,
 ) ([]model.MerchantPaymentLink, error) {
+	if !scope.IsValid() {
+		return []model.MerchantPaymentLink{}, nil
+	}
+
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
 WHERE external_merchant_id = $1
 	AND status IN ('active', 'retiring')
+	AND ($2 OR external_outlet_id = ANY($3::uuid[]))
 ORDER BY created_at DESC, version DESC`
 
 	return postgres.QueryAll[model.MerchantPaymentLink](
@@ -117,6 +124,8 @@ ORDER BY created_at DESC, version DESC`
 		"list merchant payment links by merchant",
 		query,
 		merchantID,
+		scope.IsAllOutlets(),
+		scope.OutletIDs,
 	)
 }
 
@@ -178,6 +187,54 @@ FOR UPDATE`
 		query,
 		rootID,
 	)
+}
+
+// lockRotationParents pre-acquires the same row locks required by FK checks on
+// a new version. KEY SHARE lets separate roots sharing these parents proceed.
+func lockRotationParents(
+	ctx context.Context,
+	q *postgres.Tx,
+	link model.MerchantPaymentLink,
+) error {
+	const profileQuery = `SELECT id FROM merchant_profiles WHERE id = $1 FOR KEY SHARE`
+	const outletQuery = `SELECT id FROM merchant_outlets WHERE id = $1 FOR KEY SHARE`
+	const presenceQuery = `SELECT id FROM merchant_presences WHERE id = $1 FOR KEY SHARE`
+
+	type profileRow struct{ ID model.MerchantProfileID }
+	type outletRow struct{ ID model.MerchantOutletID }
+	type presenceRow struct{ ID model.MerchantPresenceID }
+
+	_, err := postgres.QueryOne[profileRow](
+		ctx,
+		q,
+		"lock payment link merchant parent",
+		profileQuery,
+		link.MerchantProfileID,
+	)
+	if err != nil {
+		return err
+	}
+
+	_, err = postgres.QueryOne[outletRow](
+		ctx,
+		q,
+		"lock payment link outlet parent",
+		outletQuery,
+		link.MerchantOutletID,
+	)
+	if err != nil {
+		return err
+	}
+
+	_, err = postgres.QueryOne[presenceRow](
+		ctx,
+		q,
+		"lock payment link presence parent",
+		presenceQuery,
+		link.MerchantPresenceID,
+	)
+
+	return err
 }
 
 // LockVersionsForRotation locks active and retiring versions of a root.
@@ -377,22 +434,54 @@ func ClaimDueRetiring[Q postgres.Queryer](
 		return nil, fmt.Errorf("%s: limit must be positive", op)
 	}
 
+	// Lock roots, not arbitrary version rows, and avoid blocking active
+	// purchases or management commands. Read eligible rows in a new
+	// statement after the fences are held to discard stale snapshots.
+	const rootsQuery = `
+SELECT r.id
+FROM merchant_payment_links AS v
+JOIN merchant_payment_links AS r ON r.id = v.root_link_id
+WHERE v.status = 'retiring' AND v.valid_until <= $1
+ORDER BY v.valid_until, r.id
+LIMIT $2
+FOR UPDATE OF r SKIP LOCKED`
+
+	type rootRow struct{ ID model.MerchantPaymentLinkID }
+
+	roots, err := postgres.QueryAll[rootRow](
+		ctx,
+		q,
+		"claim roots with due retiring payment links",
+		rootsQuery,
+		now.UTC(),
+		limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(roots) == 0 {
+		return []model.MerchantPaymentLink{}, nil
+	}
+
+	rootIDs := make([]model.MerchantPaymentLinkID, 0, len(roots))
+	for _, root := range roots {
+		rootIDs = append(rootIDs, root.ID)
+	}
+
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE status = 'retiring'
-	AND valid_until IS NOT NULL
-	AND valid_until <= $1
-ORDER BY valid_until ASC
-LIMIT $2
-FOR UPDATE SKIP LOCKED`
+WHERE root_link_id = ANY($2::uuid[]) AND status = 'retiring' AND valid_until <= $1
+ORDER BY valid_until, id
+FOR UPDATE`
 
 	return postgres.QueryAll[model.MerchantPaymentLink](
 		ctx,
 		q,
-		"claim due retiring merchant payment links",
+		"load retiring versions within payment link root fences",
 		query,
 		now.UTC(),
-		limit,
+		rootIDs,
 	)
 }
 
@@ -426,7 +515,7 @@ func GetIssuanceDeliveryByMerchantIdempotencyKey[Q postgres.Queryer](
 ) (model.MerchantPaymentLinkIssuanceDelivery, error) {
 	const query = `SELECT` + issuanceDeliveryColumns + `
 FROM merchant_payment_link_issuance_deliveries
-WHERE external_merchant_id = $1 AND idempotency_key = $2`
+WHERE external_merchant_id = $1 AND idempotency_key = $2 AND idempotency_key LIKE 'create:%'`
 
 	return postgres.QueryOne[model.MerchantPaymentLinkIssuanceDelivery](
 		ctx,
@@ -457,7 +546,7 @@ INSERT INTO merchant_payment_link_issuance_deliveries (
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING` + issuanceDeliveryColumns
 
-	return postgres.QueryOne[model.MerchantPaymentLinkIssuanceDelivery](
+	row, err := postgres.QueryOne[model.MerchantPaymentLinkIssuanceDelivery](
 		ctx,
 		q,
 		"create payment link issuance delivery",
@@ -470,6 +559,12 @@ RETURNING` + issuanceDeliveryColumns
 		delivery.ExpiresAt,
 		delivery.CreatedAt,
 	)
+	if postgres.IsUniqueViolation(err, "uq_merchant_payment_link_issuance_deliveries_create_key") ||
+		postgres.IsUniqueViolation(err, "uq_merchant_payment_link_issuance_deliveries_idempotency") {
+		return model.MerchantPaymentLinkIssuanceDelivery{}, cerr.IdempotencyConflict(err)
+	}
+
+	return row, err
 }
 
 // MarkIssuanceDeliveryConsumed records the first token extraction time.

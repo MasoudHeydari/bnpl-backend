@@ -325,17 +325,22 @@ type OfferInstallment struct {
 	// DueAt is when the installment becomes payable.
 	DueAt time.Time
 
+	// PrincipalAmountMinor and BaseFeeAmountMinor are the frozen customer obligation components.
+	PrincipalAmountMinor uint64
+	BaseFeeAmountMinor   uint64
+
 	// TotalAmountMinor is the full installment amount in minor currency units.
 	TotalAmountMinor uint64
 }
 
 // Offer projects the checkout Decision economics for a bound customer.
 //
-// Risk reason codes are intentionally absent: a denied outcome reports that
-// financing is unavailable without explaining why.
+// Internal risk reasons are never exposed. Reason, when set, contains only
+// a customer-safe reason for the authenticated Payment Link projection.
 type Offer struct {
 	// Outcome reports whether BNPL can finance this checkout.
 	Outcome OfferOutcome
+	Reason  *CreditKindPreviewReason
 
 	// CreditKind identifies the independent credit account used for this offer.
 	CreditKind model.CreditKind
@@ -375,6 +380,9 @@ type Offer struct {
 
 	// TotalPayableAmountMinor is the total payable amount in minor units.
 	TotalPayableAmountMinor uint64
+
+	// CustomerFinancingFeeAmountMinor is the sum of the frozen installment base fees.
+	CustomerFinancingFeeAmountMinor uint64
 
 	// Installments lists the projected schedule.
 	Installments []OfferInstallment

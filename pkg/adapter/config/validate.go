@@ -122,9 +122,8 @@ func (c *Config) Validate() error {
 }
 
 // validatePaymentLinkResolveRateLimit requires public resolve rate limiting in
-// production and rejects noop cache when it is enabled. Noop Increment does
-// not retain counters, so limits cannot be enforced; ResolvePublic also fails
-// closed at runtime when the cache cannot enforce.
+// production. All replicas must share Redis and require a proven client IP
+// before performing a token lookup.
 func (c *Config) validatePaymentLinkResolveRateLimit(env model.RuntimeEnvironment) error {
 	const op = "config.Config.validatePaymentLinkResolveRateLimit"
 
@@ -139,9 +138,16 @@ func (c *Config) validatePaymentLinkResolveRateLimit(env model.RuntimeEnvironmen
 		)
 	}
 
-	if c.Infrastructure.Cache.Provider == adaptercache.NoopProvider {
+	if c.Infrastructure.Cache.Provider != adaptercache.RedisProvider {
 		return fmt.Errorf(
-			"%s: infrastructure.cache.provider must not be noop when usecases.merchant_payment_link.resolve_rate_limit.enabled is true in production",
+			"%s: infrastructure.cache.provider must be redis (not noop) for payment link rate limiting in production",
+			op,
+		)
+	}
+
+	if !c.Usecases.MerchantPaymentLink.ResolveRateLimit.ClientEnabled {
+		return fmt.Errorf(
+			"%s: usecases.merchant_payment_link.resolve_rate_limit.client_enabled must be true in production",
 			op,
 		)
 	}

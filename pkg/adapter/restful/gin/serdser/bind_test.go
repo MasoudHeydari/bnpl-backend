@@ -471,3 +471,26 @@ func TestSerErr_DoesNotLeakFinancialCorePaymentTerms(t *testing.T) {
 		assert.NotContains(t, body, term)
 	}
 }
+
+func TestSerErr_RateLimitSetsRetryAfter(t *testing.T) {
+	t.Parallel()
+
+	c, w := newBindContext("", "trace-rate-limit")
+	seconds := 23
+	err := cerr.NewPublic(
+		cerr.CodeTooManyRequests,
+		cerr.DefaultMessageKey(cerr.CodeTooManyRequests),
+		nil,
+		cerr.Details{RetryAfterSeconds: &seconds},
+	)
+	SerErr(c, err)
+
+	require.Equal(t, http.StatusTooManyRequests, w.Code)
+	require.Equal(t, "23", w.Header().Get("Retry-After"))
+
+	var response ErrorResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+	require.NotNil(t, response.Details)
+	require.NotNil(t, response.Details.RetryAfterSeconds)
+	require.Equal(t, seconds, *response.Details.RetryAfterSeconds)
+}

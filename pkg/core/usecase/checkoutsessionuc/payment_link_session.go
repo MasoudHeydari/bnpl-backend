@@ -2,9 +2,11 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -21,6 +23,8 @@ type GetPaymentLinkSessionOutput struct {
 	Session       model.CheckoutSession
 	CreditOptions []CreditOption
 	Offer         *Offer
+	// NewCommitmentAllowed is provisional local source availability, not financial approval.
+	NewCommitmentAllowed bool
 }
 
 // GetPaymentLinkSession returns session state, credit options, and any prepared
@@ -52,28 +56,19 @@ func (uc *UseCase) GetPaymentLinkSession(
 
 	output := GetPaymentLinkSessionOutput{Session: session}
 
-	if session.Status.AllowsCustomerContinuation() &&
-		!session.IsExpiredAt(uc.clock.Now().UTC()) {
-		previews, previewErr := uc.buildCreditKindsPreview(ctx, session, input.ExternalCustomerID)
-		if previewErr != nil {
-			return GetPaymentLinkSessionOutput{}, previewErr
+	if session.Status == model.OpenCheckoutSessionStatus && !session.IsExpiredAt(uc.clock.Now().UTC()) {
+		sourceErr := uc.checkPaymentLinkSnapshot(ctx, session)
+		if sourceErr != nil && !errors.Is(sourceErr, merchantadmission.ErrDenied) {
+			return GetPaymentLinkSessionOutput{}, sourceErr
 		}
 
-		options := make([]CreditOption, 0, len(previews))
-		for _, preview := range previews {
-			options = append(options, CreditOption{
-				CreditKind:           preview.Kind,
-				Available:            preview.Available,
-				Reason:               preview.Reason,
-				RemainingAmountMinor: preview.RemainingAmountMinor,
-				SpendableAmountMinor: preview.SpendableAmountMinor,
-				PurchaseAllowed:      preview.Available,
-				FinancingPlan:        preview.FinancingPlan,
-				InstallmentCount:     preview.InstallmentCount,
-			})
+		if sourceErr == nil {
+			output.NewCommitmentAllowed = true
+			output, err = uc.withPaymentLinkCreditOptions(ctx, output, input.ExternalCustomerID)
+			if err != nil {
+				return GetPaymentLinkSessionOutput{}, err
+			}
 		}
-
-		output.CreditOptions = options
 	}
 
 	if session.SelectedCreditKind == "" ||
@@ -90,6 +85,36 @@ func (uc *UseCase) GetPaymentLinkSession(
 	offer.AvailableCreditMinor = 0
 	offer.ExposeAvailableCredit = false
 	output.Offer = &offer
+
+	return output, nil
+}
+
+func (uc *UseCase) withPaymentLinkCreditOptions(
+	ctx context.Context,
+	output GetPaymentLinkSessionOutput,
+	externalCustomerID model.ExternalCustomerID,
+) (GetPaymentLinkSessionOutput, error) {
+	session := output.Session
+	previews, previewErr := uc.buildCreditKindsPreview(ctx, session, externalCustomerID)
+	if previewErr != nil {
+		return GetPaymentLinkSessionOutput{}, previewErr
+	}
+
+	options := make([]CreditOption, 0, len(previews))
+	for _, preview := range previews {
+		options = append(options, CreditOption{
+			CreditKind:           preview.Kind,
+			Available:            preview.Available,
+			Reason:               preview.Reason,
+			RemainingAmountMinor: preview.RemainingAmountMinor,
+			SpendableAmountMinor: preview.SpendableAmountMinor,
+			PurchaseAllowed:      preview.Available,
+			FinancingPlan:        preview.FinancingPlan,
+			InstallmentCount:     preview.InstallmentCount,
+		})
+	}
+
+	output.CreditOptions = options
 
 	return output, nil
 }
@@ -219,6 +244,15 @@ func (uc *UseCase) selectPaymentLinkCreditKind(
 				return checkoutSessionExpiredError()
 			}
 
+			if err := uc.requirePaymentLinkSourceTx(ctx, tx, locked); err != nil {
+				return err
+			}
+
+			now = uc.clock.Now().UTC()
+			if locked.IsExpiredAt(now) {
+				return checkoutSessionExpiredError()
+			}
+
 			if locked.SelectedCreditKind == input.CreditKind {
 				session = locked
 
@@ -286,6 +320,16 @@ func (uc *UseCase) ConfirmPaymentLink(
 	)
 	if err != nil {
 		return ConfirmOutput{}, err
+	}
+
+	if session.Status == model.OpenCheckoutSessionStatus && session.ContractID == nil {
+		if err := uc.checkPaymentLinkSnapshot(ctx, session); err != nil {
+			if errors.Is(err, merchantadmission.ErrDenied) {
+				return ConfirmOutput{}, newCheckoutNotAllowedError(err)
+			}
+
+			return ConfirmOutput{}, err
+		}
 	}
 
 	return uc.Confirm(ctx, ConfirmInput{
@@ -408,8 +452,12 @@ func assertPaymentLinkSession(
 		))
 	}
 
+	if session.MerchantPaymentLinkID == nil || session.MerchantPaymentLinkID.IsZero() {
+		return checkoutSessionNotFoundError(fmt.Errorf("%s: missing source link", op))
+	}
+
 	if !paymentLinkID.IsZero() {
-		if session.MerchantPaymentLinkID == nil || *session.MerchantPaymentLinkID != paymentLinkID {
+		if *session.MerchantPaymentLinkID != paymentLinkID {
 			return checkoutCustomerIdentityConflictError(fmt.Errorf(
 				"%s: checkout is not bound to the payment link",
 				op,
@@ -418,4 +466,54 @@ func assertPaymentLinkSession(
 	}
 
 	return nil
+}
+
+func (uc *UseCase) checkPaymentLinkSnapshot(ctx context.Context, session model.CheckoutSession) error {
+	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		merchants := uc.merchantProfile.Conn(conn)
+		outlets := uc.merchantOutlet.Conn(conn)
+
+		merchant, err := merchants.GetByID(ctx, session.MerchantProfileID)
+		if err != nil {
+			return err
+		}
+
+		outlet, err := outlets.GetByID(ctx, session.MerchantOutletID)
+		if err != nil {
+			return err
+		}
+
+		return uc.paymentLinkAdmission.CheckSnapshot(ctx, conn, *session.MerchantPaymentLinkID, merchant, outlet)
+	})
+}
+
+func (uc *UseCase) requirePaymentLinkSourceTx(
+	ctx context.Context,
+	tx repo.Tx,
+	session model.CheckoutSession,
+) error {
+	const op = "checkoutsessionuc.UseCase.requirePaymentLinkSourceTx"
+
+	if err := assertPaymentLinkSession(session, model.MerchantPaymentLinkID{}, op); err != nil {
+		return err
+	}
+
+	merchants := uc.merchantProfile.Tx(tx)
+	outlets := uc.merchantOutlet.Tx(tx)
+	merchant, err := merchants.LockByID(ctx, session.MerchantProfileID)
+	if err != nil {
+		return err
+	}
+
+	outlet, err := outlets.LockByID(ctx, session.MerchantOutletID)
+	if err != nil {
+		return err
+	}
+
+	err = uc.paymentLinkAdmission.CheckUsable(ctx, tx, *session.MerchantPaymentLinkID, merchant, outlet)
+	if errors.Is(err, merchantadmission.ErrDenied) {
+		return newCheckoutNotAllowedError(err)
+	}
+
+	return err
 }

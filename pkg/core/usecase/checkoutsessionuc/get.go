@@ -102,7 +102,7 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 
 			outcome := offerOutcome(decision.Outcome)
 			if outcome == DeniedOfferOutcome {
-				denied := Offer{Outcome: DeniedOfferOutcome}
+				denied := deniedOffer(decision.ReasonCodes)
 				offer = &denied
 
 				return nil
@@ -200,7 +200,6 @@ func offerFromPersistedDecision(
 		PayableNowAmountMinor:          schedule.PayableNowAmountMinor,
 		TotalPayableAmountMinor:        schedule.TotalPayableAmountMinor,
 		CheckoutAction:                 &action,
-		Installments:                   make([]OfferInstallment, 0, len(installments)),
 	}
 
 	attachOfferFinancingIdentity(&offer, selected.Terms())
@@ -209,12 +208,8 @@ func offerFromPersistedDecision(
 		offer.CreditKind = allocation.CreditKind
 	}
 
-	for _, row := range installments {
-		offer.Installments = append(offer.Installments, OfferInstallment{
-			InstallmentOrder: row.InstallmentOrder,
-			DueAt:            row.DueAt,
-			TotalAmountMinor: row.TotalAmountMinor,
-		})
+	if err := attachOfferSchedule(&offer, schedule.Installments); err != nil {
+		return Offer{}, err
 	}
 
 	return offer, nil

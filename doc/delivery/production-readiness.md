@@ -1,5 +1,7 @@
 # Production readiness — Phases 1–6
 
+> **Current decision: NOT PRODUCTION READY.** Historical close checklist below does not establish acceptance of the independent remediation candidate. See [current evidence and blockers](phase-6-independent-review.md).
+
 **Status:** Engineering delivery through Phase 6 is **COMPLETE** for the scoped
 BNPL surfaces below. **No production release** is claimed. Dual-read/backfill
 are out of scope.

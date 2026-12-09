@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cache"
@@ -41,7 +42,7 @@ type MerchantPaymentLinkRotation struct {
 
 // MerchantPaymentLinkResolveRateLimit configures public resolve rate limits.
 type MerchantPaymentLinkResolveRateLimit struct {
-	// Enabled turns on token-keyed resolve rate limiting.
+	// Enabled turns on use-case resolve rate limiting.
 	Enabled bool `yaml:"enabled"`
 
 	// RequestsPerWindow is the maximum resolve attempts per public-token
@@ -51,7 +52,7 @@ type MerchantPaymentLinkResolveRateLimit struct {
 	// Window is the fixed Increment TTL window for the token bucket.
 	Window time.Duration `yaml:"window"`
 
-	// ClientEnabled turns on the optional gateway-proven client secondary bucket.
+	// ClientEnabled requires the gateway-proven client counter before token lookup.
 	ClientEnabled bool `yaml:"client_enabled"`
 
 	// ClientRequestsPerWindow caps resolve attempts per trusted client key.
@@ -186,9 +187,10 @@ func (r MerchantPaymentLinkResolveRateLimit) validate() error {
 		)
 	}
 
-	if r.TrustedProxyProof.IsEmpty() {
+	proof := strings.TrimSpace(r.TrustedProxyProof.Reveal())
+	if proof == "" || proof == "__REQUIRED_PAYMENT_LINK_RESOLVE_PROXY_PROOF__" {
 		return fmt.Errorf(
-			"%s: invalid usecases.merchant_payment_link.resolve_rate_limit.trusted_proxy_proof: value is required when client limiting is enabled",
+			"%s: invalid usecases.merchant_payment_link.resolve_rate_limit.trusted_proxy_proof: a rendered secret is required when client limiting is enabled",
 			op,
 		)
 	}

@@ -23,6 +23,7 @@ func TestRevokeInvalidatesActiveAndRetiringVersions(t *testing.T) {
 
 	out, err := h.uc.Revoke(h.ctx, RevokeInput{
 		ExternalMerchantID: h.merchantID,
+		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 		LinkID:             rotated.LinkID,
 	})
 	require.NoError(t, err)
@@ -55,6 +56,7 @@ func TestRevokeWrongMerchantIsForbidden(t *testing.T) {
 
 	_, err := h.uc.Revoke(h.ctx, RevokeInput{
 		ExternalMerchantID: model.ExternalMerchantID(uuid.New()),
+		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 		LinkID:             first.LinkID,
 	})
 	requireCode(t, err, cerr.CodeForbidden)
@@ -86,6 +88,7 @@ func TestRevokeConcurrentIsIdempotentOnChain(t *testing.T) {
 
 			_, err := h.uc.Revoke(h.ctx, RevokeInput{
 				ExternalMerchantID: h.merchantID,
+				OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 				LinkID:             first.LinkID,
 			})
 			if err != nil {

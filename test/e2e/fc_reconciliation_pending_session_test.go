@@ -14,6 +14,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	"github.com/parstis/bnpl-backend/pkg/core/event/installmentpaymentreconciliation"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentreconciliationuc"
@@ -44,6 +45,9 @@ func seedInstallmentRepaymentReconciliationRequired(
 
 	pool := &postgres.Pool{Pool: testDB}
 	idGen := e2eUUIDIdentifierGenerator{}
+	repaymentObserver, err := observer.NewInstallmentRepayment(h.logger)
+	require.NoError(t, err)
+
 	repaymentUC, err := cfg.NewInstallmentRepaymentUseCase(
 		pool,
 		h.repos.CustomerProfile,
@@ -53,10 +57,13 @@ func seedInstallmentRepaymentReconciliationRequired(
 		h.repos.InstallmentCharge,
 		h.repos.PaymentAttempt,
 		h.repos.Outbox,
+		h.repos.BusinessPartnerObligation,
+		h.repos.PaymentAttemptPayer,
 		h.fc,
 		h.clock,
 		h.logger,
 		idGen,
+		repaymentObserver,
 	)
 	require.NoError(t, err)
 
@@ -126,6 +133,9 @@ func newFinancialCoreReconciliationUC(
 	t.Helper()
 
 	pool := &postgres.Pool{Pool: testDB}
+	reconciliationObserver, err := observer.NewFinancialCorePaymentReconciliation(h.logger)
+	require.NoError(t, err)
+
 	uc, err := cfg.NewFinancialCorePaymentReconciliationUseCase(
 		pool,
 		h.PaymentResult,
@@ -140,6 +150,7 @@ func newFinancialCoreReconciliationUC(
 		e2eUUIDIdentifierGenerator{},
 		h.clock,
 		h.logger,
+		reconciliationObserver,
 	)
 	require.NoError(t, err)
 
@@ -490,6 +501,9 @@ func TestE2E_InstallmentCreate_FCExpiryLaterThanRequestedAccepted(t *testing.T) 
 	pool := &postgres.Pool{Pool: testDB}
 	h.fc.setPaymentExpiresAtOffset(15 * time.Minute)
 
+	repaymentObserver, err := observer.NewInstallmentRepayment(h.logger)
+	require.NoError(t, err)
+
 	repaymentUC, err := cfg.NewInstallmentRepaymentUseCase(
 		pool,
 		h.repos.CustomerProfile,
@@ -499,10 +513,13 @@ func TestE2E_InstallmentCreate_FCExpiryLaterThanRequestedAccepted(t *testing.T) 
 		h.repos.InstallmentCharge,
 		h.repos.PaymentAttempt,
 		h.repos.Outbox,
+		h.repos.BusinessPartnerObligation,
+		h.repos.PaymentAttemptPayer,
 		h.fc,
 		h.clock,
 		h.logger,
 		e2eUUIDIdentifierGenerator{},
+		repaymentObserver,
 	)
 	require.NoError(t, err)
 

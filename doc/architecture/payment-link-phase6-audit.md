@@ -1,5 +1,7 @@
 # Phase 6 Audit: Merchant Payment Links & Production Hardening
 
+> Historical design and review baseline. For the current behavior and verification, use [Phase 6 independent remediation](../delivery/phase-6-independent-review.md) and [Payment Link architecture](payment-link.md).
+
 **Status: COMPLETE** (engineering delivery). Locked answers Q1–Q4 below are
 authoritative. Do **not** start Phase 7. No production release / dual-read /
 backfill.

@@ -52,9 +52,13 @@ func requireProductionIdentityAndNotification(cfg *Config) {
 // limiting with a Redis cache provider, as required in production.
 func requireProductionPaymentLinkResolveRateLimit(cfg *Config) {
 	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit = MerchantPaymentLinkResolveRateLimit{
-		Enabled:           true,
-		RequestsPerWindow: 60,
-		Window:            time.Minute,
+		Enabled:                 true,
+		RequestsPerWindow:       60,
+		Window:                  time.Minute,
+		ClientEnabled:           true,
+		ClientRequestsPerWindow: 120,
+		ClientWindow:            time.Minute,
+		TrustedProxyProof:       model.NewSecret("test-gateway-proof"),
 	}
 	cfg.Infrastructure.Cache.Provider = adaptercache.RedisProvider
 	cfg.Infrastructure.Cache.Redis.Addr = "127.0.0.1:6379"
@@ -534,6 +538,11 @@ func TestConfig_validatePaymentLinkResolveRateLimit_RequiresEnabledRedisInProduc
 	require.Contains(t, err.Error(), "noop")
 
 	cfg.Infrastructure.Cache.Provider = adaptercache.RedisProvider
+
+	err = cfg.validatePaymentLinkResolveRateLimit(model.ProductionRuntimeEnvironment)
+	require.ErrorContains(t, err, "resolve_rate_limit.client_enabled must be true")
+
+	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit.ClientEnabled = true
 	require.NoError(t, cfg.validatePaymentLinkResolveRateLimit(model.ProductionRuntimeEnvironment))
 }
 
@@ -932,4 +941,25 @@ func TestRendererValidate(t *testing.T) {
 		Provider:  adapterpdf.GotenbergProvider,
 		Gotenberg: RendererGotenberg{BaseURL: "https://gotenberg.internal:3000/"},
 	}).validate(prod))
+}
+
+func TestMerchantPaymentLinkResolveRateLimit_ClientProofMustBeRendered(t *testing.T) {
+	t.Parallel()
+
+	cfg := MerchantPaymentLinkResolveRateLimit{
+		Enabled:                 true,
+		RequestsPerWindow:       60,
+		Window:                  time.Minute,
+		ClientEnabled:           true,
+		ClientRequestsPerWindow: 120,
+		ClientWindow:            time.Minute,
+	}
+
+	for _, proof := range []string{"", "  ", "__REQUIRED_PAYMENT_LINK_RESOLVE_PROXY_PROOF__"} {
+		cfg.TrustedProxyProof = model.NewSecret(proof)
+		require.ErrorContains(t, cfg.validate(), "a rendered secret is required")
+	}
+
+	cfg.TrustedProxyProof = model.NewSecret("synthetic-local-gateway-proof")
+	require.NoError(t, cfg.validate())
 }

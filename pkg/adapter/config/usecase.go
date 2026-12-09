@@ -19,6 +19,7 @@ import (
 	corehealth "github.com/parstis/bnpl-backend/pkg/core/health"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -373,6 +374,7 @@ func (c CheckoutSession) newUseCase(
 	otpUC *otpusecase.UseCase,
 	reference merchant.ReferenceClient,
 	versions repo.MerchantReferenceVersions,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
@@ -425,6 +427,7 @@ func (c CheckoutSession) newUseCase(
 		c.EffectiveOTPTemplateID(),
 		reference,
 		versions,
+		paymentLinkAdmission,
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,
@@ -603,6 +606,7 @@ func (c Contract) newUseCase(
 	observer contractuc.Observer,
 	managedRuntime *policymanagementuc.Runtime,
 	merchantAdmission contractuc.MerchantAdmission,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	merchantSettlement contractuc.MerchantSettlementPlanner,
 	hostedCheckoutSync contractuc.HostedCheckoutSync,
 ) (*contractuc.UseCase, error) {
@@ -643,6 +647,7 @@ func (c Contract) newUseCase(
 		observer,
 		managedRuntime,
 		merchantAdmission,
+		paymentLinkAdmission,
 		merchantSettlement,
 		hostedCheckoutSync,
 	)

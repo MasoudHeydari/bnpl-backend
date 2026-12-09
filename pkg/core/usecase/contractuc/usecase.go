@@ -13,6 +13,7 @@ import (
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
@@ -97,7 +98,8 @@ type UseCase struct {
 	newCreditUsageGuard NewCreditUsageGuard
 
 	// merchantAdmission gates the first durable commitment only.
-	merchantAdmission MerchantAdmission
+	merchantAdmission    MerchantAdmission
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard
 
 	// hostedCheckoutSync aligns CheckoutSession state when a payment_pending
 	// contract is safely expired.
@@ -149,10 +151,15 @@ func New(
 	observer Observer,
 	managedRuntime *policymanagementuc.Runtime,
 	merchantAdmission MerchantAdmission,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	merchantSettlement MerchantSettlementPlanner,
 	hostedCheckoutSync HostedCheckoutSync,
 ) (*UseCase, error) {
 	const op = "contractuc.New"
+
+	if err := paymentLinkAdmission.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
 
 	if pool == nil {
 		return nil, fmt.Errorf("%s: pool is required", op)
@@ -361,6 +368,7 @@ func New(
 		hostedCheckoutSync:                 hostedCheckoutSync,
 		merchantSettlement:                 merchantSettlement,
 		merchantAdmission:                  merchantAdmission,
+		paymentLinkAdmission:               paymentLinkAdmission,
 	}, nil
 }
 

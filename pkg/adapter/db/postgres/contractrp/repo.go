@@ -68,14 +68,14 @@ func (q connQueryer) ListActiveByCustomerID(
 	return ListActiveByCustomerID(ctx, q.Conn, customerID, page)
 }
 
-func (q connQueryer) ListActiveByMerchantProfileID(
+func (q connQueryer) ListSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
 	page pagination.KeysetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileID(
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileID(
 		ctx,
 		q.Conn,
 		merchantProfileID,
@@ -85,14 +85,14 @@ func (q connQueryer) ListActiveByMerchantProfileID(
 	)
 }
 
-func (q connQueryer) ListActiveByMerchantProfileIDOffset(
+func (q connQueryer) ListSalesByMerchantProfileIDOffset(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
 	page pagination.OffsetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileIDOffset(
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileIDOffset(
 		ctx,
 		q.Conn,
 		merchantProfileID,
@@ -102,13 +102,13 @@ func (q connQueryer) ListActiveByMerchantProfileIDOffset(
 	)
 }
 
-func (q connQueryer) CountActiveByMerchantProfileID(
+func (q connQueryer) CountSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
 ) (int64, error) {
-	return CountActiveByMerchantProfileID(
+	return CountSalesByMerchantProfileID(
 		ctx,
 		q.Conn,
 		merchantProfileID,
@@ -155,14 +155,14 @@ func (q txQueryer) ListActiveByCustomerID(
 	return ListActiveByCustomerID(ctx, q.Tx, customerID, page)
 }
 
-func (q txQueryer) ListActiveByMerchantProfileID(
+func (q txQueryer) ListSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
 	page pagination.KeysetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileID(
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileID(
 		ctx,
 		q.Tx,
 		merchantProfileID,
@@ -172,14 +172,14 @@ func (q txQueryer) ListActiveByMerchantProfileID(
 	)
 }
 
-func (q txQueryer) ListActiveByMerchantProfileIDOffset(
+func (q txQueryer) ListSalesByMerchantProfileIDOffset(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
 	page pagination.OffsetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileIDOffset(
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileIDOffset(
 		ctx,
 		q.Tx,
 		merchantProfileID,
@@ -189,13 +189,13 @@ func (q txQueryer) ListActiveByMerchantProfileIDOffset(
 	)
 }
 
-func (q txQueryer) CountActiveByMerchantProfileID(
+func (q txQueryer) CountSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
 	scope model.MerchantOutletScope,
 	purchaseChannel model.PurchaseChannel,
 ) (int64, error) {
-	return CountActiveByMerchantProfileID(
+	return CountSalesByMerchantProfileID(
 		ctx,
 		q.Tx,
 		merchantProfileID,

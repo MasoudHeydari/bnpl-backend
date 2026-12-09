@@ -85,7 +85,7 @@ services:
       MERCHANT_PAYMENT_LINK_ISSUANCE_DELIVERY_TTL: "24h"
       MERCHANT_PAYMENT_LINK_EXPIRE_BATCH_SIZE: "100"
       # Development may keep resolve rate limit off with CACHE_PROVIDER=noop.
-      # Production validation requires enabled=true and CACHE_PROVIDER=redis.
+      # Production requires enabled=true, Redis and a Gateway-proven client counter.
       MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_ENABLED: "false"
       MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_REQUESTS_PER_WINDOW: "60"
       MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_WINDOW: "1m"

@@ -13,6 +13,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
@@ -46,6 +47,9 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 
 	pool := &postgres.Pool{Pool: testDB}
 	idGen := e2eUUIDIdentifierGenerator{}
+	repaymentObserver, err := observer.NewInstallmentRepayment(h.logger)
+	require.NoError(t, err)
+
 	repaymentUC, err := cfg.NewInstallmentRepaymentUseCase(
 		pool,
 		h.repos.CustomerProfile,
@@ -55,10 +59,13 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 		h.repos.InstallmentCharge,
 		h.repos.PaymentAttempt,
 		h.repos.Outbox,
+		h.repos.BusinessPartnerObligation,
+		h.repos.PaymentAttemptPayer,
 		h.fc,
 		h.clock,
 		h.logger,
 		idGen,
+		repaymentObserver,
 	)
 	require.NoError(t, err)
 
@@ -111,13 +118,16 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 	require.Equal(t, attempt.ID, afterTTL.ID)
 	require.Equal(t, idempotencyKey, afterTTL.IdempotencyKey)
 
+	expirationObserver, err := observer.NewPaymentAttemptExpiration(h.logger)
+	require.NoError(t, err)
+
 	expirationUC, err := cfg.NewPaymentAttemptExpirationUseCase(
 		pool,
 		h.repos.PaymentAttempt,
 		h.repos.Outbox,
 		idGen,
 		h.clock,
-		h.logger,
+		expirationObserver,
 	)
 	require.NoError(t, err)
 	require.NoError(t, expirationUC.ProcessDue(h.ctx))
@@ -131,13 +141,18 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 	require.Equal(t, 1, h.fc.committedPaymentCount())
 	require.Equal(t, 1, countInstallmentRepaymentAttempts(t, contractRow.ID))
 
+	reconciliationObserver, err := observer.NewPaymentAttemptReconciliation(h.logger)
+	require.NoError(t, err)
+
 	reconciliationUC, err := cfg.NewPaymentAttemptReconciliationUseCase(
 		pool,
 		h.repos.PaymentAttempt,
 		h.repos.Contract,
 		h.repos.Outbox,
 		idGen,
+		h.PaymentResult,
 		h.clock,
+		reconciliationObserver,
 	)
 	require.NoError(t, err)
 	require.NoError(t, reconciliationUC.ProcessDue(h.ctx))

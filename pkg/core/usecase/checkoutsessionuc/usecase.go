@@ -15,6 +15,7 @@ import (
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
@@ -100,8 +101,9 @@ type UseCase struct {
 
 	// reference admits Partner new-checkout origination via GetOutlet
 	// (new_checkout_allowed). Idempotent replays never call it.
-	reference extmerchant.ReferenceClient
-	versions  repo.MerchantReferenceVersions
+	reference            extmerchant.ReferenceClient
+	versions             repo.MerchantReferenceVersions
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard
 
 	confirmationSagaRepo       repo.Saga
 	confirmationSagaExecutor   saga.Executor
@@ -165,6 +167,7 @@ func New(
 	otpTemplateID string,
 	reference extmerchant.ReferenceClient,
 	versions repo.MerchantReferenceVersions,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *ConfirmationSagaDefinition,
@@ -172,6 +175,10 @@ func New(
 	observer Observer,
 ) (*UseCase, error) {
 	const op = "checkoutsessionuc.New"
+
+	if err := paymentLinkAdmission.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
 
 	if pool == nil {
 		return nil, fmt.Errorf("%s: pool is required", op)
@@ -361,6 +368,7 @@ func New(
 		otpTemplateID:              otpTemplateID,
 		reference:                  reference,
 		versions:                   versions,
+		paymentLinkAdmission:       paymentLinkAdmission,
 		confirmationSagaRepo:       confirmationSagaRepo,
 		confirmationSagaExecutor:   confirmationSagaExecutor,
 		confirmationSagaDefinition: confirmationSagaDefinition,

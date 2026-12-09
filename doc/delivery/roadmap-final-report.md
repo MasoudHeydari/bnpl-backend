@@ -1,5 +1,7 @@
 # Roadmap final report — Phases 1–6
 
+> Earlier engineering closure claims below are historical. See the current cross-phase review section and [Phase 6 independent remediation](phase-6-independent-review.md).
+
 **Status:** Six-phase engineering roadmap **closed**. No Phase 7. **No production
 release claimed.**
 
@@ -85,3 +87,22 @@ Fixed in this final hardening pass:
 - Not dual-read / backfill (no prior release).
 - Not Phase 7.
 - Load goals for payment-link/checkout/import HTTP soaks are **not** claimed as measured on live BNPL in this close.
+
+## Current six-phase cross-regression scope (2026-12-09)
+
+| Phase | Preserved decision and regression surface | Independent status / external dependency |
+| --- | --- | --- |
+| 1: Policy Maker and Decisions | Runtime precedence, managed assignment, immutable revisions, Decision lineage/evidence, and source-pinned terms. Current evaluation uses Phase 1 resolution; Payment Link does not create a second engine. | Historical review is preserved; policy-execution scale and production rollout are not inferred from these tests. |
+| 2: Credit and BusinessPartner | Independent monthly/installment credit and existing Enrollment Option A, scope generation and owner/partner/guarantee fences; no new combination, top-up, or reservation. | Prior findings and evidence remain in the Phase 2 report. External organization/Identity and financial reconciliation must be confirmed separately. |
+| 3: Participation and agreements | Merchant Reference owns commercial identity; governed eligibility, agreement and terms remain mandatory for new origination. Linked history is not re-admitted. | Earlier review preserved. Merchant Service workspace, Presence events and contract ownership remain external. |
+| 4: Commission, fees, settlement | Formal reduced-scope approval preserved: full purchase, frozen commission, separated fees and settlement. FC remains sole financial truth; no new active cancellation, Refund or Recovery. | Approved in reduced scope only; real payout contract/capability and operational settlement are not verified by this candidate. |
+| 5: Checkout | Channel-aware existing Checkout engine; durable Saga, exact FinancingPlan, product-specific denial, budget under locks, guarantee/fee gates and historical authorization. Online/POS retain phone + OTP and verification. | Prior local remediation; P5-01 accepted, P5-07 deferred; separate real FC and independent approval remain outstanding. |
+| 6: Payment Link | Current candidate adds source/version fences, auth-only continuation, durable retry scope and historical merchant sales. Links remain reusable and do not create new credit or invoice machinery. | Current test evidence and withheld status: [Phase 6 independent remediation](phase-6-independent-review.md). |
+
+### Remaining work, kept separate
+
+1. **Concrete implementation and evidence:** consult current P6 finding ledger and rerun results instead of inferring closure from older pass labels.
+2. **Accepted/deferred product scope:** Phase 4 active cancellation/refund/recovery deferrals; Phase 5 P5-01 and P5-07 unchanged; no Phase 7 or data backfill.
+3. **External teams:** Merchant/reference scope and Presence, Identity/CRS, real Financial Core payment/fees/settlement, Notification/event consumers, Gateway grants, hosted checkout frontend. See [coordination](../coordination/README.md).
+4. **Operations:** real Redis, observed verified edge client, restricted private trust boundary, secrets/alerts, realistic capacity and staged rollout/rollback.
+5. **Optional:** separate capacity studies and future analytics; neither is included in current engineering scope.

@@ -1,6 +1,7 @@
 package paymentlinkrs
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -54,50 +56,46 @@ type confirmRequest struct {
 	EvaluationGeneration int `json:"evaluation_generation" binding:"required,min=1"`
 }
 
-type creditOptionResponse struct {
-	CreditKind           model.CreditKind `json:"credit_kind"`
-	Available            bool             `json:"available"`
-	RemainingAmountMinor uint64           `json:"remaining_amount_minor,omitempty"`
-	SpendableAmountMinor uint64           `json:"spendable_amount_minor,omitempty"`
-	PurchaseAllowed      bool             `json:"purchase_allowed"`
-	InstallmentCount     int              `json:"installment_count,omitempty"`
-}
-
 type getCheckoutSessionResponse struct {
-	CheckoutSessionToken string                      `json:"checkout_session_token"`
-	Status               model.CheckoutSessionStatus `json:"status"`
-	PurchaseChannel      model.PurchaseChannel       `json:"purchase_channel" enums:"payment_link"`
-	EvaluationGeneration int                         `json:"evaluation_generation"`
-	SelectedCreditKind   model.CreditKind            `json:"selected_credit_kind,omitempty"`
-	RequestedAmountMinor uint64                      `json:"requested_amount_minor"`
-	Currency             model.Currency              `json:"currency"`
-	CreditOptions        []creditOptionResponse      `json:"credit_options"`
-	ExpiresAt            time.Time                   `json:"expires_at"`
+	CheckoutSessionToken string                                       `json:"checkout_session_token"`
+	Status               model.CheckoutSessionStatus                  `json:"status"`
+	PurchaseChannel      model.PurchaseChannel                        `json:"purchase_channel" enums:"payment_link"`
+	EvaluationGeneration int                                          `json:"evaluation_generation"`
+	SelectedCreditKind   model.CreditKind                             `json:"selected_credit_kind,omitempty"`
+	RequestedAmountMinor uint64                                       `json:"requested_amount_minor"`
+	Currency             model.Currency                               `json:"currency"`
+	CreditOptions        []checkoutsessionrs.HostedCreditOptionSchema `json:"credit_options"`
+	// NewCommitmentAllowed reflects current source-link admission, not an acceptance guarantee.
+	NewCommitmentAllowed bool                                 `json:"new_commitment_allowed"`
+	Offer                *checkoutsessionrs.HostedOfferSchema `json:"offer,omitempty"`
+	ExpiresAt            time.Time                            `json:"expires_at"`
 }
 
 type selectSelectionResponse struct {
-	CheckoutSessionToken string                      `json:"checkout_session_token"`
-	Status               model.CheckoutSessionStatus `json:"status"`
-	SelectedCreditKind   model.CreditKind            `json:"selected_credit_kind"`
-	EvaluationGeneration int                         `json:"evaluation_generation"`
-	ExpiresAt            time.Time                   `json:"expires_at"`
+	CheckoutSessionToken string                               `json:"checkout_session_token"`
+	Status               model.CheckoutSessionStatus          `json:"status"`
+	SelectedCreditKind   model.CreditKind                     `json:"selected_credit_kind"`
+	EvaluationGeneration int                                  `json:"evaluation_generation"`
+	ExpiresAt            time.Time                            `json:"expires_at"`
+	Offer                *checkoutsessionrs.HostedOfferSchema `json:"offer,omitempty"`
 }
 
 type confirmResponse struct {
-	CheckoutSessionToken string                      `json:"checkout_session_token"`
-	Status               model.CheckoutSessionStatus `json:"status"`
-	EvaluationGeneration int                         `json:"evaluation_generation"`
-	ReconfirmRequired    bool                        `json:"reconfirm_required"`
-	PaymentRequired      bool                        `json:"payment_required"`
-	RedirectURL          string                      `json:"redirect_url,omitempty"`
-	ExpiresAt            string                      `json:"expires_at,omitempty"`
+	CheckoutSessionToken string                               `json:"checkout_session_token"`
+	Status               model.CheckoutSessionStatus          `json:"status"`
+	EvaluationGeneration int                                  `json:"evaluation_generation"`
+	ReconfirmRequired    bool                                 `json:"reconfirm_required"`
+	PaymentRequired      bool                                 `json:"payment_required"`
+	RedirectURL          string                               `json:"redirect_url,omitempty"`
+	ExpiresAt            string                               `json:"expires_at,omitempty"`
+	Offer                *checkoutsessionrs.HostedOfferSchema `json:"offer,omitempty"`
 }
 
 func toResolvePublicInput(
 	c *gin.Context,
 	rs *resource,
 ) (merchantpaymentlinkuc.ResolvePublicInput, bool) {
-	token := strings.TrimSpace(c.Param("token"))
+	token := c.Param("token")
 	if token == "" {
 		serdser.SerValidationErr(c, "token", "validation.payment_link_token_required")
 		return merchantpaymentlinkuc.ResolvePublicInput{}, false
@@ -203,18 +201,12 @@ func toGetCheckoutSessionInput(
 }
 
 func toGetCheckoutSessionResponse(
+	ctx context.Context,
 	output checkoutsessionuc.GetPaymentLinkSessionOutput,
 ) getCheckoutSessionResponse {
-	options := make([]creditOptionResponse, 0, len(output.CreditOptions))
+	options := make([]checkoutsessionrs.HostedCreditOptionSchema, 0, len(output.CreditOptions))
 	for _, option := range output.CreditOptions {
-		options = append(options, creditOptionResponse{
-			CreditKind:           option.CreditKind,
-			Available:            option.Available,
-			RemainingAmountMinor: option.RemainingAmountMinor,
-			SpendableAmountMinor: option.SpendableAmountMinor,
-			PurchaseAllowed:      option.PurchaseAllowed,
-			InstallmentCount:     option.InstallmentCount,
-		})
+		options = append(options, checkoutsessionrs.ProjectPaymentLinkCreditOption(ctx, option))
 	}
 
 	return getCheckoutSessionResponse{
@@ -226,8 +218,22 @@ func toGetCheckoutSessionResponse(
 		RequestedAmountMinor: output.Session.RequestedAmountMinor,
 		Currency:             output.Session.Currency,
 		CreditOptions:        options,
+		NewCommitmentAllowed: output.NewCommitmentAllowed,
+		Offer:                projectCheckoutOffer(ctx, output.Offer, output.Session),
 		ExpiresAt:            output.Session.ExpiresAt,
 	}
+}
+
+func projectCheckoutOffer(
+	ctx context.Context,
+	offer *checkoutsessionuc.Offer,
+	session model.CheckoutSession,
+) *checkoutsessionrs.HostedOfferSchema {
+	if offer == nil {
+		return nil
+	}
+
+	return checkoutsessionrs.ProjectPaymentLinkOffer(ctx, *offer, session)
 }
 
 func toSelectSelectionInput(
@@ -256,6 +262,7 @@ func toSelectSelectionInput(
 }
 
 func toSelectSelectionResponse(
+	ctx context.Context,
 	output checkoutsessionuc.SelectSelectionOutput,
 ) selectSelectionResponse {
 	return selectSelectionResponse{
@@ -263,6 +270,7 @@ func toSelectSelectionResponse(
 		Status:               output.Session.Status,
 		SelectedCreditKind:   output.Session.SelectedCreditKind,
 		EvaluationGeneration: output.EvaluationGeneration,
+		Offer:                checkoutsessionrs.ProjectPaymentLinkOffer(ctx, output.Offer, output.Session),
 		ExpiresAt:            output.Session.ExpiresAt,
 	}
 }
@@ -299,15 +307,21 @@ func toConfirmInput(
 	}, true
 }
 
-func toConfirmResponse(output checkoutsessionuc.ConfirmOutput) confirmResponse {
+func toConfirmResponse(ctx context.Context, output checkoutsessionuc.ConfirmOutput) confirmResponse {
 	resp := confirmResponse{
 		CheckoutSessionToken: output.Session.PublicToken.String(),
 		Status:               output.Session.Status,
 		EvaluationGeneration: output.Session.EvaluationGeneration,
 		ReconfirmRequired:    output.ReconfirmRequired,
-		PaymentRequired:      output.PaymentRequired,
 	}
 
+	if output.ReconfirmRequired {
+		resp.Offer = checkoutsessionrs.ProjectPaymentLinkOffer(ctx, output.Offer, output.Session)
+
+		return resp
+	}
+
+	resp.PaymentRequired = output.PaymentRequired
 	if output.PaymentRequired {
 		resp.RedirectURL = strings.TrimSpace(output.Payment.PaymentLink)
 		resp.ExpiresAt = strings.TrimSpace(output.Payment.ExpiresAt)
@@ -327,10 +341,16 @@ func resolveOwnedSessionParams(
 		return model.MerchantPaymentLink{}, model.ExternalCustomerID{}, "", false
 	}
 
-	link, err := rs.paymentLink.LoadUsableByPublicToken(c.Request.Context(), c.Param("token"))
-	if err != nil {
-		serdser.SerErr(c, err)
-		return model.MerchantPaymentLink{}, model.ExternalCustomerID{}, "", false
+	var link model.MerchantPaymentLink
+
+	if token := c.Param("token"); token != "" {
+		var err error
+
+		link, err = rs.paymentLink.LoadHistoricalByPublicToken(c.Request.Context(), token)
+		if err != nil {
+			serdser.SerErr(c, err)
+			return model.MerchantPaymentLink{}, model.ExternalCustomerID{}, "", false
+		}
 	}
 
 	sessionToken, err := model.ParseCheckoutSessionToken(c.Param("session_token"))

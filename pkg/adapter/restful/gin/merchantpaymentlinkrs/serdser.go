@@ -31,6 +31,7 @@ type rotateRequest struct {
 }
 
 type linkResponse struct {
+	LifecycleUsable    bool                             `json:"lifecycle_usable" example:"true"`
 	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
 	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
 	ExternalMerchantID model.ExternalMerchantID         `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
@@ -96,23 +97,23 @@ func idempotencyKey(c *gin.Context) (string, bool) {
 	return key, true
 }
 
-func authenticatedMerchantID(c *gin.Context) (model.ExternalMerchantID, bool) {
-	const op = "merchantpaymentlinkrs.authenticatedMerchantID"
+func authenticatedWorkspace(c *gin.Context) (permission.MerchantWorkspace, bool) {
+	const op = "merchantpaymentlinkrs.authenticatedWorkspace"
 
 	workspace, ok := permission.MerchantWorkspaceFromContext(c.Request.Context())
 	if !ok {
 		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: merchant workspace is missing", op)))
 
-		return model.ExternalMerchantID{}, false
+		return permission.MerchantWorkspace{}, false
 	}
 
 	if !workspace.Scope.IsValid() {
 		serdser.SerErr(c, cerr.Forbidden(fmt.Errorf("%s: invalid outlet scope", op)))
 
-		return model.ExternalMerchantID{}, false
+		return permission.MerchantWorkspace{}, false
 	}
 
-	return workspace.MerchantID, true
+	return workspace, true
 }
 
 func pathLinkID(c *gin.Context) (model.MerchantPaymentLinkID, bool) {
@@ -153,6 +154,7 @@ func toLinkResponse(view merchantpaymentlinkuc.LinkView) linkResponse {
 		PurchaseChannel:    view.PurchaseChannel,
 		Version:            view.Version,
 		Status:             view.Status,
+		LifecycleUsable:    view.LifecycleUsable,
 		ValidFrom:          view.ValidFrom,
 		ValidUntil:         view.ValidUntil,
 		CreatedAt:          view.CreatedAt,
@@ -161,7 +163,7 @@ func toLinkResponse(view merchantpaymentlinkuc.LinkView) linkResponse {
 }
 
 func toCreateInput(c *gin.Context) (merchantpaymentlinkuc.CreateInput, bool) {
-	merchantID, ok := authenticatedMerchantID(c)
+	workspace, ok := authenticatedWorkspace(c)
 	if !ok {
 		return merchantpaymentlinkuc.CreateInput{}, false
 	}
@@ -177,7 +179,8 @@ func toCreateInput(c *gin.Context) (merchantpaymentlinkuc.CreateInput, bool) {
 	}
 
 	return merchantpaymentlinkuc.CreateInput{
-		ExternalMerchantID: merchantID,
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
 		ExternalOutletID:   req.ExternalOutletID,
 		ExternalPresenceID: req.ExternalPresenceID,
 		IdempotencyKey:     key,
@@ -185,7 +188,7 @@ func toCreateInput(c *gin.Context) (merchantpaymentlinkuc.CreateInput, bool) {
 }
 
 func toRotateInput(c *gin.Context) (merchantpaymentlinkuc.RotateInput, bool) {
-	merchantID, ok := authenticatedMerchantID(c)
+	workspace, ok := authenticatedWorkspace(c)
 	if !ok {
 		return merchantpaymentlinkuc.RotateInput{}, false
 	}
@@ -215,7 +218,8 @@ func toRotateInput(c *gin.Context) (merchantpaymentlinkuc.RotateInput, bool) {
 	}
 
 	return merchantpaymentlinkuc.RotateInput{
-		ExternalMerchantID: merchantID,
+		ExternalMerchantID: workspace.MerchantID,
+		OutletScope:        workspace.Scope,
 		LinkID:             linkID,
 		GracePeriod:        grace,
 		IdempotencyKey:     key,

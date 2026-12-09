@@ -1,5 +1,7 @@
 # Checkout architecture (Phase 5)
 
+> Phase 6 adds an authenticated token-only Payment Link continuation; Online/POS OTP and merchant verification are unchanged. See [Payment Link architecture](payment-link.md).
+
 **Status:** Phase 5 implementation **COMPLETE**.
 
 Persian summary: [`checkout-architecture.fa.md`](checkout-architecture.fa.md).

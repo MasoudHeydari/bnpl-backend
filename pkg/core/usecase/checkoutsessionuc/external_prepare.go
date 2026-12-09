@@ -243,7 +243,7 @@ func (uc *UseCase) loadPreparedExternalOffer(
 	if outcome == DeniedOfferOutcome {
 		// A denial has no acceptable Offer or public Offer expiry, even
 		// though the internal Decision itself has an evaluation TTL.
-		offer := Offer{Outcome: DeniedOfferOutcome}
+		offer := deniedOffer(decision.ReasonCodes)
 		if shouldExposeAvailableCreditOnDenial(decision.ReasonCodes) {
 			available, creditErr := uc.loadDecisionAvailableCreditMinor(ctx, decision.ID)
 			if creditErr != nil {
@@ -304,7 +304,7 @@ func (uc *UseCase) projectPersistedOffer(
 
 		outcome := offerOutcome(decision.Outcome)
 		if outcome == DeniedOfferOutcome {
-			offer = Offer{Outcome: DeniedOfferOutcome}
+			offer = deniedOffer(decision.ReasonCodes)
 			if shouldExposeAvailableCreditOnDenial(decision.ReasonCodes) {
 				allocation, allocationErr := allocationQ.GetByDecisionID(ctx, *session.DecisionID)
 				if allocationErr != nil {

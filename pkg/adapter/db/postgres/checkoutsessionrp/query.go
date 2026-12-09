@@ -8,6 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 const checkoutSessionColumns = `
@@ -341,13 +342,13 @@ RETURNING` + checkoutSessionColumns
 	if err != nil {
 		if postgres.IsUniqueViolation(err, "uq_checkout_sessions_idempotency_key") {
 			return model.CheckoutSession{}, cerr.Conflict(
-				fmt.Errorf("%s: idempotency key already exists", op),
+				fmt.Errorf("%s: idempotency key already exists: %w", op, repo.ErrPaymentLinkCheckoutCreateConflict),
 			)
 		}
 
 		if postgres.IsUniqueViolation(err, "uq_checkout_sessions_active_merchant_order") {
 			return model.CheckoutSession{}, cerr.Conflict(
-				fmt.Errorf("%s: merchant order already has an active checkout attempt", op),
+				fmt.Errorf("%s: merchant order already has an active checkout attempt: %w", op, repo.ErrPaymentLinkCheckoutCreateConflict),
 			)
 		}
 

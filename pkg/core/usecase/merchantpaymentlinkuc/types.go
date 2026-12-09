@@ -9,6 +9,7 @@ import (
 // CreateInput describes creation of a new logical payment link (version 1).
 type CreateInput struct {
 	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
 	ExternalOutletID   model.ExternalOutletID
 	ExternalPresenceID model.ExternalMerchantPresenceID
 	IdempotencyKey     string
@@ -33,6 +34,7 @@ type CreateOutput struct {
 // GetInput identifies a payment link version (or any version in the root chain).
 type GetInput struct {
 	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
 	LinkID             model.MerchantPaymentLinkID
 }
 
@@ -47,10 +49,12 @@ type LinkView struct {
 	PurchaseChannel    model.PurchaseChannel
 	Version            int64
 	Status             model.MerchantPaymentLinkStatus
-	ValidFrom          time.Time
-	ValidUntil         *time.Time
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	// LifecycleUsable only describes the version status and deadline, not merchant admission.
+	LifecycleUsable bool
+	ValidFrom       time.Time
+	ValidUntil      *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // GetOutput returns one payment link version.
@@ -61,6 +65,7 @@ type GetOutput struct {
 // ListInput identifies the merchant whose current links should be listed.
 type ListInput struct {
 	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
 }
 
 // ListOutput is the merchant-facing current link collection.
@@ -71,6 +76,7 @@ type ListOutput struct {
 // RotateInput describes rotation of the active version of a logical link.
 type RotateInput struct {
 	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
 	LinkID             model.MerchantPaymentLinkID
 	GracePeriod        *time.Duration
 	IdempotencyKey     string
@@ -100,6 +106,7 @@ type RotateOutput struct {
 // RevokeInput identifies a link version (or any version in its root) to revoke.
 type RevokeInput struct {
 	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
 	LinkID             model.MerchantPaymentLinkID
 }
 
@@ -123,6 +130,7 @@ type ExpireDueOutput struct {
 // HistoryInput identifies a logical link whose versions should be listed.
 type HistoryInput struct {
 	ExternalMerchantID model.ExternalMerchantID
+	OutletScope        model.MerchantOutletScope
 	LinkID             model.MerchantPaymentLinkID
 }
 

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -18,35 +19,27 @@ const (
 	resolveRateLimitClientKeyPrefix = "bnpl:payment_link:resolve:client:"
 )
 
-// TrustedClientKey returns a secondary rate-limit key when the gateway-injected
-// client address is accompanied by a matching proxy proof. Empty proof config
-// or mismatched proof yields an empty key (secondary bucket skipped). Never use
-// forgeable X-Forwarded-For alone.
+// TrustedClientKey normalizes the address of a client proven by the Gateway.
+// Missing proof, invalid proof or a non-IP address never produces a key.
 func (uc *UseCase) TrustedClientKey(clientAddress string, proxyProof string) string {
 	expected := strings.TrimSpace(uc.cfg.ResolveRateLimit.TrustedProxyProof)
-	if expected == "" {
-		return ""
-	}
-
-	address := strings.TrimSpace(clientAddress)
 	proof := strings.TrimSpace(proxyProof)
-	if address == "" || proof == "" {
+	if expected == "" || subtle.ConstantTimeCompare([]byte(proof), []byte(expected)) != 1 {
 		return ""
 	}
 
-	if subtle.ConstantTimeCompare([]byte(proof), []byte(expected)) != 1 {
+	address, err := netip.ParseAddr(strings.TrimSpace(clientAddress))
+	if err != nil || address.Zone() != "" {
 		return ""
 	}
 
-	return address
+	return address.Unmap().String()
 }
 
-func (uc *UseCase) enforceResolvePublicRateLimit(
-	ctx context.Context,
-	publicToken string,
-	trustedClientKey string,
-) error {
-	const op = "merchantpaymentlinkuc.UseCase.enforceResolvePublicRateLimit"
+// enforceResolveClientRateLimit protects the lookup path regardless of token
+// format or existence. Production requires this bucket.
+func (uc *UseCase) enforceResolveClientRateLimit(ctx context.Context, trustedClientKey string) error {
+	const op = "merchantpaymentlinkuc.UseCase.enforceResolveClientRateLimit"
 
 	cfg := uc.cfg.ResolveRateLimit
 	if !cfg.Enabled {
@@ -54,36 +47,38 @@ func (uc *UseCase) enforceResolvePublicRateLimit(
 	}
 
 	if !uc.rateLimitEnforcing {
-		return cerr.ServiceUnavailable(fmt.Errorf(
-			"%s: resolve rate limiting is enabled but cache cannot enforce limits (noop)",
-			op,
-		))
-	}
-
-	err := uc.consumeResolveRateLimit(
-		ctx,
-		resolveRateLimitTokenCacheKey(publicToken),
-		cfg.RequestsPerWindow,
-		cfg.Window,
-	)
-	if err != nil {
-		return err
+		return cerr.ServiceUnavailable(fmt.Errorf("%s: resolve rate limiting cache cannot enforce limits", op))
 	}
 
 	if !cfg.ClientEnabled {
 		return nil
 	}
 
-	clientKey := strings.TrimSpace(trustedClientKey)
-	if clientKey == "" {
+	if trustedClientKey == "" {
+		return cerr.ServiceUnavailable(fmt.Errorf("%s: trusted gateway client context is required", op))
+	}
+
+	return uc.consumeResolveRateLimit(
+		ctx,
+		resolveRateLimitClientCacheKey(trustedClientKey),
+		cfg.ClientRequestsPerWindow,
+		cfg.ClientWindow,
+	)
+}
+
+// enforceResolveTokenRateLimit caps demand on a known usable link, without
+// allocating cache state for arbitrary or nonusable locators.
+func (uc *UseCase) enforceResolveTokenRateLimit(ctx context.Context, publicToken string) error {
+	cfg := uc.cfg.ResolveRateLimit
+	if !cfg.Enabled {
 		return nil
 	}
 
 	return uc.consumeResolveRateLimit(
 		ctx,
-		resolveRateLimitClientCacheKey(clientKey),
-		cfg.ClientRequestsPerWindow,
-		cfg.ClientWindow,
+		resolveRateLimitTokenCacheKey(publicToken),
+		cfg.RequestsPerWindow,
+		cfg.Window,
 	)
 }
 

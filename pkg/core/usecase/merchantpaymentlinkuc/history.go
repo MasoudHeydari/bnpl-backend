@@ -32,10 +32,9 @@ func (uc *UseCase) History(ctx context.Context, input HistoryInput) (HistoryOutp
 				return mapLinkNotFound(fmt.Errorf("%s: load link: %w", op, err))
 			}
 
-			if seed.ExternalMerchantID != input.ExternalMerchantID {
-				return linkOwnershipError(
-					fmt.Errorf("%s: link does not belong to merchant", op),
-				)
+			err = authorizeOutlet(input.ExternalMerchantID, input.OutletScope, seed)
+			if err != nil {
+				return err
 			}
 
 			links, err := linkQ.ListHistoryByRoot(ctx, seed.RootLinkID)
@@ -44,8 +43,14 @@ func (uc *UseCase) History(ctx context.Context, input HistoryInput) (HistoryOutp
 			}
 
 			items := make([]LinkView, 0, len(links))
+			now := uc.clock.Now().UTC()
 			for _, link := range links {
-				items = append(items, toLinkView(link))
+				err = authorizeChainVersion(seed, link)
+				if err != nil {
+					return err
+				}
+
+				items = append(items, toLinkView(link, now))
 			}
 
 			output = HistoryOutput{Items: items}

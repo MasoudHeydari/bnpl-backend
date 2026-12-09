@@ -41,7 +41,8 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 		require.True(t, triggers[v.Trigger])
 	}
 
-	require.Len(t, seen, 47)
+	require.Len(t, seen, 48)
+	require.True(t, seen["enforce_merchant_payment_link_lifecycle"])
 	copy := Registry()
 	copy[0].Name = "corrupted"
 	require.NotEqual(t, "corrupted", Registry()[0].Name)

@@ -9,6 +9,8 @@
 **Base path:** `/api/v1`. آدرس کامل Sandbox و Production را از تیم BNPL بگیرید.  
 **مرجع نهایی اختلاف:** Route Registration، DTO و Use Caseهای فعلی BNPL؛ این سند جایگزین دو راهنمای قدیمی Internal و External است.
 
+> **دامنهٔ فاز ۶:** این راهنما برای Partner Online/POS است. لینک پرداخت مسیر جداگانهٔ مشتری با JWT عادی، بدون Terminal، OTP خرید یا Partner Verify است. به [راهنمای Frontend](../frontend/bnpl-frontend.fa.md) رجوع کنید. پذیرش محیط مشترک باز است.
+
 ## ۱. اصل قرارداد: یک مسیر برای همهٔ Partnerها
 
 در API تجاری **هیچ تقسیم‌بندی Internal/External برای Damz و Digikala وجود ندارد**. Backend همهٔ Partnerها از همان `/api/v1/partner/**` با `X-Terminal-Id` و `X-API-Key` استفاده می‌کند. مسیر قدیمی `/api/v1/internal/checkout-sessions` بخشی از قرارداد فعلی نیست. در Core ممکن است `InternalCheckoutSessionOrigin` یا Use Caseهای داخلی وجود داشته باشد؛ آن‌ها API مستقلی برای Merchantهای «داخلی» تعریف نمی‌کنند. Session ساخته‌شده با `CreatePartner` از origin مربوط به Partner Hosted Checkout استفاده می‌کند.

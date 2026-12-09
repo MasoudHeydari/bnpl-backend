@@ -415,6 +415,6 @@ func assertAcceptablePaymentRetryConfirm(t *testing.T, err error) {
 		return
 
 	default:
-		t.Fatalf("retry Confirm returned %s (%s)", appErr.Code, appErr.MessageKey)
+		t.Fatalf("retry Confirm returned %s (%s): %v", appErr.Code, appErr.MessageKey, err)
 	}
 }

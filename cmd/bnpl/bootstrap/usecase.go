@@ -376,6 +376,17 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: configure final merchant admission: %w", op, err)
 	}
 
+	paymentLinkAdmission, err := merchantadmission.NewPaymentLinkGuard(
+		a.Repos.MerchantPaymentLink,
+		a.Repos.MerchantOutlet,
+		a.Repos.MerchantPresence,
+		a.External.MerchantPresenceClient,
+		a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: configure payment link admission: %w", op, err)
+	}
+
 	merchantSettlementUseCase, err := a.Config.NewMerchantSettlementUseCase(
 		a.Pool,
 		a.Repos.MerchantCommission,
@@ -547,6 +558,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		contractObserver,
 		managedRuntime,
 		finalMerchantAdmission,
+		paymentLinkAdmission,
 		merchantSettlementUseCase,
 		hostedExpiry,
 	)
@@ -634,6 +646,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		otpUseCase,
 		admissionReference,
 		a.Repos.MerchantReferenceVersions,
+		paymentLinkAdmission,
 		a.Repos.Saga,
 		sagaExecutorUseCase,
 		confirmationSagaDefinition,

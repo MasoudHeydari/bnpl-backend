@@ -2,10 +2,15 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
+
+// ErrPaymentLinkCheckoutCreateConflict marks only a lost Payment Link checkout
+// key or order-identity race. The transaction must roll back before replay.
+var ErrPaymentLinkCheckoutCreateConflict = errors.New("payment link checkout create identity already exists")
 
 // CheckoutSessionQueryer defines read-only checkout session operations.
 //
@@ -127,7 +132,8 @@ type CheckoutSessionTxQueryer interface {
 
 	// CreateFromPaymentLink inserts an internal payment_link checkout bound to
 	// a payment-link version and a resolved customer. purchase_channel is always
-	// payment_link; merchant_terminal_id is always NULL.
+	// payment_link; merchant_terminal_id is always NULL. A duplicate checkout
+	// identity wraps ErrPaymentLinkCheckoutCreateConflict.
 	CreateFromPaymentLink(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,

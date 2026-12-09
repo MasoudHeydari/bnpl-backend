@@ -49,17 +49,26 @@ func (uc *UseCase) Rotate(ctx context.Context, input RotateInput) (RotateOutput,
 				ctx,
 				func(ctx context.Context, tx repo.Tx) error {
 					linkQ := uc.paymentLink.Tx(tx)
-					now := uc.clock.Now().UTC()
-
-					current, err := linkQ.LockByID(ctx, input.LinkID)
+					current, err := linkQ.GetByID(ctx, input.LinkID)
 					if err != nil {
-						return mapLinkNotFound(fmt.Errorf("%s: lock link: %w", op, err))
+						return mapLinkNotFound(fmt.Errorf("%s: load link attribution: %w", op, err))
 					}
 
-					if current.ExternalMerchantID != input.ExternalMerchantID {
-						return linkOwnershipError(
-							fmt.Errorf("%s: link does not belong to merchant", op),
-						)
+					err = authorizeOutlet(input.ExternalMerchantID, input.OutletScope, current)
+					if err != nil {
+						return err
+					}
+
+					// A new version references these parent rows. Take compatible
+					// locks before the root to preserve checkout admission order.
+					err = linkQ.LockRotationParents(ctx, current)
+					if err != nil {
+						return fmt.Errorf("%s: lock rotation parents: %w", op, err)
+					}
+
+					current, err = lockLinkRoot(ctx, linkQ, current)
+					if err != nil {
+						return err
 					}
 
 					rootID := current.RootLinkID
@@ -71,6 +80,14 @@ func (uc *UseCase) Rotate(ctx context.Context, input RotateInput) (RotateOutput,
 						return fmt.Errorf("%s: lock versions: %w", op, err)
 					}
 
+					for _, version := range versions {
+						err = authorizeChainVersion(current, version)
+						if err != nil {
+							return err
+						}
+					}
+
+					now := uc.clock.Now().UTC()
 					delivery, err := linkQ.GetIssuanceDeliveryByRootIdempotencyKey(ctx, rootID, storedKey)
 					switch {
 					case err == nil:
@@ -78,7 +95,7 @@ func (uc *UseCase) Rotate(ctx context.Context, input RotateInput) (RotateOutput,
 							ctx,
 							linkQ,
 							delivery,
-							versions,
+							current,
 							fingerprint,
 							now,
 						)
@@ -126,7 +143,7 @@ func (uc *UseCase) replayRotate(
 	ctx context.Context,
 	linkQ repo.MerchantPaymentLinkTxQueryer,
 	delivery model.MerchantPaymentLinkIssuanceDelivery,
-	versions []model.MerchantPaymentLink,
+	seed model.MerchantPaymentLink,
 	fingerprint string,
 	now time.Time,
 ) (RotateOutput, error) {
@@ -149,7 +166,12 @@ func (uc *UseCase) replayRotate(
 		return RotateOutput{}, fmt.Errorf("%s: load link: %w", op, err)
 	}
 
-	if link.Status != model.ActiveMerchantPaymentLinkStatus {
+	err = authorizeChainVersion(seed, link)
+	if err != nil {
+		return RotateOutput{}, err
+	}
+
+	if link.Status != model.ActiveMerchantPaymentLinkStatus || !link.IsAcceptableAt(now) {
 		return RotateOutput{}, issuanceReplayUnavailableError(
 			fmt.Errorf("%s: link status is %q, not active", op, link.Status),
 		)
@@ -162,15 +184,25 @@ func (uc *UseCase) replayRotate(
 
 	var retiring *RetiringLink
 
-	for _, version := range versions {
-		if version.Status == model.RetiringMerchantPaymentLinkStatus && version.ValidUntil != nil {
-			retiring = &RetiringLink{
-				LinkID:     version.ID,
-				Version:    version.Version,
-				ValidUntil: *version.ValidUntil,
-			}
+	if link.PreviousLinkID != nil {
+		previous, err := linkQ.GetByID(ctx, *link.PreviousLinkID)
+		if err != nil {
+			return RotateOutput{}, fmt.Errorf("%s: load previous version: %w", op, err)
+		}
 
-			break
+		err = authorizeChainVersion(seed, previous)
+		if err != nil {
+			return RotateOutput{}, err
+		}
+
+		// Preserve the issuance result even if the original grace has since
+		// elapsed. Zero grace does not produce a retiring response.
+		if previous.ValidUntil != nil && previous.ValidUntil.After(link.ValidFrom) {
+			retiring = &RetiringLink{
+				LinkID:     previous.ID,
+				Version:    previous.Version,
+				ValidUntil: *previous.ValidUntil,
+			}
 		}
 	}
 

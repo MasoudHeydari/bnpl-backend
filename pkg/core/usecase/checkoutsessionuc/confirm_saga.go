@@ -673,10 +673,16 @@ func (s *confirmContractPreparedStep) Execute(
 		return s.def.externalStepError(err, instance)
 	}
 
-	_, err = s.def.contractUC.PrepareCheckoutContract(ctx, contractuc.CreateContractInput{
+	input := contractuc.CreateContractInput{
 		DecisionID:        *session.DecisionID,
 		ExternalSubjectID: externalSubjectID,
-	})
+	}
+	if session.PurchaseChannel == model.PaymentLinkPurchaseChannel {
+		input.CheckoutSessionID = session.ID
+		input.ConfirmationAttemptID = *session.ConfirmationAttemptID
+	}
+
+	_, err = s.def.contractUC.PrepareCheckoutContract(ctx, input)
 	if err != nil {
 		// Prepare is convergent on DecisionID; a lost response may already have
 		// committed a Contract. Retry only failures that a repeat can resolve.

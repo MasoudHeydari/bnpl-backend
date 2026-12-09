@@ -170,7 +170,14 @@ var privileges = []TablePrivilegePolicy{
 	{Schema: "bnpl", Table: "merchant_terminal_credentials", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"retire_at", "retired_at", "status", "updated_at"}},
 	{Schema: "bnpl", Table: "merchant_terminal_issuance_deliveries", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"api_key_ciphertext", "api_key_encryption_key_id", "consumed_at", "purged_at"}},
 	{Schema: "bnpl", Table: "merchant_terminal_permissions", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"revoked_at"}},
-	{Schema: "bnpl", Table: "merchant_payment_links", Migration: PrivilegeMigration, Description: "Versioned payment-link tokens; rotation updates status/valid_until/previous/root only.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"previous_link_id", "root_link_id", "status", "updated_at", "valid_until"}},
+	{
+		Schema:        "bnpl",
+		Table:         "merchant_payment_links",
+		Migration:     PrivilegeMigration,
+		Description:   "Versioned Payment Links preserve immutable source attribution and permit only lifecycle updates.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"status", "updated_at", "valid_until"},
+	},
 	{Schema: "bnpl", Table: "merchant_payment_link_issuance_deliveries", Migration: PrivilegeMigration, Description: "Show-once idempotent delivery for payment-link Create/Rotate; token material stays on merchant_payment_links.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"consumed_at"}},
 	{Schema: "bnpl", Table: "short_links", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"destination_url", "revoked_at", "updated_at"}},
 	{Schema: "bnpl", Table: "repayment_reminders", Migration: PrivilegeMigration, Description: "Minimal UPDATE(id) compatibility exception for existing SELECT FOR UPDATE; no repository key mutation.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"id"}},
@@ -306,9 +313,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:e5f5dabfadaa604b3be3854e1c0d09f733044d3de4260ca4caa22e774b1bff11"
+const PrivilegeMigrationSHA256 = "sha256:da9cf1f3d6c9467130920950cd4d89bcd9afecc670bb099a1f87c34fdfbbc912"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:e5f5dabfadaa604b3be3854e1c0d09f733044d3de4260ca4caa22e774b1bff11"
+const PermissionHistoryMigrationSHA256 = "sha256:da9cf1f3d6c9467130920950cd4d89bcd9afecc670bb099a1f87c34fdfbbc912"

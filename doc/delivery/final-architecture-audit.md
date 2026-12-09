@@ -1,5 +1,7 @@
 # Final architecture audit — Phases 1–6
 
+> Earlier architectural snapshot; do not reuse its pass labels for the current candidate. See the current addendum and [Phase 6 evidence](phase-6-independent-review.md).
+
 **Date:** 2026-12-07  
 **Scope:** Engineering delivery through Phase 6 (no Phase 7).  
 **Persian:** [`final-architecture-audit.fa.md`](final-architecture-audit.fa.md)  
@@ -100,3 +102,7 @@ local Postgres; 1M members and HTTP soaks **not measured**.
 | `make test-all` | Required gate — see roadmap final report |
 
 No git commit. No Phase 7 features.
+
+## Phase 6 remediation architecture addendum
+
+The shared Checkout/Decision/Contract/Saga and transactional outbox remain the only origin-to-completion path. The final admission order keeps immutable source binding and rechecks local state under the same root fence used by lifecycle mutations. Historical closure is preserved separately from origination authorization, and Merchant Sales has durable checkout evidence rather than a derivative of current credit debt. No new lender, ledger, gateway, public recovery workflow or phase was created. Current regression evidence and verification limits are recorded in the [independent remediation report](phase-6-independent-review.md); prior acceptance decisions remain in their original reports.

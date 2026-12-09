@@ -27,6 +27,7 @@ type candidateAdmission struct {
 	outlet   model.MerchantOutlet
 	channel  model.PurchaseChannel
 	required bool
+	link     model.MerchantPaymentLink
 }
 
 // admissionCandidate knows only how to classify and resolve identifiers for a
@@ -74,7 +75,29 @@ func (uc *UseCase) admissionCandidate(
 		return candidateAdmission{}, err
 	}
 
-	return candidateAdmission{outlet: outlet, channel: allocation.PurchaseChannel, required: true}, nil
+	candidate := candidateAdmission{outlet: outlet, channel: allocation.PurchaseChannel, required: true}
+	if allocation.PurchaseChannel == model.PaymentLinkPurchaseChannel {
+		if input.CheckoutSessionID.IsZero() || input.ConfirmationAttemptID.IsZero() {
+			return candidateAdmission{}, invalidPaymentLinkCommitment()
+		}
+
+		sessions := uc.checkoutSession.Conn(conn)
+		session, err := sessions.GetByID(ctx, input.CheckoutSessionID)
+		if err != nil {
+			return candidateAdmission{}, err
+		}
+
+		if err := validatePaymentLinkCommitment(session, allocation, input.DecisionID, input.ConfirmationAttemptID); err != nil {
+			return candidateAdmission{}, err
+		}
+
+		candidate.link, err = uc.paymentLinkAdmission.Source(ctx, conn, *session.MerchantPaymentLinkID)
+		if err != nil {
+			return candidateAdmission{}, err
+		}
+	}
+
+	return candidate, nil
 }
 
 // requireMerchantAdmission is called only after existing-contract replay is
@@ -104,5 +127,87 @@ func (uc *UseCase) requireMerchantAdmission(
 		return model.MerchantProfile{}, cerr.Conflict(fmt.Errorf("offer sponsor agreement no longer governs new checkout: %w", merchantadmission.ErrDenied))
 	}
 
-	return uc.merchantAdmission.RequireCurrent(ctx, tx, allocation, input.admissionEvidence)
+	merchant, err := uc.merchantAdmission.RequireCurrent(ctx, tx, allocation, input.admissionEvidence)
+	if err != nil {
+		return model.MerchantProfile{}, err
+	}
+
+	if allocation.PurchaseChannel == model.PaymentLinkPurchaseChannel {
+		if err := validatePaymentLinkCommitment(input.linkSession, allocation, input.DecisionID, input.ConfirmationAttemptID); err != nil {
+			return model.MerchantProfile{}, err
+		}
+
+		if err := uc.paymentLinkAdmission.RequireCurrentForAllocation(
+			ctx,
+			tx,
+			*input.linkSession.MerchantPaymentLinkID,
+			merchant,
+			*allocation.MerchantOutletID,
+			input.presenceEvidence,
+		); err != nil {
+			return model.MerchantProfile{}, err
+		}
+	}
+
+	return merchant, nil
+}
+
+func validatePaymentLinkCommitment(
+	session model.CheckoutSession,
+	allocation model.CheckoutDecisionAllocation,
+	decisionID model.DecisionID,
+	attemptID model.ConfirmationAttemptID,
+) error {
+	if session.PurchaseChannel != model.PaymentLinkPurchaseChannel ||
+		session.Origin != model.InternalCheckoutSessionOrigin ||
+		session.Status != model.ConfirmingCheckoutSessionStatus ||
+		attemptID.IsZero() || session.ConfirmationAttemptID == nil || *session.ConfirmationAttemptID != attemptID ||
+		session.CustomerID == nil || *session.CustomerID != allocation.CustomerID ||
+		session.DecisionID == nil || *session.DecisionID != decisionID ||
+		session.ContractID != nil || session.MerchantPaymentLinkID == nil || session.MerchantPaymentLinkID.IsZero() ||
+		session.MerchantProfileID != allocation.MerchantProfileID ||
+		allocation.MerchantOutletID == nil || session.MerchantOutletID != *allocation.MerchantOutletID {
+		return invalidPaymentLinkCommitment()
+	}
+
+	return nil
+}
+
+// lockPaymentLinkCommitment precedes the credit-owner fence, consistently with
+// hosted claim/selection. Existing replay is decided before checking current source.
+func (uc *UseCase) lockPaymentLinkCommitment(
+	ctx context.Context,
+	tx repo.Tx,
+	input *CreateContractInput,
+) error {
+	if input.CheckoutSessionID.IsZero() {
+		return nil
+	}
+
+	// Known replays must not invert Checkout/Contract lock order relative to
+	// authoritative payment or expiry. Do not hold Checkout while replaying.
+	contracts := uc.contract.Tx(tx)
+	_, err := contracts.GetByDecisionID(ctx, input.DecisionID)
+	if err == nil {
+		return nil
+	}
+
+	if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return err
+	}
+
+	sessions := uc.checkoutSession.Tx(tx)
+	session, err := sessions.LockByID(ctx, input.CheckoutSessionID)
+	if err != nil {
+		return err
+	}
+
+	if session.ContractID != nil && !session.ContractID.IsZero() {
+		// It linked while we waited; roll back this early Checkout lock.
+		return errPaymentLinkCommitmentAlreadyLinked
+	}
+
+	input.linkSession = session
+
+	return nil
 }

@@ -241,6 +241,7 @@ func TestSelectPaymentLinkSelection_MissingProductKeepsCheckoutOpen(t *testing.T
 	session.DecisionID = nil
 	h.sessionTx.EXPECT().LockByPublicToken(h.ctx, h.publicToken).Return(session, nil).Once()
 	h.customerTx.EXPECT().LockByExternalCustomerID(h.ctx, h.profileID).Return(h.customerProfile(), nil).Once()
+	expectPaymentLinkFence(t, h, linkID, 2)
 	expectProductDecisionLink(h, session, linked)
 
 	h.decisions.output = decisionuc.CreateOutput{

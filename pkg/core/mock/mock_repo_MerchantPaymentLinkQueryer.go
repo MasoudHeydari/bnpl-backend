@@ -381,8 +381,8 @@ func (_c *MerchantPaymentLinkQueryer_GetIssuanceDeliveryByRootIdempotencyKey_Cal
 }
 
 // ListByMerchant provides a mock function for the type MerchantPaymentLinkQueryer
-func (_mock *MerchantPaymentLinkQueryer) ListByMerchant(ctx context.Context, merchantID model.ExternalMerchantID) ([]model.MerchantPaymentLink, error) {
-	ret := _mock.Called(ctx, merchantID)
+func (_mock *MerchantPaymentLinkQueryer) ListByMerchant(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope) ([]model.MerchantPaymentLink, error) {
+	ret := _mock.Called(ctx, merchantID, scope)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListByMerchant")
@@ -390,18 +390,18 @@ func (_mock *MerchantPaymentLinkQueryer) ListByMerchant(ctx context.Context, mer
 
 	var r0 []model.MerchantPaymentLink
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID) ([]model.MerchantPaymentLink, error)); ok {
-		return returnFunc(ctx, merchantID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope) ([]model.MerchantPaymentLink, error)); ok {
+		return returnFunc(ctx, merchantID, scope)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID) []model.MerchantPaymentLink); ok {
-		r0 = returnFunc(ctx, merchantID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope) []model.MerchantPaymentLink); ok {
+		r0 = returnFunc(ctx, merchantID, scope)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]model.MerchantPaymentLink)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID) error); ok {
-		r1 = returnFunc(ctx, merchantID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope) error); ok {
+		r1 = returnFunc(ctx, merchantID, scope)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -416,11 +416,12 @@ type MerchantPaymentLinkQueryer_ListByMerchant_Call struct {
 // ListByMerchant is a helper method to define mock.On call
 //   - ctx context.Context
 //   - merchantID model.ExternalMerchantID
-func (_e *MerchantPaymentLinkQueryer_Expecter) ListByMerchant(ctx any, merchantID any) *MerchantPaymentLinkQueryer_ListByMerchant_Call {
-	return &MerchantPaymentLinkQueryer_ListByMerchant_Call{Call: _e.mock.On("ListByMerchant", ctx, merchantID)}
+//   - scope model.MerchantOutletScope
+func (_e *MerchantPaymentLinkQueryer_Expecter) ListByMerchant(ctx any, merchantID any, scope any) *MerchantPaymentLinkQueryer_ListByMerchant_Call {
+	return &MerchantPaymentLinkQueryer_ListByMerchant_Call{Call: _e.mock.On("ListByMerchant", ctx, merchantID, scope)}
 }
 
-func (_c *MerchantPaymentLinkQueryer_ListByMerchant_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID)) *MerchantPaymentLinkQueryer_ListByMerchant_Call {
+func (_c *MerchantPaymentLinkQueryer_ListByMerchant_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope)) *MerchantPaymentLinkQueryer_ListByMerchant_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -430,9 +431,14 @@ func (_c *MerchantPaymentLinkQueryer_ListByMerchant_Call) Run(run func(ctx conte
 		if args[1] != nil {
 			arg1 = args[1].(model.ExternalMerchantID)
 		}
+		var arg2 model.MerchantOutletScope
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantOutletScope)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -443,7 +449,7 @@ func (_c *MerchantPaymentLinkQueryer_ListByMerchant_Call) Return(merchantPayment
 	return _c
 }
 
-func (_c *MerchantPaymentLinkQueryer_ListByMerchant_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID) ([]model.MerchantPaymentLink, error)) *MerchantPaymentLinkQueryer_ListByMerchant_Call {
+func (_c *MerchantPaymentLinkQueryer_ListByMerchant_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope) ([]model.MerchantPaymentLink, error)) *MerchantPaymentLinkQueryer_ListByMerchant_Call {
 	_c.Call.Return(run)
 	return _c
 }

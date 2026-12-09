@@ -2,20 +2,27 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 const (
-	paymentLinkReturnDestination = "payment-link"
-	paymentLinkIdempotencyPrefix = "mpl:"
+	paymentLinkReturnDestination       = "payment-link"
+	paymentLinkIdempotencyPrefix       = "mpl:v1:"
+	maxPaymentLinkIdempotencyKeyLength = 256
 )
+
+var errPaymentLinkCreateAdmissionRequired = errors.New("new payment link checkout requires current presence admission")
 
 var paymentLinkCRSNationalCodePattern = regexp.MustCompile(`^[0-9]{10}$`)
 
@@ -32,7 +39,8 @@ type CreateFromPaymentLinkInput struct {
 	// Currency is the checkout currency.
 	Currency model.Currency
 
-	// IdempotencyKey scopes create/replay for this customer and link.
+	// IdempotencyKey scopes create/replay to this customer and logical link root.
+	// Retrying through a different source version conflicts; it never rebinds.
 	IdempotencyKey string
 
 	// ExternalSubjectID is the Identity subject from x-auth-subject-id.
@@ -49,7 +57,7 @@ type CreateFromPaymentLinkOutput struct {
 }
 
 func (i CreateFromPaymentLinkInput) validate() error {
-	if i.Link.ID.IsZero() {
+	if i.Link.ID.IsZero() || i.Link.RootLinkID.IsZero() {
 		return validationError("REQUIRED", "payment_link_id", "error.payment_link_id_required")
 	}
 
@@ -65,12 +73,13 @@ func (i CreateFromPaymentLinkInput) validate() error {
 		return currencyInvalidError()
 	}
 
-	if strings.TrimSpace(i.IdempotencyKey) == "" {
-		return validationError(
-			"REQUIRED",
-			"idempotency_key",
-			"error.idempotency_key_required_supported_length",
-		)
+	key := strings.TrimSpace(i.IdempotencyKey)
+	switch {
+	case key == "":
+		return validationError("REQUIRED", "idempotency_key", "error.idempotency_key_required_supported_length")
+
+	case len(key) > maxPaymentLinkIdempotencyKeyLength:
+		return validationError("MAX_LENGTH", "idempotency_key", "error.idempotency_key_required_supported_length")
 	}
 
 	if i.ExternalSubjectID.IsZero() {
@@ -93,12 +102,13 @@ func (uc *UseCase) CreateFromPaymentLink(
 ) (CreateFromPaymentLinkOutput, error) {
 	const op = "checkoutsessionuc.UseCase.CreateFromPaymentLink"
 
-	if err := input.validate(); err != nil {
+	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
+	err := input.validate()
+	if err != nil {
 		return CreateFromPaymentLinkOutput{}, err
 	}
 
-	now := uc.clock.Now().UTC()
-	if !input.Link.IsAcceptableAt(now) {
+	if !input.Link.IsAcceptableAt(uc.clock.Now().UTC()) {
 		return CreateFromPaymentLinkOutput{}, cerr.ResourceNotFound(
 			fmt.Errorf("%s: payment link is not usable", op),
 		)
@@ -109,136 +119,226 @@ func (uc *UseCase) CreateFromPaymentLink(
 		return CreateFromPaymentLinkOutput{}, err
 	}
 
-	idempotencyKey := paymentLinkIdempotencyPrefix + input.IdempotencyKey
-	merchantOrderID := paymentLinkMerchantOrderID(input.Link.RootLinkID, input.IdempotencyKey)
+	// First check for an exact replay without calling Merchant Reference.
+	// A new checkout needs evidence from outside the write transaction.
+	output, err := uc.createOrReplayPaymentLink(ctx, input, resolved, nil)
+	if !errors.Is(err, errPaymentLinkCreateAdmissionRequired) {
+		return output, err
+	}
 
+	evidence, admissionErr := uc.paymentLinkAdmission.Preflight(ctx, input.Link)
+	if admissionErr != nil {
+		// A concurrent admitted caller may have committed during preflight.
+		// Recheck only for a winner; this path still cannot originate.
+		output, err = uc.createOrReplayPaymentLink(ctx, input, resolved, nil)
+		if errors.Is(err, errPaymentLinkCreateAdmissionRequired) {
+			return CreateFromPaymentLinkOutput{}, admissionErr
+		}
+
+		return output, err
+	}
+
+	return uc.createOrReplayPaymentLink(ctx, input, resolved, &evidence)
+}
+
+func (uc *UseCase) createOrReplayPaymentLink(
+	ctx context.Context,
+	input CreateFromPaymentLinkInput,
+	resolved paymentLinkResolvedCustomer,
+	evidence *extmerchant.PresenceRef,
+) (CreateFromPaymentLinkOutput, error) {
 	var (
-		session model.CheckoutSession
-		result  CreateResult
+		output    CreateFromPaymentLinkOutput
+		attempted model.CustomerProfile
 	)
 
-	err = uc.pool.Conn(
-		ctx,
-		func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			var txErr error
+			output, attempted, txErr = uc.createOrReplayPaymentLinkTx(
 				ctx,
-				func(ctx context.Context, tx repo.Tx) error {
-					merchantProfileQ := uc.merchantProfile.Tx(tx)
-					customerProfileQ := uc.customerProfile.Tx(tx)
-					sessionQ := uc.checkoutSession.Tx(tx)
-
-					profile, err := merchantProfileQ.GetByID(ctx, input.Link.MerchantProfileID)
-					if err != nil {
-						return fmt.Errorf("%s: load merchant profile: %w", op, err)
-					}
-
-					if !profile.Status.IsActive() {
-						return merchantNotActiveError(
-							fmt.Errorf("%s: merchant profile status is %q", op, profile.Status),
-						)
-					}
-
-					if err := uc.requireOriginationEnabledJurisdiction(op, profile.Jurisdiction); err != nil {
-						return err
-					}
-
-					customer, _, err := customerProfileQ.EnsureExists(
-						ctx,
-						input.ExternalSubjectID,
-						resolved.ExternalCustomerID,
-						profile.Jurisdiction,
-						model.ActiveCustomerStatus,
-						now,
-						now,
-						resolved.NationalCode,
-					)
-					if err != nil {
-						return fmt.Errorf("%s: ensure customer profile: %w", op, err)
-					}
-
-					existing, err := sessionQ.LockByMerchantIdempotencyKey(
-						ctx,
-						profile.ID,
-						idempotencyKey,
-					)
-					switch {
-					case err == nil:
-						if replayErr := assertPaymentLinkReplay(existing, input, customer.ID); replayErr != nil {
-							return replayErr
-						}
-
-						session = existing
-						result = CreateResultAlreadyExists
-
-						return nil
-
-					case !cerr.IsCode(err, cerr.CodeResourceNotFound):
-						return fmt.Errorf("%s: lock by idempotency key: %w", op, err)
-					}
-
-					publicToken, err := model.GenerateCheckoutSessionToken(uc.random)
-					if err != nil {
-						return fmt.Errorf("%s: generate public token: %w", op, err)
-					}
-
-					returnURL := uc.checkoutURLs.Checkout(publicToken)
-					if returnURL == "" {
-						return cerr.InternalError(
-							fmt.Errorf("%s: checkout public origin is not configured", op),
-						)
-					}
-
-					created, err := sessionQ.CreateFromPaymentLink(
-						ctx,
-						profile.ID,
-						input.Link.MerchantOutletID,
-						input.Link.ID,
-						merchantOrderID,
-						idempotencyKey,
-						publicToken,
-						customer.ID,
-						paymentLinkReturnDestination,
-						returnURL,
-						input.RequestedAmountMinor,
-						input.Currency,
-						now.Add(uc.ttl),
-						now,
-						now,
-					)
-					if err != nil {
-						return err
-					}
-
-					if created.PurchaseChannel != model.PaymentLinkPurchaseChannel {
-						return cerr.InternalError(fmt.Errorf(
-							"%s: created session channel is %q",
-							op,
-							created.PurchaseChannel,
-						))
-					}
-
-					session = created
-					result = CreateResultCreated
-
-					return nil
-				},
+				tx,
+				input,
+				resolved,
+				evidence,
 			)
-		},
-	)
+
+			return txErr
+		})
+	})
 	if err != nil {
-		if isPlausibleCreateConflict(err) {
-			return uc.replayPaymentLinkAfterConflict(ctx, input, idempotencyKey, resolved.CustomerID)
+		// Only the checkout repository's identity-constraint marker permits a
+		// replay read. Identity, admission and unrelated persistence failures
+		// must not turn into successful checkout responses.
+		if errors.Is(err, repo.ErrPaymentLinkCheckoutCreateConflict) {
+			return uc.replayPaymentLinkAfterConflict(ctx, input, resolved, attempted)
 		}
 
 		return CreateFromPaymentLinkOutput{}, err
 	}
 
-	return CreateFromPaymentLinkOutput{Session: session, Result: result}, nil
+	return output, nil
+}
+
+func (uc *UseCase) createOrReplayPaymentLinkTx(
+	ctx context.Context,
+	tx repo.Tx,
+	input CreateFromPaymentLinkInput,
+	resolved paymentLinkResolvedCustomer,
+	evidence *extmerchant.PresenceRef,
+) (CreateFromPaymentLinkOutput, model.CustomerProfile, error) {
+	const op = "checkoutsessionuc.UseCase.createOrReplayPaymentLinkTx"
+
+	merchantProfileQ := uc.merchantProfile.Tx(tx)
+	customerProfileQ := uc.customerProfile.Tx(tx)
+	sessionQ := uc.checkoutSession.Tx(tx)
+
+	profile, err := merchantProfileQ.GetByID(ctx, input.Link.MerchantProfileID)
+	if err != nil {
+		return CreateFromPaymentLinkOutput{}, model.CustomerProfile{}, fmt.Errorf("%s: load merchant profile: %w", op, err)
+	}
+
+	now := uc.clock.Now().UTC()
+	customer, _, err := customerProfileQ.EnsureExists(
+		ctx,
+		input.ExternalSubjectID,
+		resolved.ExternalCustomerID,
+		profile.Jurisdiction,
+		model.ActiveCustomerStatus,
+		now,
+		now,
+		resolved.NationalCode,
+	)
+	if err != nil {
+		return CreateFromPaymentLinkOutput{}, model.CustomerProfile{}, fmt.Errorf("%s: ensure customer profile: %w", op, err)
+	}
+
+	key := paymentLinkCheckoutIdentity(customer.ID, input.Link.RootLinkID, input.IdempotencyKey)
+	existing, err := sessionQ.GetByMerchantIdempotencyKey(ctx, profile.ID, key)
+	if err == nil {
+		replayErr := assertPaymentLinkReplay(existing, input, customer.ID)
+		if replayErr != nil {
+			return CreateFromPaymentLinkOutput{}, customer, replayErr
+		}
+
+		return CreateFromPaymentLinkOutput{Session: existing, Result: CreateResultAlreadyExists}, customer, nil
+	}
+
+	if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return CreateFromPaymentLinkOutput{}, customer, fmt.Errorf("%s: lookup checkout by idempotency key: %w", op, err)
+	}
+
+	if evidence == nil {
+		return CreateFromPaymentLinkOutput{}, customer, errPaymentLinkCreateAdmissionRequired
+	}
+
+	created, err := uc.createAdmittedPaymentLink(
+		ctx,
+		tx,
+		input,
+		customer.ID,
+		key,
+		*evidence,
+	)
+	if err != nil {
+		return CreateFromPaymentLinkOutput{}, customer, err
+	}
+
+	return CreateFromPaymentLinkOutput{Session: created, Result: CreateResultCreated}, customer, nil
+}
+
+func (uc *UseCase) createAdmittedPaymentLink(
+	ctx context.Context,
+	tx repo.Tx,
+	input CreateFromPaymentLinkInput,
+	customerID model.CustomerID,
+	key string,
+	evidence extmerchant.PresenceRef,
+) (model.CheckoutSession, error) {
+	const op = "checkoutsessionuc.UseCase.createAdmittedPaymentLink"
+
+	merchantProfileQ := uc.merchantProfile.Tx(tx)
+	merchantOutletQ := uc.merchantOutlet.Tx(tx)
+	sessionQ := uc.checkoutSession.Tx(tx)
+
+	profile, err := merchantProfileQ.LockByID(ctx, input.Link.MerchantProfileID)
+	if err != nil {
+		return model.CheckoutSession{}, fmt.Errorf("%s: lock merchant profile: %w", op, err)
+	}
+
+	if !profile.Status.IsActive() {
+		return model.CheckoutSession{}, merchantNotActiveError(
+			fmt.Errorf("%s: merchant profile status is %q", op, profile.Status),
+		)
+	}
+
+	err = uc.requireOriginationEnabledJurisdiction(op, profile.Jurisdiction)
+	if err != nil {
+		return model.CheckoutSession{}, err
+	}
+
+	outlet, err := merchantOutletQ.LockByID(ctx, input.Link.MerchantOutletID)
+	if err != nil {
+		return model.CheckoutSession{}, fmt.Errorf("%s: lock merchant outlet: %w", op, err)
+	}
+
+	err = uc.paymentLinkAdmission.RequireCurrent(
+		ctx,
+		tx,
+		input.Link.ID,
+		profile,
+		outlet,
+		evidence,
+	)
+	if err != nil {
+		return model.CheckoutSession{}, err
+	}
+
+	publicToken, err := model.GenerateCheckoutSessionToken(uc.random)
+	if err != nil {
+		return model.CheckoutSession{}, fmt.Errorf("%s: generate public token: %w", op, err)
+	}
+
+	returnURL := uc.checkoutURLs.Checkout(publicToken)
+	if returnURL == "" {
+		return model.CheckoutSession{}, cerr.InternalError(
+			fmt.Errorf("%s: checkout public origin is not configured", op),
+		)
+	}
+
+	now := uc.clock.Now().UTC()
+	created, err := sessionQ.CreateFromPaymentLink(
+		ctx,
+		profile.ID,
+		outlet.ID,
+		input.Link.ID,
+		key,
+		key,
+		publicToken,
+		customerID,
+		paymentLinkReturnDestination,
+		returnURL,
+		input.RequestedAmountMinor,
+		input.Currency,
+		now.Add(uc.ttl),
+		now,
+		now,
+	)
+	if err != nil {
+		return model.CheckoutSession{}, err
+	}
+
+	if created.PurchaseChannel != model.PaymentLinkPurchaseChannel {
+		return model.CheckoutSession{}, cerr.InternalError(
+			fmt.Errorf("%s: created session channel is %q", op, created.PurchaseChannel),
+		)
+	}
+
+	return created, nil
 }
 
 type paymentLinkResolvedCustomer struct {
 	ExternalCustomerID model.ExternalCustomerID
-	CustomerID         model.CustomerID
 	NationalCode       string
 }
 
@@ -300,27 +400,21 @@ func assertPaymentLinkReplay(
 ) error {
 	const op = "checkoutsessionuc.assertPaymentLinkReplay"
 
-	if existing.PurchaseChannel != model.PaymentLinkPurchaseChannel {
-		return merchantOrderConflictError(fmt.Errorf("%s: purchase channel changed on replay", op))
+	if customerID.IsZero() || existing.CustomerID == nil || *existing.CustomerID != customerID {
+		return checkoutCustomerIdentityConflictError(fmt.Errorf("%s: session belongs to another customer", op))
 	}
 
-	if existing.Origin != model.InternalCheckoutSessionOrigin {
-		return merchantOrderConflictError(fmt.Errorf("%s: origin changed on replay", op))
+	if existing.PurchaseChannel != model.PaymentLinkPurchaseChannel || existing.Origin != model.InternalCheckoutSessionOrigin {
+		return paymentLinkCheckoutConflictError(fmt.Errorf("%s: checkout origin or channel changed on replay", op))
 	}
 
-	if existing.MerchantPaymentLinkID == nil || *existing.MerchantPaymentLinkID != input.Link.ID {
-		return merchantOrderConflictError(fmt.Errorf("%s: payment link changed on replay", op))
+	if existing.MerchantPaymentLinkID == nil || *existing.MerchantPaymentLinkID != input.Link.ID ||
+		existing.MerchantProfileID != input.Link.MerchantProfileID || existing.MerchantOutletID != input.Link.MerchantOutletID {
+		return paymentLinkCheckoutConflictError(fmt.Errorf("%s: source link attribution changed on replay", op))
 	}
 
 	if existing.RequestedAmountMinor != input.RequestedAmountMinor || existing.Currency != input.Currency {
-		return merchantOrderConflictError(fmt.Errorf("%s: amount changed on replay", op))
-	}
-
-	if existing.CustomerID == nil || *existing.CustomerID != customerID {
-		return checkoutCustomerIdentityConflictError(fmt.Errorf(
-			"%s: session belongs to another customer",
-			op,
-		))
+		return paymentLinkCheckoutConflictError(fmt.Errorf("%s: financial terms changed on replay", op))
 	}
 
 	return nil
@@ -329,8 +423,8 @@ func assertPaymentLinkReplay(
 func (uc *UseCase) replayPaymentLinkAfterConflict(
 	ctx context.Context,
 	input CreateFromPaymentLinkInput,
-	idempotencyKey string,
-	_ model.CustomerID,
+	resolved paymentLinkResolvedCustomer,
+	attempted model.CustomerProfile,
 ) (CreateFromPaymentLinkOutput, error) {
 	const op = "checkoutsessionuc.UseCase.replayPaymentLinkAfterConflict"
 
@@ -340,14 +434,20 @@ func (uc *UseCase) replayPaymentLinkAfterConflict(
 		ctx,
 		func(ctx context.Context, conn repo.Conn) error {
 			sessionQ := uc.checkoutSession.Conn(conn)
-			merchantQ := uc.merchantProfile.Conn(conn)
+			customerProfileQ := uc.customerProfile.Conn(conn)
 
-			profile, err := merchantQ.GetByID(ctx, input.Link.MerchantProfileID)
+			customer, err := customerProfileQ.GetByExternalCustomerID(ctx, resolved.ExternalCustomerID)
 			if err != nil {
-				return fmt.Errorf("%s: load merchant profile: %w", op, err)
+				return fmt.Errorf("%s: resolve committed customer profile: %w", op, err)
 			}
 
-			existing, err := sessionQ.GetByMerchantIdempotencyKey(ctx, profile.ID, idempotencyKey)
+			if customer.ID.IsZero() || customer.ID != attempted.ID || customer.CreditOwnerID != attempted.CreditOwnerID ||
+				customer.ExternalSubjectID != input.ExternalSubjectID || customer.Jurisdiction != attempted.Jurisdiction {
+				return checkoutCustomerIdentityConflictError(fmt.Errorf("%s: authenticated customer binding changed on replay", op))
+			}
+
+			key := paymentLinkCheckoutIdentity(customer.ID, input.Link.RootLinkID, input.IdempotencyKey)
+			existing, err := sessionQ.GetByMerchantIdempotencyKey(ctx, input.Link.MerchantProfileID, key)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 					return checkoutSessionCreateUnresolvedConflictError()
@@ -356,7 +456,7 @@ func (uc *UseCase) replayPaymentLinkAfterConflict(
 				return err
 			}
 
-			if replayErr := assertPaymentLinkReplay(existing, input, model.CustomerID{}); replayErr != nil {
+			if replayErr := assertPaymentLinkReplay(existing, input, customer.ID); replayErr != nil {
 				return replayErr
 			}
 
@@ -375,14 +475,20 @@ func (uc *UseCase) replayPaymentLinkAfterConflict(
 	}, nil
 }
 
-func paymentLinkMerchantOrderID(
+// paymentLinkCheckoutIdentity is both the merchant-local idempotency value
+// and the internal order reference. Fixed-width UUIDs make the canonical
+// identity unambiguous; the final, already-normalized client key is not cut.
+func paymentLinkCheckoutIdentity(
+	customerID model.CustomerID,
 	rootID model.MerchantPaymentLinkID,
-	idempotencyKey string,
+	clientKey string,
 ) string {
-	orderID := "mpl:" + rootID.String() + ":" + strings.TrimSpace(idempotencyKey)
-	if len(orderID) <= model.MaxCheckoutSessionMerchantOrderIDLength {
-		return orderID
-	}
+	identity := make([]byte, 0, len(paymentLinkIdempotencyPrefix)+len(customerID)+len(rootID)+len(clientKey))
+	identity = append(identity, paymentLinkIdempotencyPrefix...)
+	identity = append(identity, customerID[:]...)
+	identity = append(identity, rootID[:]...)
+	identity = append(identity, clientKey...)
+	digest := sha256.Sum256(identity)
 
-	return orderID[:model.MaxCheckoutSessionMerchantOrderIDLength]
+	return paymentLinkIdempotencyPrefix + hex.EncodeToString(digest[:])
 }

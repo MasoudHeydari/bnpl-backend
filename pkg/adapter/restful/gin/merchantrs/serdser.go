@@ -238,17 +238,19 @@ func toListSalesInput(c *gin.Context) (merchantuc.ListSalesInput, bool) {
 }
 
 type saleResponse struct {
-	ID                            uuid.UUID               `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
-	CustomerID                    model.CustomerID        `json:"customer_id" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7" format:"uuid"`
-	MerchantOutletID              *model.MerchantOutletID `json:"merchant_outlet_id,omitempty" format:"uuid"`
-	PurchaseChannel               model.PurchaseChannel   `json:"purchase_channel" example:"payment_link" enums:"online,pos,payment_link"`
-	RequestedAmountMinor          uint64                  `json:"requested_amount_minor" example:"150000000"`
-	RemainingPrincipalAmountMinor uint64                  `json:"remaining_principal_amount_minor" example:"100000000"`
-	Currency                      model.Currency          `json:"currency" example:"IRR"`
-	InstallmentCount              int                     `json:"installment_count" example:"4"`
-	Status                        model.ContractStatus    `json:"status" example:"active" enums:"active"`
-	ActivatedAt                   *time.Time              `json:"activated_at,omitempty" example:"2026-08-09T12:10:00Z"`
-	CreatedAt                     time.Time               `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	ID                            uuid.UUID                      `json:"id" example:"3fa85f64-5717-4562-b3fc-2c963f66afa6" format:"uuid"`
+	CustomerID                    model.CustomerID               `json:"customer_id" example:"7c9e6679-7425-40de-944b-e07fc1f90ae7" format:"uuid"`
+	MerchantOutletID              *model.MerchantOutletID        `json:"merchant_outlet_id,omitempty" format:"uuid"`
+	PurchaseChannel               model.PurchaseChannel          `json:"purchase_channel" example:"payment_link" enums:"online,pos,payment_link"`
+	RequestedAmountMinor          uint64                         `json:"requested_amount_minor" example:"150000000"`
+	RemainingPrincipalAmountMinor uint64                         `json:"remaining_principal_amount_minor" example:"100000000"`
+	Currency                      model.Currency                 `json:"currency" example:"IRR"`
+	InstallmentCount              int                            `json:"installment_count" example:"4"`
+	Status                        model.ContractStatus           `json:"status" example:"active" enums:"active,canceling,completed,canceled,defaulted"`
+	ActivatedAt                   *time.Time                     `json:"activated_at,omitempty" example:"2026-08-09T12:10:00Z"`
+	CheckoutCompletedAt           time.Time                      `json:"checkout_completed_at" example:"2026-08-09T12:15:00Z"`
+	CompletionMethod              model.CheckoutCompletionMethod `json:"completion_method" example:"automatic" enums:"automatic,merchant_verified"`
+	CreatedAt                     time.Time                      `json:"created_at" example:"2026-08-09T12:00:00Z"`
 }
 
 func toSaleResponses(output merchantuc.ListSalesOutput) []saleResponse {
@@ -266,6 +268,8 @@ func toSaleResponses(output merchantuc.ListSalesOutput) []saleResponse {
 			Status:                        item.Status,
 			ActivatedAt:                   item.ActivatedAt,
 			CreatedAt:                     item.CreatedAt,
+			CheckoutCompletedAt:           item.CheckoutCompletedAt,
+			CompletionMethod:              item.CompletionMethod,
 		})
 	}
 

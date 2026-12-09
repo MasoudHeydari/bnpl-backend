@@ -124,6 +124,7 @@ func (d expirePaymentPendingDeps) newUseCase(t *testing.T, grace time.Duration, 
 		newTestObserver(t),
 		testManagedPolicies(t, d.clock),
 		contractfixture.Admission{},
+		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 		contractfixture.Settlement{},
 		contractfixture.NoHostedCheckout{},
 	)

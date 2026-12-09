@@ -84,16 +84,13 @@ func AdmitPaymentLinkCreate(
 		return PresenceRef{}, fmt.Errorf("%s: get presence reference: %w", op, err)
 	}
 
-	if !presence.BelongsTo(merchantID, outletID) {
-		return PresenceRef{}, fmt.Errorf("%s: presence not attributable to merchant/outlet: %w", op, ErrPaymentLinkCreateNotAllowed)
+	if presence.PresenceID != presenceID || !presence.BelongsTo(merchantID, outletID) ||
+		!presence.ValidVersions() || !presence.Kind.IsValid() || !presence.Status.IsValid() {
+		return PresenceRef{}, fmt.Errorf("%s: presence reference identity, kind, status or version is invalid", op)
 	}
 
-	if !presence.ValidVersions() || presence.Status != OperationalStatusActive {
+	if presence.Status != OperationalStatusActive {
 		return PresenceRef{}, fmt.Errorf("%s: payment link create not allowed: %w", op, ErrPaymentLinkCreateNotAllowed)
-	}
-
-	if !presence.Kind.IsValid() {
-		return PresenceRef{}, fmt.Errorf("%s: presence kind invalid: %w", op, ErrPaymentLinkCreateNotAllowed)
 	}
 
 	return presence, nil

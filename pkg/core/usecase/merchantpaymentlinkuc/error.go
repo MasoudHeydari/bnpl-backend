@@ -1,8 +1,12 @@
 package merchantpaymentlinkuc
 
 import (
+	"errors"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 )
+
+var errCreateReplay = errors.New("payment link issuance receipt was committed concurrently")
 
 func validationError(code string, field string, messageKey cerr.MessageKey) error {
 	return cerr.NewPublic(

@@ -36,6 +36,7 @@ import (
 	corehttpclient "github.com/parstis/bnpl-backend/pkg/core/httpclient"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	coreobjectstorage "github.com/parstis/bnpl-backend/pkg/core/objectstorage"
@@ -295,6 +296,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 	otpUC *otpusecase.UseCase,
 	reference merchant.ReferenceClient,
 	versions repo.MerchantReferenceVersions,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
@@ -340,6 +342,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 		otpUC,
 		reference,
 		versions,
+		paymentLinkAdmission,
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,
@@ -652,6 +655,7 @@ func (c *Config) NewContractUseCase(
 	observer contractuc.Observer,
 	managedRuntime *policymanagementuc.Runtime,
 	merchantAdmission contractuc.MerchantAdmission,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	merchantSettlement contractuc.MerchantSettlementPlanner,
 	hostedCheckoutSync contractuc.HostedCheckoutSync,
 ) (*contractuc.UseCase, error) {
@@ -692,6 +696,7 @@ func (c *Config) NewContractUseCase(
 		observer,
 		managedRuntime,
 		merchantAdmission,
+		paymentLinkAdmission,
 		merchantSettlement,
 		hostedCheckoutSync,
 	)

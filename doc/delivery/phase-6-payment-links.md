@@ -1,5 +1,7 @@
 # Phase 6 delivery — Merchant Payment Links & production hardening
 
+> Earlier delivery record, preserved for history. Its completion labels and counts are not evidence for the independent remediation candidate. See the [current Phase 6 report](phase-6-independent-review.md).
+
 **Status:** Phase 6 **COMPLETE**. Do **not** start Phase 7 without an explicit
 instruction. No production release yet.
 

@@ -141,8 +141,13 @@ ListMerchantOutlets / presence) + Kafka lifecycle topics when
 **Error semantics:** Unavailable / blocked → deny admission and Payment Link
 create. Noop clients return `merchant.ErrBlocked` (never fabricate).
 
-**BNPL status:** Projection + Phase 3 participation HTTP; Payment Link create
-re-checks presence attribution.
+**BNPL status:** Projection + Phase 3 participation HTTP; Payment Link issuance,
+new checkout and final Contract admission validate exact Presence, outlet,
+merchant, status and version. Public resolve uses local commercial facts. A
+known newer inactive projection cannot be overwritten by stale ACTIVE evidence.
+The Presence RPC, feed/freshness guarantees and exact-version semantics must be
+confirmed with Merchant; PostgreSQL transactions provide local ordering only.
+See [MERCHANT-002](../coordination/merchant/README.md#merchant-002).
 
 **Production activation:** `EXTERNAL_MERCHANT_PROVIDER=grpc` with address,
 timeouts, mTLS, Kafka topic subscription, gobreaker. **Production rejects
@@ -195,7 +200,12 @@ succeeded attempt → BNPL `ApplyPaymentSucceeded`. For
 **Error semantics:** Timeout ≠ terminal success; duplicates idempotent; late
 success after cancel → recoverable amount paths (Phase 4).
 
-**BNPL status:** Wired Phases 4–6.
+**BNPL status:** Wired Phases 4–6. Link invalidation blocks a new commitment but
+does not suppress authoritative outcomes, authorized operation recovery,
+repayment or settlement for an existing commitment. Prove this in both
+initial-payment and merchant-funded flows. Actual FC capabilities and Ledger
+evidence are still pending; see [FC-001](../coordination/financial-core/README.md#fc-001)
+and [FC-009](../coordination/financial-core/README.md#fc-009).
 
 **Production activation:** `EXTERNAL_FINANCIAL_CORE_PROVIDER=grpc`, TLS,
 `insecure=false`. **noop banned in production**.
@@ -267,15 +277,19 @@ payout success.
 ## 9) Gateway
 
 **Capability:** Trusted auth boundary; strips client-forged auth; injects
-workspace/permission headers; optional payment-link proxy proof header for
-client rate-limit bucket.
+workspace/permission headers. Public Resolve uses trusted client address/proof
+and shared Redis counters in Production. Missing/invalid proof or unavailable
+counter yields 503; over budget yields 429 with `Retry-After`. Protect direct
+backend ingress and remove public/session tokens from access logs.
 
 **API:** HTTP edge in front of BNPL.
 
 **Sample:** see §1.
 
 **BNPL status:** Required for authenticated Phase 5/6 routes; public payment-link
-resolve is intentionally unauthenticated (token is the secret).
+resolve is intentionally unauthenticated (only the exact one-segment GET).
+Nested and token-only continuation routes keep customer auth; do not widen
+the public exception. See [GATEWAY-004](../coordination/gateway/README.md#gateway-004).
 
 **Production activation:** Routes + permission catalog grants (**ops**).
 
@@ -311,10 +325,17 @@ GET /api/v1/payment/links/{token}
 }
 ```
 
-**Permission:** Customer JWT for nested checkout; merchant panel permissions for
-management.
+**Permission:** Customer JWT for nested checkout and session-token continuation;
+merchant panel permissions and current outlet scope for management. From hosted
+`/checkout/{session_token}`, use authenticated
+`GET /api/v1/payment/links/checkout/sessions/{session_token}` and its
+`/selection` and `/confirm` siblings as applicable. No checkout OTP.
 
-**BNPL status:** Backend contracts ready.
+**BNPL status:** Backend endpoint contracts exist; a deployed frontend browser
+return/refresh and real FC acceptance have not been confirmed. Display the
+frozen Offer/generation and recover the same owned session after source
+invalidation. Use server completion only, without Merchant Verify for Payment
+Link. See [FRONTEND-001](../coordination/frontend/README.md#frontend-001).
 
 **Production activation:** FE release aligned with swagger (**ops/FE team**).
 
@@ -328,7 +349,7 @@ truth; never assume payment success from redirect alone.
 | Gap | Class | Notes |
 | --- | --- | --- |
 | Merchant `noop` allowed in production | **BNPL — fixed** | Startup now rejects noop |
-| Resolve rate-limit enable + Redis | **BNPL + ops** | Code present; prod config |
+| Resolve rate limits + Redis | **Ops verification** | Production requires shared Redis, trusted proxy and private ingress; production thresholds and multi-replica HTTP/soak not verified |
 | Identity Organization RPC | **External** | Keep noop until shipped |
 | FC MerchantSettlement RPC | **External** | Keep payout noop until shipped |
 | Gateway permission grants | **Ops** | Not automatic |

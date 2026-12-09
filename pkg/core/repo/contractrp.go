@@ -42,39 +42,39 @@ type ContractQueryer interface {
 		page pagination.KeysetRequest,
 	) ([]model.Contract, error)
 
-	// ListActiveByMerchantProfileID returns current contracts (active or canceling) for a merchant
+	// ListSalesByMerchantProfileID returns successful historical sales for a merchant
 	// profile (contracts.merchant_profile_id = merchant_profiles.id) ordered by
-	// created_at DESC, id DESC using keyset pagination.
+	// created_at DESC, id DESC using keyset pagination, with one lookahead row.
 	//
 	// When purchaseChannel is non-empty, only contracts with that trusted channel are returned.
 	// An empty result is not an error.
-	ListActiveByMerchantProfileID(
+	ListSalesByMerchantProfileID(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		scope model.MerchantOutletScope,
 		purchaseChannel model.PurchaseChannel,
 		page pagination.KeysetRequest,
-	) ([]model.Contract, error)
+	) ([]model.MerchantSale, error)
 
-	// ListActiveByMerchantProfileIDOffset returns one page of current contracts (active or canceling)
+	// ListSalesByMerchantProfileIDOffset returns one page of successful historical sales
 	// for a merchant profile ordered by created_at DESC, id DESC using
 	// page/limit offset pagination.
 	//
 	// When purchaseChannel is non-empty, only contracts with that trusted channel are returned.
 	// An empty result is not an error.
-	ListActiveByMerchantProfileIDOffset(
+	ListSalesByMerchantProfileIDOffset(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		scope model.MerchantOutletScope,
 		purchaseChannel model.PurchaseChannel,
 		page pagination.OffsetRequest,
-	) ([]model.Contract, error)
+	) ([]model.MerchantSale, error)
 
-	// CountActiveByMerchantProfileID returns how many current contracts (active or canceling) belong
+	// CountSalesByMerchantProfileID counts how many successful historical sales belong
 	// to the merchant profile. Used to build offset pagination totals.
 	//
 	// When purchaseChannel is non-empty, only contracts with that trusted channel are counted.
-	CountActiveByMerchantProfileID(
+	CountSalesByMerchantProfileID(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
 		scope model.MerchantOutletScope,

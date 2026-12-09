@@ -164,6 +164,7 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 			newTestContractObserver(t),
 			managedpolicyfixture.NewRuntime(t, clock),
 			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, clock),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
 		)
@@ -225,6 +226,7 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 			newTestContractObserver(t),
 			managedpolicyfixture.NewRuntime(t, clock),
 			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, clock),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
 		)

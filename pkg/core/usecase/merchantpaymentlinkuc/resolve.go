@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantpaymentlink"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -15,8 +16,8 @@ import (
 type ResolvePublicInput struct {
 	PublicToken string
 
-	// TrustedClientKey is an optional gateway-proven client address used as a
-	// secondary rate-limit bucket. Callers must derive it via TrustedClientKey
+	// TrustedClientKey is required if the gateway client counter is enabled.
+	// Callers must derive it via TrustedClientKey
 	// (proof-checked); never pass forgeable X-Forwarded-For alone.
 	TrustedClientKey string
 }
@@ -24,15 +25,15 @@ type ResolvePublicInput struct {
 // ResolvePublicOutput is the merchant/presence display projection for a usable
 // public payment link. It never includes customer credit facts or secrets.
 type ResolvePublicOutput struct {
-	ExternalMerchantID   model.ExternalMerchantID
-	ExternalOutletID     model.ExternalOutletID
-	ExternalPresenceID   model.ExternalMerchantPresenceID
-	MerchantDisplayName  string
-	PresenceDisplayName  string
-	PresenceKind         model.OutletPresence
-	PurchaseChannel      model.PurchaseChannel
-	LinkStatus           model.MerchantPaymentLinkStatus
-	ValidUntil           *time.Time
+	ExternalMerchantID  model.ExternalMerchantID
+	ExternalOutletID    model.ExternalOutletID
+	ExternalPresenceID  model.ExternalMerchantPresenceID
+	MerchantDisplayName string
+	PresenceDisplayName string
+	PresenceKind        model.OutletPresence
+	PurchaseChannel     model.PurchaseChannel
+	LinkStatus          model.MerchantPaymentLinkStatus
+	ValidUntil          *time.Time
 }
 
 // LoadUsableByPublicToken returns the payment-link version addressed by token
@@ -55,12 +56,16 @@ func (uc *UseCase) ResolvePublic(
 ) (ResolvePublicOutput, error) {
 	const op = "merchantpaymentlinkuc.UseCase.ResolvePublic"
 
-	if err := uc.enforceResolvePublicRateLimit(ctx, input.PublicToken, input.TrustedClientKey); err != nil {
+	if err := uc.enforceResolveClientRateLimit(ctx, input.TrustedClientKey); err != nil {
 		return ResolvePublicOutput{}, err
 	}
 
 	link, err := uc.loadUsableLink(ctx, input.PublicToken, op)
 	if err != nil {
+		return ResolvePublicOutput{}, err
+	}
+
+	if err := uc.enforceResolveTokenRateLimit(ctx, input.PublicToken); err != nil {
 		return ResolvePublicOutput{}, err
 	}
 
@@ -70,6 +75,7 @@ func (uc *UseCase) ResolvePublic(
 		ctx,
 		func(ctx context.Context, conn repo.Conn) error {
 			merchantQ := uc.merchantProfile.Conn(conn)
+			outletQ := uc.merchantOutlet.Conn(conn)
 			presenceQ := uc.merchantPresence.Conn(conn)
 
 			merchant, err := merchantQ.GetByID(ctx, link.MerchantProfileID)
@@ -80,6 +86,21 @@ func (uc *UseCase) ResolvePublic(
 			presence, err := presenceQ.GetByID(ctx, link.MerchantPresenceID)
 			if err != nil {
 				return fmt.Errorf("%s: load merchant presence: %w", op, err)
+			}
+
+			outlet, err := outletQ.GetByID(ctx, link.MerchantOutletID)
+			if err != nil {
+				return fmt.Errorf("%s: load source outlet: %w", op, err)
+			}
+
+			if link.ExternalMerchantID != merchant.ExternalMerchantID ||
+				link.ExternalOutletID != outlet.ExternalOutletID ||
+				!link.IsAcceptableAt(uc.clock.Now().UTC()) {
+				return linkNotUsableError(fmt.Errorf("%s: public source attribution or lifecycle is invalid", op))
+			}
+
+			if err := merchantadmission.CheckLocalPresence(merchant, outlet, presence, link.ExternalPresenceID); err != nil {
+				return linkNotUsableError(err)
 			}
 
 			output = ResolvePublicOutput{
@@ -109,6 +130,26 @@ func (uc *UseCase) loadUsableLink(
 	publicToken string,
 	op string,
 ) (model.MerchantPaymentLink, error) {
+	link, err := uc.LoadHistoricalByPublicToken(ctx, publicToken)
+	if err != nil {
+		return model.MerchantPaymentLink{}, err
+	}
+
+	if !link.IsAcceptableAt(uc.clock.Now().UTC()) {
+		return model.MerchantPaymentLink{}, linkNotUsableError(fmt.Errorf("%s: source payment link is not usable", op))
+	}
+
+	return link, nil
+}
+
+// LoadHistoricalByPublicToken resolves exact source attribution for an
+// authenticated checkout continuation. It does not authorize any purchase.
+func (uc *UseCase) LoadHistoricalByPublicToken(
+	ctx context.Context,
+	publicToken string,
+) (model.MerchantPaymentLink, error) {
+	const op = "merchantpaymentlinkuc.UseCase.LoadHistoricalByPublicToken"
+
 	if err := merchantpaymentlink.ValidatePublicTokenFormat(publicToken); err != nil {
 		return model.MerchantPaymentLink{}, linkNotFoundError(err)
 	}
@@ -127,15 +168,6 @@ func (uc *UseCase) loadUsableLink(
 				}
 
 				return fmt.Errorf("%s: load payment link: %w", op, err)
-			}
-
-			now := uc.clock.Now().UTC()
-			if !found.IsAcceptableAt(now) {
-				return linkNotUsableError(fmt.Errorf(
-					"%s: payment link status %q is not usable",
-					op,
-					found.Status,
-				))
 			}
 
 			if found.PurchaseChannel != model.PaymentLinkPurchaseChannel {

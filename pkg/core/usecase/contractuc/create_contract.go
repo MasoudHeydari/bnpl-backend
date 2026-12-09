@@ -2,6 +2,7 @@ package contractuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -35,8 +36,15 @@ type CreateContractInput struct {
 	// the Decision policy activates without an initial payment.
 	ProviderCode string
 
+	// CheckoutSessionID is set by the hosted confirmation saga. A first
+	// Payment Link commitment requires its exact durable source session.
+	CheckoutSessionID     model.CheckoutSessionID
+	ConfirmationAttemptID model.ConfirmationAttemptID
+
 	admissionEvidence extmerchant.AdmissionEvidence
 	admissionErr      error
+	presenceEvidence  extmerchant.PresenceRef
+	linkSession       model.CheckoutSession
 }
 
 // CreateContractOutput returns the result of generic checkout contract creation.
@@ -213,7 +221,31 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 
 	if admission.required {
 		input.admissionEvidence, input.admissionErr = uc.merchantAdmission.Preflight(ctx, admission.outlet, admission.channel)
+		if input.admissionErr == nil && admission.channel == model.PaymentLinkPurchaseChannel {
+			input.presenceEvidence, input.admissionErr = uc.paymentLinkAdmission.Preflight(ctx, admission.link)
+		}
 	}
+
+	result, err := uc.prepareContractByActivationMode(ctx, input, selected, submitPayment)
+	if errors.Is(err, errPaymentLinkCommitmentAlreadyLinked) {
+		// The first attempt released its Checkout lock before replay. Existing
+		// financial synchronization may own Contract and then need Checkout.
+		input.CheckoutSessionID = model.CheckoutSessionID{}
+		input.ConfirmationAttemptID = model.ConfirmationAttemptID{}
+
+		return uc.prepareContractByActivationMode(ctx, input, selected, submitPayment)
+	}
+
+	return result, err
+}
+
+func (uc *UseCase) prepareContractByActivationMode(
+	ctx context.Context,
+	input CreateContractInput,
+	selected checkout.Policy,
+	submitPayment bool,
+) (CreateContractOutput, error) {
+	const op = "contractuc.UseCase.prepareContractByActivationMode"
 
 	switch selected.Terms().ActivationMode {
 	case checkout.ActivationAfterInitialPayment:

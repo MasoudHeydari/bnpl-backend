@@ -45,8 +45,12 @@ func (q connQueryer) GetActiveByRoot(ctx context.Context, rootID model.MerchantP
 	return GetActiveByRoot(ctx, q.Conn, rootID)
 }
 
-func (q connQueryer) ListByMerchant(ctx context.Context, merchantID model.ExternalMerchantID) ([]model.MerchantPaymentLink, error) {
-	return ListByMerchant(ctx, q.Conn, merchantID)
+func (q connQueryer) ListByMerchant(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	scope model.MerchantOutletScope,
+) ([]model.MerchantPaymentLink, error) {
+	return ListByMerchant(ctx, q.Conn, merchantID, scope)
 }
 
 func (q connQueryer) ListHistoryByRoot(ctx context.Context, rootID model.MerchantPaymentLinkID) ([]model.MerchantPaymentLink, error) {
@@ -87,8 +91,12 @@ func (q txQueryer) GetActiveByRoot(ctx context.Context, rootID model.MerchantPay
 	return GetActiveByRoot(ctx, q.Tx, rootID)
 }
 
-func (q txQueryer) ListByMerchant(ctx context.Context, merchantID model.ExternalMerchantID) ([]model.MerchantPaymentLink, error) {
-	return ListByMerchant(ctx, q.Tx, merchantID)
+func (q txQueryer) ListByMerchant(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	scope model.MerchantOutletScope,
+) ([]model.MerchantPaymentLink, error) {
+	return ListByMerchant(ctx, q.Tx, merchantID, scope)
 }
 
 func (q txQueryer) ListHistoryByRoot(ctx context.Context, rootID model.MerchantPaymentLinkID) ([]model.MerchantPaymentLink, error) {
@@ -117,6 +125,10 @@ func (q txQueryer) LockByID(ctx context.Context, id model.MerchantPaymentLinkID)
 
 func (q txQueryer) LockActiveByRoot(ctx context.Context, rootID model.MerchantPaymentLinkID) (model.MerchantPaymentLink, error) {
 	return LockActiveByRoot(ctx, q.Tx, rootID)
+}
+
+func (q txQueryer) LockRotationParents(ctx context.Context, link model.MerchantPaymentLink) error {
+	return lockRotationParents(ctx, q.Tx, link)
 }
 
 func (q txQueryer) LockVersionsForRotation(

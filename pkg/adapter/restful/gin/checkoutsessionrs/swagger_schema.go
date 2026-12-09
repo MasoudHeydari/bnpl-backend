@@ -48,6 +48,9 @@ type OfferInstallmentSchema struct {
 	InstallmentOrder int       `json:"installment_order"`
 	DueAt            time.Time `json:"due_at"`
 	TotalAmountMinor uint64    `json:"total_amount_minor"`
+	// Only authenticated Payment Link offers include the frozen component split.
+	PrincipalAmountMinor *uint64 `json:"principal_amount_minor,omitempty"`
+	BaseFeeAmountMinor   *uint64 `json:"base_fee_amount_minor,omitempty"`
 }
 
 // FinancingPlanSchema is the public Financing Plan summary on checkout offers.

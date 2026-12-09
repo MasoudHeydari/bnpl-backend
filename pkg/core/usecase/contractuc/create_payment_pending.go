@@ -45,6 +45,10 @@ func (uc *UseCase) createPaymentPending(
 					paymentAttemptQ := uc.paymentAttempt.Tx(tx)
 					auditOutboxQ := uc.outbox.Tx(tx)
 
+					if err := uc.lockPaymentLinkCommitment(ctx, tx, &input); err != nil {
+						return err
+					}
+
 					// Canonical lock order for new commitments: legal person before
 					// CustomerProfile, Decision, Contract, or CreditAccount.
 					// Collections default/recovery uses this same first lock.

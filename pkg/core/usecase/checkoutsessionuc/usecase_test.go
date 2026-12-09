@@ -32,6 +32,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
@@ -232,6 +233,7 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		d.otpTemplateID,
 		allowCheckoutReference{},
 		merchantversions.New(),
+		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 		sagaRepo,
 		sagaExec,
 		sagaDef,

@@ -2362,6 +2362,12 @@ CREATE INDEX IF NOT EXISTS idx_contracts_customer_active_created_id ON contracts
 WHERE
     status IN ('active', 'canceling');
 
+-- Merchant Sales uses immutable creation order and durable activation evidence
+-- without restricting the current debt status.
+CREATE INDEX IF NOT EXISTS idx_contracts_activated_merchant_sales_created
+    ON contracts (merchant_profile_id, created_at DESC, id DESC)
+    WHERE activated_at IS NOT NULL;
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contracts_checkout_key ON contracts (checkout_key);
 
 CREATE INDEX IF NOT EXISTS idx_contracts_status_expires_at ON contracts (status, expires_at);
@@ -2920,7 +2926,7 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT chk_checkout_sessions_purchase_channel CHECK (purchase_channel IN ('online', 'pos', 'payment_link')),
     CONSTRAINT chk_checkout_sessions_pos_terminal CHECK (purchase_channel <> 'pos' OR merchant_terminal_id IS NOT NULL),
     CONSTRAINT chk_checkout_sessions_payment_link_fk CHECK (
-        (purchase_channel = 'payment_link' AND merchant_payment_link_id IS NOT NULL AND merchant_terminal_id IS NULL)
+        (purchase_channel = 'payment_link' AND merchant_payment_link_id IS NOT NULL AND merchant_terminal_id IS NULL AND origin = 'internal')
         OR (purchase_channel <> 'payment_link' AND merchant_payment_link_id IS NULL)
     ),
     CONSTRAINT chk_checkout_sessions_customer_phone_pair CHECK ((customer_phone_ciphertext IS NULL) = (customer_phone_key_id IS NULL)),
@@ -3527,6 +3533,8 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     root_link_id uuid NOT NULL,
     previous_link_id uuid NULL,
     version bigint NOT NULL,
+    previous_version bigint GENERATED ALWAYS AS (version - 1) STORED,
+    root_version bigint GENERATED ALWAYS AS (1) STORED,
     status text NOT NULL,
     valid_from timestamptz NOT NULL,
     valid_until timestamptz NULL,
@@ -3534,7 +3542,10 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_merchant_payment_links_public_token UNIQUE (public_token),
     CONSTRAINT uq_merchant_payment_links_root_version UNIQUE (root_link_id, version),
-    CONSTRAINT uq_merchant_payment_links_id_root UNIQUE (id, root_link_id),
+    CONSTRAINT uq_merchant_payment_links_version_identity UNIQUE (id, root_link_id, version),
+    CONSTRAINT uq_merchant_payment_links_root_attribution UNIQUE (id, version, merchant_presence_id),
+    CONSTRAINT uq_merchant_payment_links_checkout_attribution UNIQUE (id, merchant_profile_id, merchant_outlet_id),
+    CONSTRAINT uq_merchant_payment_links_issuance_attribution UNIQUE (id, root_link_id, external_merchant_id),
     CONSTRAINT fk_merchant_payment_links_presence_outlet FOREIGN KEY (merchant_presence_id, merchant_outlet_id)
         REFERENCES merchant_presences (id, merchant_outlet_id),
     CONSTRAINT fk_merchant_payment_links_presence_profile FOREIGN KEY (merchant_presence_id, merchant_profile_id)
@@ -3543,10 +3554,12 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
         REFERENCES merchant_presences (id, external_presence_id),
     CONSTRAINT fk_merchant_payment_links_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id)
         REFERENCES merchant_outlets (id, external_merchant_id),
-    CONSTRAINT fk_merchant_payment_links_root FOREIGN KEY (root_link_id)
-        REFERENCES merchant_payment_links (id),
-    CONSTRAINT fk_merchant_payment_links_previous FOREIGN KEY (previous_link_id)
-        REFERENCES merchant_payment_links (id),
+    CONSTRAINT fk_merchant_payment_links_outlet_external FOREIGN KEY (merchant_outlet_id, external_outlet_id)
+        REFERENCES merchant_outlets (id, external_outlet_id),
+    CONSTRAINT fk_merchant_payment_links_root FOREIGN KEY (root_link_id, root_version, merchant_presence_id)
+        REFERENCES merchant_payment_links (id, version, merchant_presence_id),
+    CONSTRAINT fk_merchant_payment_links_previous FOREIGN KEY (previous_link_id, root_link_id, previous_version)
+        REFERENCES merchant_payment_links (id, root_link_id, version),
     CONSTRAINT chk_merchant_payment_links_version CHECK (version > 0),
     CONSTRAINT chk_merchant_payment_links_purchase_channel CHECK (purchase_channel = 'payment_link'),
     CONSTRAINT chk_merchant_payment_links_status CHECK (status IN ('active', 'retiring', 'expired', 'revoked')),
@@ -3579,6 +3592,38 @@ COMMENT ON COLUMN merchant_payment_links.status IS 'active | retiring | expired 
 
 COMMENT ON COLUMN merchant_payment_links.valid_until IS 'Deadline until which a retiring version remains accepted.';
 
+-- Terminal versions are immutable; a lifecycle write may not re-open them.
+CREATE OR REPLACE FUNCTION bnpl.enforce_merchant_payment_link_lifecycle ()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
+BEGIN
+    IF ROW (NEW.id, NEW.root_link_id, NEW.previous_link_id, NEW.version, NEW.merchant_profile_id,
+        NEW.merchant_outlet_id, NEW.merchant_presence_id, NEW.external_merchant_id, NEW.external_outlet_id,
+        NEW.external_presence_id, NEW.purchase_channel, NEW.public_token, NEW.valid_from, NEW.created_at)
+        IS DISTINCT FROM ROW (OLD.id, OLD.root_link_id, OLD.previous_link_id, OLD.version, OLD.merchant_profile_id,
+        OLD.merchant_outlet_id, OLD.merchant_presence_id, OLD.external_merchant_id, OLD.external_outlet_id,
+        OLD.external_presence_id, OLD.purchase_channel, OLD.public_token, OLD.valid_from, OLD.created_at) THEN
+        RAISE EXCEPTION 'payment link version identity is immutable' USING ERRCODE = '23514';
+    END IF;
+
+    IF (
+        (OLD.status = 'active' AND NEW.status IN ('retiring', 'revoked'))
+        OR (OLD.status = 'retiring' AND NEW.status IN ('expired', 'revoked') AND NEW.valid_until = OLD.valid_until)
+    ) IS NOT TRUE THEN
+        RAISE EXCEPTION 'payment link lifecycle transition is invalid' USING ERRCODE = '23514';
+    END IF;
+
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER enforce_merchant_payment_link_lifecycle
+    BEFORE UPDATE ON merchant_payment_links
+    FOR EACH ROW
+    EXECUTE FUNCTION bnpl.enforce_merchant_payment_link_lifecycle ();
+
 -- At most one active version per logical root.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_payment_links_active_root ON merchant_payment_links (root_link_id)
 WHERE
@@ -3603,7 +3648,8 @@ WHERE
 -- checkout_sessions is declared before merchant_payment_links, so the FK is attached here.
 ALTER TABLE checkout_sessions
     ADD CONSTRAINT fk_checkout_sessions_merchant_payment_link
-    FOREIGN KEY (merchant_payment_link_id) REFERENCES merchant_payment_links (id);
+    FOREIGN KEY (merchant_payment_link_id, merchant_profile_id, merchant_outlet_id)
+    REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_outlet_id);
 
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_payment_link
     ON checkout_sessions (merchant_payment_link_id)
@@ -3628,7 +3674,9 @@ CREATE TABLE IF NOT EXISTS merchant_payment_link_issuance_deliveries (
     consumed_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_merchant_payment_link_issuance_deliveries_idempotency UNIQUE (root_link_id, idempotency_key),
-    CONSTRAINT uq_merchant_payment_link_issuance_deliveries_merchant_key UNIQUE (external_merchant_id, idempotency_key),
+    CONSTRAINT fk_payment_link_issuance_delivery_attribution
+        FOREIGN KEY (link_id, root_link_id, external_merchant_id)
+        REFERENCES merchant_payment_links (id, root_link_id, external_merchant_id),
     CONSTRAINT chk_merchant_payment_link_issuance_deliveries_key CHECK (
         char_length(idempotency_key) BETWEEN 1 AND 160
     )
@@ -3636,8 +3684,9 @@ CREATE TABLE IF NOT EXISTS merchant_payment_link_issuance_deliveries (
 
 COMMENT ON TABLE merchant_payment_link_issuance_deliveries IS 'Idempotency delivery for payment-link Create/Rotate; token material stays on merchant_payment_links.';
 
-CREATE INDEX IF NOT EXISTS idx_merchant_payment_link_issuance_deliveries_merchant_key
-    ON merchant_payment_link_issuance_deliveries (external_merchant_id, idempotency_key);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_payment_link_issuance_deliveries_create_key
+    ON merchant_payment_link_issuance_deliveries (external_merchant_id, idempotency_key)
+WHERE idempotency_key LIKE 'create:%';
 
 -- -----------------------------------------------------------------------------
 -- Short Links (modular URL shortener; no BNPL domain FKs)
@@ -5814,7 +5863,9 @@ GRANT UPDATE (aggregate_version, display_name, kind, status, updated_at) ON bnpl
 
 GRANT SELECT, INSERT ON bnpl.merchant_payment_links TO bnpl;
 
-GRANT UPDATE (previous_link_id, root_link_id, status, updated_at, valid_until) ON bnpl.merchant_payment_links TO bnpl;
+GRANT UPDATE (status, updated_at, valid_until) ON bnpl.merchant_payment_links TO bnpl;
+
+GRANT EXECUTE ON FUNCTION bnpl.enforce_merchant_payment_link_lifecycle () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_payment_link_issuance_deliveries TO bnpl;
 

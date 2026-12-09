@@ -8,6 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -33,9 +34,25 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		return CreateOutput{}, presenceIDRequiredError()
 	}
 
+	if !input.OutletScope.AllowsOutlet(input.ExternalOutletID) {
+		return CreateOutput{}, linkOwnershipError(fmt.Errorf("%s: outlet is outside the current merchant workspace", op))
+	}
+
 	err := validateIdempotencyKey(input.IdempotencyKey)
 	if err != nil {
 		return CreateOutput{}, err
+	}
+
+	fingerprint := createFingerprint(
+		input.ExternalMerchantID,
+		input.ExternalOutletID,
+		input.ExternalPresenceID,
+	)
+	storedKey := createKeyPrefix + input.IdempotencyKey
+
+	replayed, found, err := uc.tryCreateReplay(ctx, input, storedKey, fingerprint)
+	if err != nil || found {
+		return replayed, err
 	}
 
 	presenceRef, err := merchant.AdmitPaymentLinkCreate(
@@ -47,20 +64,12 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 	)
 	if err != nil {
 		if errors.Is(err, merchant.ErrPaymentLinkCreateNotAllowed) ||
-			errors.Is(err, merchant.ErrReferenceNotFound) ||
-			errors.Is(err, merchant.ErrBlocked) {
+			errors.Is(err, merchant.ErrReferenceNotFound) {
 			return CreateOutput{}, paymentLinkCreateNotAllowedError(err)
 		}
 
-		return CreateOutput{}, fmt.Errorf("%s: admit payment link create: %w", op, err)
+		return CreateOutput{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: admit payment link create: %w", op, err))
 	}
-
-	fingerprint := createFingerprint(
-		input.ExternalMerchantID,
-		input.ExternalOutletID,
-		input.ExternalPresenceID,
-	)
-	storedKey := createKeyPrefix + input.IdempotencyKey
 
 	var output CreateOutput
 
@@ -75,28 +84,6 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 					presenceQ := uc.merchantPresence.Tx(tx)
 					linkQ := uc.paymentLink.Tx(tx)
 
-					now := uc.clock.Now().UTC()
-
-					delivery, err := linkQ.GetIssuanceDeliveryByMerchantIdempotencyKey(
-						ctx,
-						input.ExternalMerchantID,
-						storedKey,
-					)
-					switch {
-					case err == nil:
-						replayed, replayErr := uc.replayCreate(ctx, linkQ, delivery, fingerprint, now)
-						if replayErr != nil {
-							return replayErr
-						}
-
-						output = replayed
-
-						return nil
-
-					case !cerr.IsCode(err, cerr.CodeResourceNotFound):
-						return fmt.Errorf("%s: load issuance delivery: %w", op, err)
-					}
-
 					profile, err := profileQ.GetByMerchantID(ctx, input.ExternalMerchantID)
 					if err != nil {
 						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -106,15 +93,30 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 						return fmt.Errorf("%s: load merchant profile: %w", op, err)
 					}
 
+					profile, err = profileQ.LockByID(ctx, profile.ID)
+					if err != nil {
+						return fmt.Errorf("%s: lock merchant profile: %w", op, err)
+					}
+
+					_, err = linkQ.GetIssuanceDeliveryByMerchantIdempotencyKey(
+						ctx,
+						input.ExternalMerchantID,
+						storedKey,
+					)
+					switch {
+					case err == nil:
+						// Release the merchant fence before entering the root-only
+						// replay path. It checks current scope and lifecycle again.
+						return errCreateReplay
+
+					case !cerr.IsCode(err, cerr.CodeResourceNotFound):
+						return fmt.Errorf("%s: recheck issuance delivery: %w", op, err)
+					}
+
 					if !profile.Status.IsActive() {
 						return merchantNotActiveError(
 							fmt.Errorf("%s: merchant status is %q", op, profile.Status),
 						)
-					}
-
-					profile, err = profileQ.LockByID(ctx, profile.ID)
-					if err != nil {
-						return fmt.Errorf("%s: lock merchant profile: %w", op, err)
 					}
 
 					outlet, err := outletQ.LockByOutletID(ctx, input.ExternalOutletID)
@@ -138,6 +140,11 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 						)
 					}
 
+					err = merchantadmission.CheckLocalOutlet(profile, outlet)
+					if err != nil {
+						return paymentLinkCreateNotAllowedError(err)
+					}
+
 					presence, err := presenceQ.UpsertProjection(
 						ctx,
 						model.MerchantPresence{
@@ -151,18 +158,22 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 							DisplayName:        presenceRef.DisplayName,
 							AggregateVersion:   presenceRef.AggregateVersion,
 						},
-						now,
+						uc.clock.Now().UTC(),
 					)
 					if err != nil {
 						return fmt.Errorf("%s: upsert presence projection: %w", op, err)
 					}
 
-					if presence.ExternalMerchantID != input.ExternalMerchantID ||
-						presence.ExternalOutletID != input.ExternalOutletID {
-						return paymentLinkCreateNotAllowedError(
-							fmt.Errorf("%s: projected presence not attributable to merchant/outlet", op),
-						)
+					err = merchantadmission.CheckEffectivePresence(profile, outlet, presence, presenceRef)
+					if err != nil {
+						if cerr.IsCode(err, cerr.CodeExternalServiceUnavailable) {
+							return err
+						}
+
+						return paymentLinkCreateNotAllowedError(err)
 					}
+
+					now := uc.clock.Now().UTC()
 
 					token, err := uc.newPublicToken()
 					if err != nil {
@@ -228,6 +239,15 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 			)
 		},
 	)
+	if errors.Is(err, errCreateReplay) || cerr.IsCode(err, cerr.CodeIdempotencyConflict) {
+		replayed, found, replayErr := uc.tryCreateReplay(ctx, input, storedKey, fingerprint)
+		if replayErr != nil || found {
+			return replayed, replayErr
+		}
+
+		return CreateOutput{}, issuanceReplayUnavailableError(err)
+	}
+
 	if err != nil {
 		return CreateOutput{}, err
 	}
@@ -235,9 +255,83 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 	return output, nil
 }
 
+// tryCreateReplay runs separately from admission and fresh issuance so a
+// delivered token is recoverable even when the external reference is unavailable.
+func (uc *UseCase) tryCreateReplay(
+	ctx context.Context,
+	input CreateInput,
+	storedKey string,
+	fingerprint string,
+) (CreateOutput, bool, error) {
+	const op = "merchantpaymentlinkuc.UseCase.tryCreateReplay"
+
+	var output CreateOutput
+	var found bool
+	err := uc.pool.Conn(
+		ctx,
+		func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(
+				ctx,
+				func(ctx context.Context, tx repo.Tx) error {
+					linkQ := uc.paymentLink.Tx(tx)
+					delivery, err := linkQ.GetIssuanceDeliveryByMerchantIdempotencyKey(
+						ctx,
+						input.ExternalMerchantID,
+						storedKey,
+					)
+					if err != nil {
+						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+							return nil
+						}
+
+						return fmt.Errorf("%s: load issuance delivery: %w", op, err)
+					}
+
+					found = true
+					seed, err := linkQ.GetByID(ctx, delivery.LinkID)
+					if err != nil {
+						return fmt.Errorf("%s: load issued link: %w", op, err)
+					}
+
+					err = authorizeOutlet(input.ExternalMerchantID, input.OutletScope, seed)
+					if err != nil {
+						return err
+					}
+
+					link, err := lockLinkRoot(ctx, linkQ, seed)
+					if err != nil {
+						return err
+					}
+
+					if link.RootLinkID != delivery.RootLinkID || link.ExternalMerchantID != delivery.ExternalMerchantID {
+						return fmt.Errorf("%s: inconsistent issuance delivery attribution", op)
+					}
+
+					output, err = uc.replayCreate(
+						ctx,
+						linkQ,
+						link,
+						delivery,
+						fingerprint,
+						uc.clock.Now().UTC(),
+					)
+
+					return err
+				},
+			)
+		},
+	)
+	if err != nil {
+		return CreateOutput{}, found, err
+	}
+
+	return output, found, nil
+}
+
 func (uc *UseCase) replayCreate(
 	ctx context.Context,
 	linkQ repo.MerchantPaymentLinkTxQueryer,
+	link model.MerchantPaymentLink,
 	delivery model.MerchantPaymentLinkIssuanceDelivery,
 	fingerprint string,
 	now time.Time,
@@ -256,18 +350,13 @@ func (uc *UseCase) replayCreate(
 		)
 	}
 
-	link, err := linkQ.GetByID(ctx, delivery.LinkID)
-	if err != nil {
-		return CreateOutput{}, fmt.Errorf("%s: load link: %w", op, err)
-	}
-
-	if link.Status != model.ActiveMerchantPaymentLinkStatus {
+	if link.Status != model.ActiveMerchantPaymentLinkStatus || !link.IsAcceptableAt(now) {
 		return CreateOutput{}, issuanceReplayUnavailableError(
 			fmt.Errorf("%s: link status is %q, not active", op, link.Status),
 		)
 	}
 
-	_, err = linkQ.MarkIssuanceDeliveryConsumed(ctx, delivery.ID, now)
+	_, err := linkQ.MarkIssuanceDeliveryConsumed(ctx, delivery.ID, now)
 	if err != nil {
 		return CreateOutput{}, fmt.Errorf("%s: mark delivery consumed: %w", op, err)
 	}

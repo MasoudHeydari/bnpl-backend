@@ -138,31 +138,8 @@ type ListSalesInput struct {
 	Offset pagination.OffsetRequest
 }
 
-// Sale is an API-facing active merchant sale (active contract) summary.
-type Sale struct {
-	// ID uniquely identifies the record.
-	ID model.ContractID
-	// CustomerID is the internal customer_profiles.id primary key.
-	CustomerID model.CustomerID
-	// MerchantOutletID identifies the merchant outlet when present.
-	MerchantOutletID *model.MerchantOutletID
-	// PurchaseChannel is the trusted sales channel frozen on the contract.
-	PurchaseChannel model.PurchaseChannel
-	// RequestedAmountMinor is the requested amount in minor currency units.
-	RequestedAmountMinor uint64
-	// RemainingPrincipalAmountMinor is the remaining principal amount in minor currency units.
-	RemainingPrincipalAmountMinor uint64
-	// Currency is the ISO currency for monetary amounts.
-	Currency model.Currency
-	// InstallmentCount is the number of installments in the schedule.
-	InstallmentCount int
-	// Status is the current lifecycle status.
-	Status model.ContractStatus
-	// ActivatedAt is when the contract or sale became active.
-	ActivatedAt *time.Time
-	// CreatedAt is when the record was created.
-	CreatedAt time.Time
-}
+// Sale is a successful historical sale with the current contract servicing state.
+type Sale = model.MerchantSale
 
 // ListSalesOutput carries the sales page and pagination metadata for the selected mode.
 //

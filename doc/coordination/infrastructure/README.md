@@ -16,6 +16,8 @@
 
 `CACHE_PROVIDER=redis` و limiter لازم Production، proof proxy فقط از secret store در هر دو سمت، و آزمون کارکرد شمارنده میان replicaها لازم‌اند. مثال test evidence: پاسخ denied تحت بار خارج بودجه و blocked در نبود Redis، بدون بازتاب token. مهلت و backoff واقعی، شاخص‌های انتظار Settlement/Recovery و auto-complete lag، و روش بررسی دستور unresolved توافق شوند. این مفاهیم جای منبع حقیقت FC را نمی‌گیرند. پذیرش: آزمون محیط مشترک برای قطر ظرفیت مجاز و مدت SLA، خرابی Redis و duplicate/retry، و ثبت SLO واقعی نه استنتاج از آزمون SQL محلی. منابع [آمادگی Production](../../delivery/production-readiness.md)، [کارایی](../../delivery/performance-report.md) و [GATEWAY-004](../gateway/README.md#gateway-004).
 
+**فاز ۶، مسئول Infrastructure/Gateway، P6-09:** Production به Redis مشترک، محدودیت client و link و proof خارج از Git نیاز دارد. شمارندهٔ مشتری معتمد پیش از خواندن لینک مصرف می‌شود و شمارندهٔ لینک فقط برای لینک معتبر و قابل استفاده با fingerprint است؛ حد مجاز باید برای لینک مشترک پرتردد و IP مشترک کاربران تنظیم شود. پذیرش در Hamravesh/Darkoob: شمارنده با تعویض replica ریست نشود، TTL کار کند، خرابی Redis هنگام Resolve قابل رؤیت و fail-closed باشد، health/readiness و alert متناسب برقرار شوند و token/IP/proof به logs بیرونی نروند. Endpoint و ACL سرویس‌ها و Outbox/consumer lag را ثبت کنید. بار و soak عادی HTTP برای Resolve و Hosted Checkout را در محیط مشترک با p95/p99، error rate، Redis، I/O و فشار DB جداگانه بسنجید. نمونهٔ محلی یا benchmark به معنی SLA یا deploy نیست. [Gateway](../gateway/README.md#gateway-004) و [تنظیمات](../../../.env.example). مانع عرضه بله؛ تنظیم و پایش واقعی هنوز تأیید نشده‌اند.
+
 <a id="infra-003"></a>
 
 ## INFRA-003: PDF خصوصی و نقش Runtime پایگاه داده

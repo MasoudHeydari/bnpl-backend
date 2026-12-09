@@ -114,7 +114,24 @@ func TestRuntimePrivilegesRealRolesAndDrift(t *testing.T) {
 		obj := pgx.Identifier{p.Schema, p.Table}.Sanitize()
 		_, e := f.runtime.Exec(f.ctx, "SELECT * FROM "+obj+" LIMIT 0")
 		require.NoError(t, e, p.Table)
-		_, e = f.runtime.Exec(f.ctx, "INSERT INTO "+obj+" SELECT * FROM "+obj+" WHERE false")
+		// Probe every insertable column, letting PostgreSQL derive generated
+		// columns. Inserting SELECT * into a generated column would fail
+		// before PostgreSQL could check the Runtime INSERT privilege.
+		rows, e := f.admin.Query(f.ctx, `
+SELECT attname
+FROM pg_catalog.pg_attribute
+WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
+ORDER BY attnum`, obj)
+		require.NoError(t, e, p.Table)
+		columns, e := pgx.CollectRows(rows, pgx.RowTo[string])
+		require.NoError(t, e, p.Table)
+		require.NotEmpty(t, columns, p.Table)
+		for i, column := range columns {
+			columns[i] = pgx.Identifier{column}.Sanitize()
+		}
+
+		insertable := strings.Join(columns, ", ")
+		_, e = f.runtime.Exec(f.ctx, "INSERT INTO "+obj+" ("+insertable+") SELECT "+insertable+" FROM "+obj+" WHERE false")
 		if slices.Contains(p.Operations, InsertOperation) {
 			require.NoError(t, e, p.Table)
 		} else {

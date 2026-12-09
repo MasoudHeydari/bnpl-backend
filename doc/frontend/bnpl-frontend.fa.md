@@ -5,7 +5,7 @@
 > **به‌روزرسانی قرارداد (۷ دسامبر ۲۰۲۶):** فاز ۵ — Partner Checkout Session برای **online و POS**؛ انتخاب مشتری با `PUT .../selection` و OTP؛ حذف `POST /checkout-decisions`. changelog شناسه‌های خارجی: [changelog](bnpl-frontend-external-ids-changelog.fa.md).
 > **پیشوند API:** `/api/v1`؛ نام سرویس نباید به مسیر اضافه شود.  
 > **مستند Merchant Backend:** [فارسی](../integration/partner-checkout.md) / [English](../integration/partner-checkout.en.md).  
-> **معماری:** [Checkout فاز ۵](../architecture/checkout-architecture.fa.md). صدور `payment_link` مربوط به **فاز ۶** است (شروع نشده).
+> **معماری:** [Checkout فاز ۵](../architecture/checkout-architecture.fa.md). لینک پرداخت فاز ۶ مسیر جداگانهٔ مشتری با ورود عادی است (بخش ۱۰)؛ پذیرش مشترک هنوز باز است.
 
 هدف این مستند این است که تیم Frontend بدون حدس‌زدن دربارهٔ احراز هویت، شکل Request/Response، زمان قطعی‌شدن پرداخت، State Machine و خطاها بتواند با **پیاده‌سازی موجود** کار کند. این Backend سرویس Login/Refresh ندارد؛ آن بخش بر عهدهٔ Identity/Gateway است.
 
@@ -249,7 +249,7 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 4. Backend پذیرنده Inquiry را Poll می‌کند و `POST .../verify` می‌زند.
 
 قرارداد کامل Partner: [partner-checkout.md](../integration/partner-checkout.md).
-صدور `payment_link` مربوط به **فاز ۶** است.
+لینک پرداخت از موتور مشترک تأمین مالی و قرارداد استفاده می‌کند ولی اعتبارنامهٔ ترمینال ندارد؛ مسیرهای JWT در بخش ۱۰ آمده‌اند.
 
 ## ۷. داشبورد اقساط، تاریخچه و بازپرداخت
 
@@ -316,7 +316,9 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 | `POST` | `/api/v1/merchant/terminal/credentials/rotate` | همان؛ `Idempotency-Key` الزامی؛ Body اختیاری `{"grace_period_seconds":3600}` |
 | `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | همان |
 
-`GET /merchant` اطلاعات پروفایل از جمله `external_merchant_id`، `display_name`، `status`، `currencies`، `funding_models`، `settlement_models` و محدودیت‌ها را دارد. Branchها `external_outlet_id`، نوع `physical` یا `online` و وضعیت مستقل دارند. Sales فقط Contractهای `active` هستند.
+`GET /merchant` اطلاعات پروفایل از جمله `external_merchant_id`، `display_name`، `status`، `currencies`، `funding_models`، `settlement_models` و محدودیت‌ها را دارد. Branchها `external_outlet_id`، نوع `physical` یا `online` و وضعیت مستقل دارند.
+
+**تاریخچهٔ فروش پذیرنده:** خرید Payment Link بعد از تکمیل خودکار، و خرید Online/POS فقط بعد از تأیید پذیرنده در تاریخچه می‌آید. `checkout_completed_at` و `completion_method` زمان و روش تکمیل فروش‌اند. `status` وضعیت فعلی قرارداد و `remaining_principal_amount_minor` ماندهٔ اصل بدهی است؛ مبلغ ناخالص اولیهٔ فروش در `requested_amount_minor` می‌آید. پرداخت کامل، نکول یا تغییر وضعیت لینک، فروش موفق را حذف نمی‌کند. فیلتر `purchase_channel=online|pos|payment_link` و مجوز فعلی شعبه اعمال می‌شوند. خرید معلق، ناموفق یا بدون تأیید لازم فروش محسوب نمی‌شود. این فهرست، گزارش لغو، استرداد یا تسویهٔ خالص نیست.
 
 هر Merchant فعلاً حداکثر یک Terminal دارد. `GET /merchant/terminal` همیشه لیست `data[]` برمی‌گرداند و می‌تواند خالی باشد؛ **کلید خام را برنمی‌گرداند**.
 
@@ -345,7 +347,7 @@ Partner Backend قبلاً Checkout Session را ساخته و `checkout_url` ر
 | `POST` | `.../{token}/cancel` | لغو در وضعیت مجاز |
 
 `POST .../start` **حذف** شده است. online/POS هر دو با شماره + OTP کار می‌کنند؛
-`payment_link` با Login معمولی فاز ۶ است.
+مسیر جداگانهٔ لینک پرداخت با ورود عادی مشتری در انتهای همین بخش آمده است.
 
 ### مرحلهٔ اول: GET
 
@@ -409,6 +411,22 @@ Content-Type: application/json
 
 مسیر معمول `open → confirming → processing → verify_pending → verified_by_merchant`
 است. `canceled`، `expired` و `unavailable` وضعیت‌های Terminal هستند.
+
+### لینک پرداخت: Checkout احرازشده و بازگشت مرورگر
+
+| گام | مسیر | رفتار رابط |
+| --- | --- | --- |
+| صفحهٔ عمومی | `GET /api/v1/payment/links/{token}` | مشخصات مقصد؛ پاسخ معتبر نشانهٔ موفقیت پرداخت نیست. |
+| ایجاد | `POST /api/v1/payment/links/{token}/checkout/sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. |
+| خواندن و ادامه | `GET /api/v1/payment/links/checkout/sessions/{session_token}` | مالک واردشده وضعیت، گزینه‌ها، نسل ارزیابی و Offer موجود را می‌خواند. |
+| انتخاب | `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection` | `credit_kind` و `expected_evaluation_generation`؛ Offer را از سرور نمایش دهید. |
+| تأیید | `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm` | فقط `evaluation_generation` پذیرفته‌شده را بفرستید؛ بدون OTP خرید و بدون ترمینال. |
+
+یک لینک قابل‌استفادهٔ مجدد چند خرید مستقل می‌پذیرد. هر کلید در دامنهٔ مشتری و ریشهٔ لینک برای یک خرید است؛ در retry همان کلید و همان درخواست را بفرستید. پس از rotate خرید قبلی را با لینک تازه تکرار یا منتقل نکنید. خرید مستقل به کلید تازه نیاز دارد.
+
+کد و نسخهٔ واقعی طرح، تعداد و سررسید اقساط، نیاز به پرداخت اولیه، اصل و هزینهٔ هر قسط، مبلغ امروز، مبلغ کل و انقضا را از پاسخ سرور بگیرید. مقدار غایب تخمین زده نشود. رد یک محصول الزاماً رد دیگری نیست. در `reconfirm_required=true` نسخهٔ تازهٔ Offer را نشان دهید و برای نسل تازه تأیید صریح بگیرید. نمونهٔ درخواست انتخاب: `{"credit_kind":"pay_in_installments","expected_evaluation_generation":2}`. [نمونهٔ پاسخ در نسخهٔ انگلیسی](bnpl-frontend.en.md#payment-link-authenticated-customer-checkout-and-browser-return) است.
+
+اگر `payment_required` برقرار بود و Confirm نشانی `redirect_url` داد، مشتری را به آن هدایت کنید. مرورگر از Financial Core به `/checkout/{session_token}` برمی‌گردد. در صورت نیاز ورود عادی دوباره برقرار شود و پس از refresh وضعیت از مسیر احرازشده خوانده شود؛ توکن عمومی لینک یا حافظهٔ موقت تب لازم نیست. مسیرهای nested به همان نسخهٔ منبع اولیه وابسته‌اند. توکن‌ها به log یا analytics نروند. در `processing` نتیجهٔ GET ملاک است؛ بازگشت مرورگر نتیجهٔ مالی نیست. تکمیل Payment Link بعد از نتیجهٔ مرجع خودکار است و صفحهٔ Verify پذیرنده ندارد. ابطال یا انقضای لینک تعهد تازه را می‌بندد، نه مشاهدهٔ خرید، تطبیق دریافت وجه قبلاً مجاز یا بازپرداخت را. Offer تاریخی مجوز تأیید تازه نیست. پذیرش مرورگر و اتصال مشترک طبق [FRONTEND-001](../coordination/frontend/README.md#frontend-001) باز است.
 
 ## ۱۱. جدول مدیریت خطا و State در Frontend
 

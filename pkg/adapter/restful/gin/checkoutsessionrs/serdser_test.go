@@ -283,3 +283,31 @@ func TestFinancingPlanProjectionDoesNotGuessFromCountOrPaymentAction(t *testing.
 	})
 	require.Nil(t, legacy.FinancingPlan, "never fabricate an identity for a genuinely unversioned offer")
 }
+
+func TestHostedOfferResponse_DoesNotExposePaymentLinkOnlyFields(t *testing.T) {
+	t.Parallel()
+
+	raw, err := json.Marshal(toHostedExternalOfferResponse(checkoutsessionuc.Offer{
+		Outcome:                         checkoutsessionuc.ApprovedOfferOutcome,
+		AvailableCreditMinor:            250_000,
+		CustomerFinancingFeeAmountMinor: 15,
+		Installments: []checkoutsessionuc.OfferInstallment{{
+			InstallmentOrder: 1, PrincipalAmountMinor: 1000, BaseFeeAmountMinor: 15, TotalAmountMinor: 1015,
+		}},
+	}))
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "available_credit_minor")
+	require.NotContains(t, string(raw), "customer_financing_fee_amount_minor")
+	require.NotContains(t, string(raw), "principal_amount_minor")
+	require.NotContains(t, string(raw), "base_fee_amount_minor")
+	require.Contains(t, string(raw), `"total_amount_minor":1015`)
+
+	deny, err := json.Marshal(toHostedExternalOfferResponse(checkoutsessionuc.Offer{
+		Outcome: checkoutsessionuc.DeniedOfferOutcome,
+		Reason: &checkoutsessionuc.CreditKindPreviewReason{
+			Code: "CREDIT_NOT_ASSIGNED", MessageKey: "error.credit_not_assigned",
+		},
+	}))
+	require.NoError(t, err)
+	require.JSONEq(t, `{"outcome":"denied"}`, string(deny))
+}

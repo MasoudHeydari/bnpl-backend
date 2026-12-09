@@ -1,6 +1,7 @@
 package checkoutsessionrs
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin/binding"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
@@ -25,15 +27,11 @@ type hostedExternalVerificationResponse struct {
 	Destination string `json:"destination" example:"0912***4567"`
 }
 
-// hostedExternalGetResponse is the read-only hosted page projection.
-//
-// It includes the prepared offer so the customer can review terms before
-// Continue → START. It carries no customer ids, available_credit_minor,
-// customer_reference, internal UUID, or full phone.
-type hostedExternalCreditOptionSchema struct {
+// HostedCreditOptionSchema is the shared Hosted and Payment Link credit choice projection.
+type HostedCreditOptionSchema struct {
 	CreditKind           model.CreditKind               `json:"credit_kind" enums:"pay_in_installments,pay_next_month"`
 	Available            bool                           `json:"available" example:"true"`
-	Reason               *creditKindPreviewReasonSchema `json:"reason,omitempty"`
+	Reason               *CreditKindPreviewReasonSchema `json:"reason,omitempty"`
 	RemainingAmountMinor uint64                         `json:"remaining_amount_minor,omitempty" example:"500000000"`
 	SpendableAmountMinor uint64                         `json:"spendable_amount_minor,omitempty" example:"500000000"`
 	PurchaseAllowed      bool                           `json:"purchase_allowed" example:"true"`
@@ -41,11 +39,14 @@ type hostedExternalCreditOptionSchema struct {
 	InstallmentCount     int                            `json:"installment_count,omitempty" example:"4"`
 }
 
-type creditKindPreviewReasonSchema struct {
+// CreditKindPreviewReasonSchema carries only stable, localizable public reasons.
+type CreditKindPreviewReasonSchema struct {
 	Code    string `json:"code" example:"CREDIT_KIND_DISABLED"`
 	Message string `json:"message" example:"This merchant does not offer the selected credit kind." i18n:"localized"`
 }
 
+// hostedExternalGetResponse projects prepared terms without exposing customer
+// ids, internal checkout UUID, or the full phone number.
 type hostedExternalGetResponse struct {
 	CheckoutSessionID    string                             `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 	Status               model.CheckoutSessionStatus        `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
@@ -56,29 +57,31 @@ type hostedExternalGetResponse struct {
 	PreferredCreditKind  model.CreditKind                   `json:"preferred_credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
 	DefaultCreditKind    model.CreditKind                   `json:"default_credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
 	SelectedCreditKind   model.CreditKind                   `json:"selected_credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
-	CreditOptions        []hostedExternalCreditOptionSchema `json:"credit_options,omitempty"`
-	Offer                *hostedExternalOfferSchema         `json:"offer,omitempty"`
+	CreditOptions        []HostedCreditOptionSchema         `json:"credit_options,omitempty"`
+	Offer                *HostedOfferSchema                 `json:"offer,omitempty"`
 	Verification         hostedExternalVerificationResponse `json:"verification"`
 	ExpiresAt            time.Time                          `json:"expires_at"`
 }
 
-// hostedExternalOfferSchema is the unauthenticated Hosted External offer
-// projection. It deliberately omits account-level available_credit_minor:
-// the public checkout token is a locator, not authorization to read credit.
-type hostedExternalOfferSchema struct {
-	Outcome                        checkoutsessionuc.OfferOutcome `json:"outcome" enums:"approved,denied"`
-	CreditKind                     model.CreditKind               `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
-	FinancingPlan                  *FinancingPlanSchema           `json:"financing_plan,omitempty"`
-	RequestedAmountMinor           *uint64                        `json:"requested_amount_minor,omitempty"`
-	ApprovedFinancedAmountMinor    *uint64                        `json:"approved_financed_amount_minor,omitempty"`
-	RequiredDownPaymentAmountMinor *uint64                        `json:"required_down_payment_amount_minor,omitempty"`
-	Currency                       model.Currency                 `json:"currency,omitempty"`
-	OfferExpiresAt                 *time.Time                     `json:"offer_expires_at,omitempty"`
-	InstallmentCount               *int                           `json:"installment_count,omitempty"`
-	PayableNowAmountMinor          *uint64                        `json:"payable_now_amount_minor,omitempty"`
-	TotalPayableAmountMinor        *uint64                        `json:"total_payable_amount_minor,omitempty"`
-	Installments                   []OfferInstallmentSchema       `json:"installments,omitempty"`
-	CheckoutAction                 *CheckoutActionSchema          `json:"checkout_action,omitempty"`
+// HostedOfferSchema projects financing terms, not account-level available credit.
+// Payment Link may additionally disclose the frozen fee breakdown and safe
+// denial reason to the authenticated owner; the public hosted shape is unchanged.
+type HostedOfferSchema struct {
+	Reason                          *CreditKindPreviewReasonSchema `json:"reason,omitempty"`
+	CustomerFinancingFeeAmountMinor *uint64                        `json:"customer_financing_fee_amount_minor,omitempty"`
+	Outcome                         checkoutsessionuc.OfferOutcome `json:"outcome" enums:"approved,denied"`
+	CreditKind                      model.CreditKind               `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
+	FinancingPlan                   *FinancingPlanSchema           `json:"financing_plan,omitempty"`
+	RequestedAmountMinor            *uint64                        `json:"requested_amount_minor,omitempty"`
+	ApprovedFinancedAmountMinor     *uint64                        `json:"approved_financed_amount_minor,omitempty"`
+	RequiredDownPaymentAmountMinor  *uint64                        `json:"required_down_payment_amount_minor,omitempty"`
+	Currency                        model.Currency                 `json:"currency,omitempty"`
+	OfferExpiresAt                  *time.Time                     `json:"offer_expires_at,omitempty"`
+	InstallmentCount                *int                           `json:"installment_count,omitempty"`
+	PayableNowAmountMinor           *uint64                        `json:"payable_now_amount_minor,omitempty"`
+	TotalPayableAmountMinor         *uint64                        `json:"total_payable_amount_minor,omitempty"`
+	Installments                    []OfferInstallmentSchema       `json:"installments,omitempty"`
+	CheckoutAction                  *CheckoutActionSchema          `json:"checkout_action,omitempty"`
 }
 
 // hostedExternalConfirmRequest carries the verification code and the offer
@@ -100,7 +103,7 @@ type hostedExternalConfirmResponse struct {
 	Status               model.CheckoutSessionStatus `json:"status" enums:"open,confirming,processing,completed,canceled,expired,unavailable"`
 	ReconfirmRequired    bool                        `json:"reconfirm_required" example:"false"`
 	EvaluationGeneration int                         `json:"evaluation_generation" example:"2"`
-	Offer                *hostedExternalOfferSchema  `json:"offer,omitempty"`
+	Offer                *HostedOfferSchema          `json:"offer,omitempty"`
 	Contract             *confirmContractResponse    `json:"contract,omitempty"`
 	PaymentRequired      bool                        `json:"payment_required" example:"true"`
 	RedirectURL          string                      `json:"redirect_url,omitempty" example:"https://pay.example/session/abc"`
@@ -126,25 +129,9 @@ func toHostedExternalGetResponse(output checkoutsessionuc.GetExternalOutput) hos
 	}
 
 	if len(output.CreditOptions) > 0 {
-		options := make([]hostedExternalCreditOptionSchema, 0, len(output.CreditOptions))
+		options := make([]HostedCreditOptionSchema, 0, len(output.CreditOptions))
 		for _, option := range output.CreditOptions {
-			item := hostedExternalCreditOptionSchema{
-				CreditKind:           option.CreditKind,
-				Available:            option.Available,
-				RemainingAmountMinor: option.RemainingAmountMinor,
-				SpendableAmountMinor: option.SpendableAmountMinor,
-				PurchaseAllowed:      option.PurchaseAllowed,
-				FinancingPlan:        toFinancingPlan(option.FinancingPlan),
-				InstallmentCount:     option.InstallmentCount,
-			}
-			if option.Reason != nil {
-				item.Reason = &creditKindPreviewReasonSchema{
-					Code:    option.Reason.Code,
-					Message: option.Reason.MessageKey,
-				}
-			}
-
-			options = append(options, item)
+			options = append(options, projectHostedCreditOption(option))
 		}
 
 		resp.CreditOptions = options
@@ -158,10 +145,81 @@ func toHostedExternalGetResponse(output checkoutsessionuc.GetExternalOutput) hos
 	return resp
 }
 
-func toHostedExternalOfferResponse(offer checkoutsessionuc.Offer) hostedExternalOfferSchema {
+func projectHostedCreditOption(option checkoutsessionuc.CreditOption) HostedCreditOptionSchema {
+	return HostedCreditOptionSchema{
+		CreditKind:           option.CreditKind,
+		Available:            option.Available,
+		Reason:               projectCreditKindReason(option.Reason),
+		RemainingAmountMinor: option.RemainingAmountMinor,
+		SpendableAmountMinor: option.SpendableAmountMinor,
+		PurchaseAllowed:      option.PurchaseAllowed,
+		FinancingPlan:        toFinancingPlan(option.FinancingPlan),
+		InstallmentCount:     option.InstallmentCount,
+	}
+}
+
+func projectCreditKindReason(reason *checkoutsessionuc.CreditKindPreviewReason) *CreditKindPreviewReasonSchema {
+	if reason == nil {
+		return nil
+	}
+
+	return &CreditKindPreviewReasonSchema{Code: reason.Code, Message: reason.MessageKey}
+}
+
+// ProjectPaymentLinkCreditOption reuses the hosted plan projection with the
+// authenticated endpoint's localized business reason.
+func ProjectPaymentLinkCreditOption(ctx context.Context, option checkoutsessionuc.CreditOption) HostedCreditOptionSchema {
+	result := projectHostedCreditOption(option)
+	localizeCreditKindReason(ctx, result.Reason)
+
+	return result
+}
+
+func localizeCreditKindReason(ctx context.Context, reason *CreditKindPreviewReasonSchema) {
+	if reason == nil {
+		return
+	}
+
+	if message, err := resti18n.Localize(ctx, reason.Message, nil); err == nil && message != "" {
+		reason.Message = message
+	}
+}
+
+// ProjectPaymentLinkOffer extends the credit-safe Hosted presentation for the
+// authenticated owner. The fee amounts are projected from Core, not recalculated.
+func ProjectPaymentLinkOffer(
+	ctx context.Context,
+	offer checkoutsessionuc.Offer,
+	session model.CheckoutSession,
+) *HostedOfferSchema {
+	if offer.Outcome != checkoutsessionuc.ApprovedOfferOutcome && offer.Outcome != checkoutsessionuc.DeniedOfferOutcome {
+		return nil
+	}
+
+	result := toHostedExternalOfferResponse(offer)
+	if offer.Outcome == checkoutsessionuc.DeniedOfferOutcome {
+		result.CreditKind = session.SelectedCreditKind
+		result.RequestedAmountMinor = &session.RequestedAmountMinor
+		result.Currency = session.Currency
+		result.Reason = projectCreditKindReason(offer.Reason)
+		localizeCreditKindReason(ctx, result.Reason)
+
+		return &result
+	}
+
+	result.CustomerFinancingFeeAmountMinor = &offer.CustomerFinancingFeeAmountMinor
+	for i, row := range offer.Installments {
+		result.Installments[i].PrincipalAmountMinor = &row.PrincipalAmountMinor
+		result.Installments[i].BaseFeeAmountMinor = &row.BaseFeeAmountMinor
+	}
+
+	return &result
+}
+
+func toHostedExternalOfferResponse(offer checkoutsessionuc.Offer) HostedOfferSchema {
 	full := toOfferResponse(offer)
 
-	return hostedExternalOfferSchema{
+	return HostedOfferSchema{
 		Outcome:                        full.Outcome,
 		CreditKind:                     full.CreditKind,
 		FinancingPlan:                  full.FinancingPlan,
@@ -181,7 +239,7 @@ func toHostedExternalOfferResponse(offer checkoutsessionuc.Offer) hostedExternal
 func toHostedExternalConfirmResponse(output checkoutsessionuc.ConfirmOutput) hostedExternalConfirmResponse {
 	base := toConfirmResponse(output)
 
-	var offer *hostedExternalOfferSchema
+	var offer *HostedOfferSchema
 	if output.Offer.Outcome != "" {
 		safe := toHostedExternalOfferResponse(output.Offer)
 		offer = &safe

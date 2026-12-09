@@ -32,13 +32,12 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 				return mapLinkNotFound(fmt.Errorf("%s: load link: %w", op, err))
 			}
 
-			if link.ExternalMerchantID != input.ExternalMerchantID {
-				return linkOwnershipError(
-					fmt.Errorf("%s: link does not belong to merchant", op),
-				)
+			err = authorizeOutlet(input.ExternalMerchantID, input.OutletScope, link)
+			if err != nil {
+				return err
 			}
 
-			output = GetOutput{Link: toLinkView(link)}
+			output = GetOutput{Link: toLinkView(link, uc.clock.Now().UTC())}
 
 			return nil
 		},

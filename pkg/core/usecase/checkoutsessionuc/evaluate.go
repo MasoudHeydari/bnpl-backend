@@ -203,7 +203,11 @@ func (uc *UseCase) evaluateSession(
 	// projection. A concurrent denied evaluation may already have terminalized
 	// the session while this caller still holds an approved CreateOutput.
 	if updated.Status == model.UnavailableCheckoutSessionStatus {
-		return updated, Offer{Outcome: DeniedOfferOutcome}, nil
+		if offer.Outcome == DeniedOfferOutcome {
+			return updated, terminalDeniedOffer(offer.Reason), nil
+		}
+
+		return updated, terminalDeniedOffer(nil), nil
 	}
 
 	return updated, offer, nil
@@ -364,6 +368,17 @@ func (uc *UseCase) recordEvaluation(
 						return cerr.Conflict(fmt.Errorf("checkout evaluation was superseded before decision linkage"))
 					}
 
+					if locked.PurchaseChannel == model.PaymentLinkPurchaseChannel {
+						if err := uc.requirePaymentLinkSourceTx(ctx, tx, locked); err != nil {
+							return err
+						}
+
+						now = uc.clock.Now().UTC()
+						if locked.IsExpiredAt(now) {
+							return checkoutSessionExpiredError()
+						}
+					}
+
 					linked, linkErr := sessionQ.LinkDecision(
 						ctx,
 						locked.ID,
@@ -423,14 +438,14 @@ func (uc *UseCase) recordEvaluation(
 
 // offerFromDecision projects merchant-safe offer economics from a Decision.
 //
-// Reason codes are never returned to Partner/Hosted clients. A denied checkout
-// normally reports only that financing is unavailable. Capacity shortfalls
-// (NO_AVAILABLE_CREDIT) additionally keep AvailableCreditMinor so Partner
+// Internal reason codes never cross the transport boundary. A denied Partner
+// or Hosted checkout normally reports only that financing is unavailable. Capacity
+// shortfalls (NO_AVAILABLE_CREDIT) additionally keep AvailableCreditMinor so Partner
 // on_create SelectCreditKind can show the customer why financing was refused.
 func offerFromDecision(output decisionuc.CreateOutput, terms checkout.Terms) (Offer, error) {
 	outcome := offerOutcome(output.Decision.Outcome)
 	if outcome == DeniedOfferOutcome {
-		offer := Offer{Outcome: DeniedOfferOutcome}
+		offer := deniedOffer(output.Decision.ReasonCodes)
 		if shouldExposeAvailableCreditOnDenial(output.Decision.ReasonCodes) {
 			offer.AvailableCreditMinor = output.AvailableCreditMinor
 			offer.ExposeAvailableCredit = true
@@ -462,18 +477,90 @@ func offerFromDecision(output decisionuc.CreateOutput, terms checkout.Terms) (Of
 	offer.PayableNowAmountMinor = schedule.PayableNowAmountMinor
 	offer.TotalPayableAmountMinor = schedule.TotalPayableAmountMinor
 
-	installments := make([]OfferInstallment, 0, len(schedule.Installments))
-	for _, row := range schedule.Installments {
-		installments = append(installments, OfferInstallment{
-			InstallmentOrder: row.InstallmentOrder,
-			DueAt:            row.DueAt,
-			TotalAmountMinor: row.TotalAmountMinor,
+	if err := attachOfferSchedule(&offer, schedule.Installments); err != nil {
+		return Offer{}, err
+	}
+
+	return offer, nil
+}
+
+func attachOfferSchedule(offer *Offer, installments []model.Installment) error {
+	const op = "checkoutsessionuc.attachOfferSchedule"
+
+	offer.Installments = make([]OfferInstallment, 0, len(installments))
+	for _, row := range installments {
+		fee, err := model.AddAmountMinor(offer.CustomerFinancingFeeAmountMinor, row.BaseFeeAmountMinor)
+		if err != nil {
+			return fmt.Errorf("%s: sum installment financing fees: %w", op, err)
+		}
+
+		offer.CustomerFinancingFeeAmountMinor = fee
+		offer.Installments = append(offer.Installments, OfferInstallment{
+			InstallmentOrder:     row.InstallmentOrder,
+			DueAt:                row.DueAt,
+			PrincipalAmountMinor: row.PrincipalAmountMinor,
+			BaseFeeAmountMinor:   row.BaseFeeAmountMinor,
+			TotalAmountMinor:     row.TotalAmountMinor,
 		})
 	}
 
-	offer.Installments = installments
+	return nil
+}
 
-	return offer, nil
+func deniedOffer(reasonCodes []string) Offer {
+	return Offer{Outcome: DeniedOfferOutcome, Reason: checkoutOfferDenialReason(reasonCodes)}
+}
+
+func terminalDeniedOffer(reason *CreditKindPreviewReason) Offer {
+	if reason == nil {
+		reason = checkoutPreviewDenial(nil)
+	}
+
+	return Offer{Outcome: DeniedOfferOutcome, Reason: reason}
+}
+
+func checkoutOfferDenialReason(reasonCodes []string) *CreditKindPreviewReason {
+	if len(reasonCodes) != 1 {
+		return checkoutPreviewDenial(nil)
+	}
+
+	switch reasonCodes[0] {
+	case model.MerchantCreditKindNotEnabledDecisionReason:
+		return &CreditKindPreviewReason{Code: "CREDIT_KIND_DISABLED", MessageKey: "error.credit_kind_not_enabled"}
+
+	case model.MonthlyPreviousCycleUnpaidDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.MonthlyPreviousCycleUnpaidDecisionReason,
+			MessageKey: "error.monthly_previous_cycle_unpaid",
+		}
+
+	case model.RequestedAmountExceedsMerchantLimitDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.RequestedAmountExceedsMerchantLimitDecisionReason,
+			MessageKey: "error.checkout_merchant_purchase_limit_exceeded",
+		}
+
+	case model.RequestedAmountExceedsSupportedRangeDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.RequestedAmountExceedsSupportedRangeDecisionReason,
+			MessageKey: "error.requested_amount_exceeds_supported_range",
+		}
+
+	case model.InstallmentCountNotSupportedDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.InstallmentCountNotSupportedDecisionReason,
+			MessageKey: "error.checkout_installment_schedule_unavailable",
+		}
+
+	case model.FinancedAmountTooSmallForInstallmentCountDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.FinancedAmountTooSmallForInstallmentCountDecisionReason,
+			MessageKey: "error.checkout_amount_too_small_for_schedule",
+		}
+
+	default:
+		return checkoutPreviewDenial(reasonCodes)
+	}
 }
 
 func attachOfferFinancingIdentity(offer *Offer, terms checkout.Terms) {

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cache"
@@ -22,18 +23,18 @@ const (
 // ResolveRateLimitConfig tunes public ResolvePublic abuse controls via
 // cache.Cache.Increment (ADR 0010). Noop cache cannot enforce limits.
 type ResolveRateLimitConfig struct {
-	// Enabled turns on token-keyed resolve rate limiting.
+	// Enabled turns on use-case resolve rate limiting.
 	Enabled bool
 
-	// RequestsPerWindow is the maximum successful Increment count per token
+	// RequestsPerWindow is the maximum resolve attempts per usable token
 	// fingerprint within Window.
 	RequestsPerWindow int
 
 	// Window is the fixed TTL window applied on first Increment for a key.
 	Window time.Duration
 
-	// ClientEnabled turns on an optional secondary bucket keyed by a
-	// gateway-injected trusted client address (never raw X-Forwarded-For alone).
+	// ClientEnabled requires a gateway-proven client IP and caps its requests
+	// before any token lookup. Production enables this control.
 	ClientEnabled bool
 
 	// ClientRequestsPerWindow caps resolve attempts per trusted client key.
@@ -122,7 +123,7 @@ func (c ResolveRateLimitConfig) Validate() error {
 		return fmt.Errorf("%s: client_window must be positive when client limiting is enabled", op)
 	}
 
-	if c.TrustedProxyProof == "" {
+	if strings.TrimSpace(c.TrustedProxyProof) == "" {
 		return fmt.Errorf("%s: trusted_proxy_proof is required when client limiting is enabled", op)
 	}
 

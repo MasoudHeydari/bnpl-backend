@@ -381,6 +381,23 @@ func checkoutVerificationDeadlinePassedError(cause error) error {
 	)
 }
 
+// paymentLinkCheckoutConflictError describes incompatible terms for a scoped key.
+func paymentLinkCheckoutConflictError(cause error) error {
+	const messageKey = "error.idempotency_key_conflicts_with_an_existing_request"
+
+	return cerr.NewPublic(
+		cerr.CodeIdempotencyConflict,
+		messageKey,
+		cause,
+		cerr.Details{
+			Fields: []string{"idempotency_key"},
+			Violations: []cerr.Violation{
+				{Code: "IDEMPOTENCY_CONFLICT", MessageKey: messageKey, Fields: []string{"idempotency_key"}},
+			},
+		},
+	)
+}
+
 // merchantOrderConflictError reports a reused merchant order reference carrying
 // different commercial terms. The stored session is never mutated.
 func merchantOrderConflictError(cause error) error {

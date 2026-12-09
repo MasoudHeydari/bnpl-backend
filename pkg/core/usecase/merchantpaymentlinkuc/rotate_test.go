@@ -14,6 +14,7 @@ import (
 func rotateInput(h *harness, linkID model.MerchantPaymentLinkID, key string, grace *time.Duration) RotateInput {
 	return RotateInput{
 		ExternalMerchantID: h.merchantID,
+		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 		LinkID:             linkID,
 		GracePeriod:        grace,
 		IdempotencyKey:     key,

@@ -2,6 +2,7 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -471,6 +472,25 @@ func (uc *UseCase) claimConfirmingWithSaga(
 
 			if err := evidence.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
 				return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify merchant admission: %w", op, err))
+			}
+
+			if locked.PurchaseChannel == model.PaymentLinkPurchaseChannel {
+				if locked.MerchantPaymentLinkID == nil || locked.MerchantPaymentLinkID.IsZero() {
+					return newCheckoutNotAllowedError(fmt.Errorf("%s: missing payment link source", op))
+				}
+
+				if err := uc.paymentLinkAdmission.CheckUsable(ctx, tx, *locked.MerchantPaymentLinkID, profile, outlet); err != nil {
+					if errors.Is(err, merchantadmission.ErrDenied) {
+						return newCheckoutNotAllowedError(err)
+					}
+
+					return err
+				}
+
+				now = uc.clock.Now().UTC()
+				if locked.IsExpiredAt(now) {
+					return checkoutSessionExpiredError()
+				}
 			}
 
 			claimed, startedSagaID, startErr := uc.startConfirmSagaTx(ctx, tx, locked, now)

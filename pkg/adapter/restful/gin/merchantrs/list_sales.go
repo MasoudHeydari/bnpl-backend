@@ -12,7 +12,8 @@ import (
 // ListSales handles GET /api/v1/merchant/sales.
 //
 //	@Summary		List merchant sales
-//	@Description	Returns active BNPL sales (contracts with status=active) for the authenticated merchant.
+//	@Description	Returns successfully completed BNPL sales for the authenticated merchant within current outlet scope.
+//	@Description	Status reflects current contract servicing; checkout_completed_at and completion_method describe the historical sale.
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
 //	@Description	Newest sales first (created_at DESC, id DESC). Empty list is 200, not 404.
 //	@Description	Supports both keyset and page-number pagination via pagination=keyset|page (default keyset).

@@ -62,8 +62,7 @@ static_resources:
 
                           # Request
                           method: "%REQ(:METHOD)%"
-                          path: "%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%"
-                          full_url: "%REQ(:SCHEME)%://%REQ(:AUTHORITY)%%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%"
+                          path: "%DYNAMIC_METADATA(bnpl.safe_access_log:path)%"
                           protocol: "%PROTOCOL%"
                           authority: "%REQ(:AUTHORITY)%"
                           scheme: "%REQ(:SCHEME)%"
@@ -74,7 +73,6 @@ static_resources:
 
                           # Request headers useful for debugging
                           host: "%REQ(HOST)%"
-                          referer: "%REQ(REFERER)%"
                           accept: "%REQ(ACCEPT)%"
                           accept_language: "%REQ(ACCEPT-LANGUAGE)%"
                           content_length: "%REQ(CONTENT-LENGTH)%"
@@ -913,10 +911,32 @@ static_resources:
                             return string.match(bare, "^/api/v%d+/customer%-credit") ~= nil
                           end
 
+                          -- Log a query-free path, never the raw request URI or Referer.
+                          -- If a preceding filter rejects the request, this field is absent.
+                          local function set_safe_access_log_path(request_handle, headers)
+                            local path = string.match(headers:get(":path") or "", "^[^?]*")
+                            if path == nil then
+                              return
+                            end
+
+                            path = string.gsub(path, "%%(%x%x)", function(byte)
+                              return string.char(tonumber(byte, 16))
+                            end)
+                            if string.find(path, "/payment/links", 1, true) ~= nil
+                                or string.find(path, "/mpl_", 1, true) ~= nil then
+                              path = "/payment/links/[REDACTED]"
+                            elseif string.find(path, "/cs_", 1, true) ~= nil then
+                              path = "/checkout-sessions/[REDACTED]"
+                            end
+
+                            request_handle:streamInfo():dynamicMetadata():set("bnpl.safe_access_log", "path", path)
+                          end
+
                           function envoy_on_request(request_handle)
                             -- Request bodies are not read or logged: they carry passwords, OTP codes
                             -- and identity numbers, and buffering them breaks document uploads.
                             local headers = request_handle:headers()
+                            set_safe_access_log_path(request_handle, headers)
 
                             -- Caller-supplied trusted headers are never forwarded.
                             remove_trusted_headers(headers)

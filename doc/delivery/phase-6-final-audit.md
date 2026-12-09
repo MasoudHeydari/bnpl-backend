@@ -1,5 +1,7 @@
 # Phase 6 FINAL AUDIT — Merchant Payment Links (source + tests)
 
+> Historical pre-remediation audit. Its verdict is superseded for the current candidate by the [independent review remediation report](phase-6-independent-review.md).
+
 **Date:** 2026-03-07  
 **Scope:** Phase 6 payment-link delivery only (no Phase 7).  
 **Inputs:** `doc/delivery/phase-6-payment-links.md`, `doc/architecture/payment-link.md`,

@@ -2,7 +2,6 @@ package merchant_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -39,7 +38,7 @@ func TestAdmitPaymentLinkCreateFailClosedOnMismatchedOutlet(t *testing.T) {
 		presenceID,
 	)
 	require.Error(t, err)
-	require.True(t, errors.Is(err, merchant.ErrPaymentLinkCreateNotAllowed))
+	require.NotErrorIs(t, err, merchant.ErrPaymentLinkCreateNotAllowed)
 }
 
 func TestAdmitPaymentLinkCreateAllowsAttributableActivePresence(t *testing.T) {

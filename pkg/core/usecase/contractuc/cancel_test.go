@@ -130,6 +130,7 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 		newTestObserver(t),
 		testManagedPolicies(t, d.clock),
 		contractfixture.Admission{},
+		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 		contractfixture.Settlement{},
 		contractfixture.NoHostedCheckout{},
 	)

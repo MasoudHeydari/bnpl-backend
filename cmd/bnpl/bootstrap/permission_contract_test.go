@@ -327,6 +327,24 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodGet,
+			GinPath:     "/api/v1/payment/links/checkout/sessions/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/payment/links/checkout/sessions/{session_token}",
+			Permission:  permission.CheckoutSessionsReadSelf,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/payment/links/checkout/sessions/" + uuid.NewString() + "/selection",
+			SwaggerPath: "/api/v1/payment/links/checkout/sessions/{session_token}/selection",
+			Permission:  permission.CheckoutSessionsStartSelf,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/payment/links/checkout/sessions/" + uuid.NewString() + "/confirm",
+			SwaggerPath: "/api/v1/payment/links/checkout/sessions/{session_token}/confirm",
+			Permission:  permission.CheckoutSessionsStartSelf,
+		},
+		{
+			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/policy/families",
 			SwaggerPath: "/api/v1/admin/policy/families",
 			Permission:  permission.PoliciesReadAny,

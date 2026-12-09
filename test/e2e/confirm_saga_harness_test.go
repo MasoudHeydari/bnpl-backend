@@ -38,6 +38,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/sagaexecutoruc"
 	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
@@ -99,6 +100,7 @@ func (f fixedCustomerResolver) ResolveByMobile(
 	return extcustomer.ResolveByMobileOutput{
 		ExternalCustomerID: f.externalCustomerID,
 		Status:             extcustomer.ActiveStatus,
+		NationalCode:       fixtureNationalCode(f.externalCustomerID),
 	}, nil
 }
 
@@ -114,6 +116,7 @@ type confirmSagaHarness struct {
 	logger            corelog.Logger
 	fingerprintHasher fingerprint.Hasher
 	repos             bootstrap.Repos
+	managedStore      *managedpolicyfixture.Store
 
 	CheckoutSession            *checkoutsessionuc.UseCase
 	OTP                        *otpusecase.UseCase
@@ -179,12 +182,26 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 
 	// Dev/test uses an explicit fixture Runtime seeded with the compiled
 	// terms; production wiring is database-backed and never falls back.
-	managedRuntime := managedpolicyfixture.NewRuntime(
-		t,
-		fixedClock,
+	managedStore := managedpolicyfixture.NewStore()
+	for _, seed := range []managedpolicyfixture.Option{
 		managedpolicyfixture.WithCheckout(checkoutPolicies, checkoutcatalog.DefaultRef()),
 		managedpolicyfixture.WithCollections(fixedClock.BusinessLocation()),
+		managedpolicyfixture.WithCustomerFinancingFee(0, 0),
+	} {
+		require.NoError(t, seed(managedStore))
+	}
+
+	policyRegistry, err := managedpolicyfixture.Registry()
+	require.NoError(t, err)
+
+	managedRuntime, err := policymanagementuc.NewRuntime(
+		managedStore,
+		policyRegistry,
+		fixedClock,
+		repos.CheckoutDecisionAllocation,
+		repos.FinancingPlan,
 	)
+	require.NoError(t, err)
 
 	decisionUC, err := cfg.NewDecisionUseCase(
 		pool,
@@ -253,6 +270,15 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	)
 	require.NoError(t, err)
 
+	linkAdmission, err := merchantadmission.NewPaymentLinkGuard(
+		repos.MerchantPaymentLink,
+		repos.MerchantOutlet,
+		repos.MerchantPresence,
+		sagaHarnessUnavailablePresence{},
+		fixedClock,
+	)
+	require.NoError(t, err)
+
 	hostedExpiry := contractuc.NewHostedCheckoutExpiryLink()
 	contractUC, err := cfg.NewContractUseCase(
 		pool,
@@ -282,6 +308,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		contractObserver,
 		managedRuntime,
 		admission,
+		linkAdmission,
 		settlement,
 		hostedExpiry,
 	)
@@ -378,6 +405,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		otpUC,
 		allowNewCheckoutReference{},
 		repos.MerchantReferenceVersions,
+		linkAdmission,
 		repos.Saga,
 		sagaExecutor,
 		confirmationSagaDefinition,
@@ -426,6 +454,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		logger:                     infra.Logger,
 		fingerprintHasher:          infra.FingerprintHasher,
 		repos:                      repos,
+		managedStore:               managedStore,
 		CheckoutSession:            checkoutUC,
 		OTP:                        otpUC,
 		PaymentResult:              paymentResultUC,
@@ -714,4 +743,14 @@ func (h *confirmSagaHarness) recoverStale() checkoutsessionuc.RecoverStaleConfir
 	}
 
 	return output
+}
+
+type sagaHarnessUnavailablePresence struct{}
+
+func (sagaHarnessUnavailablePresence) GetPresence(
+	_ context.Context,
+	_ model.ExternalMerchantID,
+	_ model.ExternalMerchantPresenceID,
+) (extmerchant.PresenceRef, error) {
+	return extmerchant.PresenceRef{}, extmerchant.ErrBlocked
 }
