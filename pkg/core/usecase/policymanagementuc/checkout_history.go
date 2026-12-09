@@ -86,7 +86,12 @@ func (r *Runtime) HistoricalCheckoutForDecision(ctx context.Context, scope repo.
 		return nil, cerr.ServiceUnavailable(fmt.Errorf("%s: resolve frozen business rule: %w", op, err))
 	}
 
-	return evaluator.Bind(version, rule.FinancingMode)
+	bound, err := evaluator.Bind(version, rule.FinancingMode)
+	if err != nil {
+		return nil, err
+	}
+
+	return bindCheckoutPlanPresentation(bound, freeze.FinancingPlanCode, version), nil
 }
 
 // ReadCheckoutForDecision is the connection-owning form for callers outside a

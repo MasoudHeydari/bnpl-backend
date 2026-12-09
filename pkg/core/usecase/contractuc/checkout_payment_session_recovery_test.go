@@ -156,6 +156,7 @@ func TestEnsureCheckoutPaymentSession_RecoversFromReconciliationRequired(t *test
 	)
 	deps := newCheckoutSessionDeps(t, now)
 	uc := deps.newUseCase(t)
+	uc.merchantSettlement = quoteGateTestSettlement{t: t}
 
 	contractID := model.ContractID(uuid.New())
 	customerID := model.CustomerID(uuid.New())
@@ -179,21 +180,22 @@ func TestEnsureCheckoutPaymentSession_RecoversFromReconciliationRequired(t *test
 	tenantID := uuid.NewString()
 	contextID := uuid.NewString()
 	attempt := model.PaymentAttempt{
-		ID:                              model.PaymentAttemptID(uuid.New()),
-		ContractID:                      contractID,
-		Purpose:                         model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
-		State:                           model.ReconciliationRequiredPaymentAttemptState,
-		ReconciliationReason:            &reason,
-		AmountMinor:                     1000,
-		Currency:                        model.IRRCurrency,
-		Channel:                         model.GatewayPaymentChannel,
-		SuccessReturnURL:                &returnURL,
-		FailureReturnURL:                &returnURL,
-		CancelReturnURL:                 &returnURL,
-		TenantID:                        &tenantID,
-		ContextID:                       &contextID,
-		FinancialCollectionObligationID: &obligationID,
-		IdempotencyKey:                  "bnpl:contract:" + contractID.String() + ":checkout-payment",
+		ID:                                 model.PaymentAttemptID(uuid.New()),
+		ContractID:                         contractID,
+		Purpose:                            model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
+		State:                              model.ReconciliationRequiredPaymentAttemptState,
+		ReconciliationReason:               &reason,
+		AmountMinor:                        1000,
+		Currency:                           model.IRRCurrency,
+		Channel:                            model.GatewayPaymentChannel,
+		SuccessReturnURL:                   &returnURL,
+		FailureReturnURL:                   &returnURL,
+		CancelReturnURL:                    &returnURL,
+		TenantID:                           &tenantID,
+		ContextID:                          &contextID,
+		FinancialCollectionObligationID:    &obligationID,
+		FinancialSessionCreateAttemptCount: 1,
+		IdempotencyKey:                     "bnpl:contract:" + contractID.String() + ":checkout-payment",
 		Items: []model.PaymentAttemptItem{{
 			ItemType:    model.PrincipalPaymentAttemptItemType,
 			SourceID:    contractID.UUID(),
@@ -236,7 +238,7 @@ func TestEnsureCheckoutPaymentSession_RecoversFromReconciliationRequired(t *test
 	deps.paymentAttempt.EXPECT().Tx(deps.tx).Return(deps.paymentAttemptTx).Once()
 	deps.paymentAttemptTx.EXPECT().LockByID(ctx, attempt.ID).Return(attempt, nil).Once()
 	reserved := attempt
-	reserved.FinancialSessionCreateAttemptCount = 1
+	reserved.FinancialSessionCreateAttemptCount = 2
 	deps.paymentAttemptTx.EXPECT().IncrementFinancialSessionCreateAttemptCount(
 		ctx,
 		attempt.ID,

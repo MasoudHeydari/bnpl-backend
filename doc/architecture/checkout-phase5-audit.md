@@ -9,7 +9,9 @@ Inputs: `tmp/06_PHASE_5_CHECKOUT.fa.md`, `tmp/08_CROSS_CUTTING_RULES.fa.md`,
 `doc/api-consolidation-prerequisites.md`, `AGENTS.md` (identity boundaries).
 Baseline: `HEAD = d7ffa36c Phase 4`.
 
-## Implementation status — **COMPLETE**
+## Historical implementation status
+
+This section records the original delivery. See [the independent remediation](../delivery/phase-5-independent-review.md) for the current finding-by-finding state.
 
 Locked answers: **Q1=C**, **Q2=yes**, **Q3=B**, **Q4=A**. Delivery:
 [`../delivery/phase-5-checkout.md`](../delivery/phase-5-checkout.md).

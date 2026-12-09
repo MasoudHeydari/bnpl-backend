@@ -92,8 +92,10 @@ func (uc *UseCase) GetExternal(ctx context.Context, input GetExternalInput) (Get
 	}
 
 	// Revalidate CRS ownership before disclosing credit options or Offer.
+	var ownership boundExternalMobileOwnership
 	if session.CustomerID != nil && !session.CustomerID.IsZero() {
-		if err := uc.ensureBoundSessionMobileOwnership(ctx, session); err != nil {
+		ownership, err = uc.revalidateBoundExternalMobileOwnership(ctx, session)
+		if err != nil {
 			return GetExternalOutput{}, err
 		}
 	}
@@ -101,7 +103,7 @@ func (uc *UseCase) GetExternal(ctx context.Context, input GetExternalInput) (Get
 	if session.CustomerID != nil && !session.CustomerID.IsZero() &&
 		session.Status.AllowsCustomerContinuation() &&
 		!session.IsExpiredAt(uc.clock.Now().UTC()) {
-		previews, previewErr := uc.buildCreditKindsPreview(ctx, session)
+		previews, previewErr := uc.buildCreditKindsPreview(ctx, session, ownership.ExternalCustomerID)
 		if previewErr != nil {
 			return GetExternalOutput{}, previewErr
 		}
@@ -115,7 +117,7 @@ func (uc *UseCase) GetExternal(ctx context.Context, input GetExternalInput) (Get
 				RemainingAmountMinor: preview.RemainingAmountMinor,
 				SpendableAmountMinor: preview.SpendableAmountMinor,
 				PurchaseAllowed:      preview.Available,
-				RepaymentPlan:        preview.RepaymentPlan,
+				FinancingPlan:        preview.FinancingPlan,
 				InstallmentCount:     preview.InstallmentCount,
 			}
 			options = append(options, option)

@@ -28,10 +28,10 @@ BNPL now maintains **two independent credit products**. Their balances, eligibil
 
 | Credit kind | Meaning | Repayment plan label | Typical schedule |
 | --- | --- | --- | --- |
-| `pay_in_installments` | Installment credit account | `pay_in_3` or `pay_in_4` (from the customer's governing Checkout Policy) | 3 (Checkout Policy **v2**) or 4 (Checkout Policy **v1**) installments |
+| `pay_in_installments` | Installment credit account | Exact plan code and version | Read terms of the returned plan; examples are not exhaustive |
 | `pay_next_month` | Monthly / deferred credit account | **None** — no `pay_in_N` label | Single installment due at **00:00 Asia/Tehran on day 1 of the next Jalali month** after contract activation (Checkout Policy **v3**) |
 
-**`credit_kind` ≠ `repayment_plan`.** Kind selects the credit account. Plan is only a projection of installment-policy length. Monthly credit keeps `installment_count=1` and omits `repayment_plan`.
+**`credit_kind` ≠ `financing_plan`.** A CreditKind selects the independent account; the API projects the server-selected FinancingPlan code, version, installment count and initial-payment requirement. Monthly is a single payment and can have its own exact plan summary.
 
 **Active financing rule (launch):** full-financing-only. If available credit for the selected product cannot cover the whole purchase, the decision/offer is **denied**. Catalogued upfront-difference and excess-financing rules exist but are **inactive** — do not build UI for partial upfront top-up as a production path.
 
@@ -350,7 +350,7 @@ Per-item `result`: `created` | `already_assigned` | `pending` | `denied`. A pend
 
 **With `?credit_kind=…`:** legacy single-product response (`result`, `credit_limit_decision`, optional `credit_limit`) without the aggregate `credits[]` wrapper. `201` for a new grant, `202` for a new pending request, `200` for replay or rejection.
 
-Checkout Policy resolves an ordered FinancingPlan list server-side. Frontend must not hard-code plan length — read returned `financing_plan` / schedule fields where exposed (legacy `repayment_plan` labels may still appear on older customer list DTOs).
+Checkout Policy resolves an ordered FinancingPlan list server-side. Frontend must not hard-code plan length — read returned `financing_plan` / schedule fields where exposed (never infer plan identity from the count).
 
 ## 6. Purchase checkout: Partner Session + Hosted (online and POS)
 
@@ -388,8 +388,8 @@ return is never activation — FC is authoritative.
 
 ### Dashboard reads
 
-- `GET /api/v1/contracts` returns **active/canceling** contracts. Each item includes `credit_kind` and optional `repayment_plan` (`pay_in_3` / `pay_in_4`; omitted for monthly), plus `id`, merchant profile/branch IDs, `requested_amount_minor`, `currency`, `installment_count`, `status`, `created_at`.
-- `GET /api/v1/contracts/{contract_id}/installments` returns a **single object** including `credit_kind`, optional `repayment_plan`, `installment_count`, `installments[]`, and nullable `next_payable_installment`. Monthly contracts have one installment.
+- `GET /api/v1/contracts` returns **active/canceling** contracts. Each item includes `credit_kind` and optional frozen `financing_plan`, plus `id`, merchant profile/branch IDs, `requested_amount_minor`, `currency`, `installment_count`, `status`, `created_at`.
+- `GET /api/v1/contracts/{contract_id}/installments` returns a **single object** including `credit_kind`, optional frozen `financing_plan`, `installment_count`, `installments[]`, and nullable `next_payable_installment`. Monthly contracts have one installment.
 - `GET /api/v1/installments` returns **an object**: `data.installments[]` and `data.repayment` (customer-wide). Repayment summary includes `due_installments[]`, `due_count`, `unpaid_count`, nullable `next_payable`, and `has_pending_payment`. Items expose server amounts such as `customer_payable_amount_minor` (nullable when unknown), `principal_amount_minor`, `late_fee_amount_minor`, `grace_period_days`, `payment_block_reason`, and `has_pending_payment`.
 - `GET /api/v1/payments` returns finalized attempts only (`succeeded` / `failed` / `canceled`); in-progress attempts are omitted.
 
@@ -669,7 +669,7 @@ The receiving merchant webpage must treat the return as UX only and ask its own 
 - [ ] Hosted Checkout uses public token and OTP only, not merchant terminal credentials or dashboard JWT.
 - [ ] Response parser distinguishes success `{data,meta}` from top-level error `{code,message,trace_id,details?}`.
 - [ ] All POSTs use correct idempotency policy and bounded retries; ambiguous financial operations remain pending until backend verification.
-- [ ] Dual credit cards never combine balances; `credit_kind` and optional `repayment_plan` render correctly.
+- [ ] Dual credit cards never combine balances; `credit_kind` and optional `financing_plan` render correctly.
 - [ ] All-products vs `?credit_kind=` response shapes use separate parsers.
 - [ ] Credit statuses `not_assigned` / `expired` / `active` and `credit_usage` are distinct UI states.
 - [ ] Full-financing-only launch behavior: no invented partial-upfront checkout path.

@@ -98,7 +98,7 @@ func toGetResponse(output customeraccountuc.GetContractInstallmentsOutput) getRe
 		RequestedAmountMinor:   output.RequestedAmountMinor,
 		Currency:               output.Currency,
 		CreditKind:             output.CreditKind,
-		FinancingPlan:          financingPlanFromContract(output.FinancingPlanCode, output.InstallmentCount),
+		FinancingPlan:          financingPlanFromContract(output.FinancingPlan),
 		InstallmentCount:       output.InstallmentCount,
 		Status:                 output.Status,
 		CreatedAt:              output.CreatedAt,

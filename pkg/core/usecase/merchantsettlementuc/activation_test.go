@@ -53,7 +53,7 @@ func TestActivation_AbanPurchaseSettlesNetOnAzarFifth(t *testing.T) {
 	require.Len(t, h.installments(), 1)
 }
 
-func TestQuoteActivation_FailsClosedWhenFinancialCoreFeeIsNotEnabled(t *testing.T) {
+func TestFreezeOrigination_FailsClosedWhenFinancialCoreFeeIsNotEnabled(t *testing.T) {
 	t.Parallel()
 
 	h := newHarness(t, settlementAzarFifth)
@@ -61,10 +61,27 @@ func TestQuoteActivation_FailsClosedWhenFinancialCoreFeeIsNotEnabled(t *testing.
 	settings.FinancialCoreFeeEnabled = false
 	uc := h.useCase(settings)
 
-	require.NoError(t, uc.FreezeOriginationTx(context.Background(), fakeTx{}, h.contract))
-	_, err := uc.QuoteActivation(context.Background(), h.contract)
+	err := uc.FreezeOriginationTx(context.Background(), fakeTx{}, h.contract)
 	require.ErrorIs(t, err, ErrFinancialCoreFeeNotEnabled)
 	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable))
+	require.Empty(t, h.store.commissions)
+	require.Empty(t, h.store.plans)
+}
+
+func TestQuoteActivation_FailsClosedAfterFinancialCoreFeeIsDisabled(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	h := newHarness(t, settlementAzarFifth)
+	settings := defaultSettings("worker-a")
+	require.NoError(t, h.useCase(settings).FreezeOriginationTx(ctx, fakeTx{}, h.contract))
+	pinned := h.store.quotes[h.contract.ID]
+
+	settings.FinancialCoreFeeEnabled = false
+	_, err := h.useCase(settings).QuoteActivation(ctx, h.contract)
+	require.ErrorIs(t, err, ErrFinancialCoreFeeNotEnabled)
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable))
+	require.Equal(t, pinned, h.store.quotes[h.contract.ID])
 	require.Empty(t, h.store.commissions)
 	require.Empty(t, h.store.plans)
 }

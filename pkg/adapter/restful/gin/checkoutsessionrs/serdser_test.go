@@ -251,3 +251,35 @@ func assertNoExternalPaymentLeak(t *testing.T, raw string) {
 		)
 	}
 }
+
+func TestFinancingPlanProjectionDoesNotGuessFromCountOrPaymentAction(t *testing.T) {
+	t.Parallel()
+
+	one := model.FinancingPlanPresentation{
+		Code: "first_plan", Version: 2, InstallmentCount: 6, InitialPaymentRequired: true,
+	}
+	two := model.FinancingPlanPresentation{
+		Code: "second_plan", Version: 4, InstallmentCount: 6,
+	}
+	offer := toOfferResponse(checkoutsessionuc.Offer{
+		Outcome: checkoutsessionuc.ApprovedOfferOutcome, FinancingPlan: one,
+	})
+	require.NotNil(t, offer.FinancingPlan)
+	require.Equal(t, "first_plan", offer.FinancingPlan.Code)
+	require.Equal(t, 2, offer.FinancingPlan.Version)
+	require.True(t, offer.FinancingPlan.InitialPaymentRequired)
+	require.Equal(t, 6, offer.FinancingPlan.InstallmentCount)
+
+	other := toFinancingPlan(two)
+	require.NotNil(t, other)
+	require.Equal(t, "second_plan", other.Code)
+	require.Equal(t, 4, other.Version)
+	require.False(t, other.InitialPaymentRequired)
+	require.Equal(t, 6, other.InstallmentCount)
+
+	legacy := toOfferResponse(checkoutsessionuc.Offer{
+		Outcome: checkoutsessionuc.ApprovedOfferOutcome, CreditKind: model.PayNextMonthCreditKind,
+		InstallmentCount: 1,
+	})
+	require.Nil(t, legacy.FinancingPlan, "never fabricate an identity for a genuinely unversioned offer")
+}

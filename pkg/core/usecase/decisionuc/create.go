@@ -891,22 +891,20 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 		return err
 	}
 
-	if guarantees, ok := uc.newCreditUsageGuard.(purchasegate.GuaranteeEvidenceResolver); ok {
-		guaranteeID, guardErr := guarantees.ResolveGuaranteeForCheckout(
-			ctx,
-			tx,
-			customerID,
-			input.Currency,
-			now,
-		)
-		if guardErr != nil {
-			return guardErr
-		}
+	guaranteeID, guardErr := uc.newCreditUsageGuard.ResolveGuaranteeForCheckout(
+		ctx,
+		tx,
+		customerID,
+		input.Currency,
+		now,
+	)
+	if guardErr != nil {
+		return guardErr
+	}
 
-		agreementFreeze.GuaranteeAgreementID = guaranteeID
-		if guaranteeID != nil {
-			checkoutEvidence.Facts["organizational_guarantee_agreement_id"] = guaranteeID.String()
-		}
+	agreementFreeze.GuaranteeAgreementID = guaranteeID
+	if guaranteeID != nil {
+		checkoutEvidence.Facts["organizational_guarantee_agreement_id"] = guaranteeID.String()
 	}
 
 	allocation, err := allocationQ.Create(

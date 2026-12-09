@@ -2,10 +2,10 @@ package checkoutsessionuc
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // validationError builds a single-field public validation error. Every checkout
@@ -486,7 +486,8 @@ func isDeterministicOfferNoLongerHonorable(err error) bool {
 	switch appErr.MessageKey {
 	case "error.insufficient_credit_for_contract",
 		"error.credit_account_is_not_usable_for_new_contract",
-		"error.checkout_decision_allocation_expired":
+		"error.checkout_decision_allocation_expired",
+		"error.monthly_previous_cycle_unpaid":
 		return true
 	}
 
@@ -494,7 +495,8 @@ func isDeterministicOfferNoLongerHonorable(err error) bool {
 		switch violation.Code {
 		case "INSUFFICIENT_CREDIT",
 			"CREDIT_ACCOUNT_NOT_USABLE",
-			"CHECKOUT_DECISION_ALLOCATION_EXPIRED":
+			"CHECKOUT_DECISION_ALLOCATION_EXPIRED",
+			"MONTHLY_PREVIOUS_CYCLE_UNPAID":
 			return true
 		}
 	}
@@ -654,21 +656,6 @@ func checkoutCreditPurchaseUnavailableForPhoneError(cause error) error {
 	)
 }
 
-// checkoutCustomerIdentityVerificationRequiredError reports that the BNPL
-// customer exists but has no credit assessment yet. The public message asks
-// for identity verification and never exposes credit balances or reason codes.
-func checkoutCustomerIdentityVerificationRequiredError(cause error) error {
-	return cerr.NewPublic(
-		cerr.CodeForbidden,
-		"error.checkout_customer_identity_verification_required",
-		cause,
-		cerr.Details{
-			Fields:     []string{},
-			Violations: []cerr.Violation{},
-		},
-	)
-}
-
 // isCreditPurchaseUnavailableForPhone reports whether err is the merchant-safe
 // phone financing rejection.
 func isCreditPurchaseUnavailableForPhone(err error) bool {
@@ -680,15 +667,8 @@ func isCreditPurchaseUnavailableForPhone(err error) bool {
 	return appErr.MessageKey == "error.checkout_credit_purchase_unavailable_for_phone"
 }
 
-// decisionRequiresIdentityVerification reports whether a denied Decision is
-// specifically "no credit assessment / no credit account" rather than another
-// financing denial that stays as a generic denied offer.
-func decisionRequiresIdentityVerification(reasonCodes []string) bool {
-	for _, code := range reasonCodes {
-		if code == model.CreditLimitMissingDecisionReason {
-			return true
-		}
-	}
-
-	return false
+// invalidStoredPurchaseChannelError reports corrupt or incomplete persisted
+// checkout data rather than treating it as a valid online purchase.
+func invalidStoredPurchaseChannelError(op string) error {
+	return cerr.InternalError(fmt.Errorf("%s: stored checkout purchase channel is invalid", op))
 }

@@ -335,17 +335,14 @@ func (uc *UseCase) prepareMerchantFunding(
 				return cerr.InternalError(fmt.Errorf("%s: policy contract plan requires initial payment instead of merchant funding", op))
 			}
 
-			account, err := lockCheckoutCreditAccount(ctx, creditAccountQ, profile.ID, allocation.Currency, selected.Terms().CreditKind)
+			account, err := lockCheckoutCreditAccount(ctx, creditAccountQ, profile.ID, allocation.Currency, allocation.CreditKind)
 			if err != nil {
 				return err
 			}
 
-			if !account.IsUsableAt(now) {
-				return creditAccountNotUsableForContractError()
-			}
-
-			if account.AvailableAmountMinor() < plan.ActiveExposureAmountMinor {
-				return insufficientCreditForContractError(account.AvailableAmountMinor(), plan.ActiveExposureAmountMinor)
+			now = uc.clock.Now().UTC()
+			if err := validateFinalCheckoutCredit(ctx, creditAccountQ, allocation, account, selected.Terms().CreditKind, now); err != nil {
+				return err
 			}
 
 			contractRow, created, err := contractQ.Create(

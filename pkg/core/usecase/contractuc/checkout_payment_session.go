@@ -546,6 +546,16 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 			)
 	}
 
+	// A created Attempt or an inherited collection obligation does not
+	// authorize a new payment key. An already-reserved, bound attempt can
+	// still recover its exact FC outcome if the rollout setting changed.
+	if attempt.FinancialSessionCreateAttemptCount == 0 ||
+		strings.TrimSpace(optionalStringValue(attempt.FinancialCollectionObligationID)) == "" {
+		if _, err := uc.merchantSettlement.QuoteActivation(ctx, contractRow); err != nil {
+			return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+		}
+	}
+
 	customer, merchant, err := uc.loadCheckoutFinancialParties(ctx, contractRow)
 	if err != nil {
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err

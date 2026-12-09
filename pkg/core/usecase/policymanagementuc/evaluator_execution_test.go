@@ -202,7 +202,7 @@ func TestManagedCheckoutHistoryUsesExactPublishedFinancingPlanVersion(t *testing
 	}
 	version := model.FinancingPlanVersion{
 		ID: allocation.FinancingPlanVersionID, PlanID: allocation.FinancingPlanID,
-		InstallmentCount: allocation.InstallmentCount, PublishedAt: &now,
+		Version: 2, InstallmentCount: allocation.InstallmentCount, PublishedAt: &now,
 		InitialPaymentRequired: allocation.InitialPaymentRequired,
 	}
 	reader := frozenPlanReader{version: version, wantID: version.ID, t: t}
@@ -218,6 +218,9 @@ func TestManagedCheckoutHistoryUsesExactPublishedFinancingPlanVersion(t *testing
 	require.NoError(t, err)
 	require.Equal(t, policy.Ref{ID: policyID, Version: "1"}, got.Ref())
 	require.Equal(t, 6, got.Terms().InstallmentCount)
+	require.Equal(t, model.FinancingPlanPresentation{
+		Code: "historical_plan", Version: 2, InstallmentCount: 6, InitialPaymentRequired: true,
+	}, got.Terms().FinancingPlan)
 	require.EqualValues(t, 4, got.Terms().Repayment.GracePeriodDays)
 	financed := got.EvaluateFinancing(checkout.FinancingInput{
 		CreditAccount:        model.CreditAccount{LimitAmountMinor: 120_000},

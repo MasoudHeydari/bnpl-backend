@@ -8,6 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -17,6 +18,7 @@ import (
 func (uc *UseCase) createPaymentPending(
 	ctx context.Context,
 	input CreateContractInput,
+	selected checkout.Policy,
 	submitPayment bool,
 ) (CreateContractOutput, error) {
 	const op = "contractuc.UseCase.createPaymentPending"
@@ -91,8 +93,6 @@ func (uc *UseCase) createPaymentPending(
 					if !ok {
 						return cerr.InternalError(fmt.Errorf("%s: first installment is missing", op))
 					}
-
-					remainingPrincipal := allocation.ApprovedFinancedAmountMinor - first.PrincipalAmountMinor
 
 					// Resolve an idempotent replay before offer-expiry and credit
 					// checks. A previously-created contract remains the same logical
@@ -191,12 +191,9 @@ func (uc *UseCase) createPaymentPending(
 						return accountErr
 					}
 
-					if !account.IsUsableAt(now) {
-						return creditAccountNotUsableForContractError()
-					}
-
-					if account.AvailableAmountMinor() < remainingPrincipal {
-						return insufficientCreditForContractError(account.AvailableAmountMinor(), remainingPrincipal)
+					now = uc.clock.Now().UTC()
+					if err := validateFinalCheckoutCredit(ctx, creditAccountQ, allocation, account, selected.Terms().CreditKind, now); err != nil {
+						return err
 					}
 
 					contractRow, created, createErr := contractQ.Create(

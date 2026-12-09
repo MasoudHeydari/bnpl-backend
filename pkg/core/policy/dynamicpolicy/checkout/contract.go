@@ -78,6 +78,9 @@ type Policy interface {
 // terms so they are testable and referenceable as a single strongly typed
 // contract rather than scattered package-level constants.
 type Terms struct {
+	// FinancingPlan carries the resolved immutable plan when the policy has one.
+	FinancingPlan model.FinancingPlanPresentation
+
 	// CreditKind selects one independent customer credit account. Unspecified
 	// means the legacy installment account for v1/v2 policy snapshots.
 	CreditKind model.CreditKind

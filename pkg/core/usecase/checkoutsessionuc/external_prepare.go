@@ -241,13 +241,9 @@ func (uc *UseCase) loadPreparedExternalOffer(
 
 	outcome := offerOutcome(decision.Outcome)
 	if outcome == DeniedOfferOutcome {
-		if decisionRequiresIdentityVerification(decision.ReasonCodes) {
-			return session, Offer{}, checkoutCustomerIdentityVerificationRequiredError(
-				fmt.Errorf("%s: credit assessment is missing", op),
-			)
-		}
-
-		offer := Offer{Outcome: DeniedOfferOutcome, OfferExpiresAt: decision.ExpiresAt}
+		// A denial has no acceptable Offer or public Offer expiry, even
+		// though the internal Decision itself has an evaluation TTL.
+		offer := Offer{Outcome: DeniedOfferOutcome}
 		if shouldExposeAvailableCreditOnDenial(decision.ReasonCodes) {
 			available, creditErr := uc.loadDecisionAvailableCreditMinor(ctx, decision.ID)
 			if creditErr != nil {

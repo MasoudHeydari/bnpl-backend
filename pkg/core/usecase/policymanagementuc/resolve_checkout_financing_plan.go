@@ -284,7 +284,9 @@ func evaluateCheckoutFinancingPlanCandidate(
 					return CheckoutFinancingPlanResolution{}, errCheckoutFinancingPlanIneligible
 				}
 
-				return CheckoutFinancingPlanResolution{}, fmt.Errorf("%s: read current commercial terms: %w", op, err)
+				return CheckoutFinancingPlanResolution{}, cerr.ServiceUnavailable(
+					fmt.Errorf("%s: read current commercial terms: %w", op, err),
+				)
 			}
 		} else if _, err := query.governingAgreement.RequireMerchantPlan(query.Channel, query.Currency, version); err != nil {
 			return CheckoutFinancingPlanResolution{}, errCheckoutFinancingPlanIneligible

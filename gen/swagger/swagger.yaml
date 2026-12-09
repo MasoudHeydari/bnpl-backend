@@ -996,6 +996,9 @@ definitions:
       name:
         example: Pay in 4 (upfront)
         type: string
+      version:
+        example: 1
+        type: integer
     type: object
   checkoutsessionrs.HostedConfirmationStatusResponseSchema:
     properties:
@@ -2184,8 +2187,14 @@ definitions:
       code:
         example: pay_in_4_upfront
         type: string
+      initial_payment_required:
+        example: true
+        type: boolean
       installment_count:
         example: 4
+        type: integer
+      version:
+        example: 1
         type: integer
     type: object
   customerrs.nextPayableInstallmentResponse:

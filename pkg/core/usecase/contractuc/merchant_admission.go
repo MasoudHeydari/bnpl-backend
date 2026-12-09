@@ -65,6 +65,10 @@ func (uc *UseCase) admissionCandidate(
 		return candidateAdmission{}, checkoutDecisionDoesNotBelongToCustomerError(errors.New("checkout decision belongs to a different customer"))
 	}
 
+	if !allocation.PurchaseChannel.IsValid() {
+		return candidateAdmission{}, fmt.Errorf("%s: invalid frozen purchase channel: %w", op, merchantadmission.ErrDenied)
+	}
+
 	outlet, err := uc.merchantAdmission.OutletForPreflight(ctx, conn, allocation)
 	if err != nil {
 		return candidateAdmission{}, err

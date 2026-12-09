@@ -92,7 +92,6 @@ func TestValidateFinancingPlanTermsRejectsInconsistentTerms(t *testing.T) {
 	}{
 		{"unregistered kind", CreditKind("pay_later"), 4, false, four},
 		{"count 1 is not installment credit", PayInInstallmentsCreditKind, 1, false, FinancingSchedule{Installments: four.Installments[:1]}},
-		{"count without financing identity", PayInInstallmentsCreditKind, 2, false, FinancingSchedule{Installments: four.Installments[:2]}},
 		{"count above the maximum", PayInInstallmentsCreditKind, 13, false, four},
 		{"schedule length mismatch", PayInInstallmentsCreditKind, 3, false, four},
 		{"initial flag without upfront entry", PayInInstallmentsCreditKind, 4, true, four},
@@ -280,4 +279,14 @@ func TestValidateFinancingPlanCodeAndName(t *testing.T) {
 	require.True(t, errors.Is(ValidateFinancingPlanCode(""), ErrInvalidFinancingPlan))
 	require.NoError(t, ValidateFinancingPlanName("پرداخت در ۴ قسط"))
 	require.True(t, errors.Is(ValidateFinancingPlanName("   "), ErrInvalidFinancingPlan))
+}
+
+func TestValidateFinancingPlanTermsAllowsBoundedInstallmentSchedules(t *testing.T) {
+	t.Parallel()
+
+	for _, count := range []int{2, 6, 12} {
+		schedule, err := DefaultFinancingSchedule(PayInInstallmentsCreditKind, count, true)
+		require.NoError(t, err)
+		require.NoError(t, ValidateFinancingPlanTerms(PayInInstallmentsCreditKind, count, true, schedule))
+	}
 }

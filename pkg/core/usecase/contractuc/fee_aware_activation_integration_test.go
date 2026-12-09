@@ -273,31 +273,37 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 	clk := &fixedClock
 	settlementClient := &cancellationSettlementProvider{}
 	policies := fixedMerchantPolicies{commission: commission, settlement: settlement}
-	settlementUC, err := merchantsettlementuc.New(
-		f.pool,
-		merchantcommissionrp.New(),
-		merchantsettlementplanrp.New(),
-		merchantsettlementinstallmentrp.New(),
-		merchantsettlementadjustmentrp.New(),
-		contractrp.New(),
-		merchantprofilerp.New(),
-		checkoutdecisionallocationrp.New(),
-		agreementrp.New(),
-		policies,
-		policies,
-		policies,
-		settlementClient,
-		extmerchantsettlement.UnavailableRecoveryStatus{},
-		clk,
-		lognoop.New(),
-		merchantsettlementuc.Settings{
-			FinancialCoreFeeEnabled: true,
-			BatchSize:               10,
-			ClaimLease:              time.Minute,
-			ClaimOwner:              "fee-aware-it",
-		},
-	)
-	require.NoError(t, err)
+	settlementFor := func(feeEnabled bool) *merchantsettlementuc.UseCase {
+		settlementUC, err := merchantsettlementuc.New(
+			f.pool,
+			merchantcommissionrp.New(),
+			merchantsettlementplanrp.New(),
+			merchantsettlementinstallmentrp.New(),
+			merchantsettlementadjustmentrp.New(),
+			contractrp.New(),
+			merchantprofilerp.New(),
+			checkoutdecisionallocationrp.New(),
+			agreementrp.New(),
+			policies,
+			policies,
+			policies,
+			settlementClient,
+			extmerchantsettlement.UnavailableRecoveryStatus{},
+			clk,
+			lognoop.New(),
+			merchantsettlementuc.Settings{
+				FinancialCoreFeeEnabled: feeEnabled,
+				BatchSize:               10,
+				ClaimLease:              time.Minute,
+				ClaimOwner:              "fee-aware-it",
+			},
+		)
+		require.NoError(t, err)
+
+		return settlementUC
+	}
+	settlementUC := settlementFor(true)
+	disabledSettlementUC := settlementFor(false)
 
 	fc := &recordingCheckoutPaymentClient{}
 	uc := &UseCase{
@@ -318,17 +324,30 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 		merchantSettlement:         settlementUC,
 	}
 
-	require.NoError(t, f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			contractQ := uc.contract.Tx(tx)
-			row, loadErr := contractQ.GetByID(ctx, model.ContractID(f.contract))
-			if loadErr != nil {
-				return loadErr
-			}
+	freeze := func(settlementUC *merchantsettlementuc.UseCase) error {
+		return f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				contractQ := uc.contract.Tx(tx)
+				row, loadErr := contractQ.GetByID(ctx, model.ContractID(f.contract))
+				if loadErr != nil {
+					return loadErr
+				}
 
-			return settlementUC.FreezeOriginationTx(ctx, tx, row)
+				return settlementUC.FreezeOriginationTx(ctx, tx, row)
+			})
 		})
-	}))
+	}
+
+	require.ErrorIs(t, freeze(disabledSettlementUC), merchantsettlementuc.ErrFinancialCoreFeeNotEnabled)
+	var quotesAfterRejection int
+	require.NoError(t, f.pool.Pool.QueryRow(
+		f.ctx, "SELECT count(*) FROM merchant_commission_quotes WHERE contract_id=$1", f.contract,
+	).Scan(&quotesAfterRejection))
+	require.Zero(t, quotesAfterRejection, "a rejected capability check must not commit a fresh quote")
+	require.NoError(t, freeze(settlementUC))
+
+	// A rollout change after authorization must not discard already-received cash.
+	uc.merchantSettlement = disabledSettlementUC
 
 	out, err := uc.ActivateFromFinancialCorePaymentResult(f.ctx, ActivateFromFinancialCorePaymentResultInput{
 		ContractID:       model.ContractID(f.contract),
@@ -345,8 +364,14 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 	require.NoError(t, err)
 	require.Equal(t, ActivateResultActivated, out.Result)
 
-	// Production order: the payment-result processor recognizes the
-	// entitlement right after activation.
+	// The authoritative result commits independently. Recognition cannot
+	// continue while capability is off, and the pinned fee remains intact.
+	var state model.PaymentAttemptState
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, "SELECT state FROM payment_attempts WHERE id=$1", attempt).Scan(&state))
+	require.Equal(t, model.SucceededPaymentAttemptState, state)
+	require.ErrorIs(t, uc.EnsureMerchantEntitlement(f.ctx, model.ContractID(f.contract)), merchantsettlementuc.ErrFinancialCoreFeeNotEnabled)
+	require.Empty(t, fc.calls)
+	uc.merchantSettlement = settlementUC
 	require.NoError(t, uc.EnsureMerchantEntitlement(f.ctx, model.ContractID(f.contract)))
 
 	// Exposure is the remaining principal only: the fee never inflates credit.

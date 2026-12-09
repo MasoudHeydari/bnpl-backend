@@ -1348,6 +1348,7 @@ func TestCreate_IdempotentReplay_AfterOriginationDisabled(t *testing.T) {
 }
 
 type orderCreditGuard struct {
+	decisionuc.AllowAllNewCreditUsage
 	calls   []string
 	blocked purchasegate.Reason
 	err     error

@@ -39,7 +39,7 @@ func (uc *UseCase) GetPaymentLinkSession(
 		return GetPaymentLinkSessionOutput{}, externalCustomerIDRequiredError()
 	}
 
-	session, profile, err := uc.loadOwnedPaymentLinkSession(
+	session, _, err := uc.loadOwnedPaymentLinkSession(
 		ctx,
 		input.Token,
 		input.ExternalCustomerID,
@@ -50,13 +50,11 @@ func (uc *UseCase) GetPaymentLinkSession(
 		return GetPaymentLinkSessionOutput{}, err
 	}
 
-	_ = profile
-
 	output := GetPaymentLinkSessionOutput{Session: session}
 
 	if session.Status.AllowsCustomerContinuation() &&
 		!session.IsExpiredAt(uc.clock.Now().UTC()) {
-		previews, previewErr := uc.buildCreditKindsPreview(ctx, session)
+		previews, previewErr := uc.buildCreditKindsPreview(ctx, session, input.ExternalCustomerID)
 		if previewErr != nil {
 			return GetPaymentLinkSessionOutput{}, previewErr
 		}
@@ -70,7 +68,7 @@ func (uc *UseCase) GetPaymentLinkSession(
 				RemainingAmountMinor: preview.RemainingAmountMinor,
 				SpendableAmountMinor: preview.SpendableAmountMinor,
 				PurchaseAllowed:      preview.Available,
-				RepaymentPlan:        preview.RepaymentPlan,
+				FinancingPlan:        preview.FinancingPlan,
 				InstallmentCount:     preview.InstallmentCount,
 			})
 		}
@@ -158,12 +156,9 @@ func (uc *UseCase) SelectPaymentLinkSelection(
 		)
 	}
 
-	var decisionID model.DecisionID
-	if prepared.DecisionID != nil {
-		decisionID = *prepared.DecisionID
+	if offer.Outcome == ApprovedOfferOutcome {
+		uc.observer.OfferPrepared(ctx, prepared.ID, *prepared.DecisionID)
 	}
-
-	uc.observer.OfferPrepared(ctx, prepared.ID, decisionID)
 
 	return SelectSelectionOutput{
 		Session:              prepared,
@@ -266,12 +261,12 @@ func (uc *UseCase) selectPaymentLinkCreditKind(
 
 // ConfirmPaymentLinkInput confirms a payment-link checkout without OTP.
 type ConfirmPaymentLinkInput struct {
-	Token                  model.CheckoutSessionToken
-	ExternalCustomerID     model.ExternalCustomerID
-	PaymentLinkID          model.MerchantPaymentLinkID
-	EvaluationGeneration   int
-	TenantID               model.TenantID
-	ContextID              model.ContextID
+	Token                model.CheckoutSessionToken
+	ExternalCustomerID   model.ExternalCustomerID
+	PaymentLinkID        model.MerchantPaymentLinkID
+	EvaluationGeneration int
+	TenantID             model.TenantID
+	ContextID            model.ContextID
 }
 
 // ConfirmPaymentLink confirms financing for a payment-link session using the
@@ -294,11 +289,11 @@ func (uc *UseCase) ConfirmPaymentLink(
 	}
 
 	return uc.Confirm(ctx, ConfirmInput{
-		CheckoutSessionID:      session.ID,
-		ExternalCustomerID:     input.ExternalCustomerID,
-		TenantID:               input.TenantID,
-		ContextID:              input.ContextID,
-		EvaluationGeneration:   input.EvaluationGeneration,
+		CheckoutSessionID:    session.ID,
+		ExternalCustomerID:   input.ExternalCustomerID,
+		TenantID:             input.TenantID,
+		ContextID:            input.ContextID,
+		EvaluationGeneration: input.EvaluationGeneration,
 	})
 }
 

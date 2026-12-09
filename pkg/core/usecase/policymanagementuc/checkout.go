@@ -149,7 +149,7 @@ func (r *Runtime) CurrentCheckoutWithPlan(
 	}
 
 	resolution.Evidence = evidence
-	return resolution.evaluator, resolution, nil
+	return bindCheckoutPlanPresentation(resolution.evaluator, resolution.Freeze.FinancingPlanCode, resolution.Version), resolution, nil
 }
 
 // HistoricalCheckout keeps historical references independent of active

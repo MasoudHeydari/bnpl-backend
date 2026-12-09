@@ -203,8 +203,10 @@ func offerFromPersistedDecision(
 		Installments:                   make([]OfferInstallment, 0, len(installments)),
 	}
 
-	if err := attachOfferFinancingIdentity(&offer, selected.Terms()); err != nil {
-		return Offer{}, err
+	attachOfferFinancingIdentity(&offer, selected.Terms())
+
+	if allocation.CreditKind.IsValid() {
+		offer.CreditKind = allocation.CreditKind
 	}
 
 	for _, row := range installments {

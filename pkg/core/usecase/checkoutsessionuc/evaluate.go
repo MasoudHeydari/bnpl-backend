@@ -79,6 +79,11 @@ func (uc *UseCase) evaluateSession(
 ) (model.CheckoutSession, Offer, error) {
 	const op = "checkoutsessionuc.UseCase.evaluateSession"
 
+	channel := session.PurchaseChannel
+	if !channel.IsValid() {
+		return model.CheckoutSession{}, Offer{}, invalidStoredPurchaseChannelError(op)
+	}
+
 	session, err := uc.prepareEvaluationGeneration(ctx, session)
 	if err != nil {
 		return model.CheckoutSession{}, Offer{}, err
@@ -102,11 +107,6 @@ func (uc *UseCase) evaluateSession(
 			"credit_kind",
 			"error.credit_kind_required",
 		)
-	}
-
-	channel := session.PurchaseChannel
-	if channel == "" {
-		channel = model.OnlinePurchaseChannel
 	}
 
 	var (
@@ -199,15 +199,6 @@ func (uc *UseCase) evaluateSession(
 		return model.CheckoutSession{}, Offer{}, err
 	}
 
-	// Missing credit assessment is a public verification prompt, not a generic
-	// denied offer. Reason codes stay internal; only the message key is exposed.
-	if offer.Outcome == DeniedOfferOutcome &&
-		decisionRequiresIdentityVerification(output.Decision.ReasonCodes) {
-		return updated, Offer{}, checkoutCustomerIdentityVerificationRequiredError(
-			fmt.Errorf("%s: credit assessment is missing", op),
-		)
-	}
-
 	// Durable CheckoutSession state wins over this caller's local Decision
 	// projection. A concurrent denied evaluation may already have terminalized
 	// the session while this caller still holds an approved CreateOutput.
@@ -228,7 +219,8 @@ func isSessionTerminalDecisionDenial(reasonCodes []string) bool {
 
 	for _, code := range reasonCodes {
 		switch code {
-		case model.MerchantCreditKindNotEnabledDecisionReason,
+		case model.CreditLimitMissingDecisionReason,
+			model.MerchantCreditKindNotEnabledDecisionReason,
 			model.MonthlyPreviousCycleUnpaidDecisionReason,
 			model.NoAvailableCreditDecisionReason,
 			model.CreditLimitNotActiveDecisionReason,
@@ -240,8 +232,7 @@ func isSessionTerminalDecisionDenial(reasonCodes []string) bool {
 			// Product or capacity scoped to the selected credit_kind / offer.
 			continue
 
-		case model.CreditLimitMissingDecisionReason,
-			model.CollectionsDefaultBlocksNewCreditDecisionReason,
+		case model.CollectionsDefaultBlocksNewCreditDecisionReason,
 			model.CreditScopePurchaseBlockedDecisionReason,
 			model.CollectionsGracePeriodExceededDecisionReason,
 			model.CustomerProfileNotActiveDecisionReason,
@@ -252,8 +243,7 @@ func isSessionTerminalDecisionDenial(reasonCodes []string) bool {
 			model.CurrencyNotSupportedDecisionReason,
 			model.MerchantAmountCurrencyMismatchDecisionReason,
 			model.JurisdictionMismatchDecisionReason:
-			// CreditLimitMissing is session-terminal because Hosted Checkout must
-			// prompt identity verification rather than product switching.
+			// These denials apply independently of the selected product.
 			return true
 
 		default:
@@ -438,8 +428,6 @@ func (uc *UseCase) recordEvaluation(
 // (NO_AVAILABLE_CREDIT) additionally keep AvailableCreditMinor so Partner
 // on_create SelectCreditKind can show the customer why financing was refused.
 func offerFromDecision(output decisionuc.CreateOutput, terms checkout.Terms) (Offer, error) {
-	const op = "checkoutsessionuc.offerFromDecision"
-
 	outcome := offerOutcome(output.Decision.Outcome)
 	if outcome == DeniedOfferOutcome {
 		offer := Offer{Outcome: DeniedOfferOutcome}
@@ -463,9 +451,7 @@ func offerFromDecision(output decisionuc.CreateOutput, terms checkout.Terms) (Of
 		Installments:                   []OfferInstallment{},
 	}
 
-	if err := attachOfferFinancingIdentity(&offer, terms); err != nil {
-		return Offer{}, fmt.Errorf("%s: %w", op, err)
-	}
+	attachOfferFinancingIdentity(&offer, terms)
 
 	if output.InstallmentOffer == nil {
 		return offer, nil
@@ -490,19 +476,9 @@ func offerFromDecision(output decisionuc.CreateOutput, terms checkout.Terms) (Of
 	return offer, nil
 }
 
-func attachOfferFinancingIdentity(offer *Offer, terms checkout.Terms) error {
+func attachOfferFinancingIdentity(offer *Offer, terms checkout.Terms) {
 	offer.CreditKind = model.EffectiveCreditKind(terms.CreditKind)
-
-	plan, ok, err := checkout.RepaymentPlan(terms)
-	if err != nil {
-		return err
-	}
-
-	if ok {
-		offer.RepaymentPlan = plan
-	}
-
-	return nil
+	offer.FinancingPlan = terms.FinancingPlan
 }
 
 // offerOutcome maps persisted decision outcomes onto the two-value checkout

@@ -176,7 +176,7 @@ HTTP: `201` جدید؛ `200` replay.
       {
         "kind": "pay_in_installments",
         "available": true,
-        "repayment_plan": "pay_in_3",
+        "financing_plan": {"code": "pay_in_3", "version": 1, "installment_count": 3, "initial_payment_required": false},
         "installment_count": 3
       },
       {
@@ -200,7 +200,7 @@ HTTP: `201` جدید؛ `200` replay.
 | `kind` | `pay_in_installments` یا `pay_next_month` |
 | `available` | آیا UI باید این گزینه را برای این مبلغ/مشتری فعال کند |
 | `reason.code` / `reason.message` | علت غیرفعال بودن (پیام محلی‌سازی‌شده) |
-| `repayment_plan` | فقط برای اقساطی (`pay_in_3` / `pay_in_4`) |
+| `financing_plan` | طرح ثابتِ اختیاری: کد، نسخه، تعداد اقساط و نیاز به پرداخت اولیه؛ از تعداد اقساط کد نسازید. |
 | `installment_count` | طول سیاست (۱ برای ماهانه) |
 
 کدهای رایج (مقادیر واقعی runtime): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` برای نمایش محلی‌سازی می‌شود.)
@@ -367,7 +367,7 @@ Permission: `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerc
 
 ### Job انقضای Verify
 
-Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ تقریبی `1m`، envهای `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) ردیف‌های `verify_pending` سررسیدشده را با **`verification_deadline_at` ذخیره‌شده** ادعا می‌کند و بدون Refund مشتری و بدون آزادسازی exposure اعتبار، آن‌ها را به `cancellation_pending` می‌برد. جبران مالی authoritative مسیر جداگانه‌ای دارد؛ پس از پایان پنجرهٔ Verify نباید Fulfill شود.
+Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ تقریبی `1m`، envهای `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) ردیف‌های `verify_pending` سررسیدشده را با **`verification_deadline_at` ذخیره‌شده** ادعا می‌کند و بدون Refund مشتری و بدون آزادسازی exposure اعتبار، آن‌ها را به `cancellation_pending` می‌برد. جبران مالی معتبر به تعویق افتاده و این وضعیت ممکن است باز بماند؛ پس از پایان پنجرهٔ Verify نباید Fulfill شود.
 
 ## ۱۱. Idempotency، Error و سناریوهای شکست
 

@@ -8,6 +8,8 @@ Financial Core تنها مرجع اجرای پرداخت، انتقال و اص�
 
 ## FC-001: Option A و کمیسیون فروشنده
 
+**فاز ۵، P5-04:** برای آغاز عملیات مالی جدید، BNPL باید قابلیت کمیسیون را از روی Quote ثابت همان قرارداد پیش از ایجاد تعهد وصول، پرداخت یا Entitlement کنترل کند. Option A و مبنای مبلغ قبلی تغییر نمی‌کنند. از Financial Core تأیید کتبی برای قابلیت، هویت‌های ثابت، وضعیت عملیات مبهم/قبلاً آغازشده، رسید قطعی و مسیر تطبیق لازم است. این قرارداد و آزمون مشترک باز و مانع انتشارند؛ Cancellation و Refund همچنان Deferred هستند.
+
 **فاز:** ۴، P4-01/P4-02 · **اولویت:** حیاتی · **وضعیت:** `awaiting_confirmation` · **مانع Production:** برای کمیسیون غیرصفر و تسویه بله.
 
 - **نیاز و قرارداد فعلی:** تأیید شود `merchant_payable_amount_minor` برابر Gross و `merchant_transaction_fee_amount_minor` مستقل است. BNPL کمیسیون روی کل خرید، شامل Upfront، را تثبیت می‌کند؛ Customer Financing Fee جداست و وارد حق فروشنده/مواجهه اعتباری نمی‌شود. شرح موجود: [قرارداد تسویه](../../integration/financial-core/merchant-settlement-contract.md) و [تعهد فروشنده](../../../proto/financial/merchantentitlement/v1/merchant_entitlement.proto).

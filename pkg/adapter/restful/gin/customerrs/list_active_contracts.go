@@ -106,8 +106,10 @@ func toListActiveContractsInput(c *gin.Context) (customeraccountuc.ListActiveCon
 }
 
 type financingPlanResponse struct {
-	Code             string `json:"code" example:"pay_in_4_upfront"`
-	InstallmentCount int    `json:"installment_count" example:"4"`
+	Code                   string `json:"code" example:"pay_in_4_upfront"`
+	InstallmentCount       int    `json:"installment_count" example:"4"`
+	Version                int    `json:"version,omitempty" example:"1"`
+	InitialPaymentRequired *bool  `json:"initial_payment_required,omitempty" example:"true"`
 }
 
 type contractResponse struct {
@@ -133,7 +135,7 @@ func toActiveContractsKeysetPage(output customeraccountuc.ListActiveContractsOut
 			RequestedAmountMinor: item.RequestedAmountMinor,
 			Currency:             item.Currency,
 			CreditKind:           item.CreditKind,
-			FinancingPlan:        financingPlanFromContract(item.FinancingPlanCode, item.InstallmentCount),
+			FinancingPlan:        financingPlanFromContract(item.FinancingPlan),
 			InstallmentCount:     item.InstallmentCount,
 			Status:               item.Status,
 			CreatedAt:            item.CreatedAt,
@@ -146,13 +148,19 @@ func toActiveContractsKeysetPage(output customeraccountuc.ListActiveContractsOut
 	}
 }
 
-func financingPlanFromContract(code string, installmentCount int) *financingPlanResponse {
-	if code == "" {
+func financingPlanFromContract(plan model.FinancingPlanPresentation) *financingPlanResponse {
+	if plan.Code == "" {
 		return nil
 	}
 
-	return &financingPlanResponse{
-		Code:             code,
-		InstallmentCount: installmentCount,
+	out := &financingPlanResponse{
+		Code:             plan.Code,
+		InstallmentCount: plan.InstallmentCount,
+		Version:          plan.Version,
 	}
+	if plan.Version > 0 {
+		out.InitialPaymentRequired = &plan.InitialPaymentRequired
+	}
+
+	return out
 }

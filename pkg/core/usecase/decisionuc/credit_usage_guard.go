@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -13,6 +14,16 @@ import (
 // customer profile row; then check restrictions before a new financing
 // Decision can approve.
 type NewCreditUsageGuard interface {
+	purchasegate.GuaranteeEvidenceResolver
+
+	AssessNewCreditForCheckout(
+		ctx context.Context,
+		tx repo.Tx,
+		customer model.CustomerProfile,
+		currency model.Currency,
+		now time.Time,
+	) error
+
 	LockCreditOwnerForCheckout(
 		ctx context.Context,
 		tx repo.Tx,
@@ -46,6 +57,28 @@ func (AllowAllNewCreditUsage) AssertNewCreditAllowed(
 	context.Context,
 	repo.Tx,
 	model.CustomerID,
+	model.Currency,
+	time.Time,
+) error {
+	return nil
+}
+
+// ResolveGuaranteeForCheckout models a personal account in isolated tests.
+func (AllowAllNewCreditUsage) ResolveGuaranteeForCheckout(
+	context.Context,
+	repo.Tx,
+	model.CustomerID,
+	model.Currency,
+	time.Time,
+) (*model.AgreementID, error) {
+	return nil, nil
+}
+
+// AssessNewCreditForCheckout allows advisory reads in isolated tests.
+func (AllowAllNewCreditUsage) AssessNewCreditForCheckout(
+	context.Context,
+	repo.Tx,
+	model.CustomerProfile,
 	model.Currency,
 	time.Time,
 ) error {

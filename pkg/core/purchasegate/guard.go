@@ -138,22 +138,59 @@ func (g *Guard) AssertNewCreditAllowed(
 			currency,
 			now,
 		)
-		switch {
-		case errors.Is(err, ErrGuaranteeRequired):
-			return NewBlockedError(ReasonGuaranteeMissing)
-
-		case errors.Is(err, ErrGuaranteeCapacityExceeded):
-			return NewBlockedError(ReasonGuaranteeCapacity)
-
-		case errors.Is(err, ErrGuaranteeMembershipRestricted):
-			return NewBlockedError(ReasonGuaranteeMembership)
-
-		case err != nil:
-			return fmt.Errorf("%s: organizational guarantee: %w", op, err)
+		if err != nil {
+			return checkoutGuaranteeRestriction(op, err)
 		}
 	}
 
 	return g.inner.AssertNewCreditAllowed(ctx, tx, customerID, now)
+}
+
+// AssessNewCreditForCheckout reads the same scope, guarantee capacity, and
+// collections gates as origination without acquiring an owner or account
+// lock. It is advisory and must not authorize a new commitment on its own.
+func (g *Guard) AssessNewCreditForCheckout(
+	ctx context.Context,
+	tx repo.Tx,
+	customer model.CustomerProfile,
+	currency model.Currency,
+	now time.Time,
+) error {
+	const op = "purchasegate.Guard.AssessNewCreditForCheckout"
+
+	assessment, err := g.gate.Assess(ctx, tx, customer.CreditOwnerID)
+	if err != nil {
+		return fmt.Errorf("%s: assess credit scope: %w", op, err)
+	}
+
+	if !assessment.Allowed {
+		return NewBlockedError(assessment.Reason)
+	}
+
+	err = g.guarantees.ReadForOwner(ctx, tx, customer.CreditOwnerID, currency, now)
+	if err != nil {
+		return checkoutGuaranteeRestriction(op, err)
+	}
+
+	// The inner check is a read-only evaluation; its write callers take the
+	// separate owner fence before calling it.
+	return g.inner.AssertNewCreditAllowed(ctx, tx, customer.ID, now)
+}
+
+func checkoutGuaranteeRestriction(op string, err error) error {
+	switch {
+	case errors.Is(err, ErrGuaranteeRequired):
+		return NewBlockedError(ReasonGuaranteeMissing)
+
+	case errors.Is(err, ErrGuaranteeCapacityExceeded):
+		return NewBlockedError(ReasonGuaranteeCapacity)
+
+	case errors.Is(err, ErrGuaranteeMembershipRestricted):
+		return NewBlockedError(ReasonGuaranteeMembership)
+
+	default:
+		return fmt.Errorf("%s: organizational guarantee: %w", op, err)
+	}
 }
 
 // GuaranteeEvidenceResolver freezes the legally effective guarantee after

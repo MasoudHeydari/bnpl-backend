@@ -436,3 +436,9 @@ The actual baseline full development Lint has 1,534 findings; this is not an all
 ## Result on the tested Phase 4 candidate
 
 On `b5454657`, both builds and the local functional suite passed. Full Development Lint yielded 1,535 findings versus 1,534 on `da149ab2`: one new line-length warning matched by file, linter, message and source-line mapping. Splitting the constant string preserved its value and leaves the finding resolved locally; changed-lines Development + Integration Lint and the invariant package unit test both exited 0. See [Phase 4 delivery](phase-4-independent-review.md) for exact test results, skipped cases and unresolved provider gates.
+
+## Phase 5 independent remediation
+
+Scope: current checkout branch after the Phase 4 reduced-scope closure. All 18 local `.cursor/rules/` files, `AGENTS.md`, existing policy/runtime repositories and the previous review reports were used as the architecture reference. New reads bind queryers once on a read-only snapshot. Final origination uses the existing transaction/fences and pinned financial facts, with no external calls inside its transaction. Checkout uses typed plan IDs and exact immutable versions; semantic errors preserve internal causes without exposing them. The guard is required through the existing typed collaborator seam. The project clock, existing OTP/authorization, generated Swagger workflow, and lint/hook configuration are unchanged.
+
+Source-specific checks include the separate read-only projection of plan metadata without requiring plan joins on mutation paths; matching standard row projections are maintained for strict SQL decoding. Missing/technical decisions, prior-stage replay and new origination are not conflated. [Current verification and open limits](phase-5-independent-review.md#verification-and-disposition).

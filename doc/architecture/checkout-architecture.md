@@ -206,3 +206,11 @@ new generation. `payment_required` + `redirect_url` are not proof of payment.
 - Fees and settlement: [`fees-and-settlement.md`](fees-and-settlement.md)
 - Frontend: [`../frontend/bnpl-frontend.en.md`](../frontend/bnpl-frontend.en.md)
 - Delivery: [`../delivery/phase-5-checkout.md`](../delivery/phase-5-checkout.md)
+
+## Independent review scope and product decisions
+
+P5-01 is **ACCEPTED_RISK**: after Customer Reference binding, the existing pre-OTP Hosted projection still includes limited balances; the merchant receives the checkout token and can read the same existing surface. Binding is not OTP authorization, and accepted exposure is not permission to add customer data. Payment Link retains authenticated customer login.
+
+P5-07 is **DEFERRED**: financially successful checkouts whose merchant verification expires enter `cancellation_pending` and may stay there until authoritative financial resolution becomes available. This is not success, a completed cancellation, a refund, a credit release, or a basis for verifying late. Phase 4 Cancellation, Refund and new Recovery remain deferred.
+
+Managed Preview, Selection and historical Offer identity are resolved or frozen plan code, version, installment count and initial-payment requirement. The historical contract view references the exact immutable version. Product-specific rejection leaves selection open when no global restriction applies. The Preview is advisory; final commitment and provider authority remain separate gates.

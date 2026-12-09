@@ -41,11 +41,11 @@ func (r *scriptedCheckoutReference) GetOutlet(
 	}
 
 	return extmerchant.OutletRef{
-		AggregateVersion: 1,
-		Presences:        []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
-		OutletID:         outletID,
-		MerchantID:       merchantID,
-		Status:           extmerchant.OperationalStatusActive,
+		AggregateVersion:     1,
+		Presences:            []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
+		OutletID:             outletID,
+		MerchantID:           merchantID,
+		Status:               extmerchant.OperationalStatusActive,
 		OrderPreparationOnly: r.orderPreparationOnly,
 		Versions: extmerchant.ReferenceVersions{
 			MerchantAggregateVersion: 1,

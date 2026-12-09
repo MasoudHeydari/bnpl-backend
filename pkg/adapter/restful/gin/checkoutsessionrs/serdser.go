@@ -95,15 +95,15 @@ type selectSelectionResponse struct {
 // It never includes customer credit, installment offer details, provider
 // selection, or Financial Core payment identifiers.
 type statusResponse struct {
-	CheckoutSessionID      string                           `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
-	MerchantOrderID        string                           `json:"merchant_order_id"`
-	Status                 model.CheckoutSessionStatus      `json:"status" enums:"open,confirming,processing,verify_pending,completed,cancellation_pending,canceled,expired,unavailable"`
-	AmountMinor            uint64                           `json:"amount_minor" example:"120000000"`
-	Currency               model.Currency                   `json:"currency" example:"IRR"`
-	VerificationDeadlineAt *time.Time                       `json:"verification_deadline_at,omitempty"`
-	CompletedAt            *time.Time                       `json:"completed_at,omitempty"`
-	CompletionMethod       *model.CheckoutCompletionMethod  `json:"completion_method,omitempty" enums:"merchant_verified,automatic"`
-	VerifiedAt             *time.Time                       `json:"verified_at,omitempty"`
+	CheckoutSessionID      string                          `json:"checkout_session_id" example:"cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
+	MerchantOrderID        string                          `json:"merchant_order_id"`
+	Status                 model.CheckoutSessionStatus     `json:"status" enums:"open,confirming,processing,verify_pending,completed,cancellation_pending,canceled,expired,unavailable"`
+	AmountMinor            uint64                          `json:"amount_minor" example:"120000000"`
+	Currency               model.Currency                  `json:"currency" example:"IRR"`
+	VerificationDeadlineAt *time.Time                      `json:"verification_deadline_at,omitempty"`
+	CompletedAt            *time.Time                      `json:"completed_at,omitempty"`
+	CompletionMethod       *model.CheckoutCompletionMethod `json:"completion_method,omitempty" enums:"merchant_verified,automatic"`
+	VerifiedAt             *time.Time                      `json:"verified_at,omitempty"`
 }
 
 type cancelResponse struct {
@@ -383,7 +383,7 @@ func toOfferResponse(offer checkoutsessionuc.Offer) OfferSchema {
 		Installments:                   installments,
 	}
 
-	if plan := financingPlanFromOffer(offer); plan != nil {
+	if plan := toFinancingPlan(offer.FinancingPlan); plan != nil {
 		resp.FinancingPlan = plan
 	}
 
@@ -564,44 +564,15 @@ func destinationNameParam(c *gin.Context) (string, bool) {
 	return name, true
 }
 
-func financingPlanFromOffer(offer checkoutsessionuc.Offer) *FinancingPlanSchema {
-	code := string(offer.RepaymentPlan)
-	if code == "" && offer.CreditKind == model.PayNextMonthCreditKind {
-		code = "pay_next_month"
-	}
-
-	if code == "" {
-		return nil
-	}
-
-	initial := false
-	if offer.CheckoutAction != nil {
-		initial = offer.CheckoutAction.PaymentRequired
-	}
-
-	return &FinancingPlanSchema{
-		Code:                   code,
-		InstallmentCount:       offer.InstallmentCount,
-		InitialPaymentRequired: initial,
-	}
-}
-
-func financingPlanFromCreditOption(
-	kind model.CreditKind,
-	repaymentPlan model.RepaymentPlanKind,
-	installmentCount int,
-) *FinancingPlanSchema {
-	code := string(repaymentPlan)
-	if code == "" && kind == model.PayNextMonthCreditKind {
-		code = "pay_next_month"
-	}
-
-	if code == "" {
+func toFinancingPlan(plan model.FinancingPlanPresentation) *FinancingPlanSchema {
+	if plan.Code == "" || plan.Version < 1 {
 		return nil
 	}
 
 	return &FinancingPlanSchema{
-		Code:             code,
-		InstallmentCount: installmentCount,
+		Code:                   plan.Code,
+		Version:                plan.Version,
+		InstallmentCount:       plan.InstallmentCount,
+		InitialPaymentRequired: plan.InitialPaymentRequired,
 	}
 }

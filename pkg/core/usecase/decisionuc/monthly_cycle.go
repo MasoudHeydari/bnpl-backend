@@ -2,12 +2,10 @@ package decisionuc
 
 import (
 	"context"
-	"fmt"
 	"time"
 
-	"github.com/parstis/bnpl-backend/pkg/core/calendar/jalali"
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -22,12 +20,5 @@ func previousMonthlyCycleUnpaid(
 	currency model.Currency,
 	now time.Time,
 ) (bool, error) {
-	const op = "decisionuc.previousMonthlyCycleUnpaid"
-
-	cutoff, err := jalali.StartOfFollowingTehranMonth(now)
-	if err != nil {
-		return false, cerr.InternalError(fmt.Errorf("%s: compute Jalali monthly cycle: %w", op, err))
-	}
-
-	return q.HasUnpaidMonthlyCycleBefore(ctx, customerID, currency, cutoff)
+	return purchasegate.PreviousMonthlyCycleUnpaid(ctx, q, customerID, currency, now)
 }

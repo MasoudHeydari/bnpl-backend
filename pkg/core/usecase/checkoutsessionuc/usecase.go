@@ -15,6 +15,7 @@ import (
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
@@ -31,6 +32,8 @@ import (
 // depends on. It exists so evaluation can be exercised without a full decision
 // use case.
 type decisionCreator interface {
+	AssessCheckoutCreditUse(context.Context, repo.Tx, model.CustomerProfile, model.Currency, time.Time) error
+	CheckCheckoutPreviewFees(context.Context, repo.Tx, policymanagementuc.CustomerFinancingFeeQuery) error
 	PreviewCheckoutFinancingPolicy(
 		ctx context.Context,
 		tx repo.Tx,

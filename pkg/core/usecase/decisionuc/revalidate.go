@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
-	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -140,27 +139,25 @@ func (uc *UseCase) RevalidateCheckoutOffer(
 				return guardErr
 			}
 
-			if guarantees, ok := uc.newCreditUsageGuard.(purchasegate.GuaranteeEvidenceResolver); ok {
-				guaranteeID, err := guarantees.ResolveGuaranteeForCheckout(
-					ctx,
-					tx,
-					allocation.CustomerID,
-					allocation.Currency,
-					now,
-				)
-				if err != nil {
-					if cerr.IsCode(err, cerr.CodeConflict) {
-						invalidReason = offerInvalidReasonNewCreditRestricted
-						return nil
-					}
-
-					return err
-				}
-
-				if !model.SameOptionalAgreementID(allocation.GuaranteeAgreementID, guaranteeID) {
-					invalidReason = offerInvalidReasonAgreementChanged
+			guaranteeID, err := uc.newCreditUsageGuard.ResolveGuaranteeForCheckout(
+				ctx,
+				tx,
+				allocation.CustomerID,
+				allocation.Currency,
+				now,
+			)
+			if err != nil {
+				if cerr.IsCode(err, cerr.CodeConflict) {
+					invalidReason = offerInvalidReasonNewCreditRestricted
 					return nil
 				}
+
+				return err
+			}
+
+			if !model.SameOptionalAgreementID(allocation.GuaranteeAgreementID, guaranteeID) {
+				invalidReason = offerInvalidReasonAgreementChanged
+				return nil
 			}
 
 			customerProfile, err := customerProfileQ.LockByID(ctx, allocation.CustomerID)

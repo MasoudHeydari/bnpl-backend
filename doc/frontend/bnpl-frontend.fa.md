@@ -24,12 +24,12 @@
 
 BNPL اکنون **دو محصول اعتباری مستقل** دارد. موجودی، واجدشرایط بودن، exposure و تصمیم checkout آن‌ها **هرگز نباید با هم جمع یا جایگزین** شود.
 
-| Credit kind | معنا | برچسب repayment_plan | زمان‌بندی معمول |
+| Credit kind | معنا | طرح واقعی financing_plan | زمان‌بندی معمول |
 | --- | --- | --- | --- |
-| `pay_in_installments` | حساب اعتباری اقساطی | `pay_in_3` یا `pay_in_4` (از Checkout Policy حاکم) | ۳ قسط (سیاست معتمد **v2**) یا ۴ قسط (سیاست عادی **v1**) |
+| `pay_in_installments` | حساب اعتباری اقساطی | کد و نسخهٔ واقعی طرح | طبق شرایط طرح برگشتی |
 | `pay_next_month` | اعتبار ماهانه / معوق | **ندارد** — بدون برچسب `pay_in_N` | یک قسط در **۰۰:۰۰ Asia/Tehran روز ۱ ماه جلالی بعدی** پس از فعال‌سازی قرارداد (سیاست **v3**) |
 
-**`credit_kind` ≠ `repayment_plan`.** Kind حساب اعتبار را انتخاب می‌کند؛ Plan فقط تصویر طول سیاست اقساطی است. اعتبار ماهانه `installment_count=1` دارد و `repayment_plan` را حذف می‌کند.
+**`credit_kind` با `financing_plan` یکی نیست.** اولی حساب اعتباری مستقل را مشخص می‌کند و دومی کد و نسخهٔ واقعی، تعداد اقساط و الزام پرداخت اولیه را نمایش می‌دهد. ماهانه یک قسط دارد و می‌تواند طرح واقعی خودش را داشته باشد.
 
 **ظرفیت و خرج‌کردنی:** `limit_amount_minor` سقف است. `outstanding_amount_minor` exposure متعهدشده است. `remaining_amount_minor` برابر limit منهای outstanding است و هنگام مسدود بودن خرید همچنان نمایش داده می‌شود. `available_amount_minor` فیلد سازگاری قدیمی است؛ کلاینت‌های جدید `remaining_amount_minor` و `spendable_amount_minor` را ترجیح دهند. `spendable_amount_minor` مبلغ قابل خرید **هم‌اکنون** است و وقتی `purchase_allowed=false` برابر صفر است. **`CreditScope` و وضعیت عضویت سازمانی در API/UI عمومی نباید نمایش داده شوند**؛ فقط از `purchase_allowed` و `credit_usage` استفاده کنید.
 
@@ -255,8 +255,8 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 ### خواندن داده‌ها
 
-- `GET /api/v1/contracts`: قراردادهای `active`/`canceling` با `credit_kind` و `repayment_plan` اختیاری.
-- `GET /api/v1/contracts/{id}/installments`: شامل `credit_kind`، `repayment_plan?`، `installments[]`، `next_payable_installment?`. ماهانه یک قسط دارد.
+- `GET /api/v1/contracts`: قراردادهای `active`/`canceling` با `credit_kind` و `financing_plan` ثابت و اختیاری.
+- `GET /api/v1/contracts/{id}/installments`: شامل `credit_kind`، `financing_plan?`، `installments[]`، `next_payable_installment?`. ماهانه یک قسط دارد.
 - `GET /api/v1/installments`: شیء با `installments[]` و `repayment` سراسری؛ فیلدهایی مانند `customer_payable_amount_minor` (nullable)، `principal_amount_minor`، `late_fee_amount_minor`، `grace_period_days`، `next_payable`، `payment_block_reason`، `has_pending_payment`.
 - `GET /api/v1/payments`: فقط attemptهای نهایی.
 

@@ -54,6 +54,7 @@ type OfferInstallmentSchema struct {
 type FinancingPlanSchema struct {
 	Code                   string `json:"code" example:"pay_in_4_upfront"`
 	Name                   string `json:"name,omitempty" example:"Pay in 4 (upfront)"`
+	Version                int    `json:"version" example:"1"`
 	InstallmentCount       int    `json:"installment_count" example:"4"`
 	InitialPaymentRequired bool   `json:"initial_payment_required" example:"true"`
 }

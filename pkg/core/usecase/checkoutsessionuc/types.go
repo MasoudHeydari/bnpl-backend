@@ -340,9 +340,8 @@ type Offer struct {
 	// CreditKind identifies the independent credit account used for this offer.
 	CreditKind model.CreditKind
 
-	// RepaymentPlan identifies the installment arrangement derived from the
-	// governing Checkout Policy. Empty for monthly credit.
-	RepaymentPlan model.RepaymentPlanKind
+	// FinancingPlan is the immutable selected plan, not a label derived from count.
+	FinancingPlan model.FinancingPlanPresentation
 
 	// AvailableCreditMinor is the evaluation-time available credit in minor units.
 	AvailableCreditMinor uint64
@@ -518,14 +517,14 @@ type ExternalVerification struct {
 // Amounts are included only after the customer is bound. No Decision is created
 // by listing options.
 type CreditOption struct {
-	CreditKind            model.CreditKind
-	Available             bool
-	Reason                *CreditKindPreviewReason
-	RemainingAmountMinor  uint64
-	SpendableAmountMinor  uint64
-	PurchaseAllowed       bool
-	RepaymentPlan         model.RepaymentPlanKind
-	InstallmentCount      int
+	CreditKind           model.CreditKind
+	Available            bool
+	Reason               *CreditKindPreviewReason
+	RemainingAmountMinor uint64
+	SpendableAmountMinor uint64
+	PurchaseAllowed      bool
+	FinancingPlan        model.FinancingPlanPresentation
+	InstallmentCount     int
 }
 
 // GetExternalOutput is the read-only hosted checkout projection.

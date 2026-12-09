@@ -535,16 +535,16 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 		TenantID:          tenantID,
 		ContextID:         contextID,
 	}
-	planVersionID := model.FinancingPlanVersionID(uuid.MustParse("b2222222-2222-4222-8222-222222222302"))
+	planVersionID := model.FinancingPlanVersionID(uuid.MustParse("b2222222-2222-4222-8222-222222222102"))
 	allocation := model.CheckoutDecisionAllocation{
 		DecisionID:                  decisionID,
 		CheckoutKey:                 "checkout-key",
 		CustomerID:                  customerID,
 		MerchantProfileID:           merchantProfileID,
 		PurchaseChannel:             model.POSPurchaseChannel,
-		CreditKind:                  model.PayNextMonthCreditKind,
+		CreditKind:                  model.PayInInstallmentsCreditKind,
 		FinancingPlanVersionID:      planVersionID,
-		FinancingPlanCode:           "pay_next_month",
+		FinancingPlanCode:           "pay_in_4_upfront",
 		AgreementID:                 model.AgreementID(uuid.MustParse("a1111111-1111-4111-8111-111111111201")),
 		AgreementTemplateID:         model.AgreementTemplateID(uuid.MustParse("a1111111-1111-4111-8111-111111111101")),
 		AgreementTemplateVersion:    1,
@@ -552,6 +552,8 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 		RequestedAmountMinor:        100_000,
 		ApprovedFinancedAmountMinor: 100_000,
 		InstallmentCount:            1,
+		BusinessRuleID:              "checkout_full_financing_only",
+		BusinessRuleVersion:         "v1",
 		ExpiresAt:                   expiresAt,
 	}
 	first := model.Installment{
@@ -602,7 +604,7 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 		Return(model.MerchantProfile{ID: merchantProfileID, Jurisdiction: model.IRJurisdiction}, nil).
 		Once()
 	deps.creditAccountTx.EXPECT().
-		LockByCustomerIDCurrencyAndKind(ctx, customerID, model.IRRCurrency, model.PayNextMonthCreditKind).
+		LockByCustomerIDAndCurrency(ctx, customerID, model.IRRCurrency).
 		Return(model.CreditAccount{
 			ID:               creditAccountID,
 			CustomerID:       customerID,

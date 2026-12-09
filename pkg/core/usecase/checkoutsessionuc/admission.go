@@ -155,6 +155,11 @@ func (uc *UseCase) admitSessionOrigination(
 ) (extmerchant.AdmissionEvidence, error) {
 	const op = "checkoutsessionuc.UseCase.admitSessionOrigination"
 
+	channel := session.PurchaseChannel
+	if !channel.IsValid() {
+		return extmerchant.AdmissionEvidence{}, invalidStoredPurchaseChannelError(op)
+	}
+
 	var outlet model.MerchantOutlet
 
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
@@ -167,11 +172,6 @@ func (uc *UseCase) admitSessionOrigination(
 	})
 	if err != nil {
 		return extmerchant.AdmissionEvidence{}, fmt.Errorf("%s: load session outlet: %w", op, err)
-	}
-
-	channel := session.PurchaseChannel
-	if channel == "" {
-		channel = model.OnlinePurchaseChannel
 	}
 
 	evidence, err := extmerchant.AdmitNewCheckout(

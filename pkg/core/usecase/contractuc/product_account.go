@@ -3,9 +3,12 @@ package contractuc
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -19,14 +22,87 @@ func lockCheckoutCreditAccount(
 	currency model.Currency,
 	kind model.CreditKind,
 ) (model.CreditAccount, error) {
-	switch model.EffectiveCreditKind(kind) {
+	const op = "contractuc.lockCheckoutCreditAccount"
+
+	var (
+		account model.CreditAccount
+		err     error
+	)
+	switch kind {
 	case model.PayInInstallmentsCreditKind:
-		return q.LockByCustomerIDAndCurrency(ctx, customerID, currency)
+		account, err = q.LockByCustomerIDAndCurrency(ctx, customerID, currency)
 
 	case model.PayNextMonthCreditKind:
-		return q.LockByCustomerIDCurrencyAndKind(ctx, customerID, currency, kind)
+		account, err = q.LockByCustomerIDCurrencyAndKind(ctx, customerID, currency, kind)
 
 	default:
-		return model.CreditAccount{}, cerr.InternalError(fmt.Errorf("unsupported checkout credit kind %q", kind))
+		return model.CreditAccount{}, cerr.InternalError(fmt.Errorf("%s: unsupported frozen checkout credit kind %q", op, kind))
 	}
+
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return model.CreditAccount{}, creditAccountNotUsableForContractError()
+	}
+
+	return account, err
+}
+
+// validateFinalCheckoutCredit rechecks the frozen rule against the current
+// selected account inside the first-Contract transaction, after the account
+// lock. It does not change the principal that activation will consume.
+func validateFinalCheckoutCredit(
+	ctx context.Context,
+	q repo.CreditAccountProductQueryer,
+	allocation model.CheckoutDecisionAllocation,
+	account model.CreditAccount,
+	policyKind model.CreditKind,
+	now time.Time,
+) error {
+	const op = "contractuc.validateFinalCheckoutCredit"
+
+	if !allocation.ExpiresAt.After(now) {
+		return checkoutDecisionAllocationExpiredError()
+	}
+
+	kind := model.EffectiveCreditKind(policyKind)
+	if !allocation.CreditKind.IsValid() || allocation.CreditKind != kind {
+		return cerr.InternalError(fmt.Errorf("%s: frozen credit product does not match checkout policy", op))
+	}
+
+	rule, err := businessrule.Resolve(allocation.BusinessRuleID, allocation.BusinessRuleVersion)
+	if err != nil {
+		return cerr.InternalError(fmt.Errorf("%s: resolve frozen checkout business rule: %w", op, err))
+	}
+
+	// The other historical catalog rules cannot authorize new commitments
+	// in the launch scope. Existing Contracts replay above this boundary.
+	if !rule.ActiveAtBuild {
+		return cerr.InternalError(fmt.Errorf("%s: frozen checkout business rule does not permit new launch purchases", op))
+	}
+
+	if rule.Shortfall != businessrule.RejectShortfall ||
+		allocation.ApprovedFinancedAmountMinor != allocation.RequestedAmountMinor ||
+		allocation.UpfrontAmountMinor != 0 {
+		return cerr.InternalError(fmt.Errorf("%s: frozen checkout allocation violates full financing", op))
+	}
+
+	if !account.IsUsableAt(now) {
+		return creditAccountNotUsableForContractError()
+	}
+
+	if account.AvailableAmountMinor() < allocation.RequestedAmountMinor {
+		return insufficientCreditForContractError(account.AvailableAmountMinor(), allocation.RequestedAmountMinor)
+	}
+
+	if kind == model.PayNextMonthCreditKind {
+		blocked, err := purchasegate.PreviousMonthlyCycleUnpaid(ctx, q, allocation.CustomerID, allocation.Currency, now)
+		if err != nil {
+			return err
+		}
+
+		if blocked {
+			return monthlyPreviousCycleUnpaidError()
+		}
+	}
+
+	return nil
 }

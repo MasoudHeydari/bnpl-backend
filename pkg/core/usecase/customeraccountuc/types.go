@@ -33,11 +33,9 @@ type ActiveContract struct {
 	Currency model.Currency
 	// CreditKind identifies the independent credit account that financed the contract.
 	CreditKind model.CreditKind
-	// FinancingPlanCode is the frozen Financing Plan code sold on the contract.
-	FinancingPlanCode string
-	// RepaymentPlan identifies the installment arrangement derived from the
-	// contractual installment count. Empty for monthly credit.
-	RepaymentPlan model.RepaymentPlanKind
+	// FinancingPlan is the immutable plan sold on this contract.
+	FinancingPlan model.FinancingPlanPresentation
+
 	// InstallmentCount is the number of installments in the schedule.
 	InstallmentCount int
 	// Status is the current lifecycle status.
@@ -111,11 +109,9 @@ type GetContractInstallmentsOutput struct {
 	Currency model.Currency
 	// CreditKind identifies the independent credit account that financed the contract.
 	CreditKind model.CreditKind
-	// FinancingPlanCode is the frozen Financing Plan code sold on the contract.
-	FinancingPlanCode string
-	// RepaymentPlan identifies the installment arrangement derived from the
-	// contractual installment count. Empty for monthly credit.
-	RepaymentPlan model.RepaymentPlanKind
+	// FinancingPlan is the immutable plan sold on this contract.
+	FinancingPlan model.FinancingPlanPresentation
+
 	// InstallmentCount is the number of installments in the schedule.
 	InstallmentCount int
 	// Status is the current lifecycle status.

@@ -138,6 +138,9 @@ func TestGetExternal_ProjectsPreparedOfferWithoutSideEffects(t *testing.T) {
 		GetByID(h.ctx, h.merchantPID).
 		Return(model.MerchantProfile{ID: h.merchantPID, DisplayName: "Shop"}, nil).Once()
 	h.expectProjectApprovedOffer(prepared)
+	h.expectHostedPreviewMerchant()
+	h.customerTx.EXPECT().GetByExternalCustomerID(h.ctx, h.profileID).
+		Return(h.customerProfile(), nil).Once()
 
 	identityCallsBefore := len(h.identityCalls)
 	decisionCreatesBefore := len(h.decisions.calls)

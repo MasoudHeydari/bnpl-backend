@@ -134,12 +134,8 @@ func toHostedExternalGetResponse(output checkoutsessionuc.GetExternalOutput) hos
 				RemainingAmountMinor: option.RemainingAmountMinor,
 				SpendableAmountMinor: option.SpendableAmountMinor,
 				PurchaseAllowed:      option.PurchaseAllowed,
-				FinancingPlan: financingPlanFromCreditOption(
-					option.CreditKind,
-					option.RepaymentPlan,
-					option.InstallmentCount,
-				),
-				InstallmentCount: option.InstallmentCount,
+				FinancingPlan:        toFinancingPlan(option.FinancingPlan),
+				InstallmentCount:     option.InstallmentCount,
 			}
 			if option.Reason != nil {
 				item.Reason = &creditKindPreviewReasonSchema{

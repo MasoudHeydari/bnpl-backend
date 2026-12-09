@@ -1,6 +1,6 @@
 # فاز ۵ — Audit معماری Checkout (خلاصه فارسی)
 
-**وضعیت پیاده‌سازی: COMPLETE** — Q1=ج، Q2=بله، Q3=ب، Q4=الف قفل‌اند.
+**وضعیت تحویل اولیه** — Q1=ج، Q2=بله، Q3=ب، Q4=الف قفل‌اند.
 
 نسخه کامل انگلیسی با مسیر دقیق فایل‌ها:
 [`checkout-phase5-audit.md`](checkout-phase5-audit.md).
@@ -8,7 +8,9 @@
 گزارش تحویل: [`../delivery/phase-5-checkout.fa.md`](../delivery/phase-5-checkout.fa.md).
 مبنا: `HEAD = d7ffa36c Phase 4`؛ foundation commit `d0ad85eb Phase 5`.
 
-## وضعیت پیاده‌سازی — کامل
+## وضعیت تاریخی تحویل
+
+برای نتیجه فعلی یافته‌ها به [گزارش اصلاحات بازبینی مستقل](../delivery/phase-5-independent-review.fa.md) مراجعه کنید.
 
 - **انجام‌شده:** فریز `financing_plan_code` برای Fee/کمیسیون/تسویه؛ حذف
   `OfferPreparationMode`؛ Confirm دوباره Eligibility فاز ۳ و قرارداد همکاری را

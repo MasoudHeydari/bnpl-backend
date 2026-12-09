@@ -16,10 +16,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
-// ErrFinancialCoreFeeNotEnabled is returned before the Financial Core
-// entitlement call when the assessed commission is non-zero but sending a
-// merchant transaction fee is not enabled. Activation fails closed; the
-// commission is never silently replaced by zero.
+// ErrFinancialCoreFeeNotEnabled rejects a new financial operation when its
+// pinned non-zero merchant commission is not supported by Financial Core.
 var ErrFinancialCoreFeeNotEnabled = errors.New(
 	"merchant settlement: non-zero merchant transaction fee is not enabled for financial core",
 )
@@ -110,6 +108,14 @@ func (uc *UseCase) FreezeOriginationTx(ctx context.Context, tx repo.Tx, contract
 		pinned.SettlementPolicyID != quote.SettlementPolicy.ID ||
 		pinned.SettlementPolicyVersion != quote.SettlementPolicy.Version {
 		return cerr.Conflict(errors.New("pinned merchant terms differ from initial contract selection"))
+	}
+
+	return uc.requireFinancialCoreFee(op, pinned.CommissionAmountMinor)
+}
+
+func (uc *UseCase) requireFinancialCoreFee(op string, amountMinor uint64) error {
+	if amountMinor > 0 && !uc.settings.FinancialCoreFeeEnabled {
+		return cerr.ServiceUnavailable(fmt.Errorf("%s: %w", op, ErrFinancialCoreFeeNotEnabled))
 	}
 
 	return nil
@@ -243,8 +249,8 @@ func (uc *UseCase) replayPinnedQuote(
 		return ActivationQuote{}, cerr.Conflict(fmt.Errorf("%s: pinned quote does not match contract", op))
 	}
 
-	if pinned.CommissionAmountMinor > 0 && !uc.settings.FinancialCoreFeeEnabled {
-		return ActivationQuote{}, cerr.ServiceUnavailable(fmt.Errorf("%s: %w", op, ErrFinancialCoreFeeNotEnabled))
+	if err := uc.requireFinancialCoreFee(op, pinned.CommissionAmountMinor); err != nil {
+		return ActivationQuote{}, err
 	}
 
 	if err := pinned.Validate(); err != nil {

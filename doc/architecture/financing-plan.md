@@ -159,3 +159,7 @@ additionally required; approving a financing plan alone does not open a channel.
   storing an authored schedule does not make it executable. Unsupported
   published schedules fail closed for new purchases; this does not rewrite
   historical terms.
+
+## Checkout public identity
+
+Managed checkout projects `financing_plan.code`, `version`, `installment_count` and `initial_payment_required` from the exact selected or frozen financing version. Contract reads use the version referenced by the historical contract; later publication or activation does not alter prior offers or contracts. No internal version UUID is added to the Hosted payload. A legacy offer without an authoritative version omits plan identity rather than inventing it from a count. Projecting a version does not activate additional credit products or new schedule semantics.

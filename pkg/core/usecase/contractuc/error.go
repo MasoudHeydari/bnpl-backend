@@ -1086,3 +1086,18 @@ func personCreditPurchaseInProgressError(contractID model.ContractID) error {
 		fmt.Errorf("legal-person credit purchase is still running: contract=%s", contractID),
 		cerr.Details{Violations: []cerr.Violation{{Code: "CREDIT_PURCHASE_IN_PROGRESS", MessageKey: "error.credit_purchase_in_progress"}}})
 }
+
+func monthlyPreviousCycleUnpaidError() error {
+	const message = "error.monthly_previous_cycle_unpaid"
+	return cerr.NewPublic(
+		cerr.CodeConflict,
+		message,
+		nil,
+		cerr.Details{
+			Fields: []string{},
+			Violations: []cerr.Violation{{
+				Code: model.MonthlyPreviousCycleUnpaidDecisionReason, MessageKey: message, Fields: []string{},
+			}},
+		},
+	)
+}

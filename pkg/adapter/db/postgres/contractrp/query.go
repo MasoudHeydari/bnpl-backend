@@ -12,7 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 )
 
-const contractColumns = `
+const contractColumnsBase = `
 	id,
 	decision_id,
 	checkout_key,
@@ -63,6 +63,14 @@ const contractColumns = `
 	cancellation_financial_core_accepted_at,
 	created_at,
 	updated_at
+`
+
+// Every row scanned as model.Contract has the same named columns. Mutation
+// paths do not need to join financing plans to populate the read projection.
+const contractColumns = contractColumnsBase + `,
+	0 AS plan_version,
+	0 AS plan_installment_count,
+	false AS plan_initial_payment
 `
 
 // Create inserts a contract row and returns the persisted row.
@@ -299,6 +307,23 @@ WHERE id = $1
 	)
 }
 
+// These customer read models resolve the exact version FK, not the active
+// version of the plan or a plan inferred from the number of installments.
+const customerContractPlanColumns = `,
+	COALESCE(plan_version, 0) AS plan_version,
+	COALESCE(plan_installment_count, 0) AS plan_installment_count,
+	COALESCE(plan_initial_payment, false) AS plan_initial_payment
+`
+
+const customerContractPlanJoin = `
+LEFT JOIN LATERAL (
+	SELECT v.version AS plan_version, v.installment_count AS plan_installment_count,
+	       v.initial_payment_required AS plan_initial_payment
+	FROM financing_plan_versions v
+	WHERE v.id = contracts.financing_plan_version_id
+) frozen_plan ON true
+`
+
 // GetByIDAndCustomerID returns a contract owned by the given customer profile.
 func GetByIDAndCustomerID[Q postgres.Queryer](
 	ctx context.Context,
@@ -306,8 +331,8 @@ func GetByIDAndCustomerID[Q postgres.Queryer](
 	id model.ContractID,
 	customerID model.CustomerID,
 ) (model.Contract, error) {
-	const query = `SELECT` + contractColumns + `
-FROM contracts
+	const query = `SELECT` + contractColumnsBase + customerContractPlanColumns + `
+FROM contracts` + customerContractPlanJoin + `
 WHERE id = $1
   AND customer_id = $2
 `
@@ -369,8 +394,8 @@ func ListActiveByCustomerID[Q postgres.Queryer](
 	limitSQL, limitArgs := postgres.Limit(page.Limit, len(args)+1)
 	args = append(args, limitArgs...)
 
-	query := `SELECT` + contractColumns + `
-FROM contracts
+	query := `SELECT` + contractColumnsBase + customerContractPlanColumns + `
+FROM contracts` + customerContractPlanJoin + `
 WHERE ` + strings.Join(conditions, `
   AND `) + `
 ORDER BY created_at DESC, id DESC

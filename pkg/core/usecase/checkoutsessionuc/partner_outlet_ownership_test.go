@@ -81,10 +81,10 @@ func TestSelectCreditKind_CrossOutletNotFound(t *testing.T) {
 		Return(confirming, nil).Once()
 
 	_, err := h.uc.SelectCreditKind(h.ctx, SelectCreditKindInput{
-		Token:                        h.publicToken,
-		ExternalMerchantID:           h.merchantID,
-		MerchantOutletID:             otherOutlet,
-		CreditKind:                   model.PayInInstallmentsCreditKind,
+		Token:              h.publicToken,
+		ExternalMerchantID: h.merchantID,
+		MerchantOutletID:   otherOutlet,
+		CreditKind:         model.PayInInstallmentsCreditKind,
 	})
 	requireCerr(t, err, cerr.CodeResourceNotFound, "error.checkout_session_not_found")
 }

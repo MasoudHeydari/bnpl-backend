@@ -75,7 +75,13 @@ func (uc *UseCase) createOrReplaySession(
 		// unique index race. The winner's row is the authoritative session, so
 		// resolve against it instead of surfacing a storage conflict.
 		if isPlausibleCreateConflict(err) {
-			return uc.resolveSessionAfterConflict(ctx, request, customerPhone)
+			return uc.resolveSessionAfterConflict(
+				ctx,
+				request,
+				customerID,
+				customerPhone,
+				purchaseChannel,
+			)
 		}
 
 		return model.CheckoutSession{}, "", err
@@ -158,25 +164,7 @@ func (uc *UseCase) createOrReplaySessionTx(
 			return model.CheckoutSession{}, "", canErr
 		}
 
-		if purchaseChannel != "" && existing.PurchaseChannel != purchaseChannel {
-			return model.CheckoutSession{}, "", merchantOrderConflictError(fmt.Errorf("%s: purchase channel changed on replay", op))
-		}
-
-		if !existing.MatchesCreateRequest(
-			existing.MerchantOutletID,
-			request.MerchantOrderID,
-			request.CustomerReference,
-			request.ReturnDestination,
-			request.MerchantState,
-			request.RequestedAmountMinor,
-			request.Currency,
-		) {
-			return model.CheckoutSession{}, "", merchantOrderConflictError(
-				fmt.Errorf("%s: merchant order id reused with different checkout terms", op),
-			)
-		}
-
-		if err := uc.assertReplayCustomerPhone(existing, canonicalCustomerPhone); err != nil {
+		if err := uc.assertReplayCheckoutRequest(existing, request, purchaseChannel, canonicalCustomerPhone); err != nil {
 			return model.CheckoutSession{}, "", err
 		}
 
@@ -320,7 +308,9 @@ func (uc *UseCase) createOrReplaySessionTx(
 func (uc *UseCase) resolveSessionAfterConflict(
 	ctx context.Context,
 	request CheckoutSessionRequest,
+	customerID *model.CustomerID,
 	customerPhone string,
+	purchaseChannel model.PurchaseChannel,
 ) (model.CheckoutSession, CreateResult, error) {
 	const op = "checkoutsessionuc.UseCase.resolveSessionAfterConflict"
 
@@ -338,17 +328,14 @@ func (uc *UseCase) resolveSessionAfterConflict(
 				return profileErr
 			}
 
-			// Conflict recovery resolves an already-created winner. It is not
-			// new origination, so do not require origination admission here.
-			canonicalCustomerPhone, canErr := uc.canonicalizeCustomerPhoneForCreate(
-				nil,
-				profile.Jurisdiction,
-				customerPhone,
-			)
-			if canErr != nil {
-				return canErr
+			if !profile.Status.IsActive() {
+				return merchantNotActiveError(
+					fmt.Errorf("%s: merchant profile status is %q", op, profile.Status),
+				)
 			}
 
+			// Conflict recovery resolves an already-created winner. It is not
+			// new origination, so do not require origination admission here.
 			outletChecked := false
 			existing, existingErr := sessionQ.GetByMerchantIdempotencyKey(
 				ctx, profile.ID, request.EffectiveIdempotencyKey(),
@@ -363,6 +350,12 @@ func (uc *UseCase) resolveSessionAfterConflict(
 				}
 
 				if existingErr == nil && !existing.Status.IsActiveCheckoutAttempt() {
+					if existing.Status.IsFinanciallySuccessful() {
+						return merchantOrderConflictError(
+							fmt.Errorf("%s: merchant order already has a successful checkout", op),
+						)
+					}
+
 					existingErr = cerr.ResourceNotFound(fmt.Errorf("%s: no active checkout attempt for merchant order", op))
 				}
 			}
@@ -381,22 +374,17 @@ func (uc *UseCase) resolveSessionAfterConflict(
 				}
 			}
 
-			if !existing.MatchesCreateRequest(
-				existing.MerchantOutletID,
-				request.MerchantOrderID,
-				request.CustomerReference,
-				request.ReturnDestination,
-				request.MerchantState,
-				request.RequestedAmountMinor,
-				request.Currency,
-			) {
-				return merchantOrderConflictError(
-					fmt.Errorf("%s: merchant order id reused with different checkout terms", op),
-				)
+			canonicalCustomerPhone, canErr := uc.canonicalizeCustomerPhoneForCreate(
+				customerID,
+				profile.Jurisdiction,
+				customerPhone,
+			)
+			if canErr != nil {
+				return canErr
 			}
 
-			if phoneErr := uc.assertReplayCustomerPhone(existing, canonicalCustomerPhone); phoneErr != nil {
-				return phoneErr
+			if err := uc.assertReplayCheckoutRequest(existing, request, purchaseChannel, canonicalCustomerPhone); err != nil {
+				return err
 			}
 
 			session = existing
@@ -409,6 +397,39 @@ func (uc *UseCase) resolveSessionAfterConflict(
 	}
 
 	return session, CreateResultAlreadyExists, nil
+}
+
+// assertReplayCheckoutRequest compares immutable create terms after the
+// caller has checked the merchant and outlet. It matches the server-trusted
+// channel, not the original credential; an authorized terminal in the same
+// scope can replay a checkout without changing the original terminal reference.
+func (uc *UseCase) assertReplayCheckoutRequest(
+	existing model.CheckoutSession,
+	request CheckoutSessionRequest,
+	purchaseChannel model.PurchaseChannel,
+	canonicalCustomerPhone string,
+) error {
+	const op = "checkoutsessionuc.UseCase.assertReplayCheckoutRequest"
+
+	if existing.PurchaseChannel != purchaseChannel {
+		return merchantOrderConflictError(fmt.Errorf("%s: purchase channel changed on replay", op))
+	}
+
+	if !existing.MatchesCreateRequest(
+		existing.MerchantOutletID,
+		request.MerchantOrderID,
+		request.CustomerReference,
+		request.ReturnDestination,
+		request.MerchantState,
+		request.RequestedAmountMinor,
+		request.Currency,
+	) {
+		return merchantOrderConflictError(
+			fmt.Errorf("%s: merchant order id reused with different checkout terms", op),
+		)
+	}
+
+	return uc.assertReplayCustomerPhone(existing, canonicalCustomerPhone)
 }
 
 // isPlausibleCreateConflict reports whether err is the lost unique-index race

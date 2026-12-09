@@ -217,6 +217,12 @@ type Contract struct {
 	// FinancingPlanCode is the stable plan code snapshot used as the financing_plan_code policy fact.
 	FinancingPlanCode string `db:"financing_plan_code" json:"financing_plan_code"`
 
+	// FinancingPlanVersion and FinancingInitialPayment are read projections
+	// from the immutable version identified by FinancingPlanVersionID.
+	FinancingPlanInstallmentCount int  `db:"plan_installment_count" json:"-"`
+	FinancingPlanVersion          int  `db:"plan_version" json:"-"`
+	FinancingInitialPayment       bool `db:"plan_initial_payment" json:"-"`
+
 	// AgreementID freezes the merchant_cooperation Agreement copied from the
 	// checkout decision allocation at contract creation.
 	AgreementID AgreementID `db:"agreement_id" json:"agreement_id"`

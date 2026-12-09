@@ -128,6 +128,26 @@ type fakeDecisionCreator struct {
 	revalidateOutput decisionuc.RevalidateCheckoutOfferOutput
 	revalidateErr    error
 	preview          func(decisionuc.CheckoutFinancingPreviewInput) (checkout.Policy, error)
+	previewCreditErr error
+	previewFeeErr    error
+}
+
+func (f *fakeDecisionCreator) AssessCheckoutCreditUse(
+	context.Context,
+	repo.Tx,
+	model.CustomerProfile,
+	model.Currency,
+	time.Time,
+) error {
+	return f.previewCreditErr
+}
+
+func (f *fakeDecisionCreator) CheckCheckoutPreviewFees(
+	context.Context,
+	repo.Tx,
+	policymanagementuc.CustomerFinancingFeeQuery,
+) error {
+	return f.previewFeeErr
 }
 
 func (f *fakeDecisionCreator) PreviewCheckoutFinancingPolicy(
@@ -490,7 +510,12 @@ func newHarness(t *testing.T) *harness {
 	checkoutObserver := newAllowAllCheckoutObserver(t)
 
 	creditAccountRepo := mock.NewCreditAccount(t)
-	creditAccountRepo.EXPECT().Tx(h.tx).Return(mock.NewCreditAccountProductTxQueryer(t)).Maybe()
+	accountPreviewQ := mock.NewCreditAccountProductTxQueryer(t)
+	accountPreviewQ.EXPECT().GetByCustomerIDCurrencyAndKind(testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything).
+		Return(model.CreditAccount{}, cerr.ResourceNotFound(nil)).Maybe()
+	accountPreviewQ.EXPECT().HasUnpaidMonthlyCycleBefore(testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything).
+		Return(false, nil).Maybe()
+	creditAccountRepo.EXPECT().Tx(h.tx).Return(accountPreviewQ).Maybe()
 
 	// Checkout policy calls use the same mandatory runtime in fixtures.
 	managedRuntime := managedpolicyfixture.NewRuntime(
@@ -538,9 +563,8 @@ func newHarness(t *testing.T) *harness {
 		purchaseGate:               purchasegate.AllowAll{},
 	}
 
-	// Preview fences managed policy membership inside a transaction.
-	h.conn.EXPECT().
-		Tx(testifymock.Anything, testifymock.Anything).
+	// Hosted preview reads customer, merchant, outlet and account facts in one snapshot.
+	h.conn.EXPECT().ReadSnapshot(testifymock.Anything, testifymock.Anything).
 		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
 			return handler(ctx, h.tx)
 		}).
@@ -1153,4 +1177,14 @@ func (allowCheckoutReference) ListMerchantOutlets(
 	string,
 ) (extmerchant.ListOutletsResult, error) {
 	return extmerchant.ListOutletsResult{}, nil
+}
+
+func (h *harness) expectHostedPreviewMerchant() {
+	h.t.Helper()
+
+	h.merchantTx.EXPECT().GetByID(h.ctx, h.merchantPID).
+		Return(model.MerchantProfile{
+			ID: h.merchantPID, ExternalMerchantID: h.merchantID, Status: model.ActiveMerchantStatus,
+			Jurisdiction: model.IRJurisdiction, Currencies: []model.Currency{model.IRRCurrency},
+		}, nil).Once()
 }

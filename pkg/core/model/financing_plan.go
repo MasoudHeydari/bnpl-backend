@@ -300,6 +300,15 @@ type FinancingPlanVersion struct {
 	PublishedBy *SubjectID `db:"published_by" json:"published_by,omitempty"`
 }
 
+// FinancingPlanPresentation identifies the exact terms shown to a customer
+// without exposing internal plan or version identifiers.
+type FinancingPlanPresentation struct {
+	Code                   string
+	Version                int
+	InstallmentCount       int
+	InitialPaymentRequired bool
+}
+
 // IsPublished reports whether the version is immutable.
 func (v FinancingPlanVersion) IsPublished() bool { return v.PublishedAt != nil }
 
@@ -502,9 +511,8 @@ func DefaultFinancingSchedule(
 
 // ValidateFinancingPlanTerms checks version terms against the plan credit kind.
 //
-// Built-in kinds must project onto a known financing identity (a pay_in_N
-// label for installments, the monthly identity for count 1). Registered kinds
-// without a built-in projection only get structural validation.
+// The independent products keep their schedule constraints; plan identity
+// is not derived from the installment count.
 func ValidateFinancingPlanTerms(
 	kind CreditKind,
 	installmentCount int,
@@ -526,22 +534,12 @@ func ValidateFinancingPlanTerms(
 		)
 	}
 
-	if kind == PayInInstallmentsCreditKind || kind == PayNextMonthCreditKind {
-		identityKind, _, err := FinancingIdentityFromInstallmentCount(installmentCount)
-		if err != nil {
-			return fmt.Errorf("%s: %w: %w", op, ErrInvalidFinancingPlan, err)
-		}
+	if kind == PayInInstallmentsCreditKind && installmentCount < 2 {
+		return fmt.Errorf("%s: %w: installment credit requires at least two installments", op, ErrInvalidFinancingPlan)
+	}
 
-		if identityKind != kind {
-			return fmt.Errorf(
-				"%s: %w: installment count %d finances %q, not %q",
-				op,
-				ErrInvalidFinancingPlan,
-				installmentCount,
-				identityKind,
-				kind,
-			)
-		}
+	if kind == PayNextMonthCreditKind && (installmentCount != 1 || initialPaymentRequired) {
+		return fmt.Errorf("%s: %w: monthly credit requires one deferred installment", op, ErrInvalidFinancingPlan)
 	}
 
 	err := schedule.Validate(installmentCount, initialPaymentRequired)

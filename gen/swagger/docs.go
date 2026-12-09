@@ -35228,6 +35228,10 @@ const docTemplate = `{
                 "name": {
                     "type": "string",
                     "example": "Pay in 4 (upfront)"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },
@@ -37030,9 +37034,17 @@ const docTemplate = `{
                     "type": "string",
                     "example": "pay_in_4_upfront"
                 },
+                "initial_payment_required": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "installment_count": {
                     "type": "integer",
                     "example": 4
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },

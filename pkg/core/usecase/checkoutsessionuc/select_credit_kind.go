@@ -91,12 +91,9 @@ func (uc *UseCase) SelectSelection(
 		)
 	}
 
-	var decisionID model.DecisionID
-	if prepared.DecisionID != nil {
-		decisionID = *prepared.DecisionID
+	if offer.Outcome == ApprovedOfferOutcome {
+		uc.observer.OfferPrepared(ctx, prepared.ID, *prepared.DecisionID)
 	}
-
-	uc.observer.OfferPrepared(ctx, prepared.ID, decisionID)
 
 	return SelectSelectionOutput{
 		Session:              prepared,

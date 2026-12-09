@@ -184,7 +184,7 @@ Do not send `external_merchant_id`, `external_outlet_id`, `identity_subject_id`,
       {
         "kind": "pay_in_installments",
         "available": true,
-        "repayment_plan": "pay_in_3",
+        "financing_plan": {"code": "pay_in_3", "version": 1, "installment_count": 3, "initial_payment_required": false},
         "installment_count": 3
       },
       {
@@ -215,7 +215,7 @@ Each entry:
 | `kind` | `pay_in_installments` or `pay_next_month` |
 | `available` | Whether the merchant UI should enable that choice for **this** amount/customer |
 | `reason.code` / `reason.message` | Present when unavailable (localized message) |
-| `repayment_plan` | Optional; only for installment kind (`pay_in_3` / `pay_in_4`) |
+| `financing_plan` | Optional frozen plan: `code`, `version`, `installment_count`, `initial_payment_required`; do not guess this identity from the schedule. |
 | `installment_count` | Optional policy length (1 for monthly) |
 
 Common reason codes (exact runtime values): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` is localized for display.)
@@ -303,7 +303,7 @@ Both modes are **branch** configuration. Product selection always happens via Pa
 
 ### What an optional Partner `offer` contains (after Select, `on_create`)
 
-For approved offers: financing amounts, schedule (`installment_count`, installments), optional `credit_kind` / `repayment_plan`, `checkout_action`. Denied offers expose `outcome` without a usable schedule. Treat Offer as a financing proposal, **not** fulfillment evidence.
+For approved offers: financing amounts, schedule (`installment_count`, installments), optional `credit_kind` / frozen `financing_plan`, `checkout_action`. Denied offers expose `outcome` without a usable schedule. Treat Offer as a financing proposal, **not** fulfillment evidence.
 
 **Data minimization on Hosted public token:** Hosted GET/START never expose `available_credit_minor` or full customer identity. Partner Select/`on_create` responses are merchant-backend confidential.
 
@@ -433,7 +433,7 @@ Success `200`:
 
 ### Verification timeout job
 
-Scheduled task `checkout_verification_expiry` (interval ~`1m`, env `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) claims due `verify_pending` rows using the **stored** `verification_deadline_at` and moves them to `cancellation_pending` **without** refunding the customer or releasing credit exposure. Authoritative financial compensation remains a separate cancellation path; merchants must not fulfill after the verify window elapses.
+Scheduled task `checkout_verification_expiry` (interval ~`1m`, env `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) claims due `verify_pending` rows using the **stored** `verification_deadline_at` and moves them to `cancellation_pending` **without** refunding the customer or releasing credit exposure. Authoritative financial compensation is deferred; this state may remain unresolved. Merchants must not fulfill after the verify window elapses.
 
 ## 11. Idempotency, errors, and recovery
 

@@ -217,7 +217,7 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 
 	switch selected.Terms().ActivationMode {
 	case checkout.ActivationAfterInitialPayment:
-		return uc.createPaymentPending(ctx, input, submitPayment)
+		return uc.createPaymentPending(ctx, input, selected, submitPayment)
 
 	case checkout.ActivationAfterMerchantFunding:
 		return uc.createMerchantFundingContract(ctx, input, selected, submitPayment)

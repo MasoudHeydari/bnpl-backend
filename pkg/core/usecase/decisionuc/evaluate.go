@@ -8,7 +8,7 @@ import (
 )
 
 // evaluateCheckoutTerms runs the shared eligibility + financing pipeline used by
-// Create (persist) and RevalidateCheckoutOffer (read-only honorability check).
+// Create and RevalidateCheckoutOffer. Advisory Preview uses the same evaluator.
 //
 // Policy selection is the caller's responsibility: Create resolves the active
 // assignment, while revalidation resolves the Decision's persisted PolicyID /
@@ -24,7 +24,7 @@ func evaluateCheckoutTerms(
 	creditAccount model.CreditAccount,
 	hasCreditAccount bool,
 ) (checkout.EligibilityResult, checkout.FinancingResult) {
-	eligibility := selectedPolicy.EvaluateEligibility(checkout.EligibilityInput{
+	return checkout.EvaluateTerms(selectedPolicy, checkout.EligibilityInput{
 		Now:                  now,
 		RequestedAmountMinor: requestedAmountMinor,
 		Currency:             currency,
@@ -34,14 +34,6 @@ func evaluateCheckoutTerms(
 		CreditAccount:        creditAccount,
 		HasCreditAccount:     hasCreditAccount,
 	})
-
-	financing := selectedPolicy.EvaluateFinancing(checkout.FinancingInput{
-		RequestedAmountMinor: requestedAmountMinor,
-		CreditAccount:        creditAccount,
-		Eligibility:          eligibility,
-	})
-
-	return eligibility, financing
 }
 
 // materialOfferTermsMatch reports whether a fresh financing evaluation still

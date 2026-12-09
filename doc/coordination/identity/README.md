@@ -5,6 +5,8 @@ Identity مرجع Subject، سازمان و ویژگی‌های حقوقی مع�
 <a id="identity-001"></a>
 
 ## IDENTITY-001: Subject، Person و اعتبار مشترک
+
+**فاز ۵، P5-01:** اتصال مشتری از راه مالکیت شمارهٔ موبایل در Customer Reference با مجوز خرید OTP یکی نیست؛ مرز Subject خارجی و شناسهٔ داخلی مشتری تغییر نکرده است. کنترل مالکیت باید دوباره انجام شود. برای Online/POS ورود جدید اضافه نمی‌شود؛ Payment Link همچنان ورود عادی مشتری می‌خواهد. پذیرش مشترک: هویت صحیح در برابر تغییر مالکیت شماره و عدم افشای اطلاعات افزوده.
 **فاز:** ۱/۲ · **اولویت:** بالا · **وضعیت:** `integration_pending` · **مانع Production:** برای اثرگذاری هویت واقعی و اعتبار مشترک بله.
 
 JWT و Gateway شناسهٔ `x-auth-subject-id` را می‌دهد؛ مسیر اعتبار با موبایل canonical از CRS و وضعیت `ACTIVE` به `external_customer_id` می‌رسد. مالک شخصی باید به یک شناسهٔ پایدار شخص و شواهد مجاز مرتبط باشد؛ شناسهٔ پروفایل، شمارهٔ تلفن یا اپراتور جای Owner نیست. از Identity/CRS توافق دربارهٔ ثبات Person identity، پیوند Subject/Customer، تغییر موبایل، چند پروفایل، و رسید قابل بازپخش درخواست می‌شود. در حال حاضر [Proto CRS](../../../proto/customer/reference/v1/customer.proto) سطح `ResolveCustomerByMobile` و `GetCustomer` را نشان می‌دهد؛ وجود فیلد/Feed تازه برای Person از همین Proto نتیجه نمی‌شود. نمونهٔ مفهومی `authenticated_subject_id → CRS customer_id → stable person evidence`. پاسخ ناقص/غیرفعال اعتبار جدید نسازد و تغییر بعدی هویت نباید بدهی تاریخی را جابه‌جا کند. تکرار همان درخواست تحت همان شواهد باید بدون مالک دوگانه عمل کند. پذیرش: دو پروفایل یک شخص، تغییر شماره، مغایرت Subject و CRS، و سرویس خارج از دسترس. منابع: [معماری اعتبار](../../architecture/credit-architecture.md)، [گزارش فاز ۲](../../delivery/phase-2-independent-review.md).

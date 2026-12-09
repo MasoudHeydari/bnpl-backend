@@ -44,6 +44,8 @@ Gateway و Identity باید route ownership و grantهای کمینه را تأ
 <a id="gateway-004"></a>
 
 ## GATEWAY-004: مرز Hosted، Terminal، Payment Link و Policy Maker
+
+**فاز ۵:** مسیر Partner همچنان با Terminal معتبر و کانال تعیین‌شده از سرور کار می‌کند. Hosted Online/POS روی توکن و OTP موجود است؛ Payment Link روی احراز مشتری باقی می‌ماند. Route یا مجوز تازه‌ای پیشنهاد نشده. تست مشترک باید سرویس‌های سه کانال و رفتار در تغییر کانال سفارش تکراری را جداگانه تأیید کند.
 **فاز:** ۱ و موارد ثبت‌شدهٔ ۵/۶ · **اولویت:** بالا · **وضعیت:** `integration_pending` · **مانع Production:** برای مسیرهای مربوط بله.
 
 - `/api/v1/partner/checkout-sessions/**` از هویت Terminal استفاده می‌کند. کاتالوگ BNPL برای create/read به‌ترتیب `bnpl:checkoutsessions:create:merchant` و `bnpl:checkoutsessions:read:merchant` می‌خواهد؛ هدرهای ادعایی actor جای credential ترمینال پذیرفته نیست. Hosted با token و OTP تک‌مصرف، نه ارث از هویت Terminal.
