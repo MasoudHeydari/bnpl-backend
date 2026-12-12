@@ -44,6 +44,12 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 
+	return newHarnessWithAgreement(t, noFinancingAgreement{})
+}
+
+func newHarnessWithAgreement(t *testing.T, agreements repo.Agreement) *harness {
+	t.Helper()
+
 	pool := mock.NewPool(t)
 	conn := mock.NewConn(t)
 	tx := mock.NewTx(t)
@@ -113,7 +119,7 @@ func newHarness(t *testing.T) *harness {
 		decision,
 		sha256fingerprint.New(),
 		adapterclock.NewFixed(now, time.UTC),
-		noFinancingAgreement{},
+		agreements,
 		newTestCommandReceipts(),
 		noFinancingPolicy{},
 	)
@@ -169,8 +175,31 @@ func (h *harness) noProfile(merchantID model.ExternalMerchantID) {
 		Maybe()
 }
 
-func merchantAuth(id model.ExternalMerchantID) permission.AuthContext {
-	return permission.AuthContext{SubjectID: model.SubjectID(id)}
+func merchantAuth() permission.AuthContext {
+	return permission.AuthContext{
+		SubjectID: testMerchantActor,
+		Permissions: []string{
+			permission.MerchantFinancingEligibilitiesReadMerchant.Code,
+			permission.MerchantFinancingEligibilitiesRequestMerchant.Code,
+			permission.MerchantPurchaseChannelEligibilitiesReadMerchant.Code,
+			permission.MerchantPurchaseChannelEligibilitiesRequestMerchant.Code,
+		},
+	}
+}
+
+// Use one actor across workspaces deliberately. This actor does not share the
+// UUID of any merchant or profile.
+var testMerchantActor = model.SubjectID(uuid.MustParse("997781cd-3db7-42c3-9863-d0aac88bf321"))
+
+func merchantContext(merchant model.ExternalMerchantID) context.Context {
+	return withMerchantWorkspace(context.Background(), merchant)
+}
+
+func withMerchantWorkspace(ctx context.Context, merchant model.ExternalMerchantID) context.Context {
+	return permission.WithMerchantWorkspace(ctx, permission.MerchantWorkspace{
+		MerchantID: merchant,
+		Scope:      model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+	})
 }
 
 func (h *harness) adminAuth() permission.AuthContext {

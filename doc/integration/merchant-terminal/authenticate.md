@@ -4,7 +4,7 @@
 
 ## هدف
 
-درخواست‌های `/api/v1/partner/**` را با `X-Terminal-Id` و `X-API-Key` احراز کند و `MerchantPrincipal` + `AuthContext` بسازد. این مسیر JWT Gateway و هدرهای `X-Auth-*` را **اعتماد نمی‌کند**.
+درخواست‌های `/api/v1/partner/**` را با `X-Terminal-Id` و `X-API-Key` احراز کند و `MerchantPrincipal` را به درخواست متصل کند. ابزار فروش هیچ شناسهٔ کاربری از سرویس Identity ندارد و `AuthContext` کاربر برای آن ساخته نمی‌شود. این مسیر JWT Gateway و هدرهای `X-Auth-*` را **اعتماد نمی‌کند**.
 
 ## نقطهٔ ورود HTTP
 
@@ -37,7 +37,7 @@ sequenceDiagram
     UC->>UC: Verify API key vs all acceptable (timing-safe loop)
     UC->>DB: ListPermissions(terminal)
     UC-->>MW: MerchantPrincipal
-    MW->>MW: AuthContext(SubjectID=external_merchant_id)
+    MW->>MW: Attach MerchantPrincipal and check terminal grants
     MW->>H: next()
   end
 ```
@@ -84,7 +84,7 @@ Permissionهای اولیه در [Provision](provision.md) seed می‌شوند�
 
 ## مسیرهای استفاده‌کننده
 
-بعد از Authenticate موفق، Handlerهای Partner مثل Create/Cancel/Status/Verify Checkout و Upsert Destination از `MerchantPrincipal` / `AuthContext` استفاده می‌کنند. مستند Partner: [partner-checkout.md](../partner-checkout.md).
+بعد از Authenticate موفق، Handlerهای Partner مثل Create/Cancel/Status/Verify Checkout و Upsert Destination از `MerchantPrincipal` استفاده می‌کنند؛ هر مسیر مجوز لازم را از مجوزهای همان ترمینال بررسی می‌کند. مستند Partner: [partner-checkout.md](../partner-checkout.md).
 
 ## مرجع کد
 

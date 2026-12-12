@@ -54,23 +54,18 @@ func newPartnerEngine(t *testing.T, auth middleware.TerminalAuthenticator) *gin.
 	gin.SetMode(gin.TestMode)
 
 	engine := newLocalizedEngine(t)
-	authMW := middleware.AuthContext()
 
 	partner := engine.Group("/partner")
 	partner.Use(middleware.PartnerTerminalAuthWith(auth))
 	partner.GET(
 		"/whoami",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		func(c *gin.Context) {
 			principal, ok := merchantterminal.MerchantPrincipalFromContext(c.Request.Context())
 			require.True(t, ok)
 
-			authCtx, ok := permission.FromContext(c.Request.Context())
-			require.True(t, ok)
-			require.Equal(t, model.SubjectID(principal.ExternalMerchantID), authCtx.SubjectID)
-			require.True(t, authCtx.TenantID.IsZero())
-			require.True(t, authCtx.ContextID.IsZero())
-			require.Equal(t, principal.Permissions, authCtx.Permissions)
+			_, hasSubject := permission.SubjectIDFromContext(c.Request.Context())
+			require.False(t, hasSubject)
 
 			c.JSON(http.StatusOK, gin.H{"external_merchant_id": principal.ExternalMerchantID.String()})
 		},
@@ -272,13 +267,12 @@ func TestPartnerTerminalAuth_ManagePermissionsFromPrincipal(t *testing.T) {
 			}
 
 			engine := newLocalizedEngine(t)
-			authMW := middleware.AuthContext()
 			partner := engine.Group("/partner")
 			partner.Use(middleware.PartnerTerminalAuthWith(fake))
 			partner.Handle(
 				tc.method,
 				tc.route,
-				authMW.RequireAny(tc.required),
+				middleware.RequirePartnerTerminalAny(tc.required),
 				func(c *gin.Context) { c.Status(http.StatusOK) },
 			)
 
@@ -312,12 +306,12 @@ func TestPartnerTerminalAuth_IgnoresGatewaySubjectAndPermissions(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := newLocalizedEngine(t)
 	engine.GET("/partner/whoami", middleware.PartnerTerminalAuthWith(fake), func(c *gin.Context) {
-		authCtx, ok := permission.FromContext(c.Request.Context())
+		principal, ok := merchantterminal.MerchantPrincipalFromContext(c.Request.Context())
 		require.True(t, ok)
-		require.Equal(t, model.SubjectID(merchantID), authCtx.SubjectID)
-		require.True(t, authCtx.TenantID.IsZero())
-		require.True(t, authCtx.ContextID.IsZero())
-		require.Equal(t, fake.principal.Permissions, authCtx.Permissions)
+		require.Equal(t, merchantID, principal.ExternalMerchantID)
+		require.Equal(t, fake.principal.Permissions, principal.Permissions)
+		_, hasAuthContext := permission.FromContext(c.Request.Context())
+		require.False(t, hasAuthContext)
 		c.Status(http.StatusOK)
 	})
 
@@ -376,18 +370,15 @@ func TestPartnerRoutes_WithoutGatewayScope_ReachPermissionCheck(t *testing.T) {
 			}
 
 			engine := newLocalizedEngine(t)
-			authMW := middleware.AuthContext()
 			partner := engine.Group("/partner")
 			partner.Use(middleware.PartnerTerminalAuthWith(fake))
 			partner.Handle(
 				tc.method,
 				tc.path,
-				authMW.RequireAny(tc.required),
+				middleware.RequirePartnerTerminalAny(tc.required),
 				func(c *gin.Context) {
-					authCtx, ok := permission.FromContext(c.Request.Context())
-					require.True(t, ok)
-					require.True(t, authCtx.TenantID.IsZero())
-					require.True(t, authCtx.ContextID.IsZero())
+					_, hasAuthContext := permission.FromContext(c.Request.Context())
+					require.False(t, hasAuthContext)
 					c.Status(http.StatusOK)
 				},
 			)
@@ -419,19 +410,18 @@ func TestPartnerCreate_DoesNotRequireGatewayAuthHeaders(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	engine := newLocalizedEngine(t)
-	authMW := middleware.AuthContext()
 	partner := engine.Group("/partner")
 	partner.Use(middleware.PartnerTerminalAuthWith(fake))
 	partner.POST(
 		"/checkout-sessions",
-		authMW.RequireAny(permission.CheckoutSessionsCreateMerchant),
+		middleware.RequirePartnerTerminalAny(permission.CheckoutSessionsCreateMerchant),
 		func(c *gin.Context) {
-			authCtx, ok := permission.FromContext(c.Request.Context())
+			principal, ok := merchantterminal.MerchantPrincipalFromContext(c.Request.Context())
 			require.True(t, ok)
-			require.Equal(t, model.SubjectID(merchantID), authCtx.SubjectID)
-			require.True(t, authCtx.TenantID.IsZero())
-			require.True(t, authCtx.ContextID.IsZero())
-			require.Equal(t, fake.principal.Permissions, authCtx.Permissions)
+			require.Equal(t, merchantID, principal.ExternalMerchantID)
+			require.Equal(t, fake.principal.Permissions, principal.Permissions)
+			_, hasAuthContext := permission.FromContext(c.Request.Context())
+			require.False(t, hasAuthContext)
 			c.Status(http.StatusCreated)
 		},
 	)

@@ -4,12 +4,16 @@ package commandreceiptrp_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -20,6 +24,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financingplanrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/managedpolicyrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantfinancingeligibilityrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantparticipationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpurchasechanneleligibilityrp"
@@ -28,6 +33,9 @@ import (
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/identifier/uuidgen"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -86,9 +94,36 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 		managed,
 		agreements,
 		profiles,
+		merchantparticipationuc.StatusRepositories{
+			Outlets:   merchantoutletrp.New(),
+			Financing: merchantfinancingeligibilityrp.New(),
+			Channels:  merchantpurchasechanneleligibilityrp.New(),
+			Plans:     financingplanrp.New(),
+		},
 	)
 	require.NoError(t, err)
-	scope := permission.AuthContext{SubjectID: model.SubjectID(merchantID), TenantID: model.TenantID(uuid.New()), ContextID: model.ContextID(uuid.New())}
+	ctx = permission.WithMerchantWorkspace(ctx, permission.MerchantWorkspace{
+		MerchantID: merchantID,
+		Scope:      model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+	})
+	scope := permission.AuthContext{
+		SubjectID: model.SubjectID(uuid.New()),
+		TenantID:  model.TenantID(uuid.New()),
+		ContextID: model.ContextID(uuid.New()),
+		Permissions: []string{
+			permission.MerchantParticipationsSubmitMerchant.Code,
+			permission.MerchantParticipationsReadMerchant.Code,
+			permission.MerchantPurchaseChannelEligibilitiesRequestMerchant.Code,
+			permission.MerchantPurchaseChannelEligibilitiesReadMerchant.Code,
+		},
+	}
+	status := readParticipationStatusHTTP(t, participation, scope, merchantID)
+	require.False(t, status.Participation.Exists)
+	require.False(t, status.MerchantProfile.Exists)
+	require.False(t, status.Readiness.LocalReady)
+	require.Equal(t, "unknown", status.Readiness.SettlementReadiness)
+	require.Empty(t, status.NextActions, "unconfirmed settlement readiness does not authorize submission")
+
 	submit := merchantparticipationuc.SubmitInput{
 		Auth: scope, CommandID: uuid.New(),
 		Payload: model.MerchantParticipationRequestPayload{RequestedFinancingPlanCodes: []string{"pay_in_3"}, RequestedPurchaseChannels: []model.PurchaseChannel{model.OnlinePurchaseChannel}, RequestedExternalOutletIDs: []model.ExternalOutletID{outletID}},
@@ -100,6 +135,12 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, first.Replayed)
 	require.Equal(t, model.SubmittedMerchantParticipationRequestStatus, first.Request.Status)
+	require.Equal(t, scope.SubjectID, first.Request.SubmittedBy)
+	status = readParticipationStatusHTTP(t, participation, scope, merchantID)
+	require.True(t, status.Participation.Exists)
+	require.NotNil(t, status.Participation.RequestID)
+	require.Equal(t, first.Request.ID, *status.Participation.RequestID)
+	require.False(t, status.MerchantProfile.Exists)
 	admin := scope
 	admin.SubjectID = model.SubjectID(uuid.New())
 	review := merchantparticipationuc.StartReviewInput{Auth: admin, RequestID: first.Request.ID, CommandID: uuid.New()}
@@ -130,6 +171,9 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 	approved, err := participation.Approve(ctx, approve)
 	require.NoError(t, err)
 	require.Equal(t, model.PendingReviewMerchantStatus, approved.MerchantProfile.Status)
+	require.Nil(t, approved.MerchantProfile.ExternalSubjectID, "provisioning must not infer the merchant's subject from its manager")
+	require.NotEqual(t, merchantID.UUID(), approved.MerchantProfile.ID.UUID())
+	require.NotEqual(t, scope.SubjectID.UUID(), approved.MerchantProfile.ID.UUID())
 	require.NotNil(t, approved.Decision)
 	var evidenceVersion, outletVersion int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT (evidence->>'aggregate_version')::int,(evidence->'outlets'->0->>'aggregate_version')::int FROM decision_reasons WHERE decision_id=$1 AND rule_code='merchant_commercial_reference'`, approved.Decision.ID).Scan(&evidenceVersion, &outletVersion))
@@ -186,9 +230,9 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, delayedActivation.Replayed)
 	equalJSON(t, activated, replayReviewWithoutMarker(delayedActivation))
-	var status model.MerchantStatus
-	require.NoError(t, pool.QueryRow(ctx, `SELECT status FROM merchant_profiles WHERE id=$1`, approved.MerchantProfile.ID).Scan(&status))
-	require.Equal(t, model.SuspendedMerchantStatus, status)
+	var storedStatus model.MerchantStatus
+	require.NoError(t, pool.QueryRow(ctx, `SELECT status FROM merchant_profiles WHERE id=$1`, approved.MerchantProfile.ID).Scan(&storedStatus))
+	require.Equal(t, model.SuspendedMerchantStatus, storedStatus)
 	_, err = participation.Suspend(ctx, activation)
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
 
@@ -234,6 +278,94 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 	require.Equal(t, model.SuspendedEligibilityStatus, listed[0].Status)
 	_, err = channel.DecideChannel(ctx, merchanteligibilityuc.DecideChannelInput{Auth: admin, MerchantProfileID: approved.MerchantProfile.ID, Channel: model.OnlinePurchaseChannel, CommandID: approve.CommandID, Action: merchanteligibilityuc.ApproveAction})
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+	// A new merchant may apply and receive approval before adding any outlet.
+	// Keep the authoritative outlet check at activation, not at discovery.
+	secondMerchant := model.ExternalMerchantID(uuid.New())
+	secondCtx := permission.WithMerchantWorkspace(ctx, permission.MerchantWorkspace{
+		MerchantID: secondMerchant,
+		Scope:      model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+	})
+	reference.ref.MerchantID = secondMerchant
+	reference.err = nil
+	noOutlet := submit
+	noOutlet.CommandID = uuid.New()
+	noOutlet.Payload.RequestedExternalOutletIDs = nil
+
+	secondReceipt, err := participation.Submit(secondCtx, noOutlet)
+	require.NoError(t, err)
+	require.Empty(t, secondReceipt.Request.Payload.RequestedExternalOutletIDs)
+	secondReview := merchantparticipationuc.StartReviewInput{
+		Auth:      admin,
+		RequestID: secondReceipt.Request.ID,
+		CommandID: uuid.New(),
+	}
+	_, err = participation.StartReview(secondCtx, secondReview)
+	require.NoError(t, err)
+	secondApprove := merchantparticipationuc.ReviewInput{
+		Auth:      admin,
+		RequestID: secondReceipt.Request.ID,
+		CommandID: uuid.New(),
+	}
+	secondApproved, err := participation.Approve(secondCtx, secondApprove)
+	require.NoError(t, err)
+	require.NotNil(t, secondApproved.MerchantProfile)
+	require.Equal(t, model.PendingReviewMerchantStatus, secondApproved.MerchantProfile.Status)
+	var outletCount int
+	err = pool.QueryRow(secondCtx, "SELECT count(*) FROM merchant_outlets WHERE merchant_profile_id=$1", secondApproved.MerchantProfile.ID).Scan(&outletCount)
+	require.NoError(t, err)
+	require.Zero(t, outletCount)
+	secondActivation := merchantparticipationuc.ActivationInput{
+		Auth:      admin,
+		RequestID: secondReceipt.Request.ID,
+		CommandID: uuid.New(),
+	}
+	_, err = participation.Activate(secondCtx, secondActivation)
+	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument), "%v", err)
+
+	// A valid outlet and governing agreement satisfy existing local activation
+	// requirements. They still do not supply external settlement readiness.
+	seedAcceptedCooperation(t, secondCtx, secondApproved.MerchantProfile.ID)
+	secondActivation.OutletID = model.ExternalOutletID(uuid.New())
+	reference.outlet.MerchantID = secondMerchant
+	reference.outlet.OutletID = secondActivation.OutletID
+	reference.outlet.Versions.MerchantAggregateVersion = reference.ref.AggregateVersion
+	secondActivated, err := participation.Activate(secondCtx, secondActivation)
+	require.NoError(t, err)
+	require.Equal(t, model.ActiveMerchantStatus, secondActivated.MerchantProfile.Status)
+	status = readParticipationStatusHTTP(t, participation, scope, secondMerchant)
+	require.Equal(t, model.ApprovedMerchantParticipationRequestStatus, status.Participation.Status)
+	require.Equal(t, model.ActiveMerchantStatus, status.MerchantProfile.Status)
+	require.False(t, status.Readiness.LocalReady, "participation activation alone never grants plan/channel eligibility")
+	require.Equal(t, "unknown", status.Readiness.SettlementReadiness)
+}
+
+func readParticipationStatusHTTP(
+	t *testing.T,
+	uc *merchantparticipationuc.UseCase,
+	auth permission.AuthContext,
+	merchantID model.ExternalMerchantID,
+) merchantparticipationuc.StatusOutput {
+	t.Helper()
+
+	router := gin.New()
+	merchantparticipationrs.Register(router.Group("/api/v1", middleware.AuthContext().Attach()), uc)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/merchant/participation/status", http.NoBody)
+	req.Header.Set(header.AuthSubjectID, auth.SubjectID.String())
+	req.Header.Set(header.AuthTenantID, auth.TenantID.String())
+	req.Header.Set(header.AuthContextID, auth.ContextID.String())
+	req.Header.Set(header.AuthPermissions, permission.MerchantParticipationsReadMerchant.Code)
+	req.Header.Set(header.AuthMerchantID, merchantID.String())
+	req.Header.Set(header.AuthOutletScope, string(model.AllMerchantOutlets))
+	req.Header.Set(header.AuthOutletIDs, "[]")
+
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var body struct {
+		Data merchantparticipationuc.StatusOutput `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &body))
+	return body.Data
 }
 
 func replayReviewWithoutMarker(out merchantparticipationuc.ReviewOutput) merchantparticipationuc.ReviewOutput {

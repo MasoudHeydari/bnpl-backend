@@ -71,7 +71,7 @@ func partnerCreateInputWithPhone(t *testing.T, customerPhone string) (checkoutse
 	c, _ := gin.CreateTestContext(w)
 
 	payload, err := json.Marshal(map[string]any{
-		"outlet_id":     outletID.String(),
+		"outlet_id":              outletID.String(),
 		"merchant_order_id":      "order-1",
 		"idempotency_key":        "attempt-1",
 		"customer_phone":         customerPhone,
@@ -97,12 +97,7 @@ func partnerCreateInputWithPhone(t *testing.T, customerPhone string) (checkoutse
 		Channel:            model.OnlinePurchaseChannel,
 		Permissions:        []string{permission.CheckoutSessionsCreateMerchant.Code},
 	}
-	authCtx := permission.AuthContext{
-		SubjectID:   model.SubjectID(merchantID),
-		Permissions: principal.Permissions,
-	}
 	ctx := merchantterminal.WithMerchantPrincipal(c.Request.Context(), principal)
-	ctx = permission.WithAuthContext(ctx, authCtx)
 	c.Request = c.Request.WithContext(ctx)
 
 	return toCreatePartnerInput(c)

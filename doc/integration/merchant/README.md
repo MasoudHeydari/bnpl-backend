@@ -1,12 +1,18 @@
 # Merchant participation and workspace access
 
-The authoritative Merchant wire contract remains under [contract/](contract/README.fa.md).
-**BNPL Phase 3** owns participation requests over HTTP (merchant panel + admin),
-not via Kafka request consumption or `ReportProgress` delivery. See
-[architecture/merchant-participation-agreements.md](../../architecture/merchant-participation-agreements.md).
+Merchant Service owns base merchant registration, legal and commercial identity,
+Outlet/Presence, membership and externally verified facts. BNPL owns the
+FinancingPlan and purchase-channel catalog, Participation submission/review/
+approval/activation, Cooperation Agreements and BNPL eligibility. The Merchant
+frontend uses BNPL HTTP APIs for those operations. BNPL does not ingest a Kafka
+Participation request, send a `ReportProgress` callback or accept a merchant
+declaration as a BNPL financing amount, rate, term or sales authorization.
 
-Merchant is still an external Reference/lifecycle provider (`grpc` or `noop`).
-There is no provisioning-only runtime and no Sandbox-specific domain policy.
+See the [current architecture](../../architecture/merchant-participation-agreements.md)
+and [Merchant coordination items](../../coordination/merchant/README.md).
+The [historical v1 design package](contract/README.fa.md) is not an active
+onboarding specification. Use runtime `proto/merchant/`, not the historical
+participation proto, to inspect the existing integration boundary.
 
 ## Development deployment
 
@@ -51,36 +57,44 @@ lifecycle topics are appended only when `EXTERNAL_MERCHANT_PROVIDER=grpc`. Set a
 appropriate isolated Kafka group and quarantine configuration. The default
 example uses the noop provider (no Merchant Kafka subscriptions).
 
-**Implementation scope:** the participation and permission-code refactoring is
-not a complete implementation of the final integration. Do not enable commercial
-checkout or merchant-panel routes until the Outlet/Terminal refactoring, current
-Reference checks, lifecycle consumers and trusted Gateway are implemented and
-verified together.
+The configured participation lifecycle topic is an existing reference
+invalidation input, not a workflow command. Deploy only the runtime contracts
+confirmed in the target environment. Do not bind the retired requests topic or
+run a historical progress-delivery worker.
 
-## Participation and declarations
+## Participation and catalog
 
-The gRPC adapter uses existing mTLS, RPC deadlines and circuit breaker. The
-consumer validates the event envelope and matches the authoritative
-request, application, merchant and declaration revision. An older event does
-not evaluate a newer declaration; a future event waits for the reference.
+| Operation | Merchant panel route |
+|---|---|
+| Discover financing plans | `GET /api/v1/merchant/financingeligibilities` |
+| Discover purchase channels | `GET /api/v1/merchant/purchasechanneleligibilities` |
+| Read aggregate onboarding state | `GET /api/v1/merchant/participation/status` |
+| Submit / list participation | `POST / GET /api/v1/merchant/participations` |
+| Read one participation | `GET /api/v1/merchant/participations/{id}` |
 
-The platform policy permits positive IRR amounts up to 5,000,000,000 minor units
-and terms up to 12 months. Accepted declared terms are stored unchanged. Missing
-or invalid declarations produce a durable CHANGES_REQUESTED outcome instead of
-creating an account or quarantining a business rejection. Malformed envelopes
-and contradictory identities remain quarantine candidates.
+These are authenticated paths. Product discovery is available before a BNPL
+MerchantProfile, Outlet or Terminal exists. Initial selectability does not mean
+the merchant may submit or sell. An initial request may carry an empty outlet
+list; activation still requires a valid selling Outlet, governing agreement
+and the other local checks. Admin submission on behalf of a merchant is a
+separate operation: the admin remains the actor and supplies a validated
+explicit target.
 
-Request identity, immutable evaluation (request and declaration revision), and
-immutable progress delivery (event ID and owner version) are persisted together
-with the processed inbox record. A successful evaluation enqueues PROVISIONING
-and READY in the same transaction; reports are delivered in owner-version order.
-Retries reuse the original report. A corrected
-declaration under the same request can be evaluated again. No terminal, outlet,
-financial entitlement or purchase source is created by participation READY.
-The existing funding, settlement, risk, jurisdiction and installment credit
-policy defaults remain unchanged. At revision zero, a report superseded by
-initial declaration completion is retained in history without blocking the new
-revision. The old Sandbox eligibility RPC has been removed.
+Merchant Service identity (`external_merchant_id`), Identity Service subject
+reference (`external_subject_id`) and BNPL's internal `merchant_profiles.id`
+are distinct. Never copy a manager's authenticated subject into the merchant's
+persisted subject reference. The latter remains unknown until the authoritative
+mapping is available. See [identifier ownership](../../architecture.md#identifier-ownership-and-coding-standard).
+
+## External acceptance
+
+Authoritative settlement readiness is required before new Participation and
+applicable new sale origination in the target integration. The current external
+contract does not establish that fact. Commercial ACTIVE, an agreement,
+outlet existence and client-provided flags are not proof. Mapping/cardinality,
+signing authority, settlement verification/destination, reference versioning
+and proposed future event schemas require independent confirmation. Local
+workflow tests and local readiness do not clear any of these production gates.
 
 ## Panel authorization
 

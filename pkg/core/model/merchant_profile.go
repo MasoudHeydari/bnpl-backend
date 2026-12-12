@@ -286,8 +286,12 @@ type MerchantProfile struct {
 	// ID uniquely identifies this BNPL profile record.
 	ID MerchantProfileID `db:"id" json:"id,omitempty"`
 
-	// ExternalMerchantID references the merchant's identity record.
+	// ExternalMerchantID references the commercial identity owned by Merchant Service.
 	ExternalMerchantID ExternalMerchantID `db:"external_merchant_id" json:"external_merchant_id,omitempty"`
+
+	// ExternalSubjectID is the Identity Service subject associated with the merchant.
+	// It remains nil until an authoritative mapping is available; it is not the actor.
+	ExternalSubjectID *ExternalSubjectID `db:"external_subject_id" json:"-"`
 
 	// DisplayName is a BNPL-owned read-only projection for Hosted Checkout and
 	// OTP surfaces. It is seeded from Merchant trade_name at provision time

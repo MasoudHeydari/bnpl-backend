@@ -47,13 +47,16 @@ injects:
 - `x-auth-permissions`
 - `x-auth-mobile-number` (customer mobile claim)
 
-**Sample inbound (merchant manage):**
+**Sample Gateway-to-private-BNPL headers (merchant management):**
 
 ```http
-x-auth-subject-id: <merchant external id>
+x-auth-subject-id: <authenticated actor subject from Identity Service>
 x-auth-tenant-id: <uuid>
 x-auth-context-id: <uuid>
 x-auth-permissions: bnpl:merchantpaymentlinks:manage:merchant
+x-auth-merchant-id: <commercial merchant UUID from the trusted Workspace Resolver>
+x-auth-outlet-scope: ALL_OUTLETS
+x-auth-outlet-ids: []
 Idempotency-Key: <caller key>
 ```
 
@@ -62,7 +65,7 @@ Idempotency-Key: <caller key>
 `bnpl:checkoutsessions:start:self`, `bnpl:credit:allocations:manage:any`).
 
 **Error semantics:** Missing/forged headers → 401/403. BNPL never trusts
-client-supplied subject as internal `customer_id`.
+caller-supplied headers as authoritative. The authenticated actor subject is not the Merchant Service commercial ID or an internal BNPL profile ID. The local and Hamravesh snapshots strip incoming workspace headers; deployed production still needs the authoritative Workspace Resolver and private upstream ingress.
 
 **BNPL status:** Live across Phases 3–6 authenticated routes.
 

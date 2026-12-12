@@ -13,6 +13,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 )
@@ -102,8 +103,8 @@ func TestListCatalog_Pay4RequestableMonthlyVisibleOnly(t *testing.T) {
 
 	h := newHarness(t)
 
-	entries, err := h.uc.ListCatalog(context.Background(), merchanteligibilityuc.ListCatalogInput{
-		Auth: merchantAuth(h.merchantA),
+	entries, err := h.uc.ListCatalog(merchantContext(h.merchantA), merchanteligibilityuc.ListCatalogInput{
+		Auth: merchantAuth(),
 	})
 	require.NoError(t, err)
 
@@ -128,11 +129,19 @@ func TestListCatalog_WithoutProfileStillVisible(t *testing.T) {
 	unknown := model.ExternalMerchantID(uuid.New())
 	h.noProfile(unknown)
 
-	entries, err := h.uc.ListCatalog(context.Background(), merchanteligibilityuc.ListCatalogInput{
-		Auth: merchantAuth(unknown),
+	entries, err := h.uc.ListCatalog(merchantContext(unknown), merchanteligibilityuc.ListCatalogInput{
+		Auth: merchantAuth(),
 	})
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
+	for _, entry := range entries {
+		require.False(t, entry.Rule.Requestable)
+		require.False(t, entry.Approved)
+		require.False(t, entry.Enabled)
+		require.Nil(t, entry.Eligibility)
+		require.Equal(t, h.plans.versions[entry.Plan.ID].ID, entry.VersionID)
+		require.Equal(t, entry.Plan.Code == "pay_in_4", entry.SelectableForInitialParticipation)
+	}
 }
 
 func TestRequestFinancing_Pay4IsRequestedNotAutoActive(t *testing.T) {
@@ -140,8 +149,8 @@ func TestRequestFinancing_Pay4IsRequestedNotAutoActive(t *testing.T) {
 
 	h := newHarness(t)
 
-	out, err := h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(h.merchantA),
+	out, err := h.uc.RequestFinancing(merchantContext(h.merchantA), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "pay_in_4",
 		VersionID: h.plans.versions[h.payIn4.ID].ID,
 		CommandID: uuid.New(),
@@ -153,8 +162,8 @@ func TestRequestFinancing_Pay4IsRequestedNotAutoActive(t *testing.T) {
 	require.Equal(t, h.profileA.ID, out.Eligibility.MerchantProfileID)
 	require.Equal(t, h.payIn4.ID, out.Eligibility.FinancingPlanID)
 
-	again, err := h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(h.merchantA),
+	again, err := h.uc.RequestFinancing(merchantContext(h.merchantA), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "pay_in_4",
 		VersionID: h.plans.versions[h.payIn4.ID].ID,
 		CommandID: uuid.New(),
@@ -163,8 +172,8 @@ func TestRequestFinancing_Pay4IsRequestedNotAutoActive(t *testing.T) {
 	require.True(t, again.Replayed)
 	require.Equal(t, 1, h.financing.count())
 
-	catalog, err := h.uc.ListCatalog(context.Background(), merchanteligibilityuc.ListCatalogInput{
-		Auth: merchantAuth(h.merchantA),
+	catalog, err := h.uc.ListCatalog(merchantContext(h.merchantA), merchanteligibilityuc.ListCatalogInput{
+		Auth: merchantAuth(),
 	})
 	require.NoError(t, err)
 
@@ -181,16 +190,16 @@ func TestRequestFinancing_MonthlyIsNotRequestable(t *testing.T) {
 
 	h := newHarness(t)
 
-	_, err := h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err := h.uc.RequestFinancing(merchantContext(h.merchantA), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "monthly",
 		VersionID: h.plans.versions[h.monthly.ID].ID,
 		CommandID: uuid.New(),
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
 
-	_, err = h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err = h.uc.RequestFinancing(merchantContext(h.merchantA), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "pay_in_3",
 		VersionID: h.plans.versions[h.retired.ID].ID,
 		CommandID: uuid.New(),
@@ -207,8 +216,8 @@ func TestRequestFinancing_RequiresProfile(t *testing.T) {
 	unknown := model.ExternalMerchantID(uuid.New())
 	h.noProfile(unknown)
 
-	_, err := h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(unknown),
+	_, err := h.uc.RequestFinancing(merchantContext(unknown), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "pay_in_4",
 		VersionID: h.plans.versions[h.payIn4.ID].ID,
 		CommandID: uuid.New(),
@@ -228,16 +237,16 @@ func TestRequestFinancing_MerchantsAreIsolated(t *testing.T) {
 
 	h := newHarness(t)
 
-	a, err := h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(h.merchantA),
+	a, err := h.uc.RequestFinancing(merchantContext(h.merchantA), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "pay_in_4",
 		VersionID: h.plans.versions[h.payIn4.ID].ID,
 		CommandID: uuid.New(),
 	})
 	require.NoError(t, err)
 
-	b, err := h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(h.merchantB),
+	b, err := h.uc.RequestFinancing(merchantContext(h.merchantB), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "pay_in_4",
 		VersionID: h.plans.versions[h.payIn4.ID].ID,
 		CommandID: uuid.New(),
@@ -254,8 +263,8 @@ func TestDecideFinancing_LifecycleWithDecisions(t *testing.T) {
 
 	h := newHarness(t)
 
-	_, err := h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err := h.uc.RequestFinancing(merchantContext(h.merchantA), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "pay_in_4",
 		VersionID: h.plans.versions[h.payIn4.ID].ID,
 		CommandID: uuid.New(),
@@ -303,8 +312,8 @@ func TestDecideFinancing_LifecycleWithDecisions(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.RevokedEligibilityStatus, revoked.Eligibility.Status)
 
-	reopened, err := h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(h.merchantA),
+	reopened, err := h.uc.RequestFinancing(merchantContext(h.merchantA), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "pay_in_4",
 		VersionID: h.plans.versions[h.payIn4.ID].ID,
 		CommandID: uuid.New(),
@@ -318,8 +327,8 @@ func TestDecideFinancing_RejectAndReplay(t *testing.T) {
 
 	h := newHarness(t)
 
-	_, err := h.uc.RequestFinancing(context.Background(), merchanteligibilityuc.RequestFinancingInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err := h.uc.RequestFinancing(merchantContext(h.merchantA), merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
 		PlanCode:  "pay_in_4",
 		VersionID: h.plans.versions[h.payIn4.ID].ID,
 		CommandID: uuid.New(),
@@ -398,25 +407,25 @@ func TestChannel_RequestAndDecide(t *testing.T) {
 	h := newHarness(t)
 	requestID := uuid.New()
 
-	requested, err := h.uc.RequestChannel(context.Background(), merchanteligibilityuc.RequestChannelInput{
+	requested, err := h.uc.RequestChannel(merchantContext(h.merchantA), merchanteligibilityuc.RequestChannelInput{
 		CommandID: requestID,
-		Auth:      merchantAuth(h.merchantA),
+		Auth:      merchantAuth(),
 		Channel:   model.POSPurchaseChannel,
 	})
 	require.NoError(t, err)
 	require.Equal(t, model.RequestedEligibilityStatus, requested.Eligibility.Status)
 
-	again, err := h.uc.RequestChannel(context.Background(), merchanteligibilityuc.RequestChannelInput{
+	again, err := h.uc.RequestChannel(merchantContext(h.merchantA), merchanteligibilityuc.RequestChannelInput{
 		CommandID: requestID,
-		Auth:      merchantAuth(h.merchantA),
+		Auth:      merchantAuth(),
 		Channel:   model.POSPurchaseChannel,
 	})
 	require.NoError(t, err)
 	require.True(t, again.Replayed)
 
-	_, err = h.uc.RequestChannel(context.Background(), merchanteligibilityuc.RequestChannelInput{
+	_, err = h.uc.RequestChannel(merchantContext(h.merchantA), merchanteligibilityuc.RequestChannelInput{
 		CommandID: requestID,
-		Auth:      merchantAuth(h.merchantA),
+		Auth:      merchantAuth(),
 		Channel:   model.PurchaseChannel("fax"),
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument))
@@ -450,14 +459,14 @@ func TestChannel_RequestAndDecide(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.RevokedEligibilityStatus, revoked.Eligibility.Status)
 
-	listed, err := h.uc.ListChannels(context.Background(), merchanteligibilityuc.ListChannelsInput{
-		Auth: merchantAuth(h.merchantA),
+	listed, err := h.uc.ListChannels(merchantContext(h.merchantA), merchanteligibilityuc.ListChannelsInput{
+		Auth: merchantAuth(),
 	})
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
 
-	other, err := h.uc.ListChannels(context.Background(), merchanteligibilityuc.ListChannelsInput{
-		Auth: merchantAuth(h.merchantB),
+	other, err := h.uc.ListChannels(merchantContext(h.merchantB), merchanteligibilityuc.ListChannelsInput{
+		Auth: merchantAuth(),
 	})
 	require.NoError(t, err)
 	require.Empty(t, other)
@@ -467,10 +476,10 @@ func TestChannel_RequestAndDecide(t *testing.T) {
 func TestFinancingApprovalPinsExactVersionAndReplaysOriginalOutcome(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	ctx := context.Background()
+	ctx := merchantContext(h.merchantA)
 	v1 := h.plans.versions[h.payIn4.ID]
 	req := merchanteligibilityuc.RequestFinancingInput{
-		Auth: merchantAuth(h.merchantA), PlanCode: h.payIn4.Code, VersionID: v1.ID, CommandID: uuid.New(),
+		Auth: merchantAuth(), PlanCode: h.payIn4.Code, VersionID: v1.ID, CommandID: uuid.New(),
 	}
 	created, err := h.uc.RequestFinancing(ctx, req)
 	require.NoError(t, err)
@@ -488,7 +497,7 @@ func TestFinancingApprovalPinsExactVersionAndReplaysOriginalOutcome(t *testing.T
 	renamed := h.payIn4
 	renamed.Name = "New display name, same terms"
 	h.plans.byCode[renamed.Code] = renamed
-	catalog, err := h.uc.ListCatalog(ctx, merchanteligibilityuc.ListCatalogInput{Auth: merchantAuth(h.merchantA)})
+	catalog, err := h.uc.ListCatalog(ctx, merchanteligibilityuc.ListCatalogInput{Auth: merchantAuth()})
 	require.NoError(t, err)
 	for _, entry := range catalog {
 		if entry.Plan.ID == h.payIn4.ID {
@@ -499,7 +508,7 @@ func TestFinancingApprovalPinsExactVersionAndReplaysOriginalOutcome(t *testing.T
 	}
 
 	v2 := h.plans.addVersion(renamed, 2, 5, true)
-	catalog, err = h.uc.ListCatalog(ctx, merchanteligibilityuc.ListCatalogInput{Auth: merchantAuth(h.merchantA)})
+	catalog, err = h.uc.ListCatalog(ctx, merchanteligibilityuc.ListCatalogInput{Auth: merchantAuth()})
 	require.NoError(t, err)
 	for _, entry := range catalog {
 		if entry.Plan.ID == h.payIn4.ID {
@@ -532,11 +541,11 @@ func TestFinancingApprovalPinsExactVersionAndReplaysOriginalOutcome(t *testing.T
 func TestApproveMonthlyWithoutMerchantSelfService(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	ctx := context.Background()
+	ctx := merchantContext(h.merchantA)
 	version := h.plans.versions[h.monthly.ID]
 
 	req := merchanteligibilityuc.RequestFinancingInput{
-		Auth: merchantAuth(h.merchantA), PlanCode: h.monthly.Code, VersionID: version.ID, CommandID: uuid.New(),
+		Auth: merchantAuth(), PlanCode: h.monthly.Code, VersionID: version.ID, CommandID: uuid.New(),
 	}
 	_, err := h.uc.RequestFinancing(ctx, req)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
@@ -552,4 +561,235 @@ func TestApproveMonthlyWithoutMerchantSelfService(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, replay.Replayed)
 	require.Equal(t, out.Eligibility, replay.Eligibility)
+}
+
+func TestEligibilityWorkspaceAndPermissionRequired(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	auth := merchantAuth()
+	selected := permission.WithMerchantWorkspace(context.Background(), permission.MerchantWorkspace{
+		MerchantID: h.merchantA,
+		Scope:      model.MerchantOutletScope{Kind: model.SelectedMerchantOutlets},
+	})
+	invalid := permission.WithMerchantWorkspace(context.Background(), permission.MerchantWorkspace{
+		MerchantID: h.merchantA,
+		Scope:      model.MerchantOutletScope{Kind: model.AllMerchantOutlets, OutletIDs: []model.ExternalOutletID{model.ExternalOutletID(uuid.New())}},
+	})
+
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		auth permission.AuthContext
+		want cerr.Code
+	}{
+		{"missing auth", merchantContext(h.merchantA), permission.AuthContext{}, cerr.CodeUnauthorized},
+		{"missing workspace", context.Background(), auth, cerr.CodeForbidden},
+		{"invalid workspace", invalid, auth, cerr.CodeForbidden},
+		{"empty selected outlets", selected, auth, cerr.CodeForbidden},
+		{"missing permission", merchantContext(h.merchantA), permission.AuthContext{SubjectID: auth.SubjectID}, cerr.CodeForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := h.uc.RequestFinancing(tc.ctx, merchanteligibilityuc.RequestFinancingInput{Auth: tc.auth})
+			require.True(t, cerr.IsCode(err, tc.want), "%v", err)
+
+			_, err = h.uc.RequestChannel(tc.ctx, merchanteligibilityuc.RequestChannelInput{Auth: tc.auth})
+			require.True(t, cerr.IsCode(err, tc.want), "%v", err)
+		})
+	}
+
+	entries, err := h.uc.ListCatalog(selected, merchanteligibilityuc.ListCatalogInput{Auth: auth})
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+
+	for _, entry := range entries {
+		require.Nil(t, entry.Eligibility)
+		require.False(t, entry.Approved)
+		require.False(t, entry.Enabled)
+		require.False(t, entry.Rule.Requestable)
+	}
+}
+
+func TestChannelCatalogBeforeProfileDoesNotInventEligibility(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	merchant := model.ExternalMerchantID(uuid.New())
+	h.noProfile(merchant)
+
+	entries, err := h.uc.ListChannelCatalog(
+		merchantContext(merchant),
+		merchanteligibilityuc.ListChannelsInput{Auth: merchantAuth()},
+	)
+	require.NoError(t, err)
+	var channels []model.PurchaseChannel
+	for _, entry := range entries {
+		channels = append(channels, entry.Channel)
+		require.Nil(t, entry.Eligibility)
+		require.False(t, entry.Requestable)
+		require.True(t, entry.SelectableForInitialParticipation)
+	}
+
+	require.ElementsMatch(t, []model.PurchaseChannel{
+		model.POSPurchaseChannel,
+		model.OnlinePurchaseChannel,
+		model.PaymentLinkPurchaseChannel,
+	}, channels)
+}
+
+func TestFinancingCommandReceiptIsBoundToCurrentMerchantWorkspace(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	input := merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
+		PlanCode:  h.payIn4.Code,
+		VersionID: h.plans.versions[h.payIn4.ID].ID,
+		CommandID: uuid.New(),
+	}
+	out, err := h.uc.RequestFinancing(merchantContext(h.merchantA), input)
+	require.NoError(t, err)
+	require.Equal(t, h.profileA.ID, out.Eligibility.MerchantProfileID)
+
+	_, err = h.uc.RequestFinancing(merchantContext(h.merchantB), input)
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+
+	input.Auth.Permissions = nil
+	_, err = h.uc.RequestFinancing(merchantContext(h.merchantA), input)
+	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+}
+
+func TestFinancingManagersShareMerchantEligibilityNotActorIdentity(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	first := merchanteligibilityuc.RequestFinancingInput{
+		Auth:      merchantAuth(),
+		PlanCode:  h.payIn4.Code,
+		VersionID: h.plans.versions[h.payIn4.ID].ID,
+		CommandID: uuid.New(),
+	}
+	ctx := merchantContext(h.merchantA)
+	original, err := h.uc.RequestFinancing(ctx, first)
+	require.NoError(t, err)
+
+	second := first
+	second.Auth.SubjectID = model.SubjectID(uuid.New())
+	second.CommandID = uuid.New()
+	out, err := h.uc.RequestFinancing(ctx, second)
+	require.NoError(t, err)
+	require.Equal(t, original.Eligibility.ID, out.Eligibility.ID)
+	require.Equal(t, h.profileA.ID, out.Eligibility.MerchantProfileID)
+	require.Equal(t, 1, h.financing.count())
+}
+
+func TestFinancingCatalogKeepsProfileLifecycleAndVisibilityIndependent(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	suspended := model.ExternalMerchantID(uuid.New())
+	terminated := model.ExternalMerchantID(uuid.New())
+	h.seedProfile(suspended, model.SuspendedMerchantStatus)
+	h.seedProfile(terminated, model.TerminatedMerchantStatus)
+
+	hidden := h.plans.add("hidden", model.PayInInstallmentsCreditKind, model.ActiveFinancingPlanStatus, 3)
+	hidden.CatalogVisible = false
+	h.plans.byCode[hidden.Code] = hidden
+
+	for _, tc := range []struct {
+		merchant    model.ExternalMerchantID
+		requestable bool
+	}{
+		{suspended, true},
+		{terminated, false},
+	} {
+		entries, err := h.uc.ListCatalog(merchantContext(tc.merchant), merchanteligibilityuc.ListCatalogInput{Auth: merchantAuth()})
+		require.NoError(t, err)
+		require.Len(t, entries, 2)
+
+		for _, entry := range entries {
+			require.False(t, entry.Approved)
+			require.False(t, entry.Enabled)
+			require.Nil(t, entry.Eligibility)
+			if entry.Plan.Code == h.payIn4.Code {
+				require.Equal(t, tc.requestable, entry.Rule.Requestable)
+			}
+		}
+	}
+
+	require.Zero(t, h.financing.count())
+}
+
+type catalogAgreementFixture struct {
+	repo.Agreement
+	repo.AgreementTxQueryer
+	agreement   model.Agreement
+	acceptances []model.AgreementAcceptance
+}
+
+func (a *catalogAgreementFixture) Tx(repo.Tx) repo.AgreementTxQueryer { return a }
+func (a *catalogAgreementFixture) FindEffectiveForMerchant(
+	context.Context,
+	model.MerchantProfileID,
+	model.AgreementType,
+	time.Time,
+) (model.Agreement, error) {
+	return a.agreement, nil
+}
+
+func (a *catalogAgreementFixture) ListAcceptances(context.Context, model.AgreementID) ([]model.AgreementAcceptance, error) {
+	return a.acceptances, nil
+}
+
+func TestFinancingCatalogRequiresAcceptedGoverningAgreementForEnabled(t *testing.T) {
+	t.Parallel()
+
+	agreements := &catalogAgreementFixture{}
+	h := newHarnessWithAgreement(t, agreements)
+	merchant := model.ExternalMerchantID(uuid.New())
+	profile := h.seedProfile(merchant, model.ActiveMerchantStatus)
+	version := h.plans.versions[h.payIn4.ID]
+	ctx := merchantContext(merchant)
+	_, err := h.financing.Create(ctx, profile.ID, h.payIn4.ID, version.ID, model.ApprovedEligibilityStatus, h.now)
+	require.NoError(t, err)
+	_, err = h.channels.Create(ctx, profile.ID, model.OnlinePurchaseChannel, model.ApprovedEligibilityStatus, h.now)
+	require.NoError(t, err)
+
+	agreements.agreement = model.Agreement{
+		ID:                      model.AgreementID(uuid.New()),
+		Status:                  model.ActiveAgreementStatus,
+		GoverningSince:          &h.now,
+		DocumentStorageKey:      "test/merchant-cooperation.pdf",
+		DocumentSHA256:          "fixture-document",
+		TemplateVersion:         1,
+		RequiredAcceptanceCount: 1,
+	}
+
+	list := func(wantEnabled bool) {
+		t.Helper()
+
+		entries, err := h.uc.ListCatalog(ctx, merchanteligibilityuc.ListCatalogInput{Auth: merchantAuth()})
+		require.NoError(t, err)
+		for _, entry := range entries {
+			if entry.Plan.ID == h.payIn4.ID {
+				require.True(t, entry.Approved)
+				require.Equal(t, wantEnabled, entry.Enabled)
+
+				return
+			}
+		}
+
+		t.Fatal("expected current version in financing catalog")
+	}
+
+	list(false)
+	agreements.acceptances = []model.AgreementAcceptance{{
+		AgreementID:     agreements.agreement.ID,
+		SignerSubjectID: model.SubjectID(uuid.New()),
+		DocumentSHA256:  "wrong-document",
+		TemplateVersion: 1,
+	}}
+	list(false)
+	agreements.acceptances[0].DocumentSHA256 = agreements.agreement.DocumentSHA256
+	list(true)
 }

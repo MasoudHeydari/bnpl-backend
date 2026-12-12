@@ -2650,7 +2650,7 @@ definitions:
     properties:
       data:
         items:
-          $ref: '#/definitions/merchanteligibilityrs.channelEligibilityResponse'
+          $ref: '#/definitions/merchanteligibilityrs.channelCatalogEntryResponse'
         type: array
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
@@ -2696,6 +2696,23 @@ definitions:
         $ref: '#/definitions/merchanteligibilityrs.planResponse'
       rule:
         $ref: '#/definitions/merchanteligibilityrs.ruleResponse'
+      selectable_for_initial_participation:
+        type: boolean
+    type: object
+  merchanteligibilityrs.channelCatalogEntryResponse:
+    properties:
+      channel:
+        enum:
+        - pos
+        - online
+        - payment_link
+        type: string
+      eligibility:
+        $ref: '#/definitions/merchanteligibilityrs.channelEligibilityResponse'
+      requestable:
+        type: boolean
+      selectable_for_initial_participation:
+        type: boolean
     type: object
   merchanteligibilityrs.channelDecisionResponse:
     properties:
@@ -2937,6 +2954,13 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/merchantparticipationrs.reviewResponse'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantparticipationrs.StatusSuccessSchema:
+    properties:
+      data:
+        $ref: '#/definitions/merchantparticipationuc.StatusOutput'
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
@@ -3229,6 +3253,98 @@ definitions:
     - command_id
     - requested_financing_plan_codes
     - requested_purchase_channels
+    type: object
+  merchantparticipationuc.AgreementSummary:
+    properties:
+      acceptance_required:
+        type: boolean
+      effective:
+        type: boolean
+      pending_agreement_id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.AgreementStatus'
+    type: object
+  merchantparticipationuc.ChannelSummary:
+    properties:
+      channel:
+        $ref: '#/definitions/model.PurchaseChannel'
+      status:
+        $ref: '#/definitions/model.EligibilityStatus'
+    type: object
+  merchantparticipationuc.FinancingSummary:
+    properties:
+      current:
+        type: boolean
+      financing_plan_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.EligibilityStatus'
+    type: object
+  merchantparticipationuc.ParticipationSummary:
+    properties:
+      exists:
+        type: boolean
+      request_id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.MerchantParticipationRequestStatus'
+    type: object
+  merchantparticipationuc.ProfileSummary:
+    properties:
+      exists:
+        type: boolean
+      status:
+        $ref: '#/definitions/model.MerchantStatus'
+    type: object
+  merchantparticipationuc.ReadinessSummary:
+    properties:
+      has_local_selling_outlet:
+        type: boolean
+      local_ready:
+        type: boolean
+      settlement_readiness:
+        enum:
+        - unknown
+        type: string
+    type: object
+  merchantparticipationuc.StatusBlocker:
+    properties:
+      code:
+        type: string
+    type: object
+  merchantparticipationuc.StatusOutput:
+    properties:
+      agreement:
+        $ref: '#/definitions/merchantparticipationuc.AgreementSummary'
+      blockers:
+        items:
+          $ref: '#/definitions/merchantparticipationuc.StatusBlocker'
+        type: array
+      financing_eligibility:
+        items:
+          $ref: '#/definitions/merchantparticipationuc.FinancingSummary'
+        type: array
+      merchant_profile:
+        $ref: '#/definitions/merchantparticipationuc.ProfileSummary'
+      next_actions:
+        items:
+          type: string
+        type: array
+      participation:
+        $ref: '#/definitions/merchantparticipationuc.ParticipationSummary'
+      purchase_channel_eligibility:
+        items:
+          $ref: '#/definitions/merchantparticipationuc.ChannelSummary'
+        type: array
+      readiness:
+        $ref: '#/definitions/merchantparticipationuc.ReadinessSummary'
     type: object
   merchantpaymentlinkrs.CreateRequestSchema:
     properties:
@@ -4173,6 +4289,24 @@ definitions:
     x-enum-varnames:
     - MerchantAgreementPartyType
     - BusinessPartnerAgreementPartyType
+  model.AgreementStatus:
+    enum:
+    - draft
+    - pending_acceptance
+    - active
+    - suspended
+    - expired
+    - terminated
+    - superseded
+    type: string
+    x-enum-varnames:
+    - DraftAgreementStatus
+    - PendingAcceptanceAgreementStatus
+    - ActiveAgreementStatus
+    - SuspendedAgreementStatus
+    - ExpiredAgreementStatus
+    - TerminatedAgreementStatus
+    - SupersededAgreementStatus
   model.AgreementType:
     enum:
     - merchant_cooperation
@@ -4389,6 +4523,20 @@ definitions:
     - IRRCurrency
     - EURCurrency
     - USDCurrency
+  model.EligibilityStatus:
+    enum:
+    - requested
+    - approved
+    - suspended
+    - revoked
+    - rejected
+    type: string
+    x-enum-varnames:
+    - RequestedEligibilityStatus
+    - ApprovedEligibilityStatus
+    - SuspendedEligibilityStatus
+    - RevokedEligibilityStatus
+    - RejectedEligibilityStatus
   model.FinancingDueKind:
     enum:
     - at_purchase
@@ -4464,6 +4612,20 @@ definitions:
     - AssessedMerchantCommissionStatus
     - CanceledMerchantCommissionStatus
     - AdjustedMerchantCommissionStatus
+  model.MerchantParticipationRequestStatus:
+    enum:
+    - submitted
+    - under_review
+    - approved
+    - rejected
+    - withdrawn
+    type: string
+    x-enum-varnames:
+    - SubmittedMerchantParticipationRequestStatus
+    - UnderReviewMerchantParticipationRequestStatus
+    - ApprovedMerchantParticipationRequestStatus
+    - RejectedMerchantParticipationRequestStatus
+    - WithdrawnMerchantParticipationRequestStatus
   model.MerchantPaymentLinkStatus:
     enum:
     - active
@@ -24388,7 +24550,7 @@ paths:
       description: |-
         Returns the partner terminal of the path outlet and its current credential metadata.
         An outlet owns at most one terminal. When none has been provisioned yet, the response is HTTP 200 with an empty data array (not 404).
-        x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
+        x-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.
         Requires bnpl:merchantterminals:read:merchant together with the standard gateway tenant and context headers.
         ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
         Show-once policy: plaintext api_key is never returned by this read API.
@@ -24401,8 +24563,7 @@ paths:
         name: outlet_id
         required: true
         type: string
-      - description: Stable authenticated subject identifier issued by Identity Service
-          (merchant_profiles.external_merchant_id)
+      - description: Authenticated actor UUID issued by Identity Service
         format: uuid
         in: header
         name: x-auth-subject-id
@@ -24521,7 +24682,7 @@ paths:
       - application/json
       description: |-
         Creates the single partner terminal of the authenticated merchant together with its first API key.
-        x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
+        x-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.
         Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
         ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
         Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
@@ -24535,8 +24696,7 @@ paths:
         name: outlet_id
         required: true
         type: string
-      - description: Stable authenticated subject identifier issued by Identity Service
-          (merchant_profiles.external_merchant_id)
+      - description: Authenticated actor UUID issued by Identity Service
         format: uuid
         in: header
         name: x-auth-subject-id
@@ -24716,7 +24876,7 @@ paths:
     post:
       description: |-
         Ends the grace period of a retiring credential of the authenticated merchant's terminal at once.
-        x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
+        x-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.
         Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
         ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
         Only a retiring credential can be retired; retiring an already retired credential succeeds without change.
@@ -24734,8 +24894,7 @@ paths:
         name: outlet_id
         required: true
         type: string
-      - description: Stable authenticated subject identifier issued by Identity Service
-          (merchant_profiles.external_merchant_id)
+      - description: Authenticated actor UUID issued by Identity Service
         format: uuid
         in: header
         name: x-auth-subject-id
@@ -24897,7 +25056,7 @@ paths:
       - application/json
       description: |-
         Issues a new API key for the authenticated merchant's terminal. The previous key stays accepted for the grace period.
-        x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
+        x-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.
         Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
         ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
         Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
@@ -24912,8 +25071,7 @@ paths:
         name: outlet_id
         required: true
         type: string
-      - description: Stable authenticated subject identifier issued by Identity Service
-          (merchant_profiles.external_merchant_id)
+      - description: Authenticated actor UUID issued by Identity Service
         format: uuid
         in: header
         name: x-auth-subject-id
@@ -25094,6 +25252,101 @@ paths:
       summary: Rotate partner API key for the authenticated merchant
       tags:
       - Merchant Terminals
+  /api/v1/merchant/participation/status:
+    get:
+      description: |-
+        Returns local enrollment, agreement, eligibility and readiness in one read-only projection. An unenrolled merchant receives HTTP 200.
+        External settlement readiness may be unknown and local readiness is not sales authorization.
+        Requires bnpl:merchant:participations:read:merchant and a trusted merchant-wide workspace.
+      parameters:
+      - description: Authenticated Identity Service actor UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business-context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:merchant:participations:read:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.StatusSuccessSchema'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Get merchant participation status
+      tags:
+      - Merchant Participations
   /api/v1/merchant/participations:
     get:
       description: |-
@@ -25235,7 +25488,8 @@ paths:
       consumes:
       - application/json
       description: |-
-        Submits a BNPL participation request for the authenticated merchant. The merchant identity always comes from the gateway subject (x-auth-subject-id); a merchant id in the body is never accepted.
+        Submits a BNPL participation request for the merchant selected by the trusted Gateway workspace.
+        The authenticated subject is the submitting actor. No client merchant ID is accepted.
         The request names the financing plans, purchase channels, and outlets the merchant wants to sell through. The command_id makes the submission idempotent: replaying it returns the stored request with HTTP 200 and replayed=true.
         Approval of a request never activates credit sales.
         Requires bnpl:merchant:participations:submit:merchant.

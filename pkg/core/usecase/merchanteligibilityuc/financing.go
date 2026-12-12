@@ -9,6 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -16,7 +17,7 @@ import (
 // The command receipt is checked before any mutable profile or plan state.
 func (uc *UseCase) RequestFinancing(ctx context.Context, input RequestFinancingInput) (FinancingOutput, error) {
 	const op = "merchanteligibilityuc.UseCase.RequestFinancing"
-	merchant, err := merchantFromAuth(op, input.Auth)
+	workspace, err := requireMerchantWorkspace(ctx, input.Auth, permission.MerchantFinancingEligibilitiesRequestMerchant, true)
 	if err != nil {
 		return FinancingOutput{}, err
 	}
@@ -30,10 +31,11 @@ func (uc *UseCase) RequestFinancing(ctx context.Context, input RequestFinancingI
 	}
 
 	intent := struct {
-		Actor   model.SubjectID
-		Code    string
-		Version model.FinancingPlanVersionID
-	}{input.Auth.SubjectID, input.PlanCode, input.VersionID}
+		Actor    model.SubjectID
+		Merchant model.ExternalMerchantID
+		Code     string
+		Version  model.FinancingPlanVersionID
+	}{input.Auth.SubjectID, workspace.MerchantID, input.PlanCode, input.VersionID}
 
 	output, replayed, err := commandreceipt.RunInPool(
 		ctx,
@@ -45,7 +47,7 @@ func (uc *UseCase) RequestFinancing(ctx context.Context, input RequestFinancingI
 		func(ctx context.Context, tx repo.Tx) (FinancingOutput, error) {
 			profileQ := uc.merchantProfile.Tx(tx)
 			planQ := uc.financingPlan.Tx(tx)
-			profile, err := profileQ.LockByMerchantID(ctx, merchant)
+			profile, err := profileQ.LockByMerchantID(ctx, workspace.MerchantID)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 					return FinancingOutput{}, cerr.Conflict(fmt.Errorf("%s: participation must be approved first", op))

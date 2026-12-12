@@ -27,6 +27,8 @@ func Register(router *gin.RouterGroup, uc *merchanteligibilityuc.UseCase) {
 	rs := &resource{uc: uc}
 
 	auth := middleware.AuthContext()
+	workspace := auth.RequireMerchantWorkspace()
+	merchantWide := auth.RequireAllMerchantOutlets()
 	readFinancing := auth.RequireAny(permission.MerchantFinancingEligibilitiesReadMerchant)
 	requestFinancing := auth.RequireAny(permission.MerchantFinancingEligibilitiesRequestMerchant)
 	readChannel := auth.RequireAny(permission.MerchantPurchaseChannelEligibilitiesReadMerchant)
@@ -34,10 +36,10 @@ func Register(router *gin.RouterGroup, uc *merchanteligibilityuc.UseCase) {
 	manageFinancing := auth.RequireAny(permission.MerchantFinancingEligibilitiesManageAny)
 	manageChannel := auth.RequireAny(permission.MerchantPurchaseChannelEligibilitiesManageAny)
 
-	router.GET("/merchant/financingeligibilities", readFinancing, rs.listCatalog)
-	router.POST("/merchant/financingeligibilities", requestFinancing, rs.requestFinancing)
-	router.GET("/merchant/purchasechanneleligibilities", readChannel, rs.listChannels)
-	router.POST("/merchant/purchasechanneleligibilities", requestChannel, rs.requestChannel)
+	router.GET("/merchant/financingeligibilities", readFinancing, workspace, rs.listCatalog)
+	router.POST("/merchant/financingeligibilities", requestFinancing, workspace, merchantWide, rs.requestFinancing)
+	router.GET("/merchant/purchasechanneleligibilities", readChannel, workspace, rs.listChannels)
+	router.POST("/merchant/purchasechanneleligibilities", requestChannel, workspace, merchantWide, rs.requestChannel)
 
 	router.POST("/admin/merchant/financingeligibilities/:merchant_profile_id/plans/:plan_id/approve", manageFinancing, rs.approveFinancing)
 	router.POST("/admin/merchant/financingeligibilities/:merchant_profile_id/plans/:plan_id/reject", manageFinancing, rs.rejectFinancing)
@@ -217,14 +219,14 @@ func (rs *resource) listChannels(c *gin.Context) {
 		return
 	}
 
-	eligibilities, err := rs.uc.ListChannels(c.Request.Context(), merchanteligibilityuc.ListChannelsInput{Auth: auth})
+	entries, err := rs.uc.ListChannelCatalog(c.Request.Context(), merchanteligibilityuc.ListChannelsInput{Auth: auth})
 	if err != nil {
 		serdser.SerErr(c, err)
 
 		return
 	}
 
-	respondRead(c, toChannelResponses(eligibilities))
+	respondRead(c, toChannelCatalogResponses(entries))
 }
 
 // requestChannel handles POST /api/v1/merchant/purchasechanneleligibilities.

@@ -116,6 +116,7 @@ func newHarness(t *testing.T, destination string) *harness {
 		&fakeEvidence{},
 		&unexpectedAgreementRepository{},
 		&unexpectedParticipationStatusWriter{},
+		statusRepoMocks(t),
 	)
 	require.NoError(t, err)
 
@@ -136,12 +137,27 @@ func newHarness(t *testing.T, destination string) *harness {
 	}
 }
 
-func merchantAuth(id model.ExternalMerchantID) permission.AuthContext {
-	return permission.AuthContext{SubjectID: model.SubjectID(id)}
+var fixtureManager = model.SubjectID(uuid.MustParse("d052d424-2ec3-4877-804f-ec477e2d56c1"))
+
+func merchantAuth() permission.AuthContext {
+	return permission.AuthContext{
+		SubjectID: fixtureManager,
+		Permissions: []string{
+			permission.MerchantParticipationsSubmitMerchant.Code,
+			permission.MerchantParticipationsReadMerchant.Code,
+		},
+	}
+}
+
+func merchantWorkspace(id model.ExternalMerchantID) context.Context {
+	return permission.WithMerchantWorkspace(context.Background(), permission.MerchantWorkspace{
+		MerchantID: id,
+		Scope:      model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+	})
 }
 
 func (h *harness) adminAuth() permission.AuthContext {
-	return permission.AuthContext{SubjectID: h.adminID}
+	return permission.AuthContext{SubjectID: h.adminID, Permissions: []string{permission.MerchantParticipationsSubmitAny.Code}}
 }
 
 func validPayload() model.MerchantParticipationRequestPayload {
@@ -167,8 +183,8 @@ func (h *harness) submitAs(
 
 	h.noProfile()
 
-	out, err := h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(merchantID),
+	out, err := h.uc.Submit(merchantWorkspace(merchantID), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: uuid.New(),
 		Payload:   validPayload(),
 	})

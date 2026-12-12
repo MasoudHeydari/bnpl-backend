@@ -148,3 +148,10 @@ Financial Core تنها مرجع اجرای پرداخت، انتقال و اص�
 **پذیرش باقی‌مانده:** هر دو طرح با دادهٔ کنترل‌شده، late success پس از revoke/rotation یا تعلیق Presence، replay هم‌هویت بعد از timeout/restart، تطبیق مبلغ/ارز و `paid_at` / `recognized_at`، سپس بازپرداخت و تسویهٔ همان تعهد. هیچ API مالی تازه برای Cancellation، Refund یا Recovery مستقل مفروض نیست. [مسیر رابط](../frontend/README.md#frontend-001) و [پایش عملیات](../bnpl-operations/README.md#bnpl-ops-004). وضعیت `integration_pending` و مانع عرضهٔ جریان واقعی پابرجاست؛ تأیید FC ثبت نشده.
 
 **شاهد محلی جدید:** چهار سناریوی موفقیت، تکرار نتیجهٔ موفق، شکست پس از موفقیت و موفقیت به‌موقع با تحویل دیررس، با PostgreSQL و بدل کنترل‌پذیر Financial Core پاس شدند. کمیسیون و تسویه از شرایط ذخیره‌شدهٔ همان قرارداد استفاده کردند. این شاهد جای پذیرش قرارداد wire و نتیجهٔ واقعی Financial Core را نمی‌گیرد.
+
+**مرز Merchant Product Onboarding:** آمادگی تسویهٔ پذیرنده و مرجع مقصد
+بانکی جدید هنوز نیازمند تأیید Merchant و طرف‌های ذی‌ربط است. وضعیت محلی
+Participation یا ACTIVE تجاری جای شاهد معتبر این آمادگی نیست. این بازبینی
+تغییری در قراردادهای فعلی Financial Core، Finality، بازپرداخت یا reconciliation
+تعهد معتبر پیشین تعریف نمی‌کند. تا تعیین و پذیرش مرجع، آمادگی مالی مدل جدید
+برای Production تأیید نشده است. [MERCHANT-003](../merchant/README.md#merchant-003).

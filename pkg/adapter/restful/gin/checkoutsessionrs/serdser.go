@@ -13,7 +13,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantterminal"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
@@ -273,20 +272,6 @@ func authenticatedMerchantID(c *gin.Context) (model.ExternalMerchantID, bool) {
 	}
 
 	return principal.ExternalMerchantID, true
-}
-
-func authenticatedExternalSubjectID(c *gin.Context) (model.ExternalSubjectID, bool) {
-	const op = "checkoutsessionrs.authenticatedExternalSubjectID"
-
-	authCtx, ok := permission.FromContext(c.Request.Context())
-	if !ok {
-		serdser.SerErr(c, cerr.Unauthorized(
-			fmt.Errorf("%s: authentication context is missing", op),
-		))
-		return model.ExternalSubjectID{}, false
-	}
-
-	return authCtx.SubjectID.AsExternalSubjectID(), true
 }
 
 func checkoutSessionIDParam(c *gin.Context) (model.CheckoutSessionID, bool) {

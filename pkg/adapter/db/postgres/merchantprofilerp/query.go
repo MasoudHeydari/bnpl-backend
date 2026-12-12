@@ -14,6 +14,7 @@ import (
 const merchantProfileColumns = `
 	id,
 	external_merchant_id,
+	external_subject_id,
 	display_name,
 	status,
 	commercial_status,
@@ -114,7 +115,7 @@ func GetByID[Q postgres.Queryer](
 	)
 }
 
-// GetByMerchantID returns a merchant profile by merchant identity id.
+// GetByMerchantID returns a merchant profile by Merchant Service identity.
 func GetByMerchantID[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,

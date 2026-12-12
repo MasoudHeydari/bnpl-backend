@@ -7,35 +7,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// Authenticated request identity types.
-//
-// SubjectID, TenantID, and ContextID wrap the trusted UUIDs attached to a
-// request by the API gateway / Identity Service. They are named types so the
-// compiler rejects accidental swaps with entity primary keys such as
-// CustomerID or ContractID.
-//
-// Mapping rules:
-//   - For customer contracts/installments list APIs, SubjectID equals
-//     ExternalSubjectID (x-auth-subject-id → customer_profiles.external_subject_id).
-//   - Customer credit APIs resolve Customer Reference Service customer_id via
-//     mobile (x-auth-mobile-number) into ExternalCustomerID
-//     (customer_profiles.external_customer_id); that value is not SubjectID.
-//   - For merchant APIs, SubjectID equals ExternalMerchantID
-//     (x-auth-subject-id → merchant_profiles.external_merchant_id).
-//   - SubjectID is never customer_profiles.id (CustomerID) or
-//     merchant_profiles.id (MerchantProfileID).
-//
-// Convert at the use-case boundary with AsExternalSubjectID,
-// AsExternalCustomerID, or AsExternalMerchantID according to the caller's role.
-// Do not cross-cast these types into entity primary keys.
-
-// SubjectID is the Identity Service subject UUID from x-auth-subject-id.
-//
-// Its meaning is role-polymorphic: customer callers carry an ExternalSubjectID
-// (and separately a Customer Reference ExternalCustomerID); merchant callers
-// carry an ExternalMerchantID. Use AsExternalSubjectID / AsExternalCustomerID /
-// AsExternalMerchantID at the authenticated entrypoint; never compare SubjectID
-// directly with internal customer_id / merchant_profile_id columns.
+// SubjectID is the authenticated Identity Service actor UUID. It is not a
+// Merchant Service commercial identity, a CRS customer identity, or an internal
+// BNPL profile identity. Merchant target selection is a Workspace concern.
 type SubjectID uuid.UUID
 
 // ParseSubjectID parses a SubjectID from its canonical UUID string form.
@@ -66,26 +40,6 @@ func (id SubjectID) IsZero() bool { return uuid.UUID(id) == uuid.Nil }
 // keys. Do not treat this as ExternalCustomerID or CustomerID.
 func (id SubjectID) AsExternalSubjectID() ExternalSubjectID {
 	return ExternalSubjectID(id)
-}
-
-// AsExternalCustomerID interprets the authenticated subject as an external
-// Customer Reference Service customer_id (customer_profiles.external_customer_id).
-//
-// Prefer AsExternalSubjectID for Identity-subject keyed customer APIs. Keep this
-// helper for paths that still resolve profiles by ExternalCustomerID. Use
-// profile.ID (CustomerID) for internal foreign keys after lookup.
-func (id SubjectID) AsExternalCustomerID() ExternalCustomerID {
-	return ExternalCustomerID(id)
-}
-
-// AsExternalMerchantID interprets the authenticated subject as an external merchant
-// identity (merchant_profiles.external_merchant_id).
-//
-// Call this only on merchant-authenticated paths. Resolve the BNPL merchant
-// profile with GetByMerchantID, then use profile.ID (MerchantProfileID) for
-// internal foreign keys.
-func (id SubjectID) AsExternalMerchantID() ExternalMerchantID {
-	return ExternalMerchantID(id)
 }
 
 // MarshalText implements encoding.TextMarshaler.

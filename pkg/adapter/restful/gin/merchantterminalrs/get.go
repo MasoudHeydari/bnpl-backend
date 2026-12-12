@@ -13,7 +13,7 @@ import (
 //	@Summary		Get the partner terminal of a merchant outlet
 //	@Description	Returns the partner terminal of the path outlet and its current credential metadata.
 //	@Description	An outlet owns at most one terminal. When none has been provisioned yet, the response is HTTP 200 with an empty data array (not 404).
-//	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
+//	@Description	x-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.
 //	@Description	Requires bnpl:merchantterminals:read:merchant together with the standard gateway tenant and context headers.
 //	@Description	ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
 //	@Description	Show-once policy: plaintext api_key is never returned by this read API.
@@ -22,7 +22,7 @@ import (
 //	@Tags			Merchant Terminals
 //	@Produce		json
 //	@Param			outlet_id			path		string				true	"External outlet identifier"																									format(uuid)
-//	@Param			x-auth-subject-id	header		string				true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
+//	@Param			x-auth-subject-id	header		string				true	"Authenticated actor UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header		string				true	"Authenticated tenant UUID"																						format(uuid)
 //	@Param			x-auth-context-id	header		string				true	"Authenticated business-context UUID"																			format(uuid)
 //	@Param			x-auth-permissions	header		string				true	"Comma-separated gateway permissions"																			example(bnpl:merchantterminals:read:merchant)

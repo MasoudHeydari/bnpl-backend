@@ -1,5 +1,7 @@
 # قواعد یکپارچه‌سازی Merchant و BNPL
 
+> **سند تاریخی:** تعریف‌های قدیمی Participation، اظهارنامه، callback و READY در این بسته دیگر قرارداد اجرایی BNPL نیستند. فایل‌ها برای سابقه نگه‌داری شده‌اند؛ از آن‌ها برای ساخت Consumer، تغییر Proto یا Cutover استفاده نکنید. [راهنمای جاری](../README.md).
+
 ## مالکیت و دروازه‌ها
 - **Identity** مرجع کاربر، Context و Membership جاری است؛ **Merchant** مرجع اطلاعات، مدارک و تصمیم پذیرندگی، وضعیت تجاری، شعبه، نگاشت Workspace و scope شعبه است. **BNPL** مرجع حساب اعتباری، سیاست اعتباری، Terminal، API Key، Checkout، گزارش مالی BNPL و ارتباط با Financial Core است.
 - پس از تأیید حقوقی و هویتی پرونده در Merchant، اگر پذیرنده BNPL را انتخاب کرده است یک Participation ایجاد می‌شود. ساخت حساب BNPL نیازمند درخواست هنوز معتبر و اظهارنامهٔ کامل و مورد قبول BNPL است. به فعال بودن Workspace، مدیر، شعبه، Terminal، Financial یا فروش وابسته نیست. بدون اظهارنامه ایجاد حساب ممنوع است. یک حساب BNPL برای `merchant_id`؛ یک درخواست مشارکت برای `merchant_id + business_line_code`. retry و درخواست هم‌زمان نباید حساب یا Participation دوم بسازند.

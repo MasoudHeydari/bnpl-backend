@@ -1,5 +1,7 @@
 # Kafka: درخواست‌های BNPL و چرخهٔ عمر Merchant
 
+> **سند تاریخی:** تعریف‌های قدیمی Participation، اظهارنامه، callback و READY در این بسته دیگر قرارداد اجرایی BNPL نیستند. فایل‌ها برای سابقه نگه‌داری شده‌اند؛ از آن‌ها برای ساخت Consumer، تغییر Proto یا Cutover استفاده نکنید. [راهنمای جاری](../../README.md).
+
 > **BNPL Phase 3:** مصرف‌کنندهٔ تاپیک `participation.requests` و callbackهای
 > `ReportProgress` از Runtime حذف شده‌اند. درخواست مشارکت از پنل/ادمین HTTP
 > (`/api/v1/merchant/participations`, `/api/v1/admin/merchant/participations`)

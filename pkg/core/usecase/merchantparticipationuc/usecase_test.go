@@ -41,6 +41,7 @@ func TestNewRequiresDependencies(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		merchantparticipationuc.StatusRepositories{},
 	)
 	require.ErrorContains(t, err, "pool is required")
 }
@@ -99,6 +100,7 @@ func TestNewRequiresActivationRepositories(t *testing.T) {
 				&fakeEvidence{},
 				tc.agreements,
 				tc.writer,
+				statusRepoMocks(t),
 			)
 			if tc.want != "" {
 				require.ErrorContains(t, err, tc.want)
@@ -118,8 +120,8 @@ func TestSubmit_UsesMerchantFromAuthAndSnapshotsReference(t *testing.T) {
 	h := newHarness(t, notificationDestination)
 	h.noProfile()
 
-	out, err := h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantA),
+	out, err := h.uc.Submit(merchantWorkspace(h.merchantA), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: uuid.New(),
 		Payload:   validPayload(),
 	})
@@ -127,7 +129,7 @@ func TestSubmit_UsesMerchantFromAuthAndSnapshotsReference(t *testing.T) {
 	require.False(t, out.Replayed)
 
 	require.Equal(t, h.merchantA, out.Request.ExternalMerchantID)
-	require.Equal(t, model.SubjectID(h.merchantA), out.Request.SubmittedBy)
+	require.Equal(t, fixtureManager, out.Request.SubmittedBy)
 	require.Equal(t, model.MerchantParticipationActorMerchant, out.Request.ActorKind)
 	require.Equal(t, model.SubmittedMerchantParticipationRequestStatus, out.Request.Status)
 	require.Nil(t, out.Request.MerchantProfileID)
@@ -154,14 +156,14 @@ func TestSubmit_RequiresAuthenticatedSubjectAndCommand(t *testing.T) {
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeUnauthorized))
 
-	_, err = h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:    merchantAuth(h.merchantA),
+	_, err = h.uc.Submit(merchantWorkspace(h.merchantA), merchantparticipationuc.SubmitInput{
+		Auth:    merchantAuth(),
 		Payload: validPayload(),
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument))
 
-	_, err = h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err = h.uc.Submit(merchantWorkspace(h.merchantA), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: uuid.New(),
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument))
@@ -176,18 +178,18 @@ func TestSubmit_DuplicateCommandReplaysWithoutSecondRequest(t *testing.T) {
 	h.noProfile()
 
 	input := merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantA),
+		Auth:      merchantAuth(),
 		CommandID: uuid.New(),
 		Payload:   validPayload(),
 	}
 
-	first, err := h.uc.Submit(context.Background(), input)
+	first, err := h.uc.Submit(merchantWorkspace(h.merchantA), input)
 	require.NoError(t, err)
 
 	// A reordered but equivalent payload is the same command.
 	input.Payload.RequestedPurchaseChannels = []model.PurchaseChannel{model.OnlinePurchaseChannel}
 
-	second, err := h.uc.Submit(context.Background(), input)
+	second, err := h.uc.Submit(merchantWorkspace(h.merchantA), input)
 	require.NoError(t, err)
 	require.True(t, second.Replayed)
 	require.Equal(t, first.Request.ID, second.Request.ID)
@@ -205,8 +207,8 @@ func TestSubmit_SameCommandDifferentPayloadIsIdempotencyConflict(t *testing.T) {
 
 	commandID := uuid.New()
 
-	_, err := h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err := h.uc.Submit(merchantWorkspace(h.merchantA), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: commandID,
 		Payload:   validPayload(),
 	})
@@ -215,8 +217,8 @@ func TestSubmit_SameCommandDifferentPayloadIsIdempotencyConflict(t *testing.T) {
 	changed := validPayload()
 	changed.ApplicantNotes = "something else"
 
-	_, err = h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err = h.uc.Submit(merchantWorkspace(h.merchantA), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: commandID,
 		Payload:   changed,
 	})
@@ -232,8 +234,8 @@ func TestSubmit_SecondOpenRequestIsConflict(t *testing.T) {
 
 	h.submitAs(t, h.merchantA)
 
-	_, err := h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err := h.uc.Submit(merchantWorkspace(h.merchantA), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: uuid.New(),
 		Payload:   validPayload(),
 	})
@@ -249,8 +251,8 @@ func TestSubmit_ReferenceFailureFailsClosed(t *testing.T) {
 
 	h.reference.err = context.DeadlineExceeded
 
-	_, err := h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err := h.uc.Submit(merchantWorkspace(h.merchantA), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: uuid.New(),
 		Payload:   validPayload(),
 	})
@@ -266,8 +268,8 @@ func TestCrossMerchantIsolation(t *testing.T) {
 
 	commandID := uuid.New()
 
-	requestA, err := h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantA),
+	requestA, err := h.uc.Submit(merchantWorkspace(h.merchantA), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: commandID,
 		Payload:   validPayload(),
 	})
@@ -275,8 +277,8 @@ func TestCrossMerchantIsolation(t *testing.T) {
 
 	// Merchant B reusing merchant A's command id must neither replay A's
 	// request nor learn anything about it.
-	leak, err := h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantB),
+	leak, err := h.uc.Submit(merchantWorkspace(h.merchantB), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: commandID,
 		Payload:   validPayload(),
 	})
@@ -290,29 +292,29 @@ func TestCrossMerchantIsolation(t *testing.T) {
 	require.NotEqual(t, requestA.Request.ID, requestB.ID)
 
 	// B cannot read A's request; A's identity is never trusted from input.
-	_, err = h.uc.GetMine(context.Background(), merchantparticipationuc.GetInput{
-		Auth:      merchantAuth(h.merchantB),
+	_, err = h.uc.GetMine(merchantWorkspace(h.merchantB), merchantparticipationuc.GetInput{
+		Auth:      merchantAuth(),
 		RequestID: requestA.Request.ID,
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound))
 
-	own, err := h.uc.GetMine(context.Background(), merchantparticipationuc.GetInput{
-		Auth:      merchantAuth(h.merchantA),
+	own, err := h.uc.GetMine(merchantWorkspace(h.merchantA), merchantparticipationuc.GetInput{
+		Auth:      merchantAuth(),
 		RequestID: requestA.Request.ID,
 	})
 	require.NoError(t, err)
 	require.Equal(t, requestA.Request.ID, own.ID)
 
-	listA, err := h.uc.ListMine(context.Background(), merchantparticipationuc.ListMineInput{
-		Auth: merchantAuth(h.merchantA),
+	listA, err := h.uc.ListMine(merchantWorkspace(h.merchantA), merchantparticipationuc.ListMineInput{
+		Auth: merchantAuth(),
 		Page: pagination.KeysetRequest{},
 	})
 	require.NoError(t, err)
 	require.Len(t, listA, 1)
 	require.Equal(t, h.merchantA, listA[0].ExternalMerchantID)
 
-	listB, err := h.uc.ListMine(context.Background(), merchantparticipationuc.ListMineInput{
-		Auth: merchantAuth(h.merchantB),
+	listB, err := h.uc.ListMine(merchantWorkspace(h.merchantB), merchantparticipationuc.ListMineInput{
+		Auth: merchantAuth(),
 	})
 	require.NoError(t, err)
 	require.Len(t, listB, 1)
@@ -324,8 +326,8 @@ func TestListMineEmptyIsSuccess(t *testing.T) {
 
 	h := newHarness(t, "")
 
-	list, err := h.uc.ListMine(context.Background(), merchantparticipationuc.ListMineInput{
-		Auth: merchantAuth(h.merchantA),
+	list, err := h.uc.ListMine(merchantWorkspace(h.merchantA), merchantparticipationuc.ListMineInput{
+		Auth: merchantAuth(),
 	})
 	require.NoError(t, err)
 	require.NotNil(t, list)
@@ -349,7 +351,7 @@ func TestAdminProxySubmit_RecordsAdminActor(t *testing.T) {
 	require.Equal(t, model.MerchantParticipationActorAdmin, out.Request.ActorKind)
 	require.Equal(t, h.adminID, out.Request.SubmittedBy)
 	require.Equal(t, h.merchantA, out.Request.ExternalMerchantID)
-	require.NotEqual(t, model.SubjectID(h.merchantA), out.Request.SubmittedBy)
+	require.NotEqual(t, fixtureManager, out.Request.SubmittedBy)
 
 	_, err = h.uc.AdminProxySubmit(context.Background(), merchantparticipationuc.AdminProxySubmitInput{
 		Auth:      h.adminAuth(),
@@ -367,8 +369,8 @@ func TestAdminProxySubmit_ReplayDoesNotCrossActorKinds(t *testing.T) {
 
 	commandID := uuid.New()
 
-	_, err := h.uc.Submit(context.Background(), merchantparticipationuc.SubmitInput{
-		Auth:      merchantAuth(h.merchantA),
+	_, err := h.uc.Submit(merchantWorkspace(h.merchantA), merchantparticipationuc.SubmitInput{
+		Auth:      merchantAuth(),
 		CommandID: commandID,
 		Payload:   validPayload(),
 	})

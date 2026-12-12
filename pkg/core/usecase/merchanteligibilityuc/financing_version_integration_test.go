@@ -75,7 +75,7 @@ func TestPostgreSQLFinancingEligibilityPinsVersionAndPreservesCommercialHistory(
 		managedpolicyrp.New(),
 	)
 	require.NoError(t, err)
-	merchant, profile, admin := uuid.New(), model.MerchantProfileID(uuid.New()), model.SubjectID(uuid.New())
+	merchant, profile, admin := model.ExternalMerchantID(uuid.New()), model.MerchantProfileID(uuid.New()), model.SubjectID(uuid.New())
 	_, err = pool.Exec(ctx, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction)
 VALUES ($1,$2,'Phase 3 Financing Fixture','pending_review','low',12,'IR')`, profile, merchant)
 	require.NoError(t, err)
@@ -100,7 +100,40 @@ VALUES ($1,$2,'Phase 3 Financing Fixture','pending_review','low',12,'IR')`, prof
 	}
 	v1, v2 := makeVersion(4), makeVersion(5)
 	activate(v1.ID)
-	request := merchanteligibilityuc.RequestFinancingInput{Auth: permission.AuthContext{SubjectID: model.SubjectID(merchant)}, PlanCode: code, VersionID: v1.ID, CommandID: uuid.New()}
+
+	// A separate first-time workspace observes the same published plan without
+	// creating an enrollment or inheriting the existing merchant's identity.
+	prospect := model.ExternalMerchantID(uuid.New())
+	prospectCtx := withMerchantWorkspace(ctx, prospect)
+	discovered, err := uc.ListCatalog(prospectCtx, merchanteligibilityuc.ListCatalogInput{Auth: merchantAuth()})
+	require.NoError(t, err)
+	var found bool
+	for _, entry := range discovered {
+		if entry.Plan.ID != plan.ID {
+			continue
+		}
+
+		found = true
+		require.Equal(t, v1.ID, entry.VersionID)
+		require.True(t, entry.SelectableForInitialParticipation)
+		require.False(t, entry.Rule.Requestable)
+		require.False(t, entry.Approved)
+		require.False(t, entry.Enabled)
+		require.Nil(t, entry.Eligibility)
+	}
+
+	require.True(t, found)
+	channels, err := uc.ListChannelCatalog(prospectCtx, merchanteligibilityuc.ListChannelsInput{Auth: merchantAuth()})
+	require.NoError(t, err)
+	require.Len(t, channels, 3)
+
+	var prospectProfiles int
+	err = pool.QueryRow(ctx, "SELECT count(*) FROM merchant_profiles WHERE external_merchant_id = $1", prospect).Scan(&prospectProfiles)
+	require.NoError(t, err)
+	require.Zero(t, prospectProfiles)
+
+	ctx = withMerchantWorkspace(ctx, merchant)
+	request := merchanteligibilityuc.RequestFinancingInput{Auth: merchantAuth(), PlanCode: code, VersionID: v1.ID, CommandID: uuid.New()}
 	requested, err := uc.RequestFinancing(ctx, request)
 	require.NoError(t, err)
 	approve := merchanteligibilityuc.DecideFinancingInput{Auth: permission.AuthContext{SubjectID: admin}, MerchantProfileID: profile,

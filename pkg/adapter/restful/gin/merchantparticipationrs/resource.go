@@ -31,15 +31,19 @@ func Register(router *gin.RouterGroup, uc *merchantparticipationuc.UseCase) {
 	rs := &resource{uc: uc}
 
 	auth := middleware.AuthContext()
+	workspace := auth.RequireMerchantWorkspace()
+	merchantWide := auth.RequireAllMerchantOutlets()
 	submitMerchant := auth.RequireAny(permission.MerchantParticipationsSubmitMerchant)
 	readMerchant := auth.RequireAny(permission.MerchantParticipationsReadMerchant)
 	readAny := auth.RequireAny(permission.MerchantParticipationsReadAny)
 	manageAny := auth.RequireAny(permission.MerchantParticipationsManageAny)
 	submitAny := auth.RequireAny(permission.MerchantParticipationsSubmitAny)
 
-	router.POST("/merchant/participations", submitMerchant, rs.submit)
-	router.GET("/merchant/participations", readMerchant, rs.listMine)
-	router.GET("/merchant/participations/:id", readMerchant, rs.getMine)
+	router.POST("/merchant/participations", submitMerchant, workspace, merchantWide, rs.submit)
+	router.GET("/merchant/participations", readMerchant, workspace, merchantWide, rs.listMine)
+	router.GET("/merchant/participations/:id", readMerchant, workspace, merchantWide, rs.getMine)
+
+	router.GET("/merchant/participation/status", readMerchant, workspace, merchantWide, rs.getStatus)
 
 	router.GET("/admin/merchant/participations", readAny, rs.listAdmin)
 	router.POST("/admin/merchant/participations", submitAny, rs.adminSubmit)
@@ -54,7 +58,8 @@ func Register(router *gin.RouterGroup, uc *merchantparticipationuc.UseCase) {
 // submit handles POST /api/v1/merchant/participations.
 //
 //	@Summary		Submit a participation request
-//	@Description	Submits a BNPL participation request for the authenticated merchant. The merchant identity always comes from the gateway subject (x-auth-subject-id); a merchant id in the body is never accepted.
+//	@Description	Submits a BNPL participation request for the merchant selected by the trusted Gateway workspace.
+//	@Description	The authenticated subject is the submitting actor. No client merchant ID is accepted.
 //	@Description	The request names the financing plans, purchase channels, and outlets the merchant wants to sell through. The command_id makes the submission idempotent: replaying it returns the stored request with HTTP 200 and replayed=true.
 //	@Description	Approval of a request never activates credit sales.
 //	@Description	Requires bnpl:merchant:participations:submit:merchant.

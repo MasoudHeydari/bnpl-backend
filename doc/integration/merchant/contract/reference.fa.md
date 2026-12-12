@@ -1,5 +1,7 @@
 # Reference و وضعیت مؤثر BNPL
 
+> **سند تاریخی:** تعریف‌های قدیمی Participation، اظهارنامه، callback و READY در این بسته دیگر قرارداد اجرایی BNPL نیستند. فایل‌ها برای سابقه نگه‌داری شده‌اند؛ از آن‌ها برای ساخت Consumer، تغییر Proto یا Cutover استفاده نکنید. [راهنمای جاری](../reference-consistency.md).
+
 - `MerchantReference.aggregate_version` با رویداد همان Merchant، و `OutletReference.aggregate_version` با رویداد همان Outlet هم‌معناست. هر تغییر منبعی که پاسخ یا صلاحیت را تغییر می‌دهد نسخهٔ همان منبع را جلو می‌برد؛ از جمله تغییر فعال‌سازی BNPL شعبه. نسخه‌ها برای هر aggregate مستقل و مثبت‌اند و با نسخهٔ aggregate دیگر مقایسه نمی‌شوند.
 - `ParticipationSnapshot.aggregate_version` را Merchant برای ساخت و هر تغییر پایدار snapshot، شامل اصلاح اظهارنامه، گزارش مؤثر، تعلیق و بازفعال‌سازی، جلو می‌برد. با lifecycle همان `request_id` هم‌معناست. retry بدون تغییر نسخه یا پیام جدید نمی‌سازد. این نسخه جای `declaration_revision` یا `owner_version` نیست.
 - `GetOutlet.bnpl.versions` سه نسخهٔ Merchant، Outlet و Participation را از همان خواندن سازگار با دو حکم برمی‌گرداند. نسخهٔ Outlet در این ساختار با نسخهٔ خود Outlet برابر است. نسخهٔ صفر Participation فقط یعنی مشارکت وجود ندارد و هر دو حکم false هستند. پاسخ فاقد نسخه یا ناسازگار، اجازهٔ خرید یا راه‌اندازی صادر نمی‌کند. `ListMerchantOutlets` برای نمایش است؛ برای تصمیم Checkout از `GetOutlet` جاری استفاده کنید.

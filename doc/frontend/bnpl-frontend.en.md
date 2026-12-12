@@ -489,6 +489,39 @@ For keyset lists inspect `meta.pagination.keyset.next_after_id` and `next_after_
 
 ## 9. Merchant management frontend
 
+### New merchant: discover, apply and check status
+
+Start with Merchant-owned base registration. In BNPL, these requests use a
+Gateway-authenticated actor, permission and a resolved Merchant Workspace;
+never send workspace or actor headers from the browser as assertions of access.
+
+1. Load `GET /api/v1/merchant/financingeligibilities` and
+   `GET /api/v1/merchant/purchasechanneleligibilities` even if there is no BNPL
+   MerchantProfile. Show the real published version and supported credit kind.
+   `selectable_for_initial_participation` is separate from `rule.requestable`
+   (financing) or `requestable` (channel) for the existing merchant's additional eligibility, exact-version approval and
+   enabled sales readiness. Selected-outlet actors with read permission get
+   general catalog only; merchant-level eligibility, approval and readiness
+   are not disclosed. Do not infer one flag from another or submit custom finance terms.
+2. Submit `POST /api/v1/merchant/participations` with the selected plan codes,
+   channels and any requested external outlets. An empty outlet list is allowed
+   for the initial application. Current permission and merchant-wide scope
+   remain required; a selectable plan is not permission to submit. Settlement
+   readiness must be authoritatively confirmed for the target integration.
+3. Refresh `GET /api/v1/merchant/participation/status` for the local aggregate.
+   The aggregate and history need `ALL_OUTLETS` and the Participation read
+   permission. No application or profile is a normal successful response; use
+   `GET /api/v1/merchant/participations` for history. Treat a suggested next
+   business step separately from the actor's permission. Do not infer a passed
+   settlement gate from unknown or display “ready to sell” solely from a local
+   status. Activation requires a valid selling Outlet and governing agreement
+   in addition to approval and other existing checks.
+
+The authoritative wire schema comes from the mounted REST route and generated
+Swagger. The external mapping, settlement and signing contracts are pending.
+See the [integration guide](../integration/merchant/README.md).
+
+
 These are **gateway-authenticated merchant dashboard routes**, **not** the terminal-authenticated `/partner` APIs.
 
 | Method | Path | Permission | Purpose |

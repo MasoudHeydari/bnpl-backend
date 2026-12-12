@@ -16,7 +16,7 @@ type FinancingSuccessSchema struct {
 
 // ChannelListSuccessSchema documents the channel eligibility list envelope.
 type ChannelListSuccessSchema struct {
-	Data []channelEligibilityResponse    `json:"data"`
+	Data []channelCatalogEntryResponse   `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
 }
 

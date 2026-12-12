@@ -6,6 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -16,7 +17,7 @@ import (
 func (uc *UseCase) GetMine(ctx context.Context, input GetInput) (model.MerchantParticipationRequest, error) {
 	const op = "merchantparticipationuc.UseCase.GetMine"
 
-	merchantID, err := merchantFromAuth(op, input.Auth)
+	merchantID, err := merchantFromAuth(ctx, op, input.Auth, permission.MerchantParticipationsReadMerchant)
 	if err != nil {
 		return model.MerchantParticipationRequest{}, err
 	}
@@ -60,7 +61,7 @@ func (uc *UseCase) ListMine(
 ) ([]model.MerchantParticipationRequest, error) {
 	const op = "merchantparticipationuc.UseCase.ListMine"
 
-	merchantID, err := merchantFromAuth(op, input.Auth)
+	merchantID, err := merchantFromAuth(ctx, op, input.Auth, permission.MerchantParticipationsReadMerchant)
 	if err != nil {
 		return nil, err
 	}

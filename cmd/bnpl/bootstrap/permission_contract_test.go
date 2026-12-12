@@ -579,6 +579,12 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/participation/status",
+			SwaggerPath: "/api/v1/merchant/participation/status",
+			Permission:  permission.MerchantParticipationsReadMerchant,
+		},
+		{
+			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/merchant/participations",
 			SwaggerPath: "/api/v1/admin/merchant/participations",
 			Permission:  permission.MerchantParticipationsReadAny,
@@ -946,23 +952,6 @@ func allEndpointPermissions() []permission.Permission {
 	}
 }
 
-// isSubjectIdentifiedMerchantRoute reports merchant-panel routes whose use case
-// derives the merchant from the gateway subject instead of the merchant
-// workspace.
-func isSubjectIdentifiedMerchantRoute(route protectedRoutePermission) bool {
-	for _, prefix := range []string{
-		"/api/v1/merchant/participations",
-		"/api/v1/merchant/financingeligibilities",
-		"/api/v1/merchant/purchasechanneleligibilities",
-	} {
-		if strings.HasPrefix(route.SwaggerPath, prefix) {
-			return true
-		}
-	}
-
-	return false
-}
-
 func isPartnerRoute(route protectedRoutePermission) bool {
 	return strings.HasPrefix(route.GinPath, partnerRoutePrefix)
 }
@@ -1156,13 +1145,6 @@ func TestMerchantPanelRequiresResolvedWorkspace(t *testing.T) {
 
 	for _, route := range protectedRoutePermissions() {
 		if route.SwaggerPath != "/api/v1/merchant" && !strings.HasPrefix(route.SwaggerPath, "/api/v1/merchant/") {
-			continue
-		}
-
-		// Participation and eligibility requests identify the merchant from the
-		// gateway subject (see merchantparticipationuc and merchanteligibilityuc):
-		// a merchant applying to join BNPL has no resolved workspace yet.
-		if isSubjectIdentifiedMerchantRoute(route) {
 			continue
 		}
 

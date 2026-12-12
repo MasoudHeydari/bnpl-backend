@@ -45,6 +45,31 @@ Use case: `merchantparticipationuc`. HTTP: `merchantparticipationrs`.
   callbacks are removed. Lifecycle materialization from Merchant Reference
   Kafka may still update commercial projections.
 
+### Merchant Product Onboarding boundary
+
+Merchant Service owns base registration, commercial/legal identity,
+authoritative settlement facts, Outlet/Presence and workspace membership.
+BNPL validates the authenticated actor, required permission and trusted
+Merchant Workspace separately. Merchant-wide application and eligibility
+commands require `ALL_OUTLETS`; empty `SELECTED_OUTLETS` never widens scope.
+Admin proxy submission validates the explicit target while preserving the
+admin actor. Check current authorization before replaying a command.
+
+`merchant_profiles.id` is BNPL-owned, `external_merchant_id` is Merchant-owned,
+and nullable `external_subject_id` is Identity-owned. Do not infer the
+merchant's subject from its manager or use it for workspace authorization.
+A pre-profile Participation may legitimately carry the verified external
+merchant target. Internal owning relations use local keys where available.
+
+Initial submission can omit all outlets. Neither application nor approval
+authorizes sales. Activation still requires a valid selling Outlet,
+approved Participation, governing Agreement and the existing version fences.
+`GET /api/v1/merchant/participation/status` is a read-only projection of
+canonical local state, not another lifecycle or a production readiness signal.
+No application/profile is a successful empty business state. Expose unknown
+settlement readiness as unknown; the missing authoritative contract blocks
+target production onboarding and applicable new origination.
+
 ## Eligibility
 
 Use case: `merchanteligibilityuc`. HTTP: `merchanteligibilityrs`.

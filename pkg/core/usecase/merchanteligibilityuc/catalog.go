@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -15,7 +17,7 @@ import (
 // a checkout or bypasses the customer's Policy Maker and channel admission.
 func (uc *UseCase) ListCatalog(ctx context.Context, input ListCatalogInput) ([]CatalogEntry, error) {
 	const op = "merchanteligibilityuc.UseCase.ListCatalog"
-	merchantID, err := merchantFromAuth(op, input.Auth)
+	workspace, err := requireMerchantWorkspace(ctx, input.Auth, permission.MerchantFinancingEligibilitiesReadMerchant, false)
 	if err != nil {
 		return nil, err
 	}
@@ -34,13 +36,18 @@ func (uc *UseCase) ListCatalog(ctx context.Context, input ListCatalogInput) ([]C
 				version model.FinancingPlanVersionID
 			}
 			byVersion := make(map[versionKey]model.MerchantFinancingEligibility)
-			merchantProfileQ := uc.merchantProfile.Tx(tx)
-			profile, err := merchantProfileQ.GetByMerchantID(ctx, merchantID)
-			if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-				return fmt.Errorf("%s: load merchant profile: %w", op, err)
+			var profile model.MerchantProfile
+			hasProfile := false
+			if workspace.Scope.IsAllOutlets() {
+				merchantProfileQ := uc.merchantProfile.Tx(tx)
+				profile, err = merchantProfileQ.GetByMerchantID(ctx, workspace.MerchantID)
+				if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					return fmt.Errorf("%s: load merchant profile: %w", op, err)
+				}
+
+				hasProfile = err == nil
 			}
 
-			hasProfile := err == nil
 			localReady := false
 			if hasProfile {
 				financingEligibleQ := uc.financingEligible.Tx(tx)
@@ -83,8 +90,15 @@ func (uc *UseCase) ListCatalog(ctx context.Context, input ListCatalogInput) ([]C
 				}
 
 				executable := scheduleErr == nil
-				rule.Requestable = rule.Requestable && executable && hasProfile && !profile.Status.IsTerminal()
-				entry := CatalogEntry{Plan: plan, VersionID: version.ID, InstallmentCount: version.InstallmentCount, Rule: rule}
+				selectable := rule.Requestable && executable
+				rule.Requestable = selectable && hasProfile && !profile.Status.IsTerminal()
+				entry := CatalogEntry{
+					Plan:                              plan,
+					VersionID:                         version.ID,
+					InstallmentCount:                  version.InstallmentCount,
+					Rule:                              rule,
+					SelectableForInitialParticipation: selectable,
+				}
 				if row, ok := byVersion[versionKey{plan.ID, version.ID}]; ok {
 					entry.Eligibility = &row
 					entry.Approved = row.AllowsVersion(profile.ID, plan.ID, version.ID)
@@ -118,7 +132,16 @@ func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant m
 		return false, fmt.Errorf("%s: catalog cooperation agreement: %w", op, err)
 	}
 
-	if !agreement.IsEffectiveAt(at) {
+	if !agreement.IsEffectiveAt(at) || agreement.GoverningSince == nil || strings.TrimSpace(agreement.DocumentStorageKey) == "" {
+		return false, nil
+	}
+
+	acceptances, err := agreementsQ.ListAcceptances(ctx, agreement.ID)
+	if err != nil {
+		return false, fmt.Errorf("%s: catalog cooperation agreement acceptances: %w", op, err)
+	}
+
+	if !agreement.HasRequiredAcceptances(acceptances) {
 		return false, nil
 	}
 

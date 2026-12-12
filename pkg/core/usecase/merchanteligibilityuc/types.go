@@ -26,7 +26,7 @@ const (
 
 // RequestFinancingInput is a merchant request for a financing plan.
 //
-// The merchant identity comes only from Auth.
+// The merchant target comes from the trusted workspace in context.
 type RequestFinancingInput struct {
 	// Auth is the trusted gateway authentication context of the merchant.
 	Auth permission.AuthContext
@@ -42,7 +42,7 @@ type RequestFinancingInput struct {
 
 // RequestChannelInput is a merchant request for a purchase channel.
 //
-// The merchant identity comes only from Auth.
+// The merchant target comes from the trusted workspace in context.
 type RequestChannelInput struct {
 	// Auth is the trusted gateway authentication context of the merchant.
 	Auth permission.AuthContext
@@ -151,15 +151,21 @@ type CatalogEntry struct {
 	// InstallmentCount is the installment count of the current plan version.
 	InstallmentCount int
 
-	// Rule says whether the plan is visible and requestable.
+	// Rule.Requestable refers to additional eligibility for an existing profile.
 	Rule model.FinancingPlanCatalogRule
+
+	// SelectableForInitialParticipation denotes a catalog option, not
+	// authorization to submit an application or to originate a sale.
+	SelectableForInitialParticipation bool
 
 	// VersionID is the exact published version a new eligibility would cover.
 	VersionID model.FinancingPlanVersionID
 	// Approved is independent from whether the merchant is currently enabled.
 	Approved bool
-	// Enabled denotes local merchant readiness, not a customer's offer or
-	// permission to checkout without fresh policy/admission evaluation.
+	// Enabled denotes local financing readiness: exact approval, active
+	// profile, effective accepted agreement and an approved channel.
+	// It does not assert an eligible selling outlet, external settlement
+	// readiness, a customer's offer, or sales authorization.
 	Enabled bool
 
 	// Eligibility is the merchant's eligibility for the plan, when one exists.
@@ -176,4 +182,13 @@ type ListCatalogInput struct {
 type ListChannelsInput struct {
 	// Auth is the trusted gateway authentication context of the merchant.
 	Auth permission.AuthContext
+}
+
+// ChannelCatalogEntry is an available purchase channel and optional merchant
+// eligibility. Discovery is independent of outlet or Terminal provisioning.
+type ChannelCatalogEntry struct {
+	Channel                           model.PurchaseChannel
+	SelectableForInitialParticipation bool
+	Requestable                       bool
+	Eligibility                       *model.MerchantPurchaseChannelEligibility
 }

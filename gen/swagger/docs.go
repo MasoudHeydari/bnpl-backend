@@ -26954,7 +26954,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns the partner terminal of the path outlet and its current credential metadata.\nAn outlet owns at most one terminal. When none has been provisioned yet, the response is HTTP 200 with an empty data array (not 404).\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchantterminals:read:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nShow-once policy: plaintext api_key is never returned by this read API.\nThe key is returned only by the initial issuance response (Provision/Rotate) and by an idempotent replay of that same issuance request within the configured replay window.\nOutside that window a lost key requires Rotate.",
+                "description": "Returns the partner terminal of the path outlet and its current credential metadata.\nAn outlet owns at most one terminal. When none has been provisioned yet, the response is HTTP 200 with an empty data array (not 404).\nx-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.\nRequires bnpl:merchantterminals:read:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nShow-once policy: plaintext api_key is never returned by this read API.\nThe key is returned only by the initial issuance response (Provision/Rotate) and by an idempotent replay of that same issuance request within the configured replay window.\nOutside that window a lost key requires Rotate.",
                 "produces": [
                     "application/json"
                 ],
@@ -26974,7 +26974,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "format": "uuid",
-                        "description": "Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)",
+                        "description": "Authenticated actor UUID issued by Identity Service",
                         "name": "x-auth-subject-id",
                         "in": "header",
                         "required": true
@@ -27131,7 +27131,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates the single partner terminal of the authenticated merchant together with its first API key.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.\nIdempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.\nThis endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.",
+                "description": "Creates the single partner terminal of the authenticated merchant together with its first API key.\nx-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.\nIdempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.\nThis endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.",
                 "consumes": [
                     "application/json"
                 ],
@@ -27154,7 +27154,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "format": "uuid",
-                        "description": "Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)",
+                        "description": "Authenticated actor UUID issued by Identity Service",
                         "name": "x-auth-subject-id",
                         "in": "header",
                         "required": true
@@ -27400,7 +27400,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Issues a new API key for the authenticated merchant's terminal. The previous key stays accepted for the grace period.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET). Store it securely immediately. A lost key requires rotating again.\ngrace_period_seconds is optional: omit it for the server default; 0 retires the previous key immediately.\nIdempotent per Idempotency-Key: a retry within the issuance replay window returns the same new API key with replayed=true.\nA rotation is refused with 409 while a previous rotation is still inside its grace period.",
+                "description": "Issues a new API key for the authenticated merchant's terminal. The previous key stays accepted for the grace period.\nx-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET). Store it securely immediately. A lost key requires rotating again.\ngrace_period_seconds is optional: omit it for the server default; 0 retires the previous key immediately.\nIdempotent per Idempotency-Key: a retry within the issuance replay window returns the same new API key with replayed=true.\nA rotation is refused with 409 while a previous rotation is still inside its grace period.",
                 "consumes": [
                     "application/json"
                 ],
@@ -27423,7 +27423,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "format": "uuid",
-                        "description": "Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)",
+                        "description": "Authenticated actor UUID issued by Identity Service",
                         "name": "x-auth-subject-id",
                         "in": "header",
                         "required": true
@@ -27677,7 +27677,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Ends the grace period of a retiring credential of the authenticated merchant's terminal at once.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nOnly a retiring credential can be retired; retiring an already retired credential succeeds without change.\nThe active credential cannot be retired; replace it through rotation. A credential of another terminal is reported as not found.",
+                "description": "Ends the grace period of a retiring credential of the authenticated merchant's terminal at once.\nx-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nOnly a retiring credential can be retired; retiring an already retired credential succeeds without change.\nThe active credential cannot be retired; replace it through rotation. A credential of another terminal is reported as not found.",
                 "produces": [
                     "application/json"
                 ],
@@ -27705,7 +27705,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "format": "uuid",
-                        "description": "Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)",
+                        "description": "Authenticated actor UUID issued by Identity Service",
                         "name": "x-auth-subject-id",
                         "in": "header",
                         "required": true
@@ -27876,6 +27876,139 @@ const docTemplate = `{
                     },
                     "422": {
                         "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/merchant/participation/status": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Returns local enrollment, agreement, eligibility and readiness in one read-only projection. An unenrolled merchant receives HTTP 200.\nExternal settlement readiness may be unknown and local readiness is not sales authorization.\nRequires bnpl:merchant:participations:read:merchant and a trusted merchant-wide workspace.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Participations"
+                ],
+                "summary": "Get merchant participation status",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated Identity Service actor UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Authenticated business-context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchant:participations:read:merchant",
+                        "description": "Comma-separated gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.StatusSuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always set: reuse inbound value or generate"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/serdser.ErrorResponse"
                         },
@@ -28114,7 +28247,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Submits a BNPL participation request for the authenticated merchant. The merchant identity always comes from the gateway subject (x-auth-subject-id); a merchant id in the body is never accepted.\nThe request names the financing plans, purchase channels, and outlets the merchant wants to sell through. The command_id makes the submission idempotent: replaying it returns the stored request with HTTP 200 and replayed=true.\nApproval of a request never activates credit sales.\nRequires bnpl:merchant:participations:submit:merchant.",
+                "description": "Submits a BNPL participation request for the merchant selected by the trusted Gateway workspace.\nThe authenticated subject is the submitting actor. No client merchant ID is accepted.\nThe request names the financing plans, purchase channels, and outlets the merchant wants to sell through. The command_id makes the submission idempotent: replaying it returns the stored request with HTTP 200 and replayed=true.\nApproval of a request never activates credit sales.\nRequires bnpl:merchant:participations:submit:merchant.",
                 "consumes": [
                     "application/json"
                 ],
@@ -38233,7 +38366,7 @@ const docTemplate = `{
                 "data": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/merchanteligibilityrs.channelEligibilityResponse"
+                        "$ref": "#/definitions/merchanteligibilityrs.channelCatalogEntryResponse"
                     }
                 },
                 "meta": {
@@ -38301,6 +38434,31 @@ const docTemplate = `{
                 },
                 "rule": {
                     "$ref": "#/definitions/merchanteligibilityrs.ruleResponse"
+                },
+                "selectable_for_initial_participation": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "merchanteligibilityrs.channelCatalogEntryResponse": {
+            "type": "object",
+            "properties": {
+                "channel": {
+                    "type": "string",
+                    "enum": [
+                        "pos",
+                        "online",
+                        "payment_link"
+                    ]
+                },
+                "eligibility": {
+                    "$ref": "#/definitions/merchanteligibilityrs.channelEligibilityResponse"
+                },
+                "requestable": {
+                    "type": "boolean"
+                },
+                "selectable_for_initial_participation": {
+                    "type": "boolean"
                 }
             }
         },
@@ -38641,6 +38799,17 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/merchantparticipationrs.reviewResponse"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "merchantparticipationrs.StatusSuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/merchantparticipationuc.StatusOutput"
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
@@ -39028,6 +39197,146 @@ const docTemplate = `{
                             "payment_link"
                         ]
                     }
+                }
+            }
+        },
+        "merchantparticipationuc.AgreementSummary": {
+            "type": "object",
+            "properties": {
+                "acceptance_required": {
+                    "type": "boolean"
+                },
+                "effective": {
+                    "type": "boolean"
+                },
+                "pending_agreement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.AgreementStatus"
+                }
+            }
+        },
+        "merchantparticipationuc.ChannelSummary": {
+            "type": "object",
+            "properties": {
+                "channel": {
+                    "$ref": "#/definitions/model.PurchaseChannel"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.EligibilityStatus"
+                }
+            }
+        },
+        "merchantparticipationuc.FinancingSummary": {
+            "type": "object",
+            "properties": {
+                "current": {
+                    "type": "boolean"
+                },
+                "financing_plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.EligibilityStatus"
+                }
+            }
+        },
+        "merchantparticipationuc.ParticipationSummary": {
+            "type": "object",
+            "properties": {
+                "exists": {
+                    "type": "boolean"
+                },
+                "request_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.MerchantParticipationRequestStatus"
+                }
+            }
+        },
+        "merchantparticipationuc.ProfileSummary": {
+            "type": "object",
+            "properties": {
+                "exists": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.MerchantStatus"
+                }
+            }
+        },
+        "merchantparticipationuc.ReadinessSummary": {
+            "type": "object",
+            "properties": {
+                "has_local_selling_outlet": {
+                    "type": "boolean"
+                },
+                "local_ready": {
+                    "type": "boolean"
+                },
+                "settlement_readiness": {
+                    "type": "string",
+                    "enum": [
+                        "unknown"
+                    ]
+                }
+            }
+        },
+        "merchantparticipationuc.StatusBlocker": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                }
+            }
+        },
+        "merchantparticipationuc.StatusOutput": {
+            "type": "object",
+            "properties": {
+                "agreement": {
+                    "$ref": "#/definitions/merchantparticipationuc.AgreementSummary"
+                },
+                "blockers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationuc.StatusBlocker"
+                    }
+                },
+                "financing_eligibility": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationuc.FinancingSummary"
+                    }
+                },
+                "merchant_profile": {
+                    "$ref": "#/definitions/merchantparticipationuc.ProfileSummary"
+                },
+                "next_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "participation": {
+                    "$ref": "#/definitions/merchantparticipationuc.ParticipationSummary"
+                },
+                "purchase_channel_eligibility": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationuc.ChannelSummary"
+                    }
+                },
+                "readiness": {
+                    "$ref": "#/definitions/merchantparticipationuc.ReadinessSummary"
                 }
             }
         },
@@ -40415,6 +40724,27 @@ const docTemplate = `{
                 "BusinessPartnerAgreementPartyType"
             ]
         },
+        "model.AgreementStatus": {
+            "type": "string",
+            "enum": [
+                "draft",
+                "pending_acceptance",
+                "active",
+                "suspended",
+                "expired",
+                "terminated",
+                "superseded"
+            ],
+            "x-enum-varnames": [
+                "DraftAgreementStatus",
+                "PendingAcceptanceAgreementStatus",
+                "ActiveAgreementStatus",
+                "SuspendedAgreementStatus",
+                "ExpiredAgreementStatus",
+                "TerminatedAgreementStatus",
+                "SupersededAgreementStatus"
+            ]
+        },
         "model.AgreementType": {
             "type": "string",
             "enum": [
@@ -40711,6 +41041,23 @@ const docTemplate = `{
                 "USDCurrency"
             ]
         },
+        "model.EligibilityStatus": {
+            "type": "string",
+            "enum": [
+                "requested",
+                "approved",
+                "suspended",
+                "revoked",
+                "rejected"
+            ],
+            "x-enum-varnames": [
+                "RequestedEligibilityStatus",
+                "ApprovedEligibilityStatus",
+                "SuspendedEligibilityStatus",
+                "RevokedEligibilityStatus",
+                "RejectedEligibilityStatus"
+            ]
+        },
         "model.FinancingDueKind": {
             "type": "string",
             "enum": [
@@ -40811,6 +41158,23 @@ const docTemplate = `{
                 "AssessedMerchantCommissionStatus",
                 "CanceledMerchantCommissionStatus",
                 "AdjustedMerchantCommissionStatus"
+            ]
+        },
+        "model.MerchantParticipationRequestStatus": {
+            "type": "string",
+            "enum": [
+                "submitted",
+                "under_review",
+                "approved",
+                "rejected",
+                "withdrawn"
+            ],
+            "x-enum-varnames": [
+                "SubmittedMerchantParticipationRequestStatus",
+                "UnderReviewMerchantParticipationRequestStatus",
+                "ApprovedMerchantParticipationRequestStatus",
+                "RejectedMerchantParticipationRequestStatus",
+                "WithdrawnMerchantParticipationRequestStatus"
             ]
         },
         "model.MerchantPaymentLinkStatus": {

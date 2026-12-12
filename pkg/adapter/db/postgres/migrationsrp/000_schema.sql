@@ -1252,8 +1252,10 @@ CREATE TABLE IF NOT EXISTS merchant_reference_versions (
 CREATE TABLE IF NOT EXISTS merchant_profiles (
     -- Unique profile identifier assigned by the database.
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    -- Merchant identity this BNPL profile belongs to.
+    -- Commercial identity owned by Merchant Service.
     external_merchant_id uuid NOT NULL UNIQUE,
+    -- Optional merchant subject owned by Identity Service, never inferred from an actor.
+    external_subject_id uuid CHECK (external_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     -- BNPL-owned read-only projection for Hosted Checkout/OTP (seeded from trade_name).
     display_name text NOT NULL,
     -- Current lifecycle state of the merchant's BNPL participation.
@@ -3256,7 +3258,7 @@ CREATE TABLE IF NOT EXISTS merchant_terminals (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     -- Owning outlet (merchant_outlets.id).
     merchant_outlet_id uuid NOT NULL,
-    -- Owning merchant (merchant_profiles.external_merchant_id / Identity subject);
+    -- Merchant Service identity (merchant_profiles.external_merchant_id);
     -- fk_merchant_terminals_outlet_merchant guarantees it owns merchant_outlet_id.
     external_merchant_id uuid NOT NULL,
     -- Public numeric terminal identifier. Immutable once issued, random,
@@ -4772,7 +4774,7 @@ CREATE TABLE IF NOT EXISTS repayment_reminders (
 
 COMMENT ON TABLE repayment_reminders IS 'Durable per-installment repayment reminder requests; semantic uniqueness via notification_idempotency_key.';
 
-COMMENT ON COLUMN repayment_reminders.external_customer_id IS 'Identity / Customer Reference id used by Notification Service to resolve the recipient phone.';
+COMMENT ON COLUMN repayment_reminders.external_customer_id IS 'Customer Reference Service id used by Notification Service to resolve the recipient phone.';
 
 COMMENT ON COLUMN repayment_reminders.short_link_id IS 'FK to the unique Short Link generated atomically with this Reminder and Outbox event.';
 

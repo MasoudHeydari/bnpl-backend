@@ -77,14 +77,22 @@ type channelEligibilityResponse struct {
 	UpdatedAt         time.Time                                  `json:"updated_at" example:"2026-12-05T10:05:00Z"`
 }
 
+type channelCatalogEntryResponse struct {
+	Channel                           model.PurchaseChannel       `json:"channel" swaggertype:"string" enums:"pos,online,payment_link"`
+	SelectableForInitialParticipation bool                        `json:"selectable_for_initial_participation"`
+	Requestable                       bool                        `json:"requestable"`
+	Eligibility                       *channelEligibilityResponse `json:"eligibility,omitempty"`
+}
+
 type catalogEntryResponse struct {
-	Plan             planResponse                  `json:"plan"`
-	InstallmentCount int                           `json:"installment_count" example:"4"`
-	Rule             ruleResponse                  `json:"rule"`
-	Eligibility      *financingEligibilityResponse `json:"eligibility,omitempty"`
-	VersionID        model.FinancingPlanVersionID  `json:"financing_plan_version_id" swaggertype:"string" format:"uuid"`
-	Approved         bool                          `json:"approved" example:"false"`
-	Enabled          bool                          `json:"enabled" example:"false"`
+	SelectableForInitialParticipation bool                          `json:"selectable_for_initial_participation"`
+	Plan                              planResponse                  `json:"plan"`
+	InstallmentCount                  int                           `json:"installment_count" example:"4"`
+	Rule                              ruleResponse                  `json:"rule"`
+	Eligibility                       *financingEligibilityResponse `json:"eligibility,omitempty"`
+	VersionID                         model.FinancingPlanVersionID  `json:"financing_plan_version_id" swaggertype:"string" format:"uuid"`
+	Approved                          bool                          `json:"approved" example:"false"`
+	Enabled                           bool                          `json:"enabled" example:"false"`
 }
 
 // financingRequestResponse is the result of a financing eligibility request.
@@ -149,10 +157,11 @@ func toCatalogResponse(entries []merchanteligibilityuc.CatalogEntry) []catalogEn
 				Name:       entry.Plan.Name,
 				CreditKind: entry.Plan.CreditKind,
 			},
-			InstallmentCount: entry.InstallmentCount,
-			VersionID:        entry.VersionID,
-			Approved:         entry.Approved,
-			Enabled:          entry.Enabled,
+			InstallmentCount:                  entry.InstallmentCount,
+			SelectableForInitialParticipation: entry.SelectableForInitialParticipation,
+			VersionID:                         entry.VersionID,
+			Approved:                          entry.Approved,
+			Enabled:                           entry.Enabled,
 			Rule: ruleResponse{
 				Visible:     entry.Rule.Visible,
 				Requestable: entry.Rule.Requestable,
@@ -184,10 +193,20 @@ func toChannelOutputResponse(eligibility model.MerchantPurchaseChannelEligibilit
 	}
 }
 
-func toChannelResponses(eligibilities []model.MerchantPurchaseChannelEligibility) []channelEligibilityResponse {
-	items := make([]channelEligibilityResponse, 0, len(eligibilities))
-	for _, eligibility := range eligibilities {
-		items = append(items, toChannelEligibility(eligibility))
+func toChannelCatalogResponses(entries []merchanteligibilityuc.ChannelCatalogEntry) []channelCatalogEntryResponse {
+	items := make([]channelCatalogEntryResponse, 0, len(entries))
+	for _, entry := range entries {
+		item := channelCatalogEntryResponse{
+			Channel:                           entry.Channel,
+			SelectableForInitialParticipation: entry.SelectableForInitialParticipation,
+			Requestable:                       entry.Requestable,
+		}
+		if entry.Eligibility != nil {
+			eligibility := toChannelEligibility(*entry.Eligibility)
+			item.Eligibility = &eligibility
+		}
+
+		items = append(items, item)
 	}
 
 	return items

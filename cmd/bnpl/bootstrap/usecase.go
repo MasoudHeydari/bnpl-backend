@@ -1127,6 +1127,12 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.ManagedPolicy,
 		a.Repos.Agreement,
 		merchantprofilerp.New(),
+		merchantparticipationuc.StatusRepositories{
+			Outlets:   a.Repos.MerchantOutlet,
+			Financing: a.Repos.MerchantFinancingEligibility,
+			Channels:  a.Repos.MerchantPurchaseChannelEligibility,
+			Plans:     a.Repos.FinancingPlan,
+		},
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct merchant participation use case: %w", op, err)

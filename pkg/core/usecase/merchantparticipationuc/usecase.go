@@ -15,6 +15,7 @@ import (
 type UseCase struct {
 	agreements              repo.Agreement
 	statusWriter            repo.MerchantParticipationStatusWriter
+	statusRead              StatusRepositories
 	pool                    repo.Pool
 	requests                repo.MerchantParticipationRequest
 	merchantProfile         repo.MerchantProfile
@@ -52,6 +53,7 @@ func New(
 	evidence repo.ManagedPolicy,
 	agreements repo.Agreement,
 	statusWriter repo.MerchantParticipationStatusWriter,
+	statusRead StatusRepositories,
 ) (*UseCase, error) {
 	const op = "merchantparticipationuc.New"
 
@@ -111,7 +113,13 @@ func New(
 		return nil, fmt.Errorf("%s: participation status writer is required", op)
 	}
 
+	if missingActivationRepository(statusRead.Outlets) || missingActivationRepository(statusRead.Financing) ||
+		missingActivationRepository(statusRead.Channels) || missingActivationRepository(statusRead.Plans) {
+		return nil, fmt.Errorf("%s: participation status read repositories are required", op)
+	}
+
 	return &UseCase{
+		statusRead:              statusRead,
 		agreements:              agreements,
 		statusWriter:            statusWriter,
 		commandReceipts:         commandReceipts,

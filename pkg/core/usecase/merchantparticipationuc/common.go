@@ -106,13 +106,23 @@ func requestNotFound(cause error) error {
 	return cerr.ResourceNotFound(cause)
 }
 
-// merchantFromAuth derives the merchant identity from trusted auth only.
-func merchantFromAuth(op string, auth permission.AuthContext) (model.ExternalMerchantID, error) {
+// merchantFromAuth separates the authenticated actor from the authorized merchant.
+func merchantFromAuth(
+	ctx context.Context,
+	op string,
+	auth permission.AuthContext,
+	required permission.Permission,
+) (model.ExternalMerchantID, error) {
 	if auth.SubjectID.IsZero() {
 		return model.ExternalMerchantID{}, cerr.Unauthorized(fmt.Errorf("%s: authenticated subject is required", op))
 	}
 
-	return auth.SubjectID.AsExternalMerchantID(), nil
+	workspace, ok := permission.MerchantWorkspaceFromContext(ctx)
+	if !ok || !workspace.Scope.IsAllOutlets() || !auth.HasAnyPermission(required) {
+		return model.ExternalMerchantID{}, cerr.Forbidden(fmt.Errorf("%s: authorized merchant-wide workspace is required", op))
+	}
+
+	return workspace.MerchantID, nil
 }
 
 // reviewerFromAuth requires an authenticated admin subject.

@@ -13,6 +13,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/event/merchantparticipation"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -31,7 +32,7 @@ type submission struct {
 
 // Submit records a merchant-authenticated participation request.
 //
-// The merchant identity comes only from AuthContext. Submitting is idempotent
+// The merchant identity comes from the authorized Merchant Workspace. Submitting is idempotent
 // per command id: repeating the same command returns the stored request, and
 // reusing a command id with different inputs, or from another merchant, is an
 // idempotency conflict that never reveals the other request. A merchant may
@@ -39,7 +40,7 @@ type submission struct {
 func (uc *UseCase) Submit(ctx context.Context, input SubmitInput) (SubmitOutput, error) {
 	const op = "merchantparticipationuc.UseCase.Submit"
 
-	merchantID, err := merchantFromAuth(op, input.Auth)
+	merchantID, err := merchantFromAuth(ctx, op, input.Auth, permission.MerchantParticipationsSubmitMerchant)
 	if err != nil {
 		return SubmitOutput{}, err
 	}
@@ -68,6 +69,10 @@ func (uc *UseCase) AdminProxySubmit(ctx context.Context, input AdminProxySubmitI
 	adminID, err := reviewerFromAuth(op, input.Auth)
 	if err != nil {
 		return SubmitOutput{}, err
+	}
+
+	if !input.Auth.HasAnyPermission(permission.MerchantParticipationsSubmitAny) {
+		return SubmitOutput{}, cerr.Forbidden(fmt.Errorf("%s: administrator proxy permission is required", op))
 	}
 
 	if input.ExternalMerchantID.IsZero() {

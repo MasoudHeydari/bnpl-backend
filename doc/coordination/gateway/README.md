@@ -9,6 +9,20 @@ Gateway توکن را اعتبارسنجی، هدرهای اعتماد دریا�
 
 قرارداد موجود: `x-auth-subject-id` برای Actor، `x-auth-tenant-id`، `x-auth-context-id` و `x-auth-permissions` برای فضای اعتماد. Merchant workspace از `ResolveMerchantWorkspace` و `x-auth-merchant-id`، `x-auth-outlet-scope` و `x-auth-outlet-ids` می‌آید؛ نمونهٔ مجاز فقط پس از resolve: `x-auth-outlet-scope: ALL_OUTLETS` و `x-auth-outlet-ids: []`. Scope منتخب/خالی، داده منقضی، هدر چندمقداری یا هدر ادعایی مرورگر نباید به All تبدیل شود. هدر workspace جای Permission، مالکیت Contract و SigningAuthority نیست. تکرار یک درخواست نباید امکان استفاده از workspace یا actor قبلیِ غیرمجاز بدهد. تست مشترک: دسترسی cross-merchant/tenant، `SELECTED_OUTLETS` روی گزارش‌های merchant-wide و حذف headerهای جعلی. مراجع: [Gateway workspace](../../integration/merchant/contract/gateway.fa.md)، [Proto resolve workspace](../../../proto/merchant/workspace/access/v1/merchant_workspace_access.proto)، [پیکربندی Envoy](../../../deploy/gateway/hamravesh/envoy/envoy.yaml).
 
+### Merchant Product Onboarding
+
+| مسیر | Permission | Scope |
+|---|---|---|
+| `GET /api/v1/merchant/financingeligibilities` | `bnpl:merchant:financingeligibilities:read:merchant` | Workspace معتبر؛ دادهٔ اختصاصی فقط برای `ALL_OUTLETS` |
+| `GET /api/v1/merchant/purchasechanneleligibilities` | `bnpl:merchant:purchasechanneleligibilities:read:merchant` | Workspace معتبر؛ دادهٔ اختصاصی فقط برای `ALL_OUTLETS` |
+| `GET /api/v1/merchant/participation/status`؛ `GET /api/v1/merchant/participations` و جزئیات | `bnpl:merchant:participations:read:merchant` | `ALL_OUTLETS` |
+| `POST /api/v1/merchant/participations` | `bnpl:merchant:participations:submit:merchant` | `ALL_OUTLETS` |
+
+این مسیرها JWT می‌خواهند. Subject، هدف تجاری و Scope از هم جدا هستند.
+هیچ header یا grant جدیدی تأیید نشده است. Resolve فضای کاری، حذف هدر ورودی،
+عدم دسترسی مستقیم به BNPL و پذیرش Issuer در محیط مشترک همچنان بازند؛ معافیت
+عمومی Resolve لینک و مرزهای Terminal/Hosted تغییر نمی‌کنند.
+
 <a id="gateway-002"></a>
 
 ## GATEWAY-002: خواندن Commission/Settlement و Agreement

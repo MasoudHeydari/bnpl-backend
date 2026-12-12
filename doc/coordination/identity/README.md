@@ -26,3 +26,12 @@ JWT و Gateway شناسهٔ `x-auth-subject-id` را می‌دهد؛ مسیر ا
 **فاز:** ۳، وابستگی عملیات فاز ۴ · **اولویت:** بالا · **وضعیت:** `awaiting_confirmation` · **مانع Production:** برای صدور یا پذیرش حقوقی معتبر بله.
 
 از Identity/Merchant دربارهٔ شواهد قانونی قابل تصدیق، نقش نماینده، سازمان/فروشنده هدف، دامنه مبلغ/ارز، بازه اعتبار و شناسه یا نسخهٔ تاریخی مدرک توافق لازم است. نمونهٔ مفهومی `subject + external_party_id + verified_authority_evidence + authority_scope + validity`. قالب مدرک یا RPC جدید تأیید نشده است؛ [مدل تثبیت‌شدهٔ BNPL](../../../pkg/core/model/signing_scope.go) سیاست داخلی و [حاکمیت Agreement](../../architecture/agreement-governance.md) قفل و نگهداری تاریخچه را مشخص می‌کنند. Permission پنل به تنهایی اختیار امضا نیست. Acceptance Context باید actor/resolved party و سند/version دقیق را پیوند دهد، بدون افشای جزئیات خصوصی. replay با همان idempotency key محتوای تازه یا صلاحیت تازه نسازد؛ فقدان/ابطال مدرک پذیرش جدید را منع می‌کند، نه servicing سند معتبر قبلی. پذیرش مشترک: چند امضاکننده در صورت نیاز، هم‌زمانی ابطال و پذیرش، برخورد شناسهٔ tenant/context و بازیابی مدرک قدیمی. [Phase 3 review](../../delivery/phase-3-independent-review.md).
+
+**Merchant Product Onboarding:** `external_subject_id` در MerchantProfile
+مرجع تحت مالکیت Identity است، جدا از `external_merchant_id` متعلق به Merchant
+و `id` داخلی BNPL. Subject اپراتور فقط Actor است. تا تأیید قرارداد مرجع و
+کاردینالیتی نگاشت، مقدار MerchantProfile از مدیر فعلی، UUID مشترک یا مقدار
+حدسی پر/مقایسه نشود و برای Authorization استفاده نشود. درستی نگاشت، تغییر
+نسخه و ابطال را با Merchant تأیید کنید. اختیار امضا جدا از Workspace و از
+همان مرجع قانونیِ تعریف‌شده بررسی می‌شود؛ RPC تازه تأیید نشده است.
+[MERCHANT-003](../merchant/README.md#merchant-003).

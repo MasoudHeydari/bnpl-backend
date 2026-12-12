@@ -8,7 +8,7 @@
 
 | سطح | احراز هویت | مسیرها | کار |
 | --- | --- | --- | --- |
-| **پنل Merchant** | JWT Gateway → `x-auth-subject-id` = `external_merchant_id` | `/api/v1/merchant/terminal/**` | Provision / Get / Rotate / Retire |
+| **پنل Merchant** | JWT Gateway برای احراز کاربر و Merchant Workspace برای تعیین پذیرنده و شعب مجاز | `/api/v1/merchant/outlets/{outlet_id}/terminal/**` | Provision / Get / Rotate / Retire |
 | **Backend پارتنر** | `X-Terminal-Id` + `X-API-Key` | `/api/v1/partner/**` | Authenticate برای Create/Status/Cancel Checkout و مدیریت Destination |
 
 پنل مرورگری نباید با API Key روی `/partner/**` صدا بزند. کلید فقط برای Backend پارتنر است.

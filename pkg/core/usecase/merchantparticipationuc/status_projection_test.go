@@ -1,0 +1,400 @@
+package merchantparticipationuc
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	testifymock "github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/mock"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/pagination"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+func TestParticipationStatus_NoProfileOrRequest(t *testing.T) {
+	t.Parallel()
+
+	merchantID := model.ExternalMerchantID(uuid.New())
+	auth := statusAuth()
+	ctx := statusContext(t, merchantID, model.MerchantOutletScope{Kind: model.AllMerchantOutlets})
+	uc, tx := newStatusReaderTest(t)
+	profile := mock.NewMerchantProfileTxQueryer(t)
+	profiles, ok := uc.merchantProfile.(*mock.MerchantProfile)
+	require.True(t, ok)
+	profiles.EXPECT().Tx(tx).Return(profile)
+	profile.EXPECT().GetByMerchantID(testifymock.Anything, merchantID).
+		Return(model.MerchantProfile{}, statusNotFound())
+
+	uc.requests = statusRequestRepo{query: statusRequestQuery{
+		open: func(got model.ExternalMerchantID) (model.MerchantParticipationRequest, error) {
+			require.Equal(t, merchantID, got)
+			return model.MerchantParticipationRequest{}, statusNotFound()
+		},
+		history: func(got model.ExternalMerchantID, page pagination.KeysetRequest) []model.MerchantParticipationRequest {
+			require.Equal(t, merchantID, got)
+			require.Equal(t, pagination.KeysetRequest{Limit: 1, Order: pagination.OrderDesc}, page)
+			return nil
+		},
+	}}
+
+	got, err := uc.GetStatus(ctx, auth)
+	require.NoError(t, err)
+	require.False(t, got.Participation.Exists)
+	require.False(t, got.MerchantProfile.Exists)
+	require.False(t, got.Readiness.LocalReady)
+	require.Equal(t, "unknown", got.Readiness.SettlementReadiness)
+	require.NotNil(t, got.NextActions)
+	require.NotNil(t, got.FinancingEligibility)
+	require.NotNil(t, got.PurchaseChannelEligibility)
+	require.Equal(t, []StatusBlocker{
+		{Code: "PARTICIPATION_NOT_SUBMITTED"},
+		{Code: "SETTLEMENT_READINESS_UNCONFIRMED"},
+	}, got.Blockers)
+}
+
+func TestParticipationStatus_RequiresAuthorizedMerchantWideWorkspace(t *testing.T) {
+	t.Parallel()
+
+	merchantID := model.ExternalMerchantID(uuid.New())
+	for _, name := range []string{"missing workspace", "selected outlet", "missing permission"} {
+		t.Run(name, func(t *testing.T) {
+			auth := statusAuth()
+			ctx := t.Context()
+			switch name {
+			case "selected outlet":
+				ctx = statusContext(t, merchantID, model.MerchantOutletScope{
+					Kind:      model.SelectedMerchantOutlets,
+					OutletIDs: []model.ExternalOutletID{model.ExternalOutletID(uuid.New())},
+				})
+
+			case "missing permission":
+				auth.Permissions = nil
+				ctx = statusContext(t, merchantID, model.MerchantOutletScope{Kind: model.AllMerchantOutlets})
+			}
+
+			uc := &UseCase{pool: mock.NewPool(t)}
+			got, err := uc.GetStatus(ctx, auth)
+			require.Error(t, err)
+			require.True(t, cerr.IsCode(err, cerr.CodeForbidden) || cerr.IsCode(err, cerr.CodeUnauthorized))
+			require.Zero(t, got)
+		})
+	}
+}
+
+func TestParticipationStatus_CurrentApprovalPrecedesHistoricalAndOpen(t *testing.T) {
+	t.Parallel()
+
+	merchantID := model.ExternalMerchantID(uuid.New())
+	profileID := model.MerchantProfileID(uuid.New())
+	request := model.MerchantParticipationRequest{
+		ID:                 model.MerchantParticipationRequestID(uuid.New()),
+		MerchantProfileID:  &profileID,
+		ExternalMerchantID: merchantID,
+		Status:             model.ApprovedMerchantParticipationRequestStatus,
+	}
+	q := statusRequestQuery{
+		approved: func(filter repo.MerchantParticipationRequestListFilter, page pagination.KeysetRequest) []model.MerchantParticipationRequest {
+			require.Equal(t, &merchantID, filter.ExternalMerchantID)
+			require.Equal(t, model.ApprovedMerchantParticipationRequestStatus, filter.Status)
+			require.Equal(t, pagination.KeysetRequest{Limit: 1, Order: pagination.OrderDesc}, page)
+			return []model.MerchantParticipationRequest{request}
+		},
+	}
+
+	got, err := currentStatusRequest(t.Context(), q, merchantID, profileID)
+	require.NoError(t, err)
+	require.Equal(t, request.ID, got.ID)
+}
+
+func TestParticipationStatus_PrefersOpenThenLatestSubmission(t *testing.T) {
+	t.Parallel()
+
+	merchantID := model.ExternalMerchantID(uuid.New())
+	for _, status := range []model.MerchantParticipationRequestStatus{
+		model.SubmittedMerchantParticipationRequestStatus,
+		model.UnderReviewMerchantParticipationRequestStatus,
+		model.RejectedMerchantParticipationRequestStatus,
+		model.WithdrawnMerchantParticipationRequestStatus,
+	} {
+		t.Run(string(status), func(t *testing.T) {
+			want := model.MerchantParticipationRequest{
+				ID:                 model.MerchantParticipationRequestID(uuid.New()),
+				Status:             status,
+				ExternalMerchantID: merchantID,
+			}
+			q := statusRequestQuery{}
+			switch status {
+			case model.SubmittedMerchantParticipationRequestStatus, model.UnderReviewMerchantParticipationRequestStatus:
+				q.open = func(got model.ExternalMerchantID) (model.MerchantParticipationRequest, error) {
+					require.Equal(t, merchantID, got)
+					return want, nil
+				}
+
+			default:
+				q.open = func(got model.ExternalMerchantID) (model.MerchantParticipationRequest, error) {
+					require.Equal(t, merchantID, got)
+					return model.MerchantParticipationRequest{}, statusNotFound()
+				}
+				q.history = func(got model.ExternalMerchantID, page pagination.KeysetRequest) []model.MerchantParticipationRequest {
+					require.Equal(t, merchantID, got)
+					require.Equal(t, pagination.KeysetRequest{Limit: 1, Order: pagination.OrderDesc}, page)
+					return []model.MerchantParticipationRequest{want}
+				}
+			}
+
+			got, err := currentStatusRequest(t.Context(), q, merchantID, model.MerchantProfileID{})
+			require.NoError(t, err)
+			require.Equal(t, want.ID, got.ID)
+			require.Equal(t, status, got.Status)
+		})
+	}
+}
+
+func TestParticipationStatus_OutletAndChannelMustMatch(t *testing.T) {
+	t.Parallel()
+
+	profileID := model.MerchantProfileID(uuid.New())
+	physical := model.MerchantOutlet{
+		MerchantProfileID: profileID,
+		Status:            model.ActiveOutletStatus,
+		CommercialStatus:  model.ActiveOutletCommercialStatus,
+		Presences:         []model.OutletPresence{model.OutletPresencePhysical},
+	}
+	prepOnly := physical
+	prepOnly.Presences = []model.OutletPresence{model.OutletPresenceVirtual}
+	prepOnly.OrderPreparationOnly = true
+	foreign := prepOnly
+	foreign.OrderPreparationOnly = false
+	foreign.MerchantProfileID = model.MerchantProfileID(uuid.New())
+	physicalOK, virtualOK := sellingOutletPresences(profileID, []model.MerchantOutlet{physical, prepOnly, foreign})
+	require.True(t, physicalOK)
+	require.False(t, virtualOK)
+
+	out := StatusOutput{}
+	approved, ready := out.loadChannelStatus([]model.MerchantPurchaseChannelEligibility{
+		{Channel: model.OnlinePurchaseChannel, Status: model.ApprovedEligibilityStatus},
+	}, physicalOK, virtualOK)
+	require.True(t, approved)
+	require.False(t, ready)
+	approved, ready = out.loadChannelStatus([]model.MerchantPurchaseChannelEligibility{
+		{Channel: model.POSPurchaseChannel, Status: model.ApprovedEligibilityStatus},
+	}, physicalOK, virtualOK)
+	require.True(t, approved)
+	require.True(t, ready)
+}
+
+func statusNotFound() error {
+	const op = "merchantparticipationuc.statusNotFound"
+	return cerr.ResourceNotFound(fmt.Errorf("%s: no fixture row", op))
+}
+
+func statusAuth() permission.AuthContext {
+	return permission.AuthContext{
+		SubjectID:   model.SubjectID(uuid.New()),
+		Permissions: []string{permission.MerchantParticipationsReadMerchant.Code},
+	}
+}
+
+func statusContext(t *testing.T, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope) context.Context {
+	t.Helper()
+
+	return permission.WithMerchantWorkspace(t.Context(), permission.MerchantWorkspace{MerchantID: merchantID, Scope: scope})
+}
+
+func newStatusReaderTest(t *testing.T) (*UseCase, *mock.Tx) {
+	t.Helper()
+
+	pool := mock.NewPool(t)
+	conn := mock.NewConn(t)
+	tx := mock.NewTx(t)
+	pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.ConnHandler) error {
+			return handler(ctx, conn)
+		}).Once()
+	conn.EXPECT().ReadSnapshot(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, tx)
+		}).Once()
+
+	return &UseCase{
+		pool:            pool,
+		merchantProfile: mock.NewMerchantProfile(t),
+		clock:           adapterclock.NewFixed(time.Unix(0, 0), time.UTC),
+	}, tx
+}
+
+func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(100, 0).UTC()
+	governing := now.Add(-time.Minute)
+	profile := model.MerchantProfileID(uuid.New())
+	head := model.Agreement{
+		ID:                      model.AgreementID(uuid.New()),
+		Status:                  model.ActiveAgreementStatus,
+		GoverningSince:          &governing,
+		DocumentStorageKey:      "internal/example",
+		DocumentSHA256:          "current",
+		TemplateVersion:         2,
+		RequiredAcceptanceCount: 1,
+	}
+	pending := model.Agreement{
+		ID:     model.AgreementID(uuid.New()),
+		Status: model.PendingAcceptanceAgreementStatus,
+	}
+	for _, tc := range []struct {
+		name                string
+		digest              string
+		agreementPermission bool
+		wantEffective       bool
+	}{
+		{name: "acceptance for current document", digest: "current", agreementPermission: true, wantEffective: true},
+		{name: "old document is not a valid signature", digest: "old"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tx := mock.NewTx(t)
+			agreements := statusAgreementRepo{query: statusAgreementQuery{
+				head: func(id model.MerchantProfileID, kind model.AgreementType, at time.Time) model.Agreement {
+					require.Equal(t, profile, id)
+					require.Equal(t, model.MerchantCooperationAgreementType, kind)
+					require.Equal(t, now, at)
+					return head
+				},
+				acceptances: func(id model.AgreementID) []model.AgreementAcceptance {
+					require.Equal(t, head.ID, id)
+					return []model.AgreementAcceptance{{
+						AgreementID:     head.ID,
+						DocumentSHA256:  tc.digest,
+						TemplateVersion: head.TemplateVersion,
+						SignerSubjectID: model.SubjectID(uuid.New()),
+					}}
+				},
+				pending: func(filter repo.AgreementListFilter) []model.Agreement {
+					require.Equal(t, &profile, filter.MerchantProfileID)
+					require.Equal(t, model.PendingAcceptanceAgreementStatus, filter.Status)
+					require.Equal(t, model.MerchantCooperationAgreementType, filter.AgreementType)
+					return []model.Agreement{pending}
+				},
+			}}
+
+			uc := &UseCase{agreements: agreements, clock: adapterclock.NewFixed(now, time.UTC)}
+			auth := statusAuth()
+			if tc.agreementPermission {
+				auth.Permissions = append(auth.Permissions, permission.AgreementsReadMerchant.Code)
+			}
+
+			got := AgreementSummary{}
+			err := uc.loadAgreementStatus(
+				t.Context(),
+				tx,
+				profile,
+				auth,
+				&got,
+			)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantEffective, got.Effective)
+			require.Equal(t, head.Status, got.Status)
+			require.True(t, got.AcceptanceRequired)
+			if tc.agreementPermission {
+				require.Equal(t, &pending.ID, got.PendingAgreementID)
+			} else {
+				require.Nil(t, got.PendingAgreementID)
+			}
+		})
+	}
+}
+
+func TestParticipationStatus_FinancingRequiresExactCurrentPublishedVersion(t *testing.T) {
+	t.Parallel()
+
+	profile := model.MerchantProfileID(uuid.New())
+	plan := model.FinancingPlan{
+		ID:             model.FinancingPlanID(uuid.New()),
+		CreditKind:     model.PayInInstallmentsCreditKind,
+		Status:         model.ActiveFinancingPlanStatus,
+		CurrentVersion: 2,
+	}
+	publishedAt := time.Unix(100, 0).UTC()
+	schedule, err := model.DefaultFinancingSchedule(plan.CreditKind, 4, true)
+	require.NoError(t, err)
+	raw, err := json.Marshal(schedule)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name      string
+		version   int
+		approved  bool
+		published bool
+		wantReady bool
+	}{
+		{name: "historic approval", version: 1, approved: true, published: true},
+		{name: "current approval", version: 2, approved: true, published: true, wantReady: true},
+		{name: "current requested", version: 2, published: true},
+		{name: "unpublished", version: 2, approved: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			version := model.FinancingPlanVersion{
+				ID:                     model.FinancingPlanVersionID(uuid.New()),
+				PlanID:                 plan.ID,
+				Version:                tc.version,
+				InstallmentCount:       4,
+				InitialPaymentRequired: true,
+				ScheduleJSON:           raw,
+			}
+			if tc.published {
+				version.PublishedAt = &publishedAt
+			}
+
+			row := model.MerchantFinancingEligibility{
+				MerchantProfileID:      profile,
+				FinancingPlanID:        plan.ID,
+				FinancingPlanVersionID: version.ID,
+				Status:                 model.RequestedEligibilityStatus,
+			}
+			if tc.approved {
+				row.Status = model.ApprovedEligibilityStatus
+			}
+
+			tx := mock.NewTx(t)
+			financing := statusFinancingRepo{query: statusFinancingQuery{
+				rows: func(id model.MerchantProfileID, filter model.EligibilityStatus) []model.MerchantFinancingEligibility {
+					require.Equal(t, profile, id)
+					require.Empty(t, filter)
+					return []model.MerchantFinancingEligibility{row}
+				},
+			}}
+			plans := statusPlanRepo{query: statusPlanQuery{
+				plan: func(id model.FinancingPlanID) model.FinancingPlan {
+					require.Equal(t, plan.ID, id)
+					return plan
+				},
+				version: func(id model.FinancingPlanID, versionID model.FinancingPlanVersionID) model.FinancingPlanVersion {
+					require.Equal(t, plan.ID, id)
+					require.Equal(t, version.ID, versionID)
+					return version
+				},
+			}}
+
+			uc := &UseCase{statusRead: StatusRepositories{Financing: financing, Plans: plans}}
+			got := StatusOutput{}
+			ready, err := uc.loadFinancingStatus(t.Context(), tx, profile, &got)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantReady, ready)
+			require.Equal(t, []FinancingSummary{{
+				FinancingPlanID:        plan.ID,
+				FinancingPlanVersionID: version.ID,
+				Status:                 row.Status,
+				Current:                tc.published && tc.version == plan.CurrentVersion,
+			}}, got.FinancingEligibility)
+		})
+	}
+}

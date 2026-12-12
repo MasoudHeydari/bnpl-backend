@@ -1,5 +1,7 @@
 # گزارش یکپارچه‌سازی Merchant و دامنه Outlet — سخت‌سازی کسب‌وکار و امنیت
 
+> گزارش تاریخیِ تحویل Outlet است. اعداد آزمون و تصمیم‌های این گزارش مربوط به همان تحویل‌اند. برای معماری و مالکیت فعلی مشارکت، [راهنمای جاری](README.md) را ببینید.
+
 ## خلاصه اجرایی
 
 سخت‌سازی Merchant Integration روی کد فعلی انجام شد: ایزولاسیون بین Outlet در عملیات Partner، جداسازی وضعیت تجاری Merchant از وضعیت حساب BNPL، admission authoritative برای origination (Partner Create، Confirm، Decision Create)، رفع race پذیرش قبل از Tx، validation سخت‌گیرانه Reference، fencing نسخه aggregate، FK مالکیت ترکیبی در schema، replay Provision بدون وابستگی به Merchant زنده، مسیر/مجوز Terminal مفرد، فیلد `outlet_id` در Partner API، و تنظیم topicهای consumer.

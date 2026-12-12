@@ -172,13 +172,26 @@ func recordDecision(
 	return decision, nil
 }
 
-// merchantFromAuth derives the merchant identity from trusted auth only.
-func merchantFromAuth(op string, auth permission.AuthContext) (model.ExternalMerchantID, error) {
+// requireMerchantWorkspace keeps the authenticated actor separate from the
+// authorized Merchant target. Scope and permission are checked before replay.
+func requireMerchantWorkspace(
+	ctx context.Context,
+	auth permission.AuthContext,
+	required permission.Permission,
+	merchantWide bool,
+) (permission.MerchantWorkspace, error) {
+	const op = "merchanteligibilityuc.requireMerchantWorkspace"
+
 	if auth.SubjectID.IsZero() {
-		return model.ExternalMerchantID{}, cerr.Unauthorized(fmt.Errorf("%s: authenticated subject is required", op))
+		return permission.MerchantWorkspace{}, cerr.Unauthorized(fmt.Errorf("%s: authenticated subject is required", op))
 	}
 
-	return auth.SubjectID.AsExternalMerchantID(), nil
+	workspace, ok := permission.MerchantWorkspaceFromContext(ctx)
+	if !ok || !auth.HasAnyPermission(required) || (merchantWide && !workspace.Scope.IsAllOutlets()) {
+		return permission.MerchantWorkspace{}, cerr.Forbidden(fmt.Errorf("%s: merchant workspace does not authorize this operation", op))
+	}
+
+	return workspace, nil
 }
 
 // adminFromAuth requires an authenticated admin subject.

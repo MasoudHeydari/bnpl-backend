@@ -10,7 +10,7 @@
 
 | | |
 | --- | --- |
-| Method / Path | `POST /api/v1/merchant/terminal/credentials/rotate` |
+| Method / Path | `POST /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate` |
 | Auth | Gateway JWT → `external_merchant_id` |
 | Permission | `bnpl:merchantterminals:manage:merchant` |
 | Header الزامی | `Idempotency-Key` |

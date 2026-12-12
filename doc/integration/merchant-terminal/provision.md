@@ -10,8 +10,8 @@
 
 | | |
 | --- | --- |
-| Method / Path | `POST /api/v1/merchant/terminal` |
-| Auth | Gateway JWT → `x-auth-subject-id` = `external_merchant_id` |
+| Method / Path | `POST /api/v1/merchant/outlets/{outlet_id}/terminal` |
+| Auth | Gateway JWT برای احراز کاربر و Merchant Workspace برای تعیین پذیرنده و شعب مجاز |
 | Permission | `bnpl:merchantterminals:manage:merchant` |
 | Header الزامی | `Idempotency-Key` (۱..۱۲۸ کاراکتر) |
 | Body | خالی / بدون فیلد الزامی |
@@ -47,7 +47,7 @@ sequenceDiagram
 
 جزئیات داخلی:
 
-1. Merchant از AuthContext خوانده می‌شود (نه از path/body).
+1. پذیرنده از Merchant Workspace معتبر خوانده می‌شود؛ شعبهٔ درخواست‌شده باید در دامنهٔ همین Workspace باشد. شناسهٔ کاربرِ احرازشده از Identity Service می‌آید و شناسهٔ پذیرنده نیست.
 2. `Idempotency-Key` با پیشوند داخلی `provision:` ذخیره می‌شود.
 3. `terminal_id` عددی بزرگ تولید می‌شود؛ در UI به‌صورت **string** نگه دارید.
 4. API Key با HMAC pepper شده hash می‌شود؛ plaintext فقط در SecretBox برای Replay TTL رمز می‌شود.

@@ -1,0 +1,272 @@
+package bootstrap
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
+)
+
+type merchantGatewayMatch struct {
+	Path                string `yaml:"path"`
+	Prefix              string `yaml:"prefix"`
+	PathSeparatedPrefix string `yaml:"path_separated_prefix"`
+	SafeRegex           struct {
+		Regex string `yaml:"regex"`
+	} `yaml:"safe_regex"`
+	Headers []struct {
+		Name        string `yaml:"name"`
+		StringMatch struct {
+			Exact     string `yaml:"exact"`
+			SafeRegex struct {
+				Regex string `yaml:"regex"`
+			} `yaml:"safe_regex"`
+		} `yaml:"string_match"`
+	} `yaml:"headers"`
+}
+
+func (m merchantGatewayMatch) matches(t *testing.T, path, method string) bool {
+	t.Helper()
+
+	for _, h := range m.Headers {
+		require.Equal(t, ":method", h.Name, "update gateway test for new match predicates")
+		switch {
+		case h.StringMatch.Exact != "":
+			if h.StringMatch.Exact != method {
+				return false
+			}
+
+		case h.StringMatch.SafeRegex.Regex != "":
+			if !merchantGatewayFullMatch(t, h.StringMatch.SafeRegex.Regex, method) {
+				return false
+			}
+
+		default:
+			t.Fatal("gateway rule uses an unsupported method matcher")
+		}
+	}
+
+	switch {
+	case m.Path != "":
+		return path == m.Path
+
+	case m.Prefix != "":
+		return strings.HasPrefix(path, m.Prefix)
+
+	case m.PathSeparatedPrefix != "":
+		return path == m.PathSeparatedPrefix || strings.HasPrefix(path, m.PathSeparatedPrefix+"/")
+
+	case m.SafeRegex.Regex != "":
+		return merchantGatewayFullMatch(t, m.SafeRegex.Regex, path)
+
+	default:
+		t.Fatal("gateway rule uses an unsupported path matcher")
+		return false
+	}
+}
+
+func merchantGatewayFullMatch(t *testing.T, pattern, value string) bool {
+	t.Helper()
+
+	re, err := regexp.Compile(pattern)
+	require.NoError(t, err)
+
+	// Envoy RE2 safe_regex matches the whole string, not a substring.
+	match := re.FindStringIndex(value)
+	return match != nil && match[0] == 0 && match[1] == len(value)
+}
+
+type merchantGatewayConfig struct {
+	StaticResources struct {
+		Listeners []struct {
+			FilterChains []struct {
+				Filters []struct {
+					Name        string `yaml:"name"`
+					TypedConfig struct {
+						RouteConfig struct {
+							VirtualHosts []struct {
+								Name   string `yaml:"name"`
+								Routes []struct {
+									Match merchantGatewayMatch `yaml:"match"`
+									Route struct {
+										Cluster string `yaml:"cluster"`
+									} `yaml:"route"`
+									FilterOverrides map[string]any `yaml:"typed_per_filter_config"`
+								} `yaml:"routes"`
+							} `yaml:"virtual_hosts"`
+						} `yaml:"route_config"`
+						HTTPFilters []struct {
+							Name        string `yaml:"name"`
+							TypedConfig struct {
+								Providers map[string]struct {
+									PayloadInMetadata string `yaml:"payload_in_metadata"`
+									RequireExpiration bool   `yaml:"require_expiration"`
+								} `yaml:"providers"`
+								Rules []struct {
+									Match    merchantGatewayMatch `yaml:"match"`
+									Requires struct {
+										ProviderName         string          `yaml:"provider_name"`
+										AllowMissingOrFailed *map[string]any `yaml:"allow_missing_or_failed"`
+									} `yaml:"requires"`
+								} `yaml:"rules"`
+								Source struct {
+									Inline string `yaml:"inline_string"`
+								} `yaml:"default_source_code"`
+							} `yaml:"typed_config"`
+						} `yaml:"http_filters"`
+					} `yaml:"typed_config"`
+				} `yaml:"filters"`
+			} `yaml:"filter_chains"`
+		} `yaml:"listeners"`
+	} `yaml:"static_resources"`
+}
+
+func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
+	const (
+		jwtFilter = "envoy.filters.http.jwt_authn"
+		luaFilter = "envoy.filters.http.lua"
+		provider  = "identity_access_token"
+	)
+
+	cases := []struct {
+		method, path string
+		requiresJWT  bool
+	}{
+		{http.MethodGet, "/api/v1/merchant/participation/status", true},
+		{http.MethodGet, "/api/v1/merchant/participations", true},
+		{http.MethodPost, "/api/v1/merchant/participations", true},
+		{http.MethodGet, "/api/v1/merchant/participations/fixture", true},
+		{http.MethodGet, "/api/v1/merchant/financingeligibilities", true},
+		{http.MethodPost, "/api/v1/merchant/financingeligibilities", true},
+		{http.MethodGet, "/api/v1/merchant/purchasechanneleligibilities", true},
+		{http.MethodPost, "/api/v1/merchant/purchasechanneleligibilities", true},
+		{http.MethodGet, "/api/v1/merchant/outlets/fixture/terminal", true},
+		{http.MethodPost, "/api/v1/merchant/outlets/fixture/terminal", true},
+		{http.MethodGet, "/api/v1/payment/links/fixture", false},
+		{http.MethodGet, "/api/v1/payment/links/checkout/sessions/fixture", true},
+		{http.MethodPut, "/api/v1/payment/links/checkout/sessions/fixture/selection", true},
+		{http.MethodPost, "/api/v1/payment/links/checkout/sessions/fixture/confirm", true},
+		{http.MethodGet, "/api/v1/checkout-sessions/fixture", false},
+		{http.MethodPost, "/api/v1/partner/checkout-sessions", false},
+		{http.MethodGet, "/healthz/live", false},
+		{http.MethodGet, "/healthz/ready", false},
+		{http.MethodOptions, "/api/v1/merchant/participation/status", false},
+	}
+
+	for _, configPath := range []string{
+		"deploy/gateway/local/envoy/config.yaml",
+		"deploy/gateway/hamravesh/envoy/envoy.yaml",
+	} {
+		t.Run(configPath, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join(moduleRoot(t), configPath))
+			require.NoError(t, err)
+
+			var config merchantGatewayConfig
+			require.NoError(t, yaml.Unmarshal(data, &config))
+			require.Len(t, config.StaticResources.Listeners, 1)
+			chains := config.StaticResources.Listeners[0].FilterChains
+			require.Len(t, chains, 1)
+			require.Len(t, chains[0].Filters, 1)
+			manager := chains[0].Filters[0]
+			require.Equal(t, "envoy.filters.network.http_connection_manager", manager.Name)
+
+			jwtIndex, luaIndex, routerIndex := -1, -1, -1
+			for i, filter := range manager.TypedConfig.HTTPFilters {
+				switch filter.Name {
+				case jwtFilter:
+					jwtIndex = i
+
+				case luaFilter:
+					luaIndex = i
+
+				case "envoy.filters.http.router":
+					routerIndex = i
+				}
+			}
+
+			require.GreaterOrEqual(t, jwtIndex, 0)
+			require.Greater(t, luaIndex, jwtIndex)
+			require.Greater(t, routerIndex, luaIndex)
+
+			jwt := manager.TypedConfig.HTTPFilters[jwtIndex].TypedConfig
+			identity, ok := jwt.Providers[provider]
+			require.True(t, ok)
+			require.Equal(t, "verified_jwt", identity.PayloadInMetadata)
+			require.True(t, identity.RequireExpiration)
+
+			lua := manager.TypedConfig.HTTPFilters[luaIndex].TypedConfig.Source.Inline
+			for _, name := range []string{
+				"x-auth-subject-id",
+				"x-auth-tenant-id",
+				"x-auth-context-id",
+				"x-auth-permissions",
+				"x-auth-merchant-id",
+				"x-auth-outlet-scope",
+				"x-auth-outlet-ids",
+				"x-internal-auth-gateway-proof",
+			} {
+				require.Contains(t, lua, `headers:remove("`+name+`")`)
+			}
+
+			// The snapshots have no trusted workspace resolver. Verify the
+			// inbound strip runs before the no-JWT early return; do not model
+			// claim- or caller-supplied workspace as authorization.
+			requestStart := strings.Index(lua, "function envoy_on_request(request_handle)")
+			require.GreaterOrEqual(t, requestStart, 0)
+			requestLua := lua[requestStart:]
+			strip := strings.Index(requestLua, "remove_trusted_headers(headers)")
+			require.GreaterOrEqual(t, strip, 0)
+			require.Greater(t, strings.Index(requestLua, "if metadata == nil then"), strip)
+
+			foundHost := false
+			for _, host := range manager.TypedConfig.RouteConfig.VirtualHosts {
+				if host.Name != "platform_services" {
+					continue
+				}
+
+				foundHost = true
+				for _, tc := range cases {
+					t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+						foundRoute := false
+						for _, route := range host.Routes {
+							if !route.Match.matches(t, tc.path, tc.method) {
+								continue
+							}
+
+							require.Equal(t, "bnpl_backend", route.Route.Cluster)
+							require.NotContains(t, route.FilterOverrides, jwtFilter)
+							foundRoute = true
+							break
+						}
+
+						require.True(t, foundRoute)
+
+						for _, rule := range jwt.Rules {
+							if !rule.Match.matches(t, tc.path, tc.method) {
+								continue
+							}
+
+							if tc.requiresJWT {
+								require.Equal(t, provider, rule.Requires.ProviderName)
+								require.Nil(t, rule.Requires.AllowMissingOrFailed)
+							} else {
+								require.NotNil(t, rule.Requires.AllowMissingOrFailed)
+							}
+
+							return
+						}
+
+						t.Fatal("no JWT rule matched")
+					})
+				}
+			}
+
+			require.True(t, foundHost)
+		})
+	}
+}
