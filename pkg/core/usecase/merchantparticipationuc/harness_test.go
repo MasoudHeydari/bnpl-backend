@@ -45,6 +45,16 @@ type harness struct {
 func newHarness(t *testing.T, destination string) *harness {
 	t.Helper()
 
+	reference := &fakeReference{}
+	h := newHarnessWithReference(t, destination, reference)
+	h.reference = reference
+
+	return h
+}
+
+func newHarnessWithReference(t *testing.T, destination string, reference merchant.ReferenceClient) *harness {
+	t.Helper()
+
 	pool := mock.NewPool(t)
 	conn := mock.NewConn(t)
 	tx := mock.NewTx(t)
@@ -57,7 +67,6 @@ func newHarness(t *testing.T, destination string) *harness {
 	store := &decisionStore{byKey: map[string]model.Decision{}}
 	outboxMessages := &outboxStore{}
 	requests := newFakeRequests()
-	reference := &fakeReference{}
 	now := time.Date(2026, time.December, 6, 9, 0, 0, 0, time.UTC)
 
 	pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).
@@ -124,7 +133,6 @@ func newHarness(t *testing.T, destination string) *harness {
 		uc:          uc,
 		tx:          tx,
 		requests:    requests,
-		reference:   reference,
 		decisions:   store,
 		outbox:      outboxMessages,
 		profile:     profile,

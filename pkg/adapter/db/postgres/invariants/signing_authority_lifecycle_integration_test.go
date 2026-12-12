@@ -5,11 +5,15 @@ package invariants
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
+
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
@@ -24,6 +28,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/filesystem"
 	pdfnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -123,6 +128,8 @@ func TestSigningAuthorityLifecycleAndAcceptanceFence(t *testing.T) {
 			merchants,
 			commandreceiptrp.New(),
 			generationDisabled{},
+			merchantAgreementTestReference{},
+			merchantreferenceversionrp.New(),
 		)
 		require.NoError(t, err)
 		return uc
@@ -146,26 +153,29 @@ func TestSigningAuthorityLifecycleAndAcceptanceFence(t *testing.T) {
 	createMerchant := func(t *testing.T) (model.MerchantProfileID, model.ExternalMerchantID) {
 		t.Helper()
 		profile, external := model.MerchantProfileID(uuid.New()), model.ExternalMerchantID(uuid.New())
-		_, err := f.admin.Exec(f.ctx, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction)
-   VALUES($1,$2,'Synthetic merchant','active','low',12,'IR')`, profile, external)
+		_, err := f.admin.Exec(f.ctx, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction,external_subject_id)
+   VALUES($1,$2,'Synthetic merchant','active','low',12,'IR',$3)`, profile, external, testAgreementContractingSubject)
 		require.NoError(t, err)
 		return profile, external
 	}
-	issue := func(t *testing.T, profile model.MerchantProfileID, required int) agreementuc.AcceptInput {
+	issue := func(t *testing.T, profile model.MerchantProfileID, external model.ExternalMerchantID, required int) agreementuc.AcceptInput {
 		t.Helper()
 		id := model.AgreementID(uuid.New())
 		digest := strings.Repeat("a", 64)
-		_, err := f.admin.Exec(
+		snapshot, err := agreementfixture.MerchantPartySnapshot(external, testAgreementContractingSubject, 1, time.Now().UTC())
+		require.NoError(t, err)
+		_, err = f.admin.Exec(
 			f.ctx,
 			`INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,
-    merchant_profile_id,status,document_storage_key,document_sha256,created_by,valid_from,required_acceptance_count)
-    VALUES($1,'merchant_cooperation',$2,1,'merchant',$3,'pending_acceptance','fixture/document.pdf',$4,$5,now()-interval '10 second',$6)`,
+    merchant_profile_id,status,document_storage_key,document_sha256,created_by,valid_from,required_acceptance_count,party_snapshot)
+    VALUES($1,'merchant_cooperation',$2,1,'merchant',$3,'pending_acceptance','fixture/document.pdf',$4,$5,now()-interval '10 second',$6,$7::jsonb)`,
 			id,
 			agreementfixture.MerchantCooperationTemplateID,
 			profile,
 			digest,
 			maker,
 			required,
+			snapshot,
 		)
 		require.NoError(t, err)
 		return agreementuc.AcceptInput{CommandID: uuid.New(), AgreementID: id, DocumentSHA256: digest, TemplateVersion: 1,
@@ -227,9 +237,107 @@ func TestSigningAuthorityLifecycleAndAcceptanceFence(t *testing.T) {
 		require.NoError(t, f.admin.QueryRow(f.ctx, `SELECT count(*) FROM agreement_acceptances WHERE agreement_id=$1`, id).Scan(&count))
 		require.Equal(t, want, count)
 	}
+	t.Run("authoritative floor advances while acceptance waits for party", func(t *testing.T) {
+		profile, external := createMerchant(t)
+		in := issue(t, profile, external, 1)
+		in.Signer = model.SubjectID(uuid.New())
+		onboard(t, profile, in.Signer, nil)
+		acceptCtx := permission.WithMerchantWorkspace(ctxFor(f.ctx, in.Signer, permission.AgreementsAcceptMerchant), permission.MerchantWorkspace{
+			MerchantID: external, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+		})
+		lock, err := f.admin.Begin(f.ctx)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = lock.Rollback(context.WithoutCancel(f.ctx)) })
+		observer, err := pgx.ConnectConfig(f.ctx, f.admin.Config().Copy())
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = observer.Close(context.WithoutCancel(f.ctx)) })
+		var holderPID int32
+		require.NoError(t, lock.QueryRow(f.ctx, "SELECT pg_backend_pid() FROM bnpl.merchant_profiles WHERE id=$1 FOR UPDATE", profile).Scan(&holderPID))
+
+		result := make(chan error, 1)
+		go func() {
+			_, acceptErr := merchantAccess.Accept(acceptCtx, external, in)
+			result <- acceptErr
+		}()
+		var premature error
+		var waiting bool
+		require.Eventually(t, func() bool {
+			select {
+			case premature = <-result:
+				return true
+
+			default:
+			}
+
+			err := observer.QueryRow(f.ctx, `SELECT EXISTS(SELECT 1 FROM pg_stat_activity
+				WHERE $1=ANY(pg_blocking_pids(pid)) AND query LIKE '%merchant_profiles%FOR UPDATE%')`, holderPID).Scan(&waiting)
+			return err == nil && waiting
+		}, 5*time.Second, 10*time.Millisecond, "acceptance must pass remote preparation and wait on the party fence")
+		require.True(t, waiting, "acceptance returned before acquiring party lock: %v", premature)
+
+		newFact := merchant.MerchantRef{
+			MerchantID: external, ContractingSubjectID: model.ExternalSubjectID(uuid.New()),
+			AggregateVersion: 2, CommercialStatus: merchant.OperationalStatusActive, ObservedAt: time.Now().UTC(),
+		}
+		err = f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				q := merchantreferenceversionrp.New().Tx(tx)
+				_, err := q.Observe(ctx, newFact.VersionObservation())
+				return err
+			})
+		})
+		require.NoError(t, err)
+		require.NoError(t, lock.Commit(f.ctx))
+		err = <-result
+		require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable), "%v", err)
+		assertCount(t, in.AgreementID, 0)
+		var status model.AgreementStatus
+		require.NoError(t, f.admin.QueryRow(f.ctx, "SELECT status FROM agreements WHERE id=$1", in.AgreementID).Scan(&status))
+		require.Equal(t, model.PendingAcceptanceAgreementStatus, status)
+		var receipts int
+		require.NoError(t, f.admin.QueryRow(f.ctx, "SELECT count(*) FROM admin_command_receipts WHERE command_id=$1", in.CommandID).Scan(&receipts))
+		require.Zero(t, receipts)
+	})
+	t.Run("concurrent exact acceptance persists one signature and receipt", func(t *testing.T) {
+		profile, external := createMerchant(t)
+		in := issue(t, profile, external, 1)
+		in.Signer = model.SubjectID(uuid.New())
+		onboard(t, profile, in.Signer, nil)
+		acceptCtx := permission.WithMerchantWorkspace(ctxFor(f.ctx, in.Signer, permission.AgreementsAcceptMerchant), permission.MerchantWorkspace{
+			MerchantID: external, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+		})
+		type result struct {
+			out agreementuc.Output
+			err error
+		}
+		start := make(chan struct{})
+		results := make(chan result, 2)
+		for range 2 {
+			go func() {
+				<-start
+				out, err := merchantAccess.Accept(acceptCtx, external, in)
+				results <- result{out: out, err: err}
+			}()
+		}
+
+		close(start)
+		a, b := <-results, <-results
+		require.NoError(t, a.err)
+		require.NoError(t, b.err)
+		require.NotNil(t, a.out.Acceptance)
+		require.NotNil(t, b.out.Acceptance)
+		require.Equal(t, a.out.Acceptance.ID, b.out.Acceptance.ID)
+		require.NotEqual(t, a.out.Replayed, b.out.Replayed)
+		assertCount(t, in.AgreementID, 1)
+
+		var receipts int
+		receiptRow := f.admin.QueryRow(f.ctx, "SELECT count(*) FROM admin_command_receipts WHERE command_id=$1", in.CommandID)
+		require.NoError(t, receiptRow.Scan(&receipts))
+		require.Equal(t, 1, receipts)
+	})
 	t.Run("revocation commits first", func(t *testing.T) {
 		profile, external := createMerchant(t)
-		in := issue(t, profile, 1)
+		in := issue(t, profile, external, 1)
 		in.Signer = model.SubjectID(uuid.New())
 		approved := onboard(t, profile, in.Signer, nil)
 		paused, proceed := make(chan struct{}), make(chan struct{})
@@ -274,7 +382,7 @@ func TestSigningAuthorityLifecycleAndAcceptanceFence(t *testing.T) {
 	})
 	t.Run("acceptance commits first and exact historical receipt survives", func(t *testing.T) {
 		profile, external := createMerchant(t)
-		in := issue(t, profile, 1)
+		in := issue(t, profile, external, 1)
 		in.Signer = model.SubjectID(uuid.New())
 		approved := onboard(t, profile, in.Signer, nil)
 		paused, proceed := make(chan struct{}), make(chan struct{})

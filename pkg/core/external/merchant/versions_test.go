@@ -40,7 +40,7 @@ func TestAdmissionEvidenceWithoutMerchantDimensionObservesOutletOnly(t *testing.
 	evidence := merchant.AdmissionEvidence{MerchantID: merchantID, OutletID: outletID, Versions: merchant.ReferenceVersions{
 		OutletAggregateVersion: 20,
 	}}
-	require.True(t, evidence.Covers(merchantID, outletID))
+	require.False(t, evidence.Covers(merchantID, outletID), "raw Outlet evidence cannot authorize a new operation")
 
 	q := merchantversions.New().Tx(nil)
 	require.NoError(t, evidence.RequireCurrent(ctx, q))

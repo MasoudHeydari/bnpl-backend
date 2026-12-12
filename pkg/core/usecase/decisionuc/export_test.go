@@ -5,6 +5,7 @@ import (
 
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 )
 
 // CheckoutFingerprintForTest exposes checkoutFingerprint for external package tests.
@@ -39,10 +40,11 @@ func (AllowNewCheckoutReference) GetMerchant(
 	merchantID model.ExternalMerchantID,
 ) (extmerchant.MerchantRef, error) {
 	return extmerchant.MerchantRef{
-		MerchantID:       merchantID,
-		TradeName:        "test",
-		CommercialStatus: extmerchant.OperationalStatusActive,
-		AggregateVersion: 1,
+		MerchantID:           merchantID,
+		ContractingSubjectID: agreementfixture.ContractingSubjectID,
+		TradeName:            "test",
+		CommercialStatus:     extmerchant.OperationalStatusActive,
+		AggregateVersion:     1,
 	}, nil
 }
 

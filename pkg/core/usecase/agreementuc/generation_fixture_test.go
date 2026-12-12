@@ -3,9 +3,27 @@ package agreementuc
 import (
 	"context"
 
+	"github.com/google/uuid"
+
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
+
+var fixtureExternalMerchant = model.ExternalMerchantID(uuid.MustParse("1a367d8f-05e8-4074-a71f-99417efea242"))
+var fixtureContractingSubject = model.ExternalSubjectID(uuid.MustParse("25eeaa74-4d8c-4c72-be54-d3e516b6d59f"))
+
+type fixtureMerchantReference struct {
+	merchant.ReferenceClient
+}
+
+func (fixtureMerchantReference) GetMerchant(_ context.Context, id model.ExternalMerchantID) (merchant.MerchantRef, error) {
+	return merchant.MerchantRef{
+		MerchantID: id, ContractingSubjectID: fixtureContractingSubject,
+		ObservedAt: testNow, TradeName: "Fixture", CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 1,
+	}, nil
+}
 
 type fixtureGenerationSource struct{}
 
@@ -17,9 +35,21 @@ func (fixtureGenerationSource) ResolveParties(_ context.Context, in GenerateInpu
 		name, counterparty, source = "نمونه سازمانی", "guarantor-fixture", "identity_organization"
 	}
 
+	facts := model.AgreementPartyFacts{LegalName: name, RegistrationID: "12345", ExternalID: counterparty, Source: source, SourceRevision: 2}
+	if in.AgreementType == model.MerchantCooperationAgreementType {
+		facts = model.AgreementPartyFacts{
+			LegalName: name, Source: "merchant_legal_reference_v1", MerchantVersion: 1,
+			MerchantLegal: &model.MerchantAgreementLegalFacts{
+				MerchantID: fixtureExternalMerchant, SubjectID: fixtureContractingSubject, Kind: "company",
+				NationalIdentifier: "00123456789", LegalDataVersion: "fixture-r1",
+				EvidenceReference: "fixture/provenance", VerifiedAt: testNow,
+			},
+		}
+	}
+
 	return model.AgreementPartySnapshot{
 		Schema: model.AgreementSnapshotVersion, Name: name,
-		Counterparty: model.AgreementPartyFacts{LegalName: name, RegistrationID: "12345", ExternalID: counterparty, Source: source, SourceRevision: 2},
+		Counterparty: facts,
 		Issuer:       model.AgreementPartyFacts{LegalName: "پرداخت اعتباری آزمایشی", RegistrationID: "78910", ExternalID: "bnpl-fixture", Source: "bnpl_issuer_configuration", SourceRevision: 1},
 	}, nil
 }
@@ -43,4 +73,13 @@ func (fixtureGenerationSource) MerchantCommercialTerms(_ context.Context, _ repo
 	}
 
 	return terms, nil
+}
+
+// Test wiring: the fixture supplies deterministic immutable legal evidence.
+func (fixtureGenerationSource) RevalidateMerchantLegalEvidence(context.Context, GenerateInput, model.AgreementPartySnapshot) (int64, error) {
+	return 1, nil
+}
+
+func (fixtureGenerationSource) RequireCurrentMerchantIssuance(context.Context, repo.Tx, model.MerchantProfileID, model.AgreementPartySnapshot, int64) error {
+	return nil
 }

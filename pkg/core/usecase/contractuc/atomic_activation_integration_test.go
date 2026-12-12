@@ -59,6 +59,16 @@ func newActivationFixture(t *testing.T, install bool) *activationFixture {
 
 func newActivationFixtureWithTerms(t *testing.T, install bool, commercial *activationFixtureTerms) *activationFixture {
 	t.Helper()
+	return newActivationFixtureWithAgreement(t, install, commercial, agreementfixture.InsertMerchantAgreementSQL)
+}
+
+func newActivationFixtureWithAgreement(
+	t *testing.T,
+	install bool,
+	commercial *activationFixtureTerms,
+	seedAgreementSQL string,
+) *activationFixture {
+	t.Helper()
 	dsn := os.Getenv("COLLECTIONS_TEST_DATABASE_URL")
 	require.NotEmpty(t, dsn, "dedicated disposable PostgreSQL is required; tests never skip")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -100,7 +110,7 @@ SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, f.customer, uuid.Ne
 	versionID := model.FinancingPlanVersionID(financingplanfixture.PayIn3VersionID)
 	planCode := "pay_in_3"
 	if commercial == nil {
-		f.exec(t, agreementfixture.InsertMerchantAgreementSQL, merchant, agreementID)
+		f.exec(t, seedAgreementSQL, merchant, agreementID)
 	} else {
 		channel = commercial.channel
 		versionID = commercial.versionID

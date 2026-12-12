@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -168,6 +171,8 @@ func makeGuaranteeFixture(t *testing.T, currency model.Currency, ceiling uint64)
 		merchantprofilerp.New(),
 		commandreceiptrp.New(),
 		generationDisabled{},
+		merchantnoop.NewReferenceClient(),
+		merchantreferenceversionrp.New(),
 	)
 	require.NoError(t, err)
 	return &guaranteeFixture{fixture: f, ownerA: model.CreditOwnerID(ownerA), ownerB: model.CreditOwnerID(ownerB),

@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package parstis.merchant.reference.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ir.parstis.merchant.contracts.reference.v1";
+option java_outer_classname = "MerchantLegalReferenceProto";
+option go_package = "github.com/pinto-team/parstis_super_app/merchant-service/contracts/external/reference/v1/gen/go/parstis/merchant/reference/v1;merchantreferencev1";
+
+// Private restricted read for preparing a BNPL contract. An independent grant
+// is required even when the caller is allowed to read MerchantReferenceService.
+service MerchantLegalReferenceService {
+  rpc GetMerchantLegalReference(GetMerchantLegalReferenceRequest)
+      returns (GetMerchantLegalReferenceResponse);
+}
+
+message GetMerchantLegalReferenceRequest {
+  string merchant_id = 1;
+  // Required match against the current Merchant binding (not caller authority).
+  string expected_contracting_subject_id = 2;
+}
+
+message GetMerchantLegalReferenceResponse {
+  string merchant_id = 1;
+  string contracting_subject_id = 2;
+  LegalVerificationStatus verification_status = 3;
+  // Opaque reference to the verified snapshot's evidence, not a bearer credential.
+  string evidence_reference = 4;
+  // Nonempty opaque revision for equality only, scoped to both returned IDs.
+  string legal_data_version = 5;
+  // When the returned legal snapshot was verified (not its read timestamp).
+  google.protobuf.Timestamp verified_at = 6;
+  // When verification was observed for this read. Does not extend evidence life.
+  google.protobuf.Timestamp observed_at = 7;
+  // If present, the verification is not acceptable at or after this UTC instant.
+  google.protobuf.Timestamp valid_until = 8;
+
+  // Exactly one party is present. The variant encodes the party type.
+  oneof contracting_party {
+    IndividualLegalParty individual = 9;
+    CompanyLegalParty company = 10;
+  }
+
+  // Optional: include only if verified for this exact contracting party.
+  optional string legal_address = 11;
+  optional string postal_code = 12;
+}
+
+enum LegalVerificationStatus {
+  LEGAL_VERIFICATION_STATUS_UNSPECIFIED = 0;
+  // The only successful v1 status. No personal data accompany non-OK status.
+  LEGAL_VERIFICATION_STATUS_VERIFIED = 1;
+}
+
+message IndividualLegalParty {
+  string legal_given_name = 1;
+  string legal_family_name = 2;
+  // Ten ASCII decimal digits; preserve leading zeroes.
+  string national_code = 3;
+}
+
+message CompanyLegalParty {
+  string registered_legal_name = 1;
+  // Eleven ASCII decimal digits; distinct from registration number.
+  string national_identifier = 2;
+  // Omitted unless verified. Not required by this API.
+  optional string company_registration_number = 3;
+}

@@ -11,8 +11,11 @@ declaration as a BNPL financing amount, rate, term or sales authorization.
 See the [current architecture](../../architecture/merchant-participation-agreements.md)
 and [Merchant coordination items](../../coordination/merchant/README.md).
 The [historical v1 design package](contract/README.fa.md) is not an active
-onboarding specification. Use runtime `proto/merchant/`, not the historical
-participation proto, to inspect the existing integration boundary.
+onboarding specification. For commercial and legal references use the
+[official v1 package](official-reference-v1/README.fa.md) in
+`proto/parstis/merchant/reference/v1/`. The superseded BNPL-authored Reference
+and earlier Presence proposals are not runtime contracts. Existing Workspace
+contracts remain separate.
 
 ## Development deployment
 
@@ -52,7 +55,10 @@ KAFKA_CONSUMER_TOPIC_MERCHANT_OUTLET_LIFECYCLE=merchant.outlet.lifecycle.events.
 KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE=merchant.business.line.participation.events.v1
 ```
 
-Keep the other configured consumer subscriptions and scheduled tasks. Merchant
+The same private authenticated connection supports separate official commercial
+and legal clients. Provider-side workload grants are distinct:
+`merchant.reference.read` and `merchant.legal_reference.read`. No human JWT
+authorizes those calls. Keep the other configured consumer subscriptions and scheduled tasks. Merchant
 lifecycle topics are appended only when `EXTERNAL_MERCHANT_PROVIDER=grpc`. Set an
 appropriate isolated Kafka group and quarantine configuration. The default
 example uses the noop provider (no Merchant Kafka subscriptions).
@@ -83,8 +89,8 @@ explicit target.
 Merchant Service identity (`external_merchant_id`), Identity Service subject
 reference (`external_subject_id`) and BNPL's internal `merchant_profiles.id`
 are distinct. Never copy a manager's authenticated subject into the merchant's
-persisted subject reference. The latter remains unknown until the authoritative
-mapping is available. See [identifier ownership](../../architecture.md#identifier-ownership-and-coding-standard).
+persisted subject reference. The authoritative subject is projected only from current, validated Merchant Reference;
+a profile with no such observation has no inferred subject. See [identifier ownership](../../architecture.md#identifier-ownership-and-coding-standard).
 
 ## External acceptance
 
@@ -117,3 +123,23 @@ connection, header stripping and per-request workspace resolution. Verify two
 merchants, two outlets, empty selected scope, forbidden terminal operations and
 invalid/missing headers in shared Dev. Never open the panel based on forged or
 client-provided workspace headers.
+
+
+## Stage 3 boundary and retained route matrix
+
+| Entry point | Authorization and scope |
+| --- | --- |
+| `GET /api/v1/merchant/participation/status` and Participation history | Merchant participation read grant; trusted Workspace and `ALL_OUTLETS`. |
+| `POST /api/v1/merchant/participations` | Merchant participation submit grant; trusted Workspace and `ALL_OUTLETS`. Admin proxy is separate. |
+| Merchant financing and channel catalogs | Respective read grants and trusted Workspace. Scoped users do not receive merchant-wide write eligibility. Requests require the respective request grant and `ALL_OUTLETS`. |
+| `/api/v1/merchant/payment/links` and version routes | Separate merchant read/manage grants and trusted Workspace; scope is checked against the exact selling Outlet. Public token lookup is a separate restricted projection. |
+| Four official Reference RPCs | Private service-to-service mTLS and the relevant workload grant above. No public HTTP or new panel route. |
+
+Stage 1 internal participation and Stage 2 outlet-based linking are locally
+implemented; this is not evidence that the Platform Workspace Resolver is
+deployed or that the real Merchant and Financial Core paths are accepted.
+Existing lifecycle Kafka events can trigger a read but their counters do not
+set official RPC floors. Do not revive the retired participation-request
+topic, progress writeback worker or any speculative Presence adapter. Check
+the [freeze and handoff register](../../coordination/merchant/reference-v1-contract-register.md)
+before enabling external integration.

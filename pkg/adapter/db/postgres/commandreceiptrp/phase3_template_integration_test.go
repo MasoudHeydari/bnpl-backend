@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -57,6 +60,8 @@ func TestPhase3AgreementTemplateReceiptsDoNotRestoreOldActivation(t *testing.T) 
 			merchantprofilerp.New(),
 			commandreceiptrp.New(),
 			generationDisabled{},
+			merchantnoop.NewReferenceClient(),
+			merchantreferenceversionrp.New(),
 		)
 		require.NoError(t, err)
 		return uc
@@ -125,4 +130,13 @@ func (generationDisabled) MerchantCommercialTerms(
 	model.AgreementPartySnapshot,
 ) (model.MerchantAgreementTerms, error) {
 	return model.MerchantAgreementTerms{}, errors.New("agreement generation is not part of this test")
+}
+
+// This package does not exercise the generation workflow.
+func (generationDisabled) RevalidateMerchantLegalEvidence(context.Context, agreementuc.GenerateInput, model.AgreementPartySnapshot) (int64, error) {
+	return 0, errors.New("agreement generation is not part of this test")
+}
+
+func (generationDisabled) RequireCurrentMerchantIssuance(context.Context, repo.Tx, model.MerchantProfileID, model.AgreementPartySnapshot, int64) error {
+	return errors.New("agreement generation is not part of this test")
 }

@@ -30,7 +30,8 @@ type ExternalMerchant struct {
 
 // MerchantClients is the Merchant reference surface constructed from one dial.
 type MerchantClients struct {
-	Reference merchant.ReferenceClient
+	Reference      merchant.ReferenceClient
+	LegalReference merchant.LegalReferenceClient
 }
 
 type ExternalMerchantNoop struct{}
@@ -62,7 +63,8 @@ func (c *Config) NewExternalMerchantClients(
 	switch merchantext.Provider(e.Provider) {
 	case "", merchantext.NoopProvider:
 		return MerchantClients{
-			Reference: merchantnoop.NewReferenceClient(),
+			Reference:      merchantnoop.NewReferenceClient(),
+			LegalReference: merchantnoop.NewLegalReferenceClient(),
 		}, nil, nil
 
 	case merchantext.GRPCProvider:
@@ -88,8 +90,14 @@ func (c *Config) NewExternalMerchantClients(
 			return MerchantClients{}, nil, errors.Join(fmt.Errorf("%s: construct merchant reference client: %w", op, err), conn.Close())
 		}
 
+		legal, err := merchantgrpc.NewLegalReferenceClient(conn, e.GRPC.Timeout, breaker)
+		if err != nil {
+			return MerchantClients{}, nil, errors.Join(fmt.Errorf("%s: construct merchant legal reference client: %w", op, err), conn.Close())
+		}
+
 		return MerchantClients{
-			Reference: reference,
+			Reference:      reference,
+			LegalReference: legal,
 		}, conn, nil
 
 	default:

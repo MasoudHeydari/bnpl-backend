@@ -517,6 +517,22 @@ never send workspace or actor headers from the browser as assertions of access.
    status. Activation requires a valid selling Outlet and governing agreement
    in addition to approval and other existing checks.
 
+   A governing agreement attributed to a different merchant or contracting
+   subject is not locally effective, and financing catalog `enabled` is false
+   even when the exact-version approval remains recorded. The same applies
+   when attribution is unconfirmed or the local Merchant projection is known
+   to predate the agreement. Published products remain discoverable.
+   Local attribution blockers are:
+   `AGREEMENT_CONTRACTING_SUBJECT_MISMATCH`,
+   `AGREEMENT_LEGAL_ATTRIBUTION_UNCONFIRMED`,
+   `MERCHANT_CONTRACTING_SUBJECT_UNCONFIRMED`, and
+   `MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE`.
+   They may also describe a pending replacement. An incorrectly attributed
+   pending agreement is not offered for acceptance; an otherwise valid
+   governing agreement can remain effective. No raw legal evidence is returned.
+   These reads do not call Merchant or Identity, and
+   `settlement_readiness` remains `unknown`.
+
 The authoritative wire schema comes from the mounted REST route and generated
 Swagger. The external mapping, settlement and signing contracts are pending.
 See the [integration guide](../integration/merchant/README.md).

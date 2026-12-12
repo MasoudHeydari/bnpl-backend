@@ -122,7 +122,6 @@ func RequirePaymentLinkReference(
 	}
 
 	if !evidence.Covers(merchant.ExternalMerchantID, outlet.ExternalOutletID) ||
-		evidence.Versions.MerchantAggregateVersion <= 0 ||
 		merchant.AggregateVersion > evidence.Versions.MerchantAggregateVersion ||
 		outlet.AggregateVersion > evidence.Versions.OutletAggregateVersion {
 		return denied("source outlet authority is missing or stale")

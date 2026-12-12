@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -22,6 +23,8 @@ import (
 // reads. Implementations must not perform network I/O in MerchantCommercialTerms.
 type GenerationSource interface {
 	ResolveParties(context.Context, GenerateInput) (model.AgreementPartySnapshot, error)
+	RevalidateMerchantLegalEvidence(context.Context, GenerateInput, model.AgreementPartySnapshot) (int64, error)
+	RequireCurrentMerchantIssuance(context.Context, repo.Tx, model.MerchantProfileID, model.AgreementPartySnapshot, int64) error
 	MerchantCommercialTerms(context.Context, repo.Tx, GenerateInput, model.AgreementPartySnapshot) (model.MerchantAgreementTerms, error)
 }
 
@@ -37,9 +40,11 @@ type AgreementPolicies interface {
 type AuthoritativeGenerationSource struct {
 	pool     repo.Pool
 	profiles repo.MerchantProfile
+	versions repo.MerchantReferenceVersions
 	partners repo.BusinessPartner
 	plans    repo.FinancingPlan
 	merchant merchant.ReferenceClient
+	legal    merchant.LegalReferenceClient
 	identity identityorg.OrganizationClient
 	policies AgreementPolicies
 	issuer   model.AgreementPartyFacts
@@ -51,9 +56,11 @@ type AuthoritativeGenerationSource struct {
 func NewAuthoritativeGenerationSource(
 	pool repo.Pool,
 	profiles repo.MerchantProfile,
+	versions repo.MerchantReferenceVersions,
 	partners repo.BusinessPartner,
 	plans repo.FinancingPlan,
 	merchantRefs merchant.ReferenceClient,
+	merchantLegal merchant.LegalReferenceClient,
 	identities identityorg.OrganizationClient,
 	policies AgreementPolicies,
 	issuer model.AgreementPartyFacts,
@@ -69,6 +76,10 @@ func NewAuthoritativeGenerationSource(
 		return nil, fmt.Errorf("%s: merchant profile repository is required", op)
 	}
 
+	if versions == nil {
+		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
+	}
+
 	if partners == nil {
 		return nil, fmt.Errorf("%s: business partner repository is required", op)
 	}
@@ -79,6 +90,10 @@ func NewAuthoritativeGenerationSource(
 
 	if merchantRefs == nil {
 		return nil, fmt.Errorf("%s: merchant reference client is required", op)
+	}
+
+	if merchantLegal == nil {
+		return nil, fmt.Errorf("%s: merchant legal reference client is required", op)
 	}
 
 	if identities == nil {
@@ -96,9 +111,11 @@ func NewAuthoritativeGenerationSource(
 	return &AuthoritativeGenerationSource{
 		pool:     pool,
 		profiles: profiles,
+		versions: versions,
 		partners: partners,
 		plans:    plans,
 		merchant: merchantRefs,
+		legal:    merchantLegal,
 		identity: identities,
 		policies: policies,
 		issuer:   issuer,
@@ -139,21 +156,9 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 
 	var facts model.AgreementPartyFacts
 	if in.AgreementType == model.MerchantCooperationAgreementType {
-		ref, err := s.merchant.GetMerchant(ctx, merchantID)
+		facts, err = s.resolveMerchantLegalParty(ctx, merchantID)
 		if err != nil {
-			return model.AgreementPartySnapshot{}, cerr.ServiceUnavailable(fmt.Errorf("%s: read merchant legal reference: %w", op, err))
-		}
-
-		if ref.MerchantID != merchantID || !ref.CommercialStatus.IsValid() {
-			return model.AgreementPartySnapshot{}, cerr.Conflict(errors.New("merchant legal reference does not match agreement party"))
-		}
-
-		facts = model.AgreementPartyFacts{
-			LegalName:      ref.LegalName,
-			RegistrationID: ref.RegistrationID,
-			ExternalID:     ref.MerchantID.String(),
-			Source:         "merchant_reference",
-			SourceRevision: ref.AggregateVersion,
+			return model.AgreementPartySnapshot{}, err
 		}
 	} else {
 		ref, err := s.identity.GetOrganization(ctx, orgID)
@@ -186,6 +191,135 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 	}, nil
 }
 
+func (s *AuthoritativeGenerationSource) resolveMerchantLegalParty(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+) (model.AgreementPartyFacts, error) {
+	const op = "agreementuc.AuthoritativeGenerationSource.resolveMerchantLegalParty"
+
+	commercial, err := s.merchant.GetMerchant(ctx, merchantID)
+	if err != nil {
+		return model.AgreementPartyFacts{}, cerr.ServiceUnavailable(fmt.Errorf("%s: commercial reference unavailable: %w", op, err))
+	}
+
+	if commercial.MerchantID != merchantID || commercial.ContractingSubjectID.IsZero() || commercial.AggregateVersion <= 0 {
+		return model.AgreementPartyFacts{}, cerr.Conflict(errors.New("merchant contracting party is unconfirmed"))
+	}
+
+	legal, err := s.legal.GetMerchantLegalReference(ctx, merchantID, commercial.ContractingSubjectID)
+	if err != nil {
+		if errors.Is(err, merchant.ErrContractingSubjectMismatch) || errors.Is(err, merchant.ErrLegalDataNotVerified) {
+			return model.AgreementPartyFacts{}, cerr.Conflict(errors.New("merchant legal evidence requires review"))
+		}
+
+		return model.AgreementPartyFacts{}, cerr.ServiceUnavailable(fmt.Errorf("%s: legal reference unavailable: %w", op, err))
+	}
+
+	if legal.MerchantID != merchantID || legal.ContractingSubjectID != commercial.ContractingSubjectID ||
+		(legal.ValidUntil != nil && !s.clock.Now().Before(*legal.ValidUntil)) {
+		return model.AgreementPartyFacts{}, cerr.Conflict(errors.New("merchant legal evidence is mismatched or expired"))
+	}
+
+	evidence := &model.MerchantAgreementLegalFacts{
+		MerchantID:        merchantID,
+		SubjectID:         legal.ContractingSubjectID,
+		LegalAddress:      legal.LegalAddress,
+		PostalCode:        legal.PostalCode,
+		LegalDataVersion:  legal.LegalDataVersion,
+		EvidenceReference: legal.EvidenceReference,
+		VerifiedAt:        legal.VerifiedAt,
+		ValidUntil:        legal.ValidUntil,
+	}
+	facts := model.AgreementPartyFacts{
+		Source:          "merchant_legal_reference_v1",
+		MerchantVersion: commercial.AggregateVersion,
+		MerchantLegal:   evidence,
+	}
+
+	switch {
+	case legal.Individual != nil && legal.Company == nil:
+		evidence.Kind = "individual"
+		evidence.NationalCode = legal.Individual.NationalCode
+		facts.LegalName = legal.Individual.GivenName + " " + legal.Individual.FamilyName
+
+	case legal.Company != nil && legal.Individual == nil:
+		evidence.Kind = "company"
+		evidence.NationalIdentifier = legal.Company.NationalIdentifier
+		evidence.CompanyRegistrationNumber = legal.Company.RegistrationNumber
+		facts.LegalName = legal.Company.RegisteredName
+
+	default:
+		return model.AgreementPartyFacts{}, cerr.ServiceUnavailable(errors.New("merchant legal counterparty is incomplete"))
+	}
+
+	return facts, nil
+}
+
+// RevalidateMerchantLegalEvidence checks a pending reservation against a live
+// fixed party and equality-only legal revision. It never rewrites the draft.
+func (s *AuthoritativeGenerationSource) RevalidateMerchantLegalEvidence(
+	ctx context.Context,
+	in GenerateInput,
+	frozen model.AgreementPartySnapshot,
+) (int64, error) {
+	if frozen.Counterparty.MerchantLegal == nil {
+		return 0, cerr.Conflict(errors.New("pending merchant agreement requires current legal evidence"))
+	}
+
+	current, err := s.ResolveParties(ctx, in)
+	if err != nil {
+		return 0, err
+	}
+
+	if current.Counterparty.MerchantVersion < frozen.Counterparty.MerchantVersion ||
+		current.Counterparty.LegalName != frozen.Counterparty.LegalName ||
+		!reflect.DeepEqual(current.Counterparty.MerchantLegal, frozen.Counterparty.MerchantLegal) {
+		return 0, cerr.Conflict(errors.New("merchant contracting party or legal evidence changed"))
+	}
+
+	return current.Counterparty.MerchantVersion, nil
+}
+
+// RequireCurrentMerchantIssuance runs after the last remote read and before
+// locking the agreement. It uses only transaction-local repositories.
+func (s *AuthoritativeGenerationSource) RequireCurrentMerchantIssuance(
+	ctx context.Context,
+	tx repo.Tx,
+	profileID model.MerchantProfileID,
+	frozen model.AgreementPartySnapshot,
+	merchantVersion int64,
+) error {
+	const op = "agreementuc.AuthoritativeGenerationSource.RequireCurrentMerchantIssuance"
+	legal := frozen.Counterparty.MerchantLegal
+	if legal == nil || merchantVersion < frozen.Counterparty.MerchantVersion ||
+		(legal.ValidUntil != nil && !s.clock.Now().Before(*legal.ValidUntil)) {
+		return cerr.Conflict(errors.New("reserved legal evidence is unavailable, expired or stale"))
+	}
+
+	profilesQ := s.profiles.Tx(tx)
+	profile, err := profilesQ.LockByID(ctx, profileID)
+	if err != nil {
+		return fmt.Errorf("%s: lock merchant: %w", op, err)
+	}
+
+	if profile.ExternalMerchantID != legal.MerchantID || profile.AggregateVersion > merchantVersion ||
+		(profile.ExternalSubjectID != nil && *profile.ExternalSubjectID != legal.SubjectID) {
+		return cerr.Conflict(errors.New("merchant contracting party is no longer current"))
+	}
+
+	versionsQ := s.versions.Tx(tx)
+	floor, err := versionsQ.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: legal.MerchantID, Version: merchantVersion})
+	if err != nil {
+		return fmt.Errorf("%s: lock merchant reference version: %w", op, err)
+	}
+
+	if floor > merchantVersion {
+		return cerr.Conflict(errors.New("merchant reference advanced during document generation"))
+	}
+
+	return nil
+}
+
 // MerchantCommercialTerms resolves exact versions of the selected plan(s) and
 // current managed policy for each plan/channel combination. There are no live
 // Merchant or Identity calls within the generation transaction.
@@ -198,8 +332,10 @@ func (s *AuthoritativeGenerationSource) MerchantCommercialTerms(ctx context.Cont
 		return model.MerchantAgreementTerms{}, err
 	}
 
-	if profile.ExternalMerchantID.String() != party.Counterparty.ExternalID ||
-		profile.AggregateVersion > party.Counterparty.SourceRevision {
+	if party.Counterparty.MerchantLegal == nil ||
+		profile.ExternalMerchantID != party.Counterparty.MerchantLegal.MerchantID ||
+		profile.AggregateVersion > party.Counterparty.MerchantVersion ||
+		(profile.ExternalSubjectID != nil && *profile.ExternalSubjectID != party.Counterparty.MerchantLegal.SubjectID) {
 		return model.MerchantAgreementTerms{}, cerr.Conflict(errors.New("merchant reference is stale or no longer attributable"))
 	}
 

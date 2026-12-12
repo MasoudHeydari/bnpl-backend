@@ -1240,13 +1240,17 @@ CREATE TABLE IF NOT EXISTS merchant_reference_versions (
     version bigint NOT NULL,
     event_version bigint NOT NULL DEFAULT 0,
     event_fingerprint text NOT NULL DEFAULT '',
+    reference_version bigint NOT NULL DEFAULT 0,
+    reference_fingerprint text NOT NULL DEFAULT '',
     PRIMARY KEY (aggregate_kind, aggregate_id),
     CHECK (aggregate_kind IN ('merchant', 'outlet', 'participation')),
     CHECK (aggregate_kind = 'outlet' OR aggregate_id = merchant_id),
     CHECK (aggregate_kind = 'participation' OR participation_request_id IS NULL),
-    CHECK (version >= 0 AND (aggregate_kind = 'participation' OR version > 0)),
-    CHECK (event_version BETWEEN 0 AND version),
-    CHECK ((event_version = 0) = (event_fingerprint = ''))
+    CHECK (version >= 0 AND (version > 0 OR event_version > 0 OR aggregate_kind = 'participation')),
+    CHECK (event_version >= 0),
+    CHECK ((event_version = 0) = (event_fingerprint = '')),
+    CHECK (reference_version BETWEEN 0 AND version),
+    CHECK ((reference_version = 0) = (reference_fingerprint = ''))
 );
 
 CREATE TABLE IF NOT EXISTS merchant_profiles (
@@ -1689,13 +1693,37 @@ CREATE TABLE agreements (
             AND COALESCE(party_snapshot #>> '{issuer,name}', '') <> ''
             AND COALESCE(party_snapshot #>> '{issuer,registration_id}', '') <> ''
             AND COALESCE(party_snapshot #>> '{counterparty,name}', '') <> ''
-            AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
             AND (
                 (agreement_type = 'merchant_cooperation'
                  AND jsonb_typeof(terms_snapshot -> 'merchant_terms') IS NOT DISTINCT FROM 'array'
-                 AND terms_snapshot -> 'merchant_terms' IS DISTINCT FROM '[]'::jsonb)
+                 AND terms_snapshot -> 'merchant_terms' IS DISTINCT FROM '[]'::jsonb
+                 AND CASE WHEN party_snapshot #>> '{counterparty,source}' = 'merchant_legal_reference_v1' THEN
+                     -- Official evidence has a dedicated typed object, not legacy registration fields.
+                     jsonb_typeof(party_snapshot #> '{counterparty,merchant_legal}') IS NOT DISTINCT FROM 'object'
+                     AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') = ''
+                     AND COALESCE(party_snapshot #>> '{counterparty,authority_subject_id}', '') = ''
+                     AND COALESCE(party_snapshot #>> '{counterparty,merchant_version}', '') ~ '^[1-9][0-9]*$'
+                     AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,external_merchant_id}', '') <> ''
+                     AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,subject_id}', '') <> ''
+                     AND btrim(COALESCE(party_snapshot #>> '{counterparty,merchant_legal,legal_data_version}', '')) <> ''
+                     AND btrim(COALESCE(party_snapshot #>> '{counterparty,merchant_legal,evidence_reference}', '')) <> ''
+                     AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,verified_at}', '') <> ''
+                     AND CASE party_snapshot #>> '{counterparty,merchant_legal,kind}'
+                         WHEN 'individual' THEN
+                             COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') ~ '^[0-9]{10}$'
+                             AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') = ''
+                         WHEN 'company' THEN
+                             COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') ~ '^[0-9]{11}$'
+                             AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') = ''
+                         ELSE false
+                     END
+                 ELSE
+                     -- Only structural historical compatibility; not a current authorization.
+                     COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
+                 END)
                 OR
                 (agreement_type = 'organizational_credit_guarantee'
+                 AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
                  AND terms_snapshot -> 'guaranteed_limit_minor' IS NOT DISTINCT FROM to_jsonb(guaranteed_limit_minor)
                  AND terms_snapshot ->> 'coverage' IS NOT DISTINCT FROM 'organizational_credit_commitments')
             )
@@ -5711,11 +5739,11 @@ GRANT SELECT, INSERT ON bnpl.agreement_acceptances TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record (), bnpl.guard_agreement_acceptance_insert () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_reference_versions TO bnpl;
-GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;
+GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint, reference_version, reference_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 
-GRANT UPDATE (display_name, status, commercial_status, aggregate_version, reference_sync_after, updated_at) ON bnpl.merchant_profiles TO bnpl;
+GRANT UPDATE (display_name, external_subject_id, status, commercial_status, aggregate_version, reference_sync_after, updated_at) ON bnpl.merchant_profiles TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_outlets TO bnpl;
 

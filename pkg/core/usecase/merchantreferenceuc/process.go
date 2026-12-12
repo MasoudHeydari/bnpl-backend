@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -83,8 +82,8 @@ func (uc *UseCase) process(ctx context.Context, input LifecycleInput) error {
 		return nil
 	}
 
-	// Commit knowledge of the event before contacting Merchant. A timeout or
-	// stale Reference cannot erase a newer version that must fence admission.
+	// Preserve delivery evidence and detect contradictory events before the
+	// live read. The legacy event counter is not an official RPC version.
 	observation := repo.MerchantReferenceVersion{
 		MerchantID:       input.MerchantID,
 		OutletID:         input.OutletID,
@@ -104,7 +103,7 @@ func (uc *UseCase) process(ctx context.Context, input LifecycleInput) error {
 	}
 
 	if err != nil {
-		return fmt.Errorf("%s: record event floor: %w", op, err)
+		return fmt.Errorf("%s: record legacy event evidence: %w", op, err)
 	}
 
 	merchantRef, err := uc.reference.GetMerchant(ctx, input.MerchantID)
@@ -117,11 +116,7 @@ func (uc *UseCase) process(ctx context.Context, input LifecycleInput) error {
 	}
 
 	if merchantRef.MerchantID != input.MerchantID || merchantRef.AggregateVersion <= 0 {
-		return fmt.Errorf("%s: merchant id mismatch: %w", op, merchant.ErrBlocked)
-	}
-
-	if input.RequestID.IsZero() && !input.SingleOutletOnly && merchantRef.AggregateVersion < input.AggregateVersion {
-		return fmt.Errorf("%s: merchant reference behind event: %w", op, repo.ErrStaleMerchantReference)
+		return fmt.Errorf("%s: merchant id mismatch: %w", op, merchant.ErrProtocolFailure)
 	}
 
 	var outletRefs []merchant.OutletRef
@@ -136,11 +131,7 @@ func (uc *UseCase) process(ctx context.Context, input LifecycleInput) error {
 		}
 
 		if outletRef.OutletID != input.OutletID || outletRef.MerchantID != input.MerchantID {
-			return fmt.Errorf("%s: outlet identity mismatch: %w", op, merchant.ErrBlocked)
-		}
-
-		if outletRef.AggregateVersion < input.AggregateVersion {
-			return fmt.Errorf("%s: outlet reference behind event: %w", op, repo.ErrStaleMerchantReference)
+			return fmt.Errorf("%s: outlet identity mismatch: %w", op, merchant.ErrProtocolFailure)
 		}
 
 		outletRefs = []merchant.OutletRef{outletRef}
@@ -151,7 +142,7 @@ func (uc *UseCase) process(ctx context.Context, input LifecycleInput) error {
 		}
 	}
 
-	if err := uc.recordReferenceKnowledge(ctx, input, merchantRef, outletRefs); err != nil {
+	if err := uc.recordReferenceKnowledge(ctx, merchantRef, outletRefs); err != nil {
 		return err
 	}
 
@@ -218,9 +209,15 @@ func (uc *UseCase) applyProjections(
 	// Lifecycle never creates BNPL accounts — only refreshes existing projections.
 	// Merchant commercial status is stored separately and never rewrites
 	// the BNPL-owned MerchantProfile.Status.
+	var contractingSubjectID *model.ExternalSubjectID
+	if !merchantRef.ContractingSubjectID.IsZero() {
+		contractingSubjectID = &merchantRef.ContractingSubjectID
+	}
+
 	applied, err := profileQ.ApplyReferenceProjection(
 		ctx,
 		input.MerchantID,
+		contractingSubjectID,
 		merchantRef.TradeName,
 		commercialStatus,
 		merchantRef.AggregateVersion,
@@ -234,7 +231,7 @@ func (uc *UseCase) applyProjections(
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			// No account yet. Preserve all observed floors for future provisioning.
-			if err := uc.requireCurrentReferences(ctx, tx, input, merchantRef, outletRefs); err != nil {
+			if err := uc.requireCurrentReferences(ctx, tx, merchantRef, outletRefs); err != nil {
 				return err
 			}
 
@@ -245,13 +242,14 @@ func (uc *UseCase) applyProjections(
 	}
 
 	if !applied && profile.AggregateVersion == merchantRef.AggregateVersion &&
-		(profile.DisplayName != merchantRef.TradeName || profile.CommercialStatus != commercialStatus) {
+		(profile.DisplayName != merchantRef.TradeName || profile.CommercialStatus != commercialStatus ||
+			(contractingSubjectID != nil && (profile.ExternalSubjectID == nil || *profile.ExternalSubjectID != *contractingSubjectID))) {
 		return fmt.Errorf("%s: merchant projection conflict: %w", op, merchant.ErrBlocked)
 	}
 
 	for _, outletRef := range outletRefs {
 		if outletRef.MerchantID != input.MerchantID || outletRef.OutletID.IsZero() || !outletRef.ValidVersions() {
-			return fmt.Errorf("%s: outlet merchant mismatch: %w", op, merchant.ErrBlocked)
+			return fmt.Errorf("%s: outlet merchant mismatch: %w", op, merchant.ErrProtocolFailure)
 		}
 
 		outletStatus, err := mapOutletStatus(outletRef.Status)
@@ -299,7 +297,7 @@ func (uc *UseCase) applyProjections(
 		}
 	}
 
-	if err := uc.requireCurrentReferences(ctx, tx, input, merchantRef, outletRefs); err != nil {
+	if err := uc.requireCurrentReferences(ctx, tx, merchantRef, outletRefs); err != nil {
 		return err
 	}
 	return nil
@@ -309,15 +307,26 @@ func (uc *UseCase) listAllOutlets(
 	ctx context.Context,
 	merchantID model.ExternalMerchantID,
 ) ([]merchant.OutletRef, error) {
-	const op = "merchantreferenceuc.listAllOutlets"
+	outlets, err := uc.readOutletPages(ctx, merchantID)
+	if errors.Is(err, merchant.ErrInvalidPageToken) {
+		// Expired cursors restart at the first page. Do not mix rows from
+		// different traversals or keep restarting against a failing source.
+		return uc.readOutletPages(ctx, merchantID)
+	}
+
+	return outlets, err
+}
+
+func (uc *UseCase) readOutletPages(ctx context.Context, merchantID model.ExternalMerchantID) ([]merchant.OutletRef, error) {
+	const op = "merchantreferenceuc.readOutletPages"
 
 	const pageSize = 100
 	const maxPages = 1000
 	tokens := map[string]struct{}{}
-	seen := map[model.ExternalOutletID]struct{}{}
 	var (
-		token   string
-		outlets []merchant.OutletRef
+		token    string
+		previous string
+		outlets  []merchant.OutletRef
 	)
 	for range maxPages {
 		page, err := uc.reference.ListMerchantOutlets(ctx, merchantID, pageSize, token)
@@ -330,37 +339,39 @@ func (uc *UseCase) listAllOutlets(
 		}
 
 		if len(page.Outlets) > pageSize {
-			return nil, fmt.Errorf("%s: oversized outlet page: %w", op, merchant.ErrBlocked)
+			return nil, fmt.Errorf("%s: oversized outlet page: %w", op, merchant.ErrProtocolFailure)
 		}
 
 		for _, outlet := range page.Outlets {
 			if outlet.MerchantID != merchantID || outlet.OutletID.IsZero() || !outlet.ValidVersions() {
-				return nil, fmt.Errorf("%s: invalid outlet in page: %w", op, merchant.ErrBlocked)
+				return nil, fmt.Errorf("%s: invalid outlet in page: %w", op, merchant.ErrProtocolFailure)
 			}
 
-			if _, exists := seen[outlet.OutletID]; exists {
-				return nil, fmt.Errorf("%s: duplicate outlet in pages: %w", op, merchant.ErrBlocked)
+			current := outlet.OutletID.String()
+			if current <= previous {
+				return nil, fmt.Errorf("%s: duplicate or out-of-order outlet: %w", op, merchant.ErrProtocolFailure)
 			}
 
-			seen[outlet.OutletID] = struct{}{}
+			previous = current
 			outlets = append(outlets, outlet)
 		}
 		if page.NextPageToken == "" {
-			slices.SortFunc(outlets, func(a, b merchant.OutletRef) int {
-				return strings.Compare(a.OutletID.String(), b.OutletID.String())
-			})
 			return outlets, nil
 		}
 
+		if len(page.Outlets) == 0 {
+			return nil, fmt.Errorf("%s: cursor without outlet rows: %w", op, merchant.ErrProtocolFailure)
+		}
+
 		if _, exists := tokens[page.NextPageToken]; exists {
-			return nil, fmt.Errorf("%s: repeated page token: %w", op, merchant.ErrBlocked)
+			return nil, fmt.Errorf("%s: repeated page token: %w", op, merchant.ErrProtocolFailure)
 		}
 
 		tokens[page.NextPageToken] = struct{}{}
 		token = page.NextPageToken
 	}
 
-	return nil, fmt.Errorf("%s: page limit exceeded: %w", op, merchant.ErrBlocked)
+	return nil, fmt.Errorf("%s: page limit exceeded: %w", op, merchant.ErrProtocolFailure)
 }
 
 // requireCurrentReferences fences the final projection commit against all known
@@ -368,13 +379,12 @@ func (uc *UseCase) listAllOutlets(
 func (uc *UseCase) requireCurrentReferences(
 	ctx context.Context,
 	tx repo.Tx,
-	input LifecycleInput,
 	merchantRef merchant.MerchantRef,
 	outlets []merchant.OutletRef,
 ) error {
 	const op = "merchantreferenceuc.requireCurrentReferences"
 	q := uc.versions.Tx(tx)
-	floor, err := q.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: input.MerchantID, Version: merchantRef.AggregateVersion})
+	floor, err := q.Observe(ctx, merchantRef.VersionObservation())
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
@@ -396,7 +406,6 @@ func (uc *UseCase) requireCurrentReferences(
 // dimension is stale. Failed projection updates cannot erase known versions.
 func (uc *UseCase) recordReferenceKnowledge(
 	ctx context.Context,
-	input LifecycleInput,
 	merchantRef merchant.MerchantRef,
 	outlets []merchant.OutletRef,
 ) error {
@@ -405,7 +414,7 @@ func (uc *UseCase) recordReferenceKnowledge(
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			q := uc.versions.Tx(tx)
-			floor, err := q.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: input.MerchantID, Version: merchantRef.AggregateVersion})
+			floor, err := q.Observe(ctx, merchantRef.VersionObservation())
 			if err != nil {
 				return err
 			}

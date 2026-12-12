@@ -26,9 +26,10 @@ type key struct {
 }
 
 type row struct {
-	version, eventVersion int64
-	fingerprint           string
-	request               model.MerchantParticipationRequestID
+	version, eventVersion, referenceVersion int64
+	fingerprint                             string
+	referenceFingerprint                    string
+	request                                 model.MerchantParticipationRequestID
 }
 
 // New constructs an empty version-floor test double.
@@ -60,7 +61,21 @@ func (s *Store) Observe(_ context.Context, observation repo.MerchantReferenceVer
 		r.request = observation.RequestID
 	}
 
-	r.version = max(r.version, observation.Version)
+	if observation.ReferenceFingerprint != "" {
+		if observation.Version == r.referenceVersion && observation.ReferenceFingerprint != r.referenceFingerprint {
+			return 0, repo.ErrMerchantReferenceConflict
+		}
+
+		if observation.Version > r.referenceVersion {
+			r.referenceVersion = observation.Version
+			r.referenceFingerprint = observation.ReferenceFingerprint
+		}
+	}
+
+	if observation.EventFingerprint == "" {
+		r.version = max(r.version, observation.Version)
+	}
+
 	s.rows[k] = r
 	return r.version, nil
 }

@@ -143,9 +143,19 @@ func (uc *UseCase) changeParticipationStatus(ctx context.Context, input Activati
 					return ReviewOutput{}, cerr.Conflict(fmt.Errorf("activation requires a current selling outlet for the approved merchant"))
 				}
 
+				if profile.AggregateVersion > reference.AggregateVersion ||
+					(profile.AggregateVersion == reference.AggregateVersion && profile.ExternalSubjectID != nil &&
+						*profile.ExternalSubjectID != reference.contractingSubjectID) {
+					return ReviewOutput{}, cerr.Conflict(model.ErrMerchantAgreementAttributionMismatch)
+				}
+
 				agreement, err := uc.requireCooperation(ctx, tx, profile.ID)
 				if err != nil {
 					return ReviewOutput{}, err
+				}
+
+				if err := model.RequireMerchantAgreementAttribution(agreement.PartySnapshot, profile.ExternalMerchantID, reference.contractingSubjectID); err != nil {
+					return ReviewOutput{}, cerr.Conflict(err)
 				}
 
 				versionsQ := uc.versions.Tx(tx)

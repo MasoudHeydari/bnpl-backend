@@ -190,7 +190,13 @@ func (uc *UseCase) loadProfileStatus(
 ) error {
 	const op = "merchantparticipationuc.UseCase.loadProfileStatus"
 
-	err := uc.loadAgreementStatus(ctx, tx, profile.ID, auth, &out.Agreement)
+	err := uc.loadAgreementStatus(
+		ctx,
+		tx,
+		profile,
+		auth,
+		out,
+	)
 	if err != nil {
 		return err
 	}
@@ -274,53 +280,82 @@ func (uc *UseCase) loadProfileStatus(
 func (uc *UseCase) loadAgreementStatus(
 	ctx context.Context,
 	tx repo.Tx,
-	profile model.MerchantProfileID,
+	profile model.MerchantProfile,
 	auth permission.AuthContext,
-	out *AgreementSummary,
+	out *StatusOutput,
 ) error {
 	const op = "merchantparticipationuc.UseCase.loadAgreementStatus"
 
 	q := uc.agreements.Tx(tx)
 	at := uc.clock.Now().UTC()
-	head, err := q.FindEffectiveForMerchant(ctx, profile, model.MerchantCooperationAgreementType, at)
+	head, err := q.FindEffectiveForMerchant(ctx, profile.ID, model.MerchantCooperationAgreementType, at)
 	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return fmt.Errorf("%s: load effective agreement: %w", op, err)
 	}
 
 	if err == nil {
-		out.Status = head.Status
+		out.Agreement.Status = head.Status
 	}
 
 	if err == nil && head.IsEffectiveAt(at) && head.GoverningSince != nil && strings.TrimSpace(head.DocumentStorageKey) != "" {
-		acceptances, err := q.ListAcceptances(ctx, head.ID)
-		if err != nil {
-			return fmt.Errorf("%s: load agreement acceptances: %w", op, err)
-		}
+		if blocker := agreementAttributionBlocker(head, profile); blocker != "" {
+			out.addBlocker(blocker)
+		} else {
+			acceptances, err := q.ListAcceptances(ctx, head.ID)
+			if err != nil {
+				return fmt.Errorf("%s: load agreement acceptances: %w", op, err)
+			}
 
-		out.Effective = head.HasRequiredAcceptances(acceptances)
+			out.Agreement.Effective = head.HasRequiredAcceptances(acceptances)
+		}
 	}
 
 	pending, err := q.List(ctx, repo.AgreementListFilter{
 		AgreementType:     model.MerchantCooperationAgreementType,
 		Status:            model.PendingAcceptanceAgreementStatus,
-		MerchantProfileID: &profile,
+		MerchantProfileID: &profile.ID,
 	})
 	if err != nil {
 		return fmt.Errorf("%s: load pending agreement: %w", op, err)
 	}
 
 	if len(pending) > 0 {
-		out.AcceptanceRequired = true
-		if auth.HasAnyPermission(permission.AgreementsReadMerchant, permission.AgreementsAcceptMerchant) {
-			out.PendingAgreementID = &pending[0].ID
+		candidate := pending[0]
+		if blocker := agreementAttributionBlocker(candidate, profile); blocker != "" {
+			out.addBlocker(blocker)
+		} else {
+			out.Agreement.AcceptanceRequired = true
+			if auth.HasAnyPermission(permission.AgreementsReadMerchant, permission.AgreementsAcceptMerchant) {
+				out.Agreement.PendingAgreementID = &candidate.ID
+			}
 		}
 
-		if out.Status == "" {
-			out.Status = pending[0].Status
+		if out.Agreement.Status == "" {
+			out.Agreement.Status = candidate.Status
 		}
 	}
 
 	return nil
+}
+
+func agreementAttributionBlocker(agreement model.Agreement, profile model.MerchantProfile) string {
+	err := model.CheckLocalMerchantAgreementAttribution(agreement.PartySnapshot, profile)
+	switch {
+	case err == nil:
+		return ""
+
+	case errors.Is(err, model.ErrMerchantAgreementAttributionMismatch):
+		return "AGREEMENT_CONTRACTING_SUBJECT_MISMATCH"
+
+	case errors.Is(err, model.ErrMerchantAgreementCurrentSubjectUnconfirmed):
+		return "MERCHANT_CONTRACTING_SUBJECT_UNCONFIRMED"
+
+	case errors.Is(err, model.ErrMerchantAgreementLocalReferenceStale):
+		return "MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE"
+
+	default:
+		return "AGREEMENT_LEGAL_ATTRIBUTION_UNCONFIRMED"
+	}
 }
 
 func (uc *UseCase) loadFinancingStatus(
@@ -429,5 +464,11 @@ func (out *StatusOutput) addParticipationBlockers() {
 }
 
 func (out *StatusOutput) addBlocker(code string) {
+	for _, blocker := range out.Blockers {
+		if blocker.Code == code {
+			return
+		}
+	}
+
 	out.Blockers = append(out.Blockers, StatusBlocker{Code: code})
 }

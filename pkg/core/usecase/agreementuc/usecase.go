@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -15,6 +16,8 @@ import (
 // UseCase manages agreement templates, agreements, and signer acceptances.
 type UseCase struct {
 	generationSource   GenerationSource
+	merchantReference  merchant.ReferenceClient
+	merchantVersions   repo.MerchantReferenceVersions
 	pool               repo.Pool
 	agreements         repo.Agreement
 	guaranteeAccounts  repo.GuaranteeCreditAccount
@@ -49,6 +52,8 @@ func New(
 	merchantProfiles repo.MerchantProfile,
 	commandReceipts repo.CommandReceipts,
 	generationSource GenerationSource,
+	merchantReference merchant.ReferenceClient,
+	merchantVersions repo.MerchantReferenceVersions,
 ) (*UseCase, error) {
 	const op = "agreementuc.New"
 
@@ -104,6 +109,14 @@ func New(
 		return nil, fmt.Errorf("%s: agreement generation source is required", op)
 	}
 
+	if merchantReference == nil {
+		return nil, fmt.Errorf("%s: merchant reference client is required", op)
+	}
+
+	if merchantVersions == nil {
+		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
+	}
+
 	if env == model.ProductionRuntimeEnvironment && objectstorage.IsDisabled(store) {
 		return nil, fmt.Errorf("%s: a disabled object store is not allowed in production", op)
 	}
@@ -112,6 +125,8 @@ func New(
 		merchantProfiles:   merchantProfiles,
 		commandReceipts:    commandReceipts,
 		generationSource:   generationSource,
+		merchantReference:  merchantReference,
+		merchantVersions:   merchantVersions,
 		pool:               pool,
 		agreements:         agreements,
 		guaranteeAccounts:  guaranteeAccounts,

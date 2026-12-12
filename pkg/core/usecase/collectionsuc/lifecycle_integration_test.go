@@ -173,7 +173,7 @@ func newCollectionsFixture(t *testing.T, locations ...*time.Location) *collectio
 ) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
 SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, customer, uuid.New(), uuid.New())
 		exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'test','active','low',12,'IR')`, merchant, uuid.New())
-		exec(t, agreementfixture.InsertMerchantAgreementSQL, merchant, agreementID)
+		exec(t, agreementfixture.InsertHistoricalMerchantAgreementSQL, merchant, agreementID)
 		// Installment/contract lineage must reference a Checkout Policy so
 		// repaymentreminderuc can resolve Reminder.LeadDays. Collections
 		// restriction decisions are created later by AssessCustomer.
@@ -706,6 +706,9 @@ func (f *collectionsFixture) settlement(t *testing.T, customer model.CustomerID,
 func TestPostgreSQLCollections_PaymentResultConcurrencyAndPromptRecovery(t *testing.T) {
 	f := newCollectionsFixture(t)
 	customer, installment := f.seed(t)
+	// Historical obligations have no frozen official Merchant Legal attribution.
+	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM agreements a
+		JOIN contracts c ON c.agreement_id=a.id WHERE c.customer_id=$1 AND a.party_snapshot='{}'::jsonb`, customer))
 	// Financial settlement predates the new default boundary; delivery is delayed.
 	paidAt := (model.Installment{DueAt: f.now.Add(-73 * time.Hour), GracePeriodDays: 2}).OverdueEligibleAt(time.UTC).Add(-time.Minute)
 	result, input := f.settlement(t, customer, installment, paidAt, 100)

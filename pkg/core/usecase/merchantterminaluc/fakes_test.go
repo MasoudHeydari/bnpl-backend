@@ -541,8 +541,8 @@ func (f *fakeOutlets) UpsertReferenceProjection(context.Context, model.MerchantP
 
 type allowReference struct{}
 
-func (allowReference) GetMerchant(context.Context, model.ExternalMerchantID) (extmerchant.MerchantRef, error) {
-	return extmerchant.MerchantRef{}, nil
+func (allowReference) GetMerchant(_ context.Context, id model.ExternalMerchantID) (extmerchant.MerchantRef, error) {
+	return extmerchant.MerchantRef{MerchantID: id, CommercialStatus: extmerchant.OperationalStatusActive, AggregateVersion: 1}, nil
 }
 func (allowReference) GetOutlet(_ context.Context, merchantID model.ExternalMerchantID, outletID model.ExternalOutletID) (extmerchant.OutletRef, error) {
 	return extmerchant.OutletRef{

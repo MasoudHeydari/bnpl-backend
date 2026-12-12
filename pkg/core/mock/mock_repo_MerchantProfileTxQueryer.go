@@ -40,8 +40,8 @@ func (_m *MerchantProfileTxQueryer) EXPECT() *MerchantProfileTxQueryer_Expecter 
 }
 
 // ApplyReferenceProjection provides a mock function for the type MerchantProfileTxQueryer
-func (_mock *MerchantProfileTxQueryer) ApplyReferenceProjection(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, commercialStatus model.MerchantCommercialStatus, aggregateVersion int64, updatedAt time.Time) (bool, error) {
-	ret := _mock.Called(ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)
+func (_mock *MerchantProfileTxQueryer) ApplyReferenceProjection(ctx context.Context, merchantID model.ExternalMerchantID, contractingSubjectID *model.ExternalSubjectID, displayName string, commercialStatus model.MerchantCommercialStatus, aggregateVersion int64, updatedAt time.Time) (bool, error) {
+	ret := _mock.Called(ctx, merchantID, contractingSubjectID, displayName, commercialStatus, aggregateVersion, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ApplyReferenceProjection")
@@ -49,16 +49,16 @@ func (_mock *MerchantProfileTxQueryer) ApplyReferenceProjection(ctx context.Cont
 
 	var r0 bool
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, model.MerchantCommercialStatus, int64, time.Time) (bool, error)); ok {
-		return returnFunc(ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, *model.ExternalSubjectID, string, model.MerchantCommercialStatus, int64, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, merchantID, contractingSubjectID, displayName, commercialStatus, aggregateVersion, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, string, model.MerchantCommercialStatus, int64, time.Time) bool); ok {
-		r0 = returnFunc(ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, *model.ExternalSubjectID, string, model.MerchantCommercialStatus, int64, time.Time) bool); ok {
+		r0 = returnFunc(ctx, merchantID, contractingSubjectID, displayName, commercialStatus, aggregateVersion, updatedAt)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, string, model.MerchantCommercialStatus, int64, time.Time) error); ok {
-		r1 = returnFunc(ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, *model.ExternalSubjectID, string, model.MerchantCommercialStatus, int64, time.Time) error); ok {
+		r1 = returnFunc(ctx, merchantID, contractingSubjectID, displayName, commercialStatus, aggregateVersion, updatedAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -73,15 +73,16 @@ type MerchantProfileTxQueryer_ApplyReferenceProjection_Call struct {
 // ApplyReferenceProjection is a helper method to define mock.On call
 //   - ctx context.Context
 //   - merchantID model.ExternalMerchantID
+//   - contractingSubjectID *model.ExternalSubjectID
 //   - displayName string
 //   - commercialStatus model.MerchantCommercialStatus
 //   - aggregateVersion int64
 //   - updatedAt time.Time
-func (_e *MerchantProfileTxQueryer_Expecter) ApplyReferenceProjection(ctx any, merchantID any, displayName any, commercialStatus any, aggregateVersion any, updatedAt any) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
-	return &MerchantProfileTxQueryer_ApplyReferenceProjection_Call{Call: _e.mock.On("ApplyReferenceProjection", ctx, merchantID, displayName, commercialStatus, aggregateVersion, updatedAt)}
+func (_e *MerchantProfileTxQueryer_Expecter) ApplyReferenceProjection(ctx any, merchantID any, contractingSubjectID any, displayName any, commercialStatus any, aggregateVersion any, updatedAt any) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
+	return &MerchantProfileTxQueryer_ApplyReferenceProjection_Call{Call: _e.mock.On("ApplyReferenceProjection", ctx, merchantID, contractingSubjectID, displayName, commercialStatus, aggregateVersion, updatedAt)}
 }
 
-func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, commercialStatus model.MerchantCommercialStatus, aggregateVersion int64, updatedAt time.Time)) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
+func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, contractingSubjectID *model.ExternalSubjectID, displayName string, commercialStatus model.MerchantCommercialStatus, aggregateVersion int64, updatedAt time.Time)) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -91,21 +92,25 @@ func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) Run(run func(c
 		if args[1] != nil {
 			arg1 = args[1].(model.ExternalMerchantID)
 		}
-		var arg2 string
+		var arg2 *model.ExternalSubjectID
 		if args[2] != nil {
-			arg2 = args[2].(string)
+			arg2 = args[2].(*model.ExternalSubjectID)
 		}
-		var arg3 model.MerchantCommercialStatus
+		var arg3 string
 		if args[3] != nil {
-			arg3 = args[3].(model.MerchantCommercialStatus)
+			arg3 = args[3].(string)
 		}
-		var arg4 int64
+		var arg4 model.MerchantCommercialStatus
 		if args[4] != nil {
-			arg4 = args[4].(int64)
+			arg4 = args[4].(model.MerchantCommercialStatus)
 		}
-		var arg5 time.Time
+		var arg5 int64
 		if args[5] != nil {
-			arg5 = args[5].(time.Time)
+			arg5 = args[5].(int64)
+		}
+		var arg6 time.Time
+		if args[6] != nil {
+			arg6 = args[6].(time.Time)
 		}
 		run(
 			arg0,
@@ -114,6 +119,7 @@ func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) Run(run func(c
 			arg3,
 			arg4,
 			arg5,
+			arg6,
 		)
 	})
 	return _c
@@ -124,7 +130,7 @@ func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) Return(applied
 	return _c
 }
 
-func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, displayName string, commercialStatus model.MerchantCommercialStatus, aggregateVersion int64, updatedAt time.Time) (bool, error)) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
+func (_c *MerchantProfileTxQueryer_ApplyReferenceProjection_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, contractingSubjectID *model.ExternalSubjectID, displayName string, commercialStatus model.MerchantCommercialStatus, aggregateVersion int64, updatedAt time.Time) (bool, error)) *MerchantProfileTxQueryer_ApplyReferenceProjection_Call {
 	_c.Call.Return(run)
 	return _c
 }

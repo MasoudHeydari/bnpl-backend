@@ -31,16 +31,23 @@ type fakeProfileTx struct {
 func (f *fakeProfileTx) ApplyReferenceProjection(
 	_ context.Context,
 	merchantID model.ExternalMerchantID,
+	contractingSubjectID *model.ExternalSubjectID,
 	displayName string,
 	commercialStatus model.MerchantCommercialStatus,
 	aggregateVersion int64,
 	updatedAt time.Time,
 ) (bool, error) {
-	if f.profile.ExternalMerchantID != merchantID || f.profile.AggregateVersion >= aggregateVersion {
+	if f.profile.ExternalMerchantID != merchantID || f.profile.AggregateVersion > aggregateVersion ||
+		(f.profile.AggregateVersion == aggregateVersion && (f.profile.ExternalSubjectID != nil || contractingSubjectID == nil ||
+			f.profile.DisplayName != displayName || f.profile.CommercialStatus != commercialStatus)) {
 		return false, nil
 	}
 
 	f.applied++
+	if contractingSubjectID != nil {
+		f.profile.ExternalSubjectID = contractingSubjectID
+	}
+
 	f.profile.DisplayName = displayName
 	f.profile.CommercialStatus = commercialStatus
 	f.profile.AggregateVersion = aggregateVersion
@@ -288,10 +295,10 @@ func TestProcessMerchantLifecycleStaleVersionLeavesProfileUntouched(t *testing.T
 
 func TestMapMerchantCommercialStatusRejectsUnknown(t *testing.T) {
 	_, err := mapMerchantCommercialStatus(merchant.OperationalStatusUnspecified)
-	require.Error(t, err)
+	require.ErrorIs(t, err, merchant.ErrProtocolFailure)
 }
 
-func TestMerchantLifecycleRejectsReferenceBehindEvent(t *testing.T) {
+func TestMerchantLifecycleDoesNotUseLegacyEventAsOfficialVersion(t *testing.T) {
 	t.Parallel()
 	h := newProjectionHarness(t, model.ActiveMerchantStatus)
 	h.reference.EXPECT().GetMerchant(testifymock.Anything, h.merchantID).Return(merchant.MerchantRef{
@@ -301,9 +308,61 @@ func TestMerchantLifecycleRejectsReferenceBehindEvent(t *testing.T) {
 		MerchantID: h.merchantID, AggregateVersion: 12,
 		Event: model.InboxEvent{EventID: uuid.NewString(), SourceService: "merchant", PayloadFingerprint: "event-12"},
 	})
-	require.ErrorIs(t, err, repo.ErrStaleMerchantReference)
-	require.Zero(t, h.profile.applied)
+	require.NoError(t, err)
+	require.Equal(t, 1, h.profile.applied)
 	floor, err := h.uc.versions.Tx(nil).Observe(context.Background(), repo.MerchantReferenceVersion{MerchantID: h.merchantID, Version: 11})
 	require.NoError(t, err)
-	require.EqualValues(t, 12, floor)
+	require.EqualValues(t, 11, floor)
+}
+
+func TestListAllOutletsRestartsExpiredCursorWithoutMixingPages(t *testing.T) {
+	ctx := context.Background()
+	merchantID := model.ExternalMerchantID(uuid.New())
+	first := merchant.OutletRef{
+		MerchantID: merchantID, OutletID: model.ExternalOutletID(uuid.MustParse("10000000-0000-4000-8000-000000000001")),
+		AggregateVersion: 1, Versions: merchant.ReferenceVersions{OutletAggregateVersion: 1},
+	}
+	second := first
+	second.OutletID = model.ExternalOutletID(uuid.MustParse("20000000-0000-4000-8000-000000000002"))
+
+	t.Run("discard interrupted traversal", func(t *testing.T) {
+		ref := mock.NewMerchantReferenceClient(t)
+		ref.EXPECT().ListMerchantOutlets(ctx, merchantID, uint32(100), "").Return(merchant.ListOutletsResult{
+			Outlets: []merchant.OutletRef{first}, NextPageToken: "expired",
+		}, nil).Once()
+		ref.EXPECT().ListMerchantOutlets(ctx, merchantID, uint32(100), "expired").Return(merchant.ListOutletsResult{}, merchant.ErrInvalidPageToken).Once()
+		ref.EXPECT().ListMerchantOutlets(ctx, merchantID, uint32(100), "").Return(merchant.ListOutletsResult{
+			Outlets: []merchant.OutletRef{second},
+		}, nil).Once()
+		uc := &UseCase{reference: ref}
+		outlets, err := uc.listAllOutlets(ctx, merchantID)
+		require.NoError(t, err)
+		require.Equal(t, []merchant.OutletRef{second}, outlets)
+	})
+
+	t.Run("reject out of order across pages", func(t *testing.T) {
+		ref := mock.NewMerchantReferenceClient(t)
+		ref.EXPECT().ListMerchantOutlets(ctx, merchantID, uint32(100), "").Return(merchant.ListOutletsResult{
+			Outlets: []merchant.OutletRef{second}, NextPageToken: "next",
+		}, nil).Once()
+		ref.EXPECT().ListMerchantOutlets(ctx, merchantID, uint32(100), "next").Return(merchant.ListOutletsResult{
+			Outlets: []merchant.OutletRef{first},
+		}, nil).Once()
+		uc := &UseCase{reference: ref}
+		outlets, err := uc.listAllOutlets(ctx, merchantID)
+		require.ErrorIs(t, err, merchant.ErrProtocolFailure)
+		require.Nil(t, outlets)
+	})
+
+	t.Run("restart only once", func(t *testing.T) {
+		ref := mock.NewMerchantReferenceClient(t)
+		ref.EXPECT().ListMerchantOutlets(ctx, merchantID, uint32(100), "").Return(merchant.ListOutletsResult{
+			Outlets: []merchant.OutletRef{first}, NextPageToken: "expired",
+		}, nil).Twice()
+		ref.EXPECT().ListMerchantOutlets(ctx, merchantID, uint32(100), "expired").Return(merchant.ListOutletsResult{}, merchant.ErrInvalidPageToken).Twice()
+		uc := &UseCase{reference: ref}
+		outlets, err := uc.listAllOutlets(ctx, merchantID)
+		require.ErrorIs(t, err, merchant.ErrInvalidPageToken)
+		require.Nil(t, outlets)
+	})
 }

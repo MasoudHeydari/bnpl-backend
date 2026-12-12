@@ -288,6 +288,25 @@ func (uc *UseCase) review(
 					return ReviewOutput{}, err
 				}
 
+				if !snapshot.contractingSubjectID.IsZero() {
+					profiles := uc.merchantProfile.Tx(tx)
+					_, err := profiles.ApplyReferenceProjection(ctx, request.ExternalMerchantID, &snapshot.contractingSubjectID,
+						snapshot.TradeName, model.ActiveMerchantCommercialStatus, snapshot.AggregateVersion, now)
+					if err != nil {
+						return ReviewOutput{}, fmt.Errorf("%s: project verified contracting subject: %w", op, err)
+					}
+
+					ensured, err = profiles.GetByID(ctx, ensured.ID)
+					if err != nil {
+						return ReviewOutput{}, fmt.Errorf("%s: read verified merchant binding: %w", op, err)
+					}
+
+					if ensured.AggregateVersion != snapshot.AggregateVersion || ensured.ExternalSubjectID == nil ||
+						*ensured.ExternalSubjectID != snapshot.contractingSubjectID {
+						return ReviewOutput{}, cerr.Conflict(fmt.Errorf("%s: contracting subject binding conflicts with the merchant profile", op))
+					}
+				}
+
 				profile = &ensured
 				profileID = &ensured.ID
 			}

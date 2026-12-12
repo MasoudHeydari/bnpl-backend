@@ -17,7 +17,15 @@ const legalAnnexHTML = `<section dir="rtl" lang="fa" style="page-break-before:al
 <p>شناسهٔ قرارداد: {{.Record.AgreementID}} • نسخهٔ الگو: {{.Record.TemplateVersion}} • نوع تغییر: {{.Record.ChangeKind}}
 {{if .Record.PredecessorID}} • قرارداد پیشین: {{.Record.PredecessorID}}{{end}}</p>
 <p>طرف صادرکننده: {{.Parties.Issuer.LegalName}} (شناسهٔ ثبتی {{.Parties.Issuer.RegistrationID}})</p>
-<p>طرف قرارداد: {{.Parties.Counterparty.LegalName}} (شناسهٔ ثبتی {{.Parties.Counterparty.RegistrationID}}؛ نسخهٔ دادهٔ مرجع {{.Parties.Counterparty.SourceRevision}})</p>
+<p>طرف قرارداد: {{.Parties.Counterparty.LegalName}}
+{{with .Parties.Counterparty.MerchantLegal}}
+{{if .NationalCode}} • کد ملی {{.NationalCode}}{{end}}
+{{if .NationalIdentifier}} • شناسهٔ ملی {{.NationalIdentifier}}{{end}}
+{{with .CompanyRegistrationNumber}} • شمارهٔ ثبت {{.}}{{end}}
+{{with .LegalAddress}} • نشانی {{.}}{{end}}
+{{with .PostalCode}} • کدپستی {{.}}{{end}}
+{{else}} (شناسهٔ ثبتی {{.Parties.Counterparty.RegistrationID}}؛ نسخهٔ دادهٔ مرجع {{.Parties.Counterparty.SourceRevision}})
+{{end}}</p>
 <p>از: {{if .Record.ValidFrom}}{{.Record.ValidFrom}}{{else}}تاریخ فعال&#8204;سازی{{end}}
  • تا: {{if .Record.ValidTo}}{{.Record.ValidTo}}{{else}}بدون تاریخ پایان تعیین&#8204;شده{{end}}
  • تعداد امضای لازم: {{.Record.RequiredAcceptanceCount}}</p>

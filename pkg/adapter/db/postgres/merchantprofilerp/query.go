@@ -167,12 +167,13 @@ func LockByMerchantID[Q postgres.Queryer](
 }
 
 // ApplyReferenceProjection updates Merchant-owned projection fields
-// (display_name, commercial_status) when aggregateVersion is newer. It never
-// writes the BNPL-owned status, funding, settlement, risk, or limit columns.
+// for newer versions. The same version may only fill a previously unknown
+// subject when all other persisted facts match.
 func ApplyReferenceProjection[Q postgres.Queryer](
 	ctx context.Context,
 	q Q,
 	merchantID model.ExternalMerchantID,
+	contractingSubjectID *model.ExternalSubjectID,
 	displayName string,
 	commercialStatus model.MerchantCommercialStatus,
 	aggregateVersion int64,
@@ -196,11 +197,14 @@ func ApplyReferenceProjection[Q postgres.Queryer](
 UPDATE merchant_profiles
 SET
 	display_name = $2,
+	external_subject_id = COALESCE($6, external_subject_id),
 	commercial_status = $3,
 	aggregate_version = $4,
 	updated_at = $5
 WHERE external_merchant_id = $1
-  AND aggregate_version < $4
+  AND (aggregate_version < $4 OR
+       (aggregate_version = $4 AND external_subject_id IS NULL AND $6::uuid IS NOT NULL
+        AND display_name = $2 AND commercial_status = $3))
 RETURNING` + merchantProfileColumns
 
 	_, err := postgres.QueryOne[model.MerchantProfile](
@@ -213,6 +217,7 @@ RETURNING` + merchantProfileColumns
 		commercialStatus,
 		aggregateVersion,
 		updatedAt,
+		contractingSubjectID,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {

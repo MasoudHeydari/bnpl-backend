@@ -4,6 +4,7 @@ package merchantadmission_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"strings"
@@ -67,16 +68,27 @@ func (signedTerms) RequireMerchantAgreementTerms(
 }
 
 type fixture struct {
-	ctx        context.Context
-	pool       *postgres.Pool
-	guard      *merchantadmission.Guard
-	allocation model.CheckoutDecisionAllocation
-	evidence   extmerchant.AdmissionEvidence
-	at         time.Time
-	terms      []byte
+	ctx           context.Context
+	pool          *postgres.Pool
+	guard         *merchantadmission.Guard
+	allocation    model.CheckoutDecisionAllocation
+	evidence      extmerchant.AdmissionEvidence
+	at            time.Time
+	terms         []byte
+	partySnapshot string
 }
 
 func setup(t testing.TB, channel model.PurchaseChannel) *fixture {
+	t.Helper()
+
+	return setupWithPartySnapshot(t, channel, nil)
+}
+
+func setupWithPartySnapshot(
+	t testing.TB,
+	channel model.PurchaseChannel,
+	alterSnapshot func(*model.AgreementPartySnapshot) string,
+) *fixture {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	t.Cleanup(cancel)
@@ -114,6 +126,16 @@ func setup(t testing.TB, channel model.PurchaseChannel) *fixture {
 	f.exec(t, agreementfixture.SeedTemplateSQL)
 	merchant := model.MerchantProfileID(uuid.New())
 	externalMerchant := model.ExternalMerchantID(uuid.New())
+	subject := model.ExternalSubjectID(uuid.New())
+	party, err := agreementfixture.MerchantPartySnapshot(externalMerchant, subject, 1, f.at.Add(-time.Hour))
+	require.NoError(t, err)
+	f.partySnapshot = string(party)
+	if alterSnapshot != nil {
+		var snapshot model.AgreementPartySnapshot
+		require.NoError(t, json.Unmarshal(party, &snapshot))
+		f.partySnapshot = alterSnapshot(&snapshot)
+	}
+
 	outlet := model.MerchantOutletID(uuid.New())
 	externalOutlet := model.ExternalOutletID(uuid.New())
 	plan := model.FinancingPlanID(uuid.MustParse("b2222222-2222-4222-8222-222222222201"))
@@ -131,8 +153,14 @@ func setup(t testing.TB, channel model.PurchaseChannel) *fixture {
 		Version: 1, PlanID: plan, ID: version, InstallmentCount: 3,
 		ScheduleJSON: merchanttermsfixture.ScheduleJSON(model.PayInInstallmentsCreditKind, 3, false),
 	}, channel))
-	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction)
-        VALUES($1,$2,'test','active','low',12,'IR')`, merchant.UUID(), externalMerchant.UUID())
+	f.exec(
+		t,
+		`INSERT INTO merchant_profiles(id,external_merchant_id,external_subject_id,display_name,status,risk_tier,max_tenure_months,jurisdiction,aggregate_version)
+        VALUES($1,$2,$3,'test','active','low',12,'IR',1)`,
+		merchant.UUID(),
+		externalMerchant.UUID(),
+		subject.UUID(),
+	)
 	f.exec(
 		t,
 		`INSERT INTO merchant_outlets(id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction)
@@ -161,7 +189,10 @@ func setup(t testing.TB, channel model.PurchaseChannel) *fixture {
 	)
 	f.exec(t, `UPDATE agreements SET status='active', governing_since=now() WHERE id=$1`, doc.UUID())
 	ref := referenceStub{
-		merchant: extmerchant.MerchantRef{MerchantID: externalMerchant, AggregateVersion: 1, CommercialStatus: extmerchant.OperationalStatusActive},
+		merchant: extmerchant.MerchantRef{
+			MerchantID: externalMerchant, ContractingSubjectID: subject,
+			AggregateVersion: 1, CommercialStatus: extmerchant.OperationalStatusActive,
+		},
 		outlet: extmerchant.OutletRef{
 			MerchantID: externalMerchant, OutletID: externalOutlet, AggregateVersion: 1,
 			Versions: extmerchant.ReferenceVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1},
@@ -216,7 +247,6 @@ func (f *fixture) seedSignedAgreement(t testing.TB, e sqlExecutor, id model.Agre
 
 	actor := agreementfixture.SeedActorSubjectID
 	digest := strings.Repeat("a", 64)
-	party := `{"schema":1,"name":"Test Merchant","counterparty":{"legal_name":"Test Merchant","registration_id":"T1","external_id":"m","source":"fixture","source_revision":1},"issuer":{"legal_name":"Test Issuer","registration_id":"T2","external_id":"i","source":"fixture","source_revision":1}}`
 	_, err := e.Exec(
 		f.ctx,
 		`INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,merchant_profile_id,
@@ -227,7 +257,7 @@ func (f *fixture) seedSignedAgreement(t testing.TB, e sqlExecutor, id model.Agre
 		f.allocation.MerchantProfileID.UUID(),
 		kind,
 		prior,
-		party,
+		f.partySnapshot,
 		string(f.terms),
 		actor,
 		issued,

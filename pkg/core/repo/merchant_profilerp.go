@@ -64,15 +64,13 @@ type MerchantProfileTxQueryer interface {
 		merchantID model.ExternalMerchantID,
 	) (model.MerchantProfile, error)
 
-	// ApplyReferenceProjection updates display_name, commercial_status,
-	// aggregate_version, and updated_at when aggregateVersion is strictly newer
-	// than the stored version. It never writes the BNPL-owned status, funding,
-	// settlement, risk, or limit fields. Older or equal versions are ignored
-	// (no error). Returns false when no row was updated (missing profile or
-	// stale version).
+	// ApplyReferenceProjection updates only Merchant-owned facts for a newer
+	// version. A missing subject may be filled by matching same-version facts;
+	// a known subject cannot be overwritten at the same version.
 	ApplyReferenceProjection(
 		ctx context.Context,
 		merchantID model.ExternalMerchantID,
+		contractingSubjectID *model.ExternalSubjectID,
 		displayName string,
 		commercialStatus model.MerchantCommercialStatus,
 		aggregateVersion int64,

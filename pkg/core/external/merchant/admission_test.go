@@ -16,6 +16,10 @@ type outletReferenceClient struct {
 	outlet merchant.OutletRef
 }
 
+func (c outletReferenceClient) GetMerchant(_ context.Context, id model.ExternalMerchantID) (merchant.MerchantRef, error) {
+	return merchant.MerchantRef{MerchantID: id, CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 2}, nil
+}
+
 func (c outletReferenceClient) GetOutlet(
 	context.Context,
 	model.ExternalMerchantID,
@@ -100,7 +104,7 @@ func TestAdmitNewCheckoutUsesCommercialFactsOnly(t *testing.T) {
 		require.ErrorIs(t, err, merchant.ErrNewCheckoutNotAllowed)
 	})
 
-	t.Run("incoherent versions are denied", func(t *testing.T) {
+	t.Run("incoherent versions are a protocol failure", func(t *testing.T) {
 		t.Parallel()
 
 		outlet := admissibleOutlet(merchantID, outletID)
@@ -113,7 +117,7 @@ func TestAdmitNewCheckoutUsesCommercialFactsOnly(t *testing.T) {
 			outletID,
 			model.OnlinePurchaseChannel,
 		)
-		require.ErrorIs(t, err, merchant.ErrNewCheckoutNotAllowed)
+		require.ErrorIs(t, err, merchant.ErrProtocolFailure)
 	})
 }
 
@@ -226,6 +230,52 @@ func TestPaymentLinkOutletDoesNotInheritOnlineOrPOSRequirements(t *testing.T) {
 				require.NoError(t, err)
 				require.True(t, evidence.Covers(merchantID, outletID))
 			}
+		})
+	}
+}
+
+func TestCommercialAdmissionRejectsMalformedOutletWithoutBusinessDenial(t *testing.T) {
+	t.Parallel()
+
+	mid := model.ExternalMerchantID(uuid.New())
+	oid := model.ExternalOutletID(uuid.New())
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(*merchant.OutletRef)
+	}{
+		{
+			name:   "identity mismatch",
+			mutate: func(r *merchant.OutletRef) { r.OutletID = model.ExternalOutletID(uuid.New()) },
+		},
+		{
+			name:   "invalid status",
+			mutate: func(r *merchant.OutletRef) { r.Status = "" },
+		},
+		{
+			name:   "invalid version",
+			mutate: func(r *merchant.OutletRef) { r.AggregateVersion = 0 },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			outlet := admissibleOutlet(mid, oid)
+			tc.mutate(&outlet)
+			client := outletReferenceClient{outlet: outlet}
+
+			e, err := merchant.AdmitNewCheckout(
+				ctx,
+				client,
+				mid,
+				oid,
+				model.OnlinePurchaseChannel,
+			)
+			require.ErrorIs(t, err, merchant.ErrProtocolFailure)
+			require.Zero(t, e)
+
+			e, err = merchant.AdmitTerminalSetup(ctx, client, mid, oid)
+			require.ErrorIs(t, err, merchant.ErrProtocolFailure)
+			require.Zero(t, e)
 		})
 	}
 }

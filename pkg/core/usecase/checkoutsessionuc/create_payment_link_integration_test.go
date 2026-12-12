@@ -33,6 +33,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/merchantpaymentlink"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 )
 
 func TestPostgreSQLPaymentLinkCheckoutConcurrentReplay(t *testing.T) {
@@ -370,9 +371,10 @@ func (r paymentLinkIntegrationReference) GetMerchant(
 	merchant model.ExternalMerchantID,
 ) (extmerchant.MerchantRef, error) {
 	return extmerchant.MerchantRef{
-		MerchantID:       merchant,
-		CommercialStatus: extmerchant.OperationalStatusActive,
-		AggregateVersion: r.facts.Versions.MerchantAggregateVersion,
+		MerchantID:           merchant,
+		ContractingSubjectID: agreementfixture.ContractingSubjectID,
+		CommercialStatus:     extmerchant.OperationalStatusActive,
+		AggregateVersion:     r.facts.Versions.MerchantAggregateVersion,
 	}, nil
 }
 

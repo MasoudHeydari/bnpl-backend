@@ -129,10 +129,11 @@ func (q txQueryer) LockByMerchantID(
 	return LockByMerchantID(ctx, q.Tx, merchantID)
 }
 
-// ApplyReferenceProjection updates projection fields when aggregateVersion is newer.
+// ApplyReferenceProjection updates Merchant-owned projection fields.
 func (q txQueryer) ApplyReferenceProjection(
 	ctx context.Context,
 	merchantID model.ExternalMerchantID,
+	contractingSubjectID *model.ExternalSubjectID,
 	displayName string,
 	commercialStatus model.MerchantCommercialStatus,
 	aggregateVersion int64,
@@ -142,6 +143,7 @@ func (q txQueryer) ApplyReferenceProjection(
 		ctx,
 		q.Tx,
 		merchantID,
+		contractingSubjectID,
 		displayName,
 		commercialStatus,
 		aggregateVersion,

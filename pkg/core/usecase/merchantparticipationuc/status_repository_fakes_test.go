@@ -92,3 +92,25 @@ func (q statusPlanQuery) GetByID(_ context.Context, id model.FinancingPlanID) (m
 func (q statusPlanQuery) GetVersion(_ context.Context, id model.FinancingPlanID, version model.FinancingPlanVersionID) (model.FinancingPlanVersion, error) {
 	return q.version(id, version), nil
 }
+
+type statusChannelRepo struct {
+	repo.MerchantPurchaseChannelEligibility
+	query statusChannelQuery
+}
+
+func (r statusChannelRepo) Tx(repo.Tx) repo.MerchantPurchaseChannelEligibilityTxQueryer {
+	return r.query
+}
+
+type statusChannelQuery struct {
+	repo.MerchantPurchaseChannelEligibilityTxQueryer
+	rows func(model.MerchantProfileID, model.EligibilityStatus) []model.MerchantPurchaseChannelEligibility
+}
+
+func (q statusChannelQuery) ListByMerchantProfileID(
+	_ context.Context,
+	id model.MerchantProfileID,
+	filter model.EligibilityStatus,
+) ([]model.MerchantPurchaseChannelEligibility, error) {
+	return q.rows(id, filter), nil
+}

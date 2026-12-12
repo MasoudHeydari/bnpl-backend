@@ -33,7 +33,8 @@ func (q txQueryer) Observe(ctx context.Context, observation repo.MerchantReferen
 	if observation.MerchantID.IsZero() || observation.Version < 0 ||
 		(!observation.Participation && observation.Version == 0) ||
 		(observation.Participation && !observation.OutletID.IsZero()) ||
-		(!observation.Participation && !observation.RequestID.IsZero()) {
+		(!observation.Participation && !observation.RequestID.IsZero()) ||
+		(observation.EventFingerprint != "" && observation.ReferenceFingerprint != "") {
 		return 0, fmt.Errorf("%s: invalid observation: %w", op, repo.ErrMerchantReferenceConflict)
 	}
 
@@ -53,20 +54,27 @@ func (q txQueryer) Observe(ctx context.Context, observation repo.MerchantReferen
 	const statement = `
 INSERT INTO merchant_reference_versions (
  aggregate_kind, aggregate_id, merchant_id, participation_request_id,
- version, event_version, event_fingerprint
+ version, event_version, event_fingerprint, reference_version, reference_fingerprint
 )
-VALUES ($1, $2, $3, $4, $5::bigint, CASE WHEN $6 = '' THEN 0::bigint ELSE $5::bigint END, $6)
+VALUES ($1, $2, $3, $4, CASE WHEN $6 = '' THEN $5::bigint ELSE 0::bigint END,
+ CASE WHEN $6 = '' THEN 0::bigint ELSE $5::bigint END, $6,
+ CASE WHEN $7 = '' THEN 0::bigint ELSE $5::bigint END, $7)
 ON CONFLICT (aggregate_kind, aggregate_id) DO UPDATE SET
  version = GREATEST(merchant_reference_versions.version, EXCLUDED.version),
  participation_request_id = COALESCE(merchant_reference_versions.participation_request_id, EXCLUDED.participation_request_id),
  event_version = GREATEST(merchant_reference_versions.event_version, EXCLUDED.event_version),
  event_fingerprint = CASE WHEN EXCLUDED.event_version > merchant_reference_versions.event_version
-  THEN EXCLUDED.event_fingerprint ELSE merchant_reference_versions.event_fingerprint END
+  THEN EXCLUDED.event_fingerprint ELSE merchant_reference_versions.event_fingerprint END,
+ reference_version = GREATEST(merchant_reference_versions.reference_version, EXCLUDED.reference_version),
+ reference_fingerprint = CASE WHEN EXCLUDED.reference_version > merchant_reference_versions.reference_version
+  THEN EXCLUDED.reference_fingerprint ELSE merchant_reference_versions.reference_fingerprint END
 WHERE merchant_reference_versions.merchant_id = EXCLUDED.merchant_id
  AND (merchant_reference_versions.participation_request_id IS NULL OR EXCLUDED.participation_request_id IS NULL
   OR merchant_reference_versions.participation_request_id = EXCLUDED.participation_request_id)
  AND (EXCLUDED.event_version = 0 OR EXCLUDED.event_version <> merchant_reference_versions.event_version
   OR EXCLUDED.event_fingerprint = merchant_reference_versions.event_fingerprint)
+ AND (EXCLUDED.reference_version = 0 OR EXCLUDED.reference_version <> merchant_reference_versions.reference_version
+  OR EXCLUDED.reference_fingerprint = merchant_reference_versions.reference_fingerprint)
 RETURNING version`
 	type versionRow struct {
 		Version int64 `db:"version"`
@@ -82,6 +90,7 @@ RETURNING version`
 		requestID,
 		observation.Version,
 		observation.EventFingerprint,
+		observation.ReferenceFingerprint,
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {

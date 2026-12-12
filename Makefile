@@ -19,6 +19,10 @@ ENTRYPOINT ?= deploy/bnpl/entrypoint.sh
 PROTO_DIR := proto
 PROTO_GEN_DIR := gen/proto
 PROTO_FILES := $(shell find $(PROTO_DIR) -name '*.proto')
+# Preserve provider-owned options; remap paths identically for both Go plugins.
+MERCHANT_REFERENCE_PROTO := parstis/merchant/reference/v1
+MERCHANT_REFERENCE_GO := github.com/parstis/bnpl-backend/gen/proto/$(MERCHANT_REFERENCE_PROTO)
+MERCHANT_REFERENCE_GO_MAPS := $(foreach f,merchant_reference merchant_legal_reference,M$(MERCHANT_REFERENCE_PROTO)/$(f).proto=$(MERCHANT_REFERENCE_GO))
 
 # Tool versions / runners
 GOLANGCI_LINT_VERSION ?= v2.12.2
@@ -157,9 +161,9 @@ proto: mkdir-gen
 		--proto_path=$(PROTO_DIR) \
 		--proto_path=/usr/include \
 		--go_out=$(PROTO_GEN_DIR) \
-		--go_opt=paths=source_relative \
+		--go_opt=paths=source_relative $(foreach m,$(MERCHANT_REFERENCE_GO_MAPS),--go_opt=$(m)) \
 		--go-grpc_out=$(PROTO_GEN_DIR) \
-		--go-grpc_opt=paths=source_relative \
+		--go-grpc_opt=paths=source_relative $(foreach m,$(MERCHANT_REFERENCE_GO_MAPS),--go-grpc_opt=$(m)) \
 		$(PROTO_FILES)
 
 .PHONY: mock

@@ -9,6 +9,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -114,6 +115,12 @@ func (uc *UseCase) applyLifecycle(
 		input.ReasonCodes = nil
 	}
 
+	var reference merchant.MerchantRef
+	var preflightErr error
+	if t.requireAcceptance {
+		reference, preflightErr = uc.prepareLifecycleActivation(ctx, input, t)
+	}
+
 	var output Output
 	var applied bool
 	err = uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -126,12 +133,17 @@ func (uc *UseCase) applyLifecycle(
 			input,
 			func() (Output, error) {
 				applied = true
+				if preflightErr != nil {
+					return Output{}, preflightErr
+				}
+
 				return uc.mutateLifecycle(
 					ctx,
 					tx,
 					input,
 					t,
 					reasonCodes,
+					reference,
 				)
 			},
 		)
@@ -152,6 +164,7 @@ func (uc *UseCase) mutateLifecycle(
 	input LifecycleInput,
 	t lifecycleTransition,
 	reasonCodes []string,
+	reference merchant.MerchantRef,
 ) (Output, error) {
 	agreementQ := uc.agreements.Tx(tx)
 	agreement, err := uc.lockAgreementForWrite(ctx, tx, input.AgreementID)
@@ -170,6 +183,12 @@ func (uc *UseCase) mutateLifecycle(
 
 	decisionType, outcome := model.RestrictionDecisionType, model.RestrictedDecisionOutcome
 	if t.requireAcceptance {
+		if agreement.AgreementType == model.MerchantCooperationAgreementType {
+			if err := uc.requireMerchantAttribution(ctx, tx, agreement, reference); err != nil {
+				return Output{}, err
+			}
+		}
+
 		accepted, err := agreementQ.ListAcceptances(ctx, agreement.ID)
 		if err != nil {
 			return Output{}, err

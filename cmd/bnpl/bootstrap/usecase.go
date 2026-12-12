@@ -999,9 +999,11 @@ func (a *App) NewUseCases() (UseCases, error) {
 	generationSource, err := agreementuc.NewAuthoritativeGenerationSource(
 		a.Pool,
 		a.Repos.MerchantProfile,
+		a.Repos.MerchantReferenceVersions,
 		a.Repos.BusinessPartner,
 		a.Repos.FinancingPlan,
-		a.External.MerchantReferenceClient,
+		admissionReference,
+		a.External.MerchantLegalReferenceClient,
 		a.External.IdentityOrganizationClient,
 		managedRuntime,
 		a.Config.Usecases.AgreementIssuer.PartyFacts(),
@@ -1028,6 +1030,8 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.MerchantProfile,
 		commandreceiptrp.New(),
 		generationSource,
+		admissionReference,
+		a.Repos.MerchantReferenceVersions,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct agreement use case: %w", op, err)

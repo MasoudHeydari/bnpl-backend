@@ -161,3 +161,7 @@ HTTP 200 with `[]`.
 
 Organizational payer settlement, broader merchant commercial BC backfill, and
 any reintroduction of Merchant-owned BNPL allow predicates as authorization.
+
+## Current legal identity and historical evidence
+
+New Agreement acceptance and activation use authoritative commercial Merchant evidence outside the transaction, then enforce the locked local party and durable version fence. Participation reuses its prepared Merchant/Outlet evidence and requires the immutable governing Agreement to match. The final origination fence rejects missing or mismatched legal attribution, regardless of earlier provisional offers. Issuance rechecks the injected clock after required locks and rejects at the exclusive expiry boundary. Snapshot-only reads report blocked readiness, not live settlement; protocol failure is technical, not commercial ineligibility. Authorized historical reads, completed receipts and committed obligations are unchanged. See [final remediation](../delivery/merchant-product-onboarding-final-remediation.md).

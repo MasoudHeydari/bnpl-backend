@@ -59,7 +59,7 @@ func (uc *UseCase) reconcileMerchant(ctx context.Context, merchantID model.Exter
 	}
 
 	if ref.MerchantID != merchantID || ref.AggregateVersion <= 0 {
-		return fmt.Errorf("%s: invalid merchant reference: %w", op, merchant.ErrBlocked)
+		return fmt.Errorf("%s: invalid merchant reference: %w", op, merchant.ErrProtocolFailure)
 	}
 
 	outlets, err := uc.listAllOutlets(ctx, merchantID)
@@ -68,7 +68,7 @@ func (uc *UseCase) reconcileMerchant(ctx context.Context, merchantID model.Exter
 	}
 
 	input := LifecycleInput{MerchantID: merchantID, InvalidateOutlets: true}
-	if err := uc.recordReferenceKnowledge(ctx, input, ref, outlets); err != nil {
+	if err := uc.recordReferenceKnowledge(ctx, ref, outlets); err != nil {
 		return err
 	}
 

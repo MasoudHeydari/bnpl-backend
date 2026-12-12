@@ -44,13 +44,14 @@ import (
 	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
 	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 type activeAdmissionReference struct{}
 
 func (activeAdmissionReference) GetMerchant(_ context.Context, mid model.ExternalMerchantID) (extmerchant.MerchantRef, error) {
-	return extmerchant.MerchantRef{MerchantID: mid, CommercialStatus: extmerchant.OperationalStatusActive, AggregateVersion: 1}, nil
+	return extmerchant.MerchantRef{MerchantID: mid, ContractingSubjectID: agreementfixture.ContractingSubjectID, CommercialStatus: extmerchant.OperationalStatusActive, AggregateVersion: 1}, nil
 }
 
 func (activeAdmissionReference) GetOutlet(_ context.Context, mid model.ExternalMerchantID, oid model.ExternalOutletID) (extmerchant.OutletRef, error) {
@@ -68,7 +69,7 @@ func (activeAdmissionReference) ListMerchantOutlets(context.Context, model.Exter
 type unusedFinalAdmissionTerms struct{}
 
 func (unusedFinalAdmissionTerms) RequireMerchantAgreementTerms(context.Context, repo.Tx, model.Agreement, model.PurchaseChannel, model.Currency, model.FinancingPlanVersion) error {
-	return errors.New("suspended merchant must not reach the terms gate")
+	return errors.New("denied merchant must not reach the terms gate")
 }
 
 func TestPostgreSQLPrepareCheckoutContractUsesFinalMerchantFence(t *testing.T) {
@@ -86,16 +87,38 @@ func TestPostgreSQLPrepareCheckoutContractUsesFinalMerchantFence(t *testing.T) {
 	} {
 		for _, channel := range channels {
 			t.Run(tc.name+"/"+string(channel), func(t *testing.T) {
-				assertPrepareCheckoutContractMerchantFence(t, tc.ref, channel)
+				assertPrepareCheckoutContractMerchantFence(t, tc.ref, channel, false)
 			})
 		}
 	}
 }
 
-func assertPrepareCheckoutContractMerchantFence(t *testing.T, ref policy.Ref, channel model.PurchaseChannel) {
+func TestPostgreSQLPrepareCheckoutContractRejectsHistoricalAgreementAttribution(t *testing.T) {
+	for _, channel := range []model.PurchaseChannel{
+		model.OnlinePurchaseChannel,
+		model.POSPurchaseChannel,
+		model.PaymentLinkPurchaseChannel,
+	} {
+		t.Run(string(channel), func(t *testing.T) {
+			assertPrepareCheckoutContractMerchantFence(t, checkoutv1.New().Ref(), channel, true)
+		})
+	}
+}
+
+func assertPrepareCheckoutContractMerchantFence(
+	t *testing.T,
+	ref policy.Ref,
+	channel model.PurchaseChannel,
+	historicalAgreement bool,
+) {
 	t.Helper()
 
-	f := newActivationFixture(t, true)
+	seedAgreementSQL := agreementfixture.InsertMerchantAgreementSQL
+	if historicalAgreement {
+		seedAgreementSQL = agreementfixture.InsertHistoricalMerchantAgreementSQL
+	}
+
+	f := newActivationFixtureWithAgreement(t, true, nil, seedAgreementSQL)
 	now := time.Now().UTC()
 	var merchantID, externalMerchant, subjectID, agreementID, templateID uuid.UUID
 	var templateVersion int
@@ -262,6 +285,33 @@ func assertPrepareCheckoutContractMerchantFence(t *testing.T, ref policy.Ref, ch
 	)
 	require.NoError(t, err)
 
+	input := CreateContractInput{
+		DecisionID:            model.DecisionID(decisionID),
+		ExternalSubjectID:     model.ExternalSubjectID(subjectID),
+		CheckoutSessionID:     linkSessionID,
+		ConfirmationAttemptID: linkAttemptID,
+	}
+	if historicalAgreement {
+		f.exec(t, `INSERT INTO merchant_financing_eligibilities(
+		    merchant_profile_id,financing_plan_id,financing_plan_version_id,status,decided_at)
+		  VALUES($1,'b2222222-2222-4222-8222-222222222201','b2222222-2222-4222-8222-222222222202','approved',now())`, merchantID)
+
+		f.exec(t, `INSERT INTO merchant_purchase_channel_eligibilities(
+		    merchant_profile_id,channel,status,decided_at)
+		  VALUES($1,$2,'approved',now())`, merchantID, channel)
+
+		_, err := uc.PrepareCheckoutContract(f.ctx, input)
+		require.ErrorIs(t, err, merchantadmission.ErrDenied)
+		require.ErrorContains(t, err, "governing agreement attribution could not be verified")
+
+		var created, existing int
+		require.NoError(t, f.pool.QueryRow(f.ctx, "SELECT count(*) FROM contracts WHERE decision_id=$1", decisionID).Scan(&created))
+		require.Zero(t, created)
+		require.NoError(t, f.pool.QueryRow(f.ctx, "SELECT count(*) FROM contracts WHERE id=$1 AND status='active'", f.contract).Scan(&existing))
+		require.Equal(t, 1, existing)
+		return
+	}
+
 	writer, err := f.pool.Begin(f.ctx)
 	require.NoError(t, err)
 	defer func() {
@@ -275,12 +325,7 @@ func assertPrepareCheckoutContractMerchantFence(t *testing.T, ref policy.Ref, ch
 	require.NoError(t, writer.QueryRow(f.ctx, "SELECT pg_backend_pid()").Scan(&pid))
 	done := make(chan error, 1)
 	go func() {
-		_, err := uc.PrepareCheckoutContract(f.ctx, CreateContractInput{
-			DecisionID:            model.DecisionID(decisionID),
-			ExternalSubjectID:     model.ExternalSubjectID(subjectID),
-			CheckoutSessionID:     linkSessionID,
-			ConfirmationAttemptID: linkAttemptID,
-		})
+		_, err := uc.PrepareCheckoutContract(f.ctx, input)
 		done <- err
 	}()
 	require.Eventually(
@@ -333,9 +378,10 @@ func seedPaymentLinkAdmissionSource(
 	)
 
 	return extmerchant.AdmissionEvidence{
-		MerchantID: model.ExternalMerchantID(externalMerchant),
-		OutletID:   model.ExternalOutletID(externalOutlet),
-		Versions:   extmerchant.ReferenceVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1},
+		MerchantID:           model.ExternalMerchantID(externalMerchant),
+		OutletID:             model.ExternalOutletID(externalOutlet),
+		ContractingSubjectID: agreementfixture.ContractingSubjectID,
+		Versions:             extmerchant.ReferenceVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1},
 	}, sessionID
 }
 

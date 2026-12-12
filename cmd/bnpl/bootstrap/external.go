@@ -55,6 +55,9 @@ type External struct {
 	// admission and lifecycle materialization.
 	MerchantReferenceClient extmerchant.ReferenceClient
 
+	// MerchantLegalReferenceClient uses the restricted legal RPC.
+	MerchantLegalReferenceClient extmerchant.LegalReferenceClient
+
 	// NotificationSubmitter durably submits checkout OTP notifications.
 	NotificationSubmitter extnotification.Submitter
 
@@ -213,6 +216,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	}
 
 	external.MerchantReferenceClient = merchantClients.Reference
+	external.MerchantLegalReferenceClient = merchantClients.LegalReference
 
 	if merchantCloser != nil {
 		external.closers = append(external.closers, merchantCloser)

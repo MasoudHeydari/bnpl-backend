@@ -260,6 +260,22 @@ func toTemplateDetailResponse(
 	}
 }
 
+// agreementPartyProjection keeps the new legal evidence in the protected
+// document workflow; neither merchant nor admin list/detail serializes it.
+func agreementPartyProjection(agreement model.Agreement) json.RawMessage {
+	if agreement.AgreementType != model.MerchantCooperationAgreementType {
+		return jsonObjectOrEmpty(agreement.PartySnapshot)
+	}
+
+	var snapshot model.AgreementPartySnapshot
+	err := json.Unmarshal(agreement.PartySnapshot, &snapshot)
+	if err != nil || snapshot.Counterparty.MerchantLegal != nil {
+		return json.RawMessage(`{}`)
+	}
+
+	return jsonObjectOrEmpty(agreement.PartySnapshot)
+}
+
 // toAgreementResponse maps an agreement. The admin view adds the operator
 // attribution fields that merchants and partners never need.
 func toAgreementResponse(agreement model.Agreement, admin bool) agreementResponse {
@@ -276,7 +292,7 @@ func toAgreementResponse(agreement model.Agreement, admin bool) agreementRespons
 		PredecessorID:           agreement.PredecessorID,
 		GoverningSince:          agreement.GoverningSince,
 		SupersededAt:            agreement.SupersededAt,
-		PartySnapshot:           jsonObjectOrEmpty(agreement.PartySnapshot),
+		PartySnapshot:           agreementPartyProjection(agreement),
 		TermsSnapshot:           jsonObjectOrEmpty(agreement.TermsSnapshot),
 		GuaranteedLimitMinor:    agreement.GuaranteedLimitMinor,
 		GuaranteedLimitCurrency: agreement.GuaranteedLimitCurrency,

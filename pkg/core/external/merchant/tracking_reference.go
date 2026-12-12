@@ -35,15 +35,16 @@ func (r *TrackingReference) GetOutlet(ctx context.Context, merchantID model.Exte
 		return OutletRef{}, fmt.Errorf("%s: %w", op, err)
 	}
 
-	if ref.MerchantID != merchantID || ref.OutletID != outletID || !ref.ValidVersions() {
-		return OutletRef{}, fmt.Errorf("%s: invalid reference: %w", op, ErrBlocked)
+	if ref.MerchantID != merchantID || ref.OutletID != outletID || !ref.ValidVersions() || !ref.Status.IsValid() {
+		return OutletRef{}, fmt.Errorf("%s: invalid reference: %w", op, ErrProtocolFailure)
 	}
 
 	var fresh bool
 	err = r.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			var observeErr error
-			fresh, observeErr = ref.Evidence().ObserveVersions(ctx, r.versions.Tx(tx))
+			versionsQ := r.versions.Tx(tx)
+			fresh, observeErr = ref.Evidence().ObserveVersions(ctx, versionsQ)
 			return observeErr
 		})
 	})
@@ -53,6 +54,39 @@ func (r *TrackingReference) GetOutlet(ctx context.Context, merchantID model.Exte
 
 	if !fresh {
 		return OutletRef{}, fmt.Errorf("%s: %w", op, repo.ErrStaleMerchantReference)
+	}
+
+	return ref, nil
+}
+
+// GetMerchant records observations of every commercial status, including
+// suspensions and closures, before an admission caller can use the result.
+func (r *TrackingReference) GetMerchant(ctx context.Context, merchantID model.ExternalMerchantID) (MerchantRef, error) {
+	const op = "merchant.TrackingReference.GetMerchant"
+	ref, err := r.ReferenceClient.GetMerchant(ctx, merchantID)
+	if err != nil {
+		return MerchantRef{}, fmt.Errorf("%s: %w", op, err)
+	}
+
+	if ref.MerchantID != merchantID || ref.AggregateVersion <= 0 || !ref.CommercialStatus.IsValid() {
+		return MerchantRef{}, fmt.Errorf("%s: invalid reference: %w", op, ErrProtocolFailure)
+	}
+
+	var floor int64
+	err = r.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			var observeErr error
+			versionsQ := r.versions.Tx(tx)
+			floor, observeErr = versionsQ.Observe(ctx, ref.VersionObservation())
+			return observeErr
+		})
+	})
+	if err != nil {
+		return MerchantRef{}, fmt.Errorf("%s: observe version: %w", op, err)
+	}
+
+	if floor > ref.AggregateVersion {
+		return MerchantRef{}, fmt.Errorf("%s: %w", op, repo.ErrStaleMerchantReference)
 	}
 
 	return ref, nil

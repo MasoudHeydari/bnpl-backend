@@ -26,7 +26,7 @@ func mapMerchantCommercialStatus(status merchant.OperationalStatus) (model.Merch
 		return model.ClosedMerchantCommercialStatus, nil
 
 	default:
-		return "", fmt.Errorf("%s: unsupported commercial status %q", op, status)
+		return "", fmt.Errorf("%s: unsupported commercial status: %w", op, merchant.ErrProtocolFailure)
 	}
 }
 
@@ -47,6 +47,6 @@ func mapOutletStatus(status merchant.OperationalStatus) (model.OutletStatus, err
 		return model.TerminatedOutletStatus, nil
 
 	default:
-		return "", fmt.Errorf("%s: unsupported outlet status %q", op, status)
+		return "", fmt.Errorf("%s: unsupported outlet status: %w", op, merchant.ErrProtocolFailure)
 	}
 }

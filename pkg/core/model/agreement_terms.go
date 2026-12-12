@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 )
 
 // AgreementSnapshotVersion identifies this canonical legal snapshot schema.
@@ -13,11 +14,30 @@ const AgreementSnapshotVersion = 1
 
 // AgreementPartyFacts records legal identity proven by the named authority.
 type AgreementPartyFacts struct {
-	LegalName      string `json:"name"`
-	RegistrationID string `json:"registration_id"`
-	ExternalID     string `json:"authority_subject_id"`
-	Source         string `json:"source"`
-	SourceRevision int64  `json:"source_revision"`
+	LegalName       string                       `json:"name"`
+	RegistrationID  string                       `json:"registration_id,omitempty"`
+	ExternalID      string                       `json:"authority_subject_id,omitempty"`
+	Source          string                       `json:"source"`
+	SourceRevision  int64                        `json:"source_revision,omitempty"`
+	MerchantVersion int64                        `json:"merchant_version,omitempty"`
+	MerchantLegal   *MerchantAgreementLegalFacts `json:"merchant_legal,omitempty"`
+}
+
+// MerchantAgreementLegalFacts is protected immutable evidence scoped to one
+// contracting party. The opaque revision is compared for equality only.
+type MerchantAgreementLegalFacts struct {
+	MerchantID                ExternalMerchantID `json:"external_merchant_id"`
+	SubjectID                 ExternalSubjectID  `json:"subject_id"`
+	Kind                      string             `json:"kind"`
+	NationalCode              string             `json:"national_code,omitempty"`
+	NationalIdentifier        string             `json:"national_identifier,omitempty"`
+	CompanyRegistrationNumber *string            `json:"company_registration_number,omitempty"`
+	LegalAddress              *string            `json:"legal_address,omitempty"`
+	PostalCode                *string            `json:"postal_code,omitempty"`
+	LegalDataVersion          string             `json:"legal_data_version"`
+	EvidenceReference         string             `json:"evidence_reference"`
+	VerifiedAt                time.Time          `json:"verified_at"`
+	ValidUntil                *time.Time         `json:"valid_until,omitempty"`
 }
 
 // AgreementPartySnapshot contains authoritative legal evidence, not client JSON.
@@ -30,17 +50,61 @@ type AgreementPartySnapshot struct {
 
 // Validate checks the required legal identity and its provenance.
 func (f AgreementPartyFacts) Validate() error {
-	for _, field := range []string{f.LegalName, f.RegistrationID, f.ExternalID, f.Source} {
+	for _, field := range []string{f.LegalName, f.Source} {
 		if strings.TrimSpace(field) == "" || len(field) > 512 {
 			return errors.New("agreement party facts are incomplete")
 		}
 	}
 
-	if f.SourceRevision <= 0 {
-		return errors.New("agreement party source revision is missing")
+	if f.MerchantLegal == nil {
+		if strings.TrimSpace(f.ExternalID) == "" || len(f.ExternalID) > 512 || f.SourceRevision <= 0 ||
+			strings.TrimSpace(f.RegistrationID) == "" || len(f.RegistrationID) > 512 {
+			return errors.New("agreement party registration is incomplete")
+		}
+	} else {
+		e := f.MerchantLegal
+		if !e.validAttribution() || f.MerchantVersion <= 0 ||
+			f.ExternalID != "" || f.SourceRevision != 0 ||
+			f.Source != "merchant_legal_reference_v1" || f.RegistrationID != "" {
+			return errors.New("merchant agreement legal snapshot is incomplete")
+		}
 	}
 
 	return nil
+}
+
+func (e MerchantAgreementLegalFacts) validAttribution() bool {
+	if e.MerchantID.IsZero() || e.SubjectID.IsZero() ||
+		strings.TrimSpace(e.LegalDataVersion) == "" ||
+		strings.TrimSpace(e.EvidenceReference) == "" || e.VerifiedAt.IsZero() ||
+		(e.ValidUntil != nil && !e.ValidUntil.After(e.VerifiedAt)) {
+		return false
+	}
+
+	switch e.Kind {
+	case "individual":
+		return agreementIdentityDigits(e.NationalCode, 10) && e.NationalIdentifier == ""
+
+	case "company":
+		return agreementIdentityDigits(e.NationalIdentifier, 11) && e.NationalCode == ""
+
+	default:
+		return false
+	}
+}
+
+func agreementIdentityDigits(value string, length int) bool {
+	if len(value) != length {
+		return false
+	}
+
+	for i := range len(value) {
+		if value[i] < '0' || value[i] > '9' {
+			return false
+		}
+	}
+
+	return true
 }
 
 // Validate checks both legal parties and the schema.
@@ -210,6 +274,57 @@ func (t GuaranteeAgreementTerms) Validate() error {
 	if t.Schema != AgreementSnapshotVersion || t.Coverage != OrganizationalCreditCoverage ||
 		!t.Currency.IsValid() || ValidatePositiveAmountMinor(t.LimitMinor) != nil {
 		return errors.New("invalid guarantee terms snapshot")
+	}
+
+	return nil
+}
+
+// MerchantAgreementAttribution reads only the protected Merchant reference
+// interpretation. Historical snapshots have no official attribution.
+func MerchantAgreementAttribution(snapshot []byte) (*MerchantAgreementLegalFacts, error) {
+	if len(snapshot) == 0 {
+		return nil, nil
+	}
+
+	var party AgreementPartySnapshot
+	if err := json.Unmarshal(snapshot, &party); err != nil {
+		return nil, errors.New("invalid agreement party snapshot")
+	}
+
+	return party.Counterparty.MerchantLegal, nil
+}
+
+// ErrMerchantAgreementAttributionUnconfirmed identifies incomplete immutable
+// evidence or missing current authoritative identity.
+var ErrMerchantAgreementAttributionUnconfirmed = errors.New("agreement contracting party attribution is unconfirmed")
+
+// ErrMerchantAgreementAttributionMismatch identifies a known different party.
+var ErrMerchantAgreementAttributionMismatch = errors.New("agreement belongs to a different merchant contracting party")
+
+// RequireMerchantAgreementAttribution validates the complete immutable snapshot
+// for a new operation. Historical parsing and completed receipts remain separate.
+func RequireMerchantAgreementAttribution(snapshot []byte, merchantID ExternalMerchantID, subjectID ExternalSubjectID) error {
+	var party AgreementPartySnapshot
+	if err := json.Unmarshal(snapshot, &party); err != nil {
+		return ErrMerchantAgreementAttributionUnconfirmed
+	}
+
+	if err := party.Validate(); err != nil {
+		return ErrMerchantAgreementAttributionUnconfirmed
+	}
+
+	return CheckMerchantAgreementAttribution(party.Counterparty.MerchantLegal, merchantID, subjectID)
+}
+
+// CheckMerchantAgreementAttribution compares independently validated current
+// identity with frozen Merchant evidence. It does not expire issued evidence.
+func CheckMerchantAgreementAttribution(legal *MerchantAgreementLegalFacts, merchantID ExternalMerchantID, subjectID ExternalSubjectID) error {
+	if legal == nil || !legal.validAttribution() || merchantID.IsZero() || subjectID.IsZero() {
+		return ErrMerchantAgreementAttributionUnconfirmed
+	}
+
+	if legal.MerchantID != merchantID || legal.SubjectID != subjectID {
+		return ErrMerchantAgreementAttributionMismatch
 	}
 
 	return nil

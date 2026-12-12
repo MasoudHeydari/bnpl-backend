@@ -16,6 +16,7 @@ import (
 )
 
 type outletSnapshot struct {
+	referenceFingerprint string
 	OutletID             model.ExternalOutletID     `json:"outlet_id"`
 	MerchantID           model.ExternalMerchantID   `json:"merchant_id"`
 	Status               merchant.OperationalStatus `json:"status"`
@@ -26,29 +27,38 @@ type outletSnapshot struct {
 }
 
 type referenceSnapshot struct {
-	ExternalMerchantID model.ExternalMerchantID   `json:"external_merchant_id"`
-	TradeName          string                     `json:"trade_name"`
-	CommercialStatus   merchant.OperationalStatus `json:"commercial_status"`
-	AggregateVersion   int64                      `json:"aggregate_version"`
-	CapturedAt         time.Time                  `json:"captured_at"`
-	Outlets            []outletSnapshot           `json:"outlets"`
-	RequestedChannels  []model.PurchaseChannel    `json:"requested_channels"`
+	merchantObservation  repo.MerchantReferenceVersion
+	contractingSubjectID model.ExternalSubjectID
+	ExternalMerchantID   model.ExternalMerchantID   `json:"external_merchant_id"`
+	TradeName            string                     `json:"trade_name"`
+	CommercialStatus     merchant.OperationalStatus `json:"commercial_status"`
+	AggregateVersion     int64                      `json:"aggregate_version"`
+	CapturedAt           time.Time                  `json:"captured_at"`
+	Outlets              []outletSnapshot           `json:"outlets"`
+	RequestedChannels    []model.PurchaseChannel    `json:"requested_channels"`
 }
 
 // fetchReferenceSnapshot reads current commercial facts outside the write
 // transaction. Request scope and eligibility remain owned by BNPL.
-func (uc *UseCase) fetchReferenceSnapshot(ctx context.Context, id model.ExternalMerchantID, payload model.MerchantParticipationRequestPayload) (referenceSnapshot, error) {
+func (uc *UseCase) fetchReferenceSnapshot(
+	ctx context.Context,
+	id model.ExternalMerchantID,
+	payload model.MerchantParticipationRequestPayload,
+) (referenceSnapshot, error) {
+	const op = "merchantparticipationuc.UseCase.fetchReferenceSnapshot"
+
 	ref, err := uc.reference.GetMerchant(ctx, id)
 	if err != nil {
 		return referenceSnapshot{}, commercialReferenceError(err)
 	}
 
 	if ref.MerchantID != id || ref.AggregateVersion <= 0 || !ref.CommercialStatus.IsValid() {
-		return referenceSnapshot{}, cerr.ExternalServiceUnavailable(fmt.Errorf("merchant reference identity, status or version is invalid"))
+		return referenceSnapshot{}, commercialReferenceError(fmt.Errorf("%s: invalid Merchant reference: %w", op, merchant.ErrProtocolFailure))
 	}
 
+	merchantObservation := ref.VersionObservation()
 	if err := uc.rememberReference(ctx, func(ctx context.Context, q repo.MerchantReferenceVersionTxQueryer) (bool, error) {
-		floor, err := q.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: id, Version: ref.AggregateVersion})
+		floor, err := q.Observe(ctx, merchantObservation)
 		return floor <= ref.AggregateVersion, err
 	}); err != nil {
 		return referenceSnapshot{}, err
@@ -59,7 +69,8 @@ func (uc *UseCase) fetchReferenceSnapshot(ctx context.Context, id model.External
 	}
 
 	snapshot := referenceSnapshot{
-		ExternalMerchantID: id, TradeName: strings.TrimSpace(ref.TradeName),
+		merchantObservation:  merchantObservation,
+		contractingSubjectID: ref.ContractingSubjectID, ExternalMerchantID: id, TradeName: strings.TrimSpace(ref.TradeName),
 		CommercialStatus: ref.CommercialStatus, AggregateVersion: ref.AggregateVersion,
 		Outlets:           make([]outletSnapshot, 0, len(payload.RequestedExternalOutletIDs)),
 		RequestedChannels: slices.Clone(payload.RequestedPurchaseChannels),
@@ -70,16 +81,16 @@ func (uc *UseCase) fetchReferenceSnapshot(ctx context.Context, id model.External
 			return referenceSnapshot{}, commercialReferenceError(err)
 		}
 
-		if outlet.MerchantID != id || outlet.OutletID != outletID {
-			return referenceSnapshot{}, cerr.ResourceNotFound(fmt.Errorf("requested outlet not found for merchant"))
+		if outlet.MerchantID != id || outlet.OutletID != outletID || !outlet.ValidVersions() || !outlet.Status.IsValid() {
+			return referenceSnapshot{}, commercialReferenceError(fmt.Errorf("%s: invalid Outlet reference: %w", op, merchant.ErrProtocolFailure))
 		}
 
-		if !outlet.ValidVersions() || !outlet.Status.IsValid() ||
-			(outlet.Versions.MerchantAggregateVersion > 0 && outlet.Versions.MerchantAggregateVersion != ref.AggregateVersion) {
-			return referenceSnapshot{}, cerr.ExternalServiceUnavailable(fmt.Errorf("merchant/outlet reference is incomplete or was changed during validation"))
+		if outlet.Versions.MerchantAggregateVersion > 0 && outlet.Versions.MerchantAggregateVersion != ref.AggregateVersion {
+			return referenceSnapshot{}, commercialReferenceError(repo.ErrStaleMerchantReference)
 		}
 
-		if err := uc.rememberReference(ctx, outlet.Evidence().ObserveVersions); err != nil {
+		evidence := outlet.Evidence()
+		if err := uc.rememberReference(ctx, evidence.ObserveVersions); err != nil {
 			return referenceSnapshot{}, err
 		}
 
@@ -94,8 +105,9 @@ func (uc *UseCase) fetchReferenceSnapshot(ctx context.Context, id model.External
 		presences := slices.Clone(outlet.Presences)
 		slices.Sort(presences)
 		snapshot.Outlets = append(snapshot.Outlets, outletSnapshot{
-			OutletID: outletID, MerchantID: id, Status: outlet.Status,
-			AggregateVersion: outlet.AggregateVersion, MerchantVersion: outlet.Versions.MerchantAggregateVersion,
+			referenceFingerprint: evidence.OutletFingerprint,
+			OutletID:             outletID, MerchantID: id, Status: outlet.Status,
+			AggregateVersion: outlet.AggregateVersion, MerchantVersion: ref.AggregateVersion,
 			Presences: presences, OrderPreparationOnly: outlet.OrderPreparationOnly,
 		})
 	}
@@ -106,7 +118,7 @@ func (uc *UseCase) fetchReferenceSnapshot(ctx context.Context, id model.External
 
 // rememberReference independently commits valid knowledge, even when the
 // commercial result denies participation or a later write rolls back. Stale
-// observations cannot erase a newer version learned from Reference or Kafka.
+// observations cannot erase a newer official Reference version.
 func (uc *UseCase) rememberReference(ctx context.Context, observe func(context.Context, repo.MerchantReferenceVersionTxQueryer) (bool, error)) error {
 	var fresh bool
 	err := uc.pool.Conn(ctx, func(ctx context.Context, c repo.Conn) error {
@@ -135,9 +147,6 @@ func commercialReferenceError(err error) error {
 	case errors.Is(err, merchant.ErrReferenceNotFound):
 		return cerr.ResourceNotFound(fmt.Errorf("%s: commercial reference not found: %w", op, err))
 
-	case errors.Is(err, merchant.ErrBlocked):
-		return cerr.Conflict(fmt.Errorf("%s: commercial reference rejected: %w", op, err))
-
 	default:
 		return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: commercial reference temporarily unavailable: %w", op, err))
 	}
@@ -146,7 +155,7 @@ func commercialReferenceError(err error) error {
 // requireCurrent holds aggregate version floors until the business mutation
 // commits. Ordering is always merchant first, then sorted outlet IDs.
 func (s referenceSnapshot) requireCurrent(ctx context.Context, q repo.MerchantReferenceVersionTxQueryer) error {
-	floor, err := q.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: s.ExternalMerchantID, Version: s.AggregateVersion})
+	floor, err := q.Observe(ctx, s.merchantObservation)
 	if err != nil {
 		return commercialReferenceError(err)
 	}
@@ -156,10 +165,18 @@ func (s referenceSnapshot) requireCurrent(ctx context.Context, q repo.MerchantRe
 	}
 
 	for _, row := range s.Outlets {
-		e := merchant.AdmissionEvidence{MerchantID: s.ExternalMerchantID, OutletID: row.OutletID,
-			Versions: merchant.ReferenceVersions{MerchantAggregateVersion: row.MerchantVersion, OutletAggregateVersion: row.AggregateVersion}}
-		if err := e.RequireCurrent(ctx, q); err != nil {
+		floor, err := q.Observe(ctx, repo.MerchantReferenceVersion{
+			MerchantID:           s.ExternalMerchantID,
+			OutletID:             row.OutletID,
+			Version:              row.AggregateVersion,
+			ReferenceFingerprint: row.referenceFingerprint,
+		})
+		if err != nil {
 			return commercialReferenceError(err)
+		}
+
+		if floor > row.AggregateVersion {
+			return commercialReferenceError(repo.ErrStaleMerchantReference)
 		}
 	}
 

@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -182,6 +185,8 @@ func TestPostgreSQLAgreementGenerationRecoversAfterArtifactWrittenAndFinalizeRol
 		merchantprofilerp.New(),
 		receipts,
 		generationFixtureParties{},
+		merchantnoop.NewReferenceClient(),
+		merchantreferenceversionrp.New(),
 	)
 	require.NoError(t, err)
 
@@ -288,4 +293,22 @@ func (generationDisabled) MerchantCommercialTerms(
 	model.AgreementPartySnapshot,
 ) (model.MerchantAgreementTerms, error) {
 	return model.MerchantAgreementTerms{}, errors.New("agreement generation is not part of this test")
+}
+
+// This fixture deliberately supplies deterministic local legal evidence.
+func (generationFixtureParties) RevalidateMerchantLegalEvidence(context.Context, agreementuc.GenerateInput, model.AgreementPartySnapshot) (int64, error) {
+	return 1, nil
+}
+
+func (generationFixtureParties) RequireCurrentMerchantIssuance(context.Context, repo.Tx, model.MerchantProfileID, model.AgreementPartySnapshot, int64) error {
+	return nil
+}
+
+// This package does not exercise the generation workflow.
+func (generationDisabled) RevalidateMerchantLegalEvidence(context.Context, agreementuc.GenerateInput, model.AgreementPartySnapshot) (int64, error) {
+	return 0, errors.New("agreement generation is not part of this test")
+}
+
+func (generationDisabled) RequireCurrentMerchantIssuance(context.Context, repo.Tx, model.MerchantProfileID, model.AgreementPartySnapshot, int64) error {
+	return errors.New("agreement generation is not part of this test")
 }

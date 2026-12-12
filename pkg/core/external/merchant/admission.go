@@ -61,16 +61,12 @@ func AdmitNewCheckout(
 ) (AdmissionEvidence, error) {
 	const op = "merchant.AdmitNewCheckout"
 
-	outletRef, err := client.GetOutlet(ctx, merchantID, outletID)
+	outletRef, commercial, err := readCommercialAdmission(ctx, client, merchantID, outletID, ErrNewCheckoutNotAllowed)
 	if err != nil {
-		return AdmissionEvidence{}, fmt.Errorf("%s: get outlet reference: %w", op, err)
+		return AdmissionEvidence{}, fmt.Errorf("%s: %w", op, err)
 	}
 
-	if outletRef.MerchantID != merchantID || outletRef.OutletID != outletID {
-		return AdmissionEvidence{}, fmt.Errorf("%s: reference identity mismatch: %w", op, ErrNewCheckoutNotAllowed)
-	}
-
-	if !outletRef.ValidVersions() || outletRef.Status != OperationalStatusActive || outletRef.OrderPreparationOnly {
+	if outletRef.Status != OperationalStatusActive || outletRef.OrderPreparationOnly {
 		return AdmissionEvidence{}, fmt.Errorf("%s: new checkout not allowed: %w", op, ErrNewCheckoutNotAllowed)
 	}
 
@@ -78,7 +74,10 @@ func AdmitNewCheckout(
 		return AdmissionEvidence{}, fmt.Errorf("%s: purchase channel not supported: %w", op, ErrNewCheckoutNotAllowed)
 	}
 
-	return outletRef.Evidence(), nil
+	evidence := outletRef.Evidence()
+	evidence.MerchantFingerprint = commercial.fingerprint()
+	evidence.ContractingSubjectID = commercial.ContractingSubjectID
+	return evidence, nil
 }
 
 // AdmitTerminalSetup fails closed unless Merchant Reference commercial facts
@@ -93,18 +92,61 @@ func AdmitTerminalSetup(
 ) (AdmissionEvidence, error) {
 	const op = "merchant.AdmitTerminalSetup"
 
-	outletRef, err := client.GetOutlet(ctx, merchantID, outletID)
+	outletRef, commercial, err := readCommercialAdmission(ctx, client, merchantID, outletID, ErrTerminalSetupNotAllowed)
 	if err != nil {
-		return AdmissionEvidence{}, fmt.Errorf("%s: get outlet reference: %w", op, err)
+		return AdmissionEvidence{}, fmt.Errorf("%s: %w", op, err)
 	}
 
-	if outletRef.MerchantID != merchantID || outletRef.OutletID != outletID {
-		return AdmissionEvidence{}, fmt.Errorf("%s: reference identity mismatch: %w", op, ErrTerminalSetupNotAllowed)
-	}
-
-	if !outletRef.ValidVersions() || outletRef.Status != OperationalStatusActive || outletRef.OrderPreparationOnly {
+	if outletRef.Status != OperationalStatusActive || outletRef.OrderPreparationOnly {
 		return AdmissionEvidence{}, fmt.Errorf("%s: terminal setup not allowed: %w", op, ErrTerminalSetupNotAllowed)
 	}
 
-	return outletRef.Evidence(), nil
+	evidence := outletRef.Evidence()
+	evidence.MerchantFingerprint = commercial.fingerprint()
+	evidence.ContractingSubjectID = commercial.ContractingSubjectID
+	return evidence, nil
+}
+
+// readCommercialAdmission binds a separate authoritative Merchant read to the
+// Outlet read. It never uses an Outlet counter as a Merchant counter.
+func readCommercialAdmission(
+	ctx context.Context,
+	client ReferenceClient,
+	merchantID model.ExternalMerchantID,
+	outletID model.ExternalOutletID,
+	denied error,
+) (OutletRef, MerchantRef, error) {
+	const op = "merchant.readCommercialAdmission"
+	commercial, err := client.GetMerchant(ctx, merchantID)
+	if errors.Is(err, ErrReferenceNotFound) {
+		return OutletRef{}, MerchantRef{}, fmt.Errorf("%s: merchant not found: %w", op, denied)
+	}
+
+	if err != nil {
+		return OutletRef{}, MerchantRef{}, fmt.Errorf("%s: get merchant reference: %w", op, err)
+	}
+
+	if commercial.MerchantID != merchantID || commercial.AggregateVersion <= 0 || !commercial.CommercialStatus.IsValid() {
+		return OutletRef{}, MerchantRef{}, fmt.Errorf("%s: invalid merchant reference: %w", op, ErrProtocolFailure)
+	}
+
+	if commercial.CommercialStatus != OperationalStatusActive {
+		return OutletRef{}, MerchantRef{}, fmt.Errorf("%s: merchant is not active: %w", op, denied)
+	}
+
+	outlet, err := client.GetOutlet(ctx, merchantID, outletID)
+	if err != nil {
+		return OutletRef{}, MerchantRef{}, fmt.Errorf("%s: get outlet reference: %w", op, err)
+	}
+
+	if outlet.MerchantID != merchantID || outlet.OutletID != outletID || !outlet.ValidVersions() || !outlet.Status.IsValid() {
+		return OutletRef{}, MerchantRef{}, fmt.Errorf("%s: invalid outlet reference: %w", op, ErrProtocolFailure)
+	}
+
+	if outlet.Versions.MerchantAggregateVersion != 0 && outlet.Versions.MerchantAggregateVersion != commercial.AggregateVersion {
+		return OutletRef{}, MerchantRef{}, fmt.Errorf("%s: conflicting merchant versions: %w", op, ErrProtocolFailure)
+	}
+
+	outlet.Versions.MerchantAggregateVersion = commercial.AggregateVersion
+	return outlet, commercial, nil
 }

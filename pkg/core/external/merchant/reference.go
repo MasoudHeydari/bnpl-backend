@@ -3,6 +3,7 @@ package merchant
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
@@ -31,20 +32,20 @@ func (s OperationalStatus) IsValid() bool {
 
 // MerchantRef is the Merchant Reference projection for a merchant aggregate.
 type MerchantRef struct {
-	MerchantID       model.ExternalMerchantID
-	LegalName        string
-	RegistrationID   string
-	TradeName        string
-	CommercialStatus OperationalStatus
-	AggregateVersion int64
+	MerchantID           model.ExternalMerchantID
+	ContractingSubjectID model.ExternalSubjectID
+	ObservedAt           time.Time
+	TradeName            string
+	CommercialStatus     OperationalStatus
+	AggregateVersion     int64
 }
 
-// ReferenceVersions carries the Merchant-owned aggregate versions read together
-// with one reference response. Merchant participation versions are not part of
+// ReferenceVersions carries independent source versions. A consumer may read
+// the two observations separately; the tuple does not imply remote atomicity. Merchant participation versions are not part of
 // the contract: BNPL owns participation locally.
 //
-// MerchantAggregateVersion is zero when the Merchant response did not carry a
-// merchant dimension; such evidence still covers the outlet dimension.
+// MerchantAggregateVersion is zero in raw Outlet observations. Admission
+// obtains the Merchant dimension independently.
 type ReferenceVersions struct {
 	MerchantAggregateVersion int64
 	OutletAggregateVersion   int64
@@ -56,20 +57,33 @@ type ReferenceVersions struct {
 // flag and versions). Merchant allow predicates and blockers are ignored:
 // BNPL-local gates decide whether credit may originate.
 type OutletRef struct {
-	OutletID             model.ExternalOutletID
-	MerchantID           model.ExternalMerchantID
-	DisplayName          string
-	Status               OperationalStatus
-	Versions             ReferenceVersions
-	AggregateVersion     int64
-	Presences            []model.OutletPresence
-	OrderPreparationOnly bool
+	OutletID                   model.ExternalOutletID
+	MerchantID                 model.ExternalMerchantID
+	DisplayName                string
+	Status                     OperationalStatus
+	Versions                   ReferenceVersions
+	AggregateVersion           int64
+	Presences                  []model.OutletPresence
+	OrderPreparationOnly       bool
+	VirtualPresenceAttestation VirtualPresenceAttestation
+	ObservedAt                 time.Time
 }
+
+// VirtualPresenceAttestation is a Merchant reviewer attestation, not a BNPL grant.
+type VirtualPresenceAttestation string
+
+// Closed set of provider attestations for virtual presence.
+const (
+	VirtualPresenceNotApplicable VirtualPresenceAttestation = "NOT_APPLICABLE"
+	VirtualPresenceNotAttested   VirtualPresenceAttestation = "NOT_ATTESTED"
+	VirtualPresenceAttested      VirtualPresenceAttestation = "ATTESTED"
+)
 
 // ListOutletsResult is one page of outlet references.
 type ListOutletsResult struct {
 	Outlets       []OutletRef
 	NextPageToken string
+	ObservedAt    time.Time
 }
 
 // ReferenceClient reads Merchant-owned reference projections used for

@@ -43,3 +43,19 @@ The PostgreSQL suite detects actual waiters using `pg_blocking_pids` for
 participation suspension, financing/channel revocation, same-template agreement
 replacement, and separate plan activation. A delayed authoritative payment
 activation after merchant suspension tests the historical boundary separately.
+
+## Official Merchant & Outlet Reference v1
+
+The commercial Merchant and Outlet versions come from two separate official
+reads. No Merchant counter is inferred from an Outlet response. Runtime records
+positive and negative status observations, checks both independent floors under
+the transaction fence, and rejects same-version contradictory facts; a new
+observation time alone does not change the facts. The legacy event counter is
+recorded in a separate namespace and is not promoted to an official RPC floor.
+Legacy events trigger a fresh reference read. No new Kafka contract is implied.
+
+The authoritative contracting Subject is separate from the actor and internal
+MerchantProfile. A known mismatch with the governing Agreement stops new
+origination; existing obligations and completed replays keep immutable historical
+attribution. See the [provider handoff](../coordination/merchant/reference-v1-contract-register.md)
+for the provisional version assumption and live acceptance boundary.

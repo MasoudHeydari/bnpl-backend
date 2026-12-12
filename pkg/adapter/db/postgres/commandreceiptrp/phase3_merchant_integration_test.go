@@ -129,7 +129,7 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 		Payload: model.MerchantParticipationRequestPayload{RequestedFinancingPlanCodes: []string{"pay_in_3"}, RequestedPurchaseChannels: []model.PurchaseChannel{model.OnlinePurchaseChannel}, RequestedExternalOutletIDs: []model.ExternalOutletID{outletID}},
 	}
 	_, err = participation.Submit(ctx, submit)
-	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+	require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable), "%v", err)
 	reference.outlet.MerchantID = merchantID
 	first, err := participation.Submit(ctx, submit)
 	require.NoError(t, err)
@@ -213,6 +213,21 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 
 	reference.outlet.AggregateVersion = 4
 	reference.outlet.Versions.OutletAggregateVersion = 4
+	reference.ref.ContractingSubjectID = model.ExternalSubjectID(uuid.New())
+	reference.ref.AggregateVersion++
+	reference.outlet.Versions.MerchantAggregateVersion++
+	_, err = participation.Activate(ctx, activation)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	var rejectedStatus model.MerchantStatus
+	require.NoError(t, pool.QueryRow(ctx, "SELECT status FROM merchant_profiles WHERE id=$1", approved.MerchantProfile.ID).Scan(&rejectedStatus))
+	require.Equal(t, model.PendingReviewMerchantStatus, rejectedStatus)
+	var deniedReceipt int
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM admin_command_receipts WHERE command_id=$1", activation.CommandID).Scan(&deniedReceipt))
+	require.Zero(t, deniedReceipt)
+
+	reference.ref.ContractingSubjectID = agreementfixture.ContractingSubjectID
+	reference.ref.AggregateVersion++
+	reference.outlet.Versions.MerchantAggregateVersion++
 	activated, err := participation.Activate(ctx, activation)
 	require.NoError(t, err)
 	require.Equal(t, model.ActiveMerchantStatus, activated.MerchantProfile.Status)

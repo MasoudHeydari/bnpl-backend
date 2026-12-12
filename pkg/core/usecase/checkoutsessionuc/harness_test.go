@@ -38,6 +38,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
@@ -1145,10 +1146,11 @@ func (allowCheckoutReference) GetMerchant(
 	merchantID model.ExternalMerchantID,
 ) (extmerchant.MerchantRef, error) {
 	return extmerchant.MerchantRef{
-		MerchantID:       merchantID,
-		TradeName:        "test",
-		CommercialStatus: extmerchant.OperationalStatusActive,
-		AggregateVersion: 1,
+		MerchantID:           merchantID,
+		ContractingSubjectID: agreementfixture.ContractingSubjectID,
+		TradeName:            "test",
+		CommercialStatus:     extmerchant.OperationalStatusActive,
+		AggregateVersion:     1,
 	}, nil
 }
 

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	testifymock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
@@ -16,6 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 )
 
 func TestNewRequiresDependencies(t *testing.T) {
@@ -747,10 +749,31 @@ func TestFinancingCatalogRequiresAcceptedGoverningAgreementForEnabled(t *testing
 	agreements := &catalogAgreementFixture{}
 	h := newHarnessWithAgreement(t, agreements)
 	merchant := model.ExternalMerchantID(uuid.New())
-	profile := h.seedProfile(merchant, model.ActiveMerchantStatus)
+	subject := model.ExternalSubjectID(uuid.New())
+	profile := model.MerchantProfile{
+		ID:                 model.MerchantProfileID(uuid.New()),
+		ExternalMerchantID: merchant,
+		ExternalSubjectID:  &subject,
+		AggregateVersion:   4,
+		Status:             model.ActiveMerchantStatus,
+	}
+	h.profileTx.EXPECT().GetByMerchantID(testifymock.Anything, merchant).RunAndReturn(
+		func(context.Context, model.ExternalMerchantID) (model.MerchantProfile, error) {
+			return profile, nil
+		},
+	)
+	snapshot, err := agreementfixture.MerchantPartySnapshot(merchant, subject, 4, h.now)
+	require.NoError(t, err)
 	version := h.plans.versions[h.payIn4.ID]
 	ctx := merchantContext(merchant)
-	_, err := h.financing.Create(ctx, profile.ID, h.payIn4.ID, version.ID, model.ApprovedEligibilityStatus, h.now)
+	_, err = h.financing.Create(
+		ctx,
+		profile.ID,
+		h.payIn4.ID,
+		version.ID,
+		model.ApprovedEligibilityStatus,
+		h.now,
+	)
 	require.NoError(t, err)
 	_, err = h.channels.Create(ctx, profile.ID, model.OnlinePurchaseChannel, model.ApprovedEligibilityStatus, h.now)
 	require.NoError(t, err)
@@ -761,6 +784,7 @@ func TestFinancingCatalogRequiresAcceptedGoverningAgreementForEnabled(t *testing
 		GoverningSince:          &h.now,
 		DocumentStorageKey:      "test/merchant-cooperation.pdf",
 		DocumentSHA256:          "fixture-document",
+		PartySnapshot:           snapshot,
 		TemplateVersion:         1,
 		RequiredAcceptanceCount: 1,
 	}
@@ -772,6 +796,8 @@ func TestFinancingCatalogRequiresAcceptedGoverningAgreementForEnabled(t *testing
 		require.NoError(t, err)
 		for _, entry := range entries {
 			if entry.Plan.ID == h.payIn4.ID {
+				require.True(t, entry.SelectableForInitialParticipation)
+				require.True(t, entry.Rule.Requestable)
 				require.True(t, entry.Approved)
 				require.Equal(t, wantEnabled, entry.Enabled)
 
@@ -791,5 +817,23 @@ func TestFinancingCatalogRequiresAcceptedGoverningAgreementForEnabled(t *testing
 	}}
 	list(false)
 	agreements.acceptances[0].DocumentSHA256 = agreements.agreement.DocumentSHA256
+	list(true)
+
+	profile.AggregateVersion = 0
+	list(false)
+	profile.AggregateVersion = 3
+	list(false)
+	profile.AggregateVersion = 5
+	list(true)
+
+	different := model.ExternalSubjectID(uuid.New())
+	profile.ExternalSubjectID = &different
+	list(false)
+	profile.ExternalSubjectID = nil
+	list(false)
+	profile.ExternalSubjectID = &subject
+	agreements.agreement.PartySnapshot = nil
+	list(false)
+	agreements.agreement.PartySnapshot = snapshot
 	list(true)
 }

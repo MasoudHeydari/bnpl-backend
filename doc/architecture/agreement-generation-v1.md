@@ -3,14 +3,18 @@
 A generation request proposes an existing counterparty, template, required
 signature count, effective period, and either a guarantee amount or a
 merchant plan/channel selection. It cannot supply legal Party or commercial
-Terms JSON. BNPL validates the internal party link, reads authority-owned
-legal name/registration ID over the existing private Merchant Reference or
-Identity Organization port, and records the reference revision. The two
-additive protobuf fields are optional for existing reference consumers;
-agreement issuance fails closed when either field or the revision is absent.
-No new identity master is introduced in BNPL. The private contracts name the
-new authority-owned fields `legal_name` and `registration_id`; upstream
-providers need to populate them before real legal issuance can succeed.
+Terms JSON. For a Merchant cooperation agreement BNPL resolves its internal
+profile, reads the current commercial Merchant, and calls the separate Legal
+Reference with the exact authoritative contracting Subject. Legal evidence,
+timestamps, the typed Merchant/Subject pair and the opaque equality-only
+revision belong to the protected immutable snapshot. The independent
+commercial version is not a legal revision. Identity Organization and
+deployment issuer facts keep their existing revision semantics.
+
+The authorized document workflow can render the verified facts. Normal
+merchant and administrative list/detail API payloads do not serialize the
+protected Merchant legal evidence. No operator JWT supplies the merchant's
+legal identity or confers signing authority.
 
 The issuer identity is supplied only by the deployment: set
 `BNPL_AGREEMENT_ISSUER_ID`, `BNPL_AGREEMENT_ISSUER_LEGAL_NAME`,
@@ -49,18 +53,23 @@ financial replay path and are not re-quoted.
    generation obtains authoritative legal identity outside the DB transaction.
 2. Under the command, party and template locks, create one unissued durable
    draft with immutable material terms and the exact published version.
-3. Release the connection. Render the exact draft and write the object at
+3. Release the connection. Re-read Merchant legal evidence for every pending
+   reservation before rendering. Render the exact draft and write the object at
    `agreements/<agreement-id>/issued.pdf` with `PutIfAbsent`. A matching
    already-stored object is authoritative for a retry. Read its bounded
    content, verify PDF framing, hash and snapshot digest, and never overwrite.
-4. Under the same command lock, lock the draft row, recheck reserved identity
-   and immutable snapshot, attach the PDF and transition to pending
-   acceptance. Persist the first successful command receipt in that same
+4. Re-read Merchant and legal facts after render/storage and before entering
+   the final transaction. Under the command lock, fence the current local
+   Merchant version and attribution, lock the draft row, and recheck the
+   immutable snapshot. Only then attach the PDF and move to pending acceptance. Persist the first successful command receipt in that same
    transaction. Document generation is not an eligibility Decision.
 
 A crash after creation or upload leaves a durable unissued draft identifying
 at most one artifact. Resume with the original actor, command ID and intent.
-A different intent is a conflict. The immutable object's key remains tied
+A different intent is a conflict. An unissued draft whose subject or legal
+evidence changed is not rewritten or reused for issuance; reconcile the legal
+party and use a new reviewed command when appropriate. A completed command
+replays without demanding a new authoritative read. The immutable object's key remains tied
 to the reservation even if committing the finalization fails; a retry
 reattaches that same validated object without a new render. The runtime does
 not delete agreement blobs automatically. Do not configure a bucket lifecycle

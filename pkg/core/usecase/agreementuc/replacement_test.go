@@ -14,10 +14,19 @@ func (fakeMerchantLifecycleProfiles) Tx(repo.Tx) repo.MerchantProfileTxQueryer {
 	return fakeMerchantLifecycleProfilesQ{}
 }
 
+func (fakeMerchantLifecycleProfiles) Conn(repo.Conn) repo.MerchantProfileConnQueryer {
+	return fakeMerchantLifecycleProfilesQ{}
+}
+
 type fakeMerchantLifecycleProfilesQ struct{ repo.MerchantProfileTxQueryer }
 
-func (fakeMerchantLifecycleProfilesQ) LockByID(_ context.Context, id model.MerchantProfileID) (model.MerchantProfile, error) {
-	return model.MerchantProfile{ID: id}, nil
+func (fakeMerchantLifecycleProfilesQ) LockByID(ctx context.Context, id model.MerchantProfileID) (model.MerchantProfile, error) {
+	return fakeMerchantLifecycleProfilesQ{}.GetByID(ctx, id)
+}
+
+func (fakeMerchantLifecycleProfilesQ) GetByID(_ context.Context, id model.MerchantProfileID) (model.MerchantProfile, error) {
+	subject := fixtureContractingSubject
+	return model.MerchantProfile{ID: id, ExternalMerchantID: fixtureExternalMerchant, ExternalSubjectID: &subject, AggregateVersion: 1}, nil
 }
 
 func (q agreementQ) FindGoverningHead(_ context.Context, scope model.Agreement) (model.Agreement, error) {

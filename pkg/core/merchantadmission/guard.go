@@ -153,24 +153,6 @@ func PreflightCommercial(
 		return extmerchant.AdmissionEvidence{}, denied("merchant and outlet identity are required")
 	}
 
-	commercial, err := reference.GetMerchant(ctx, merchantID)
-	if errors.Is(err, extmerchant.ErrReferenceNotFound) {
-		return extmerchant.AdmissionEvidence{}, denied("merchant reference was not found")
-	}
-
-	if err != nil {
-		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: refresh merchant commercial facts: %w", op, err))
-	}
-
-	if commercial.MerchantID != merchantID ||
-		commercial.AggregateVersion <= 0 || !commercial.CommercialStatus.IsValid() {
-		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(errors.New("merchant reference returned invalid commercial identity or version"))
-	}
-
-	if commercial.CommercialStatus != extmerchant.OperationalStatusActive {
-		return extmerchant.AdmissionEvidence{}, denied("merchant commercial status is not active")
-	}
-
 	evidence, err := extmerchant.AdmitNewCheckout(
 		ctx,
 		reference,
@@ -185,13 +167,6 @@ func PreflightCommercial(
 	if err != nil {
 		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: refresh merchant admission: %w", op, err))
 	}
-
-	if evidence.Versions.MerchantAggregateVersion != 0 &&
-		evidence.Versions.MerchantAggregateVersion != commercial.AggregateVersion {
-		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(repo.ErrStaleMerchantReference)
-	}
-
-	evidence.Versions.MerchantAggregateVersion = commercial.AggregateVersion
 
 	return evidence, nil
 }
@@ -263,6 +238,16 @@ func (g *Guard) RequireCurrent(
 	)
 	if err != nil {
 		return model.MerchantProfile{}, err
+	}
+
+	if merchant.AggregateVersion > evidence.Versions.MerchantAggregateVersion ||
+		(merchant.AggregateVersion == evidence.Versions.MerchantAggregateVersion &&
+			merchant.ExternalSubjectID != nil && *merchant.ExternalSubjectID != evidence.ContractingSubjectID) {
+		return model.MerchantProfile{}, denied("merchant reference is no longer current")
+	}
+
+	if err := model.RequireMerchantAgreementAttribution(agreement.PartySnapshot, merchant.ExternalMerchantID, evidence.ContractingSubjectID); err != nil {
+		return model.MerchantProfile{}, denied("governing agreement attribution could not be verified")
 	}
 
 	if err := g.terms.RequireMerchantAgreementTerms(

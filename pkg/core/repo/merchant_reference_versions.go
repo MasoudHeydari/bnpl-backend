@@ -19,12 +19,13 @@ var ErrStaleMerchantReference = errors.New("stale merchant reference")
 // Participation is keyed by Merchant because the contract permits exactly one
 // BNPL request per merchant. A lifecycle observation additionally binds its request ID.
 type MerchantReferenceVersion struct {
-	MerchantID       model.ExternalMerchantID
-	OutletID         model.ExternalOutletID
-	RequestID        model.MerchantParticipationRequestID
-	Participation    bool
-	Version          int64
-	EventFingerprint string
+	MerchantID           model.ExternalMerchantID
+	OutletID             model.ExternalOutletID
+	RequestID            model.MerchantParticipationRequestID
+	Participation        bool
+	Version              int64
+	EventFingerprint     string
+	ReferenceFingerprint string
 }
 
 // MerchantReferenceVersionTxQueryer records monotonic knowledge independently of

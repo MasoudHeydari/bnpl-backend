@@ -28,10 +28,10 @@ type recordingReference struct {
 }
 
 func (r *recordingReference) GetMerchant(
-	context.Context,
-	model.ExternalMerchantID,
+	_ context.Context,
+	id model.ExternalMerchantID,
 ) (extmerchant.MerchantRef, error) {
-	return extmerchant.MerchantRef{}, nil
+	return extmerchant.MerchantRef{MerchantID: id, CommercialStatus: extmerchant.OperationalStatusActive, AggregateVersion: 1}, nil
 }
 
 func (r *recordingReference) GetOutlet(
@@ -119,7 +119,7 @@ func TestProvisionNewTerminalFailsClosedOnReferenceDenialsAndErrors(t *testing.T
 		{
 			name:     "reference identity mismatch",
 			ref:      &recordingReference{mismatchedOutlet: true},
-			wantCode: cerr.CodeForbidden,
+			wantCode: cerr.CodeExternalServiceUnavailable,
 		},
 		{
 			name:    "reference unavailable",

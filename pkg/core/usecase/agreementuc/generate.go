@@ -2,6 +2,7 @@ package agreementuc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -101,9 +102,31 @@ func (uc *UseCase) GenerateAgreement(ctx context.Context, input GenerateInput) (
 		}
 	}
 
+	var frozen model.AgreementPartySnapshot
+	if input.AgreementType == model.MerchantCooperationAgreementType {
+		err := json.Unmarshal(reservation.draft.PartySnapshot, &frozen)
+		if err != nil {
+			return Output{}, cerr.Conflict(errors.New("invalid reserved merchant legal snapshot"))
+		}
+
+		if _, err := uc.generationSource.RevalidateMerchantLegalEvidence(ctx, input, frozen); err != nil {
+			return Output{}, err
+		}
+	}
+
 	document, err := uc.renderAndStore(ctx, reservation)
 	if err != nil {
 		return Output{}, err
+	}
+
+	// Render and storage can outlast the legal evidence. Recheck outside the
+	// transaction; no final issuance or receipt is written on a mismatch.
+	var merchantVersion int64
+	if input.AgreementType == model.MerchantCooperationAgreementType {
+		merchantVersion, err = uc.generationSource.RevalidateMerchantLegalEvidence(ctx, input, frozen)
+		if err != nil {
+			return Output{}, err
+		}
 	}
 
 	return uc.finalizeGeneration(
@@ -112,6 +135,8 @@ func (uc *UseCase) GenerateAgreement(ctx context.Context, input GenerateInput) (
 		fingerprint,
 		reservation,
 		document,
+		frozen,
+		merchantVersion,
 	)
 }
 
@@ -362,6 +387,8 @@ func (uc *UseCase) finalizeGeneration(
 	fingerprint string,
 	reservation generation,
 	document storedDocument,
+	frozen model.AgreementPartySnapshot,
+	merchantVersion int64,
 ) (Output, error) {
 	var out Output
 	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -377,6 +404,12 @@ func (uc *UseCase) finalizeGeneration(
 		if replay != nil {
 			out = *replay
 			return nil
+		}
+
+		if reservation.draft.AgreementType == model.MerchantCooperationAgreementType {
+			if err := uc.generationSource.RequireCurrentMerchantIssuance(ctx, tx, *reservation.draft.MerchantProfileID, frozen, merchantVersion); err != nil {
+				return err
+			}
 		}
 
 		q := uc.agreements.Tx(tx)
@@ -396,7 +429,15 @@ func (uc *UseCase) finalizeGeneration(
 			return cerr.Conflict(errors.New("generation reservation changed while rendering"))
 		}
 
+		// The receipt, version fence, and exact reserved draft may all have
+		// waited on locks after the remote check. Use a fresh local instant
+		// before publishing the frozen document and writing a new receipt.
 		now := uc.clock.Now().UTC()
+		if legal := frozen.Counterparty.MerchantLegal; legal != nil &&
+			legal.ValidUntil != nil && !now.Before(*legal.ValidUntil) {
+			return cerr.Conflict(errors.New("reserved legal evidence expired before issuance"))
+		}
+
 		_, err = q.UpdateDocument(ctx, repo.UpdateAgreementDocumentParams{
 			ID:                  draft.ID,
 			DocumentStorageKey:  document.storageKey,

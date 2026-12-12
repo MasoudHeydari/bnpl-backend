@@ -13,6 +13,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -82,31 +83,81 @@ func (uc *UseCase) Accept(ctx context.Context, in AcceptInput) (Output, error) {
 		return Output{}, cerr.InvalidArgument(fmt.Errorf("%s: agreement, command, digest and template version are required", op))
 	}
 
-	// Check immutable ownership and offer before touching a global command receipt.
-	// The check is repeated against the locked agreement for new writes.
-	if err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		agreementsQ := uc.agreements.Conn(conn)
-		agreement, err := agreementsQ.GetByID(ctx, in.AgreementID)
+	intent := acceptIntent{in.AgreementID, auth.SubjectID, in.partyType, in.partyID,
+		auth.TenantID, auth.ContextID, in.DocumentSHA256, in.TemplateVersion}
+	var agreement model.Agreement
+	var priorSigner bool
+	// Read immutable ownership before the global receipt. A prior signer is only
+	// a preflight hint; the write transaction checks exact evidence again.
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		q := uc.agreements.Conn(conn)
+		var readErr error
+		agreement, readErr = q.GetByID(ctx, in.AgreementID)
+		if readErr != nil {
+			return readErr
+		}
+
+		if err := in.matchesParty(agreement); err != nil {
+			return err
+		}
+
+		if agreement.AgreementType != model.MerchantCooperationAgreementType {
+			return nil
+		}
+
+		if err := in.matchesDocument(agreement); err != nil {
+			return err
+		}
+
+		acceptances, err := q.ListAcceptances(ctx, agreement.ID)
 		if err != nil {
 			return err
 		}
 
-		return in.matchesParty(agreement)
-	}); err != nil {
+		priorSigner = acceptanceOf(acceptances, auth.SubjectID) != nil
+		return nil
+	})
+	if err != nil {
 		return Output{}, err
 	}
 
-	intent := acceptIntent{in.AgreementID, auth.SubjectID, in.partyType, in.partyID,
-		auth.TenantID, auth.ContextID, in.DocumentSHA256, in.TemplateVersion}
+	var reference merchant.MerchantRef
+	var preflightErr error
+	const operation = "agreement.accept"
+	if agreement.AgreementType == model.MerchantCooperationAgreementType && !priorSigner {
+		_, found, err := commandreceipt.Read[Output](
+			ctx,
+			uc.pool,
+			uc.commandReceipts,
+			in.CommandID,
+			operation,
+			intent,
+		)
+		if err != nil {
+			return Output{}, err
+		}
+
+		if !found && agreement.Status == model.PendingAcceptanceAgreementStatus {
+			reference, preflightErr = uc.prepareMerchantAttribution(ctx, agreement)
+		}
+	}
+
 	out, replayed, err := commandreceipt.RunInPool(
 		ctx,
 		uc.pool,
 		uc.commandReceipts,
 		in.CommandID,
-		"agreement.accept",
+		operation,
 		intent,
 		func(ctx context.Context, tx repo.Tx) (Output, error) {
-			return uc.acceptLocked(ctx, tx, in, auth)
+			return uc.acceptLocked(
+				ctx,
+				tx,
+				in,
+				auth,
+				reference,
+				preflightErr,
+			)
 		},
 	)
 	if err != nil {
@@ -143,7 +194,14 @@ func (in AcceptInput) matchesParty(agreement model.Agreement) error {
 	return nil
 }
 
-func (uc *UseCase) acceptLocked(ctx context.Context, tx repo.Tx, in AcceptInput, auth permission.AuthContext) (Output, error) {
+func (uc *UseCase) acceptLocked(
+	ctx context.Context,
+	tx repo.Tx,
+	in AcceptInput,
+	auth permission.AuthContext,
+	reference merchant.MerchantRef,
+	preflightErr error,
+) (Output, error) {
 	const op = "agreementuc.UseCase.acceptLocked"
 	q := uc.agreements.Tx(tx)
 	agreement, err := uc.lockAgreementForWrite(ctx, tx, in.AgreementID)
@@ -155,8 +213,8 @@ func (uc *UseCase) acceptLocked(ctx context.Context, tx repo.Tx, in AcceptInput,
 		return Output{}, err
 	}
 
-	if in.DocumentSHA256 != agreement.DocumentSHA256 || in.TemplateVersion != agreement.TemplateVersion {
-		return Output{}, cerr.Conflict(fmt.Errorf("%s: acceptance must reference the exact issued document", op))
+	if err := in.matchesDocument(agreement); err != nil {
+		return Output{}, err
 	}
 
 	acceptances, err := q.ListAcceptances(ctx, agreement.ID)
@@ -174,6 +232,16 @@ func (uc *UseCase) acceptLocked(ctx context.Context, tx repo.Tx, in AcceptInput,
 
 	if agreement.Status != model.PendingAcceptanceAgreementStatus {
 		return Output{}, cerr.Conflict(fmt.Errorf("%s: agreement is not pending acceptance", op))
+	}
+
+	if agreement.AgreementType == model.MerchantCooperationAgreementType {
+		if preflightErr != nil {
+			return Output{}, preflightErr
+		}
+
+		if err := uc.requireMerchantAttribution(ctx, tx, agreement, reference); err != nil {
+			return Output{}, err
+		}
 	}
 
 	authority, now, err := uc.lockSigningAuthority(ctx, tx, agreement, in)
@@ -340,6 +408,14 @@ func acceptanceOf(acceptances []model.AgreementAcceptance, signer model.SubjectI
 
 			return &found
 		}
+	}
+
+	return nil
+}
+
+func (in AcceptInput) matchesDocument(agreement model.Agreement) error {
+	if in.DocumentSHA256 != agreement.DocumentSHA256 || in.TemplateVersion != agreement.TemplateVersion {
+		return cerr.Conflict(fmt.Errorf("acceptance must reference the exact issued document"))
 	}
 
 	return nil

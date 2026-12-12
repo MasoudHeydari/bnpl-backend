@@ -146,9 +146,14 @@ var privileges = []TablePrivilegePolicy{
 		Schema: "bnpl", Table: "merchant_reference_versions", Migration: PrivilegeMigration,
 		Description:   "Independent durable reference floors; aggregate ownership is immutable.",
 		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"version", "participation_request_id", "event_version", "event_fingerprint"},
+		UpdateColumns: []string{"version", "participation_request_id", "event_version", "event_fingerprint", "reference_version", "reference_fingerprint"},
 	},
-	{Schema: "bnpl", Table: "merchant_profiles", Migration: PrivilegeMigration, Description: "Reference projection may update display_name, commercial_status, and aggregate_version; BNPL-owned status updates stay column-granted; immutable identity stays read-only.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"display_name", "status", "commercial_status", "aggregate_version", "reference_sync_after", "updated_at"}},
+	{
+		Schema: "bnpl", Table: "merchant_profiles", Migration: PrivilegeMigration,
+		Description:   "Versioned Merchant projection, including the verified contracting subject. Merchant and internal identity keys remain read-only.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"display_name", "external_subject_id", "status", "commercial_status", "aggregate_version", "reference_sync_after", "updated_at"},
+	},
 	{Schema: "bnpl", Table: "merchant_outlets", Migration: PrivilegeMigration, Description: "BNPL status is independent from commercial_status projected from Merchant Reference.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"display_name", "status", "commercial_status", "presences", "order_preparation_only", "aggregate_version", "updated_at"}},
 	{Schema: "bnpl", Table: "merchant_pos_terminals", Migration: PrivilegeMigration, Description: "Minimal UPDATE(id) compatibility exception for existing SELECT FOR UPDATE; no repository key mutation.", Operations: []Operation{SelectOperation}, UpdateColumns: []string{"id"}},
 	{Schema: "bnpl", Table: "customer_credit_enrollments", Migration: PrivilegeMigration, Description: "Immutable customer permission to use shared legal-person credit.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{}},
@@ -312,9 +317,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:2dbc2bda7d5f0a0aa4e7aaf32d63aeabf660c417335674625116e21bf5a86e37"
+const PrivilegeMigrationSHA256 = "sha256:38ffabc81f2fdef427bd519611425bc8e3aaba29aabdef969639c27ada14a88c"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:2dbc2bda7d5f0a0aa4e7aaf32d63aeabf660c417335674625116e21bf5a86e37"
+const PermissionHistoryMigrationSHA256 = "sha256:38ffabc81f2fdef427bd519611425bc8e3aaba29aabdef969639c27ada14a88c"

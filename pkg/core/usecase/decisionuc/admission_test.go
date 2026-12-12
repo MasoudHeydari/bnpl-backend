@@ -73,8 +73,14 @@ func TestCreate_Admission_DeniedBlocksNewOriginationBeforeTx(t *testing.T) {
 			outletID model.ExternalOutletID,
 		) (extmerchant.OutletRef, error) {
 			return extmerchant.OutletRef{
-				OutletID:   outletID,
-				MerchantID: merchantID,
+				OutletID:         outletID,
+				MerchantID:       merchantID,
+				Status:           extmerchant.OperationalStatusInactive,
+				AggregateVersion: 1,
+				Versions: extmerchant.ReferenceVersions{
+					MerchantAggregateVersion: 1,
+					OutletAggregateVersion:   1,
+				},
 			}, nil
 		},
 	}

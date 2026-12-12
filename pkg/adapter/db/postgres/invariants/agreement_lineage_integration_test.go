@@ -5,6 +5,9 @@ package invariants
 import (
 	"context"
 	"errors"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
+
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +33,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 )
 
 func newAgreementLineageUseCase(t *testing.T, f *fixture, at time.Time) *agreementuc.UseCase {
@@ -49,6 +53,8 @@ func newAgreementLineageUseCase(t *testing.T, f *fixture, at time.Time) *agreeme
 		merchantprofilerp.New(),
 		commandreceiptrp.New(),
 		generationDisabled{},
+		merchantAgreementTestReference{},
+		merchantreferenceversionrp.New(),
 	)
 	require.NoError(t, err)
 	return uc
@@ -235,8 +241,11 @@ func TestPostgreSQLAgreementMerchantRenewalHasOneGoverningHead(t *testing.T) {
 		time.UTC,
 	)
 	cutover := now.Add(time.Hour)
-	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction)
-	  VALUES($1,$2,'Renewal fixture','active','low',12,'IR')`, merchant, uuid.New())
+	external := model.ExternalMerchantID(uuid.New())
+	snapshot, err := agreementfixture.MerchantPartySnapshot(external, testAgreementContractingSubject, 1, now)
+	require.NoError(t, err)
+	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction,external_subject_id)
+	  VALUES($1,$2,'Renewal fixture','active','low',12,'IR',$3)`, merchant, external, testAgreementContractingSubject)
 	var authority uuid.UUID
 	require.NoError(t, f.pool.Pool.QueryRow(
 		f.ctx,
@@ -248,15 +257,16 @@ func TestPostgreSQLAgreementMerchantRenewalHasOneGoverningHead(t *testing.T) {
 	f.exec(
 		t,
 		`INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,merchant_profile_id,status,
-	   document_storage_key,document_sha256,created_by,created_at,updated_at,valid_from,valid_to)
+	   document_storage_key,document_sha256,created_by,created_at,updated_at,valid_from,valid_to,party_snapshot)
 	   VALUES($1,'merchant_cooperation','a1111111-1111-4111-8111-111111111101',1,'merchant',$2,'pending_acceptance',
-	   'merchant-original.pdf',$3,$4,$5,$5,$5,$6)`,
+	   'merchant-original.pdf',$3,$4,$5,$5,$5,$6,$7::jsonb)`,
 		first,
 		merchant,
 		digest,
 		signingSubject,
 		now,
 		cutover,
+		snapshot,
 	)
 	f.exec(
 		t,
@@ -272,9 +282,9 @@ func TestPostgreSQLAgreementMerchantRenewalHasOneGoverningHead(t *testing.T) {
 	f.exec(
 		t,
 		`INSERT INTO agreements(id,agreement_type,template_id,template_version,party_type,merchant_profile_id,status,
-	   document_storage_key,document_sha256,created_by,created_at,updated_at,valid_from,change_kind,predecessor_id)
+	   document_storage_key,document_sha256,created_by,created_at,updated_at,valid_from,change_kind,predecessor_id,party_snapshot)
 	   VALUES($1,'merchant_cooperation','a1111111-1111-4111-8111-111111111101',1,'merchant',$2,'pending_acceptance',
-	   'merchant-renewal.pdf',$3,$4,$5,$5,$6,'renewal',$7)`,
+	   'merchant-renewal.pdf',$3,$4,$5,$5,$6,'renewal',$7,$8::jsonb)`,
 		renewal,
 		merchant,
 		digest,
@@ -282,6 +292,7 @@ func TestPostgreSQLAgreementMerchantRenewalHasOneGoverningHead(t *testing.T) {
 		now,
 		cutover,
 		first,
+		snapshot,
 	)
 	f.exec(
 		t,

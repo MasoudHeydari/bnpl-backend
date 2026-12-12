@@ -1,6 +1,16 @@
 package agreementfixture
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+)
+
+// ContractingSubjectID is Merchant Reference's synthetic contracting party,
+// distinct from the Product/Commercial identifier and the person signing it.
+var ContractingSubjectID = model.ExternalSubjectID(uuid.MustParse(contractingSubjectUUID))
+
+const contractingSubjectUUID = "a1111111-1111-4111-8111-111111111201"
 
 // Stable catalog IDs for fixture joins onto contracts / allocations.
 var (
@@ -78,21 +88,53 @@ BEGIN
 END;
 $authority$;
 
-CREATE OR REPLACE FUNCTION seed_test_merchant_agreement(mid uuid, aid uuid, terms jsonb DEFAULT '{}'::jsonb) RETURNS void
+CREATE OR REPLACE FUNCTION seed_test_merchant_agreement(
+    mid uuid, aid uuid, terms jsonb DEFAULT '{}'::jsonb, attributed boolean DEFAULT true
+) RETURNS void
 LANGUAGE plpgsql AS $seed$
 DECLARE
     actor constant uuid := 'a1111111-1111-4111-8111-111111111001';
     authority uuid;
     at_time timestamptz := CURRENT_TIMESTAMP;
     document_hash constant text := repeat('a', 64);
+    snapshot jsonb := '{}'::jsonb;
 BEGIN
+    IF attributed THEN
+        SELECT jsonb_build_object(
+            'schema', 1,
+            'name', 'Fixture Merchant',
+            'counterparty', jsonb_build_object(
+                'name', 'Fixture Merchant',
+                'source', 'merchant_legal_reference_v1',
+                'merchant_version', greatest(aggregate_version, 1),
+                'merchant_legal', jsonb_build_object(
+                    'external_merchant_id', external_merchant_id,
+                    'subject_id', coalesce(external_subject_id, '` + contractingSubjectUUID + `'::uuid),
+                    'kind', 'company',
+                    'national_identifier', '10000000001',
+                    'legal_data_version', 'fixture-reference-v1',
+                    'evidence_reference', 'fixture-merchant-legal-evidence',
+                    'verified_at', at_time
+                )
+            ),
+            'issuer', jsonb_build_object(
+                'name', 'Fixture BNPL Issuer',
+                'registration_id', '10000000002',
+                'authority_subject_id', 'fixture-bnpl-issuer',
+                'source', 'bnpl_issuer_configuration',
+                'source_revision', 1
+            )
+        ) INTO STRICT snapshot
+        FROM merchant_profiles WHERE id = mid;
+    END IF;
+
     INSERT INTO agreements (
         id, agreement_type, template_id, template_version, party_type, merchant_profile_id,
         status, party_snapshot, terms_snapshot, created_by, created_at, updated_at, valid_from,
         document_storage_key, document_sha256
     ) VALUES (
         aid, 'merchant_cooperation', 'a1111111-1111-4111-8111-111111111101', 1, 'merchant', mid,
-        'pending_acceptance', '{}'::jsonb, terms, actor, at_time, at_time, at_time,
+        'pending_acceptance', snapshot, terms, actor, at_time, at_time, at_time,
         'fixtures/' || aid::text || '.pdf', document_hash
     );
 
@@ -110,6 +152,10 @@ $seed$;
 // InsertMerchantAgreementSQL creates an issued, accepted and active synthetic
 // merchant cooperation agreement for $1 (profile) and $2 (agreement ID).
 const InsertMerchantAgreementSQL = `SELECT seed_test_merchant_agreement($1, $2)`
+
+// InsertHistoricalMerchantAgreementSQL is explicit non-attributed historical
+// evidence, for tests that operate on already committed financial obligations.
+const InsertHistoricalMerchantAgreementSQL = `SELECT seed_test_merchant_agreement($1, $2, '{}'::jsonb, false)`
 
 // InsertTypedMerchantAgreementSQL adds the exact signed commercial snapshot as $3.
 const InsertTypedMerchantAgreementSQL = `SELECT seed_test_merchant_agreement($1, $2, $3::jsonb)`

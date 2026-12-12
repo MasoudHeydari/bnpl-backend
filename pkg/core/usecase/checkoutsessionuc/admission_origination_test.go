@@ -12,6 +12,7 @@ import (
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 )
 
 // scriptedCheckoutReference counts GetOutlet calls and can deny or fail them
@@ -23,10 +24,10 @@ type scriptedCheckoutReference struct {
 }
 
 func (r *scriptedCheckoutReference) GetMerchant(
-	context.Context,
-	model.ExternalMerchantID,
+	_ context.Context,
+	id model.ExternalMerchantID,
 ) (extmerchant.MerchantRef, error) {
-	return extmerchant.MerchantRef{}, nil
+	return extmerchant.MerchantRef{MerchantID: id, ContractingSubjectID: agreementfixture.ContractingSubjectID, CommercialStatus: extmerchant.OperationalStatusActive, AggregateVersion: 1}, nil
 }
 
 func (r *scriptedCheckoutReference) GetOutlet(

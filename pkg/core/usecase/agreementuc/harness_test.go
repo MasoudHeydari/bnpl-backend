@@ -26,6 +26,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/test/support/commandreceiptfixture"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 var testNow = time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
@@ -809,6 +810,8 @@ func (h *harness) newUseCase(t *testing.T, store objectstorage.Store, env model.
 		fakeMerchantLifecycleProfiles{},
 		commandreceiptfixture.New(),
 		fixtureGenerationSource{},
+		fixtureMerchantReference{},
+		merchantversions.New(),
 	)
 	require.NoError(t, err)
 

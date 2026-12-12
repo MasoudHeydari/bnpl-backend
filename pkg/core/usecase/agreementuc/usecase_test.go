@@ -35,6 +35,8 @@ func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 		h.uc.merchantProfiles,
 		h.uc.commandReceipts,
 		h.uc.generationSource,
+		h.uc.merchantReference,
+		h.uc.merchantVersions,
 	)
 	require.Error(t, err)
 
@@ -56,6 +58,8 @@ func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 		h.uc.merchantProfiles,
 		h.uc.commandReceipts,
 		h.uc.generationSource,
+		h.uc.merchantReference,
+		h.uc.merchantVersions,
 	)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "disabled object store")
@@ -75,6 +79,8 @@ func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 		h.uc.merchantProfiles,
 		h.uc.commandReceipts,
 		h.uc.generationSource,
+		h.uc.merchantReference,
+		h.uc.merchantVersions,
 	)
 	require.NoError(t, err)
 	_, err = New(
@@ -92,6 +98,8 @@ func TestNewRejectsMissingDependenciesAndProductionNoop(t *testing.T) {
 		h.uc.merchantProfiles,
 		nil,
 		h.uc.generationSource,
+		h.uc.merchantReference,
+		h.uc.merchantVersions,
 	)
 	require.ErrorContains(t, err, "command receipts")
 
@@ -581,4 +589,42 @@ func TestExpireAndTerminate(t *testing.T) {
 		TemplateVersion: pending.Agreement.TemplateVersion,
 	})
 	requireCode(t, err, cerr.CodeConflict)
+}
+
+type changingIssuanceEvidence struct {
+	fixtureGenerationSource
+	calls int
+}
+
+func (s *changingIssuanceEvidence) RevalidateMerchantLegalEvidence(context.Context, GenerateInput, model.AgreementPartySnapshot) (int64, error) {
+	s.calls++
+	if s.calls >= 2 {
+		return 0, cerr.Conflict(errors.New("legal evidence changed"))
+	}
+
+	return 1, nil
+}
+
+func TestGenerateDoesNotIssueOrReuseDocumentAfterEvidenceChanges(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.activeTemplate(t, "merchant_coop", model.MerchantCooperationAgreementType, merchantTemplateBody)
+	source := &changingIssuanceEvidence{}
+	h.uc.generationSource = source
+	input := merchantGenerateInput(h, model.MerchantProfileID(uuid.New()), 1)
+	out, err := h.uc.GenerateAgreement(ctx, input)
+	requireCode(t, err, cerr.CodeConflict)
+	require.True(t, out.Agreement.ID.IsZero())
+	require.Equal(t, 2, source.calls)
+	require.Len(t, h.renderer.calls, 1)
+	for _, draft := range h.agreements.agreements {
+		require.Equal(t, model.DraftAgreementStatus, draft.Status)
+		require.Empty(t, draft.DocumentStorageKey)
+	}
+
+	out, err = h.uc.GenerateAgreement(ctx, input)
+	requireCode(t, err, cerr.CodeConflict)
+	require.True(t, out.Agreement.ID.IsZero())
+	require.Equal(t, 3, source.calls)
+	require.Len(t, h.renderer.calls, 1, "an invalid reserved draft must not render again")
 }

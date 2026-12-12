@@ -155,3 +155,11 @@ Participation یا ACTIVE تجاری جای شاهد معتبر این آماد�
 تغییری در قراردادهای فعلی Financial Core، Finality، بازپرداخت یا reconciliation
 تعهد معتبر پیشین تعریف نمی‌کند. تا تعیین و پذیرش مرجع، آمادگی مالی مدل جدید
 برای Production تأیید نشده است. [MERCHANT-003](../merchant/README.md#merchant-003).
+
+### مرز مرحلهٔ سوم Merchant Reference
+
+Proto رسمی Merchant و Outlet اثبات آمادگی تسویه، مقصد بانکی، نتیجهٔ Payout یا دسترسی تولیدی Financial Core نیست. گیت‌های این قابلیت‌ها بدون قرارداد مالک و شواهد آزمون زنده بسته نمی‌شوند. [رجیستر Merchant](../merchant/reference-v1-contract-register.md).
+
+### پیگیری FC-009 پس از بازبینی داخلی
+
+تغییر انتساب حقوقی جلوی تعهد تازهٔ فاقد شاهد را می‌گیرد؛ پرداخت قطعی، بازپرداخت و تسویهٔ تعهدهای قبلی کماکان روی همان شواهد تاریخی پردازش می‌شوند. Settlement Readiness و Payout Destination تأیید نشده‌اند؛ این بازبینی قرارداد تازه‌ای برای Financial Core نمی‌سازد.

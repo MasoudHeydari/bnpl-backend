@@ -62,7 +62,7 @@ func (uc *UseCase) ListCatalog(ctx context.Context, input ListCatalogInput) ([]C
 
 				if profile.Status.IsActive() && (profile.CommercialStatus == model.UnspecifiedMerchantCommercialStatus ||
 					profile.CommercialStatus == model.ActiveMerchantCommercialStatus) {
-					localReady, err = uc.catalogLocalReady(ctx, tx, profile.ID)
+					localReady, err = uc.catalogLocalReady(ctx, tx, profile)
 					if err != nil {
 						return err
 					}
@@ -118,12 +118,12 @@ func (uc *UseCase) ListCatalog(ctx context.Context, input ListCatalogInput) ([]C
 	return entries, nil
 }
 
-func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant model.MerchantProfileID) (bool, error) {
+func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, profile model.MerchantProfile) (bool, error) {
 	const op = "merchanteligibilityuc.UseCase.catalogLocalReady"
 
 	at := uc.clock.Now().UTC()
 	agreementsQ := uc.agreements.Tx(tx)
-	agreement, err := agreementsQ.FindEffectiveForMerchant(ctx, merchant, model.MerchantCooperationAgreementType, at)
+	agreement, err := agreementsQ.FindEffectiveForMerchant(ctx, profile.ID, model.MerchantCooperationAgreementType, at)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return false, nil
 	}
@@ -132,7 +132,9 @@ func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant m
 		return false, fmt.Errorf("%s: catalog cooperation agreement: %w", op, err)
 	}
 
-	if !agreement.IsEffectiveAt(at) || agreement.GoverningSince == nil || strings.TrimSpace(agreement.DocumentStorageKey) == "" {
+	if !agreement.IsEffectiveAt(at) || agreement.GoverningSince == nil ||
+		strings.TrimSpace(agreement.DocumentStorageKey) == "" ||
+		!model.HasLocalMerchantAgreementAttribution(agreement.PartySnapshot, profile) {
 		return false, nil
 	}
 
@@ -146,7 +148,7 @@ func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, merchant m
 	}
 
 	channelEligibleQ := uc.channelEligible.Tx(tx)
-	channels, err := channelEligibleQ.ListByMerchantProfileID(ctx, merchant, model.ApprovedEligibilityStatus)
+	channels, err := channelEligibleQ.ListByMerchantProfileID(ctx, profile.ID, model.ApprovedEligibilityStatus)
 	if err != nil {
 		return false, fmt.Errorf("%s: catalog purchase channels: %w", op, err)
 	}
