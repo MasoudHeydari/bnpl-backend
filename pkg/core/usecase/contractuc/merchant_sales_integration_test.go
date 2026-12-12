@@ -27,8 +27,6 @@ type merchantSalesFixture struct {
 	pos      model.MerchantOutletID
 	onlineID model.MerchantTerminalID
 	posID    model.MerchantTerminalID
-	presence model.MerchantPresenceID
-	remote   model.ExternalMerchantPresenceID
 	link     model.MerchantPaymentLinkID
 }
 
@@ -42,8 +40,6 @@ func newMerchantSalesFixture(t *testing.T) merchantSalesFixture {
 		pos:               model.MerchantOutletID(uuid.New()),
 		onlineID:          model.MerchantTerminalID(uuid.New()),
 		posID:             model.MerchantTerminalID(uuid.New()),
-		presence:          model.MerchantPresenceID(uuid.New()),
-		remote:            model.ExternalMerchantPresenceID(uuid.New()),
 		link:              model.MerchantPaymentLinkID(uuid.New()),
 	}
 
@@ -75,19 +71,6 @@ VALUES ($1, $2, $3, 1, 'online', 'active'), ($4, $5, $3, 2, 'pos', 'active')`,
 		f.posID,
 		f.pos,
 	)
-	f.exec(
-		t,
-		`
-INSERT INTO merchant_presences(id, merchant_profile_id, merchant_outlet_id, external_merchant_id, external_outlet_id,
-                               external_presence_id, kind, status, aggregate_version)
-VALUES ($1, $2, $3, $4, $5, $6, 'VIRTUAL', 'ACTIVE', 1)`,
-		f.presence,
-		f.merchant,
-		f.outlet,
-		f.external,
-		f.selected,
-		f.remote,
-	)
 
 	f.insertLinkVersion(t, f.link, nil, 1)
 	return f
@@ -101,17 +84,15 @@ func (f merchantSalesFixture) insertLinkVersion(t *testing.T, id model.MerchantP
 	f.exec(
 		t,
 		`
-INSERT INTO merchant_payment_links(id, merchant_profile_id, merchant_outlet_id, merchant_presence_id, external_merchant_id,
-                                  external_outlet_id, external_presence_id, public_token, root_link_id, previous_link_id,
+INSERT INTO merchant_payment_links(id, merchant_profile_id, merchant_outlet_id, external_merchant_id,
+                                  external_outlet_id, public_token, root_link_id, previous_link_id,
                                   version, status, valid_from)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active', now())`,
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', now())`,
 		id,
 		f.merchant,
 		f.outlet,
-		f.presence,
 		f.external,
 		f.selected,
-		f.remote,
 		token,
 		f.link,
 		previous,

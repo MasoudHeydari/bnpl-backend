@@ -371,6 +371,7 @@ func newHarness(t *testing.T) *harness {
 	h.branchTx.EXPECT().LockByID(testifymock.Anything, h.branchID).Return(model.MerchantOutlet{
 		ID: h.branchID, MerchantProfileID: h.merchantPID, ExternalMerchantID: h.merchantID,
 		ExternalOutletID: h.storeID, Status: model.ActiveOutletStatus,
+		Presences: []model.OutletPresence{model.OutletPresenceVirtual},
 	}, nil).Maybe()
 	h.merchantTx.EXPECT().LockByID(testifymock.Anything, h.merchantPID).Return(model.MerchantProfile{
 		ID: h.merchantPID, ExternalMerchantID: h.merchantID, Status: model.ActiveMerchantStatus, Jurisdiction: model.IRJurisdiction,

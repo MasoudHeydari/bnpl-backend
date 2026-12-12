@@ -43,7 +43,6 @@ type CreateContractInput struct {
 
 	admissionEvidence extmerchant.AdmissionEvidence
 	admissionErr      error
-	presenceEvidence  extmerchant.PresenceRef
 	linkSession       model.CheckoutSession
 }
 
@@ -221,9 +220,7 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 
 	if admission.required {
 		input.admissionEvidence, input.admissionErr = uc.merchantAdmission.Preflight(ctx, admission.outlet, admission.channel)
-		if input.admissionErr == nil && admission.channel == model.PaymentLinkPurchaseChannel {
-			input.presenceEvidence, input.admissionErr = uc.paymentLinkAdmission.Preflight(ctx, admission.link)
-		}
+
 	}
 
 	result, err := uc.prepareContractByActivationMode(ctx, input, selected, submitPayment)

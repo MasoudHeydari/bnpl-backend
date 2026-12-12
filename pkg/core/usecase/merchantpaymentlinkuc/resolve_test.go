@@ -69,16 +69,16 @@ func sampleLink(token string) model.MerchantPaymentLink {
 	id := model.MerchantPaymentLinkID(uuid.New())
 
 	return model.MerchantPaymentLink{
-		ID:                 id,
-		RootLinkID:         id,
-		MerchantProfileID:  model.MerchantProfileID(uuid.New()),
-		MerchantOutletID:   model.MerchantOutletID(uuid.New()),
-		MerchantPresenceID: model.MerchantPresenceID(uuid.New()),
-		PurchaseChannel:    model.PaymentLinkPurchaseChannel,
-		PublicToken:        token,
-		Status:             model.ActiveMerchantPaymentLinkStatus,
-		Version:            1,
-		ValidFrom:          time.Now().UTC(),
+		ID:                id,
+		RootLinkID:        id,
+		MerchantProfileID: model.MerchantProfileID(uuid.New()),
+		MerchantOutletID:  model.MerchantOutletID(uuid.New()),
+
+		PurchaseChannel: model.PaymentLinkPurchaseChannel,
+		PublicToken:     token,
+		Status:          model.ActiveMerchantPaymentLinkStatus,
+		Version:         1,
+		ValidFrom:       time.Now().UTC(),
 	}
 }
 
@@ -90,4 +90,16 @@ func (hRandomReader) Read(p []byte) (int, error) {
 	}
 
 	return len(p), nil
+}
+
+func TestResolvePublicRejectsProjectionBehindReferenceFloor(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	link := configureRateLimitDisplay(t, h)
+	h.links.staleOutletProjection = true
+
+	output, err := h.uc.ResolvePublic(h.ctx, ResolvePublicInput{PublicToken: link.PublicToken})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound))
+	require.Empty(t, output.OutletDisplayName)
 }

@@ -1,6 +1,6 @@
 # هماهنگی BNPL با Merchant Service
 
-Merchant Service مرجع وضعیت تجاری، هویت قانونی و تعلق Outlet و Presence است. BNPL مالک Participation، Financing Eligibility، Terminal، Agreement، Commission و Settlement Policy خودش است. مجازبودن فروشگاه برای آماده‌سازی/فروش، تأیید پرداخت یا مشارکت BNPL نیست.
+Merchant Service مرجع وضعیت تجاری، هویت قانونی و تعلق و ویژگی‌های Outlet است. BNPL مالک Participation، Financing Eligibility، Terminal، Agreement، Commission و Settlement Policy خودش است. مجازبودن فروشگاه برای آماده‌سازی/فروش، تأیید پرداخت یا مشارکت BNPL نیست.
 
 <a id="merchant-001"></a>
 
@@ -11,27 +11,29 @@ Merchant Service مرجع وضعیت تجاری، هویت قانونی و تع�
 
 <a id="merchant-002"></a>
 
-## MERCHANT-002: Outlet، Presence و تازگی Projection
-**فاز:** ۳، وابستگی ثبت‌شدهٔ Checkout و Payment Link · **اولویت:** بالا · **وضعیت:** `awaiting_confirmation` · **مانع Production:** برای فروشگاه‌ها و Presenceهای واقعی بله.
+## MERCHANT-002: Outlet، ویژگی‌های حضور و تازگی مرجع
 
-- قرارداد جاری `GetOutlet(merchant_id, outlet_id)` و `ListMerchantOutlets` با pagination است. هویت Presence مستقل و پایدار برای Payment Link، در [قرارداد پیشنهادی Merchant Presence](../../integration/merchant/contract/proto/parstis/merchant/reference/v1/merchant_presence.proto) جدا از علامت `PHYSICAL`/`VIRTUAL` در Outlet آمده است. مثال مفهومی `merchant_id=<merchant-id>; outlet_id=<outlet-id>; aggregate_version=8; presences=[VIRTUAL]`; این پاسخ به تنهایی شناسهٔ Presence لینک را اثبات نمی‌کند.
-- تیم Merchant باید RPC/ACL خصوصی، تعلق Presence، چرخهٔ حذف/تعلیق، ترتیب مستقل Merchant/Outlet/Participation، مجوز topicهای محیط، و reconciliation را در محیط مشترک تأیید کند. پیام نسخهٔ کمتر یا replay نسخهٔ قبلی نباید Projection را عقب ببرد؛ دو payload متناقض در یک نسخه بررسی می‌خواهند. ناپدیدشدن یک Outlet در خواندن ناقص به معنی حذف نیست.
-- BNPL در مرجع کهنهٔ شناخته‌شده، مالکیت مغایر یا Presence نامعلوم Admission/ایجاد Link را نمی‌پذیرد. پذیرش: نسخهٔ قدیمی بعد از suspend، publish out-of-order، pagination تکراری، پاسخ گمشده، مالکیت متقاطع و عدم تخریب عملیات مالی تاریخی. فاصله تا پردازش نشانه‌های upstream و مرجع واجد شرایط قابل ثبت باشد. منابع: [سازگاری مرجع](../../integration/merchant/reference-consistency.md)، [schemaهای Kafka](../../integration/merchant/contract/kafka/README.fa.md)، [ساخت لینک](../../architecture/payment-link.md).
+**وضعیت:** تأیید مرجع بیرونی و پذیرش مشترک در انتظار است.
 
-**فاز ۶، مسئول Merchant Service، P6-04 تا P6-06:** برای قرارداد **پیشنهادی** `GetPresence(merchant_id, presence_id)`، پاسخ باید شناسهٔ دقیق همان Presence، Merchant، Outlet، نوع، وضعیت عملیاتی و `aggregate_version>0` داشته باشد. وضعیت غیرمجاز با پاسخ خراب یا timeout یکسان گزارش نشود. Active قدیمی نباید Closed/Suspended جدیدتر را نقض کند؛ نوع یا وضعیت متفاوت در نسخهٔ یکسان نیز نباید مجوز بدهد. روش refresh/feed وضعیت Presence، حفظ ترتیب و تازگی، ACL و رفتار در پاسخ متناقض باید با Merchant توافق شوند. Resolve عمومی از تصویر محلی استفاده می‌کند؛ پذیرش خرید جدید به کنترل معتبر مرجع و حصار محلی متکی است، بدون تراکنش مشترک بین BNPL و Merchant. نبود قرارداد Presence تأییدشده مانع عرضه است.
-
-**تعلق و تاریخچه:** چند لینک مستقل برای یک Presence مجاز است و هر خرید به نسخهٔ دقیق منبع خود متصل می‌ماند. فهرست، مشاهده، lifecycle، تاریخچه و replay تابع workspace و دامنهٔ کنونی Outlet هستند: `ALL_OUTLETS` فقط برای Merchant معتبر؛ `SELECTED_OUTLETS=[]` یعنی هیچ Outlet مجازی و فهرست خالی. ابطال خرید تازه را می‌بندد، نه مشاهده، بازپرداخت یا تسویهٔ تعهد قبلی. پذیرش مشترک: حالت‌های مختلف Presence، مغایرت شناسه و نسخه، workspace تک‌شعبه/خالی و فروش موفق پس از ابطال. [مسیرهای مدیریت](../../../pkg/adapter/restful/gin/merchantpaymentlinkrs/resource.go)، [حصار منبع](../../../pkg/core/merchantadmission/payment_link.go) و [GATEWAY-004](../gateway/README.md#gateway-004).
-
-<a id="merchant-003"></a>
+- تصمیم مرحلهٔ دوم: لینک به Outlet تعلق دارد. ویژگی‌های `PHYSICAL` و
+  `VIRTUAL` در همان Outlet می‌مانند. حضور شناسه، نسخه یا چرخهٔ مستقل ندارد.
+  پیشنهاد تاریخی `GetPresence` مبنای توسعه یا استقرار نیست.
+- مرجع مالکیت و وضعیت تجاری Merchant و Outlet و نسخهٔ مستقل هرکدام باید
+  تأیید شود. `payment_link` مستقل از Online/POS و مجوز ساخت Terminal است.
+  Outlet صرفاً آماده‌سازی سفارش، محل فروش محسوب نمی‌شود.
+- پذیرش مشترک: تغییر وضعیت و نسخهٔ مستقل، نسخهٔ قدیمی بعد از تعلیق،
+  مالکیت مغایر، ناپدیدشدن از صفحهٔ ناقص، Workspace تک‌شعبه/خالی و حفظ
+  بازیابی مالی تاریخی. ترتیب رویداد و تازگی میان‌سرویسی هنوز نیازمند تأیید است.
+  [معماری لینک](../../architecture/payment-link.md)
 
 ## MERCHANT-003: مالکیت Participation و شواهد بیرونی
 
 **فاز ۵:** ترجیح Merchant صرفاً راهنماست؛ مشتری CreditKind را انتخاب می‌کند. کانال از احراز Terminal/مسیر سرور به دست می‌آید؛ تکرار کلید سفارش نباید هویت کانال یا دادهٔ تجاری را عوض کند. پس از پرداخت معتبر، تأیید فروشنده همچنان لازم است. پایان مهلت `verify_pending` به `cancellation_pending` می‌رود؛ به معنی بازپرداخت، لغو قطعی یا آزادسازی اعتبار نیست. پذیرش پیشنهادی: تکرار سفارش در همان کانال، خطای تضاد بین کانال‌ها و عدم تأیید دیررس. پذیرش تیم Merchant هنوز ثبت نشده است.
 **فاز:** ۳ · **اولویت:** بالا · **وضعیت:** `awaiting_confirmation` · **مانع Production:** برای ثبت و فروش تازه در مدل جدید.
 
-**مالکیت تأییدشدهٔ محصول:** Merchant ثبت پایه، هویت حقوقی، وضعیت تجاری، Outlet/Presence و عضویت را اداره می‌کند. BNPL درخواست Participation، بررسی، تأیید، پذیرش Agreement و فعال‌سازی را از مسیر HTTP خودش اداره می‌کند. `ReportProgress`، درخواست Kafka، READY متعلق به Merchant و شرایط اعتباری اظهارشده قرارداد اجرایی این جریان نیستند.
+**مالکیت تأییدشدهٔ محصول:** Merchant ثبت پایه، هویت حقوقی، وضعیت تجاری، Outlet، ویژگی‌های آن و عضویت را اداره می‌کند. BNPL درخواست Participation، بررسی، تأیید، پذیرش Agreement و فعال‌سازی را از مسیر HTTP خودش اداره می‌کند. `ReportProgress`، درخواست Kafka، READY متعلق به Merchant و شرایط اعتباری اظهارشده قرارداد اجرایی این جریان نیستند.
 
-**در انتظار تأیید Merchant/Identity:** نگاشت نسخه‌دار `external_merchant_id` به `external_subject_id` همراه منشأ، کاردینالیتی، تغییر و ابطال؛ شاهد معتبر آمادگی تسویه، مرجع مقصد بانکی و امکان اتکا در ثبت و فروش تازه؛ مرجع اختیار امضا، دامنه و اعتبار؛ و معنای نسخهٔ مستقل Merchant/Outlet/Presence. DTO/رویداد آینده پیشنهاد است و قرارداد تازه‌ای فعال نشده است. ACTIVE تجاری یا وضعیت محلی به معنی آمادگی تسویه نیست. تا تأیید، مسیر اتصال جدید آمادهٔ Production نیست. [معماری](../../architecture/merchant-participation-agreements.fa.md) و [IDENTITY-003](../identity/README.md#identity-003).
+**در انتظار تأیید Merchant/Identity:** نگاشت نسخه‌دار `external_merchant_id` به `external_subject_id` همراه منشأ، کاردینالیتی، تغییر و ابطال؛ شاهد معتبر آمادگی تسویه، مرجع مقصد بانکی و امکان اتکا در ثبت و فروش تازه؛ مرجع اختیار امضا، دامنه و اعتبار؛ و معنای نسخهٔ مستقل Merchant/Outlet. DTO/رویداد آینده پیشنهاد است و قرارداد تازه‌ای فعال نشده است. ACTIVE تجاری یا وضعیت محلی به معنی آمادگی تسویه نیست. تا تأیید، مسیر اتصال جدید آمادهٔ Production نیست. [معماری](../../architecture/merchant-participation-agreements.fa.md) و [IDENTITY-003](../identity/README.md#identity-003).
 
 <a id="merchant-004"></a>
 

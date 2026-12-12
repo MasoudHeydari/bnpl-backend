@@ -20,7 +20,6 @@ func TestNewRepos(t *testing.T) {
 	require.NotNil(t, repos.MerchantProfile)
 	require.NotNil(t, repos.MerchantOutlet)
 	require.NotNil(t, repos.MerchantTerminal)
-	require.NotNil(t, repos.MerchantPresence)
 	require.NotNil(t, repos.MerchantPaymentLink)
 	require.NotNil(t, repos.Installment)
 	require.NotNil(t, repos.InstallmentCharge)

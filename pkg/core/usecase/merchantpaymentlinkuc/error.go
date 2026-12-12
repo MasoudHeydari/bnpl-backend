@@ -63,10 +63,6 @@ func outletIDRequiredError() error {
 	return validationError("REQUIRED", "external_outlet_id", "error.outlet_id_required")
 }
 
-func presenceIDRequiredError() error {
-	return validationError("REQUIRED", "external_presence_id", "error.payment_link_presence_id_required")
-}
-
 func linkIDRequiredError() error {
 	return validationError("REQUIRED", "link_id", "error.payment_link_id_required")
 }

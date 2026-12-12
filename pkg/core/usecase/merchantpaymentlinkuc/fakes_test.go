@@ -11,7 +11,6 @@ import (
 	testifymock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	merchantfake "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/fake"
 	cachenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache/noop"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cache"
@@ -91,93 +90,41 @@ func (q fakeOutletTx) LockByOutletID(
 	return outlet, nil
 }
 
-type fakePresences struct {
-	mu        sync.Mutex
-	presences []model.MerchantPresence
+type fakeCommercialReference struct {
+	extmerchant.ReferenceClient
+	merchant extmerchant.MerchantRef
+	outlet   extmerchant.OutletRef
+	err      error
 }
 
-type fakePresenceTx struct {
-	repo.MerchantPresenceTxQueryer
-	parent *fakePresences
-}
-
-func (f *fakePresences) tx() fakePresenceTx { return fakePresenceTx{parent: f} }
-
-func (q fakePresenceTx) GetByExternalPresenceID(
+func (f *fakeCommercialReference) GetMerchant(
 	_ context.Context,
-	presenceID model.ExternalMerchantPresenceID,
-) (model.MerchantPresence, error) {
-	q.parent.mu.Lock()
-	defer q.parent.mu.Unlock()
-
-	for _, presence := range q.parent.presences {
-		if presence.ExternalPresenceID == presenceID {
-			return presence, nil
-		}
-	}
-
-	return model.MerchantPresence{}, notFound()
+	_ model.ExternalMerchantID,
+) (extmerchant.MerchantRef, error) {
+	return f.merchant, f.err
 }
 
-func (q fakePresenceTx) GetByID(_ context.Context, id model.MerchantPresenceID) (model.MerchantPresence, error) {
-	q.parent.mu.Lock()
-	defer q.parent.mu.Unlock()
-
-	for _, presence := range q.parent.presences {
-		if presence.ID == id {
-			return presence, nil
-		}
-	}
-
-	return model.MerchantPresence{}, notFound()
-}
-
-func (q fakePresenceTx) LockByExternalPresenceID(
-	ctx context.Context,
-	presenceID model.ExternalMerchantPresenceID,
-) (model.MerchantPresence, error) {
-	return q.GetByExternalPresenceID(ctx, presenceID)
-}
-
-func (q fakePresenceTx) UpsertProjection(
+func (f *fakeCommercialReference) GetOutlet(
 	_ context.Context,
-	presence model.MerchantPresence,
-	now time.Time,
-) (model.MerchantPresence, error) {
-	q.parent.mu.Lock()
-	defer q.parent.mu.Unlock()
-
-	for i, existing := range q.parent.presences {
-		if existing.ExternalPresenceID != presence.ExternalPresenceID {
-			continue
-		}
-
-		if existing.AggregateVersion >= presence.AggregateVersion {
-			return existing, nil
-		}
-
-		existing.Kind = presence.Kind
-		existing.Status = presence.Status
-		existing.DisplayName = presence.DisplayName
-		existing.AggregateVersion = presence.AggregateVersion
-		existing.UpdatedAt = now
-		q.parent.presences[i] = existing
-
-		return existing, nil
-	}
-
-	presence.ID = model.MerchantPresenceID(uuid.New())
-	presence.CreatedAt = now
-	presence.UpdatedAt = now
-	q.parent.presences = append(q.parent.presences, presence)
-
-	return presence, nil
+	_ model.ExternalMerchantID,
+	_ model.ExternalOutletID,
+) (extmerchant.OutletRef, error) {
+	return f.outlet, f.err
 }
 
 type fakeLinks struct {
-	mu         sync.Mutex
-	links      []model.MerchantPaymentLink
-	deliveries []model.MerchantPaymentLinkIssuanceDelivery
+	staleOutletProjection bool
+	mu                    sync.Mutex
+	links                 []model.MerchantPaymentLink
+	deliveries            []model.MerchantPaymentLinkIssuanceDelivery
+}
+
+func (f *fakeLinks) OutletProjectionCurrent(
+	_ context.Context,
+	_ model.MerchantProfile,
+	_ model.MerchantOutlet,
+) (bool, error) {
+	return !f.staleOutletProjection, nil
 }
 
 var (
@@ -523,12 +470,10 @@ type harness struct {
 	pool       *mock.Pool
 	profiles   *fakeProfiles
 	outlets    *fakeOutlets
-	presences  *fakePresences
 	links      *fakeLinks
-	presence   *merchantfake.PresenceClient
+	reference  *fakeCommercialReference
 	merchantID model.ExternalMerchantID
 	outletID   model.ExternalOutletID
-	presenceID model.ExternalMerchantPresenceID
 }
 
 const (
@@ -543,7 +488,6 @@ func newHarness(t *testing.T) *harness {
 	now := time.Date(2026, time.August, 9, 12, 0, 0, 0, time.UTC)
 	merchantID := model.ExternalMerchantID(uuid.New())
 	outletID := model.ExternalOutletID(uuid.New())
-	presenceID := model.ExternalMerchantPresenceID(uuid.New())
 	profileID := model.MerchantProfileID(uuid.New())
 	outletInternal := model.MerchantOutletID(uuid.New())
 
@@ -554,7 +498,6 @@ func newHarness(t *testing.T) *harness {
 		pool:       mock.NewPool(t),
 		merchantID: merchantID,
 		outletID:   outletID,
-		presenceID: presenceID,
 		profiles: &fakeProfiles{profiles: map[model.ExternalMerchantID]model.MerchantProfile{
 			merchantID: {
 				ID:                 profileID,
@@ -573,20 +516,25 @@ func newHarness(t *testing.T) *harness {
 				Jurisdiction:       model.IRJurisdiction,
 			},
 		}},
-		presences: &fakePresences{},
-		links:     &fakeLinks{},
-		presence:  merchantfake.NewPresenceClient(),
+		links: &fakeLinks{},
 	}
 
-	h.presence.SetPresence(extmerchant.PresenceRef{
-		PresenceID:       presenceID,
-		MerchantID:       merchantID,
-		OutletID:         outletID,
-		Kind:             model.OutletPresenceVirtual,
-		Status:           extmerchant.OperationalStatusActive,
-		DisplayName:      "Storefront",
-		AggregateVersion: 1,
-	})
+	h.reference = &fakeCommercialReference{
+		merchant: extmerchant.MerchantRef{
+			MerchantID:       merchantID,
+			CommercialStatus: extmerchant.OperationalStatusActive,
+			AggregateVersion: 1,
+		},
+		outlet: extmerchant.OutletRef{
+			MerchantID:       merchantID,
+			OutletID:         outletID,
+			Status:           extmerchant.OperationalStatusActive,
+			DisplayName:      "Storefront",
+			Presences:        []model.OutletPresence{model.OutletPresenceVirtual},
+			AggregateVersion: 1,
+			Versions:         extmerchant.ReferenceVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1},
+		},
+	}
 
 	conn := mock.NewConn(t)
 	tx := mock.NewTx(t)
@@ -620,11 +568,12 @@ func newHarness(t *testing.T) *harness {
 			panic("merchant outlet Conn is not used by this use case")
 		}).Maybe()
 
-	presencesRepo := mock.NewMerchantPresence(t)
-	presencesRepo.EXPECT().Tx(testifymock.Anything).Return(h.presences.tx()).Maybe()
-	presencesRepo.EXPECT().Conn(testifymock.Anything).
-		RunAndReturn(func(repo.Conn) repo.MerchantPresenceConnQueryer {
-			panic("merchant presence Conn is not used by this use case")
+	versionsRepo := mock.NewMerchantReferenceVersions(t)
+	versionQ := mock.NewMerchantReferenceVersionTxQueryer(t)
+	versionsRepo.EXPECT().Tx(testifymock.Anything).Return(versionQ).Maybe()
+	versionQ.EXPECT().Observe(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(_ context.Context, obs repo.MerchantReferenceVersion) (int64, error) {
+			return obs.Version, nil
 		}).Maybe()
 
 	linksRepo := mock.NewMerchantPaymentLink(t)
@@ -635,9 +584,9 @@ func newHarness(t *testing.T) *harness {
 		h.pool,
 		profilesRepo,
 		outletsRepo,
-		presencesRepo,
+		versionsRepo,
 		linksRepo,
-		h.presence,
+		h.reference,
 		adapterclock.NewFixed(now, time.UTC),
 		cachenoop.New(),
 		false,
@@ -685,8 +634,8 @@ func (h *harness) create(key string) CreateOutput {
 		ExternalMerchantID: h.merchantID,
 		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 		ExternalOutletID:   h.outletID,
-		ExternalPresenceID: h.presenceID,
-		IdempotencyKey:     key,
+
+		IdempotencyKey: key,
 	})
 	require.NoError(h.t, err)
 

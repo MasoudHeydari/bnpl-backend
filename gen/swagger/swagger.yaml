@@ -3352,13 +3352,8 @@ definitions:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
         format: uuid
         type: string
-      external_presence_id:
-        example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
-        format: uuid
-        type: string
     required:
     - external_outlet_id
-    - external_presence_id
     type: object
   merchantpaymentlinkrs.CreateResponseSchema:
     properties:
@@ -3368,10 +3363,6 @@ definitions:
         type: string
       external_outlet_id:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
-        format: uuid
-        type: string
-      external_presence_id:
-        example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
       id:
@@ -3440,10 +3431,6 @@ definitions:
         type: string
       external_outlet_id:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
-        format: uuid
-        type: string
-      external_presence_id:
-        example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
         format: uuid
         type: string
       id:
@@ -5008,9 +4995,6 @@ definitions:
       external_outlet_id:
         format: uuid
         type: string
-      external_presence_id:
-        format: uuid
-        type: string
       link_status:
         allOf:
         - $ref: '#/definitions/model.MerchantPaymentLinkStatus'
@@ -5019,14 +5003,8 @@ definitions:
         - retiring
       merchant_display_name:
         type: string
-      presence_display_name:
+      outlet_display_name:
         type: string
-      presence_kind:
-        allOf:
-        - $ref: '#/definitions/model.OutletPresence'
-        enum:
-        - PHYSICAL
-        - VIRTUAL
       purchase_channel:
         allOf:
         - $ref: '#/definitions/model.PurchaseChannel'

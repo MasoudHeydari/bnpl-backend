@@ -65,7 +65,6 @@ func toLinkView(link model.MerchantPaymentLink, now time.Time) LinkView {
 		RootLinkID:         link.RootLinkID,
 		ExternalMerchantID: link.ExternalMerchantID,
 		ExternalOutletID:   link.ExternalOutletID,
-		ExternalPresenceID: link.ExternalPresenceID,
 		PurchaseChannel:    link.PurchaseChannel,
 		Version:            link.Version,
 		Status:             link.Status,
@@ -107,10 +106,8 @@ func authorizeChainVersion(seed model.MerchantPaymentLink, link model.MerchantPa
 	if link.RootLinkID != seed.RootLinkID ||
 		link.ExternalMerchantID != seed.ExternalMerchantID ||
 		link.ExternalOutletID != seed.ExternalOutletID ||
-		link.ExternalPresenceID != seed.ExternalPresenceID ||
 		link.MerchantProfileID != seed.MerchantProfileID ||
-		link.MerchantOutletID != seed.MerchantOutletID ||
-		link.MerchantPresenceID != seed.MerchantPresenceID {
+		link.MerchantOutletID != seed.MerchantOutletID {
 		return fmt.Errorf("%s: inconsistent merchant payment link chain", op)
 	}
 

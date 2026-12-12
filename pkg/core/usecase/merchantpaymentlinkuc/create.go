@@ -7,14 +7,13 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // Create issues a new logical payment link (version 1) bound to a Merchant
-// presence. purchase_channel is always payment_link.
+// outlet. purchase_channel is always payment_link.
 //
 // Admission runs outside the write transaction. Retries with the same
 // Idempotency-Key and fingerprint replay the public token while the delivery
@@ -30,10 +29,6 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		return CreateOutput{}, outletIDRequiredError()
 	}
 
-	if input.ExternalPresenceID.IsZero() {
-		return CreateOutput{}, presenceIDRequiredError()
-	}
-
 	if !input.OutletScope.AllowsOutlet(input.ExternalOutletID) {
 		return CreateOutput{}, linkOwnershipError(fmt.Errorf("%s: outlet is outside the current merchant workspace", op))
 	}
@@ -43,11 +38,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		return CreateOutput{}, err
 	}
 
-	fingerprint := createFingerprint(
-		input.ExternalMerchantID,
-		input.ExternalOutletID,
-		input.ExternalPresenceID,
-	)
+	fingerprint := createFingerprint(input.ExternalMerchantID, input.ExternalOutletID)
 	storedKey := createKeyPrefix + input.IdempotencyKey
 
 	replayed, found, err := uc.tryCreateReplay(ctx, input, storedKey, fingerprint)
@@ -55,20 +46,19 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 		return replayed, err
 	}
 
-	presenceRef, err := merchant.AdmitPaymentLinkCreate(
+	evidence, err := merchantadmission.PreflightCommercial(
 		ctx,
-		uc.presence,
+		uc.reference,
 		input.ExternalMerchantID,
 		input.ExternalOutletID,
-		input.ExternalPresenceID,
+		model.PaymentLinkPurchaseChannel,
 	)
 	if err != nil {
-		if errors.Is(err, merchant.ErrPaymentLinkCreateNotAllowed) ||
-			errors.Is(err, merchant.ErrReferenceNotFound) {
+		if errors.Is(err, merchantadmission.ErrDenied) {
 			return CreateOutput{}, paymentLinkCreateNotAllowedError(err)
 		}
 
-		return CreateOutput{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: admit payment link create: %w", op, err))
+		return CreateOutput{}, err
 	}
 
 	var output CreateOutput
@@ -81,7 +71,7 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 				func(ctx context.Context, tx repo.Tx) error {
 					profileQ := uc.merchantProfile.Tx(tx)
 					outletQ := uc.merchantOutlet.Tx(tx)
-					presenceQ := uc.merchantPresence.Tx(tx)
+					versionQ := uc.versions.Tx(tx)
 					linkQ := uc.paymentLink.Tx(tx)
 
 					profile, err := profileQ.GetByMerchantID(ctx, input.ExternalMerchantID)
@@ -140,31 +130,13 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 						)
 					}
 
-					err = merchantadmission.CheckLocalOutlet(profile, outlet)
-					if err != nil {
-						return paymentLinkCreateNotAllowedError(err)
-					}
-
-					presence, err := presenceQ.UpsertProjection(
+					err = merchantadmission.RequirePaymentLinkReference(
 						ctx,
-						model.MerchantPresence{
-							MerchantProfileID:  profile.ID,
-							MerchantOutletID:   outlet.ID,
-							ExternalMerchantID: input.ExternalMerchantID,
-							ExternalOutletID:   input.ExternalOutletID,
-							ExternalPresenceID: presenceRef.PresenceID,
-							Kind:               presenceRef.Kind,
-							Status:             model.MerchantPresenceStatus(presenceRef.Status),
-							DisplayName:        presenceRef.DisplayName,
-							AggregateVersion:   presenceRef.AggregateVersion,
-						},
-						uc.clock.Now().UTC(),
+						versionQ,
+						profile,
+						outlet,
+						evidence,
 					)
-					if err != nil {
-						return fmt.Errorf("%s: upsert presence projection: %w", op, err)
-					}
-
-					err = merchantadmission.CheckEffectivePresence(profile, outlet, presence, presenceRef)
 					if err != nil {
 						if cerr.IsCode(err, cerr.CodeExternalServiceUnavailable) {
 							return err
@@ -182,23 +154,23 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 
 					linkID := newLinkID()
 					link := model.MerchantPaymentLink{
-						ID:                 linkID,
-						MerchantProfileID:  profile.ID,
-						MerchantOutletID:   outlet.ID,
-						MerchantPresenceID: presence.ID,
+						ID:                linkID,
+						MerchantProfileID: profile.ID,
+						MerchantOutletID:  outlet.ID,
+
 						ExternalMerchantID: input.ExternalMerchantID,
 						ExternalOutletID:   input.ExternalOutletID,
-						ExternalPresenceID: presence.ExternalPresenceID,
-						PurchaseChannel:    model.PaymentLinkPurchaseChannel,
-						PublicToken:        token,
-						RootLinkID:         linkID,
-						PreviousLinkID:     nil,
-						Version:            1,
-						Status:             model.ActiveMerchantPaymentLinkStatus,
-						ValidFrom:          now,
-						ValidUntil:         nil,
-						CreatedAt:          now,
-						UpdatedAt:          now,
+
+						PurchaseChannel: model.PaymentLinkPurchaseChannel,
+						PublicToken:     token,
+						RootLinkID:      linkID,
+						PreviousLinkID:  nil,
+						Version:         1,
+						Status:          model.ActiveMerchantPaymentLinkStatus,
+						ValidFrom:       now,
+						ValidUntil:      nil,
+						CreatedAt:       now,
+						UpdatedAt:       now,
 					}
 
 					created, err := linkQ.Create(ctx, link)
@@ -224,14 +196,14 @@ func (uc *UseCase) Create(ctx context.Context, input CreateInput) (CreateOutput,
 						RootLinkID:         created.RootLinkID,
 						ExternalMerchantID: created.ExternalMerchantID,
 						ExternalOutletID:   created.ExternalOutletID,
-						ExternalPresenceID: created.ExternalPresenceID,
-						PurchaseChannel:    created.PurchaseChannel,
-						Version:            created.Version,
-						Status:             created.Status,
-						PublicToken:        created.PublicToken,
-						ValidFrom:          created.ValidFrom,
-						ExpiresAt:          now.Add(uc.cfg.IssuanceDeliveryTTL),
-						Replayed:           false,
+
+						PurchaseChannel: created.PurchaseChannel,
+						Version:         created.Version,
+						Status:          created.Status,
+						PublicToken:     created.PublicToken,
+						ValidFrom:       created.ValidFrom,
+						ExpiresAt:       now.Add(uc.cfg.IssuanceDeliveryTTL),
+						Replayed:        false,
 					}
 
 					return nil
@@ -366,13 +338,13 @@ func (uc *UseCase) replayCreate(
 		RootLinkID:         link.RootLinkID,
 		ExternalMerchantID: link.ExternalMerchantID,
 		ExternalOutletID:   link.ExternalOutletID,
-		ExternalPresenceID: link.ExternalPresenceID,
-		PurchaseChannel:    link.PurchaseChannel,
-		Version:            link.Version,
-		Status:             link.Status,
-		PublicToken:        link.PublicToken,
-		ValidFrom:          link.ValidFrom,
-		ExpiresAt:          delivery.ExpiresAt,
-		Replayed:           true,
+
+		PurchaseChannel: link.PurchaseChannel,
+		Version:         link.Version,
+		Status:          link.Status,
+		PublicToken:     link.PublicToken,
+		ValidFrom:       link.ValidFrom,
+		ExpiresAt:       delivery.ExpiresAt,
+		Replayed:        true,
 	}, nil
 }

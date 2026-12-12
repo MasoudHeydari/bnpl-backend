@@ -521,3 +521,75 @@ func (_c *MerchantPaymentLinkConnQueryer_ListHistoryByRoot_Call) RunAndReturn(ru
 	_c.Call.Return(run)
 	return _c
 }
+
+// OutletProjectionCurrent provides a mock function for the type MerchantPaymentLinkConnQueryer
+func (_mock *MerchantPaymentLinkConnQueryer) OutletProjectionCurrent(context1 context.Context, merchantProfile model.MerchantProfile, merchantOutlet model.MerchantOutlet) (bool, error) {
+	ret := _mock.Called(context1, merchantProfile, merchantOutlet)
+
+	if len(ret) == 0 {
+		panic("no return value specified for OutletProjectionCurrent")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfile, model.MerchantOutlet) (bool, error)); ok {
+		return returnFunc(context1, merchantProfile, merchantOutlet)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantProfile, model.MerchantOutlet) bool); ok {
+		r0 = returnFunc(context1, merchantProfile, merchantOutlet)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantProfile, model.MerchantOutlet) error); ok {
+		r1 = returnFunc(context1, merchantProfile, merchantOutlet)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OutletProjectionCurrent'
+type MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call struct {
+	*mock.Call
+}
+
+// OutletProjectionCurrent is a helper method to define mock.On call
+//   - context1 context.Context
+//   - merchantProfile model.MerchantProfile
+//   - merchantOutlet model.MerchantOutlet
+func (_e *MerchantPaymentLinkConnQueryer_Expecter) OutletProjectionCurrent(context1 any, merchantProfile any, merchantOutlet any) *MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call {
+	return &MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call{Call: _e.mock.On("OutletProjectionCurrent", context1, merchantProfile, merchantOutlet)}
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call) Run(run func(context1 context.Context, merchantProfile model.MerchantProfile, merchantOutlet model.MerchantOutlet)) *MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantProfile
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantProfile)
+		}
+		var arg2 model.MerchantOutlet
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantOutlet)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call) Return(b bool, err error) *MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call) RunAndReturn(run func(context1 context.Context, merchantProfile model.MerchantProfile, merchantOutlet model.MerchantOutlet) (bool, error)) *MerchantPaymentLinkConnQueryer_OutletProjectionCurrent_Call {
+	_c.Call.Return(run)
+	return _c
+}

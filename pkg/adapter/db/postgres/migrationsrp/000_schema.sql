@@ -3465,56 +3465,6 @@ WHERE
 CREATE INDEX IF NOT EXISTS idx_merchant_terminal_permissions_terminal ON merchant_terminal_permissions (merchant_terminal_id);
 
 -- -----------------------------------------------------------------------------
--- Merchant Presences (minimal Merchant Service projection)
--- -----------------------------------------------------------------------------
--- Presence identity is owned by Merchant Service. BNPL stores only the facts
--- required to bind payment links and fail closed when attribution to
--- merchant/outlet cannot be proven.
-CREATE TABLE IF NOT EXISTS merchant_presences (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
-    merchant_profile_id uuid NOT NULL,
-    merchant_outlet_id uuid NOT NULL,
-    external_merchant_id uuid NOT NULL,
-    external_outlet_id uuid NOT NULL,
-    external_presence_id uuid NOT NULL,
-    -- PHYSICAL or VIRTUAL sales-surface kind from Merchant Presence.
-    kind text NOT NULL,
-    -- Merchant-owned commercial status projection.
-    status text NOT NULL DEFAULT '',
-    display_name text NOT NULL DEFAULT '',
-    aggregate_version bigint NOT NULL DEFAULT 0,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT uq_merchant_presences_external_presence_id UNIQUE (external_presence_id),
-    CONSTRAINT uq_merchant_presences_id_outlet UNIQUE (id, merchant_outlet_id),
-    CONSTRAINT uq_merchant_presences_id_merchant_profile UNIQUE (id, merchant_profile_id),
-    CONSTRAINT uq_merchant_presences_id_external_presence UNIQUE (id, external_presence_id),
-    CONSTRAINT fk_merchant_presences_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id)
-        REFERENCES merchant_outlets (id, external_merchant_id),
-    CONSTRAINT fk_merchant_presences_outlet_profile FOREIGN KEY (merchant_outlet_id, merchant_profile_id)
-        REFERENCES merchant_outlets (id, merchant_profile_id),
-    CONSTRAINT fk_merchant_presences_outlet_external FOREIGN KEY (merchant_outlet_id, external_outlet_id)
-        REFERENCES merchant_outlets (id, external_outlet_id),
-    CONSTRAINT chk_merchant_presences_kind CHECK (kind IN ('PHYSICAL', 'VIRTUAL')),
-    CONSTRAINT chk_merchant_presences_status CHECK (
-        status IN ('', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'CLOSED')
-    ),
-    CONSTRAINT chk_merchant_presences_aggregate_version CHECK (aggregate_version >= 0)
-);
-
-COMMENT ON TABLE merchant_presences IS 'Minimal BNPL projection of Merchant-owned presence identities used to bind payment links.';
-
-COMMENT ON COLUMN merchant_presences.external_presence_id IS 'Merchant Service presence identity; globally unique.';
-
-COMMENT ON COLUMN merchant_presences.kind IS 'PHYSICAL or VIRTUAL sales surface from Merchant Presence.';
-
-COMMENT ON COLUMN merchant_presences.status IS 'Merchant-owned commercial status last projected (ACTIVE, INACTIVE, SUSPENDED, CLOSED).';
-
-CREATE INDEX IF NOT EXISTS idx_merchant_presences_outlet ON merchant_presences (merchant_outlet_id);
-
-CREATE INDEX IF NOT EXISTS idx_merchant_presences_merchant ON merchant_presences (external_merchant_id);
-
--- -----------------------------------------------------------------------------
 -- Merchant Payment Links (self-referencing versions)
 -- -----------------------------------------------------------------------------
 -- Logical payment links are versioned in-place. root_link_id identifies the
@@ -3524,10 +3474,8 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     merchant_profile_id uuid NOT NULL,
     merchant_outlet_id uuid NOT NULL,
-    merchant_presence_id uuid NOT NULL,
     external_merchant_id uuid NOT NULL,
     external_outlet_id uuid NOT NULL,
-    external_presence_id uuid NOT NULL,
     -- Trusted checkout channel stamped for sessions created from this link.
     purchase_channel text NOT NULL DEFAULT 'payment_link',
     -- High-entropy opaque public token. Unique globally. Never log.
@@ -3545,21 +3493,17 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     CONSTRAINT uq_merchant_payment_links_public_token UNIQUE (public_token),
     CONSTRAINT uq_merchant_payment_links_root_version UNIQUE (root_link_id, version),
     CONSTRAINT uq_merchant_payment_links_version_identity UNIQUE (id, root_link_id, version),
-    CONSTRAINT uq_merchant_payment_links_root_attribution UNIQUE (id, version, merchant_presence_id),
+    CONSTRAINT uq_merchant_payment_links_root_attribution UNIQUE (id, version, merchant_outlet_id),
     CONSTRAINT uq_merchant_payment_links_checkout_attribution UNIQUE (id, merchant_profile_id, merchant_outlet_id),
     CONSTRAINT uq_merchant_payment_links_issuance_attribution UNIQUE (id, root_link_id, external_merchant_id),
-    CONSTRAINT fk_merchant_payment_links_presence_outlet FOREIGN KEY (merchant_presence_id, merchant_outlet_id)
-        REFERENCES merchant_presences (id, merchant_outlet_id),
-    CONSTRAINT fk_merchant_payment_links_presence_profile FOREIGN KEY (merchant_presence_id, merchant_profile_id)
-        REFERENCES merchant_presences (id, merchant_profile_id),
-    CONSTRAINT fk_merchant_payment_links_presence_external FOREIGN KEY (merchant_presence_id, external_presence_id)
-        REFERENCES merchant_presences (id, external_presence_id),
+    CONSTRAINT fk_merchant_payment_links_outlet_profile FOREIGN KEY (merchant_outlet_id, merchant_profile_id)
+        REFERENCES merchant_outlets (id, merchant_profile_id),
     CONSTRAINT fk_merchant_payment_links_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id)
         REFERENCES merchant_outlets (id, external_merchant_id),
     CONSTRAINT fk_merchant_payment_links_outlet_external FOREIGN KEY (merchant_outlet_id, external_outlet_id)
         REFERENCES merchant_outlets (id, external_outlet_id),
-    CONSTRAINT fk_merchant_payment_links_root FOREIGN KEY (root_link_id, root_version, merchant_presence_id)
-        REFERENCES merchant_payment_links (id, version, merchant_presence_id),
+    CONSTRAINT fk_merchant_payment_links_root FOREIGN KEY (root_link_id, root_version, merchant_outlet_id)
+        REFERENCES merchant_payment_links (id, version, merchant_outlet_id),
     CONSTRAINT fk_merchant_payment_links_previous FOREIGN KEY (previous_link_id, root_link_id, previous_version)
         REFERENCES merchant_payment_links (id, root_link_id, version),
     CONSTRAINT chk_merchant_payment_links_version CHECK (version > 0),
@@ -3602,11 +3546,11 @@ SET search_path = pg_catalog, bnpl
 AS $body$
 BEGIN
     IF ROW (NEW.id, NEW.root_link_id, NEW.previous_link_id, NEW.version, NEW.merchant_profile_id,
-        NEW.merchant_outlet_id, NEW.merchant_presence_id, NEW.external_merchant_id, NEW.external_outlet_id,
-        NEW.external_presence_id, NEW.purchase_channel, NEW.public_token, NEW.valid_from, NEW.created_at)
+        NEW.merchant_outlet_id, NEW.external_merchant_id, NEW.external_outlet_id,
+        NEW.purchase_channel, NEW.public_token, NEW.valid_from, NEW.created_at)
         IS DISTINCT FROM ROW (OLD.id, OLD.root_link_id, OLD.previous_link_id, OLD.version, OLD.merchant_profile_id,
-        OLD.merchant_outlet_id, OLD.merchant_presence_id, OLD.external_merchant_id, OLD.external_outlet_id,
-        OLD.external_presence_id, OLD.purchase_channel, OLD.public_token, OLD.valid_from, OLD.created_at) THEN
+        OLD.merchant_outlet_id, OLD.external_merchant_id, OLD.external_outlet_id,
+        OLD.purchase_channel, OLD.public_token, OLD.valid_from, OLD.created_at) THEN
         RAISE EXCEPTION 'payment link version identity is immutable' USING ERRCODE = '23514';
     END IF;
 
@@ -3638,7 +3582,7 @@ WHERE
 
 CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_merchant ON merchant_payment_links (external_merchant_id);
 
-CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_presence ON merchant_payment_links (merchant_presence_id);
+CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_outlet ON merchant_payment_links (merchant_outlet_id);
 
 CREATE INDEX IF NOT EXISTS idx_merchant_payment_links_root ON merchant_payment_links (root_link_id, version);
 
@@ -5858,10 +5802,6 @@ GRANT UPDATE (api_key_ciphertext, api_key_encryption_key_id, consumed_at, purged
 GRANT SELECT, INSERT ON bnpl.merchant_terminal_permissions TO bnpl;
 
 GRANT UPDATE (revoked_at) ON bnpl.merchant_terminal_permissions TO bnpl;
-
-GRANT SELECT, INSERT ON bnpl.merchant_presences TO bnpl;
-
-GRANT UPDATE (aggregate_version, display_name, kind, status, updated_at) ON bnpl.merchant_presences TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_payment_links TO bnpl;
 

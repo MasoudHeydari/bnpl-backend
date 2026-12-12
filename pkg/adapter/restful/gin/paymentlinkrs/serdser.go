@@ -20,15 +20,13 @@ import (
 )
 
 type resolvePublicResponse struct {
-	ExternalMerchantID  model.ExternalMerchantID         `json:"external_merchant_id" format:"uuid"`
-	ExternalOutletID    model.ExternalOutletID           `json:"external_outlet_id" format:"uuid"`
-	ExternalPresenceID  model.ExternalMerchantPresenceID `json:"external_presence_id" format:"uuid"`
-	MerchantDisplayName string                           `json:"merchant_display_name"`
-	PresenceDisplayName string                           `json:"presence_display_name,omitempty"`
-	PresenceKind        model.OutletPresence             `json:"presence_kind" enums:"PHYSICAL,VIRTUAL"`
-	PurchaseChannel     model.PurchaseChannel            `json:"purchase_channel" enums:"payment_link"`
-	LinkStatus          model.MerchantPaymentLinkStatus  `json:"link_status" enums:"active,retiring"`
-	ValidUntil          *time.Time                       `json:"valid_until,omitempty"`
+	ExternalMerchantID  model.ExternalMerchantID        `json:"external_merchant_id" format:"uuid"`
+	ExternalOutletID    model.ExternalOutletID          `json:"external_outlet_id" format:"uuid"`
+	MerchantDisplayName string                          `json:"merchant_display_name"`
+	OutletDisplayName   string                          `json:"outlet_display_name,omitempty"`
+	PurchaseChannel     model.PurchaseChannel           `json:"purchase_channel" enums:"payment_link"`
+	LinkStatus          model.MerchantPaymentLinkStatus `json:"link_status" enums:"active,retiring"`
+	ValidUntil          *time.Time                      `json:"valid_until,omitempty"`
 }
 
 type createCheckoutSessionRequest struct {
@@ -123,10 +121,8 @@ func toResolvePublicResponse(output merchantpaymentlinkuc.ResolvePublicOutput) r
 	return resolvePublicResponse{
 		ExternalMerchantID:  output.ExternalMerchantID,
 		ExternalOutletID:    output.ExternalOutletID,
-		ExternalPresenceID:  output.ExternalPresenceID,
 		MerchantDisplayName: output.MerchantDisplayName,
-		PresenceDisplayName: output.PresenceDisplayName,
-		PresenceKind:        output.PresenceKind,
+		OutletDisplayName:   output.OutletDisplayName,
 		PurchaseChannel:     output.PurchaseChannel,
 		LinkStatus:          output.LinkStatus,
 		ValidUntil:          output.ValidUntil,

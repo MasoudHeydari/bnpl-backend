@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	merchantfake "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/fake"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
@@ -18,8 +18,8 @@ func UnusedPaymentLinkAdmission(t *testing.T, clk clock.Clock) *merchantadmissio
 	guard, err := merchantadmission.NewPaymentLinkGuard(
 		mock.NewMerchantPaymentLink(t),
 		mock.NewMerchantOutlet(t),
-		mock.NewMerchantPresence(t),
-		merchantfake.NewPresenceClient(),
+		mock.NewMerchantReferenceVersions(t),
+		merchantnoop.NewReferenceClient(),
 		clk,
 	)
 	require.NoError(t, err)

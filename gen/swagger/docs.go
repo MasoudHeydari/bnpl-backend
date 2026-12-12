@@ -39343,19 +39343,13 @@ const docTemplate = `{
         "merchantpaymentlinkrs.CreateRequestSchema": {
             "type": "object",
             "required": [
-                "external_outlet_id",
-                "external_presence_id"
+                "external_outlet_id"
             ],
             "properties": {
                 "external_outlet_id": {
                     "type": "string",
                     "format": "uuid",
                     "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
-                },
-                "external_presence_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
                 }
             }
         },
@@ -39371,11 +39365,6 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid",
                     "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
-                },
-                "external_presence_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
                 },
                 "id": {
                     "type": "string",
@@ -39477,11 +39466,6 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid",
                     "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
-                },
-                "external_presence_id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
                 },
                 "id": {
                     "type": "string",
@@ -41697,10 +41681,6 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
-                "external_presence_id": {
-                    "type": "string",
-                    "format": "uuid"
-                },
                 "link_status": {
                     "enum": [
                         "active",
@@ -41715,19 +41695,8 @@ const docTemplate = `{
                 "merchant_display_name": {
                     "type": "string"
                 },
-                "presence_display_name": {
+                "outlet_display_name": {
                     "type": "string"
-                },
-                "presence_kind": {
-                    "enum": [
-                        "PHYSICAL",
-                        "VIRTUAL"
-                    ],
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.OutletPresence"
-                        }
-                    ]
                 },
                 "purchase_channel": {
                     "enum": [

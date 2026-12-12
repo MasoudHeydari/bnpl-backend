@@ -14,10 +14,8 @@ const merchantPaymentLinkColumns = `
 	id,
 	merchant_profile_id,
 	merchant_outlet_id,
-	merchant_presence_id,
 	external_merchant_id,
 	external_outlet_id,
-	external_presence_id,
 	purchase_channel,
 	public_token,
 	root_link_id,
@@ -198,11 +196,9 @@ func lockRotationParents(
 ) error {
 	const profileQuery = `SELECT id FROM merchant_profiles WHERE id = $1 FOR KEY SHARE`
 	const outletQuery = `SELECT id FROM merchant_outlets WHERE id = $1 FOR KEY SHARE`
-	const presenceQuery = `SELECT id FROM merchant_presences WHERE id = $1 FOR KEY SHARE`
 
 	type profileRow struct{ ID model.MerchantProfileID }
 	type outletRow struct{ ID model.MerchantOutletID }
-	type presenceRow struct{ ID model.MerchantPresenceID }
 
 	_, err := postgres.QueryOne[profileRow](
 		ctx,
@@ -221,17 +217,6 @@ func lockRotationParents(
 		"lock payment link outlet parent",
 		outletQuery,
 		link.MerchantOutletID,
-	)
-	if err != nil {
-		return err
-	}
-
-	_, err = postgres.QueryOne[presenceRow](
-		ctx,
-		q,
-		"lock payment link presence parent",
-		presenceQuery,
-		link.MerchantPresenceID,
 	)
 
 	return err
@@ -277,10 +262,8 @@ INSERT INTO merchant_payment_links (
 	id,
 	merchant_profile_id,
 	merchant_outlet_id,
-	merchant_presence_id,
 	external_merchant_id,
 	external_outlet_id,
-	external_presence_id,
 	purchase_channel,
 	public_token,
 	root_link_id,
@@ -293,7 +276,7 @@ INSERT INTO merchant_payment_links (
 	updated_at
 )
 VALUES (
-	$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16
+	$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14
 )
 RETURNING` + merchantPaymentLinkColumns
 
@@ -305,10 +288,8 @@ RETURNING` + merchantPaymentLinkColumns
 		link.ID,
 		link.MerchantProfileID,
 		link.MerchantOutletID,
-		link.MerchantPresenceID,
 		link.ExternalMerchantID,
 		link.ExternalOutletID,
-		link.ExternalPresenceID,
 		link.PurchaseChannel,
 		link.PublicToken,
 		link.RootLinkID,

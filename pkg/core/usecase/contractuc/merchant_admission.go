@@ -27,7 +27,6 @@ type candidateAdmission struct {
 	outlet   model.MerchantOutlet
 	channel  model.PurchaseChannel
 	required bool
-	link     model.MerchantPaymentLink
 }
 
 // admissionCandidate knows only how to classify and resolve identifiers for a
@@ -91,10 +90,6 @@ func (uc *UseCase) admissionCandidate(
 			return candidateAdmission{}, err
 		}
 
-		candidate.link, err = uc.paymentLinkAdmission.Source(ctx, conn, *session.MerchantPaymentLinkID)
-		if err != nil {
-			return candidateAdmission{}, err
-		}
 	}
 
 	return candidate, nil
@@ -137,13 +132,12 @@ func (uc *UseCase) requireMerchantAdmission(
 			return model.MerchantProfile{}, err
 		}
 
-		if err := uc.paymentLinkAdmission.RequireCurrentForAllocation(
+		if err := uc.paymentLinkAdmission.CheckUsableForAllocation(
 			ctx,
 			tx,
 			*input.linkSession.MerchantPaymentLinkID,
 			merchant,
 			*allocation.MerchantOutletID,
-			input.presenceEvidence,
 		); err != nil {
 			return model.MerchantProfile{}, err
 		}

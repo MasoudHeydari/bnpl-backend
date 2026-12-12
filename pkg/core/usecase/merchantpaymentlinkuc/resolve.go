@@ -22,15 +22,13 @@ type ResolvePublicInput struct {
 	TrustedClientKey string
 }
 
-// ResolvePublicOutput is the merchant/presence display projection for a usable
+// ResolvePublicOutput is the merchant/outlet display projection for a usable
 // public payment link. It never includes customer credit facts or secrets.
 type ResolvePublicOutput struct {
 	ExternalMerchantID  model.ExternalMerchantID
 	ExternalOutletID    model.ExternalOutletID
-	ExternalPresenceID  model.ExternalMerchantPresenceID
 	MerchantDisplayName string
-	PresenceDisplayName string
-	PresenceKind        model.OutletPresence
+	OutletDisplayName   string
 	PurchaseChannel     model.PurchaseChannel
 	LinkStatus          model.MerchantPaymentLinkStatus
 	ValidUntil          *time.Time
@@ -47,7 +45,7 @@ func (uc *UseCase) LoadUsableByPublicToken(
 	return uc.loadUsableLink(ctx, publicToken, op)
 }
 
-// ResolvePublic returns public merchant/presence display info for a usable
+// ResolvePublic returns public merchant/outlet display info for a usable
 // payment-link token (active, or retiring within grace). Revoked/expired tokens
 // are reported as not found.
 func (uc *UseCase) ResolvePublic(
@@ -76,16 +74,10 @@ func (uc *UseCase) ResolvePublic(
 		func(ctx context.Context, conn repo.Conn) error {
 			merchantQ := uc.merchantProfile.Conn(conn)
 			outletQ := uc.merchantOutlet.Conn(conn)
-			presenceQ := uc.merchantPresence.Conn(conn)
 
 			merchant, err := merchantQ.GetByID(ctx, link.MerchantProfileID)
 			if err != nil {
 				return fmt.Errorf("%s: load merchant profile: %w", op, err)
-			}
-
-			presence, err := presenceQ.GetByID(ctx, link.MerchantPresenceID)
-			if err != nil {
-				return fmt.Errorf("%s: load merchant presence: %w", op, err)
 			}
 
 			outlet, err := outletQ.GetByID(ctx, link.MerchantOutletID)
@@ -99,17 +91,25 @@ func (uc *UseCase) ResolvePublic(
 				return linkNotUsableError(fmt.Errorf("%s: public source attribution or lifecycle is invalid", op))
 			}
 
-			if err := merchantadmission.CheckLocalPresence(merchant, outlet, presence, link.ExternalPresenceID); err != nil {
+			if err := merchantadmission.CheckPaymentLinkOutlet(merchant, outlet); err != nil {
 				return linkNotUsableError(err)
+			}
+
+			linkQ := uc.paymentLink.Conn(conn)
+			current, err := linkQ.OutletProjectionCurrent(ctx, merchant, outlet)
+			if err != nil {
+				return fmt.Errorf("%s: check merchant and outlet reference floors: %w", op, err)
+			}
+
+			if !current {
+				return linkNotUsableError(repo.ErrStaleMerchantReference)
 			}
 
 			output = ResolvePublicOutput{
 				ExternalMerchantID:  link.ExternalMerchantID,
 				ExternalOutletID:    link.ExternalOutletID,
-				ExternalPresenceID:  link.ExternalPresenceID,
 				MerchantDisplayName: merchant.DisplayName,
-				PresenceDisplayName: presence.DisplayName,
-				PresenceKind:        presence.Kind,
+				OutletDisplayName:   outlet.DisplayName,
 				PurchaseChannel:     link.PurchaseChannel,
 				LinkStatus:          link.Status,
 				ValidUntil:          link.ValidUntil,

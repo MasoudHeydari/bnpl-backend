@@ -100,7 +100,6 @@ func (rs *resource) Create(c *gin.Context) {
 			RootLinkID:         output.RootLinkID,
 			ExternalMerchantID: output.ExternalMerchantID,
 			ExternalOutletID:   output.ExternalOutletID,
-			ExternalPresenceID: output.ExternalPresenceID,
 			PurchaseChannel:    output.PurchaseChannel,
 			Version:            output.Version,
 			Status:             output.Status,

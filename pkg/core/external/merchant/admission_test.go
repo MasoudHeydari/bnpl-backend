@@ -143,3 +143,89 @@ func TestAdmitTerminalSetupUsesCommercialFactsOnly(t *testing.T) {
 	)
 	require.ErrorIs(t, err, merchant.ErrTerminalSetupNotAllowed)
 }
+
+func TestPaymentLinkOutletDoesNotInheritOnlineOrPOSRequirements(t *testing.T) {
+	t.Parallel()
+
+	merchantID := model.ExternalMerchantID(uuid.New())
+	outletID := model.ExternalOutletID(uuid.New())
+
+	cases := []struct {
+		name      string
+		presences []model.OutletPresence
+		status    merchant.OperationalStatus
+		prepOnly  bool
+		wantLink  bool
+		wantPOS   bool
+		wantWeb   bool
+	}{
+		{
+			name: "physical only", presences: []model.OutletPresence{model.OutletPresencePhysical},
+			status: merchant.OperationalStatusActive, wantLink: true, wantPOS: true,
+		},
+		{
+			name: "virtual only", presences: []model.OutletPresence{model.OutletPresenceVirtual},
+			status: merchant.OperationalStatusActive, wantLink: true, wantWeb: true,
+		},
+		{
+			name: "both", presences: []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
+			status: merchant.OperationalStatusActive, wantLink: true, wantPOS: true, wantWeb: true,
+		},
+		{name: "missing sales surface", status: merchant.OperationalStatusActive},
+		{
+			name: "unknown sales surface", presences: []model.OutletPresence{model.OutletPresence("unknown")},
+			status: merchant.OperationalStatusActive,
+		},
+		{
+			name: "preparation only", presences: []model.OutletPresence{model.OutletPresenceVirtual},
+			status: merchant.OperationalStatusActive, prepOnly: true,
+		},
+		{
+			name: "suspended", presences: []model.OutletPresence{model.OutletPresencePhysical},
+			status: merchant.OperationalStatusSuspended,
+		},
+		{
+			name: "closed", presences: []model.OutletPresence{model.OutletPresenceVirtual},
+			status: merchant.OperationalStatusClosed,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			outlet := admissibleOutlet(merchantID, outletID)
+			outlet.Presences = tc.presences
+			outlet.Status = tc.status
+			outlet.OrderPreparationOnly = tc.prepOnly
+			client := outletReferenceClient{outlet: outlet}
+
+			channels := []struct {
+				channel model.PurchaseChannel
+				allowed bool
+			}{
+				{model.PaymentLinkPurchaseChannel, tc.wantLink},
+				{model.POSPurchaseChannel, tc.wantPOS},
+				{model.OnlinePurchaseChannel, tc.wantWeb},
+			}
+
+			for _, entry := range channels {
+				evidence, err := merchant.AdmitNewCheckout(
+					context.Background(),
+					client,
+					merchantID,
+					outletID,
+					entry.channel,
+				)
+				if !entry.allowed {
+					require.ErrorIs(t, err, merchant.ErrNewCheckoutNotAllowed)
+					require.False(t, evidence.Covers(merchantID, outletID))
+					continue
+				}
+
+				require.NoError(t, err)
+				require.True(t, evidence.Covers(merchantID, outletID))
+			}
+		})
+	}
+}

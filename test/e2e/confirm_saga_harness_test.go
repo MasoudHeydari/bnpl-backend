@@ -135,7 +135,6 @@ type confirmSagaHarness struct {
 
 type confirmSagaHarnessOptions struct {
 	organizationalCredit                     bool
-	presenceClient                           extmerchant.PresenceClient
 	hooks                                    checkoutsessionuc.ConfirmationSagaHooks
 	externalCustomerID                       model.ExternalCustomerID
 	beforeTerminalCheckoutPaymentReplacement func(context.Context) error
@@ -340,16 +339,11 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	)
 	require.NoError(t, err)
 
-	presenceClient := opts.presenceClient
-	if presenceClient == nil {
-		presenceClient = sagaHarnessUnavailablePresence{}
-	}
-
 	linkAdmission, err := merchantadmission.NewPaymentLinkGuard(
 		repos.MerchantPaymentLink,
 		repos.MerchantOutlet,
-		repos.MerchantPresence,
-		presenceClient,
+		repos.MerchantReferenceVersions,
+		allowNewCheckoutReference{},
 		fixedClock,
 	)
 	require.NoError(t, err)
@@ -819,14 +813,4 @@ func (h *confirmSagaHarness) recoverStale() checkoutsessionuc.RecoverStaleConfir
 	}
 
 	return output
-}
-
-type sagaHarnessUnavailablePresence struct{}
-
-func (sagaHarnessUnavailablePresence) GetPresence(
-	_ context.Context,
-	_ model.ExternalMerchantID,
-	_ model.ExternalMerchantPresenceID,
-) (extmerchant.PresenceRef, error) {
-	return extmerchant.PresenceRef{}, extmerchant.ErrBlocked
 }

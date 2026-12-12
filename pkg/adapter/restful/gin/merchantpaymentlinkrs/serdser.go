@@ -22,8 +22,7 @@ const cacheControlNoStore = "no-store"
 const maxGraceSeconds = int64(math.MaxInt64 / int64(time.Second))
 
 type createRequest struct {
-	ExternalOutletID   model.ExternalOutletID           `json:"external_outlet_id" binding:"required" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	ExternalPresenceID model.ExternalMerchantPresenceID `json:"external_presence_id" binding:"required" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	ExternalOutletID model.ExternalOutletID `json:"external_outlet_id" binding:"required" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
 }
 
 type rotateRequest struct {
@@ -31,34 +30,32 @@ type rotateRequest struct {
 }
 
 type linkResponse struct {
-	LifecycleUsable    bool                             `json:"lifecycle_usable" example:"true"`
-	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	ExternalMerchantID model.ExternalMerchantID         `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	ExternalOutletID   model.ExternalOutletID           `json:"external_outlet_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	ExternalPresenceID model.ExternalMerchantPresenceID `json:"external_presence_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	PurchaseChannel    model.PurchaseChannel            `json:"purchase_channel" example:"payment_link"`
-	Version            int64                            `json:"version" example:"1"`
-	Status             model.MerchantPaymentLinkStatus  `json:"status" example:"active"`
-	ValidFrom          time.Time                        `json:"valid_from" example:"2026-08-09T12:00:00Z"`
-	ValidUntil         *time.Time                       `json:"valid_until,omitempty" example:"2026-08-09T13:00:00Z"`
-	CreatedAt          time.Time                        `json:"created_at" example:"2026-08-09T12:00:00Z"`
-	UpdatedAt          time.Time                        `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+	LifecycleUsable    bool                            `json:"lifecycle_usable" example:"true"`
+	LinkID             model.MerchantPaymentLinkID     `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	RootLinkID         model.MerchantPaymentLinkID     `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	ExternalMerchantID model.ExternalMerchantID        `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	ExternalOutletID   model.ExternalOutletID          `json:"external_outlet_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	PurchaseChannel    model.PurchaseChannel           `json:"purchase_channel" example:"payment_link"`
+	Version            int64                           `json:"version" example:"1"`
+	Status             model.MerchantPaymentLinkStatus `json:"status" example:"active"`
+	ValidFrom          time.Time                       `json:"valid_from" example:"2026-08-09T12:00:00Z"`
+	ValidUntil         *time.Time                      `json:"valid_until,omitempty" example:"2026-08-09T13:00:00Z"`
+	CreatedAt          time.Time                       `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	UpdatedAt          time.Time                       `json:"updated_at" example:"2026-08-09T12:00:00Z"`
 }
 
 type createResponse struct {
-	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	ExternalMerchantID model.ExternalMerchantID         `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	ExternalOutletID   model.ExternalOutletID           `json:"external_outlet_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	ExternalPresenceID model.ExternalMerchantPresenceID `json:"external_presence_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	PurchaseChannel    model.PurchaseChannel            `json:"purchase_channel" example:"payment_link"`
-	Version            int64                            `json:"version" example:"1"`
-	Status             model.MerchantPaymentLinkStatus  `json:"status" example:"active"`
-	PublicToken        string                           `json:"public_token" example:"mpl_example"`
-	ValidFrom          time.Time                        `json:"valid_from" example:"2026-08-09T12:00:00Z"`
-	ExpiresAt          time.Time                        `json:"token_replayable_until" example:"2026-08-10T12:00:00Z"`
-	Replayed           bool                             `json:"replayed" example:"false"`
+	LinkID             model.MerchantPaymentLinkID     `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	RootLinkID         model.MerchantPaymentLinkID     `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	ExternalMerchantID model.ExternalMerchantID        `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	ExternalOutletID   model.ExternalOutletID          `json:"external_outlet_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	PurchaseChannel    model.PurchaseChannel           `json:"purchase_channel" example:"payment_link"`
+	Version            int64                           `json:"version" example:"1"`
+	Status             model.MerchantPaymentLinkStatus `json:"status" example:"active"`
+	PublicToken        string                          `json:"public_token" example:"mpl_example"`
+	ValidFrom          time.Time                       `json:"valid_from" example:"2026-08-09T12:00:00Z"`
+	ExpiresAt          time.Time                       `json:"token_replayable_until" example:"2026-08-10T12:00:00Z"`
+	Replayed           bool                            `json:"replayed" example:"false"`
 }
 
 type retiringLinkResponse struct {
@@ -150,7 +147,6 @@ func toLinkResponse(view merchantpaymentlinkuc.LinkView) linkResponse {
 		RootLinkID:         view.RootLinkID,
 		ExternalMerchantID: view.ExternalMerchantID,
 		ExternalOutletID:   view.ExternalOutletID,
-		ExternalPresenceID: view.ExternalPresenceID,
 		PurchaseChannel:    view.PurchaseChannel,
 		Version:            view.Version,
 		Status:             view.Status,
@@ -182,7 +178,6 @@ func toCreateInput(c *gin.Context) (merchantpaymentlinkuc.CreateInput, bool) {
 		ExternalMerchantID: workspace.MerchantID,
 		OutletScope:        workspace.Scope,
 		ExternalOutletID:   req.ExternalOutletID,
-		ExternalPresenceID: req.ExternalPresenceID,
 		IdempotencyKey:     key,
 	}, true
 }

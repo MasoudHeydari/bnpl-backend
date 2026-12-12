@@ -21,9 +21,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
-	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpresencerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
-	merchantfake "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/fake"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
 	cachenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache/noop"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -33,13 +32,40 @@ import (
 	linkuc "github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 )
 
+type stageTwoCommercialReference struct{ extmerchant.ReferenceClient }
+
+func (stageTwoCommercialReference) GetMerchant(
+	_ context.Context,
+	mid model.ExternalMerchantID,
+) (extmerchant.MerchantRef, error) {
+	return extmerchant.MerchantRef{
+		MerchantID:       mid,
+		CommercialStatus: extmerchant.OperationalStatusActive,
+		AggregateVersion: 1,
+	}, nil
+}
+
+func (stageTwoCommercialReference) GetOutlet(
+	_ context.Context,
+	mid model.ExternalMerchantID,
+	oid model.ExternalOutletID,
+) (extmerchant.OutletRef, error) {
+	return extmerchant.OutletRef{
+		MerchantID:       mid,
+		OutletID:         oid,
+		Status:           extmerchant.OperationalStatusActive,
+		Presences:        []model.OutletPresence{model.OutletPresenceVirtual},
+		AggregateVersion: 1,
+		Versions:         extmerchant.ReferenceVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1},
+	}, nil
+}
+
 type pgLinkFixture struct {
 	ctx      context.Context
 	pool     *postgres.Pool
 	schema   string
 	uc       *linkuc.UseCase
 	clk      *movingLinkClock
-	presence *merchantfake.PresenceClient
 	profile  model.MerchantProfileID
 	merchant model.ExternalMerchantID
 	now      time.Time
@@ -88,13 +114,13 @@ func setupPGLinkFixture(t *testing.T) *pgLinkFixture {
 	require.NoError(t, err)
 
 	now := time.Date(2026, time.August, 9, 12, 0, 0, 0, time.UTC)
-	reference := merchantfake.NewPresenceClient()
+	reference := stageTwoCommercialReference{}
 	clk := &movingLinkClock{Clock: adapterclock.NewFixed(now, time.UTC)}
 	uc, err := linkuc.New(
 		pool,
 		merchantprofilerp.New(),
 		merchantoutletrp.New(),
-		merchantpresencerp.New(),
+		merchantreferenceversionrp.New(),
 		merchantpaymentlinkrp.New(),
 		reference,
 		clk,
@@ -104,7 +130,7 @@ func setupPGLinkFixture(t *testing.T) *pgLinkFixture {
 	)
 	require.NoError(t, err)
 	f := &pgLinkFixture{
-		ctx: ctx, pool: pool, schema: schema, uc: uc, clk: clk, presence: reference,
+		ctx: ctx, pool: pool, schema: schema, uc: uc, clk: clk,
 		profile: model.MerchantProfileID(uuid.New()), merchant: model.ExternalMerchantID(uuid.New()), now: now,
 	}
 	_, err = pool.Exec(
@@ -123,7 +149,6 @@ func (f *pgLinkFixture) seedOutlet(t *testing.T, key string) linkuc.CreateInput 
 	t.Helper()
 
 	outlet := model.ExternalOutletID(uuid.New())
-	presence := model.ExternalMerchantPresenceID(uuid.New())
 	_, err := f.pool.Exec(
 		f.ctx,
 		`INSERT INTO merchant_outlets(merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction)
@@ -133,14 +158,9 @@ func (f *pgLinkFixture) seedOutlet(t *testing.T, key string) linkuc.CreateInput 
 		outlet,
 	)
 	require.NoError(t, err)
-	f.presence.SetPresence(extmerchant.PresenceRef{
-		PresenceID: presence, MerchantID: f.merchant, OutletID: outlet,
-		Kind: model.OutletPresenceVirtual, Status: extmerchant.OperationalStatusActive,
-		AggregateVersion: 1, DisplayName: "Storefront",
-	})
 
 	return linkuc.CreateInput{
-		ExternalMerchantID: f.merchant, ExternalOutletID: outlet, ExternalPresenceID: presence,
+		ExternalMerchantID: f.merchant, ExternalOutletID: outlet,
 		OutletScope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets}, IdempotencyKey: key,
 	}
 }
@@ -560,12 +580,12 @@ func TestPostgreSQLPaymentLinkPreservesAttributionAndTerminalVersions(t *testing
 
 	const insertSuccessor = `
 INSERT INTO merchant_payment_links(
-	merchant_profile_id, merchant_outlet_id, merchant_presence_id,
-	external_merchant_id, external_outlet_id, external_presence_id,
+	merchant_profile_id, merchant_outlet_id,
+	external_merchant_id, external_outlet_id,
 	public_token, root_link_id, previous_link_id, version, status, valid_from
 )
-SELECT merchant_profile_id, merchant_outlet_id, merchant_presence_id,
-	external_merchant_id, external_outlet_id, external_presence_id,
+SELECT merchant_profile_id, merchant_outlet_id,
+	external_merchant_id, external_outlet_id,
 	gen_random_uuid()::text, $2, $2, $3, 'revoked', valid_from
 FROM merchant_payment_links WHERE id = $1`
 	_, err = f.pool.Exec(
@@ -605,4 +625,50 @@ FROM merchant_payment_links WHERE id = $1`
 	})
 	require.NoError(t, err)
 	require.Equal(t, model.RevokedMerchantPaymentLinkStatus, view.Link.Status)
+}
+
+func TestPostgreSQLPaymentLinkPublicProjectionRejectsNewerObservedOutlet(t *testing.T) {
+	f := setupPGLinkFixture(t)
+	input := f.seedOutlet(t, "outlet-observation-floor")
+	_, err := f.pool.Exec(
+		f.ctx,
+		"UPDATE merchant_profiles SET aggregate_version=1, commercial_status='ACTIVE' WHERE id=$1",
+		f.profile,
+	)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(
+		f.ctx,
+		"UPDATE merchant_outlets SET aggregate_version=1, commercial_status='ACTIVE' WHERE external_outlet_id=$1",
+		input.ExternalOutletID,
+	)
+	require.NoError(t, err)
+
+	created, err := f.uc.Create(f.ctx, input)
+	require.NoError(t, err)
+	resolve := linkuc.ResolvePublicInput{PublicToken: created.PublicToken}
+	visible, err := f.uc.ResolvePublic(f.ctx, resolve)
+	require.NoError(t, err)
+	require.Equal(t, input.ExternalOutletID, visible.ExternalOutletID)
+
+	// A later Reference reply may be observed before projection refresh finishes.
+	_, err = f.pool.Exec(
+		f.ctx,
+		"UPDATE merchant_reference_versions SET version=2 WHERE aggregate_kind='outlet' AND aggregate_id=$1",
+		input.ExternalOutletID,
+	)
+	require.NoError(t, err)
+
+	_, err = f.uc.ResolvePublic(f.ctx, resolve)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "got %v", err)
+
+	input.IdempotencyKey = "after-newer-outlet-observation"
+	newLink, err := f.uc.Create(f.ctx, input)
+	require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable), "got %v", err)
+	require.Empty(t, newLink.PublicToken)
+
+	// Historical attribution is not conditioned on present sales eligibility.
+	historical, err := f.uc.LoadHistoricalByPublicToken(f.ctx, resolve.PublicToken)
+	require.NoError(t, err)
+	require.Equal(t, created.LinkID, historical.ID)
+	require.Equal(t, input.ExternalOutletID, historical.ExternalOutletID)
 }

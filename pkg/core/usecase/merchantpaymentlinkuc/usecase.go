@@ -137,9 +137,9 @@ type UseCase struct {
 	pool               repo.Pool
 	merchantProfile    repo.MerchantProfile
 	merchantOutlet     repo.MerchantOutlet
-	merchantPresence   repo.MerchantPresence
+	versions           repo.MerchantReferenceVersions
 	paymentLink        repo.MerchantPaymentLink
-	presence           merchant.PresenceClient
+	reference          merchant.ReferenceClient
 	clock              clock.Clock
 	cache              cache.Cache
 	rateLimitEnforcing bool
@@ -157,9 +157,9 @@ func New(
 	pool repo.Pool,
 	merchantProfile repo.MerchantProfile,
 	merchantOutlet repo.MerchantOutlet,
-	merchantPresence repo.MerchantPresence,
+	versions repo.MerchantReferenceVersions,
 	paymentLink repo.MerchantPaymentLink,
-	presence merchant.PresenceClient,
+	reference merchant.ReferenceClient,
 	clk clock.Clock,
 	cacheStore cache.Cache,
 	rateLimitEnforcing bool,
@@ -179,16 +179,16 @@ func New(
 		return nil, fmt.Errorf("%s: merchant outlet repository is required", op)
 	}
 
-	if merchantPresence == nil {
-		return nil, fmt.Errorf("%s: merchant presence repository is required", op)
+	if versions == nil {
+		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
 	}
 
 	if paymentLink == nil {
 		return nil, fmt.Errorf("%s: merchant payment link repository is required", op)
 	}
 
-	if presence == nil {
-		return nil, fmt.Errorf("%s: presence client is required", op)
+	if reference == nil {
+		return nil, fmt.Errorf("%s: merchant reference client is required", op)
 	}
 
 	if clk == nil {
@@ -208,9 +208,9 @@ func New(
 		pool:               pool,
 		merchantProfile:    merchantProfile,
 		merchantOutlet:     merchantOutlet,
-		merchantPresence:   merchantPresence,
+		versions:           versions,
 		paymentLink:        paymentLink,
-		presence:           presence,
+		reference:          reference,
 		clock:              clk,
 		cache:              cacheStore,
 		rateLimitEnforcing: rateLimitEnforcing,

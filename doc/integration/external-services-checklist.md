@@ -120,13 +120,13 @@ fail-closed for this **proposed** surface (unlike Merchant Reference).
 
 ---
 
-## 3) Merchant Service (Reference + presence + lifecycle)
+## 3) Merchant Service (Merchant and Outlet reference and lifecycle)
 
-**Capability:** Merchant/outlet/presence facts for admission, terminals, and
-Payment Link binding (`external_outlet_id`, `external_presence_id`).
+**Capability:** Merchant and Outlet commercial facts for admission, terminals, and
+Payment Link binding (`external_outlet_id`; sales-surface capabilities belong to Outlet).
 
 **Proto / API:** `doc/integration/merchant/contract/` (GetOutlet /
-ListMerchantOutlets / presence) + Kafka lifecycle topics when
+ListMerchantOutlets; upstream contract verification pending) + Kafka lifecycle topics when
 `EXTERNAL_MERCHANT_PROVIDER=grpc`.
 
 **Sample mental model (outlet presence):**

@@ -104,8 +104,13 @@ func (r OutletRef) SupportsChannel(channel model.PurchaseChannel) bool {
 	case model.POSPurchaseChannel:
 		return slices.Contains(r.Presences, model.OutletPresencePhysical)
 
-	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
+	case model.OnlinePurchaseChannel:
 		return slices.Contains(r.Presences, model.OutletPresenceVirtual)
+
+	case model.PaymentLinkPurchaseChannel:
+		// Payment Link is independent of terminal and storefront distribution.
+		return slices.Contains(r.Presences, model.OutletPresencePhysical) ||
+			slices.Contains(r.Presences, model.OutletPresenceVirtual)
 
 	default:
 		return false

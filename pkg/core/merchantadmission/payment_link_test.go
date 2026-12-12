@@ -1,6 +1,7 @@
 package merchantadmission
 
 import (
+	"context"
 	"testing"
 
 	"github.com/google/uuid"
@@ -9,15 +10,31 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-func TestCheckEffectivePresenceUsesAuthoritativeLocalVersion(t *testing.T) {
+type fixedPaymentLinkFloors struct {
+	repo.MerchantReferenceVersionTxQueryer
+	merchant int64
+	outlet   int64
+}
+
+func (f fixedPaymentLinkFloors) Observe(_ context.Context, obs repo.MerchantReferenceVersion) (int64, error) {
+	if obs.OutletID.IsZero() {
+		return max(obs.Version, f.merchant), nil
+	}
+
+	return max(obs.Version, f.outlet), nil
+}
+
+func TestPaymentLinkRequiresCurrentMerchantAndOutletEvidence(t *testing.T) {
 	t.Parallel()
 
 	merchant := model.MerchantProfile{
 		ID:                 model.MerchantProfileID(uuid.New()),
 		ExternalMerchantID: model.ExternalMerchantID(uuid.New()),
 		Status:             model.ActiveMerchantStatus,
+		AggregateVersion:   4,
 	}
 	outlet := model.MerchantOutlet{
 		ID:                 model.MerchantOutletID(uuid.New()),
@@ -25,33 +42,36 @@ func TestCheckEffectivePresenceUsesAuthoritativeLocalVersion(t *testing.T) {
 		ExternalMerchantID: merchant.ExternalMerchantID,
 		ExternalOutletID:   model.ExternalOutletID(uuid.New()),
 		Status:             model.ActiveOutletStatus,
+		Presences:          []model.OutletPresence{model.OutletPresencePhysical},
+		AggregateVersion:   9,
 	}
-	evidence := extmerchant.PresenceRef{
-		PresenceID:       model.ExternalMerchantPresenceID(uuid.New()),
-		MerchantID:       merchant.ExternalMerchantID,
-		OutletID:         outlet.ExternalOutletID,
-		Kind:             model.OutletPresenceVirtual,
-		Status:           extmerchant.OperationalStatusActive,
-		AggregateVersion: 2,
+	evidence := extmerchant.AdmissionEvidence{
+		MerchantID: merchant.ExternalMerchantID,
+		OutletID:   outlet.ExternalOutletID,
+		Versions:   extmerchant.ReferenceVersions{MerchantAggregateVersion: 4, OutletAggregateVersion: 9},
 	}
-	presence := model.MerchantPresence{
-		ID:                model.MerchantPresenceID(uuid.New()),
-		MerchantProfileID: merchant.ID, MerchantOutletID: outlet.ID,
-		ExternalMerchantID: merchant.ExternalMerchantID, ExternalOutletID: outlet.ExternalOutletID,
-		ExternalPresenceID: evidence.PresenceID, Kind: evidence.Kind,
-		Status: model.ActiveMerchantPresenceStatus, AggregateVersion: 2,
+
+	ctx := context.Background()
+	err := RequirePaymentLinkReference(ctx, fixedPaymentLinkFloors{}, merchant, outlet, evidence)
+	require.NoError(t, err)
+
+	for _, floors := range []fixedPaymentLinkFloors{{merchant: 5}, {outlet: 10}} {
+		err = RequirePaymentLinkReference(ctx, floors, merchant, outlet, evidence)
+		require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable))
+		require.ErrorIs(t, err, repo.ErrStaleMerchantReference)
 	}
-	require.NoError(t, CheckEffectivePresence(merchant, outlet, presence, evidence))
 
-	conflicting := presence
-	conflicting.Status = model.ClosedMerchantPresenceStatus
-	err := CheckEffectivePresence(merchant, outlet, conflicting, evidence)
-	require.True(t, cerr.IsCode(err, cerr.CodeExternalServiceUnavailable))
-	require.NotErrorIs(t, err, ErrDenied)
+	newer := outlet
+	newer.AggregateVersion++
+	err = RequirePaymentLinkReference(ctx, fixedPaymentLinkFloors{}, merchant, newer, evidence)
+	require.ErrorIs(t, err, ErrDenied)
 
-	conflicting.AggregateVersion++
-	require.ErrorIs(t, CheckEffectivePresence(merchant, outlet, conflicting, evidence), ErrDenied)
+	newer.CommercialStatus = model.ClosedOutletCommercialStatus
+	err = RequirePaymentLinkReference(ctx, fixedPaymentLinkFloors{}, merchant, newer, evidence)
+	require.ErrorIs(t, err, ErrDenied)
 
-	merchant.Status = model.SuspendedMerchantStatus
-	require.ErrorIs(t, CheckEffectivePresence(merchant, outlet, presence, evidence), ErrDenied)
+	wrongOutlet := evidence
+	wrongOutlet.OutletID = model.ExternalOutletID(uuid.New())
+	err = RequirePaymentLinkReference(ctx, fixedPaymentLinkFloors{}, merchant, outlet, wrongOutlet)
+	require.ErrorIs(t, err, ErrDenied)
 }

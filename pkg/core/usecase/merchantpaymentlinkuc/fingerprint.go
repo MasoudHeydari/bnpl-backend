@@ -13,14 +13,12 @@ const fingerprintVersion = "v1"
 func createFingerprint(
 	merchantID model.ExternalMerchantID,
 	outletID model.ExternalOutletID,
-	presenceID model.ExternalMerchantPresenceID,
 ) string {
 	return fmt.Sprintf(
-		"%s|create|%s|%s|%s",
+		"%s|create|%s|%s",
 		fingerprintVersion,
 		merchantID.UUID(),
 		outletID.UUID(),
-		presenceID.UUID(),
 	)
 }
 

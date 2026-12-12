@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	merchantfake "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/fake"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
@@ -81,34 +81,24 @@ func TestAssertPaymentLinkReplay_CustomerMismatch(t *testing.T) {
 func expectPaymentLinkFence(t *testing.T, h *harness, linkID model.MerchantPaymentLinkID, calls int) {
 	t.Helper()
 
-	presenceID := model.ExternalMerchantPresenceID(uuid.New())
-	presence := model.MerchantPresence{
-		ID: model.MerchantPresenceID(uuid.New()), MerchantProfileID: h.merchantPID, MerchantOutletID: h.branchID,
-		ExternalMerchantID: h.merchantID, ExternalOutletID: h.storeID, ExternalPresenceID: presenceID,
-		Kind: model.OutletPresenceVirtual, Status: model.ActiveMerchantPresenceStatus, AggregateVersion: 1,
-	}
 	link := model.MerchantPaymentLink{
 		ID: linkID, RootLinkID: linkID, MerchantProfileID: h.merchantPID, MerchantOutletID: h.branchID,
-		ExternalMerchantID: h.merchantID, ExternalOutletID: h.storeID, ExternalPresenceID: presenceID,
-		MerchantPresenceID: presence.ID, PurchaseChannel: model.PaymentLinkPurchaseChannel,
-		Status: model.ActiveMerchantPaymentLinkStatus, ValidFrom: h.now.Add(-time.Minute),
+		ExternalMerchantID: h.merchantID, ExternalOutletID: h.storeID,
+		PurchaseChannel: model.PaymentLinkPurchaseChannel,
+		Status:          model.ActiveMerchantPaymentLinkStatus, ValidFrom: h.now.Add(-time.Minute),
 	}
 	links := mock.NewMerchantPaymentLink(t)
 	linksQ := mock.NewMerchantPaymentLinkTxQueryer(t)
-	presences := mock.NewMerchantPresence(t)
-	presencesQ := mock.NewMerchantPresenceTxQueryer(t)
 
 	links.EXPECT().Tx(h.tx).Return(linksQ).Times(calls)
 	linksQ.EXPECT().GetByID(h.ctx, linkID).Return(link, nil).Times(2 * calls)
 	linksQ.EXPECT().LockByID(h.ctx, linkID).Return(link, nil).Times(calls)
-	presences.EXPECT().Tx(h.tx).Return(presencesQ).Times(calls)
-	presencesQ.EXPECT().LockByExternalPresenceID(h.ctx, presenceID).Return(presence, nil).Times(calls)
 
 	guard, err := merchantadmission.NewPaymentLinkGuard(
 		links,
 		h.uc.merchantOutlet,
-		presences,
-		merchantfake.NewPresenceClient(),
+		mock.NewMerchantReferenceVersions(t),
+		merchantnoop.NewReferenceClient(),
 		adapterclock.NewFixed(h.now, time.UTC),
 	)
 	require.NoError(t, err)

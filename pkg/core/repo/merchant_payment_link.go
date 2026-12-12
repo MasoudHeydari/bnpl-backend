@@ -51,6 +51,10 @@ type MerchantPaymentLinkQueryer interface {
 // MerchantPaymentLinkConnQueryer exposes payment-link operations on a connection.
 type MerchantPaymentLinkConnQueryer interface {
 	MerchantPaymentLinkQueryer
+
+	// OutletProjectionCurrent checks whether merchant and outlet snapshots are
+	// at least as new as the independent local observation floors.
+	OutletProjectionCurrent(context.Context, model.MerchantProfile, model.MerchantOutlet) (bool, error)
 }
 
 // MerchantPaymentLinkTxQueryer exposes transaction-scoped payment-link operations.
@@ -67,7 +71,7 @@ type MerchantPaymentLinkTxQueryer interface {
 		rootID model.MerchantPaymentLinkID,
 	) (model.MerchantPaymentLink, error)
 
-	// LockRotationParents acquires FK parents in merchant, outlet, presence
+	// LockRotationParents acquires FK parents in merchant, outlet
 	// order before the caller takes a root lock and inserts the new version.
 	LockRotationParents(ctx context.Context, link model.MerchantPaymentLink) error
 

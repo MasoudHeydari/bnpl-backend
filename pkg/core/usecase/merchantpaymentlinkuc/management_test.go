@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -48,9 +47,9 @@ func TestManagementUsesCurrentOutletScope(t *testing.T) {
 	_, err = h.uc.Create(h.ctx, CreateInput{
 		ExternalMerchantID: h.merchantID,
 		ExternalOutletID:   h.outletID,
-		ExternalPresenceID: h.presenceID,
-		OutletScope:        denied,
-		IdempotencyKey:     "scope-new",
+
+		OutletScope:    denied,
+		IdempotencyKey: "scope-new",
 	})
 	requireCode(t, err, cerr.CodeForbidden)
 
@@ -64,13 +63,13 @@ func TestCreateIssuanceReplayUsesCurrentScopeAndDurableDelivery(t *testing.T) {
 
 	h := newHarness(t)
 	first := h.create("create-replay")
-	h.presence.SetError(errors.New("reference temporarily unavailable"))
+	h.reference.err = errors.New("reference temporarily unavailable")
 	input := CreateInput{
 		ExternalMerchantID: h.merchantID,
 		ExternalOutletID:   h.outletID,
-		ExternalPresenceID: h.presenceID,
-		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
-		IdempotencyKey:     "create-replay",
+
+		OutletScope:    model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+		IdempotencyKey: "create-replay",
 	}
 
 	replay, err := h.uc.Create(h.ctx, input)
@@ -93,7 +92,7 @@ func TestCreateIssuanceReplayUsesCurrentScopeAndDurableDelivery(t *testing.T) {
 	require.Empty(t, replay.PublicToken)
 
 	old = input
-	old.ExternalPresenceID = model.ExternalMerchantPresenceID(uuid.New())
+	old.ExternalOutletID = model.ExternalOutletID(uuid.New())
 	replay, err = h.uc.Create(h.ctx, old)
 	requireCode(t, err, cerr.CodeConflict)
 	require.Empty(t, replay.PublicToken)
@@ -130,48 +129,32 @@ func TestCreateReplayAfterRevokeNeverExposesToken(t *testing.T) {
 	out, err := h.uc.Create(h.ctx, CreateInput{
 		ExternalMerchantID: h.merchantID,
 		ExternalOutletID:   h.outletID,
-		ExternalPresenceID: h.presenceID,
-		OutletScope:        imp.OutletScope,
-		IdempotencyKey:     "before-revoke",
+
+		OutletScope:    imp.OutletScope,
+		IdempotencyKey: "before-revoke",
 	})
 	requireCode(t, err, cerr.CodeConflict)
 	require.Empty(t, out.PublicToken)
 }
 
-func TestCreateUsesEffectiveLocalPresenceAfterUpsert(t *testing.T) {
+func TestCreateRejectsNewCommitmentAgainstNewerClosedOutlet(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
-		name    string
-		version int64
-		code    cerr.Code
-	}{
-		{name: "newer authoritative closure", version: 2, code: cerr.CodeForbidden},
-		{name: "same version has conflicting facts", version: 1, code: cerr.CodeExternalServiceUnavailable},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+	h := newHarness(t)
+	first := h.create("seed-outlet")
+	projection := h.outlets.byExternal[h.outletID]
+	projection.CommercialStatus = model.ClosedOutletCommercialStatus
+	projection.AggregateVersion = h.reference.outlet.AggregateVersion + 1
+	h.outlets.byExternal[h.outletID] = projection
 
-			h := newHarness(t)
-			first := h.create("seed-presence")
-			_, err := h.presence.GetPresence(h.ctx, h.merchantID, h.presenceID)
-			require.NoError(t, err)
-			projection := h.presences.presences[0]
-			projection.Status = model.MerchantPresenceStatus(extmerchant.OperationalStatusClosed)
-			projection.AggregateVersion = tc.version
-			h.presences.presences[0] = projection
-
-			out, err := h.uc.Create(h.ctx, CreateInput{
-				ExternalMerchantID: h.merchantID,
-				ExternalOutletID:   h.outletID,
-				ExternalPresenceID: h.presenceID,
-				OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
-				IdempotencyKey:     "revalidate",
-			})
-			requireCode(t, err, tc.code)
-			require.Empty(t, out.PublicToken)
-			require.Len(t, h.links.links, 1)
-			require.Equal(t, first.LinkID, h.links.links[0].ID)
-		})
-	}
+	out, err := h.uc.Create(h.ctx, CreateInput{
+		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
+		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+		IdempotencyKey:     "revalidate",
+	})
+	requireCode(t, err, cerr.CodeForbidden)
+	require.Empty(t, out.PublicToken)
+	require.Len(t, h.links.links, 1)
+	require.Equal(t, first.LinkID, h.links.links[0].ID)
 }

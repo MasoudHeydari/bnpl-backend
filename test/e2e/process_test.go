@@ -704,7 +704,6 @@ var mutableE2ETables = []string{
 	"merchant_payment_link_issuance_deliveries",
 	"merchant_payment_links",
 	"merchant_pos_terminals",
-	"merchant_presences",
 	"merchant_profiles",
 	"merchant_purchase_channel_eligibilities",
 	"merchant_reference_versions",

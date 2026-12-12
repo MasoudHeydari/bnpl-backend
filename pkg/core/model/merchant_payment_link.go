@@ -111,17 +111,11 @@ type MerchantPaymentLink struct {
 	// MerchantOutletID is the internal FK to merchant_outlets.id.
 	MerchantOutletID MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id,omitempty"`
 
-	// MerchantPresenceID is the internal FK to merchant_presences.id.
-	MerchantPresenceID MerchantPresenceID `db:"merchant_presence_id" json:"merchant_presence_id,omitempty"`
-
 	// ExternalMerchantID references the owning merchant's Merchant Service identity.
 	ExternalMerchantID ExternalMerchantID `db:"external_merchant_id" json:"external_merchant_id,omitempty"`
 
 	// ExternalOutletID references the outlet's Merchant Service identity.
 	ExternalOutletID ExternalOutletID `db:"external_outlet_id" json:"external_outlet_id,omitempty"`
-
-	// ExternalPresenceID references the Merchant Service presence identity.
-	ExternalPresenceID ExternalMerchantPresenceID `db:"external_presence_id" json:"external_presence_id,omitempty"`
 
 	// PurchaseChannel is the trusted checkout channel stamped on sessions
 	// created from this link. Always payment_link for this aggregate.

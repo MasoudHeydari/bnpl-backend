@@ -22,8 +22,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
-	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpresencerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
@@ -360,19 +360,31 @@ func (c paymentLinkIntegrationCustomer) ResolveByMobile(
 }
 
 type paymentLinkIntegrationReference struct {
-	facts extmerchant.PresenceRef
+	extmerchant.ReferenceClient
+	facts extmerchant.OutletRef
 	pause func(context.Context) error
 }
 
-func (r paymentLinkIntegrationReference) GetPresence(
+func (r paymentLinkIntegrationReference) GetMerchant(
+	_ context.Context,
+	merchant model.ExternalMerchantID,
+) (extmerchant.MerchantRef, error) {
+	return extmerchant.MerchantRef{
+		MerchantID:       merchant,
+		CommercialStatus: extmerchant.OperationalStatusActive,
+		AggregateVersion: r.facts.Versions.MerchantAggregateVersion,
+	}, nil
+}
+
+func (r paymentLinkIntegrationReference) GetOutlet(
 	ctx context.Context,
 	_ model.ExternalMerchantID,
-	_ model.ExternalMerchantPresenceID,
-) (extmerchant.PresenceRef, error) {
+	_ model.ExternalOutletID,
+) (extmerchant.OutletRef, error) {
 	if r.pause != nil {
 		err := r.pause(ctx)
 		if err != nil {
-			return extmerchant.PresenceRef{}, err
+			return extmerchant.OutletRef{}, err
 		}
 	}
 
@@ -425,7 +437,7 @@ func newPaymentLinkCheckoutIntegrationUseCase(
 	guard, err := merchantadmission.NewPaymentLinkGuard(
 		merchantpaymentlinkrp.New(),
 		outlets,
-		merchantpresencerp.New(),
+		merchantreferenceversionrp.New(),
 		reference,
 		clock,
 	)
@@ -475,9 +487,7 @@ func (f paymentLinkCheckoutFixture) newOutlet(t *testing.T, ctx context.Context,
 
 	source := f.source
 	source.MerchantOutletID = model.MerchantOutletID(uuid.New())
-	source.MerchantPresenceID = model.MerchantPresenceID(uuid.New())
 	source.ExternalOutletID = model.ExternalOutletID(uuid.New())
-	source.ExternalPresenceID = model.ExternalMerchantPresenceID(uuid.New())
 
 	_, err := pool.Exec(
 		ctx,
@@ -488,20 +498,6 @@ func (f paymentLinkCheckoutFixture) newOutlet(t *testing.T, ctx context.Context,
 		source.MerchantProfileID,
 		source.ExternalMerchantID,
 		source.ExternalOutletID,
-	)
-	require.NoError(t, err)
-
-	_, err = pool.Exec(
-		ctx,
-		"INSERT INTO bnpl.merchant_presences "+
-			"(id,merchant_profile_id,merchant_outlet_id,external_merchant_id,external_outlet_id,external_presence_id,kind,status,aggregate_version) "+
-			"VALUES($1,$2,$3,$4,$5,$6,'VIRTUAL','ACTIVE',1)",
-		source.MerchantPresenceID,
-		source.MerchantProfileID,
-		source.MerchantOutletID,
-		source.ExternalMerchantID,
-		source.ExternalOutletID,
-		source.ExternalPresenceID,
 	)
 	require.NoError(t, err)
 
@@ -521,16 +517,14 @@ func (f paymentLinkCheckoutFixture) newRoot(t *testing.T, ctx context.Context, p
 	_, err = pool.Exec(
 		ctx,
 		"INSERT INTO bnpl.merchant_payment_links "+
-			"(id,merchant_profile_id,merchant_outlet_id,merchant_presence_id,external_merchant_id,external_outlet_id,"+
-			"external_presence_id,public_token,root_link_id,version,status,valid_from) "+
-			"VALUES($1,$2,$3,$4,$5,$6,$7,$8,$1,1,'active',$9)",
+			"(id,merchant_profile_id,merchant_outlet_id,external_merchant_id,external_outlet_id,"+
+			"public_token,root_link_id,version,status,valid_from) "+
+			"VALUES($1,$2,$3,$4,$5,$6,$1,1,'active',$7)",
 		link.ID,
 		link.MerchantProfileID,
 		link.MerchantOutletID,
-		link.MerchantPresenceID,
 		link.ExternalMerchantID,
 		link.ExternalOutletID,
-		link.ExternalPresenceID,
 		token,
 		f.now,
 	)
@@ -581,8 +575,9 @@ func (f paymentLinkCheckoutFixture) rotate(
 }
 
 func paymentLinkCheckoutReference(link model.MerchantPaymentLink) paymentLinkIntegrationReference {
-	return paymentLinkIntegrationReference{facts: extmerchant.PresenceRef{
-		PresenceID: link.ExternalPresenceID, MerchantID: link.ExternalMerchantID, OutletID: link.ExternalOutletID,
-		Kind: model.OutletPresenceVirtual, Status: extmerchant.OperationalStatusActive, AggregateVersion: 1,
+	return paymentLinkIntegrationReference{facts: extmerchant.OutletRef{
+		MerchantID: link.ExternalMerchantID, OutletID: link.ExternalOutletID,
+		Presences: []model.OutletPresence{model.OutletPresenceVirtual}, Status: extmerchant.OperationalStatusActive, AggregateVersion: 1,
+		Versions: extmerchant.ReferenceVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1},
 	}}
 }

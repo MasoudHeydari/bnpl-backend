@@ -41,6 +41,43 @@ func (q connQueryer) GetByPublicToken(ctx context.Context, publicToken string) (
 	return GetByPublicToken(ctx, q.Conn, publicToken)
 }
 
+// OutletProjectionCurrent compares existing projection versions without writing
+// version rows. History readers do not depend on this provisional check.
+func (q connQueryer) OutletProjectionCurrent(
+	ctx context.Context,
+	merchant model.MerchantProfile,
+	outlet model.MerchantOutlet,
+) (bool, error) {
+	const op = "merchantpaymentlinkrp.OutletProjectionCurrent"
+	const statement = `
+SELECT NOT EXISTS (
+	SELECT 1
+	FROM merchant_reference_versions
+	WHERE (aggregate_kind = 'merchant' AND aggregate_id = $1 AND (merchant_id <> $1 OR version > $3))
+	   OR (aggregate_kind = 'outlet' AND aggregate_id = $2 AND (merchant_id <> $1 OR version > $4))
+) AS current`
+
+	type row struct {
+		Current bool `db:"current"`
+	}
+
+	result, err := postgres.QueryOne[row](
+		ctx,
+		q.Conn,
+		op,
+		statement,
+		merchant.ExternalMerchantID,
+		outlet.ExternalOutletID,
+		merchant.AggregateVersion,
+		outlet.AggregateVersion,
+	)
+	if err != nil {
+		return false, err
+	}
+
+	return result.Current, nil
+}
+
 func (q connQueryer) GetActiveByRoot(ctx context.Context, rootID model.MerchantPaymentLinkID) (model.MerchantPaymentLink, error) {
 	return GetActiveByRoot(ctx, q.Conn, rootID)
 }

@@ -63,7 +63,7 @@ func TestResolvePublic_TokenCounterSharedAcrossClients(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.Equal(t, "Example Merchant", output.MerchantDisplayName)
-		require.Equal(t, "Example Storefront", output.PresenceDisplayName)
+		require.Equal(t, "Example Storefront", output.OutletDisplayName)
 	}
 
 	_, err := h.uc.ResolvePublic(h.ctx, ResolvePublicInput{
@@ -85,7 +85,7 @@ func configureRateLimitDisplay(t *testing.T, h *harness) model.MerchantPaymentLi
 	link.ValidFrom = h.now.Add(-time.Minute)
 	link.ExternalMerchantID = h.merchantID
 	link.ExternalOutletID = h.outletID
-	link.ExternalPresenceID = h.presenceID
+
 	h.links.links = []model.MerchantPaymentLink{link}
 
 	profiles := mock.NewMerchantProfile(t)
@@ -107,27 +107,11 @@ func configureRateLimitDisplay(t *testing.T, h *harness) model.MerchantPaymentLi
 		MerchantProfileID:  link.MerchantProfileID,
 		ExternalMerchantID: link.ExternalMerchantID,
 		ExternalOutletID:   link.ExternalOutletID,
+		DisplayName:        "Example Storefront",
 		Status:             model.ActiveOutletStatus,
 		Presences:          []model.OutletPresence{model.OutletPresenceVirtual},
 	}, nil)
 	h.uc.merchantOutlet = outlets
-
-	presences := mock.NewMerchantPresence(t)
-	presencesQ := mock.NewMerchantPresenceConnQueryer(t)
-	presences.EXPECT().Conn(testifymock.Anything).Return(presencesQ)
-	presencesQ.EXPECT().GetByID(testifymock.Anything, link.MerchantPresenceID).Return(model.MerchantPresence{
-		ID:                 link.MerchantPresenceID,
-		MerchantProfileID:  link.MerchantProfileID,
-		MerchantOutletID:   link.MerchantOutletID,
-		ExternalMerchantID: link.ExternalMerchantID,
-		ExternalOutletID:   link.ExternalOutletID,
-		ExternalPresenceID: link.ExternalPresenceID,
-		Status:             model.ActiveMerchantPresenceStatus,
-		AggregateVersion:   1,
-		DisplayName:        "Example Storefront",
-		Kind:               model.OutletPresenceVirtual,
-	}, nil)
-	h.uc.merchantPresence = presences
 
 	return link
 }

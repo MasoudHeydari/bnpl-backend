@@ -11,7 +11,6 @@ type CreateInput struct {
 	ExternalMerchantID model.ExternalMerchantID
 	OutletScope        model.MerchantOutletScope
 	ExternalOutletID   model.ExternalOutletID
-	ExternalPresenceID model.ExternalMerchantPresenceID
 	IdempotencyKey     string
 }
 
@@ -21,7 +20,6 @@ type CreateOutput struct {
 	RootLinkID         model.MerchantPaymentLinkID
 	ExternalMerchantID model.ExternalMerchantID
 	ExternalOutletID   model.ExternalOutletID
-	ExternalPresenceID model.ExternalMerchantPresenceID
 	PurchaseChannel    model.PurchaseChannel
 	Version            int64
 	Status             model.MerchantPaymentLinkStatus
@@ -45,7 +43,6 @@ type LinkView struct {
 	RootLinkID         model.MerchantPaymentLinkID
 	ExternalMerchantID model.ExternalMerchantID
 	ExternalOutletID   model.ExternalOutletID
-	ExternalPresenceID model.ExternalMerchantPresenceID
 	PurchaseChannel    model.PurchaseChannel
 	Version            int64
 	Status             model.MerchantPaymentLinkStatus

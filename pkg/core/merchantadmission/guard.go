@@ -136,16 +136,33 @@ func (g *Guard) OutletForPreflight(ctx context.Context, conn repo.Conn, allocati
 // Preflight fetches current external commercial facts without holding a
 // database connection or transaction.
 func (g *Guard) Preflight(ctx context.Context, outlet model.MerchantOutlet, channel model.PurchaseChannel) (extmerchant.AdmissionEvidence, error) {
-	commercial, err := g.reference.GetMerchant(ctx, outlet.ExternalMerchantID)
+	return PreflightCommercial(ctx, g.reference, outlet.ExternalMerchantID, outlet.ExternalOutletID, channel)
+}
+
+// PreflightCommercial reads the current merchant and outlet facts without holding a local transaction.
+func PreflightCommercial(
+	ctx context.Context,
+	reference extmerchant.ReferenceClient,
+	merchantID model.ExternalMerchantID,
+	outletID model.ExternalOutletID,
+	channel model.PurchaseChannel,
+) (extmerchant.AdmissionEvidence, error) {
+	const op = "merchantadmission.PreflightCommercial"
+
+	if merchantID.IsZero() || outletID.IsZero() {
+		return extmerchant.AdmissionEvidence{}, denied("merchant and outlet identity are required")
+	}
+
+	commercial, err := reference.GetMerchant(ctx, merchantID)
 	if errors.Is(err, extmerchant.ErrReferenceNotFound) {
 		return extmerchant.AdmissionEvidence{}, denied("merchant reference was not found")
 	}
 
 	if err != nil {
-		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("refresh merchant commercial facts: %w", err))
+		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: refresh merchant commercial facts: %w", op, err))
 	}
 
-	if commercial.MerchantID != outlet.ExternalMerchantID ||
+	if commercial.MerchantID != merchantID ||
 		commercial.AggregateVersion <= 0 || !commercial.CommercialStatus.IsValid() {
 		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(errors.New("merchant reference returned invalid commercial identity or version"))
 	}
@@ -156,9 +173,9 @@ func (g *Guard) Preflight(ctx context.Context, outlet model.MerchantOutlet, chan
 
 	evidence, err := extmerchant.AdmitNewCheckout(
 		ctx,
-		g.reference,
-		outlet.ExternalMerchantID,
-		outlet.ExternalOutletID,
+		reference,
+		merchantID,
+		outletID,
 		channel,
 	)
 	if errors.Is(err, extmerchant.ErrNewCheckoutNotAllowed) || errors.Is(err, extmerchant.ErrReferenceNotFound) {
@@ -166,7 +183,7 @@ func (g *Guard) Preflight(ctx context.Context, outlet model.MerchantOutlet, chan
 	}
 
 	if err != nil {
-		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("refresh merchant admission: %w", err))
+		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: refresh merchant admission: %w", op, err))
 	}
 
 	if evidence.Versions.MerchantAggregateVersion != 0 &&
@@ -214,7 +231,11 @@ func (g *Guard) RequireCurrent(
 	}
 
 	versionQ := g.versions.Tx(tx)
-	if err := evidence.RequireCurrent(ctx, versionQ); err != nil {
+	if allocation.PurchaseChannel == model.PaymentLinkPurchaseChannel {
+		if err := RequirePaymentLinkReference(ctx, versionQ, merchant, outlet, evidence); err != nil {
+			return model.MerchantProfile{}, err
+		}
+	} else if err := evidence.RequireCurrent(ctx, versionQ); err != nil {
 		return model.MerchantProfile{}, cerr.ExternalServiceUnavailable(fmt.Errorf("verify merchant reference version: %w", err))
 	}
 

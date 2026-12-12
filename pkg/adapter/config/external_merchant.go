@@ -31,7 +31,6 @@ type ExternalMerchant struct {
 // MerchantClients is the Merchant reference surface constructed from one dial.
 type MerchantClients struct {
 	Reference merchant.ReferenceClient
-	Presence  merchant.PresenceClient
 }
 
 type ExternalMerchantNoop struct{}
@@ -64,7 +63,6 @@ func (c *Config) NewExternalMerchantClients(
 	case "", merchantext.NoopProvider:
 		return MerchantClients{
 			Reference: merchantnoop.NewReferenceClient(),
-			Presence:  merchantnoop.NewPresenceClient(),
 		}, nil, nil
 
 	case merchantext.GRPCProvider:
@@ -90,14 +88,8 @@ func (c *Config) NewExternalMerchantClients(
 			return MerchantClients{}, nil, errors.Join(fmt.Errorf("%s: construct merchant reference client: %w", op, err), conn.Close())
 		}
 
-		presence, err := merchantgrpc.NewPresenceClient(conn, e.GRPC.Timeout, breaker)
-		if err != nil {
-			return MerchantClients{}, nil, errors.Join(fmt.Errorf("%s: construct merchant presence client: %w", op, err), conn.Close())
-		}
-
 		return MerchantClients{
 			Reference: reference,
-			Presence:  presence,
 		}, conn, nil
 
 	default:
@@ -144,7 +136,7 @@ func (c *Config) validateMerchantParticipation() error {
 
 	switch merchantext.Provider(e.Provider) {
 	case "", merchantext.NoopProvider:
-		// Noop Reference/Presence clients return ErrBlocked (fail-closed). In
+		// The noop Reference client return ErrBlocked (fail-closed). In
 		// production that would refuse every merchant admission/payment-link
 		// create without a clear startup signal — reject noop like customer/FC.
 		env, err := model.ParseRuntimeEnvironment(c.Runtime.Environment)

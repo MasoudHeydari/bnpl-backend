@@ -145,7 +145,7 @@ func (uc *UseCase) createOrReplayPaymentLink(
 	ctx context.Context,
 	input CreateFromPaymentLinkInput,
 	resolved paymentLinkResolvedCustomer,
-	evidence *extmerchant.PresenceRef,
+	evidence *extmerchant.AdmissionEvidence,
 ) (CreateFromPaymentLinkOutput, error) {
 	var (
 		output    CreateFromPaymentLinkOutput
@@ -185,7 +185,7 @@ func (uc *UseCase) createOrReplayPaymentLinkTx(
 	tx repo.Tx,
 	input CreateFromPaymentLinkInput,
 	resolved paymentLinkResolvedCustomer,
-	evidence *extmerchant.PresenceRef,
+	evidence *extmerchant.AdmissionEvidence,
 ) (CreateFromPaymentLinkOutput, model.CustomerProfile, error) {
 	const op = "checkoutsessionuc.UseCase.createOrReplayPaymentLinkTx"
 
@@ -253,7 +253,7 @@ func (uc *UseCase) createAdmittedPaymentLink(
 	input CreateFromPaymentLinkInput,
 	customerID model.CustomerID,
 	key string,
-	evidence extmerchant.PresenceRef,
+	evidence extmerchant.AdmissionEvidence,
 ) (model.CheckoutSession, error) {
 	const op = "checkoutsessionuc.UseCase.createAdmittedPaymentLink"
 

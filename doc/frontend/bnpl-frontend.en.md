@@ -663,7 +663,7 @@ The receiving merchant webpage must treat the return as UX only and ask its own 
 
 | Step | Method and path | UI behavior |
 | --- | --- | --- |
-| Landing | `GET /api/v1/payment/links/{token}` | Public display only. An unusable link cannot start a new purchase. |
+| Landing | `GET /api/v1/payment/links/{token}` | Public display includes merchant and `outlet_display_name`; this is not payment evidence. An unusable link cannot start a new purchase. |
 | Create | `POST /api/v1/payment/links/{token}/checkout/sessions` | After customer login, submit `requested_amount_minor` and `currency` with `Idempotency-Key`. Keep the session token in the hosted page URL. |
 | Read or resume | `GET /api/v1/payment/links/checkout/sessions/{session_token}` | Authenticated owner reads status, `credit_options`, current generation and the available Offer. |
 | Select | `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection` | Send `credit_kind` and `expected_evaluation_generation`. Render the resulting Offer without recalculating it. |
@@ -774,3 +774,10 @@ These relative paths are under `pkg/adapter/restful/gin/` unless a Core package 
 **Environment-specific items not specified by this Go repository:** actual gateway URL, Identity login/refresh/token storage approach, allowed browser origins/CORS configuration, hosted app URL scheme, PSP callback page UI, feature flags/launch roles, and error copy/design assets. Obtain these from deployment/Identity teams; do not invent them.
 
 **Document maintenance:** when routes, wire DTOs, permission strings, or the Checkout state machine change, update **both** [English](bnpl-frontend.en.md) and [Persian](bnpl-frontend.fa.md) versions in the same change.
+
+### Issue a Payment Link from the merchant panel
+
+Send `POST /api/v1/merchant/payment/links` with `Idempotency-Key` and the
+selected `external_outlet_id`. Use the Merchant Service outlet reference,
+not an internal BNPL UUID. Do not send a Presence ID or choose a link
+presence type. The selected Workspace and outlet scope govern authorization.

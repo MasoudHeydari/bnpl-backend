@@ -27,13 +27,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantfinancingeligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantoutletrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
-	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpresencerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpurchasechanneleligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/outboxrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
-	merchantfake "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/fake"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
@@ -188,9 +186,8 @@ func assertPrepareCheckoutContractMerchantFence(t *testing.T, ref policy.Ref, ch
 	require.NoError(t, err)
 	var linkSessionID model.CheckoutSessionID
 	var linkAttemptID model.ConfirmationAttemptID
-	presenceClient := merchantfake.NewPresenceClient()
 	if channel == model.PaymentLinkPurchaseChannel {
-		ref, sessionID := seedPaymentLinkAdmissionSource(
+		_, sessionID := seedPaymentLinkAdmissionSource(
 			t,
 			f,
 			merchantID,
@@ -200,7 +197,6 @@ func assertPrepareCheckoutContractMerchantFence(t *testing.T, ref policy.Ref, ch
 			decisionID,
 			now,
 		)
-		presenceClient.SetPresence(ref)
 		linkSessionID = sessionID
 		require.NoError(t, f.pool.QueryRow(f.ctx, "SELECT confirmation_attempt_id FROM checkout_sessions WHERE id=$1", linkSessionID).Scan(&linkAttemptID))
 	}
@@ -208,8 +204,8 @@ func assertPrepareCheckoutContractMerchantFence(t *testing.T, ref policy.Ref, ch
 	linkGuard, err := merchantadmission.NewPaymentLinkGuard(
 		merchantpaymentlinkrp.New(),
 		merchantoutletrp.New(),
-		merchantpresencerp.New(),
-		presenceClient,
+		merchantreferenceversionrp.New(),
+		activeAdmissionReference{},
 		clk,
 	)
 	require.NoError(t, err)
@@ -315,20 +311,16 @@ func seedPaymentLinkAdmissionSource(
 	externalOutlet uuid.UUID,
 	decisionID uuid.UUID,
 	now time.Time,
-) (extmerchant.PresenceRef, model.CheckoutSessionID) {
+) (extmerchant.AdmissionEvidence, model.CheckoutSessionID) {
 	t.Helper()
 
-	presenceID, externalPresence, linkID := uuid.New(), uuid.New(), uuid.New()
-	f.exec(t, `INSERT INTO merchant_presences(
-			id,merchant_profile_id,merchant_outlet_id,external_merchant_id,external_outlet_id,external_presence_id,
-			kind,status,aggregate_version)
-		VALUES($1,$2,$3,$4,$5,$6,'VIRTUAL','ACTIVE',1)`, presenceID, merchantID, outletID, externalMerchant, externalOutlet, externalPresence)
+	linkID := uuid.New()
 	token, err := merchantpaymentlink.GeneratePublicToken(rand.Reader)
 	require.NoError(t, err)
 	f.exec(t, `INSERT INTO merchant_payment_links(
-			id,root_link_id,merchant_profile_id,merchant_outlet_id,merchant_presence_id,external_merchant_id,
-			external_outlet_id,external_presence_id,public_token,version,status,valid_from)
-		VALUES($1,$1,$2,$3,$4,$5,$6,$7,$8,1,'active',$9)`, linkID, merchantID, outletID, presenceID, externalMerchant, externalOutlet, externalPresence, token, now)
+			id,root_link_id,merchant_profile_id,merchant_outlet_id,external_merchant_id,
+			external_outlet_id,public_token,version,status,valid_from)
+		VALUES($1,$1,$2,$3,$4,$5,$6,1,'active',$7)`, linkID, merchantID, outletID, externalMerchant, externalOutlet, token, now)
 	sessionID := model.CheckoutSessionID(uuid.New())
 	f.exec(t, `INSERT INTO checkout_sessions(
 			id,merchant_profile_id,merchant_outlet_id,customer_id,purchase_channel,merchant_payment_link_id,
@@ -340,13 +332,10 @@ func seedPaymentLinkAdmissionSource(
 		"cs_"+strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", ""), now.Add(time.Hour), decisionID, uuid.New(),
 	)
 
-	return extmerchant.PresenceRef{
-		PresenceID:       model.ExternalMerchantPresenceID(externalPresence),
-		MerchantID:       model.ExternalMerchantID(externalMerchant),
-		OutletID:         model.ExternalOutletID(externalOutlet),
-		Kind:             model.OutletPresenceVirtual,
-		Status:           extmerchant.OperationalStatusActive,
-		AggregateVersion: 1,
+	return extmerchant.AdmissionEvidence{
+		MerchantID: model.ExternalMerchantID(externalMerchant),
+		OutletID:   model.ExternalOutletID(externalOutlet),
+		Versions:   extmerchant.ReferenceVersions{MerchantAggregateVersion: 1, OutletAggregateVersion: 1},
 	}, sessionID
 }
 
@@ -381,14 +370,11 @@ func TestPostgreSQLPaymentLinkSourceWaitsForCommittedRevocation(t *testing.T) {
 	links := merchantpaymentlinkrp.New()
 	outlets := merchantoutletrp.New()
 	profiles := merchantprofilerp.New()
-	presences := merchantpresencerp.New()
-	refClient := merchantfake.NewPresenceClient()
-	refClient.SetPresence(ref)
 	guard, err := merchantadmission.NewPaymentLinkGuard(
 		links,
 		outlets,
-		presences,
-		refClient,
+		merchantreferenceversionrp.New(),
+		activeAdmissionReference{},
 		adapterclock.NewFixed(now, time.UTC),
 	)
 	require.NoError(t, err)

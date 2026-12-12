@@ -177,3 +177,89 @@ func (_c *ContractNewCreditUsageGuard_LockCreditOwnerForCheckout_Call) RunAndRet
 	_c.Call.Return(run)
 	return _c
 }
+
+// ResolveGuaranteeForCheckout provides a mock function for the type ContractNewCreditUsageGuard
+func (_mock *ContractNewCreditUsageGuard) ResolveGuaranteeForCheckout(context1 context.Context, tx repo.Tx, customerID model.CustomerID, currency model.Currency, time1 time.Time) (*model.AgreementID, error) {
+	ret := _mock.Called(context1, tx, customerID, currency, time1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ResolveGuaranteeForCheckout")
+	}
+
+	var r0 *model.AgreementID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.CustomerID, model.Currency, time.Time) (*model.AgreementID, error)); ok {
+		return returnFunc(context1, tx, customerID, currency, time1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.CustomerID, model.Currency, time.Time) *model.AgreementID); ok {
+		r0 = returnFunc(context1, tx, customerID, currency, time1)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*model.AgreementID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.Tx, model.CustomerID, model.Currency, time.Time) error); ok {
+		r1 = returnFunc(context1, tx, customerID, currency, time1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResolveGuaranteeForCheckout'
+type ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call struct {
+	*mock.Call
+}
+
+// ResolveGuaranteeForCheckout is a helper method to define mock.On call
+//   - context1 context.Context
+//   - tx repo.Tx
+//   - customerID model.CustomerID
+//   - currency model.Currency
+//   - time1 time.Time
+func (_e *ContractNewCreditUsageGuard_Expecter) ResolveGuaranteeForCheckout(context1 any, tx any, customerID any, currency any, time1 any) *ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call {
+	return &ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call{Call: _e.mock.On("ResolveGuaranteeForCheckout", context1, tx, customerID, currency, time1)}
+}
+
+func (_c *ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call) Run(run func(context1 context.Context, tx repo.Tx, customerID model.CustomerID, currency model.Currency, time1 time.Time)) *ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.Tx
+		if args[1] != nil {
+			arg1 = args[1].(repo.Tx)
+		}
+		var arg2 model.CustomerID
+		if args[2] != nil {
+			arg2 = args[2].(model.CustomerID)
+		}
+		var arg3 model.Currency
+		if args[3] != nil {
+			arg3 = args[3].(model.Currency)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call) Return(agreementID *model.AgreementID, err error) *ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call {
+	_c.Call.Return(agreementID, err)
+	return _c
+}
+
+func (_c *ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call) RunAndReturn(run func(context1 context.Context, tx repo.Tx, customerID model.CustomerID, currency model.Currency, time1 time.Time) (*model.AgreementID, error)) *ContractNewCreditUsageGuard_ResolveGuaranteeForCheckout_Call {
+	_c.Call.Return(run)
+	return _c
+}

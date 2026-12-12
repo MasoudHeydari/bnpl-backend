@@ -3,7 +3,6 @@
 package e2e_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -26,7 +25,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n/builtin"
-	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -38,22 +36,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantuc"
 )
-
-type activePaymentLinkPresence struct {
-	ref extmerchant.PresenceRef
-}
-
-func (p activePaymentLinkPresence) GetPresence(
-	_ context.Context,
-	merchant model.ExternalMerchantID,
-	presence model.ExternalMerchantPresenceID,
-) (extmerchant.PresenceRef, error) {
-	if merchant != p.ref.MerchantID || presence != p.ref.PresenceID {
-		return extmerchant.PresenceRef{}, extmerchant.ErrReferenceNotFound
-	}
-
-	return p.ref, nil
-}
 
 type paymentLinkAcceptanceRequest struct {
 	method string
@@ -112,19 +94,16 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 
 	merchant := model.ExternalMerchantID(uuid.New())
 	outlet := model.ExternalOutletID(uuid.New())
-	presence := activePaymentLinkPresence{ref: extmerchant.PresenceRef{
-		MerchantID:       merchant,
-		OutletID:         outlet,
-		PresenceID:       model.ExternalMerchantPresenceID(uuid.New()),
-		Kind:             model.OutletPresenceVirtual,
-		Status:           extmerchant.OperationalStatusActive,
-		AggregateVersion: 1,
-		DisplayName:      "Synthetic online storefront",
-	}}
 	customer := newExternalCustomer(t)
-	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: customer, presenceClient: presence})
+	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: customer})
 	customerID := insertCustomerProfile(t, customer, model.ActiveCustomerStatus)
 	merchantProfile, _ := insertMerchantOutletStack(t, merchant, outlet, confirmSagaReturnDest)
+	// The staged provider fixture and these local projections both carry version 1.
+	// An unversioned projection must not pass the public freshness check.
+	_, err := testDB.Exec(h.ctx, "UPDATE bnpl.merchant_profiles SET aggregate_version=1, commercial_status='ACTIVE' WHERE id=$1", merchantProfile)
+	require.NoError(t, err)
+	_, err = testDB.Exec(h.ctx, "UPDATE bnpl.merchant_outlets SET aggregate_version=1, commercial_status='ACTIVE' WHERE external_outlet_id=$1", outlet)
+	require.NoError(t, err)
 	h.clock.Time = seedCheckoutMerchantTermsForChannel(
 		t,
 		h.ctx,
@@ -151,9 +130,9 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 		h.pool,
 		h.repos.MerchantProfile,
 		h.repos.MerchantOutlet,
-		h.repos.MerchantPresence,
+		h.repos.MerchantReferenceVersions,
 		h.repos.MerchantPaymentLink,
-		presence,
+		allowNewCheckoutReference{},
 		h.clock,
 		cachenoop.New(),
 	)
@@ -162,7 +141,6 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	issued, err := links.Create(h.ctx, merchantpaymentlinkuc.CreateInput{
 		ExternalMerchantID: merchant,
 		ExternalOutletID:   outlet,
-		ExternalPresenceID: presence.ref.PresenceID,
 		OutletScope:        scope,
 		IdempotencyKey:     fixtureNationalCode(customer) + "-link",
 	})

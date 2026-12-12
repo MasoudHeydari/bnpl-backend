@@ -447,7 +447,7 @@ Content-Type: application/json
 
 | گام | مسیر | رفتار رابط |
 | --- | --- | --- |
-| صفحهٔ عمومی | `GET /api/v1/payment/links/{token}` | مشخصات مقصد؛ پاسخ معتبر نشانهٔ موفقیت پرداخت نیست. |
+| صفحهٔ عمومی | `GET /api/v1/payment/links/{token}` | مشخصات پذیرنده و نام شعبه در `outlet_display_name`؛ پاسخ معتبر نشانهٔ موفقیت پرداخت نیست. |
 | ایجاد | `POST /api/v1/payment/links/{token}/checkout/sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. |
 | خواندن و ادامه | `GET /api/v1/payment/links/checkout/sessions/{session_token}` | مالک واردشده وضعیت، گزینه‌ها، نسل ارزیابی و Offer موجود را می‌خواند. |
 | انتخاب | `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection` | `credit_kind` و `expected_evaluation_generation`؛ Offer را از سرور نمایش دهید. |
@@ -524,3 +524,10 @@ Content-Type: application/json
 **مواردی که خود Backend مشخص نمی‌کند:** URL واقعی Gateway، قرارداد Login/Refresh در Identity، سیاست امن Token Storage، Originهای CORS، آدرس UI Hosted، صفحهٔ Return در Merchant، نقش‌های استقرار و طرح گرافیکی. تیم Frontend باید این موارد را از Identity/Deployment/Product بگیرد؛ مقدار ساختگی در کد نگذارد.
 
 **قاعدهٔ نگه‌داری:** تغییر هر Route، DTO، Permission یا State Machine باید هم‌زمان در [نسخهٔ فارسی](bnpl-frontend.fa.md) و [English](bnpl-frontend.en.md) اعمال شود.
+
+### صدور لینک در پنل پذیرنده
+
+در `POST /api/v1/merchant/payment/links` هدر `Idempotency-Key` و
+`external_outlet_id` شعبهٔ انتخابی را بفرستید. این شناسه متعلق به
+Merchant Service است. شناسه یا نوع مستقل Presence از کاربر نخواهید.
+دسترسی پذیرنده و شعبه از Workspace معتبر تعیین می‌شود.

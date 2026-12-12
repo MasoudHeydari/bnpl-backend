@@ -379,8 +379,8 @@ func (a *App) NewUseCases() (UseCases, error) {
 	paymentLinkAdmission, err := merchantadmission.NewPaymentLinkGuard(
 		a.Repos.MerchantPaymentLink,
 		a.Repos.MerchantOutlet,
-		a.Repos.MerchantPresence,
-		a.External.MerchantPresenceClient,
+		a.Repos.MerchantReferenceVersions,
+		admissionReference,
 		a.Infrastructure.Clock,
 	)
 	if err != nil {
@@ -845,9 +845,9 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Pool,
 		a.Repos.MerchantProfile,
 		a.Repos.MerchantOutlet,
-		a.Repos.MerchantPresence,
+		a.Repos.MerchantReferenceVersions,
 		a.Repos.MerchantPaymentLink,
-		a.External.MerchantPresenceClient,
+		admissionReference,
 		a.Infrastructure.Clock,
 		a.Infrastructure.Cache,
 	)
