@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/ulid"
 )
 
 func TestGin_newEngine_HTTPDebugLoggerExcludedInProductionBuild(t *testing.T) {
@@ -21,7 +21,7 @@ func TestGin_newEngine_HTTPDebugLoggerExcludedInProductionBuild(t *testing.T) {
 		HTTPDebugLogger: HTTPDebugLogger{
 			Enabled: true, // ignored at compile-time registration
 		},
-	}).newEngine(adaptertrace.NewULIDProvider(), lognoop.New(), nil)
+	}).newEngine(adaptertrace.New(), lognoop.New(), nil)
 	require.NoError(t, err)
 
 	// PanicRecovery + TraceID + Language + AdmissionControl + ErrorHandler

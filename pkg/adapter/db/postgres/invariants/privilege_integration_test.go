@@ -114,7 +114,24 @@ func TestRuntimePrivilegesRealRolesAndDrift(t *testing.T) {
 		obj := pgx.Identifier{p.Schema, p.Table}.Sanitize()
 		_, e := f.runtime.Exec(f.ctx, "SELECT * FROM "+obj+" LIMIT 0")
 		require.NoError(t, e, p.Table)
-		_, e = f.runtime.Exec(f.ctx, "INSERT INTO "+obj+" SELECT * FROM "+obj+" WHERE false")
+		// Probe every insertable column, letting PostgreSQL derive generated
+		// columns. Inserting SELECT * into a generated column would fail
+		// before PostgreSQL could check the Runtime INSERT privilege.
+		rows, e := f.admin.Query(f.ctx, `
+SELECT attname
+FROM pg_catalog.pg_attribute
+WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
+ORDER BY attnum`, obj)
+		require.NoError(t, e, p.Table)
+		columns, e := pgx.CollectRows(rows, pgx.RowTo[string])
+		require.NoError(t, e, p.Table)
+		require.NotEmpty(t, columns, p.Table)
+		for i, column := range columns {
+			columns[i] = pgx.Identifier{column}.Sanitize()
+		}
+
+		insertable := strings.Join(columns, ", ")
+		_, e = f.runtime.Exec(f.ctx, "INSERT INTO "+obj+" ("+insertable+") SELECT "+insertable+" FROM "+obj+" WHERE false")
 		if slices.Contains(p.Operations, InsertOperation) {
 			require.NoError(t, e, p.Table)
 		} else {
@@ -289,10 +306,27 @@ func TestLegacyOwnershipUpgradePreservesBusinessData(t *testing.T) {
 func TestRuntimeTerminalPermissionHistoryAndConcurrency(t *testing.T) {
 	f := newSecurityFixture(t)
 	f.init(t)
-	merchant, terminal := uuid.New(), uuid.New()
+	merchant, outlet, terminal := uuid.New(), uuid.New(), uuid.New()
 	_, e := f.runtime.Exec(f.ctx, `INSERT INTO merchant_profiles(external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,'security','active','low',12,'IR')`, merchant)
 	require.NoError(t, e)
-	_, e = f.runtime.Exec(f.ctx, `INSERT INTO merchant_terminals(id,external_merchant_id,terminal_id,status) VALUES($1,$2,999991,'active')`, terminal, merchant)
+	var merchantProfileID uuid.UUID
+	require.NoError(t, f.runtime.QueryRow(f.ctx, `SELECT id FROM merchant_profiles WHERE external_merchant_id=$1`, merchant).Scan(&merchantProfileID))
+	_, e = f.runtime.Exec(
+		f.ctx,
+		`INSERT INTO merchant_outlets(id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction) VALUES($1,$2,$3,$4,'active','["PHYSICAL"]','IR')`,
+		outlet,
+		merchantProfileID,
+		merchant,
+		uuid.New(),
+	)
+	require.NoError(t, e)
+	_, e = f.runtime.Exec(
+		f.ctx,
+		`INSERT INTO merchant_terminals(id,external_merchant_id,merchant_outlet_id,terminal_id,status,channel) VALUES($1,$2,$3,999991,'active','online')`,
+		terminal,
+		merchant,
+		outlet,
+	)
 	require.NoError(t, e)
 	replace := func(permissions []string) error {
 		return f.runtime.Conn(f.ctx, func(ctx context.Context, c repo.Conn) error {
@@ -310,30 +344,33 @@ func TestRuntimeTerminalPermissionHistoryAndConcurrency(t *testing.T) {
 		}))
 		return out
 	}
-	require.NoError(t, replace([]string{"a", "a", "b"}))
-	require.Equal(t, []string{"a", "b"}, list())
-	require.NoError(t, replace([]string{"b"}))
-	require.Equal(t, []string{"b"}, list())
-	require.NoError(t, replace([]string{"a", "b"}))
+	require.NoError(t, replace([]string{"bnpl:test:read:a", "bnpl:test:read:a", "bnpl:test:read:b"}))
+	require.Equal(t, []string{"bnpl:test:read:a", "bnpl:test:read:b"}, list())
+	require.NoError(t, replace([]string{"bnpl:test:read:b"}))
+	require.Equal(t, []string{"bnpl:test:read:b"}, list())
+	require.NoError(t, replace([]string{"bnpl:test:read:a", "bnpl:test:read:b"}))
 	var count int
 	require.NoError(t, f.runtime.QueryRow(f.ctx, `SELECT count(*) FROM bnpl.merchant_terminal_permissions WHERE merchant_terminal_id=$1`, terminal).Scan(&count))
 	require.Equal(t, 3, count)
-	require.Error(t, replace([]string{""}))
-	require.Equal(t, []string{"a", "b"}, list())
+	// Invalid permission codes must not change the active grants.
+	for _, invalid := range []string{"", "a", "bnpl:test:read:rr-winner"} {
+		require.Error(t, replace([]string{invalid}))
+		require.Equal(t, []string{"bnpl:test:read:a", "bnpl:test:read:b"}, list())
+	}
 	require.NoError(t, replace(nil))
 	require.Empty(t, list())
 	// Both concurrent replacements use the parent lock and a fresh post-lock
 	// statement snapshot. The final set is one whole replacement, never a union.
 	done := make(chan error, 2)
 	start := make(chan struct{})
-	for _, set := range [][]string{{"x"}, {"y"}} {
+	for _, set := range [][]string{{"bnpl:test:read:x"}, {"bnpl:test:read:y"}} {
 		go func(set []string) { <-start; done <- replace(set) }(set)
 	}
 	close(start)
 	require.NoError(t, <-done)
 	require.NoError(t, <-done)
 	got := list()
-	require.True(t, slices.Equal(got, []string{"x"}) || slices.Equal(got, []string{"y"}), got)
+	require.True(t, slices.Equal(got, []string{"bnpl:test:read:x"}) || slices.Equal(got, []string{"bnpl:test:read:y"}), got)
 	a, e := f.runtime.BeginTx(f.ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	require.NoError(t, e)
 	defer a.Rollback(f.ctx)
@@ -342,11 +379,11 @@ func TestRuntimeTerminalPermissionHistoryAndConcurrency(t *testing.T) {
 	defer b.Rollback(f.ctx)
 	_, e = b.Exec(f.ctx, `SELECT * FROM bnpl.merchant_terminal_permissions WHERE merchant_terminal_id=$1`, terminal)
 	require.NoError(t, e)
-	require.NoError(t, merchantterminalrp.New().Tx(&postgres.Tx{Tx: a}).ReplacePermissions(f.ctx, model.MerchantTerminalID(terminal), []string{"rr-winner"}, time.Now()))
+	require.NoError(t, merchantterminalrp.New().Tx(&postgres.Tx{Tx: a}).ReplacePermissions(f.ctx, model.MerchantTerminalID(terminal), []string{"bnpl:test:read:rrwinner"}, time.Now()))
 	require.NoError(t, a.Commit(f.ctx))
-	require.Error(t, merchantterminalrp.New().Tx(&postgres.Tx{Tx: b}).ReplacePermissions(f.ctx, model.MerchantTerminalID(terminal), []string{"rr-stale"}, time.Now()))
+	require.Error(t, merchantterminalrp.New().Tx(&postgres.Tx{Tx: b}).ReplacePermissions(f.ctx, model.MerchantTerminalID(terminal), []string{"bnpl:test:read:rrstale"}, time.Now()))
 	require.NoError(t, b.Rollback(f.ctx))
-	require.Equal(t, []string{"rr-winner"}, list())
+	require.Equal(t, []string{"bnpl:test:read:rrwinner"}, list())
 
 }
 

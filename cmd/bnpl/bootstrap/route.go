@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/routes"
@@ -45,12 +46,23 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		a.UseCases.CustomerAccount,
 		a.UseCases.CustomerCredit,
 		a.UseCases.MerchantTerminal,
+		a.UseCases.MerchantPaymentLink,
 		routes.RegisterOptions{
+			PolicyManagement:           a.UseCases.PolicyManagement,
+			FinancingPlan:              a.UseCases.FinancingPlan,
+			BusinessPartner:            a.UseCases.BusinessPartner,
+			BusinessPartnerMembership:  a.UseCases.BusinessPartnerMembership,
+			BusinessPartnerObligation:  a.UseCases.BusinessPartnerObligation,
+			MerchantParticipation:      a.UseCases.MerchantParticipation,
+			MerchantEligibility:        a.UseCases.MerchantEligibility,
+			Agreement:                  a.UseCases.Agreement,
+			MerchantAgreement:          a.UseCases.MerchantAgreement,
+			MerchantSettlement:         a.UseCases.MerchantSettlementReader,
+			CreditAllocation:           a.UseCases.CreditAllocation,
+			CreditAllocationOptions:    creditallocationrs.RegisterOptions{ImportMaxItems: a.Config.Usecases.CreditAllocation.EffectiveMaxItems(), ImportMaxBodyBytes: a.Config.Usecases.CreditAllocation.EffectiveMaxBodyBytes()},
 			RepaymentBatchProviderCode: a.Config.External.FinancialCore.CheckoutPaymentProviderCode,
 			RepaymentBatchReturnURL:    a.Config.External.FinancialCore.PaymentReturnURL,
-			Merchant: merchantrs.RegisterOptions{
-				CreditKind: a.UseCases.MerchantCreditKind,
-			},
+			Merchant:                   merchantrs.RegisterOptions{},
 			Health: healthrs.RegisterOptions{
 				Enabled: a.Config.Usecases.Health.Enabled,
 			},

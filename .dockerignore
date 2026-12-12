@@ -17,7 +17,11 @@ node_modules
 **/*http-client.env.json
 
 # Local-only Envoy configuration and operational customer import data.
-assets/local-development/
+deploy/infrastructure/local/
+deploy/gateway/local/
+deploy/bnpl/local/
+**/.env
+**/.env.*
 assets/csv/trusted-customers/*.csv
 assets/csv/trusted-subjects/*.csv
 # mkcert output must never enter the Docker build context.

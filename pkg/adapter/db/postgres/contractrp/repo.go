@@ -68,27 +68,53 @@ func (q connQueryer) ListActiveByCustomerID(
 	return ListActiveByCustomerID(ctx, q.Conn, customerID, page)
 }
 
-func (q connQueryer) ListActiveByMerchantProfileID(
+func (q connQueryer) ListSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.KeysetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileID(ctx, q.Conn, merchantProfileID, page)
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileID(
+		ctx,
+		q.Conn,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		page,
+	)
 }
 
-func (q connQueryer) ListActiveByMerchantProfileIDOffset(
+func (q connQueryer) ListSalesByMerchantProfileIDOffset(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.OffsetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileIDOffset(ctx, q.Conn, merchantProfileID, page)
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileIDOffset(
+		ctx,
+		q.Conn,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		page,
+	)
 }
 
-func (q connQueryer) CountActiveByMerchantProfileID(
+func (q connQueryer) CountSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 ) (int64, error) {
-	return CountActiveByMerchantProfileID(ctx, q.Conn, merchantProfileID)
+	return CountSalesByMerchantProfileID(
+		ctx,
+		q.Conn,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+	)
 }
 
 type txQueryer struct {
@@ -129,27 +155,53 @@ func (q txQueryer) ListActiveByCustomerID(
 	return ListActiveByCustomerID(ctx, q.Tx, customerID, page)
 }
 
-func (q txQueryer) ListActiveByMerchantProfileID(
+func (q txQueryer) ListSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.KeysetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileID(ctx, q.Tx, merchantProfileID, page)
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileID(
+		ctx,
+		q.Tx,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		page,
+	)
 }
 
-func (q txQueryer) ListActiveByMerchantProfileIDOffset(
+func (q txQueryer) ListSalesByMerchantProfileIDOffset(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 	page pagination.OffsetRequest,
-) ([]model.Contract, error) {
-	return ListActiveByMerchantProfileIDOffset(ctx, q.Tx, merchantProfileID, page)
+) ([]model.MerchantSale, error) {
+	return ListSalesByMerchantProfileIDOffset(
+		ctx,
+		q.Tx,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+		page,
+	)
 }
 
-func (q txQueryer) CountActiveByMerchantProfileID(
+func (q txQueryer) CountSalesByMerchantProfileID(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
+	scope model.MerchantOutletScope,
+	purchaseChannel model.PurchaseChannel,
 ) (int64, error) {
-	return CountActiveByMerchantProfileID(ctx, q.Tx, merchantProfileID)
+	return CountSalesByMerchantProfileID(
+		ctx,
+		q.Tx,
+		merchantProfileID,
+		scope,
+		purchaseChannel,
+	)
 }
 
 func (q txQueryer) LockByID(ctx context.Context, id model.ContractID) (model.Contract, error) {
@@ -167,7 +219,12 @@ func (q txQueryer) Create(
 	customerID model.CustomerID,
 	creditAccountID model.CreditAccountID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
+	purchaseChannel model.PurchaseChannel,
+	creditKind model.CreditKind,
+	financingPlanVersionID model.FinancingPlanVersionID,
+	financingPlanCode string,
+	agreementFreeze model.CheckoutAgreementFreeze,
 	currency model.Currency,
 	requestedAmountMinor uint64,
 	approvedFinancedAmountMinor uint64,
@@ -188,7 +245,12 @@ func (q txQueryer) Create(
 		customerID,
 		creditAccountID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
+		purchaseChannel,
+		creditKind,
+		financingPlanVersionID,
+		financingPlanCode,
+		agreementFreeze,
 		currency,
 		requestedAmountMinor,
 		approvedFinancedAmountMinor,

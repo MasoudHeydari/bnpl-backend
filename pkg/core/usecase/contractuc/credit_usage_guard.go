@@ -5,31 +5,30 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // NewCreditUsageGuard fail-closes new financed commitments when collections
-// (or other) restrictions prohibit new credit usage. Call after the customer
-// profile is locked and before creating a payment_pending contract.
+// (or other) restrictions prohibit new credit usage. Lock the legal
+// person before customer/contract rows; then check current restrictions before
+// a new commitment. Replays of existing commitments stay idempotent.
 type NewCreditUsageGuard interface {
+	purchasegate.GuaranteeEvidenceResolver
+
+	LockCreditOwnerForCheckout(
+		ctx context.Context,
+		tx repo.Tx,
+		externalSubjectID model.ExternalSubjectID,
+	) error
+
 	AssertNewCreditAllowed(
 		ctx context.Context,
 		tx repo.Tx,
 		customerID model.CustomerID,
+		currency model.Currency,
 		now time.Time,
 	) error
 }
 
-// AllowAllNewCreditUsage is a no-op guard for tests that do not exercise
-// collections restrictions.
-type AllowAllNewCreditUsage struct{}
-
-// AssertNewCreditAllowed always allows new credit usage.
-func (AllowAllNewCreditUsage) AssertNewCreditAllowed(
-	context.Context,
-	repo.Tx,
-	model.CustomerID,
-	time.Time,
-) error {
-	return nil
-}
+var _ NewCreditUsageGuard = (*purchasegate.Guard)(nil)

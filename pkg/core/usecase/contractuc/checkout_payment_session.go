@@ -173,7 +173,7 @@ func (uc *UseCase) buildCheckoutPaymentInputFromAttempt(
 
 	if strings.TrimSpace(externalCustomerID.String()) == "" {
 		return extcheckoutpayment.CreateCheckoutPaymentInput{}, cerr.InternalError(
-			fmt.Errorf("%s: trusted customer reference id is required", op),
+			fmt.Errorf("%s: customer reference id is required", op),
 		)
 	}
 
@@ -491,6 +491,40 @@ func validateConcurrentCheckoutPaymentSession(
 	return nil
 }
 
+// replayConcurrentlySubmittedCheckout only returns the original committed
+// session when current contract attribution and payment deadline still agree.
+func (uc *UseCase) replayConcurrentlySubmittedCheckout(
+	ctx context.Context,
+	contractID model.ContractID,
+	attempt model.PaymentAttempt,
+) (model.Contract, model.PaymentAttempt, CheckoutPaymentOutput, error) {
+	const op = "contractuc.UseCase.replayConcurrentlySubmittedCheckout"
+
+	var current model.Contract
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		contracts := uc.contract.Conn(conn)
+		var err error
+
+		current, err = contracts.GetByID(ctx, contractID)
+		return err
+	})
+	if err != nil {
+		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, fmt.Errorf("%s: load current contract: %w", op, err)
+	}
+
+	if !checkoutContractSessionMatchesAttempt(current, attempt) {
+		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{},
+			checkoutPaymentSessionConflictError("error.checkout_payment_attempt_superseded_by_newer_retry", nil, nil)
+	}
+
+	if !model.CheckoutPaymentSessionUsableAt(current, attempt, uc.clock.Now().UTC()) {
+		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{},
+			checkoutPaymentSessionExpiredError(fmt.Errorf("%s: committed session is not usable", op))
+	}
+
+	return current, attempt, checkoutPaymentOutputFromContract(current), nil
+}
+
 func (uc *UseCase) ensureCheckoutPaymentSession(
 	ctx context.Context,
 	contractRow model.Contract,
@@ -546,6 +580,16 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 			)
 	}
 
+	// A created Attempt or an inherited collection obligation does not
+	// authorize a new payment key. An already-reserved, bound attempt can
+	// still recover its exact FC outcome if the rollout setting changed.
+	if attempt.FinancialSessionCreateAttemptCount == 0 ||
+		strings.TrimSpace(optionalStringValue(attempt.FinancialCollectionObligationID)) == "" {
+		if _, err := uc.merchantSettlement.QuoteActivation(ctx, contractRow); err != nil {
+			return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+		}
+	}
+
 	customer, merchant, err := uc.loadCheckoutFinancialParties(ctx, contractRow)
 	if err != nil {
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
@@ -585,12 +629,22 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 	now = uc.clock.Now().UTC()
 	syncBudgetExhausted := false
 	sessionCreateInFlight := false
+	sessionSubmittedConcurrently := false
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			paymentAttemptQ := uc.paymentAttempt.Tx(tx)
 			locked, lockErr := paymentAttemptQ.LockByID(ctx, attempt.ID)
 			if lockErr != nil {
 				return lockErr
+			}
+
+			// A concurrent request can publish this same session between the
+			// first read and reservation. Do not reserve or submit again.
+			if locked.State == model.SubmittedPaymentAttemptState {
+				attempt = locked
+				sessionSubmittedConcurrently = true
+
+				return nil
 			}
 
 			if !locked.CanReserveFinancialSessionCreate() {
@@ -648,6 +702,10 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 	})
 	if err != nil {
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+	}
+
+	if sessionSubmittedConcurrently {
+		return uc.replayConcurrentlySubmittedCheckout(ctx, contractRow.ID, attempt)
 	}
 
 	if sessionCreateInFlight {

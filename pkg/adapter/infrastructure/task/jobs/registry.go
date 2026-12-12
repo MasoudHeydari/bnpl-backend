@@ -4,10 +4,15 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/core/trace"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
+
 	checkoutsessionjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/checkoutsession"
 	collectionsjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/collections"
 	contractjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/contract"
 	installmentjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/installment"
+	merchantpaymentlinkjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/merchantpaymentlink"
+	merchantsettlementjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/merchantsettlement"
 	merchantterminaljob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/merchantterminal"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/outbox"
 	paymentattemptjob "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs/paymentattempt"
@@ -20,6 +25,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/collectionsuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantreferenceuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/outboxpublisheruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptexpirationuc"
@@ -40,9 +48,15 @@ type Registry struct {
 	paymentattemptexpirationuc     *paymentattemptexpirationuc.UseCase
 	sagaexecutoruc                 *sagaexecutoruc.UseCase
 	merchantterminaluc             *merchantterminaluc.UseCase
+	merchantpaymentlinkuc          *merchantpaymentlinkuc.UseCase
+	merchantReference              *merchantreferenceuc.UseCase
 	repaymentreminderuc            *repaymentreminderuc.UseCase
 	collectionsuc                  *collectionsuc.UseCase
 	repaymentBatchUC               *repaymentbatchuc.UseCase
+	creditRequests                 *customercredituc.UseCase
+	traceProvider                  trace.Provider
+	merchantSettlement             *merchantsettlementuc.UseCase
+	merchantSettlementTrace        trace.Provider
 }
 
 // NewRegistry creates a task job registry.
@@ -78,6 +92,32 @@ func NewRegistry(
 // preserving the original registry constructor used by legacy tests.
 func (r Registry) WithRepaymentBatch(uc *repaymentbatchuc.UseCase) Registry {
 	r.repaymentBatchUC = uc
+	return r
+}
+
+// WithCreditRequests installs durable credit request processing.
+func (r Registry) WithCreditRequests(uc *customercredituc.UseCase, provider trace.Provider) Registry {
+	r.creditRequests = uc
+	r.traceProvider = provider
+	return r
+}
+
+// WithMerchantSettlement installs merchant settlement execution.
+func (r Registry) WithMerchantSettlement(uc *merchantsettlementuc.UseCase, provider trace.Provider) Registry {
+	r.merchantSettlement = uc
+	r.merchantSettlementTrace = provider
+	return r
+}
+
+// WithMerchantReference installs independent reference reconciliation.
+func (r Registry) WithMerchantReference(uc *merchantreferenceuc.UseCase) Registry {
+	r.merchantReference = uc
+	return r
+}
+
+// WithMerchantPaymentLink installs payment-link expiry maintenance.
+func (r Registry) WithMerchantPaymentLink(uc *merchantpaymentlinkuc.UseCase) Registry {
+	r.merchantpaymentlinkuc = uc
 	return r
 }
 
@@ -122,6 +162,13 @@ func (r Registry) Resolve(handler string) (coretask.Job, error) {
 	case "payment_attempt_reconciliation":
 		return paymentattemptjob.Reconciliation(r.paymentattemptreconciliationuc), nil
 
+	case "credit_request_processing":
+		if r.creditRequests == nil || r.traceProvider == nil {
+			return nil, fmt.Errorf("%s: credit request processing is not configured", op)
+		}
+		return func(ctx context.Context) error {
+			return r.creditRequests.ProcessDueCreditRequests(trace.EnsureIdentifiers(ctx, r.traceProvider), 100)
+		}, nil
 	case "repayment_batch_reconciliation":
 		if r.repaymentBatchUC == nil {
 			return nil, fmt.Errorf("%s: repayment batch reconciliation is not configured", op)
@@ -136,8 +183,22 @@ func (r Registry) Resolve(handler string) (coretask.Job, error) {
 
 		return paymentattemptjob.Expiration(r.paymentattemptexpirationuc), nil
 
+	case "merchant_reference_reconciliation":
+		if r.merchantReference == nil {
+			return nil, fmt.Errorf("%s: merchant reference use case is not configured", op)
+		}
+
+		return r.merchantReference.ReconcileDue, nil
+
 	case "merchant_terminal_issuance_scrub":
 		return merchantterminaljob.IssuanceDeliveryCleanup(r.logger, r.merchantterminaluc), nil
+
+	case "merchant_payment_link_expiry":
+		if r.merchantpaymentlinkuc == nil {
+			return nil, fmt.Errorf("%s: merchant payment link use case is not configured", op)
+		}
+
+		return merchantpaymentlinkjob.ExpireDue(r.logger, r.merchantpaymentlinkuc), nil
 
 	case "repayment_reminder_dispatch":
 		if r.repaymentreminderuc == nil {
@@ -152,6 +213,13 @@ func (r Registry) Resolve(handler string) (coretask.Job, error) {
 		}
 
 		return collectionsjob.Assess(r.logger, r.collectionsuc), nil
+
+	case "merchant_settlement_execution":
+		if r.merchantSettlement == nil || r.merchantSettlementTrace == nil {
+			return nil, fmt.Errorf("%s: merchant settlement use case is not configured", op)
+		}
+
+		return merchantsettlementjob.Execution(r.logger, r.merchantSettlement, r.merchantSettlementTrace), nil
 
 	default:
 		return nil, fmt.Errorf("%s: unknown task handler: %q", op, handler)

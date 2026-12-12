@@ -2,11 +2,13 @@ package customercredituc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -22,129 +24,222 @@ func (uc *UseCase) GetSummary(ctx context.Context, input Input) (Output, error) 
 		return Output{}, cerr.InvalidArgument(fmt.Errorf("unsupported credit_kind %q", input.CreditKind))
 	}
 
-	externalCustomerID, err := uc.resolveActiveExternalCustomerID(ctx, input.MobileE164)
+	summaries, err := uc.readSummaries(ctx, input, []model.CreditKind{kind})
 	if err != nil {
 		return Output{}, err
 	}
 
-	now := uc.clock.Now().UTC()
-	var output Output
+	return summaries.Credits[0], nil
+}
 
+// readSummaries resolves identity outside the database. If the authenticated
+// profile must be established, that happens before reading every credit kind
+// from one repeatable, read-only snapshot on the same connection.
+func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model.CreditKind) (AllSummariesOutput, error) {
+	identity, err := uc.resolveActiveExternalCustomerIdentity(ctx, input.MobileE164)
+	if err != nil {
+		return AllSummariesOutput{}, err
+	}
+
+	now := uc.clock.Now().UTC()
+	output := AllSummariesOutput{Credits: make([]Output, 0, len(kinds))}
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+		var profile model.CustomerProfile
+		if err := conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			var err error
 			customerProfileQ := uc.customerProfile.Tx(tx)
-			profile, err := uc.ensureActiveCustomerProfile(
+			profile, err = uc.ensureActiveCustomerProfile(
 				ctx,
 				customerProfileQ,
 				input.SubjectID.AsExternalSubjectID(),
-				externalCustomerID,
+				identity.ExternalCustomerID,
+				identity.NationalCode,
 				now,
 			)
+			return err
+		}); err != nil {
+			return err
+		}
+
+		if !profile.IsActive() {
+			return cerr.Conflict(fmt.Errorf("customer profile is not active"))
+		}
+
+		// Product currency is defined by jurisdiction, not by whether a managed
+		// origination policy happens to be active today. The current IR products
+		// use IRR; account currency is taken from the returned account itself.
+		if profile.Jurisdiction != model.IRJurisdiction {
+			return cerr.ServiceUnavailable(fmt.Errorf("credit product currency is not configured for this jurisdiction"))
+		}
+
+		currency := model.IRRCurrency
+		output.CustomerID = profile.ID
+		return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
+			customerProfileQ := uc.customerProfile.Tx(tx)
+			current, err := customerProfileQ.GetByExternalSubjectID(ctx, input.SubjectID.AsExternalSubjectID())
 			if err != nil {
 				return err
 			}
 
+			if current.ID != profile.ID || current.ExternalCustomerID != identity.ExternalCustomerID {
+				return cerr.Conflict(fmt.Errorf("customer profile identity changed"))
+			}
+
+			if !current.IsActive() {
+				return cerr.Conflict(fmt.Errorf("customer profile is not active"))
+			}
+
+			profile = current
 			accountQ := uc.creditAccount.Tx(tx)
-			policyAssignmentQ := uc.policyAssignment.Tx(tx)
-			selectedPolicy, err := uc.resolveInitialLimitPolicy(ctx, policyAssignmentQ, externalCustomerID, now)
-			if err != nil {
-				return err
-			}
-
-			currency := selectedPolicy.Terms().Currency
-			var account model.CreditAccount
-			if kind == model.PayInInstallmentsCreditKind {
-				if err = accountQ.ExpireDueByCustomerIDAndCurrency(ctx, profile.ID, currency, now); err != nil {
-					return err
-				}
-
-				account, err = accountQ.GetByCustomerIDAndCurrency(ctx, profile.ID, currency)
-			} else {
-				products, ok := accountQ.(repo.CreditAccountProductTxQueryer)
-				if !ok {
-					return cerr.InternalError(fmt.Errorf("credit account product repository is unavailable"))
-				}
-
-				if err = products.ExpireDueByCustomerIDCurrencyAndKind(ctx, profile.ID, currency, kind, now); err != nil {
-					return err
-				}
-
-				account, err = products.GetByCustomerIDCurrencyAndKind(ctx, profile.ID, currency, kind)
-			}
-
-			if err != nil {
-				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-					output = zeroSummary(profile.ID, currency)
-					output.CreditKind = kind
-					return nil
-				}
-
-				return err
-			}
-
-			restrictionQ := uc.customerRestriction.Tx(tx)
-			installmentQ := uc.installment.Tx(tx)
-			episodeQ := uc.defaultEpisode.Tx(tx)
-			newCreditBlocked, publicReason, blockErr := newCreditUsageBlocked(
-				ctx,
-				restrictionQ,
-				installmentQ,
-				episodeQ,
-				profile.ID,
-				now, uc.collectionsPolicy,
-			)
-			if blockErr != nil {
-				return blockErr
-			}
-
-			// Old monthly debt blocks new monthly purchases from day 1 of
-			// the next Jalali month, even before the due date on day 5.
-			monthlyBlocked := false
-			if kind == model.PayNextMonthCreditKind {
-				products := accountQ.(repo.CreditAccountProductTxQueryer)
-				monthlyBlocked, err = monthlyPreviousCycleBlocked(
-					ctx, products, profile.ID, currency, now,
-				)
+			var assessed bool
+			var blocked bool
+			var restriction string
+			var scope purchasegate.Assessment
+			guaranteeByCurrency := make(map[model.Currency]bool)
+			for _, kind := range kinds {
+				item := zeroSummary(profile.ID, currency)
+				item.CreditKind = kind
+				request, err := uc.latestCreditRequest(ctx, tx, profile.ID, kind)
 				if err != nil {
 					return err
 				}
+
+				item.CreditRequest = request
+				account, err := accountQ.GetByCustomerIDCurrencyAndKind(ctx, profile.ID, currency, kind)
+				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+					output.Credits = append(output.Credits, item)
+					continue
+				}
+
+				if err != nil {
+					return err
+				}
+
+				if account.Currency != currency {
+					return cerr.InternalError(fmt.Errorf("credit account currency does not match product jurisdiction"))
+				}
+
+				if account.Status.IsActive() && !account.IsUsableAt(now) {
+					// Observing an expiration does not mutate account state.
+					account.Status = model.ExpiredCreditAccountStatus
+				}
+
+				if !assessed {
+					customerRestrictionQ := uc.customerRestriction.Tx(tx)
+					installmentQ := uc.installment.Tx(tx)
+					defaultEpisodeQ := uc.defaultEpisode.Tx(tx)
+					blocked, restriction, err = newCreditUsageBlocked(
+						ctx,
+						customerRestrictionQ,
+						installmentQ,
+						defaultEpisodeQ,
+						profile.ID,
+						now,
+						uc.collectionsPolicy,
+					)
+					if err != nil {
+						return err
+					}
+
+					scope, err = uc.purchaseGate.Assess(ctx, tx, profile.CreditOwnerID)
+					if err != nil {
+						return err
+					}
+
+					assessed = true
+				}
+
+				monthlyBlocked := false
+				if kind == model.PayNextMonthCreditKind {
+					monthlyBlocked, err = monthlyPreviousCycleBlocked(
+						ctx,
+						accountQ,
+						profile.ID,
+						account.Currency,
+						now,
+					)
+					if err != nil {
+						return err
+					}
+				}
+
+				item = summaryFromAccount(account, blocked || monthlyBlocked)
+				item.CustomerID, item.CreditKind, item.CreditRequest = profile.ID, kind, request
+				switch {
+				case blocked:
+					item.CreditUsage.Reason = restriction
+
+				case monthlyBlocked:
+					item.CreditUsage.Reason = "previous_month_unpaid"
+				}
+
+				allowed := scope
+				if scope.Allowed && item.PurchaseAllowed && kind.IsEnabled() {
+					valid, checked := guaranteeByCurrency[account.Currency]
+					if !checked {
+						switch err := uc.orgGuarantee.ReadForOwner(
+							ctx,
+							tx,
+							profile.CreditOwnerID,
+							account.Currency,
+							now,
+						); {
+						case err == nil:
+							valid = true
+
+						case errors.Is(err, purchasegate.ErrGuaranteeRequired) ||
+							errors.Is(err, purchasegate.ErrGuaranteeCapacityExceeded) ||
+							errors.Is(err, purchasegate.ErrGuaranteeMembershipRestricted):
+							valid = false
+
+						default:
+							// Service/DB errors are not an absent balance or a
+							// business suspension. Report the operational failure.
+							return err
+						}
+
+						guaranteeByCurrency[account.Currency] = valid
+					}
+
+					allowed.Allowed = valid
+				} else if !kind.IsEnabled() {
+					allowed.Allowed = false
+				}
+
+				output.Credits = append(output.Credits, applyScopeGate(item, allowed))
 			}
 
-			output = summaryFromAccount(account, newCreditBlocked || monthlyBlocked)
-			output.CreditKind = kind
-			if newCreditBlocked {
-				output.CreditUsage.Reason = publicReason
-			} else if monthlyBlocked {
-				output.CreditUsage.Reason = "previous_month_unpaid"
-			}
 			return nil
 		})
 	})
 	if err != nil {
-		return Output{}, err
+		return AllSummariesOutput{}, err
 	}
 
-	uc.observer.AvailabilityRetrieved(ctx, output.CustomerID, string(output.Status))
-
-	if output.CreditUsage.Status == "restricted" {
-		uc.observer.UsageRestricted(ctx, output.CustomerID, output.CreditUsage.Reason)
+	for _, item := range output.Credits {
+		uc.observer.AvailabilityRetrieved(ctx, item.CustomerID, string(item.Status))
+		if item.CreditUsage.Status == "restricted" {
+			uc.observer.UsageRestricted(ctx, item.CustomerID, item.CreditUsage.Reason)
+		}
 	}
-
 	return output, nil
 }
 
 func summaryFromAccount(account model.CreditAccount, newCreditBlocked bool) Output {
 	status := SummaryStatusActive
-	available := account.AvailableAmountMinor()
+	remaining := account.AvailableAmountMinor()
+	outstanding := account.ExposureAmountMinor
 	if !account.Status.IsActive() {
 		status = SummaryStatusExpired
-		available = 0
+		remaining = 0
 	}
 
-	// Stored capacity/exposure remain authoritative on CreditAccount; usable
-	// capacity is zero while an active new-credit restriction (or live default
-	// eligibility) blocks spendable credit.
+	// Stored capacity/exposure remain authoritative on CreditAccount. Remaining
+	// stays visible while purchases are blocked; spendable capacity is zeroed.
+	spendable := remaining
+	available := remaining
 	if newCreditBlocked {
+		spendable = 0
 		available = 0
 	}
 
@@ -160,27 +255,59 @@ func summaryFromAccount(account model.CreditAccount, newCreditBlocked bool) Outp
 	}
 
 	return Output{
-		CreditUsage:          usage,
-		CustomerID:           account.CustomerID,
-		LimitAmountMinor:     account.LimitAmountMinor,
-		AvailableAmountMinor: available,
-		Currency:             account.Currency,
-		Status:               status,
-		LimitStatus:          &account.Status,
-		ExpiresAt:            account.ExpiresAt,
+		CreditUsage:            usage,
+		CustomerID:             account.CustomerID,
+		LimitAmountMinor:       account.LimitAmountMinor,
+		OutstandingAmountMinor: outstanding,
+		RemainingAmountMinor:   remaining,
+		AvailableAmountMinor:   available,
+		PurchaseAllowed:        status == SummaryStatusActive && !newCreditBlocked,
+		SpendableAmountMinor:   spendable,
+		Currency:               account.Currency,
+		Status:                 status,
+		LimitStatus:            &account.Status,
+		ExpiresAt:              account.ExpiresAt,
 	}
+}
+
+// applyScopeGate limits only new spending. Historical account exclusion
+// belongs to the repository's current-generation selection, not an inference
+// from the owner merely having an explicit personal scope.
+func applyScopeGate(output Output, assessment purchasegate.Assessment) Output {
+	if assessment.Allowed {
+		return output
+	}
+
+	// Limit, outstanding, and remaining stay visible so the frontend can render
+	// inactive organizational credit. Only spendable capacity is cleared.
+	output.AvailableAmountMinor = 0
+	output.SpendableAmountMinor = 0
+	output.PurchaseAllowed = false
+
+	if output.Status == SummaryStatusActive {
+		output.CreditUsage = CreditUsage{
+			Status: "restricted",
+			Reason: purchasegate.PublicReason,
+		}
+	}
+
+	return output
 }
 
 func zeroSummary(customerID model.CustomerID, currency model.Currency) Output {
 	return Output{
-		CreditUsage:          CreditUsage{Status: "unavailable"},
-		CustomerID:           customerID,
-		LimitAmountMinor:     0,
-		AvailableAmountMinor: 0,
-		Currency:             currency,
-		Status:               SummaryStatusNotAssigned,
-		LimitStatus:          nil,
-		ExpiresAt:            nil,
+		CreditUsage:            CreditUsage{Status: "unavailable"},
+		CustomerID:             customerID,
+		LimitAmountMinor:       0,
+		OutstandingAmountMinor: 0,
+		RemainingAmountMinor:   0,
+		AvailableAmountMinor:   0,
+		SpendableAmountMinor:   0,
+		PurchaseAllowed:        false,
+		Currency:               currency,
+		Status:                 SummaryStatusNotAssigned,
+		LimitStatus:            nil,
+		ExpiresAt:              nil,
 	}
 }
 
@@ -191,6 +318,7 @@ func (uc *UseCase) ensureActiveCustomerProfile(
 	profileQ repo.CustomerProfileTxQueryer,
 	externalSubjectID model.ExternalSubjectID,
 	externalCustomerID model.ExternalCustomerID,
+	nationalCode string,
 	now time.Time,
 ) (model.CustomerProfile, error) {
 	profile, _, err := profileQ.EnsureExists(
@@ -201,6 +329,7 @@ func (uc *UseCase) ensureActiveCustomerProfile(
 		model.ActiveCustomerStatus,
 		now,
 		now,
+		nationalCode,
 	)
 	if err != nil {
 		return model.CustomerProfile{}, err

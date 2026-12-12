@@ -7,17 +7,26 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantterminal"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
+// errTerminalSetupAdmissionRequired is returned when a new terminal would be
+// created but Merchant Reference terminal_setup_allowed was not confirmed for
+// this attempt. The transaction rolls back; Provision admits outside Tx and
+// retries once. Exact issuance replay never requires current admission.
+var errTerminalSetupAdmissionRequired = errors.New(
+	"terminal provisioning requires merchant reference admission",
+)
+
 // Provision creates the merchant's terminal: it generates the public
 // terminal_id, stores the v1 credential, persists initial server-side
 // permission assignments, and issues the first plaintext API key.
-// The merchant must be active and may own only one terminal.
+// The merchant account must be active; each outlet may own only one terminal.
 //
-// Provision is idempotent per merchant and IdempotencyKey: a retry within
+// Provision is idempotent per outlet and IdempotencyKey: a retry within
 // Config.IssuanceDeliveryTTL returns the same terminal and API key while that
 // credential is still ACTIVE. Reusing the key after the replay window, after the
 // credential was superseded by a rotation, or after the secret was purged is an
@@ -25,6 +34,21 @@ import (
 // always a conflict. Each attempt runs in its own transaction because a unique
 // violation aborts the PostgreSQL transaction that hit it, so a terminal id
 // collision cannot be retried inside the same one.
+//
+// Admission boundary: only a NEW provisioning requires current Merchant
+// Reference terminal_setup_allowed. An exact replay (and every other outcome
+// that does not create a terminal) never calls Merchant Reference, so a Merchant
+// outage or later revocation cannot make an in-window replay undeliverable.
+//
+// Replay and new provisioning are classified under the outlet lock inside the
+// write transaction. When that transaction finds no terminal and admission has
+// not been performed for this call, it rolls back with
+// errTerminalSetupAdmissionRequired before any write; Provision then admits outside
+// the transaction (never a network call inside a Tx) and retries. Because the
+// classification is re-made under lock on every attempt, a concurrent state
+// change cannot turn a replay into a new terminal without admission, and
+// admission happens at most once per call. Cross-service TOCTOU remains: Merchant
+// may revoke between admission and local commit.
 func (uc *UseCase) Provision(ctx context.Context, input ProvisionInput) (ProvisionOutput, error) {
 	const op = "merchantterminaluc.UseCase.Provision"
 
@@ -32,17 +56,48 @@ func (uc *UseCase) Provision(ctx context.Context, input ProvisionInput) (Provisi
 		return ProvisionOutput{}, merchantIDRequiredError()
 	}
 
-	err := validateIdempotencyKey(input.IdempotencyKey)
+	if input.ExternalOutletID.IsZero() {
+		return ProvisionOutput{}, outletIDRequiredError()
+	}
+
+	err := model.ValidateMerchantTerminalChannel(input.Channel)
+	if err != nil {
+		return ProvisionOutput{}, terminalChannelInvalidError()
+	}
+
+	err = validateIdempotencyKey(input.IdempotencyKey)
 	if err != nil {
 		return ProvisionOutput{}, err
 	}
 
-	var lastRetryable error
+	var (
+		lastRetryable error
+		admitted      extmerchant.AdmissionEvidence
+	)
 
-	for range provisionMaxAttempts {
-		output, attemptErr := uc.provisionOnce(ctx, input)
+	// Only retryable storage races consume the attempt budget. The single
+	// admission round trip is bounded by the evidence for this outlet.
+	for attempt := 0; attempt < provisionMaxAttempts; {
+		output, attemptErr := uc.provisionOnce(ctx, input, admitted)
 		if attemptErr == nil {
 			return output, nil
+		}
+
+		if errors.Is(attemptErr, errTerminalSetupAdmissionRequired) {
+			if admitted.Covers(input.ExternalMerchantID, input.ExternalOutletID) {
+				return ProvisionOutput{}, cerr.InternalError(
+					fmt.Errorf("%s: admission required after admission: %w", op, attemptErr),
+				)
+			}
+
+			evidence, admitErr := uc.admitTerminalSetup(ctx, input)
+			if admitErr != nil {
+				return ProvisionOutput{}, admitErr
+			}
+
+			admitted = evidence
+
+			continue
 		}
 
 		if !isRetryableProvisionError(attemptErr) {
@@ -50,6 +105,7 @@ func (uc *UseCase) Provision(ctx context.Context, input ProvisionInput) (Provisi
 		}
 
 		lastRetryable = attemptErr
+		attempt++
 	}
 
 	return ProvisionOutput{}, provisionContendedError(
@@ -57,12 +113,38 @@ func (uc *UseCase) Provision(ctx context.Context, input ProvisionInput) (Provisi
 	)
 }
 
+// admitTerminalSetup requires current Merchant Reference terminal_setup_allowed.
+// It performs a network call and must run outside any transaction.
+func (uc *UseCase) admitTerminalSetup(ctx context.Context, input ProvisionInput) (extmerchant.AdmissionEvidence, error) {
+	const op = "merchantterminaluc.UseCase.admitTerminalSetup"
+
+	evidence, err := extmerchant.AdmitTerminalSetup(
+		ctx,
+		uc.reference,
+		input.ExternalMerchantID,
+		input.ExternalOutletID,
+	)
+	if err != nil {
+		if errors.Is(err, extmerchant.ErrTerminalSetupNotAllowed) {
+			return extmerchant.AdmissionEvidence{}, terminalSetupNotAllowedError(fmt.Errorf("%s: %w", op, err))
+		}
+
+		return extmerchant.AdmissionEvidence{}, cerr.ExternalServiceUnavailable(fmt.Errorf("%s: %w", op, err))
+	}
+
+	return evidence, nil
+}
+
 func isRetryableProvisionError(err error) bool {
 	return errors.Is(err, repo.ErrMerchantTerminalIDTaken) ||
 		errors.Is(err, repo.ErrMerchantTerminalExists)
 }
 
-func (uc *UseCase) provisionOnce(ctx context.Context, input ProvisionInput) (ProvisionOutput, error) {
+func (uc *UseCase) provisionOnce(
+	ctx context.Context,
+	input ProvisionInput,
+	terminalAdmission extmerchant.AdmissionEvidence,
+) (ProvisionOutput, error) {
 	const op = "merchantterminaluc.UseCase.provisionOnce"
 
 	var output ProvisionOutput
@@ -74,6 +156,7 @@ func (uc *UseCase) provisionOnce(ctx context.Context, input ProvisionInput) (Pro
 				ctx,
 				func(ctx context.Context, tx repo.Tx) error {
 					profileQ := uc.merchantProfile.Tx(tx)
+					outletQ := uc.merchantOutlet.Tx(tx)
 
 					profile, err := profileQ.GetByMerchantID(ctx, input.ExternalMerchantID)
 					if err != nil {
@@ -90,14 +173,35 @@ func (uc *UseCase) provisionOnce(ctx context.Context, input ProvisionInput) (Pro
 						)
 					}
 
+					outlet, err := outletQ.LockByOutletID(ctx, input.ExternalOutletID)
+					if err != nil {
+						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+							return outletNotFoundError(err)
+						}
+
+						return fmt.Errorf("%s: lock outlet: %w", op, err)
+					}
+
+					if outlet.ExternalMerchantID != input.ExternalMerchantID ||
+						outlet.MerchantProfileID != profile.ID {
+						return outletOwnershipError(
+							fmt.Errorf("%s: outlet does not belong to merchant", op),
+						)
+					}
+
 					terminalQ := uc.merchantTerminal.Tx(tx)
 					now := uc.clock.Now().UTC()
 					storedKey := provisionKeyPrefix + input.IdempotencyKey
-					fingerprint := provisionFingerprint(input.ExternalMerchantID)
+					fingerprint := provisionFingerprint(
+						input.ExternalMerchantID,
+						input.ExternalOutletID,
+						input.Channel,
+					)
 
-					existing, err := terminalQ.LockByMerchantID(ctx, input.ExternalMerchantID)
+					existing, err := terminalQ.LockByOutletID(ctx, outlet.ID)
 					switch {
 					case err == nil:
+						// Exact issuance replay never requires current admission.
 						replayed, replayErr := uc.replayProvision(
 							ctx,
 							terminalQ,
@@ -115,10 +219,29 @@ func (uc *UseCase) provisionOnce(ctx context.Context, input ProvisionInput) (Pro
 						return nil
 
 					case cerr.IsCode(err, cerr.CodeResourceNotFound):
+						if !terminalAdmission.Covers(input.ExternalMerchantID, input.ExternalOutletID) {
+							return errTerminalSetupAdmissionRequired
+						}
+
+						lockedProfile, err := profileQ.LockByID(ctx, profile.ID)
+						if err != nil {
+							return fmt.Errorf("%s: lock merchant account: %w", op, err)
+						}
+
+						if !lockedProfile.Status.IsActive() {
+							return merchantNotActiveError(fmt.Errorf("%s: merchant account is not active", op))
+						}
+
+						if err := terminalAdmission.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+							return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify terminal admission: %w", op, err))
+						}
+
 						created, createErr := uc.createTerminal(
 							ctx,
 							terminalQ,
+							outlet.ID,
 							input.ExternalMerchantID,
+							input.Channel,
 							storedKey,
 							fingerprint,
 							now,
@@ -204,12 +327,19 @@ func (uc *UseCase) replayProvision(
 func (uc *UseCase) createTerminal(
 	ctx context.Context,
 	terminalQ repo.MerchantTerminalTxQueryer,
+	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
+	channel model.PurchaseChannel,
 	storedKey string,
 	fingerprint string,
 	now time.Time,
 ) (ProvisionOutput, error) {
 	const op = "merchantterminaluc.UseCase.createTerminal"
+
+	err := model.ValidateMerchantTerminalChannel(channel)
+	if err != nil {
+		return ProvisionOutput{}, terminalChannelInvalidError()
+	}
 
 	terminalID, err := model.GenerateTerminalID(uc.random)
 	if err != nil {
@@ -223,8 +353,10 @@ func (uc *UseCase) createTerminal(
 
 	terminal, err := terminalQ.CreateTerminal(
 		ctx,
+		outletID,
 		merchantID,
 		terminalID,
+		channel,
 		model.ActiveMerchantTerminalStatus,
 		now,
 		now,

@@ -1,6 +1,7 @@
 # Create .env from .env.example when missing, before running any make target.
 # GNU Make rebuilds included makefiles using their rules below, then reloads them.
 # The .env recipe preserves an existing file without overwriting local settings.
+include deploy/.env
 include .env
 export
 
@@ -12,19 +13,7 @@ export
 
 # Application / image
 APP_NAME := bnpl
-IMAGE_NAME ?= bnpl-backend
-IMAGE_VERSION ?= v0.1.0
-ENTRYPOINT ?= scripts/runtime/entrypoint.sh
-
-# Hamravesh container registry publish
-HAMRAVESH_CONTAINER_REGISTRY ?= registry.hamdocker.ir
-HAMRAVESH_REGISTRY_NAMESPACE ?= parstis-technology
-HAMRAVESH_IMAGE_LOCAL_TAG := $(IMAGE_NAME):$(IMAGE_VERSION)
-HAMRAVESH_IMAGE_REMOTE := $(HAMRAVESH_CONTAINER_REGISTRY)/$(HAMRAVESH_REGISTRY_NAMESPACE)/$(IMAGE_NAME):$(IMAGE_VERSION)
-
-# Local Postgres container / volume names (clean-db)
-DB_CONTAINER_NAME ?= bnpl-db
-DB_DOCKER_VOLUME_NAME ?= bnpl-backend_postgres_data_bnpl
+ENTRYPOINT ?= deploy/bnpl/entrypoint.sh
 
 # Protobuf layout
 PROTO_DIR := proto
@@ -52,14 +41,10 @@ SWAG_OUTPUT_DIR ?= gen/swagger
 SWAG_SEARCH_DIRS ?= ./cmd/bnpl,./pkg
 
 # Docker Compose / Podman for local infra and integration tests
-COMPOSE_FILE ?= docker-compose.local.yml
 DOCKER_HOST_PODMAN ?= unix://$(XDG_RUNTIME_DIR)/podman/podman.sock
 INTEGRATION_CONTAINER_ENGINE ?= docker
-INTEGRATION_POSTGRES_IMAGE ?= postgres:18-alpine
-
-# Trusted customer policy-assignment import defaults
-POLICY_ASSIGNMENT_FILE ?= assets/csv/trusted-customers/trusted-customers.csv
-POLICY_ASSIGNMENT_ACTOR ?= dev.masoud1997@gmail.com
+INTEGRATION_POSTGRES_IMAGE ?= docker.arvancloud.ir/postgres:18.7-alpine
+INTEGRATION_GOTENBERG_IMAGE ?= docker.arvancloud.ir/gotenberg/gotenberg:8.20.1
 
 .PHONY: all
 all: build
@@ -107,13 +92,6 @@ run: build-development up
 init-prod: db-init-production
 init-dev: db-init-development
 
-.PHONY: policy-assignment-import-trusted
-# Bulk-assign the trusted customer policy bundle from an authoritative external customer ID CSV.
-policy-assignment-import-trusted: build
-	@./build/bin/$(APP_NAME) --config "$(RUNTIME_CONFIG)" policy-assignment import-trusted \
-		--file $(POLICY_ASSIGNMENT_FILE) \
-		--actor $(POLICY_ASSIGNMENT_ACTOR)
-
 # -----------------------------------------------------------------------------
 # Test / Quality
 # -----------------------------------------------------------------------------
@@ -131,6 +109,7 @@ test:
 test-integration:
 	@INTEGRATION_CONTAINER_ENGINE="$(INTEGRATION_CONTAINER_ENGINE)" \
 		INTEGRATION_POSTGRES_IMAGE="$(INTEGRATION_POSTGRES_IMAGE)" \
+		INTEGRATION_GOTENBERG_IMAGE="$(INTEGRATION_GOTENBERG_IMAGE)" \
 		bash scripts/test/testing/run-integration-tests.sh \
 		$(GOTESTSUM) --format $(GOTESTSUM_FORMAT) -- \
 		-tags="$(DEVELOPMENT_BUILD_TAGS) integration" -count=1 -timeout=15m -p 1 $(GO_TEST_PACKAGES)
@@ -207,58 +186,13 @@ swagger-fmt:
 # Docker / Local Infrastructure
 # -----------------------------------------------------------------------------
 
-# Local infra: Postgres, Kafka, Temporal, Envoy, Loki, Promtail, Grafana, …
-# Creates the Grafana Docker secret and Promtail log dirs when missing so a
-# plain `make up` is enough after `cp .env.example .env`.
-GRAFANA_SECRET_FILE ?= assets/local-development/secrets/bnpl_loki_grafana_password
-LOKI_LOG_ROOT ?= assets/local-development/logs
-
-.PHONY: up
+# Local infrastructure lifecycle delegates to deployment ownership.
+.PHONY: up down
 up:
-	@mkdir -p assets/local-development/secrets \
-		$(LOKI_LOG_ROOT)/identity-service \
-		$(LOKI_LOG_ROOT)/merchant-service \
-		$(LOKI_LOG_ROOT)/location-service \
-		$(LOKI_LOG_ROOT)/bnpl-service \
-		$(LOKI_LOG_ROOT)/document-service \
-		$(LOKI_LOG_ROOT)/financial-core-service \
-		$(LOKI_LOG_ROOT)/customer-service \
-		$(LOKI_LOG_ROOT)/notification-service
-	@if [ ! -f "$(GRAFANA_SECRET_FILE)" ]; then \
-		printf '%s' 'change-me-grafana-admin' > "$(GRAFANA_SECRET_FILE)"; \
-		echo "created $(GRAFANA_SECRET_FILE) (change this password for shared machines)"; \
-	fi
-	@# Grafana container user (uid 472) must read this file-backed secret.
-	@chmod 644 "$(GRAFANA_SECRET_FILE)"
-	@docker compose -f $(COMPOSE_FILE) up -d
+	$(MAKE) -C deploy local-up
 
-.PHONY: down
 down:
-	@docker compose -f $(COMPOSE_FILE) down
-
-# Legacy image targets remain Production Runtime only.
-.PHONY: build-image publish-image publish-image-to-hamravesh
-build-image: build-image-production
-	@docker tag $(IMAGE_NAME):$(IMAGE_VERSION)-production $(HAMRAVESH_IMAGE_LOCAL_TAG)
-publish-image-to-hamravesh: build-image
-	@docker tag $(HAMRAVESH_IMAGE_LOCAL_TAG) $(HAMRAVESH_IMAGE_REMOTE)
-	@docker push $(HAMRAVESH_IMAGE_REMOTE)
-publish-image: publish-image-to-hamravesh
-
-.PHONY: run-image
-run-image:
-	@docker run --rm $(IMAGE_NAME):$(IMAGE_VERSION)
-
-.PHONY: list-images
-list-images:
-	@docker images | grep $(IMAGE_NAME) || true
-
-.PHONY: clean-db
-clean-db:
-	@docker stop $(DB_CONTAINER_NAME) 2>/dev/null || true
-	@docker rm $(DB_CONTAINER_NAME) 2>/dev/null || true
-	@docker volume rm -f $(DB_DOCKER_VOLUME_NAME)
-	@echo "BNPL database cleaned successfully"
+	$(MAKE) -C deploy local-down
 
 # -----------------------------------------------------------------------------
 # Setup / Tooling
@@ -344,6 +278,9 @@ env:
 		echo ".env created from .env.example"; \
 	fi
 
+deploy/.env:
+	@umask 077; cp -n deploy/.env.example deploy/.env
+
 doc/collections/http-client.env.json: doc/collections/http-client.env.json.example
 	@if [ -f doc/collections/http-client.env.json ]; then \
 		echo "doc/collections/http-client.env.json already exists, skipping creation."; \
@@ -402,7 +339,6 @@ clean:
 # Runtime and DB Admin configs are separate; CLI --config can override them.
 CONFIG ?= configs/dbadmin.yaml
 RUNTIME_CONFIG ?= configs/runtime.yaml
-DBADMIN_IMAGE_NAME ?= $(IMAGE_NAME)-dbadmin
 PG_FORMAT ?= pg_format
 
 # -----------------------------------------------------------------------------
@@ -470,54 +406,6 @@ db-invariants-test:
 	@go test -count=1 -race -tags '$(DEVELOPMENT_BUILD_TAGS) integration' ./pkg/adapter/db/postgres/invariants/...
 
 # -----------------------------------------------------------------------------
-# Docker images (building never publishes)
-# -----------------------------------------------------------------------------
-
-.PHONY: build-image-development
-build-image-development:
-	@docker build --target runtime-development --build-arg BUILD_ENV=development \
-		-t $(IMAGE_NAME):$(IMAGE_VERSION)-development .
-
-.PHONY: build-image-production
-build-image-production:
-	@docker build --target runtime --build-arg BUILD_ENV=production \
-		-t $(IMAGE_NAME):$(IMAGE_VERSION)-production .
-
-.PHONY: build-dbadmin-image-development
-build-dbadmin-image-development:
-	@docker build --target dbadmin --build-arg BUILD_ENV=development \
-		-t $(DBADMIN_IMAGE_NAME):$(IMAGE_VERSION)-development .
-
-.PHONY: build-dbadmin-image-production
-build-dbadmin-image-production:
-	@docker build --target dbadmin --build-arg BUILD_ENV=production \
-		-t $(DBADMIN_IMAGE_NAME):$(IMAGE_VERSION)-production .
-
-.PHONY: publish-image-development
-publish-image-development: build-image-development
-	@docker tag $(IMAGE_NAME):$(IMAGE_VERSION)-development \
-		$(HAMRAVESH_CONTAINER_REGISTRY)/$(HAMRAVESH_REGISTRY_NAMESPACE)/$(IMAGE_NAME):$(IMAGE_VERSION)-development
-	@docker push $(HAMRAVESH_CONTAINER_REGISTRY)/$(HAMRAVESH_REGISTRY_NAMESPACE)/$(IMAGE_NAME):$(IMAGE_VERSION)-development
-
-.PHONY: publish-image-production
-publish-image-production: build-image-production
-	@docker tag $(IMAGE_NAME):$(IMAGE_VERSION)-production \
-		$(HAMRAVESH_CONTAINER_REGISTRY)/$(HAMRAVESH_REGISTRY_NAMESPACE)/$(IMAGE_NAME):$(IMAGE_VERSION)-production
-	@docker push $(HAMRAVESH_CONTAINER_REGISTRY)/$(HAMRAVESH_REGISTRY_NAMESPACE)/$(IMAGE_NAME):$(IMAGE_VERSION)-production
-
-.PHONY: publish-dbadmin-image-development
-publish-dbadmin-image-development: build-dbadmin-image-development
-	@docker tag $(DBADMIN_IMAGE_NAME):$(IMAGE_VERSION)-development \
-		$(HAMRAVESH_CONTAINER_REGISTRY)/$(HAMRAVESH_REGISTRY_NAMESPACE)/$(DBADMIN_IMAGE_NAME):$(IMAGE_VERSION)-development
-	@docker push $(HAMRAVESH_CONTAINER_REGISTRY)/$(HAMRAVESH_REGISTRY_NAMESPACE)/$(DBADMIN_IMAGE_NAME):$(IMAGE_VERSION)-development
-
-.PHONY: publish-dbadmin-image-production
-publish-dbadmin-image-production: build-dbadmin-image-production
-	@docker tag $(DBADMIN_IMAGE_NAME):$(IMAGE_VERSION)-production \
-		$(HAMRAVESH_CONTAINER_REGISTRY)/$(HAMRAVESH_REGISTRY_NAMESPACE)/$(DBADMIN_IMAGE_NAME):$(IMAGE_VERSION)-production
-	@docker push $(HAMRAVESH_CONTAINER_REGISTRY)/$(HAMRAVESH_REGISTRY_NAMESPACE)/$(DBADMIN_IMAGE_NAME):$(IMAGE_VERSION)-production
-
-# -----------------------------------------------------------------------------
 # Verification of the two executable/image security boundaries
 # -----------------------------------------------------------------------------
 
@@ -527,7 +415,7 @@ verify-entrypoint-boundaries: build-development build-production build-dbadmin-d
 
 .PHONY: verify-docker-boundaries
 verify-docker-boundaries:
-	@sh scripts/verification/verify-docker-boundaries.sh
+	$(MAKE) -C deploy/bnpl/local verify-docker-boundaries
 
 # -----------------------------------------------------------------------------
 # SQL formatting: pgFormatter is an external developer tool (see README).

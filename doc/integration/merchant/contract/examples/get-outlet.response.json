@@ -1,0 +1,22 @@
+{
+  "outletId": "2b4326be-ab7c-4082-82ed-667820e78698",
+  "merchantId": "c4f139c9-8a44-42dd-9aad-6a0f60200b6d",
+  "displayName": "شعبه نمونه",
+  "presences": [
+    "OUTLET_PRESENCE_PHYSICAL",
+    "OUTLET_PRESENCE_VIRTUAL"
+  ],
+  "orderPreparationOnly": false,
+  "status": "OPERATIONAL_STATUS_ACTIVE",
+  "aggregateVersion": "9",
+  "bnpl": {
+    "terminalSetupAllowed": true,
+    "newCheckoutAllowed": true,
+    "blockers": [],
+    "versions": {
+      "merchantAggregateVersion": "8",
+      "outletAggregateVersion": "9",
+      "participationAggregateVersion": "9"
+    }
+  }
+}

@@ -743,7 +743,7 @@ func (_c *CheckoutSessionObserver_HostedHandoffPrepared_Call) RunAndReturn(run f
 }
 
 // MerchantValidated provides a mock function for the type CheckoutSessionObserver
-func (_mock *CheckoutSessionObserver) MerchantValidated(ctx context.Context, merchantProfileID model.MerchantProfileID, branchID model.MerchantBranchProfileID) {
+func (_mock *CheckoutSessionObserver) MerchantValidated(ctx context.Context, merchantProfileID model.MerchantProfileID, branchID model.MerchantOutletID) {
 	_mock.Called(ctx, merchantProfileID, branchID)
 	return
 }
@@ -756,12 +756,12 @@ type CheckoutSessionObserver_MerchantValidated_Call struct {
 // MerchantValidated is a helper method to define mock.On call
 //   - ctx context.Context
 //   - merchantProfileID model.MerchantProfileID
-//   - branchID model.MerchantBranchProfileID
+//   - branchID model.MerchantOutletID
 func (_e *CheckoutSessionObserver_Expecter) MerchantValidated(ctx any, merchantProfileID any, branchID any) *CheckoutSessionObserver_MerchantValidated_Call {
 	return &CheckoutSessionObserver_MerchantValidated_Call{Call: _e.mock.On("MerchantValidated", ctx, merchantProfileID, branchID)}
 }
 
-func (_c *CheckoutSessionObserver_MerchantValidated_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, branchID model.MerchantBranchProfileID)) *CheckoutSessionObserver_MerchantValidated_Call {
+func (_c *CheckoutSessionObserver_MerchantValidated_Call) Run(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, branchID model.MerchantOutletID)) *CheckoutSessionObserver_MerchantValidated_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -771,9 +771,9 @@ func (_c *CheckoutSessionObserver_MerchantValidated_Call) Run(run func(ctx conte
 		if args[1] != nil {
 			arg1 = args[1].(model.MerchantProfileID)
 		}
-		var arg2 model.MerchantBranchProfileID
+		var arg2 model.MerchantOutletID
 		if args[2] != nil {
-			arg2 = args[2].(model.MerchantBranchProfileID)
+			arg2 = args[2].(model.MerchantOutletID)
 		}
 		run(
 			arg0,
@@ -789,105 +789,7 @@ func (_c *CheckoutSessionObserver_MerchantValidated_Call) Return() *CheckoutSess
 	return _c
 }
 
-func (_c *CheckoutSessionObserver_MerchantValidated_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, branchID model.MerchantBranchProfileID)) *CheckoutSessionObserver_MerchantValidated_Call {
-	_c.Run(run)
-	return _c
-}
-
-// OfferPreparationFailed provides a mock function for the type CheckoutSessionObserver
-func (_mock *CheckoutSessionObserver) OfferPreparationFailed(ctx context.Context, sessionID model.CheckoutSessionID, reasonCode string) {
-	_mock.Called(ctx, sessionID, reasonCode)
-	return
-}
-
-// CheckoutSessionObserver_OfferPreparationFailed_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OfferPreparationFailed'
-type CheckoutSessionObserver_OfferPreparationFailed_Call struct {
-	*mock.Call
-}
-
-// OfferPreparationFailed is a helper method to define mock.On call
-//   - ctx context.Context
-//   - sessionID model.CheckoutSessionID
-//   - reasonCode string
-func (_e *CheckoutSessionObserver_Expecter) OfferPreparationFailed(ctx any, sessionID any, reasonCode any) *CheckoutSessionObserver_OfferPreparationFailed_Call {
-	return &CheckoutSessionObserver_OfferPreparationFailed_Call{Call: _e.mock.On("OfferPreparationFailed", ctx, sessionID, reasonCode)}
-}
-
-func (_c *CheckoutSessionObserver_OfferPreparationFailed_Call) Run(run func(ctx context.Context, sessionID model.CheckoutSessionID, reasonCode string)) *CheckoutSessionObserver_OfferPreparationFailed_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 model.CheckoutSessionID
-		if args[1] != nil {
-			arg1 = args[1].(model.CheckoutSessionID)
-		}
-		var arg2 string
-		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *CheckoutSessionObserver_OfferPreparationFailed_Call) Return() *CheckoutSessionObserver_OfferPreparationFailed_Call {
-	_c.Call.Return()
-	return _c
-}
-
-func (_c *CheckoutSessionObserver_OfferPreparationFailed_Call) RunAndReturn(run func(ctx context.Context, sessionID model.CheckoutSessionID, reasonCode string)) *CheckoutSessionObserver_OfferPreparationFailed_Call {
-	_c.Run(run)
-	return _c
-}
-
-// OfferPreparationStarted provides a mock function for the type CheckoutSessionObserver
-func (_mock *CheckoutSessionObserver) OfferPreparationStarted(ctx context.Context, sessionID model.CheckoutSessionID) {
-	_mock.Called(ctx, sessionID)
-	return
-}
-
-// CheckoutSessionObserver_OfferPreparationStarted_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OfferPreparationStarted'
-type CheckoutSessionObserver_OfferPreparationStarted_Call struct {
-	*mock.Call
-}
-
-// OfferPreparationStarted is a helper method to define mock.On call
-//   - ctx context.Context
-//   - sessionID model.CheckoutSessionID
-func (_e *CheckoutSessionObserver_Expecter) OfferPreparationStarted(ctx any, sessionID any) *CheckoutSessionObserver_OfferPreparationStarted_Call {
-	return &CheckoutSessionObserver_OfferPreparationStarted_Call{Call: _e.mock.On("OfferPreparationStarted", ctx, sessionID)}
-}
-
-func (_c *CheckoutSessionObserver_OfferPreparationStarted_Call) Run(run func(ctx context.Context, sessionID model.CheckoutSessionID)) *CheckoutSessionObserver_OfferPreparationStarted_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 model.CheckoutSessionID
-		if args[1] != nil {
-			arg1 = args[1].(model.CheckoutSessionID)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *CheckoutSessionObserver_OfferPreparationStarted_Call) Return() *CheckoutSessionObserver_OfferPreparationStarted_Call {
-	_c.Call.Return()
-	return _c
-}
-
-func (_c *CheckoutSessionObserver_OfferPreparationStarted_Call) RunAndReturn(run func(ctx context.Context, sessionID model.CheckoutSessionID)) *CheckoutSessionObserver_OfferPreparationStarted_Call {
+func (_c *CheckoutSessionObserver_MerchantValidated_Call) RunAndReturn(run func(ctx context.Context, merchantProfileID model.MerchantProfileID, branchID model.MerchantOutletID)) *CheckoutSessionObserver_MerchantValidated_Call {
 	_c.Run(run)
 	return _c
 }

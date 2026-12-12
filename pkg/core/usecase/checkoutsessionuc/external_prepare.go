@@ -9,7 +9,6 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -19,10 +18,11 @@ import (
 // OTP, creates a Contract, creates a PaymentAttempt, or calls Financial Core for
 // money movement.
 //
-// Network Customer Reference resolution runs outside any DB transaction. An
-// idempotent CreatePartner retry resumes preparation when the session exists but
-// the Decision is still missing, and replays a durable prepared offer without
-// duplicating Decision rows.
+// Phase 5 callers are customer selection (SelectSelection) and Confirm
+// reconfirm refresh paths. Partner Create binds the customer without preparing
+// an Offer. Network Customer Reference resolution runs outside any DB
+// transaction. Idempotent same-kind selection replays a durable prepared offer
+// without duplicating Decision rows.
 //
 // Binding a customer here is Customer Reference resolution
 // (phone P → external customer_id → BNPL CustomerID), not OTP verification or
@@ -66,7 +66,16 @@ func (uc *UseCase) prepareExternalOffer(
 		return expired, Offer{}, checkoutSessionExpiredError()
 	}
 
-	// Already prepared: replay without Customer Reference / Decision recreation.
+	// The persisted binding is not proof that the merchant phone still
+	// belongs to this customer. CRS revalidation is a read outside the TX;
+	// retries may reuse Decisions only after this boundary succeeds.
+	if session.CustomerID != nil && !session.CustomerID.IsZero() {
+		if _, err := uc.revalidateBoundExternalMobileOwnershipForCommand(ctx, session); err != nil {
+			return model.CheckoutSession{}, Offer{}, err
+		}
+	}
+
+	// Already prepared: replay without recreating the Decision/Offer.
 	if session.CustomerID != nil && session.DecisionID != nil && !session.DecisionID.IsZero() {
 		prepared, offer, err := uc.loadPreparedExternalOffer(ctx, session, now)
 		if err != nil {
@@ -106,7 +115,7 @@ func (uc *UseCase) prepareExternalOffer(
 		)
 	}
 
-	bound, err := uc.bindExternalCustomer(ctx, session.PublicToken, externalCustomerID)
+	bound, err := uc.bindExternalCustomer(ctx, session.PublicToken, externalCustomerID, phone)
 	if err != nil {
 		if isCreditPurchaseUnavailableForPhone(err) {
 			unavailable, unavailableErr := uc.persistExternalUnavailable(ctx, session.PublicToken)
@@ -232,13 +241,9 @@ func (uc *UseCase) loadPreparedExternalOffer(
 
 	outcome := offerOutcome(decision.Outcome)
 	if outcome == DeniedOfferOutcome {
-		if decisionRequiresIdentityVerification(decision.ReasonCodes) {
-			return session, Offer{}, checkoutCustomerIdentityVerificationRequiredError(
-				fmt.Errorf("%s: credit assessment is missing", op),
-			)
-		}
-
-		offer := Offer{Outcome: DeniedOfferOutcome, OfferExpiresAt: decision.ExpiresAt}
+		// A denial has no acceptable Offer or public Offer expiry, even
+		// though the internal Decision itself has an evaluation TTL.
+		offer := deniedOffer(decision.ReasonCodes)
 		if shouldExposeAvailableCreditOnDenial(decision.ReasonCodes) {
 			available, creditErr := uc.loadDecisionAvailableCreditMinor(ctx, decision.ID)
 			if creditErr != nil {
@@ -299,7 +304,7 @@ func (uc *UseCase) projectPersistedOffer(
 
 		outcome := offerOutcome(decision.Outcome)
 		if outcome == DeniedOfferOutcome {
-			offer = Offer{Outcome: DeniedOfferOutcome}
+			offer = deniedOffer(decision.ReasonCodes)
 			if shouldExposeAvailableCreditOnDenial(decision.ReasonCodes) {
 				allocation, allocationErr := allocationQ.GetByDecisionID(ctx, *session.DecisionID)
 				if allocationErr != nil {
@@ -328,10 +333,7 @@ func (uc *UseCase) projectPersistedOffer(
 			return chargeErr
 		}
 
-		selected, resolveErr := uc.checkoutPolicies.Resolve(policy.Ref{
-			ID:      decision.PolicyID,
-			Version: decision.PolicyVersion,
-		})
+		selected, resolveErr := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
 		if resolveErr != nil {
 			return fmt.Errorf("%s: resolve checkout policy: %w", op, resolveErr)
 		}

@@ -1,0 +1,4 @@
+IMAGE_VARIABLE := ENVOY_LOCAL_IMAGE
+BASE_VARIABLE := ENVOY_BASE_IMAGE
+BUILD_CONTEXT := .
+include ../../../common/make/service.mk

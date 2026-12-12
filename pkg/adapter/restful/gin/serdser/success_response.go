@@ -19,6 +19,47 @@ import (
 type SuccessCode string
 
 const (
+	SuccessCodePolicyRetrieved            SuccessCode = "POLICY_RETRIEVED"
+	SuccessCodePolicyConfigured           SuccessCode = "POLICY_CONFIGURED"
+	SuccessCodeCreditRequestReceived      SuccessCode = "CREDIT_REQUEST_RECEIVED"
+	SuccessCodeCreditRequestRejected      SuccessCode = "CREDIT_REQUEST_REJECTED"
+	SuccessCodeCreditRequestCanceled      SuccessCode = "CREDIT_REQUEST_CANCELED"
+	SuccessCodeCreditAllocationConfigured SuccessCode = "CREDIT_ALLOCATION_CONFIGURED"
+	SuccessCodeCreditAllocationRetrieved  SuccessCode = "CREDIT_ALLOCATION_RETRIEVED"
+	// SuccessCodeFinancingPlanConfigured indicates a financing plan write succeeded.
+	SuccessCodeFinancingPlanConfigured SuccessCode = "FINANCING_PLAN_CONFIGURED"
+	// SuccessCodeFinancingPlanRetrieved indicates a financing plan read succeeded.
+	SuccessCodeFinancingPlanRetrieved SuccessCode = "FINANCING_PLAN_RETRIEVED"
+	// SuccessCodeMerchantParticipationSubmitted indicates a participation request was submitted.
+	SuccessCodeMerchantParticipationSubmitted SuccessCode = "MERCHANT_PARTICIPATION_SUBMITTED"
+	// SuccessCodeMerchantParticipationRetrieved indicates a participation read succeeded.
+	SuccessCodeMerchantParticipationRetrieved SuccessCode = "MERCHANT_PARTICIPATION_RETRIEVED"
+	// SuccessCodeMerchantParticipationReviewed indicates a participation review command succeeded.
+	SuccessCodeMerchantParticipationReviewed SuccessCode = "MERCHANT_PARTICIPATION_REVIEWED"
+	// SuccessCodeMerchantEligibilityRequested indicates a merchant eligibility request was recorded.
+	SuccessCodeMerchantEligibilityRequested SuccessCode = "MERCHANT_ELIGIBILITY_REQUESTED"
+	// SuccessCodeMerchantEligibilityRetrieved indicates a merchant eligibility read succeeded.
+	SuccessCodeMerchantEligibilityRetrieved SuccessCode = "MERCHANT_ELIGIBILITY_RETRIEVED"
+	// SuccessCodeMerchantEligibilityDecided indicates an administrator eligibility decision succeeded.
+	SuccessCodeMerchantEligibilityDecided SuccessCode = "MERCHANT_ELIGIBILITY_DECIDED"
+	// SuccessCodeAgreementRetrieved indicates an agreement or template read succeeded.
+	SuccessCodeAgreementRetrieved SuccessCode = "AGREEMENT_RETRIEVED"
+	// SuccessCodeAgreementConfigured indicates an agreement or template write succeeded.
+	SuccessCodeAgreementConfigured SuccessCode = "AGREEMENT_CONFIGURED"
+	// SuccessCodeAgreementAccepted indicates a signer accepted an agreement.
+	SuccessCodeAgreementAccepted SuccessCode = "AGREEMENT_ACCEPTED"
+	// SuccessCodeBusinessPartnerMembershipUpdated indicates a membership command succeeded.
+	SuccessCodeBusinessPartnerMembershipUpdated SuccessCode = "BUSINESS_PARTNER_MEMBERSHIP_UPDATED"
+	// SuccessCodeBusinessPartnerMembershipRetrieved indicates a membership read succeeded.
+	SuccessCodeBusinessPartnerMembershipRetrieved SuccessCode = "BUSINESS_PARTNER_MEMBERSHIP_RETRIEVED"
+	// SuccessCodeBusinessPartnerCreated indicates a business partner was onboarded.
+	SuccessCodeBusinessPartnerCreated SuccessCode = "BUSINESS_PARTNER_CREATED"
+	// SuccessCodeBusinessPartnerRetrieved indicates a business partner read succeeded.
+	SuccessCodeBusinessPartnerRetrieved SuccessCode = "BUSINESS_PARTNER_RETRIEVED"
+	// SuccessCodeBusinessPartnerUpdated indicates an idempotent business partner create replay.
+	SuccessCodeBusinessPartnerUpdated SuccessCode = "BUSINESS_PARTNER_UPDATED"
+	// SuccessCodeBusinessPartnerObligationsRetrieved indicates a business partner obligation read succeeded.
+	SuccessCodeBusinessPartnerObligationsRetrieved SuccessCode = "BUSINESS_PARTNER_OBLIGATIONS_RETRIEVED"
 	// SuccessCodeDecisionCreated indicates that a decision was created.
 	SuccessCodeDecisionCreated SuccessCode = "DECISION_CREATED"
 
@@ -52,18 +93,17 @@ const (
 	// SuccessCodeMerchantSalesListed indicates that merchant active sales were listed.
 	SuccessCodeMerchantSalesListed SuccessCode = "MERCHANT_SALES_LISTED"
 
-	// SuccessCodeMerchantBranchesListed indicates that merchant branches were listed.
-	SuccessCodeMerchantBranchesListed SuccessCode = "MERCHANT_BRANCHES_LISTED"
+	// SuccessCodeMerchantCommissionRetrieved indicates that a merchant commission was returned.
+	SuccessCodeMerchantCommissionRetrieved SuccessCode = "MERCHANT_COMMISSION_RETRIEVED"
+
+	// SuccessCodeMerchantSettlementPlanRetrieved indicates that a merchant settlement plan with installments was returned.
+	SuccessCodeMerchantSettlementPlanRetrieved SuccessCode = "MERCHANT_SETTLEMENT_PLAN_RETRIEVED"
+
+	// SuccessCodeMerchantOutletsListed indicates that merchant outlets were listed.
+	SuccessCodeMerchantOutletsListed SuccessCode = "MERCHANT_OUTLETS_LISTED"
 
 	// SuccessCodeMerchantProfileRetrieved indicates that the merchant profile was returned.
 	SuccessCodeMerchantProfileRetrieved SuccessCode = "MERCHANT_PROFILE_RETRIEVED"
-
-	// SuccessCodeMerchantCreditKindsListed indicates that a merchant's credit kind eligibility was listed.
-	SuccessCodeMerchantCreditKindsListed SuccessCode = "MERCHANT_CREDIT_KINDS_LISTED"
-
-	// SuccessCodeMerchantCreditKindUpdated indicates that a merchant credit kind was enabled or disabled
-	// (or already had the requested state).
-	SuccessCodeMerchantCreditKindUpdated SuccessCode = "MERCHANT_CREDIT_KIND_UPDATED"
 
 	// SuccessCodeInstallmentPaymentsListed indicates that installment payment history was listed.
 	SuccessCodeInstallmentPaymentsListed SuccessCode = "INSTALLMENT_PAYMENTS_LISTED"
@@ -139,6 +179,39 @@ const (
 	// SuccessCodeMerchantTerminalCredentialRetired indicates a retiring partner terminal credential was retired.
 	SuccessCodeMerchantTerminalCredentialRetired SuccessCode = "MERCHANT_TERMINAL_CREDENTIAL_RETIRED"
 
+	// SuccessCodeMerchantPaymentLinkCreated indicates a payment link was issued.
+	SuccessCodeMerchantPaymentLinkCreated SuccessCode = "MERCHANT_PAYMENT_LINK_CREATED"
+
+	// SuccessCodeMerchantPaymentLinkRetrieved indicates a payment link was loaded.
+	SuccessCodeMerchantPaymentLinkRetrieved SuccessCode = "MERCHANT_PAYMENT_LINK_RETRIEVED"
+
+	// SuccessCodeMerchantPaymentLinksListed indicates payment links were listed.
+	SuccessCodeMerchantPaymentLinksListed SuccessCode = "MERCHANT_PAYMENT_LINKS_LISTED"
+
+	// SuccessCodeMerchantPaymentLinkRotated indicates a payment link token was rotated.
+	SuccessCodeMerchantPaymentLinkRotated SuccessCode = "MERCHANT_PAYMENT_LINK_ROTATED"
+
+	// SuccessCodeMerchantPaymentLinkRevoked indicates a payment link was revoked.
+	SuccessCodeMerchantPaymentLinkRevoked SuccessCode = "MERCHANT_PAYMENT_LINK_REVOKED"
+
+	// SuccessCodeMerchantPaymentLinkHistoryListed indicates payment-link history was listed.
+	SuccessCodeMerchantPaymentLinkHistoryListed SuccessCode = "MERCHANT_PAYMENT_LINK_HISTORY_LISTED"
+
+	// SuccessCodePaymentLinkResolved indicates a public payment link was resolved.
+	SuccessCodePaymentLinkResolved SuccessCode = "PAYMENT_LINK_RESOLVED"
+
+	// SuccessCodePaymentLinkCheckoutSessionCreated indicates a payment-link checkout was created.
+	SuccessCodePaymentLinkCheckoutSessionCreated SuccessCode = "PAYMENT_LINK_CHECKOUT_SESSION_CREATED"
+
+	// SuccessCodePaymentLinkCheckoutSessionRetrieved indicates a payment-link checkout was loaded.
+	SuccessCodePaymentLinkCheckoutSessionRetrieved SuccessCode = "PAYMENT_LINK_CHECKOUT_SESSION_RETRIEVED"
+
+	// SuccessCodePaymentLinkCheckoutSelectionUpdated indicates credit-kind selection succeeded.
+	SuccessCodePaymentLinkCheckoutSelectionUpdated SuccessCode = "PAYMENT_LINK_CHECKOUT_SELECTION_UPDATED"
+
+	// SuccessCodePaymentLinkCheckoutConfirmed indicates payment-link confirm succeeded.
+	SuccessCodePaymentLinkCheckoutConfirmed SuccessCode = "PAYMENT_LINK_CHECKOUT_CONFIRMED"
+
 	// SuccessCodeHealthOK indicates that a health check completed successfully.
 	SuccessCodeHealthOK SuccessCode = "HEALTH_OK"
 )
@@ -207,6 +280,33 @@ var (
 	SuccessMessageMerchantTerminalCredentialRotated = SuccessMessageKey{value: "success.merchant_terminal_credential_rotated"}
 	// SuccessMessageMerchantTerminalCredentialRetired reports a retired partner credential.
 	SuccessMessageMerchantTerminalCredentialRetired = SuccessMessageKey{value: "success.merchant_terminal_credential_retired"}
+	// SuccessMessageMerchantPaymentLinkCreated reports an issued payment link.
+	SuccessMessageMerchantPaymentLinkCreated = SuccessMessageKey{value: "success.merchant_payment_link_created"}
+	// SuccessMessageMerchantPaymentLinkReturned reports a loaded payment link.
+	SuccessMessageMerchantPaymentLinkReturned = SuccessMessageKey{value: "success.merchant_payment_link_returned"}
+	// SuccessMessageMerchantPaymentLinksListed reports listed payment links.
+	SuccessMessageMerchantPaymentLinksListed = SuccessMessageKey{value: "success.merchant_payment_links_listed"}
+	// SuccessMessageMerchantPaymentLinkRotated reports a rotated payment link token.
+	SuccessMessageMerchantPaymentLinkRotated = SuccessMessageKey{value: "success.merchant_payment_link_rotated"}
+	// SuccessMessageMerchantPaymentLinkRevoked reports a revoked payment link.
+	SuccessMessageMerchantPaymentLinkRevoked = SuccessMessageKey{value: "success.merchant_payment_link_revoked"}
+	// SuccessMessageMerchantPaymentLinkHistoryListed reports payment-link history.
+	SuccessMessageMerchantPaymentLinkHistoryListed = SuccessMessageKey{value: "success.merchant_payment_link_history_listed"}
+
+	// SuccessMessagePaymentLinkResolved reports a resolved public payment link.
+	SuccessMessagePaymentLinkResolved = SuccessMessageKey{value: "success.payment_link_resolved"}
+
+	// SuccessMessagePaymentLinkCheckoutSessionCreated reports a payment-link checkout create.
+	SuccessMessagePaymentLinkCheckoutSessionCreated = SuccessMessageKey{value: "success.payment_link_checkout_session_created"}
+
+	// SuccessMessagePaymentLinkCheckoutSessionRetrieved reports a payment-link checkout read.
+	SuccessMessagePaymentLinkCheckoutSessionRetrieved = SuccessMessageKey{value: "success.payment_link_checkout_session_retrieved"}
+
+	// SuccessMessagePaymentLinkCheckoutSelectionUpdated reports payment-link selection.
+	SuccessMessagePaymentLinkCheckoutSelectionUpdated = SuccessMessageKey{value: "success.payment_link_checkout_selection_updated"}
+
+	// SuccessMessagePaymentLinkCheckoutConfirmed reports payment-link confirm.
+	SuccessMessagePaymentLinkCheckoutConfirmed = SuccessMessageKey{value: "success.payment_link_checkout_confirmed"}
 	// SuccessMessageContractInstallmentsListed reports a successful installment listing.
 	SuccessMessageContractInstallmentsListed = SuccessMessageKey{value: "success.contract_installments_listed"}
 	// SuccessMessageInitialCustomerCreditLimitAssigned reports successful initial-limit assignment.
@@ -221,16 +321,16 @@ var (
 	SuccessMessageInstallmentPaymentAttemptQueued = SuccessMessageKey{value: "success.installment_payment_attempt_queued"}
 	// SuccessMessageInstallmentPaymentHistoryListed reports a successful payment-history listing.
 	SuccessMessageInstallmentPaymentHistoryListed = SuccessMessageKey{value: "success.installment_payment_history_listed"}
-	// SuccessMessageMerchantBranchesListed reports a successful merchant-branch listing.
-	SuccessMessageMerchantBranchesListed = SuccessMessageKey{value: "success.merchant_branches_listed"}
+	// SuccessMessageMerchantOutletsListed reports a successful merchant-outlet listing.
+	SuccessMessageMerchantOutletsListed = SuccessMessageKey{value: "success.merchant_outlets_listed"}
 	// SuccessMessageMerchantProfileReturned reports a successful merchant-profile lookup.
 	SuccessMessageMerchantProfileReturned = SuccessMessageKey{value: "success.merchant_profile_returned"}
-	// SuccessMessageMerchantCreditKindsListed reports a successful merchant credit kind eligibility listing.
-	SuccessMessageMerchantCreditKindsListed = SuccessMessageKey{value: "success.merchant_credit_kinds_listed"}
-	// SuccessMessageMerchantCreditKindUpdated reports a successful merchant credit kind eligibility update.
-	SuccessMessageMerchantCreditKindUpdated = SuccessMessageKey{value: "success.merchant_credit_kind_updated"}
 	// SuccessMessageMerchantSalesListed reports a successful merchant-sales listing.
 	SuccessMessageMerchantSalesListed = SuccessMessageKey{value: "success.merchant_sales_listed"}
+	// SuccessMessageMerchantCommissionReturned reports a successful merchant commission lookup.
+	SuccessMessageMerchantCommissionReturned = SuccessMessageKey{value: "success.merchant_commission_returned"}
+	// SuccessMessageMerchantSettlementPlanReturned reports a successful merchant settlement plan lookup.
+	SuccessMessageMerchantSettlementPlanReturned = SuccessMessageKey{value: "success.merchant_settlement_plan_returned"}
 	// SuccessMessageContractAlreadyExists reports an idempotently reused contract.
 	SuccessMessageContractAlreadyExists = SuccessMessageKey{value: "success.contract_already_exists"}
 	// SuccessMessageContractCreated reports successful contract creation.
@@ -290,7 +390,7 @@ type SuccessMeta struct {
 	Message       string          `json:"message" example:"Merchant sales listed." i18n:"localized"`
 	StatusCode    int             `json:"status_code" example:"200"`
 	Timestamp     string          `json:"timestamp" example:"2026-08-09T12:00:00Z"`
-	TraceID       string          `json:"trace_id" example:"a1b2c3d4-e5f6-7890-abcd-ef1234567890" format:"uuid"`
+	TraceID       string          `json:"trace_id" example:"4bf92f3577b34da6a3ce929d0e0e4736"`
 	RequestID     string          `json:"request_id" example:"b2c3d4e5-f6a7-8901-bcde-f12345678901" format:"uuid"`
 	CorrelationID *string         `json:"correlation_id,omitempty" example:"c3d4e5f6-a7b8-9012-cdef-123456789012" format:"uuid"`
 	Pagination    *PaginationMeta `json:"pagination,omitempty"`
@@ -511,3 +611,34 @@ func SerKeysetData(
 		),
 	})
 }
+
+// Credit request messages remain localizable through the embedded catalog.
+var (
+	SuccessMessageCreditRequestReceived         = SuccessMessageKey{value: "success.credit_request_received"}
+	SuccessMessageCreditRequestRejected         = SuccessMessageKey{value: "success.credit_request_rejected"}
+	SuccessMessageCreditRequestCanceled         = SuccessMessageKey{value: "success.credit_request_canceled"}
+	SuccessMessageCreditRequestIdentityMismatch = SuccessMessageKey{value: "success.credit_request_identity_mismatch"}
+	SuccessMessagePolicyRetrieved               = SuccessMessageKey{value: "success.policy_retrieved"}
+	SuccessMessagePolicyConfigured              = SuccessMessageKey{value: "success.policy_configured"}
+	SuccessMessageCreditAllocationConfigured    = SuccessMessageKey{value: "success.credit_allocation_configured"}
+	SuccessMessageCreditAllocationRetrieved     = SuccessMessageKey{value: "success.credit_allocation_retrieved"}
+	SuccessMessageFinancingPlanConfigured       = SuccessMessageKey{value: "success.financing_plan_configured"}
+	SuccessMessageFinancingPlanRetrieved        = SuccessMessageKey{value: "success.financing_plan_retrieved"}
+
+	SuccessMessageMerchantParticipationSubmitted = SuccessMessageKey{value: "success.merchant_participation_submitted"}
+	SuccessMessageMerchantParticipationRetrieved = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
+	SuccessMessageMerchantParticipationReviewed  = SuccessMessageKey{value: "success.merchant_participation_reviewed"}
+	SuccessMessageMerchantEligibilityRequested   = SuccessMessageKey{value: "success.merchant_eligibility_requested"}
+	SuccessMessageMerchantEligibilityRetrieved   = SuccessMessageKey{value: "success.merchant_eligibility_retrieved"}
+	SuccessMessageMerchantEligibilityDecided     = SuccessMessageKey{value: "success.merchant_eligibility_decided"}
+	SuccessMessageAgreementRetrieved             = SuccessMessageKey{value: "success.agreement_retrieved"}
+	SuccessMessageAgreementConfigured            = SuccessMessageKey{value: "success.agreement_configured"}
+	SuccessMessageAgreementAccepted              = SuccessMessageKey{value: "success.agreement_accepted"}
+
+	SuccessMessageBusinessPartnerMembershipUpdated   = SuccessMessageKey{value: "success.business_partner_membership_updated"}
+	SuccessMessageBusinessPartnerMembershipRetrieved = SuccessMessageKey{value: "success.business_partner_membership_retrieved"}
+	SuccessMessageBusinessPartnerCreated             = SuccessMessageKey{value: "success.business_partner_created"}
+	SuccessMessageBusinessPartnerRetrieved           = SuccessMessageKey{value: "success.business_partner_retrieved"}
+	SuccessMessageBusinessPartnerUpdated             = SuccessMessageKey{value: "success.business_partner_updated"}
+	SuccessMessageBusinessPartnerObligationsListed   = SuccessMessageKey{value: "success.business_partner_obligations_listed"}
+)

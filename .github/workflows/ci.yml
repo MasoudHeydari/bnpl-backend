@@ -23,10 +23,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify Dockerfile Go version matches go.mod
+      - name: Verify Dockerfile Go version satisfies go.mod
         run: |
           GOMOD_VERSION=$(grep -E '^go [0-9]+\.[0-9]+\.[0-9]+' go.mod | awk '{print $2}')
-          DOCKERFILE_VERSION=$(grep -oP 'golang:\K[0-9]+\.[0-9]+\.[0-9]+' Dockerfile)
+          DOCKERFILE_VERSION=$(grep -oP 'golang:\K[0-9]+\.[0-9]+\.[0-9]+' deploy/bnpl/Dockerfile)
           
           if [ -z "$GOMOD_VERSION" ]; then
             echo "Could not find a full go version (X.Y.Z) in go.mod"
@@ -37,7 +37,7 @@ jobs:
             exit 1
           fi
           
-          if [ "$GOMOD_VERSION" != "$DOCKERFILE_VERSION" ]; then
+          if [ "$(printf '%s\n' "$GOMOD_VERSION" "$DOCKERFILE_VERSION" | sort -V | head -n1)" != "$GOMOD_VERSION" ]; then
             echo "Mismatch: go.mod wants go $GOMOD_VERSION, Dockerfile uses golang:$DOCKERFILE_VERSION"
             exit 1
           fi
@@ -78,7 +78,8 @@ jobs:
     name: Go vulnerability check
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: lint
+    # Vulnerability discovery must not be skipped because lint has existing debt.
+    # Both checks continue to report independently; lint remains a failing gate.
     steps:
       - uses: actions/checkout@v4
 
@@ -90,11 +91,12 @@ jobs:
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@latest
 
+      # Use the same source build tags as Unit and Integration tests.
       # Non-blocking for now — gives time to triage existing findings
       # before this gates merges.
       - name: Run govulncheck
         continue-on-error: true
-        run: govulncheck ./...
+        run: govulncheck -tags=go_json,nomsgpack,development ./...
 
   # ── 3. UNIT TESTS ────────────────────────────────────────────────────────
   unit-test:
@@ -157,10 +159,12 @@ jobs:
     name: Integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [ lint, unit-test ]
+    # Integration correctness is independent of lint debt. Lint still runs
+    # and contributes its own failing status to the overall CI conclusion.
+    needs: [unit-test]
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18.7
         env:
           POSTGRES_USER: admin
           POSTGRES_PASSWORD: ci-only
@@ -208,7 +212,7 @@ jobs:
     name: Security scan (gosec)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: lint
+    # Report security findings even when the independent lint job is red.
     permissions:
       contents: read
       security-events: write
@@ -222,6 +226,7 @@ jobs:
           cache: true
 
       # Pin to an exact release. Latest: https://github.com/securego/gosec/releases
+      # Match the build tags used in project tests and binary builds.
       # -exclude-dir=gen     skips auto-generated protobuf code.
       # -exclude-dir=pkg/core/mock skips mockery-generated mocks.
       # Add a .gosec.yaml to accept specific known findings as acceptable risks.
@@ -234,6 +239,7 @@ jobs:
         continue-on-error: true
         with:
           args: >-
+            -tags=go_json,nomsgpack,development
             -exclude-dir=gen
             -exclude-dir=pkg/core/mock
             -fmt=sarif
@@ -262,7 +268,7 @@ jobs:
         run: |
           for environment in development production; do
             for target in runtime dbadmin; do
-              docker build --target "$target" --build-arg BUILD_ENV="$environment" \
+              docker build -f deploy/bnpl/Dockerfile --target "$target" --build-arg BUILD_ENV="$environment" \
                 --tag "bnpl-${target}:${{ github.sha }}-${environment}" .
             done
           done
@@ -280,9 +286,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build image for scan
+      - name: Build production runtime image for scan
         run: |
-          docker build \
+          # Scan the deployed production artifact, not the default
+          # development image which requires private mTLS key files.
+          docker build -f deploy/bnpl/Dockerfile \
+            --target runtime \
+            --build-arg BUILD_ENV=production \
             --tag bnpl-backend:${{ github.sha }} \
             .
 

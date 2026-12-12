@@ -67,9 +67,10 @@ func TestE2E_OTP_StrictlySingleUseAndIssuanceWindow(t *testing.T) {
 	})
 	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
 
-	startOut, err := h.CheckoutSession.StartExternal(h.ctx, checkoutsessionuc.StartExternalInput{
-		Token:                seed.Session.PublicToken,
-		EvaluationGeneration: seed.Session.EvaluationGeneration,
+	startOut, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   seed.Session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
 	})
 	require.NoError(t, err)
 	require.Equal(t, checkoutsessionuc.ApprovedOfferOutcome, startOut.Offer.Outcome)
@@ -176,31 +177,8 @@ func TestE2E_OTP_OnStartStatusIsNotReconfirm(t *testing.T) {
 	externalCustomerID := newExternalCustomer(t)
 	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: externalCustomerID})
 
-	customerID := insertCustomerProfile(t, externalCustomerID, model.ActiveCustomerStatus)
-	insertCreditAccount(t, customerID, 90_000_000)
-	insertCheckoutPolicyV2Assignment(t, externalCustomerID)
-
-	merchantID := model.ExternalMerchantID(uuid.New())
-	onlineStoreID := model.ExternalOnlineStoreID(uuid.New())
-	insertMerchantOnlineStackOnStart(t, merchantID, onlineStoreID, confirmSagaReturnDest)
-
-	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
-		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
-			ExternalMerchantID:    merchantID,
-			ExternalOnlineStoreID: onlineStoreID,
-			MerchantOrderID:       "order-" + uuid.NewString(),
-			IdempotencyKey:        "idem-" + uuid.NewString(),
-			CustomerReference:     "cust-ref",
-			ReturnDestination:     confirmSagaReturnDest,
-			MerchantState:         "state",
-			RequestedAmountMinor:  confirmSagaTestAmountMinor,
-			Currency:              model.IRRCurrency,
-		},
-		CustomerPhone: "+989121111111",
-	})
-	require.NoError(t, err)
-
-	session := h.querySession(out.Session.ID)
+	seed, _ := createMerchantFundingCheckout(t, h, externalCustomerID)
+	session := h.querySession(seed.Session.ID)
 	require.Equal(t, 1, session.EvaluationGeneration)
 	require.Nil(t, session.DecisionID)
 
@@ -223,9 +201,10 @@ func TestE2E_OTP_ConcurrentConfirmConsumesExactlyOnce(t *testing.T) {
 	})
 	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
 
-	_, err := h.CheckoutSession.StartExternal(h.ctx, checkoutsessionuc.StartExternalInput{
-		Token:                seed.Session.PublicToken,
-		EvaluationGeneration: seed.Session.EvaluationGeneration,
+	_, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   seed.Session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
 	})
 	require.NoError(t, err)
 
@@ -305,9 +284,10 @@ func TestE2E_OTP_ConcurrentIssuanceAtDeadlineCreatesAtMostOneSMS(t *testing.T) {
 	})
 	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
 
-	_, err := h.CheckoutSession.StartExternal(h.ctx, checkoutsessionuc.StartExternalInput{
-		Token:                seed.Session.PublicToken,
-		EvaluationGeneration: seed.Session.EvaluationGeneration,
+	_, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   seed.Session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
 	})
 	require.NoError(t, err)
 	require.Equal(t, 0, recorder.callCount())
@@ -391,9 +371,10 @@ func TestE2E_OTP_ManualReviewBlocksIssuanceAndConfirmDoesNotConsume(t *testing.T
 	})
 	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
 
-	_, err := h.CheckoutSession.StartExternal(h.ctx, checkoutsessionuc.StartExternalInput{
-		Token:                seed.Session.PublicToken,
-		EvaluationGeneration: seed.Session.EvaluationGeneration,
+	_, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   seed.Session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
 	})
 	require.NoError(t, err)
 
@@ -504,9 +485,10 @@ func TestE2E_OTP_IssuanceVsSagaStepNoDeadlock(t *testing.T) {
 	})
 	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
 
-	_, err := h.CheckoutSession.StartExternal(h.ctx, checkoutsessionuc.StartExternalInput{
-		Token:                seed.Session.PublicToken,
-		EvaluationGeneration: seed.Session.EvaluationGeneration,
+	_, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   seed.Session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
 	})
 	require.NoError(t, err)
 
@@ -617,9 +599,10 @@ func TestE2E_OTP_SagaFirstLockOrderNoDeadlock(t *testing.T) {
 	})
 	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
 
-	_, err := h.CheckoutSession.StartExternal(h.ctx, checkoutsessionuc.StartExternalInput{
-		Token:                seed.Session.PublicToken,
-		EvaluationGeneration: seed.Session.EvaluationGeneration,
+	_, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   seed.Session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
 	})
 	require.NoError(t, err)
 
@@ -689,9 +672,10 @@ func TestE2E_OTP_ExpiredPaymentSessionBlocksIssuance(t *testing.T) {
 	})
 	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
 
-	_, err := h.CheckoutSession.StartExternal(h.ctx, checkoutsessionuc.StartExternalInput{
-		Token:                seed.Session.PublicToken,
-		EvaluationGeneration: seed.Session.EvaluationGeneration,
+	_, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   seed.Session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
 	})
 	require.NoError(t, err)
 
@@ -771,9 +755,10 @@ func TestE2E_OTP_MissingConfirmationSagaFailsClosed(t *testing.T) {
 	})
 	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
 
-	_, err := h.CheckoutSession.StartExternal(h.ctx, checkoutsessionuc.StartExternalInput{
-		Token:                seed.Session.PublicToken,
-		EvaluationGeneration: seed.Session.EvaluationGeneration,
+	_, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   seed.Session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
 	})
 	require.NoError(t, err)
 

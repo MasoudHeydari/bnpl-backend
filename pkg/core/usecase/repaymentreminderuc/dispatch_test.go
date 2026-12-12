@@ -15,9 +15,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v1"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
@@ -276,6 +276,8 @@ func TestDispatch_PagesBeyondFirstCustomerBatch(t *testing.T) {
 		"dpay.ir",
 		"https://app.example/repayments",
 		1,
+		managedPolicyFixture(t, adapterclock.NewFixed(now, loc)),
+		stubDefaultNotice{},
 	)
 	require.NoError(t, err)
 

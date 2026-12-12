@@ -74,6 +74,11 @@ const (
 	// temporarily unavailable.
 	CodeServiceUnavailable Code = "SERVICE_UNAVAILABLE"
 
+	// CodePDFRendererUnavailable indicates that no suitable PDF rendering
+	// provider is configured (for example development noop). Agreement
+	// generation must fail closed; callers must not invent a document.
+	CodePDFRendererUnavailable Code = "PDF_RENDERER_UNAVAILABLE"
+
 	// CodeExternalServiceUnavailable indicates that an outbound external
 	// dependency (for example Financial Core, Customer, or Notification) could
 	// not be reached. Transports map this to Bad Gateway.
@@ -82,6 +87,9 @@ const (
 	// CodePayloadTooLarge indicates that the request body exceeds the
 	// transport safety limit configured by the serving application.
 	CodePayloadTooLarge Code = "PAYLOAD_TOO_LARGE"
+
+	// CodeUnsupportedMediaType indicates that the request representation is not supported.
+	CodeUnsupportedMediaType Code = "UNSUPPORTED_MEDIA_TYPE"
 
 	// CodeTooManyRequests indicates that the caller exceeded a rate or attempt
 	// budget for the requested operation.
@@ -289,11 +297,16 @@ func DefaultMessageKey(code Code) MessageKey {
 	case CodeServiceUnavailable:
 		return "error.default.service_unavailable"
 
+	case CodePDFRendererUnavailable:
+		return "error.pdf_renderer_unavailable"
+
 	case CodeExternalServiceUnavailable:
 		return "error.default.external_service_unavailable"
 
 	case CodePayloadTooLarge:
 		return "error.default.payload_too_large"
+	case CodeUnsupportedMediaType:
+		return "error.default.unsupported_media_type"
 
 	case CodeTooManyRequests:
 		return "error.default.too_many_requests"
@@ -386,6 +399,12 @@ func Conflict(err error, data ...any) *Error {
 // ServiceUnavailable indicates that a required dependency is temporarily unavailable.
 func ServiceUnavailable(err error, data ...any) *Error {
 	return newError(CodeServiceUnavailable, err, data...)
+}
+
+// PDFRendererUnavailable indicates that no suitable PDF rendering provider is
+// configured. The public message is stable; the cause remains private.
+func PDFRendererUnavailable(err error, data ...any) *Error {
+	return newError(CodePDFRendererUnavailable, err, data...)
 }
 
 // ExternalServiceUnavailable indicates that an outbound external dependency

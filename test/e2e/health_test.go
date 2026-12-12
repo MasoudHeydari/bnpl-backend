@@ -31,7 +31,7 @@ func TestE2E_Health_HealthyApplication(t *testing.T) {
 	}
 }
 
-func TestE2E_Health_TraceHeadersPreserveClientValues(t *testing.T) {
+func TestE2E_Health_TraceHeaders_ServerTracePreservesRequestAndCorrelation(t *testing.T) {
 	request, err := http.NewRequest(http.MethodGet, e2eBaseURL+"/healthz/ready", nil)
 	require.NoError(t, err)
 
@@ -48,9 +48,11 @@ func TestE2E_Health_TraceHeadersPreserveClientValues(t *testing.T) {
 	require.NoError(t, err)
 	defer response.Body.Close()
 	require.Equal(t, http.StatusOK, response.StatusCode)
-	for key, value := range headers {
-		assert.Equal(t, value, response.Header.Get(key))
-	}
+	serverTraceID := response.Header.Get(header.TraceID)
+	require.NotEmpty(t, serverTraceID)
+	assert.NotEqual(t, headers[header.TraceID], serverTraceID)
+	assert.Equal(t, headers[header.RequestID], response.Header.Get(header.RequestID))
+	assert.Equal(t, headers[header.CorrelationID], response.Header.Get(header.CorrelationID))
 }
 
 func assertTraceHeadersGenerated(t *testing.T, headers http.Header) {

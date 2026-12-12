@@ -2,18 +2,20 @@
 
 **زبان:** فارسی · [English](partner-checkout.en.md)  
 **راهنمای Frontend خود BNPL:** [فارسی](../frontend/bnpl-frontend.fa.md) / [English](../frontend/bnpl-frontend.en.md)  
-> **به‌روزرسانی قرارداد (۲۳ نوامبر ۲۰۲۶):** پس از موفقیت پایدار Financial Core، Session به `verify_pending` می‌رود. Fulfill فقط بعد از Partner `POST .../verify` (یا Inquiry با `status=verified_by_merchant`). وب‌هوک lifecycle برای Merchant حذف شده است. دو محصول اعتباری + `PUT .../credit-kind` از ۲۰ نوامبر پابرجاست. changelog شناسه: [changelog](../frontend/bnpl-frontend-external-ids-changelog.fa.md).
+> **به‌روزرسانی قرارداد (۲۳ نوامبر ۲۰۲۶):** پس از موفقیت پایدار Financial Core، Session به `verify_pending` می‌رود. Fulfill فقط بعد از Partner `POST .../verify` (یا Inquiry با `status=completed`). وب‌هوک lifecycle برای Merchant حذف شده است. دو محصول اعتباری + `PUT .../credit-kind` از ۲۰ نوامبر پابرجاست. changelog شناسه: [changelog](../frontend/bnpl-frontend-external-ids-changelog.fa.md).
 
 **مخاطب:** تیم Backend، Frontend، QA و عملیات همهٔ Merchantها؛ از جمله Damz، دیجی‌کالا و سایر فروشگاه‌ها.  
 **وضعیت:** قرارداد اجرایی فعلی.  
 **Base path:** `/api/v1`. آدرس کامل Sandbox و Production را از تیم BNPL بگیرید.  
 **مرجع نهایی اختلاف:** Route Registration، DTO و Use Caseهای فعلی BNPL؛ این سند جایگزین دو راهنمای قدیمی Internal و External است.
 
+> **دامنهٔ فاز ۶:** این راهنما برای Partner Online/POS است. لینک پرداخت مسیر جداگانهٔ مشتری با JWT عادی، بدون Terminal، OTP خرید یا Partner Verify است. به [راهنمای Frontend](../frontend/bnpl-frontend.fa.md) رجوع کنید. پذیرش محیط مشترک باز است.
+
 ## ۱. اصل قرارداد: یک مسیر برای همهٔ Partnerها
 
 در API تجاری **هیچ تقسیم‌بندی Internal/External برای Damz و Digikala وجود ندارد**. Backend همهٔ Partnerها از همان `/api/v1/partner/**` با `X-Terminal-Id` و `X-API-Key` استفاده می‌کند. مسیر قدیمی `/api/v1/internal/checkout-sessions` بخشی از قرارداد فعلی نیست. در Core ممکن است `InternalCheckoutSessionOrigin` یا Use Caseهای داخلی وجود داشته باشد؛ آن‌ها API مستقلی برای Merchantهای «داخلی» تعریف نمی‌کنند. Session ساخته‌شده با `CreatePartner` از origin مربوط به Partner Hosted Checkout استفاده می‌کند.
 
-آنچه میان فروشگاه‌ها فرق می‌کند **تنظیمات سروری Merchant/Branch و مجوزهای ترمینال** است؛ نه تشخیص داخلی یا خارجی بودن نام فروشگاه. تفاوت مهم `merchant_branch_profiles.offer_preparation_mode` در بخش ۶ توضیح داده شده است.
+آنچه میان فروشگاه‌ها فرق می‌کند **تنظیمات سروری Merchant/Outlet و کانال ترمینال** است؛ نه تشخیص داخلی یا خارجی بودن نام فروشگاه. در فاز ۵، `offer_preparation_mode` حذف شده است — Decision/Offer فقط پس از انتخاب CreditKind توسط مشتری در Hosted Checkout ساخته می‌شود. `POST /api/v1/checkout-decisions` در فاز ۵ **حذف** شده است؛ برای online و POS از Partner Checkout Session استفاده کنید.
 
 ### اصول مسئولیت‌ها
 
@@ -21,7 +23,7 @@
 2. **فروشگاه Merchant** لیست `credit_kinds[]` را به مشتری نشان می‌دهد و انتخاب را از طریق Backend با `PUT .../credit-kind` ثبت می‌کند.
 3. **Frontend Merchant** کاربر را فقط به `checkout_url` شفاف/opaque برمی‌گرداند؛ محصول را داخل Hosted انتخاب نمی‌کند.
 4. **Hosted Checkout BNPL** مسیرهای توکن عمومی را اجرا می‌کند و نمی‌تواند `credit_kind` انتخاب‌شده توسط Partner را عوض کند.
-5. **تکمیل سفارش** با Partner `POST .../verify` در وضعیت `verify_pending` و سپس Inquiry با `status=verified_by_merchant` قطعی است؛ Redirect مرورگر یا PSP کافی نیست و جایگزین Verify نیست.
+5. **تکمیل سفارش** با Partner `POST .../verify` در وضعیت `verify_pending` و سپس Inquiry با `status=completed` قطعی است؛ Redirect مرورگر یا PSP کافی نیست و جایگزین Verify نیست.
 6. اعمال fulfillment سمت Merchant باید **idempotent** باشد.
 
 ## ۲. نقشهٔ بازیگران و مسیرها
@@ -36,8 +38,8 @@ Merchant Backend -- X-Terminal-Id / X-API-Key --> BNPL /api/v1/partner/
 فروشگاه Merchant -- نمایش credit_kinds[] --> مشتری محصول را انتخاب می‌کند
           |
           +-- PUT /partner/checkout-sessions/{id}/credit-kind
-          |    body: {credit_kind, expected_evaluation_generation}
-          |    <-- kind؛ Offer فقط اگر mode=on_create
+          |    body: {credit_kind}
+          |    <-- preferred فقط؛ بدون Offer و بدون bump Generation
           |
 Merchant Frontend -- checkout_url --> BNPL Hosted Checkout
                                        |
@@ -60,7 +62,7 @@ Merchant Backend -- POST .../verify --> BNPL  (merchant_order_id؛ سپس Fulfil
 
 ### ۳.۱. دریافت Terminal Credentials
 
-پنل Merchant با احراز هویت Gateway و Permission `bnpl:merchant-terminals:manage:merchant` این APIها را دارد:
+پنل Merchant با احراز هویت Gateway و Permission `bnpl:merchantterminals:manage:merchant` این APIها را دارد:
 
 | Method | Endpoint | کاربرد |
 | --- | --- | --- |
@@ -75,9 +77,9 @@ Merchant Backend -- POST .../verify --> BNPL  (merchant_order_id؛ سپس Fulfil
 
 | Permission روی Terminal | عملیات |
 | --- | --- |
-| `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMerchant`) | Create، Select credit kind، Verify (`POST .../verify`) و Cancel |
-| `bnpl:checkout-sessions:read:merchant` | Inquiry |
-| `bnpl:checkout-return-destinations:manage:merchant` | پیکربندی Return Destination |
+| `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerchant`) | Create، Select credit kind، Verify (`POST .../verify`) و Cancel |
+| `bnpl:checkoutsessions:read:merchant` | Inquiry |
+| `bnpl:checkoutreturndestinations:manage:merchant` | پیکربندی Return Destination |
 
 تغییر/Rotate کلید به‌معنی اعطای Permission جدید نیست. `403` با کلید صحیح می‌تواند نشان‌دهندهٔ نبود Permission باشد.
 
@@ -118,9 +120,9 @@ X-API-Key: ...
 
 ### ۳.۴. Online Store و تنظیم شعبه
 
-برای Create، Merchant به `external_online_store_id` معتبر و متعلق به همان Merchant نیاز دارد. BNPL از این شناسه، Merchant Branch آنلاین و سیاست‌های آن را پیدا می‌کند؛ Merchant حق ندارد به‌جای آن `external_merchant_id` یا `external_branch_id` دلخواه بفرستد.
+برای Create، Merchant به `external_outlet_id` معتبر و متعلق به همان Merchant نیاز دارد. BNPL از این شناسه، Merchant Branch آنلاین و سیاست‌های آن را پیدا می‌کند؛ Merchant حق ندارد به‌جای آن `external_merchant_id` یا `external_outlet_id` دلخواه بفرستد.
 
-`offer_preparation_mode` روی **MerchantBranchProfile** است؛ Merchant آن را در بدنهٔ Create یا هدر Terminal انتخاب نمی‌کند. مقدار در زمان ساخت Session Snapshot می‌شود.
+`offer_preparation_mode` در فاز ۵ **حذف** شده است؛ در Create ارسال نکنید.
 
 ## ۴. فهرست API دقیق
 
@@ -128,12 +130,12 @@ X-API-Key: ...
 
 | Method | Path | Permission |
 | --- | --- | --- |
-| `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkout-sessions:create:merchant` |
-| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkout-sessions:create:merchant` |
-| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkout-sessions:read:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkout-sessions:create:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkout-sessions:create:merchant` |
-| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkout-return-destinations:manage:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkoutsessions:create:merchant` |
+| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkoutsessions:read:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkoutsessions:create:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkoutreturndestinations:manage:merchant` |
 
 API پیکربندی Webhook Destination برای Partner وجود ندارد.
 
@@ -142,7 +144,7 @@ API پیکربندی Webhook Destination برای Partner وجود ندارد.
 | Method | Path | رفتار |
 | --- | --- | --- |
 | `GET` | `/api/v1/checkout-sessions/{token}` | خواندن وضعیت/Offer امن و masked destination، بدون SMS و Side Effect |
-| `POST` | `/api/v1/checkout-sessions/{token}/start` | آماده‌کردن یا خواندن Offer؛ **بدون ارسال OTP** |
+| `PUT` | `/api/v1/checkout-sessions/{token}/selection` | انتخاب CreditKind مشتری ⇒ Decision/Offer |
 | `POST` | `/api/v1/checkout-sessions/{token}/otp` | درخواست/بازپخش SMS OTP برای `evaluation_generation` مشخص |
 | `POST` | `/api/v1/checkout-sessions/{token}/confirm` | اعتبارسنجی OTP و Confirm & Pay |
 | `GET` | `/api/v1/checkout-sessions/{token}/confirmation-status` | Poll خواندنی برای Confirm مبهم؛ **بدون ایجاد عملیات مالی** |
@@ -158,7 +160,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-فیلدهای درخواست مانند قبل (`external_online_store_id`, `merchant_order_id`, `idempotency_key?`, `customer_phone`, `return_destination`, مبلغ، ارز، ...). **`credit_kind` در Create پذیرفته یا انتخاب نمی‌شود.**
+فیلدهای درخواست مانند قبل (`external_outlet_id`, `merchant_order_id`, `idempotency_key?`, `customer_phone`, `return_destination`, مبلغ، ارز، ...). **`credit_kind` در Create پذیرفته یا انتخاب نمی‌شود.**
 
 HTTP: `201` جدید؛ `200` replay.
 
@@ -176,7 +178,7 @@ HTTP: `201` جدید؛ `200` replay.
       {
         "kind": "pay_in_installments",
         "available": true,
-        "repayment_plan": "pay_in_3",
+        "financing_plan": {"code": "pay_in_3", "version": 1, "installment_count": 3, "initial_payment_required": false},
         "installment_count": 3
       },
       {
@@ -200,10 +202,10 @@ HTTP: `201` جدید؛ `200` replay.
 | `kind` | `pay_in_installments` یا `pay_next_month` |
 | `available` | آیا UI باید این گزینه را برای این مبلغ/مشتری فعال کند |
 | `reason.code` / `reason.message` | علت غیرفعال بودن (پیام محلی‌سازی‌شده) |
-| `repayment_plan` | فقط برای اقساطی (`pay_in_3` / `pay_in_4`) |
+| `financing_plan` | طرح ثابتِ اختیاری: کد، نسخه، تعداد اقساط و نیاز به پرداخت اولیه؛ از تعداد اقساط کد نسازید. |
 | `installment_count` | طول سیاست (۱ برای ماهانه) |
 
-کدهای رایج (مقادیر واقعی runtime): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_BRANCH_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` برای نمایش محلی‌سازی می‌شود.)
+کدهای رایج (مقادیر واقعی runtime): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` برای نمایش محلی‌سازی می‌شود.)
 
 پیش‌نمایش فیلدهای پولی سطح حساب (`available_credit_minor` و سقف) را افشا نمی‌کند. Create **هرگز Offer آماده نمی‌کند**؛ `offer` روی Create غایب است. `evaluation_generation` از ۱ شروع می‌شود.
 
@@ -237,6 +239,9 @@ X-API-Key: ...
 
 اگر `offer.outcome=denied` به‌خاطر کمبود ظرفیت اعتبار باشد، فیلد `offer.available_credit_minor` هم برمی‌گردد تا UI Merchant بتواند کمبود اعتبار را توضیح دهد. برای رد شدن به‌خاطر سیاست (مثلاً collections یا محدودیت Merchant) این فیلد عمداً غایب است حتی اگر موجودی اعتبار مثبت باشد.
 
+
+
+> **جایگزینی فاز ۵:** `offer_preparation_mode` / `on_create` / `on_start` / Hosted `POST .../start` **حذف** شده‌اند. انتخاب مشتری `PUT .../selection` است. Partner `PUT .../credit-kind` فقط Preference است. جزئیات: [checkout-architecture.fa.md](../architecture/checkout-architecture.fa.md) و [bnpl-frontend.fa.md](../frontend/bnpl-frontend.fa.md) §۱۰. بخش‌هایی که هنوز START یا mode Offer را ذکر می‌کنند تاریخی‌اند.
 ## ۶. حالت‌های آماده‌سازی Offer بعد از dual-credit: `on_create` / `on_start`
 
 | رفتار | `on_create` | `on_start` |
@@ -291,9 +296,9 @@ X-API-Key: ...
 }
 ~~~
 
-وقتی `status=verified_by_merchant` باشد، Inquiry به‌جای `verification_deadline_at` فیلد `verified_at` را برمی‌گرداند. Inquiry وضعیت را **نمی‌نویسد**؛ ممکن است Session بازِ گذشته از Deadline را در پاسخ `expired` نشان دهد، بدون اینکه الزاماً همان لحظه State در DB تغییر کند. دسترسی به Session Merchant دیگر `404` است تا امکان Enumeration ایجاد نشود.
+وقتی `status=completed` باشد، Inquiry به‌جای `verification_deadline_at` فیلد `verified_at` را برمی‌گرداند. Inquiry وضعیت را **نمی‌نویسد**؛ ممکن است Session بازِ گذشته از Deadline را در پاسخ `expired` نشان دهد، بدون اینکه الزاماً همان لحظه State در DB تغییر کند. دسترسی به Session Merchant دیگر `404` است تا امکان Enumeration ایجاد نشود.
 
-پیش از Fulfill، دقیقاً این پنج مورد را با سفارش ذخیره‌شدهٔ Merchant تطبیق دهید: `checkout_session_id`، `merchant_order_id`، `amount_minor`، `currency` و `status == verified_by_merchant`. وقتی Inquiry هنوز `verify_pending` است، ابتدا Verify را صدا بزنید. عملیات Fulfill باید در DB خود Merchant Idempotent و اتمیک باشد.
+پیش از Fulfill، دقیقاً این پنج مورد را با سفارش ذخیره‌شدهٔ Merchant تطبیق دهید: `checkout_session_id`، `merchant_order_id`، `amount_minor`، `currency` و `status == completed`. وقتی Inquiry هنوز `verify_pending` است، ابتدا Verify را صدا بزنید. عملیات Fulfill باید در DB خود Merchant Idempotent و اتمیک باشد.
 
 ### وضعیت‌های Checkout برای Merchant
 
@@ -303,7 +308,7 @@ X-API-Key: ...
 | `confirming` | تأیید مشتری/آغاز عملیات در حال انجام | خیر |
 | `processing` | نتیجهٔ معتبر عملیات مالی هنوز در راه است | خیر |
 | `verify_pending` | موفقیت پایدار FC ثبت شده؛ Merchant باید قبل از Deadline Verify کند | خیر — Verify کنید |
-| `verified_by_merchant` | Merchant در پنجرهٔ Verify پذیرش کرده است | **بله، پس از تطبیق** |
+| `completed` | Merchant در پنجرهٔ Verify پذیرش کرده است | **بله، پس از تطبیق** |
 | `cancellation_pending` | پنجرهٔ Verify تمام شده (یا لغو در جریان است)؛ قابل Fulfill نیست | خیر |
 | `canceled` | لغوشده توسط مشتری یا Merchant | خیر |
 | `expired` | مهلت Checkout پایان یافته | خیر |
@@ -319,7 +324,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-در صورت مجاز بودن، `200` و `data` شامل `checkout_session_id`، `status=canceled` و `return_url` است. لغو Session از پیش `canceled` Idempotent است. فقط Checkout باز و قابل لغو را می‌توان لغو کرد؛ اگر Confirm/Payment شروع شده، نتیجه مبهم است یا Session در `verify_pending` است، درخواست می‌تواند `409 CONFLICT` بدهد. `verified_by_merchant`، `cancellation_pending`، `expired` و `unavailable` از این مسیر Partner قابل لغو نیستند. در Conflict، Inquiry کنید و پرداخت نامعلوم را «ناموفق» فرض نکنید.
+در صورت مجاز بودن، `200` و `data` شامل `checkout_session_id`، `status=canceled` و `return_url` است. لغو Session از پیش `canceled` Idempotent است. فقط Checkout باز و قابل لغو را می‌توان لغو کرد؛ اگر Confirm/Payment شروع شده، نتیجه مبهم است یا Session در `verify_pending` است، درخواست می‌تواند `409 CONFLICT` بدهد. `completed`، `cancellation_pending`، `expired` و `unavailable` از این مسیر Partner قابل لغو نیستند. در Conflict، Inquiry کنید و پرداخت نامعلوم را «ناموفق» فرض نکنید.
 
 ## ۱۰. Verify توسط Merchant — پذیرش صریح پس از موفقیت FC
 
@@ -332,7 +337,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-Permission: `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMerchant`).
+Permission: `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerchant`).
 
 ~~~json
 {
@@ -347,7 +352,7 @@ Permission: `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMer
   "data": {
     "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "merchant_order_id": "ORDER-1001",
-    "status": "verified_by_merchant",
+    "status": "completed",
     "verified_at": "2026-11-04T13:05:12Z"
   }
 }
@@ -358,13 +363,13 @@ Permission: `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMer
 | پنجره | **۳۰ دقیقه** از موفقیت پایدار FC؛ سیاست `checkout_merchant_verification/v1` |
 | منبع Deadline | `verification_deadline_at` ذخیره‌شده روی Session (Inquiry در `verify_pending` آن را برمی‌گرداند) |
 | Body | `merchant_order_id` الزامی و باید با Checkout مطابقت داشته باشد؛ حداکثر ۲۵۶ کاراکتر |
-| Idempotency | تکرار Verify برای Session از پیش `verified_by_merchant` با همان مالک و همان `merchant_order_id` رسید ذخیره‌شده را برمی‌گرداند |
+| Idempotency | تکرار Verify برای Session از پیش `completed` با همان مالک و همان `merchant_order_id` رسید ذخیره‌شده را برمی‌گرداند |
 | سفارش/وضعیت نادرست | Conflict — Inquiry کنید و Fulfill نکنید |
 | بعد از Deadline | Conflict (`verification_deadline_passed`) — Session در (یا به) `cancellation_pending` است |
 
 ### Job انقضای Verify
 
-Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ تقریبی `1m`، envهای `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) ردیف‌های `verify_pending` سررسیدشده را با **`verification_deadline_at` ذخیره‌شده** ادعا می‌کند و بدون Refund مشتری و بدون آزادسازی exposure اعتبار، آن‌ها را به `cancellation_pending` می‌برد. جبران مالی authoritative مسیر جداگانه‌ای دارد؛ پس از پایان پنجرهٔ Verify نباید Fulfill شود.
+Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ تقریبی `1m`، envهای `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) ردیف‌های `verify_pending` سررسیدشده را با **`verification_deadline_at` ذخیره‌شده** ادعا می‌کند و بدون Refund مشتری و بدون آزادسازی exposure اعتبار، آن‌ها را به `cancellation_pending` می‌برد. جبران مالی معتبر به تعویق افتاده و این وضعیت ممکن است باز بماند؛ پس از پایان پنجرهٔ Verify نباید Fulfill شود.
 
 ## ۱۱. Idempotency، Error و سناریوهای شکست
 
@@ -373,7 +378,7 @@ Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ �
 - اگر Create Timeout/قطع ارتباط داشت، **همان `idempotency_key` و همان مفاد تجاری** را دوباره بفرستید.
 - `idempotency_key` در **Body Create** است، نه Header `Idempotency-Key` مربوط به Provision ترمینال.
 - استفادهٔ دوباره از یک Key با شرایط تجاری یا `customer_phone` متفاوت، Conflict است. شماره Canonical توسط BNPL مقایسه می‌شود.
-- برای تلاش تازه پس از وضعیت Terminal ناموفق (`canceled`/`expired`/`unavailable`/`cancellation_pending`)، **Key جدید** بدهید. یک سفارش `verified_by_merchant` نباید Checkout تازه بگیرد.
+- برای تلاش تازه پس از وضعیت Terminal ناموفق (`canceled`/`expired`/`unavailable`/`cancellation_pending`)، **Key جدید** بدهید. یک سفارش `completed` نباید Checkout تازه بگیرد.
 - اگر یک Checkout فعال برای همان `merchant_order_id` وجود دارد، با Key جدید نباید عملیات پرداخت موازی برای همان سفارش بسازید؛ ابتدا وضعیت قبلی را تعیین تکلیف کنید.
 - Merchant باید Verify و Fulfill را Idempotent پردازش کند؛ پارامترهای Browser Return را سیگنال authoritative نداند.
 
@@ -426,12 +431,12 @@ Task زمان‌بندی‌شدهٔ `checkout_verification_expiry` (بازهٔ �
 | Confirm با OTP/Generation نادرست | رد یا درخواست Reconfirm، بدون نهایی‌سازی غیرمجاز |
 | Confirm Timeout | `confirmation-status` برای وضعیت؛ نه فرض Success |
 | Inquiry با `verify_pending` | فراخوانی Verify با `merchant_order_id` منطبق |
-| Verify دوبار با همان order id | رسید Idempotent با `verified_by_merchant` |
+| Verify دوبار با همان order id | رسید Idempotent با `completed` |
 | Verify بعد از Deadline | Conflict؛ `cancellation_pending`؛ بدون Fulfill |
 | فقط Browser Return | Pending، سپس Inquiry و Verify — هرگز Fulfill از Redirect |
 | Merchant Cancel همزمان با Confirm | ممکن است Conflict؛ Inquiry، بدون فرض لغو مالی |
 | Inquiry برای Session Merchant دیگر | `404` |
-| Session `verified_by_merchant` و Key جدید برای همان سفارش | عدم ایجاد Checkout دوم |
+| Session `completed` و Key جدید برای همان سفارش | عدم ایجاد Checkout دوم |
 | انقضای Session در حالی که Open است | `expired`، عدم Fulfillment |
 
 ## ۱۲. نمونهٔ عملی Backend Merchant
@@ -449,7 +454,7 @@ CREATE=$(curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions" \
   -H "X-Terminal-Id: $TERMINAL_ID" -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "external_online_store_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+    "external_outlet_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id":"ORDER-1001",
     "idempotency_key":"ORDER-1001-ATTEMPT-1",
     "customer_phone":"+989121234567",
@@ -493,11 +498,11 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 - [ ] Terminal Credential را از پنل گرفته و در Secret Manager ذخیره کرده است.
 - [ ] تمام Partner APIها را با دو Header ترمینال، در Backend و روی HTTPS صدا می‌زند.
 - [ ] Permissionهای ترمینال برای Create/Read/Verify/Return Destination روشن‌اند.
-- [ ] `external_online_store_id` و `return_destination` درست Provision شده‌اند.
+- [ ] `external_outlet_id` و `return_destination` درست Provision شده‌اند.
 - [ ] `customer_phone` در Create از منبع قابل اعتماد سفارش می‌آید؛ `customer_reference` هویت مشتری نیست.
 - [ ] حالت `on_create` و `on_start` را بدون hardcode کردن نوع Merchant تحمل می‌کند.
 - [ ] Idempotency Key/توکن/مبلغ/ارز سفارش را پایدار ذخیره می‌کند.
-- [ ] فقط با Partner Verify و Inquiry `verified_by_merchant` (با تطبیق کامل) سفارش را Fulfill می‌کند؛ Browser Return فقط UX است.
+- [ ] فقط با Partner Verify و Inquiry `completed` (با تطبیق کامل) سفارش را Fulfill می‌کند؛ Browser Return فقط UX است.
 - [ ] Verify را در `verify_pending` و قبل از `verification_deadline_at` با `merchant_order_id` منطبق صدا می‌زند.
 - [ ] Timeout Verify / `cancellation_pending` را غیرقابل Fulfill می‌داند و Success جعل نمی‌کند.
 - [ ] Retry و سناریوی Timeout و Return زودهنگام را پوشش می‌دهد.
@@ -521,7 +526,7 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 
 - آدرس API در Sandbox/Production و Origin صفحهٔ Hosted Checkout.
 - Terminal ID و روش تحویل امن API Key، مشخصات Merchant Panel و Provision.
-- `external_online_store_id`های واقعی و Mode هر Branch (`on_create` یا `on_start`).
+- `external_outlet_id`های واقعی و Mode هر Branch (`on_create` یا `on_start`).
 - Return URL و نام Destination مورد توافق.
 - اکانت‌های تست، شماره‌های مجاز تست OTP و دادهٔ آزمون مناسب محیط.
 - پنجرهٔ ۳۰ دقیقه‌ای Verify Merchant (`checkout_merchant_verification/v1`) و رفتار Job `checkout_verification_expiry`.
@@ -538,7 +543,7 @@ window.location.assign(checkout_url); // returned by BNPL; do not reconstruct
 | Terminal Auth و Permission | `middleware/partner_terminal_auth.go`؛ `merchantterminaluc/authenticate.go`؛ `merchantterminal/permissions.go` |
 | Terminal lifecycle | `merchantterminalrs/resource.go`؛ `merchantterminaluc/provision.go` |
 | Create، Schema و Offer | `checkoutsessionrs/create_partner.go`؛ `checkoutsessionrs/serdser.go`؛ `checkoutsessionrs/swagger_schema.go`؛ `checkoutsessionuc/create_partner.go`؛ `checkoutsessionuc/session.go` |
-| Mode و Customer Resolution | `model/merchant_branch_profile.go`؛ `checkoutsessionuc/external_prepare.go` |
+| Mode و Customer Resolution | `model/merchant_outlet.go`؛ `checkoutsessionuc/external_prepare.go` |
 | Hosted GET/START/OTP/Confirm/Status/Return | `checkoutsessionrs/hosted_external.go`؛ `checkoutsessionrs/request_otp.go`؛ `checkoutsessionrs/confirmation_status.go`؛ `checkoutsessionuc/external_start.go`؛ `checkoutsessionuc/external_otp_request.go` |
 | Inquiry/Cancel | `checkoutsessionuc/get_partner_status.go`؛ `checkoutsessionrs/cancel.go` |
 | Merchant Verify | `checkoutsessionrs/verify_by_merchant.go`؛ `checkoutsessionuc/verify_by_merchant.go`؛ `policy/checkoutverification/v1` |

@@ -10,6 +10,7 @@ import (
 	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
 	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment"
 	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/customer"
+	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant"
 	notificationext "github.com/parstis/bnpl-backend/pkg/adapter/external/notification"
 	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker"
@@ -17,6 +18,7 @@ import (
 	adapterhttpclient "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/httpclient"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
+	adapterpdf "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf"
 	taskadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	coretask "github.com/parstis/bnpl-backend/pkg/core/task"
@@ -44,6 +46,47 @@ func requireProductionIdentityAndNotification(cfg *Config) {
 	cfg.External.Notification.GRPC.Address = "127.0.0.1:50054"
 	cfg.External.Notification.GRPC.Timeout = time.Second
 	cfg.External.Notification.GRPC.ConnectionTimeout = 10 * time.Second
+}
+
+// requireProductionPaymentLinkResolveRateLimit enables public resolve rate
+// limiting with a Redis cache provider, as required in production.
+func requireProductionPaymentLinkResolveRateLimit(cfg *Config) {
+	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit = MerchantPaymentLinkResolveRateLimit{
+		Enabled:                 true,
+		RequestsPerWindow:       60,
+		Window:                  time.Minute,
+		ClientEnabled:           true,
+		ClientRequestsPerWindow: 120,
+		ClientWindow:            time.Minute,
+		TrustedProxyProof:       model.NewSecret("test-gateway-proof"),
+	}
+	cfg.Infrastructure.Cache.Provider = adaptercache.RedisProvider
+	cfg.Infrastructure.Cache.Redis.Addr = "127.0.0.1:6379"
+}
+
+// requireProductionMerchant configures Merchant gRPC + lifecycle topics required
+// when runtime.environment is production.
+func requireProductionMerchant(cfg *Config) {
+	cfg.External.Merchant = ExternalMerchant{
+		Provider: string(merchantext.GRPCProvider),
+		GRPC: ExternalMerchantGRPC{
+			Address:           "127.0.0.1:50055",
+			Timeout:           time.Second,
+			ConnectionTimeout: 10 * time.Second,
+			TLS: ExternalMerchantGRPCTLS{
+				CAFile:     "ca.crt",
+				CertFile:   "cert.crt",
+				KeyFile:    "key.pem",
+				ServerName: "merchant",
+			},
+		},
+	}
+	cfg.Infrastructure.Messaging.Kafka.Topics.MerchantLifecycle = "merchant.lifecycle.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Topics.MerchantOutletLifecycle = "merchant.outlet.lifecycle.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Topics.MerchantParticipationLifecycle = "merchant.business.line.participation.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Consumer.MerchantLifecycleTopic = "merchant.lifecycle.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Consumer.MerchantOutletLifecycleTopic = "merchant.outlet.lifecycle.events.v1"
+	cfg.Infrastructure.Messaging.Kafka.Consumer.MerchantParticipationLifecycleTopic = "merchant.business.line.participation.events.v1"
 }
 
 func enabledSagaExecutorTask(provider taskadapter.Provider) Task {
@@ -152,7 +195,7 @@ func validConfig() *Config {
 				ProcessingLeaseTimeout: time.Minute,
 			},
 			Installment: Installment{
-				MarkDueBatchSize:     100,
+				MarkDueBatchSize:       100,
 				MarkOverdueBatchSize:   100,
 				AssessLateFeeBatchSize: 100,
 			},
@@ -183,10 +226,13 @@ func validConfig() *Config {
 					{ID: "m1", Secret: model.NewSecret("dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=")},
 				},
 			},
-			PolicyAssignment: PolicyAssignment{
-				MobileHashPepperKeys: KeyEntries{
-					{ID: "v1", Secret: model.NewSecret("test-policy-assignment-mobile-hash-pepper-32b")},
+			MerchantPaymentLink: MerchantPaymentLink{
+				Rotation: MerchantPaymentLinkRotation{
+					DefaultGracePeriod: time.Hour,
+					MaxGracePeriod:     24 * time.Hour,
 				},
+				IssuanceDeliveryTTL: 24 * time.Hour,
+				ExpireBatchSize:     100,
 			},
 		},
 		Infrastructure: Infrastructure{
@@ -200,6 +246,12 @@ func validConfig() *Config {
 			Messaging:      Messaging{Provider: messaging.NoopProvider},
 			Task:           enabledSagaExecutorTask(taskadapter.InProcessProvider),
 			CircuitBreaker: CircuitBreaker{Provider: circuitbreaker.NoopProvider},
+			Renderer: Renderer{
+				Provider: adapterpdf.GotenbergProvider,
+				Gotenberg: RendererGotenberg{
+					BaseURL: "http://gotenberg:3000",
+				},
+			},
 		},
 		External: External{
 			CreditAssessment: ExternalCreditAssessment{
@@ -251,7 +303,7 @@ func hardenValidConfigForProductionBinary(cfg *Config) {
 				InstallmentPaymentReconciliationResults:          "installment.payment.reconciliation.results",
 				InstallmentPaymentReconciliationAcknowledgements: "installment.payment.reconciliation.acknowledgements",
 				NotificationSMSRequests:                          "notification.sms.requests",
-				NotificationCommands:                          "notification.commands.v1",
+				NotificationCommands:                             "notification.commands.v1",
 			},
 		},
 	}
@@ -262,6 +314,8 @@ func hardenValidConfigForProductionBinary(cfg *Config) {
 	cfg.External.FinancialCore.GRPC.Timeout = time.Second
 	cfg.External.FinancialCore.GRPC.ConnectionTimeout = 10 * time.Second
 	requireProductionIdentityAndNotification(cfg)
+	requireProductionMerchant(cfg)
+	requireProductionPaymentLinkResolveRateLimit(cfg)
 }
 
 func TestErrorReportingValidate(t *testing.T) {
@@ -366,12 +420,14 @@ func TestConfig_Validate_ProductionRequiresIssuanceScrub(t *testing.T) {
 				InstallmentPaymentReconciliationResults:          "installment.payment.reconciliation.results",
 				InstallmentPaymentReconciliationAcknowledgements: "installment.payment.reconciliation.acknowledgements",
 				NotificationSMSRequests:                          "notification.sms.requests",
-				NotificationCommands:                          "notification.commands.v1",
+				NotificationCommands:                             "notification.commands.v1",
 			},
 		},
 	}
 	cfg.Infrastructure.Task = enabledSagaExecutorTask(taskadapter.InProcessProvider)
 	cfg.Infrastructure.CircuitBreaker.Provider = circuitbreaker.GoBreakerProvider
+	requireProductionMerchant(cfg)
+	requireProductionPaymentLinkResolveRateLimit(cfg)
 	require.NoError(t, cfg.Validate())
 
 	cfg.Infrastructure.Task.Scheduled.MerchantTerminalIssuanceScrub.Enabled = false
@@ -417,12 +473,14 @@ func TestConfig_Validate_ProductionNoopGuards(t *testing.T) {
 				InstallmentPaymentReconciliationResults:          "installment.payment.reconciliation.results",
 				InstallmentPaymentReconciliationAcknowledgements: "installment.payment.reconciliation.acknowledgements",
 				NotificationSMSRequests:                          "notification.sms.requests",
-				NotificationCommands:                          "notification.commands.v1",
+				NotificationCommands:                             "notification.commands.v1",
 			},
 		},
 	}
 	cfg.Infrastructure.Task = enabledSagaExecutorTask(taskadapter.InProcessProvider)
 	cfg.Infrastructure.CircuitBreaker.Provider = circuitbreaker.GoBreakerProvider
+	requireProductionMerchant(cfg)
+	requireProductionPaymentLinkResolveRateLimit(cfg)
 
 	require.NoError(t, cfg.Validate())
 
@@ -445,13 +503,47 @@ func TestConfig_Validate_ProductionNoopGuards(t *testing.T) {
 			InstallmentPaymentReconciliationResults:          "installment.payment.reconciliation.results",
 			InstallmentPaymentReconciliationAcknowledgements: "installment.payment.reconciliation.acknowledgements",
 			NotificationSMSRequests:                          "notification.sms.requests",
-				NotificationCommands:                          "notification.commands.v1",
+			NotificationCommands:                             "notification.commands.v1",
 		},
 	}
 	cfg.Infrastructure.Task.Provider = taskadapter.NoopProvider
 	err = cfg.Validate()
 	require.Error(t, err)
 	require.Contains(t, err.Error(), `task provider "noop" is not allowed in production`)
+}
+
+func TestConfig_validatePaymentLinkResolveRateLimit_RequiresEnabledRedisInProduction(t *testing.T) {
+	t.Parallel()
+
+	cfg := validConfig()
+	cfg.Infrastructure.Cache.Provider = adaptercache.RedisProvider
+	cfg.Infrastructure.Cache.Redis.Addr = "127.0.0.1:6379"
+	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit = MerchantPaymentLinkResolveRateLimit{
+		Enabled:           false,
+		RequestsPerWindow: 60,
+		Window:            time.Minute,
+	}
+
+	err := cfg.validatePaymentLinkResolveRateLimit(model.ProductionRuntimeEnvironment)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "resolve_rate_limit.enabled must be true")
+
+	require.NoError(t, cfg.validatePaymentLinkResolveRateLimit(model.DevelopmentRuntimeEnvironment))
+
+	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit.Enabled = true
+	cfg.Infrastructure.Cache.Provider = adaptercache.NoopProvider
+
+	err = cfg.validatePaymentLinkResolveRateLimit(model.ProductionRuntimeEnvironment)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "noop")
+
+	cfg.Infrastructure.Cache.Provider = adaptercache.RedisProvider
+
+	err = cfg.validatePaymentLinkResolveRateLimit(model.ProductionRuntimeEnvironment)
+	require.ErrorContains(t, err, "resolve_rate_limit.client_enabled must be true")
+
+	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit.ClientEnabled = true
+	require.NoError(t, cfg.validatePaymentLinkResolveRateLimit(model.ProductionRuntimeEnvironment))
 }
 
 func TestConfig_Validate_PaymentReturnURLRequired(t *testing.T) {
@@ -494,7 +586,7 @@ func TestConfig_Validate_ProductionCircuitBreakerNoopForbidden(t *testing.T) {
 			InstallmentPaymentReconciliationResults:          "installment.payment.reconciliation.results",
 			InstallmentPaymentReconciliationAcknowledgements: "installment.payment.reconciliation.acknowledgements",
 			NotificationSMSRequests:                          "notification.sms.requests",
-				NotificationCommands:                          "notification.commands.v1",
+			NotificationCommands:                             "notification.commands.v1",
 		},
 	}
 	cfg.Infrastructure.Task = enabledSagaExecutorTask(taskadapter.InProcessProvider)
@@ -635,7 +727,7 @@ func TestConfig_Validate_ProductionFinancialCoreInsecureGRPCForbidden(t *testing
 				InstallmentPaymentReconciliationResults:          "installment.payment.reconciliation.results",
 				InstallmentPaymentReconciliationAcknowledgements: "installment.payment.reconciliation.acknowledgements",
 				NotificationSMSRequests:                          "notification.sms.requests",
-				NotificationCommands:                          "notification.commands.v1",
+				NotificationCommands:                             "notification.commands.v1",
 			},
 		},
 	}
@@ -705,7 +797,7 @@ func TestConfig_Validate_KafkaNewestInitialOffsetForbiddenInProduction(t *testin
 				InstallmentPaymentReconciliationResults:          "installment.payment.reconciliation.results",
 				InstallmentPaymentReconciliationAcknowledgements: "installment.payment.reconciliation.acknowledgements",
 				NotificationSMSRequests:                          "notification.sms.requests",
-				NotificationCommands:                          "notification.commands.v1",
+				NotificationCommands:                             "notification.commands.v1",
 			},
 			Consumer: Consumer{
 				InitialOffset:            "newest",
@@ -746,7 +838,7 @@ func TestConfig_Validate_KafkaNewestInitialOffsetRequiresExplicitAllow(t *testin
 				InstallmentPaymentReconciliationResults:          "installment.payment.reconciliation.results",
 				InstallmentPaymentReconciliationAcknowledgements: "installment.payment.reconciliation.acknowledgements",
 				NotificationSMSRequests:                          "notification.sms.requests",
-				NotificationCommands:                          "notification.commands.v1",
+				NotificationCommands:                             "notification.commands.v1",
 			},
 			Consumer: Consumer{InitialOffset: "newest"},
 		},
@@ -812,4 +904,62 @@ func TestTaskValidate_StandaloneProviderRejectsExecutionRouting(t *testing.T) {
 	err := taskCfg.validate(model.DevelopmentRuntimeEnvironment)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "must be empty when provider=inprocess")
+}
+
+func TestRendererValidate(t *testing.T) {
+	t.Parallel()
+
+	dev := model.DevelopmentRuntimeEnvironment
+	prod := model.ProductionRuntimeEnvironment
+
+	require.NoError(t, (Renderer{Provider: adapterpdf.NoopProvider}).validate(dev))
+	require.Error(t, (Renderer{Provider: adapterpdf.NoopProvider}).validate(prod))
+	require.Error(t, (Renderer{}).validate(dev))
+	require.Error(t, (Renderer{Provider: "unknown"}).validate(dev))
+
+	require.Error(t, (Renderer{Provider: adapterpdf.GotenbergProvider}).validate(dev))
+	require.Error(t, (Renderer{
+		Provider:  adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{BaseURL: "gotenberg:3000"},
+	}).validate(dev))
+	require.Error(t, (Renderer{
+		Provider:  adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{BaseURL: "http://gotenberg:3000/forms"},
+	}).validate(dev))
+	require.Error(t, (Renderer{
+		Provider: adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{
+			BaseURL: "http://gotenberg:3000",
+			Timeout: -time.Second,
+		},
+	}).validate(dev))
+	require.NoError(t, (Renderer{
+		Provider:  adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{BaseURL: "http://gotenberg:3000"},
+	}).validate(dev))
+	require.NoError(t, (Renderer{
+		Provider:  adapterpdf.GotenbergProvider,
+		Gotenberg: RendererGotenberg{BaseURL: "https://gotenberg.internal:3000/"},
+	}).validate(prod))
+}
+
+func TestMerchantPaymentLinkResolveRateLimit_ClientProofMustBeRendered(t *testing.T) {
+	t.Parallel()
+
+	cfg := MerchantPaymentLinkResolveRateLimit{
+		Enabled:                 true,
+		RequestsPerWindow:       60,
+		Window:                  time.Minute,
+		ClientEnabled:           true,
+		ClientRequestsPerWindow: 120,
+		ClientWindow:            time.Minute,
+	}
+
+	for _, proof := range []string{"", "  ", "__REQUIRED_PAYMENT_LINK_RESOLVE_PROXY_PROOF__"} {
+		cfg.TrustedProxyProof = model.NewSecret(proof)
+		require.ErrorContains(t, cfg.validate(), "a rendered secret is required")
+	}
+
+	cfg.TrustedProxyProof = model.NewSecret("synthetic-local-gateway-proof")
+	require.NoError(t, cfg.validate())
 }

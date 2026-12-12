@@ -10,11 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc"
 	"gopkg.in/yaml.v3"
 
 	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
+	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
 	fingerprinthmac "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/hmac"
 	secretboxadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/secretbox"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin"
 	"github.com/parstis/bnpl-backend/pkg/core/cache"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
@@ -26,19 +29,21 @@ import (
 	extcreditassessment "github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	extinstallmentpayment "github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	corehealth "github.com/parstis/bnpl-backend/pkg/core/health"
 	corehttpclient "github.com/parstis/bnpl-backend/pkg/core/httpclient"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/messaging"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	coreobjectstorage "github.com/parstis/bnpl-backend/pkg/core/objectstorage"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
+	corepdf "github.com/parstis/bnpl-backend/pkg/core/pdf"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
@@ -53,11 +58,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/healthcheckuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/outboxpublisheruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptexpirationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptreconciliationuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/sagaexecutoruc"
 )
 
@@ -267,7 +274,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 	pool repo.Pool,
 	checkoutSession repo.CheckoutSession,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	contract repo.Contract,
@@ -277,7 +284,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 	decisionRepo repo.Decision,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	checkoutPolicies *checkout.Registry,
-	policyAssignment repo.PolicyAssignment,
+	managedRuntime *policymanagementuc.Runtime,
 	decision *decisionuc.UseCase,
 	contractUC *contractuc.UseCase,
 	outbox repo.Outbox,
@@ -287,9 +294,13 @@ func (c *Config) NewCheckoutSessionUseCase(
 	customerResolver extcustomer.Resolver,
 	jurisdictions *domaincapability.Jurisdictions,
 	otpUC *otpusecase.UseCase,
+	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *checkoutsessionuc.ConfirmationSagaDefinition,
+	purchaseGate purchasegate.Decider,
 	observer checkoutsessionuc.Observer,
 ) (*checkoutsessionuc.UseCase, error) {
 	env, err := c.Runtime.ParsedEnvironment()
@@ -306,7 +317,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 		pool,
 		checkoutSession,
 		merchantProfile,
-		merchantBranchProfile,
+		merchantOutlet,
 		customerProfile,
 		creditAccount,
 		contract,
@@ -316,7 +327,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 		decisionRepo,
 		checkoutDecisionAllocation,
 		checkoutPolicies,
-		policyAssignment,
+		managedRuntime,
 		decision,
 		contractUC,
 		outbox,
@@ -329,9 +340,13 @@ func (c *Config) NewCheckoutSessionUseCase(
 		phoneCanonicalizer,
 		env,
 		otpUC,
+		reference,
+		versions,
+		paymentLinkAdmission,
 		confirmationSagaRepo,
 		confirmationSagaExecutor,
 		confirmationSagaDefinition,
+		purchaseGate,
 		observer,
 	)
 }
@@ -383,7 +398,10 @@ func (c *Config) NewMerchantTerminalSecretBox() (*secretboxadapter.Box, error) {
 func (c *Config) NewMerchantTerminalUseCase(
 	pool repo.Pool,
 	merchantProfile repo.MerchantProfile,
+	merchantOutlet repo.MerchantOutlet,
 	merchantTerminal repo.MerchantTerminal,
+	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	hasher fingerprint.Hasher,
 	box secretbox.Box,
 	clk clock.Clock,
@@ -391,10 +409,39 @@ func (c *Config) NewMerchantTerminalUseCase(
 	return c.Usecases.MerchantTerminal.newTerminalUseCase(
 		pool,
 		merchantProfile,
+		merchantOutlet,
 		merchantTerminal,
+		reference,
+		versions,
 		hasher,
 		box,
 		clk,
+	)
+}
+
+// NewMerchantPaymentLinkUseCase constructs the merchant payment-link use case.
+func (c *Config) NewMerchantPaymentLinkUseCase(
+	pool repo.Pool,
+	merchantProfile repo.MerchantProfile,
+	merchantOutlet repo.MerchantOutlet,
+	merchantPresence repo.MerchantPresence,
+	paymentLink repo.MerchantPaymentLink,
+	presence merchant.PresenceClient,
+	clk clock.Clock,
+	cacheStore cache.Cache,
+) (*merchantpaymentlinkuc.UseCase, error) {
+	rateLimitEnforcing := adaptercache.Provider(c.Infrastructure.Cache.Provider) != adaptercache.NoopProvider
+
+	return c.Usecases.MerchantPaymentLink.newPaymentLinkUseCase(
+		pool,
+		merchantProfile,
+		merchantOutlet,
+		merchantPresence,
+		paymentLink,
+		presence,
+		clk,
+		cacheStore,
+		rateLimitEnforcing,
 	)
 }
 
@@ -407,21 +454,26 @@ func (c *Config) NewDecisionUseCase(
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
+	merchantFinancingEligibility repo.MerchantFinancingEligibility,
+	merchantPurchaseChannelEligibility repo.MerchantPurchaseChannelEligibility,
+	financingPlan repo.FinancingPlan,
+	agreement repo.Agreement,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
-	policyAssignment repo.PolicyAssignment,
 	installment repo.Installment,
 	installmentCharge repo.InstallmentCharge,
 	outbox repo.Outbox,
 	clk clock.Clock,
 	fingerprintHasher fingerprint.Hasher,
 	checkoutPolicies *checkout.Registry,
-	defaultCheckoutPolicyRef policy.Ref,
 	idGenerator identifier.Generator,
 	jurisdictions domaincapability.OriginationJurisdictions,
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard decisionuc.NewCreditUsageGuard,
+	reference merchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
 	observer decisionuc.Observer,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*decisionuc.UseCase, error) {
 	return c.Usecases.Decision.newUseCase(
 		pool,
@@ -429,22 +481,27 @@ func (c *Config) NewDecisionUseCase(
 		customerProfile,
 		creditAccount,
 		merchantProfile,
-		merchantBranchProfile,
+		merchantOutlet,
+		merchantFinancingEligibility,
+		merchantPurchaseChannelEligibility,
+		financingPlan,
+		agreement,
 		checkoutDecisionAllocation,
-		policyAssignment,
 		installment,
 		installmentCharge,
 		outbox,
 		clk,
 		fingerprintHasher,
 		checkoutPolicies,
-		defaultCheckoutPolicyRef,
 		c.AuditEventsTopic(),
 		idGenerator,
 		jurisdictions,
 		businessMetrics,
 		newCreditUsageGuard,
+		reference,
+		versions,
 		observer,
+		managedRuntime,
 	)
 }
 
@@ -458,6 +515,7 @@ func (c *Config) NewInstallmentLifecycleUseCase(
 	idGenerator identifier.Generator,
 	businessMetrics coremetrics.BusinessMetrics,
 	observer installmentlifecycleuc.Observer,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*installmentlifecycleuc.UseCase, error) {
 	return c.Usecases.Installment.newLifecycleUseCase(
 		pool,
@@ -469,6 +527,7 @@ func (c *Config) NewInstallmentLifecycleUseCase(
 		idGenerator,
 		businessMetrics,
 		observer,
+		managedRuntime,
 	)
 }
 
@@ -482,6 +541,8 @@ func (c *Config) NewInstallmentRepaymentUseCase(
 	installmentCharge repo.InstallmentCharge,
 	paymentAttempt repo.PaymentAttempt,
 	outbox repo.Outbox,
+	businessPartnerObligation repo.BusinessPartnerObligation,
+	paymentAttemptPayer repo.PaymentAttemptPayer,
 	checkoutPaymentClient extcheckoutpayment.Client,
 	clk clock.Clock,
 	logger corelog.Logger,
@@ -497,6 +558,8 @@ func (c *Config) NewInstallmentRepaymentUseCase(
 		installmentCharge,
 		paymentAttempt,
 		outbox,
+		businessPartnerObligation,
+		paymentAttemptPayer,
 		checkoutPaymentClient,
 		clk,
 		logger,
@@ -542,6 +605,8 @@ func (c *Config) NewContractCancellationSagaDefinition(
 	creditAccount repo.CreditAccount,
 	client extcontractcancellation.Client,
 	clk clock.Clock,
+	merchantSettlement contractuc.MerchantSettlementPlanner,
+	customerProfile repo.CustomerProfile,
 ) (saga.Definition, error) {
 	return newCancellationSagaDefinition(
 		pool,
@@ -550,6 +615,8 @@ func (c *Config) NewContractCancellationSagaDefinition(
 		client,
 		clk,
 		c.Usecases.Sagas.ContractCancellation,
+		merchantSettlement,
+		customerProfile,
 	)
 }
 
@@ -586,6 +653,11 @@ func (c *Config) NewContractUseCase(
 	businessMetrics coremetrics.BusinessMetrics,
 	newCreditUsageGuard contractuc.NewCreditUsageGuard,
 	observer contractuc.Observer,
+	managedRuntime *policymanagementuc.Runtime,
+	merchantAdmission contractuc.MerchantAdmission,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
+	merchantSettlement contractuc.MerchantSettlementPlanner,
+	hostedCheckoutSync contractuc.HostedCheckoutSync,
 ) (*contractuc.UseCase, error) {
 	notificationCommandsTopic := strings.TrimSpace(c.Infrastructure.Messaging.Kafka.Topics.NotificationCommands)
 	if notificationCommandsTopic == "" {
@@ -622,6 +694,11 @@ func (c *Config) NewContractUseCase(
 		c.Usecases.Sagas.ContractCancellation,
 		newCreditUsageGuard,
 		observer,
+		managedRuntime,
+		merchantAdmission,
+		paymentLinkAdmission,
+		merchantSettlement,
+		hostedCheckoutSync,
 	)
 }
 
@@ -767,12 +844,16 @@ func (c *Config) NewCustomerCreditUseCase(
 	fingerprintHasher fingerprint.Hasher,
 	creditAssessmentClient extcreditassessment.Client,
 	customerResolver extcustomer.Resolver,
-	policyAssignment repo.PolicyAssignment,
-	initialLimitPolicies *initialcreditlimit.Registry,
-	defaultInitialLimitRef policy.Ref,
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,
 	observer customercredituc.Observer,
+	sharedCredit repo.SharedCredit,
+	creditAllocation repo.CreditAllocation,
+	logger corelog.Logger,
+	purchaseGate purchasegate.Decider,
+	orgGuarantee purchasegate.OrganizationalGuarantee,
+	creditOwners repo.CreditOwner,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*customercredituc.UseCase, error) {
 	return c.Usecases.CustomerCredit.newUseCase(
 		pool,
@@ -787,13 +868,17 @@ func (c *Config) NewCustomerCreditUseCase(
 		fingerprintHasher,
 		creditAssessmentClient,
 		customerResolver,
-		policyAssignment,
-		initialLimitPolicies,
-		defaultInitialLimitRef,
 		c.AuditEventsTopic(),
 		idGenerator,
 		collectionsPolicy,
 		observer,
+		sharedCredit,
+		creditAllocation,
+		logger,
+		purchaseGate,
+		orgGuarantee,
+		creditOwners,
+		managedRuntime,
 	)
 }
 
@@ -881,8 +966,8 @@ func (c *Config) NewMessagingHealthInfrastructure() (messaging.Health, error) {
 }
 
 // NewTraceInfrastructure constructs the configured tracing provider.
-func (c *Config) NewTraceInfrastructure() (trace.Provider, error) {
-	return c.Infrastructure.Trace.newTraceInfrastructure()
+func (c *Config) NewTraceInfrastructure(ctx context.Context) (trace.Provider, error) {
+	return c.Infrastructure.Trace.newTraceInfrastructure(ctx, c.Runtime.Environment)
 }
 
 // NewSystemClockInfrastructure constructs the configured clock adapter.
@@ -918,8 +1003,13 @@ func (c *Config) NewHTTPClientInfrastructure(
 	clk clock.Clock,
 	logger corelog.Logger,
 	metrics coremetrics.OutboundHTTPMetrics,
+	provider trace.Provider,
 ) (corehttpclient.Client, error) {
-	return c.Infrastructure.HTTPClient.newHTTPClientInfrastructure(clk, logger, metrics)
+	var wrap func(http.RoundTripper) http.RoundTripper
+	if p, ok := provider.(adaptertrace.Instrumentation); ok {
+		wrap = p.WrapHTTPTransport
+	}
+	return c.Infrastructure.HTTPClient.newHTTPClientInfrastructure(clk, logger, metrics, wrap)
 }
 
 // MetricsServerEnabled reports whether the dedicated metrics scrape server should start.
@@ -947,6 +1037,17 @@ func (c *Config) NewObjectStorageInfrastructure() (coreobjectstorage.Store, erro
 	return c.Infrastructure.ObjectStorage.newObjectStorageInfrastructure()
 }
 
+// NewPDFRendererInfrastructure constructs the configured HTML-to-PDF renderer.
+//
+// breaker and logger are required when provider is gotenberg; the noop
+// provider ignores them. Validation already rejected noop in production.
+func (c *Config) NewPDFRendererInfrastructure(
+	breaker circuitbreaker.CircuitBreaker,
+	logger corelog.Logger,
+) (corepdf.Renderer, error) {
+	return c.Infrastructure.Renderer.newPDFRendererInfrastructure(breaker, logger)
+}
+
 // NewMessagingPublisherInfrastructure constructs the configured publisher adapter.
 func (c *Config) NewMessagingPublisherInfrastructure() (messaging.Publisher, error) {
 	return c.Infrastructure.Messaging.newPublisherInfrastructure()
@@ -958,7 +1059,12 @@ func (c *Config) NewMessagingSubscriberInfrastructure(
 	publisher messaging.Publisher,
 	consumerHealth corehealth.ConsumerStateWriter,
 ) (messaging.Subscriber, error) {
-	return c.Infrastructure.Messaging.newSubscriberInfrastructureWithConsumer(logger, publisher, consumerHealth)
+	return c.Infrastructure.Messaging.newSubscriberInfrastructureWithConsumer(
+		logger,
+		publisher,
+		consumerHealth,
+		c.ActiveConsumerSubscriptionTopics(),
+	)
 }
 
 // NewTaskInfrastructure validates and constructs the configured task runtime adapter.
@@ -1055,8 +1161,9 @@ func (c *Config) GetInstallmentPaymentReconciliationAcknowledgementsTopic() stri
 func (c *Config) NewExternalCheckoutPaymentClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger corelog.Logger,
+	options ...grpc.DialOption,
 ) (extcheckoutpayment.Client, io.Closer, error) {
-	return c.External.FinancialCore.newExternalCheckoutPaymentClient(breaker, logger)
+	return c.External.FinancialCore.newExternalCheckoutPaymentClient(breaker, logger, options...)
 }
 
 // NewExternalInstallmentPaymentClient constructs the configured Financial Core installment payment client.

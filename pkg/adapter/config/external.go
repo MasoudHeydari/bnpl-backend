@@ -7,6 +7,8 @@ import (
 	"io"
 	"time"
 
+	"google.golang.org/grpc"
+
 	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
 	botmessagebale "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage/bale"
 	botmessagenoop "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage/noop"
@@ -42,6 +44,13 @@ type External struct {
 	// Customer configures the Customer Reference Service integration used by
 	// Partner checkout for mobile → external customer_id resolution.
 	Customer ExternalCustomer `yaml:"customer"`
+
+	// Merchant configures private Merchant participation RPCs.
+	Merchant ExternalMerchant `yaml:"merchant"`
+
+	// IdentityOrganization configures the Identity Service organization
+	// reference used to validate business partners.
+	IdentityOrganization ExternalIdentityOrganization `yaml:"identity_organization"`
 
 	// Notification configures the Notification Service integration used by
 	// hosted external checkout OTP submission.
@@ -231,6 +240,9 @@ type ExternalFinancialCore struct {
 
 	// GRPC configures the Financial Core gRPC client.
 	GRPC ExternalFinancialCoreGRPC `yaml:"grpc"`
+
+	// MerchantSettlement selects the merchant settlement payout adapter.
+	MerchantSettlement ExternalFinancialCoreMerchantSettlement `yaml:"merchant_settlement"`
 }
 
 // ExternalFinancialCoreNoop holds noop provider settings.
@@ -277,6 +289,7 @@ type ExternalFinancialCoreGRPCTLS struct {
 func (e ExternalFinancialCore) newExternalCheckoutPaymentClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger corelog.Logger,
+	options ...grpc.DialOption,
 ) (extcheckoutpayment.Client, io.Closer, error) {
 	const op = "config.ExternalFinancialCore.newExternalCheckoutPaymentClient"
 
@@ -284,7 +297,7 @@ func (e ExternalFinancialCore) newExternalCheckoutPaymentClient(
 
 	switch provider {
 	case checkoutpaymentext.GRPCProvider:
-		return e.newGRPCExternalCheckoutPaymentClient(breaker, logger)
+		return e.newGRPCExternalCheckoutPaymentClient(breaker, logger, options...)
 
 	case checkoutpaymentext.NoopProvider:
 		return checkoutpaymentnoop.New(), nil, nil
@@ -297,6 +310,7 @@ func (e ExternalFinancialCore) newExternalCheckoutPaymentClient(
 func (e ExternalFinancialCore) newGRPCExternalCheckoutPaymentClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger corelog.Logger,
+	options ...grpc.DialOption,
 ) (extcheckoutpayment.Client, io.Closer, error) {
 	const op = "config.ExternalFinancialCore.newGRPCExternalCheckoutPaymentClient"
 
@@ -309,7 +323,7 @@ func (e ExternalFinancialCore) newGRPCExternalCheckoutPaymentClient(
 		CertFile:   e.GRPC.TLS.CertFile,
 		KeyFile:    e.GRPC.TLS.KeyFile,
 		ServerName: e.GRPC.TLS.ServerName,
-	})
+	}, options...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: initialize external financial core grpc client: %w", op, err)
 	}

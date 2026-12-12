@@ -408,8 +408,8 @@ func (_c *InstallmentTxQueryer_CountUnpaidByCustomerID_Call) RunAndReturn(run fu
 }
 
 // Create provides a mock function for the type InstallmentTxQueryer
-func (_mock *InstallmentTxQueryer) Create(ctx context.Context, decisionID model.DecisionID, contractID *model.ContractID, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantBranchProfileID *model.MerchantBranchProfileID, installmentOrder int, currency model.Currency, principalAmountMinor uint64, upfrontAmountMinor uint64, baseFeeAmountMinor uint64, totalAmountMinor uint64, dueAt time.Time, gracePeriodDays uint, collectionsPolicyID string, collectionsPolicyVersion string, collectionsDefaultAfterDays uint, status model.InstallmentStatus, paidAmountMinor uint64, paidAt *time.Time, createdAt time.Time, updatedAt time.Time) (model.Installment, error) {
-	ret := _mock.Called(ctx, decisionID, contractID, customerID, merchantProfileID, merchantBranchProfileID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)
+func (_mock *InstallmentTxQueryer) Create(ctx context.Context, decisionID model.DecisionID, contractID *model.ContractID, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, installmentOrder int, currency model.Currency, principalAmountMinor uint64, upfrontAmountMinor uint64, baseFeeAmountMinor uint64, totalAmountMinor uint64, dueAt time.Time, gracePeriodDays uint, collectionsPolicyID string, collectionsPolicyVersion string, collectionsDefaultAfterDays uint, status model.InstallmentStatus, paidAmountMinor uint64, paidAt *time.Time, createdAt time.Time, updatedAt time.Time) (model.Installment, error) {
+	ret := _mock.Called(ctx, decisionID, contractID, customerID, merchantProfileID, merchantOutletID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
@@ -417,16 +417,16 @@ func (_mock *InstallmentTxQueryer) Create(ctx context.Context, decisionID model.
 
 	var r0 model.Installment
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, *model.ContractID, model.CustomerID, model.MerchantProfileID, *model.MerchantBranchProfileID, int, model.Currency, uint64, uint64, uint64, uint64, time.Time, uint, string, string, uint, model.InstallmentStatus, uint64, *time.Time, time.Time, time.Time) (model.Installment, error)); ok {
-		return returnFunc(ctx, decisionID, contractID, customerID, merchantProfileID, merchantBranchProfileID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, *model.ContractID, model.CustomerID, model.MerchantProfileID, *model.MerchantOutletID, int, model.Currency, uint64, uint64, uint64, uint64, time.Time, uint, string, string, uint, model.InstallmentStatus, uint64, *time.Time, time.Time, time.Time) (model.Installment, error)); ok {
+		return returnFunc(ctx, decisionID, contractID, customerID, merchantProfileID, merchantOutletID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, *model.ContractID, model.CustomerID, model.MerchantProfileID, *model.MerchantBranchProfileID, int, model.Currency, uint64, uint64, uint64, uint64, time.Time, uint, string, string, uint, model.InstallmentStatus, uint64, *time.Time, time.Time, time.Time) model.Installment); ok {
-		r0 = returnFunc(ctx, decisionID, contractID, customerID, merchantProfileID, merchantBranchProfileID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID, *model.ContractID, model.CustomerID, model.MerchantProfileID, *model.MerchantOutletID, int, model.Currency, uint64, uint64, uint64, uint64, time.Time, uint, string, string, uint, model.InstallmentStatus, uint64, *time.Time, time.Time, time.Time) model.Installment); ok {
+		r0 = returnFunc(ctx, decisionID, contractID, customerID, merchantProfileID, merchantOutletID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)
 	} else {
 		r0 = ret.Get(0).(model.Installment)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, *model.ContractID, model.CustomerID, model.MerchantProfileID, *model.MerchantBranchProfileID, int, model.Currency, uint64, uint64, uint64, uint64, time.Time, uint, string, string, uint, model.InstallmentStatus, uint64, *time.Time, time.Time, time.Time) error); ok {
-		r1 = returnFunc(ctx, decisionID, contractID, customerID, merchantProfileID, merchantBranchProfileID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID, *model.ContractID, model.CustomerID, model.MerchantProfileID, *model.MerchantOutletID, int, model.Currency, uint64, uint64, uint64, uint64, time.Time, uint, string, string, uint, model.InstallmentStatus, uint64, *time.Time, time.Time, time.Time) error); ok {
+		r1 = returnFunc(ctx, decisionID, contractID, customerID, merchantProfileID, merchantOutletID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -444,7 +444,7 @@ type InstallmentTxQueryer_Create_Call struct {
 //   - contractID *model.ContractID
 //   - customerID model.CustomerID
 //   - merchantProfileID model.MerchantProfileID
-//   - merchantBranchProfileID *model.MerchantBranchProfileID
+//   - merchantOutletID *model.MerchantOutletID
 //   - installmentOrder int
 //   - currency model.Currency
 //   - principalAmountMinor uint64
@@ -461,11 +461,11 @@ type InstallmentTxQueryer_Create_Call struct {
 //   - paidAt *time.Time
 //   - createdAt time.Time
 //   - updatedAt time.Time
-func (_e *InstallmentTxQueryer_Expecter) Create(ctx any, decisionID any, contractID any, customerID any, merchantProfileID any, merchantBranchProfileID any, installmentOrder any, currency any, principalAmountMinor any, upfrontAmountMinor any, baseFeeAmountMinor any, totalAmountMinor any, dueAt any, gracePeriodDays any, collectionsPolicyID any, collectionsPolicyVersion any, collectionsDefaultAfterDays any, status any, paidAmountMinor any, paidAt any, createdAt any, updatedAt any) *InstallmentTxQueryer_Create_Call {
-	return &InstallmentTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, decisionID, contractID, customerID, merchantProfileID, merchantBranchProfileID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)}
+func (_e *InstallmentTxQueryer_Expecter) Create(ctx any, decisionID any, contractID any, customerID any, merchantProfileID any, merchantOutletID any, installmentOrder any, currency any, principalAmountMinor any, upfrontAmountMinor any, baseFeeAmountMinor any, totalAmountMinor any, dueAt any, gracePeriodDays any, collectionsPolicyID any, collectionsPolicyVersion any, collectionsDefaultAfterDays any, status any, paidAmountMinor any, paidAt any, createdAt any, updatedAt any) *InstallmentTxQueryer_Create_Call {
+	return &InstallmentTxQueryer_Create_Call{Call: _e.mock.On("Create", ctx, decisionID, contractID, customerID, merchantProfileID, merchantOutletID, installmentOrder, currency, principalAmountMinor, upfrontAmountMinor, baseFeeAmountMinor, totalAmountMinor, dueAt, gracePeriodDays, collectionsPolicyID, collectionsPolicyVersion, collectionsDefaultAfterDays, status, paidAmountMinor, paidAt, createdAt, updatedAt)}
 }
 
-func (_c *InstallmentTxQueryer_Create_Call) Run(run func(ctx context.Context, decisionID model.DecisionID, contractID *model.ContractID, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantBranchProfileID *model.MerchantBranchProfileID, installmentOrder int, currency model.Currency, principalAmountMinor uint64, upfrontAmountMinor uint64, baseFeeAmountMinor uint64, totalAmountMinor uint64, dueAt time.Time, gracePeriodDays uint, collectionsPolicyID string, collectionsPolicyVersion string, collectionsDefaultAfterDays uint, status model.InstallmentStatus, paidAmountMinor uint64, paidAt *time.Time, createdAt time.Time, updatedAt time.Time)) *InstallmentTxQueryer_Create_Call {
+func (_c *InstallmentTxQueryer_Create_Call) Run(run func(ctx context.Context, decisionID model.DecisionID, contractID *model.ContractID, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, installmentOrder int, currency model.Currency, principalAmountMinor uint64, upfrontAmountMinor uint64, baseFeeAmountMinor uint64, totalAmountMinor uint64, dueAt time.Time, gracePeriodDays uint, collectionsPolicyID string, collectionsPolicyVersion string, collectionsDefaultAfterDays uint, status model.InstallmentStatus, paidAmountMinor uint64, paidAt *time.Time, createdAt time.Time, updatedAt time.Time)) *InstallmentTxQueryer_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -487,9 +487,9 @@ func (_c *InstallmentTxQueryer_Create_Call) Run(run func(ctx context.Context, de
 		if args[4] != nil {
 			arg4 = args[4].(model.MerchantProfileID)
 		}
-		var arg5 *model.MerchantBranchProfileID
+		var arg5 *model.MerchantOutletID
 		if args[5] != nil {
-			arg5 = args[5].(*model.MerchantBranchProfileID)
+			arg5 = args[5].(*model.MerchantOutletID)
 		}
 		var arg6 int
 		if args[6] != nil {
@@ -588,7 +588,7 @@ func (_c *InstallmentTxQueryer_Create_Call) Return(installment model.Installment
 	return _c
 }
 
-func (_c *InstallmentTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, decisionID model.DecisionID, contractID *model.ContractID, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantBranchProfileID *model.MerchantBranchProfileID, installmentOrder int, currency model.Currency, principalAmountMinor uint64, upfrontAmountMinor uint64, baseFeeAmountMinor uint64, totalAmountMinor uint64, dueAt time.Time, gracePeriodDays uint, collectionsPolicyID string, collectionsPolicyVersion string, collectionsDefaultAfterDays uint, status model.InstallmentStatus, paidAmountMinor uint64, paidAt *time.Time, createdAt time.Time, updatedAt time.Time) (model.Installment, error)) *InstallmentTxQueryer_Create_Call {
+func (_c *InstallmentTxQueryer_Create_Call) RunAndReturn(run func(ctx context.Context, decisionID model.DecisionID, contractID *model.ContractID, customerID model.CustomerID, merchantProfileID model.MerchantProfileID, merchantOutletID *model.MerchantOutletID, installmentOrder int, currency model.Currency, principalAmountMinor uint64, upfrontAmountMinor uint64, baseFeeAmountMinor uint64, totalAmountMinor uint64, dueAt time.Time, gracePeriodDays uint, collectionsPolicyID string, collectionsPolicyVersion string, collectionsDefaultAfterDays uint, status model.InstallmentStatus, paidAmountMinor uint64, paidAt *time.Time, createdAt time.Time, updatedAt time.Time) (model.Installment, error)) *InstallmentTxQueryer_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -883,6 +883,78 @@ func (_c *InstallmentTxQueryer_GetByID_Call) RunAndReturn(run func(ctx context.C
 	return _c
 }
 
+// HasDueUnpaidForCreditOwner provides a mock function for the type InstallmentTxQueryer
+func (_mock *InstallmentTxQueryer) HasDueUnpaidForCreditOwner(ctx context.Context, requestingCustomer model.CustomerID, asOf time.Time) (bool, error) {
+	ret := _mock.Called(ctx, requestingCustomer, asOf)
+
+	if len(ret) == 0 {
+		panic("no return value specified for HasDueUnpaidForCreditOwner")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CustomerID, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, requestingCustomer, asOf)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CustomerID, time.Time) bool); ok {
+		r0 = returnFunc(ctx, requestingCustomer, asOf)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.CustomerID, time.Time) error); ok {
+		r1 = returnFunc(ctx, requestingCustomer, asOf)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'HasDueUnpaidForCreditOwner'
+type InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call struct {
+	*mock.Call
+}
+
+// HasDueUnpaidForCreditOwner is a helper method to define mock.On call
+//   - ctx context.Context
+//   - requestingCustomer model.CustomerID
+//   - asOf time.Time
+func (_e *InstallmentTxQueryer_Expecter) HasDueUnpaidForCreditOwner(ctx any, requestingCustomer any, asOf any) *InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call {
+	return &InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call{Call: _e.mock.On("HasDueUnpaidForCreditOwner", ctx, requestingCustomer, asOf)}
+}
+
+func (_c *InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call) Run(run func(ctx context.Context, requestingCustomer model.CustomerID, asOf time.Time)) *InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.CustomerID
+		if args[1] != nil {
+			arg1 = args[1].(model.CustomerID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call) Return(b bool, err error) *InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call) RunAndReturn(run func(ctx context.Context, requestingCustomer model.CustomerID, asOf time.Time) (bool, error)) *InstallmentTxQueryer_HasDueUnpaidForCreditOwner_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListByContractID provides a mock function for the type InstallmentTxQueryer
 func (_mock *InstallmentTxQueryer) ListByContractID(ctx context.Context, contractID model.ContractID) ([]model.Installment, error) {
 	ret := _mock.Called(ctx, contractID)
@@ -1167,6 +1239,74 @@ func (_c *InstallmentTxQueryer_ListCollectionsObligationsByCustomerID_Call) RunA
 	return _c
 }
 
+// ListCollectionsObligationsForCreditOwner provides a mock function for the type InstallmentTxQueryer
+func (_mock *InstallmentTxQueryer) ListCollectionsObligationsForCreditOwner(ctx context.Context, requestingCustomer model.CustomerID) ([]repo.CollectionsObligation, error) {
+	ret := _mock.Called(ctx, requestingCustomer)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListCollectionsObligationsForCreditOwner")
+	}
+
+	var r0 []repo.CollectionsObligation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CustomerID) ([]repo.CollectionsObligation, error)); ok {
+		return returnFunc(ctx, requestingCustomer)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.CustomerID) []repo.CollectionsObligation); ok {
+		r0 = returnFunc(ctx, requestingCustomer)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]repo.CollectionsObligation)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.CustomerID) error); ok {
+		r1 = returnFunc(ctx, requestingCustomer)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListCollectionsObligationsForCreditOwner'
+type InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call struct {
+	*mock.Call
+}
+
+// ListCollectionsObligationsForCreditOwner is a helper method to define mock.On call
+//   - ctx context.Context
+//   - requestingCustomer model.CustomerID
+func (_e *InstallmentTxQueryer_Expecter) ListCollectionsObligationsForCreditOwner(ctx any, requestingCustomer any) *InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call {
+	return &InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call{Call: _e.mock.On("ListCollectionsObligationsForCreditOwner", ctx, requestingCustomer)}
+}
+
+func (_c *InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call) Run(run func(ctx context.Context, requestingCustomer model.CustomerID)) *InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.CustomerID
+		if args[1] != nil {
+			arg1 = args[1].(model.CustomerID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call) Return(collectionsObligations []repo.CollectionsObligation, err error) *InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call {
+	_c.Call.Return(collectionsObligations, err)
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call) RunAndReturn(run func(ctx context.Context, requestingCustomer model.CustomerID) ([]repo.CollectionsObligation, error)) *InstallmentTxQueryer_ListCollectionsObligationsForCreditOwner_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListDueUnpaidByCustomerID provides a mock function for the type InstallmentTxQueryer
 func (_mock *InstallmentTxQueryer) ListDueUnpaidByCustomerID(ctx context.Context, customerID model.CustomerID, asOf time.Time) ([]model.Installment, error) {
 	ret := _mock.Called(ctx, customerID, asOf)
@@ -1403,6 +1543,74 @@ func (_c *InstallmentTxQueryer_ListReminderCandidatePage_Call) Return(reminderCa
 }
 
 func (_c *InstallmentTxQueryer_ListReminderCandidatePage_Call) RunAndReturn(run func(ctx context.Context, dueAtFrom time.Time, dueAtTo time.Time, businessDate time.Time, afterCustomerID model.CustomerID, customerLimit int, businessTimezone string) ([]repo.ReminderCandidate, error)) *InstallmentTxQueryer_ListReminderCandidatePage_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListUnpaidByContractIDs provides a mock function for the type InstallmentTxQueryer
+func (_mock *InstallmentTxQueryer) ListUnpaidByContractIDs(ctx context.Context, contractIDs []model.ContractID) ([]model.Installment, error) {
+	ret := _mock.Called(ctx, contractIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListUnpaidByContractIDs")
+	}
+
+	var r0 []model.Installment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.ContractID) ([]model.Installment, error)); ok {
+		return returnFunc(ctx, contractIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []model.ContractID) []model.Installment); ok {
+		r0 = returnFunc(ctx, contractIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.Installment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []model.ContractID) error); ok {
+		r1 = returnFunc(ctx, contractIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// InstallmentTxQueryer_ListUnpaidByContractIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListUnpaidByContractIDs'
+type InstallmentTxQueryer_ListUnpaidByContractIDs_Call struct {
+	*mock.Call
+}
+
+// ListUnpaidByContractIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - contractIDs []model.ContractID
+func (_e *InstallmentTxQueryer_Expecter) ListUnpaidByContractIDs(ctx any, contractIDs any) *InstallmentTxQueryer_ListUnpaidByContractIDs_Call {
+	return &InstallmentTxQueryer_ListUnpaidByContractIDs_Call{Call: _e.mock.On("ListUnpaidByContractIDs", ctx, contractIDs)}
+}
+
+func (_c *InstallmentTxQueryer_ListUnpaidByContractIDs_Call) Run(run func(ctx context.Context, contractIDs []model.ContractID)) *InstallmentTxQueryer_ListUnpaidByContractIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].([]model.ContractID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_ListUnpaidByContractIDs_Call) Return(installments []model.Installment, err error) *InstallmentTxQueryer_ListUnpaidByContractIDs_Call {
+	_c.Call.Return(installments, err)
+	return _c
+}
+
+func (_c *InstallmentTxQueryer_ListUnpaidByContractIDs_Call) RunAndReturn(run func(ctx context.Context, contractIDs []model.ContractID) ([]model.Installment, error)) *InstallmentTxQueryer_ListUnpaidByContractIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -108,20 +108,20 @@ because its checksums differ.
 
 ## Merchant selling points and purchase sources
 
-`merchant_profiles` represents the merchant business identity and is intentionally channel-neutral. A merchant may operate only physical locations, only online storefronts, or both.
+`merchant_profiles` represents the merchant business identity and is intentionally channel-neutral. Financing configuration (funding, settlement, currencies, risk, amount, tenure) lives on the merchant profile. A merchant may operate physical locations, virtual/online surfaces, or both.
 
-`merchant_branch_profiles` represents a merchant selling point. `branch_type` is either `physical` or `online`; the branch-level funding, settlement, currency, risk, amount, and tenure overrides apply uniformly to both kinds of selling point.
+`merchant_outlets` represents a merchant selling point. Outlets declare one or more `presences` (`PHYSICAL` and/or `VIRTUAL`); presence is not exclusive. Outlets inherit financing from the parent merchant and may carry outlet-scoped operational settings such as `offer_preparation_mode` and `jurisdiction`.
 
-Purchase-source identifiers are normalized into dedicated mapping tables:
+Purchase-source resolution:
 
-| Table | Purpose | Resolution rule |
+| Path | Purpose | Resolution rule |
 | --- | --- | --- |
-| `merchant_pos_terminals` | Maps a unique external `pos_gps_id` to a physical selling point | Enabled mapping + `branch_type=physical` |
-| `merchant_online_stores` | Maps a unique external `online_store_id` to an online selling point | Enabled mapping + `branch_type=online` |
+| `merchant_pos_terminals` | Maps a unique external `pos_gps_id` to an outlet | Enabled mapping + outlet has `PHYSICAL` presence |
+| Online `external_outlet_id` | Addresses a virtual/online outlet directly | Active outlet with `VIRTUAL` presence |
 
-This keeps a POS terminal or online storefront separate from branch policy. One physical selling point may own multiple POS terminals, and a merchant may expose multiple online selling points/storefronts. An online-only merchant simply has no physical selling point.
+One physical outlet may own multiple POS terminals. Partner return destinations and partner terminals are outlet-scoped (`merchant_outlet_id`).
 
-`checkout_decision_allocations` snapshots `purchase_channel`, `purchase_source_id`, and optional `merchant_order_id` together with the resolved merchant/branch allocation. Changing a POS/store mapping later therefore does not reinterpret an already-created Decision.
+`checkout_decision_allocations` snapshots `purchase_channel`, `purchase_source_id`, and optional `merchant_order_id` together with the resolved merchant/outlet allocation. Changing a POS mapping later therefore does not reinterpret an already-created Decision.
 
 ## Integration Outbox
 
@@ -349,3 +349,7 @@ Used for bootstrap phases, per-migration execution, and outbox publish transacti
 - [operations.md](operations.md) — Makefile and Docker commands
 - [security.md](security.md) — credential handling
 - ADR [0012](adr/0012-transactional-outbox-publisher.md)
+
+## Credit allocation
+
+The pre-release baseline schema includes `credit_groups`, `credit_eligibility_entries`, `credit_eligibility_mobiles`, `credit_group_memberships`, `credit_allocation_rules`, `credit_requests` and `credit_allocation_control`. See [Credit allocation](credit-allocation.md) for invariants and reset requirements.

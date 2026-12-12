@@ -52,6 +52,16 @@ gin:
     max_body_bytes: ${GIN_RESPONSE_LOGGING_MAX_BODY_BYTES}
 
 usecases:
+  agreement_issuer:
+    external_id: "${BNPL_AGREEMENT_ISSUER_ID}"
+    legal_name: "${BNPL_AGREEMENT_ISSUER_LEGAL_NAME}"
+    registration_id: "${BNPL_AGREEMENT_ISSUER_REGISTRATION_ID}"
+    revision: "${BNPL_AGREEMENT_ISSUER_REVISION}"
+
+  credit_allocation:
+    import_max_items: ${CREDIT_ELIGIBILITY_IMPORT_MAX_ITEMS}
+    import_max_body_bytes: ${CREDIT_ELIGIBILITY_IMPORT_MAX_BODY_BYTES}
+
   health:
     enabled: ${HEALTH_ENABLED}
 
@@ -108,6 +118,17 @@ usecases:
       # Keep false until Notification confirms production command consumption.
       enabled: ${CONTRACT_CREDIT_DEBITED_NOTIFICATION_ENABLED}
 
+  merchant_settlement:
+    # Assess merchant commission and create net settlement plans on activation.
+    # Keep false until Financial Core confirms Option A entitlement semantics
+    # (merchant_payable = gross, merchant_transaction_fee = commission). While
+    # false, activations with non-zero commission fail closed.
+    financial_core_fee_enabled: ${MERCHANT_SETTLEMENT_FINANCIAL_CORE_FEE_ENABLED}
+    batch_size: ${MERCHANT_SETTLEMENT_BATCH_SIZE}
+    claim_lease: ${MERCHANT_SETTLEMENT_CLAIM_LEASE}
+    reconcile_delay: ${MERCHANT_SETTLEMENT_RECONCILE_DELAY}
+    worker_id: ${MERCHANT_SETTLEMENT_WORKER_ID}
+
   customer_credit_limit:
 
   payment_attempt_reconciliation:
@@ -156,12 +177,24 @@ usecases:
     issuance_encryption_active_key_id: ${MERCHANT_TERMINAL_ISSUANCE_ENCRYPTION_ACTIVE_KEY_ID}
     issuance_encryption_keys: ${MERCHANT_TERMINAL_ISSUANCE_ENCRYPTION_KEYS}
 
-  policy_assignment:
-    # Pepper ring for HMAC-SHA256 fingerprints of imported trusted-customer
-    # mobiles (policy_assignment_import_items.mobile_hash). Raw mobiles are never
-    # persisted.
-    mobile_hash_active_pepper_key_id: ${POLICY_ASSIGNMENT_MOBILE_HASH_ACTIVE_PEPPER_KEY_ID}
-    mobile_hash_pepper_keys: ${POLICY_ASSIGNMENT_MOBILE_HASH_PEPPER_KEYS}
+  merchant_payment_link:
+    rotation:
+      # Default grace when rotate omits grace_period_seconds (suggested: 3600s).
+      default_grace_period: ${MERCHANT_PAYMENT_LINK_ROTATION_DEFAULT_GRACE_PERIOD}
+      max_grace_period: ${MERCHANT_PAYMENT_LINK_ROTATION_MAX_GRACE_PERIOD}
+    issuance_delivery_ttl: ${MERCHANT_PAYMENT_LINK_ISSUANCE_DELIVERY_TTL}
+    expire_batch_size: ${MERCHANT_PAYMENT_LINK_EXPIRE_BATCH_SIZE}
+    # Public GET resolve rate limit via cache.Increment (ADR 0010). Requires
+    # CACHE_PROVIDER=redis to enforce; noop cannot retain counters. Production
+    # rejects enabled+noop at startup; ResolvePublic also fails closed (503).
+    resolve_rate_limit:
+      enabled: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_ENABLED}
+      requests_per_window: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_REQUESTS_PER_WINDOW}
+      window: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_WINDOW}
+      client_enabled: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_CLIENT_ENABLED}
+      client_requests_per_window: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_CLIENT_REQUESTS_PER_WINDOW}
+      client_window: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_CLIENT_WINDOW}
+      trusted_proxy_proof: ${MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_TRUSTED_PROXY_PROOF}
 
 infrastructure:
   shutdown:
@@ -176,6 +209,18 @@ infrastructure:
       - consumer
 
   trace:
+    provider: ${TRACE_PROVIDER}
+    noop:
+    ulid:
+    otel:
+      service_name: ${OTEL_SERVICE_NAME}
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT}
+      insecure: ${OTEL_EXPORTER_OTLP_INSECURE}
+      sampler: ${OTEL_TRACES_SAMPLER}
+      sampler_arg: ${OTEL_TRACES_SAMPLER_ARG}
+      export_timeout_ms: ${OTEL_EXPORTER_OTLP_TIMEOUT}
+      shutdown_timeout: ${TRACE_SHUTDOWN_TIMEOUT}
+      trust_remote_parent: ${TRACE_OTEL_TRUST_REMOTE_PARENT}
 
   clock:
     location: ${SYSTEM_CLOCK_LOCATION}
@@ -189,7 +234,9 @@ infrastructure:
     slog:
       level: ${LOG_LEVEL}
       format: ${LOG_FORMAT}
-      # Optional dual-write path for Promtail on Hamravesh (empty = stdout only).
+      # Human-oriented stdout formatting; independent of level. File stays compact.
+      pretty_print: ${LOG_PRETTY_PRINT}
+      # Optional dual-write path for Edge Alloy (empty = stdout only).
       file: ${LOG_FILE}
 
   error_reporting:
@@ -260,6 +307,29 @@ infrastructure:
     filesystem:
       root_dir: ${OBJECT_STORAGE_FILESYSTEM_ROOT_DIR}
 
+    s3:
+      endpoint: ${OBJECT_STORAGE_S3_ENDPOINT}
+      region: ${OBJECT_STORAGE_S3_REGION}
+      bucket: ${OBJECT_STORAGE_S3_BUCKET}
+      access_key_id: ${OBJECT_STORAGE_S3_ACCESS_KEY_ID}
+      secret_access_key: ${OBJECT_STORAGE_S3_SECRET_ACCESS_KEY}
+      key_prefix: ${OBJECT_STORAGE_S3_KEY_PREFIX}
+      use_path_style: ${OBJECT_STORAGE_S3_USE_PATH_STYLE}
+
+  # HTML→PDF rendering. Provider selects the implementation; Chromium never
+  # runs inside the BNPL process. Development may use noop (RenderHTML fails
+  # closed). Production must use gotenberg.
+  renderer:
+    provider: ${PDF_RENDERER_PROVIDER}
+
+    noop:
+
+    gotenberg:
+      base_url: ${PDF_GOTENBERG_BASE_URL}
+      timeout: ${PDF_GOTENBERG_TIMEOUT}
+      max_concurrent: ${PDF_GOTENBERG_MAX_CONCURRENT}
+      max_body_bytes: ${PDF_GOTENBERG_MAX_BODY_BYTES}
+
   messaging:
     provider: ${MESSAGING_PROVIDER}
 
@@ -271,6 +341,9 @@ infrastructure:
       client_id: ${KAFKA_CLIENT_ID}
       group_id: ${KAFKA_GROUP_ID}
       topics:
+        merchant_lifecycle: ${KAFKA_TOPIC_MERCHANT_LIFECYCLE}
+        merchant_outlet_lifecycle: ${KAFKA_TOPIC_MERCHANT_OUTLET_LIFECYCLE}
+        merchant_participation_lifecycle: ${KAFKA_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE}
         payment_results: ${KAFKA_TOPIC_PAYMENT_RESULTS}
         audit_events: ${KAFKA_TOPIC_AUDIT_EVENTS}
         payment_application_results: ${KAFKA_TOPIC_PAYMENT_APPLICATION_RESULTS}
@@ -290,6 +363,9 @@ infrastructure:
         topics:
           - ${KAFKA_CONSUMER_TOPIC_PAYMENT_RESULTS}
           - ${KAFKA_CONSUMER_TOPIC_INSTALLMENT_PAYMENT_RECONCILIATION_RESULTS}
+        merchant_lifecycle_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_LIFECYCLE}
+        merchant_outlet_lifecycle_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_OUTLET_LIFECYCLE}
+        merchant_participation_lifecycle_topic: ${KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE}
         initial_offset: ${KAFKA_CONSUMER_INITIAL_OFFSET}
         allow_newest_initial_offset: ${KAFKA_CONSUMER_ALLOW_NEWEST_INITIAL_OFFSET}
         retry_initial_backoff: ${KAFKA_CONSUMER_RETRY_INITIAL_BACKOFF}
@@ -410,6 +486,17 @@ infrastructure:
           interval: ${TASK_CHECKOUT_VERIFICATION_EXPIRY_INTERVAL}
           run_on_start: ${TASK_CHECKOUT_VERIFICATION_EXPIRY_RUN_ON_START}
 
+      merchant_reference_reconciliation:
+        enabled: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_ENABLED}
+        execution: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_EXECUTION}
+        handler: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_HANDLER}
+        trigger:
+          type: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_TRIGGER_TYPE}
+          cron: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_CRON}
+          timezone: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_TIMEZONE}
+          interval: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_INTERVAL}
+          run_on_start: ${TASK_MERCHANT_REFERENCE_RECONCILIATION_RUN_ON_START}
+
       merchant_terminal_issuance_scrub:
         enabled: ${TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_ENABLED}
         execution: ${TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_EXECUTION}
@@ -420,6 +507,17 @@ infrastructure:
           timezone: ${TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_TIMEZONE}
           interval: ${TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_INTERVAL}
           run_on_start: ${TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_RUN_ON_START}
+
+      merchant_payment_link_expiry:
+        enabled: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_ENABLED}
+        execution: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_EXECUTION}
+        handler: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_HANDLER}
+        trigger:
+          type: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_TRIGGER_TYPE}
+          cron: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_CRON}
+          timezone: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_TIMEZONE}
+          interval: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_INTERVAL}
+          run_on_start: ${TASK_MERCHANT_PAYMENT_LINK_EXPIRY_RUN_ON_START}
 
       saga_executor:
         enabled: ${TASK_SAGA_EXECUTOR_ENABLED}
@@ -476,6 +574,18 @@ infrastructure:
           interval: ${TASK_PAYMENT_ATTEMPT_RECONCILIATION_INTERVAL}
           run_on_start: ${TASK_PAYMENT_ATTEMPT_RECONCILIATION_RUN_ON_START}
 
+      credit_request_processing:
+        # Processes only authorized, due credit requests.
+        enabled: ${TASK_CREDIT_REQUEST_PROCESSING_ENABLED}
+        execution: ${TASK_CREDIT_REQUEST_PROCESSING_EXECUTION}
+        handler: ${TASK_CREDIT_REQUEST_PROCESSING_HANDLER}
+        trigger:
+          type: ${TASK_CREDIT_REQUEST_PROCESSING_TRIGGER_TYPE}
+          cron: ${TASK_CREDIT_REQUEST_PROCESSING_CRON}
+          timezone: ${TASK_CREDIT_REQUEST_PROCESSING_TIMEZONE}
+          interval: ${TASK_CREDIT_REQUEST_PROCESSING_INTERVAL}
+          run_on_start: ${TASK_CREDIT_REQUEST_PROCESSING_RUN_ON_START}
+
       repayment_batch_reconciliation:
         # FC v2 gRPC Get polling; no shared Kafka topic is required.
         enabled: ${TASK_REPAYMENT_BATCH_RECONCILIATION_ENABLED}
@@ -521,6 +631,18 @@ infrastructure:
           interval: ${TASK_COLLECTIONS_ASSESSMENT_INTERVAL}
           run_on_start: ${TASK_COLLECTIONS_ASSESSMENT_RUN_ON_START}
 
+      merchant_settlement_execution:
+        # Pays due net settlement installments through Financial Core.
+        enabled: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_ENABLED}
+        execution: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_EXECUTION}
+        handler: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_HANDLER}
+        trigger:
+          type: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_TRIGGER_TYPE}
+          cron: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_CRON}
+          timezone: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_TIMEZONE}
+          interval: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_INTERVAL}
+          run_on_start: ${TASK_MERCHANT_SETTLEMENT_EXECUTION_RUN_ON_START}
+
 external:
   credit_assessment:
     provider: ${EXTERNAL_CREDIT_ASSESSMENT_PROVIDER}
@@ -536,6 +658,11 @@ external:
     # Local/simulated FC requires exactly sandbox_payment. Leave empty for FC-owned defaults.
     checkout_payment_provider_code: ${EXTERNAL_FINANCIAL_CORE_CHECKOUT_PAYMENT_PROVIDER_CODE}
 
+    merchant_settlement:
+      # noop (default) reports settlement as unsupported; grpc requires the
+      # Financial Core MerchantSettlementService RPCs to be deployed.
+      provider: ${EXTERNAL_FINANCIAL_CORE_MERCHANT_SETTLEMENT_PROVIDER}
+
     noop:
 
     grpc:
@@ -548,6 +675,21 @@ external:
         cert_file: ${EXTERNAL_FINANCIAL_CORE_GRPC_TLS_CERT_FILE}
         key_file: ${EXTERNAL_FINANCIAL_CORE_GRPC_TLS_KEY_FILE}
         server_name: ${EXTERNAL_FINANCIAL_CORE_GRPC_TLS_SERVER_NAME}
+
+  merchant:
+    provider: ${EXTERNAL_MERCHANT_PROVIDER}
+
+    noop:
+
+    grpc:
+      address: ${EXTERNAL_MERCHANT_GRPC_ADDRESS}
+      timeout: ${EXTERNAL_MERCHANT_GRPC_TIMEOUT}
+      connection_timeout: ${EXTERNAL_MERCHANT_GRPC_CONNECTION_TIMEOUT}
+      tls:
+        ca_file: ${EXTERNAL_MERCHANT_GRPC_TLS_CA_FILE}
+        cert_file: ${EXTERNAL_MERCHANT_GRPC_TLS_CERT_FILE}
+        key_file: ${EXTERNAL_MERCHANT_GRPC_TLS_KEY_FILE}
+        server_name: ${EXTERNAL_MERCHANT_GRPC_TLS_SERVER_NAME}
 
   customer:
     provider: ${EXTERNAL_CUSTOMER_PROVIDER}

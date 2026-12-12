@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package parstis.identity.organization.v1;
+
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/identity/organization/v1;organizationv1";
+
+// PROPOSED contract. The Identity Service owns legal-entity organizations.
+// BNPL only reads the organization reference; it never creates or mutates it.
+// Caller identity comes from mTLS, not from these messages.
+service OrganizationService {
+  // GetOrganization returns the current organization reference.
+  //
+  // NOT_FOUND is returned when no organization has the supplied id.
+  // BNPL fails closed on every other non-OK status.
+  rpc GetOrganization(GetOrganizationRequest) returns (GetOrganizationResponse);
+}
+
+enum OrganizationStatus {
+  ORGANIZATION_STATUS_UNSPECIFIED = 0;
+  ORGANIZATION_STATUS_ACTIVE = 1;
+  ORGANIZATION_STATUS_INACTIVE = 2;
+  ORGANIZATION_STATUS_SUSPENDED = 3;
+  ORGANIZATION_STATUS_CLOSED = 4;
+}
+
+message GetOrganizationRequest {
+  // organization_id is the Identity Service organization UUID.
+  string organization_id = 1;
+}
+
+message GetOrganizationResponse {
+  string organization_id = 1;
+  string display_name = 2;
+  OrganizationStatus status = 3;
+  // aggregate_version increases on every Identity-side organization change.
+  int64 aggregate_version = 4;
+  // Legal Agreement generation requires authority-verified values. Older
+  // endpoints may omit them; BNPL then rejects new legal issuance.
+  string legal_name = 5;
+  string registration_id = 6;
+}

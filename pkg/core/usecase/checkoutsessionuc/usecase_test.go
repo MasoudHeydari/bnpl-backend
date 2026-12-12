@@ -19,24 +19,29 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutorigin"
-	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/otp"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutorigin"
+	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	coresaga "github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 type newDeps struct {
 	pool                       repo.Pool
 	checkoutSession            repo.CheckoutSession
 	merchantProfile            repo.MerchantProfile
-	merchantBranchProfile      repo.MerchantBranchProfile
+	merchantOutlet             repo.MerchantOutlet
 	customerProfile            repo.CustomerProfile
 	creditAccount              repo.CreditAccount
 	contract                   repo.Contract
@@ -46,7 +51,7 @@ type newDeps struct {
 	decisionRepo               repo.Decision
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation
 	checkoutPolicies           *checkout.Registry
-	policyAssignment           repo.PolicyAssignment
+	managedRuntime             *policymanagementuc.Runtime
 	decision                   *decisionuc.UseCase
 	contractUC                 *contractuc.UseCase
 	outbox                     repo.Outbox
@@ -157,7 +162,7 @@ func newTestDeps(t *testing.T) newDeps {
 		pool:                       pool,
 		checkoutSession:            mock.NewCheckoutSession(t),
 		merchantProfile:            mock.NewMerchantProfile(t),
-		merchantBranchProfile:      mock.NewMerchantBranchProfile(t),
+		merchantOutlet:             mock.NewMerchantOutlet(t),
 		customerProfile:            mock.NewCustomerProfile(t),
 		contract:                   mock.NewContract(t),
 		paymentAttempt:             mock.NewPaymentAttempt(t),
@@ -166,6 +171,7 @@ func newTestDeps(t *testing.T) newDeps {
 		decisionRepo:               mock.NewDecision(t),
 		checkoutDecisionAllocation: mock.NewCheckoutDecisionAllocation(t),
 		checkoutPolicies:           checkoutPolicies,
+		managedRuntime:             managedpolicyfixture.NewRuntime(t, mock.NewClock(t)),
 		decision:                   &decisionuc.UseCase{},
 		contractUC:                 &contractuc.UseCase{},
 		outbox:                     mock.NewOutbox(t),
@@ -193,16 +199,11 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		creditAccount = mock.NewCreditAccount(t)
 	}
 
-	policyAssignment := d.policyAssignment
-	if policyAssignment == nil {
-		policyAssignment = mock.NewPolicyAssignment(t)
-	}
-
 	return New(
 		d.pool,
 		d.checkoutSession,
 		d.merchantProfile,
-		d.merchantBranchProfile,
+		d.merchantOutlet,
 		d.customerProfile,
 		creditAccount,
 		d.contract,
@@ -212,7 +213,7 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		d.decisionRepo,
 		d.checkoutDecisionAllocation,
 		d.checkoutPolicies,
-		policyAssignment,
+		d.managedRuntime,
 		d.decision,
 		d.contractUC,
 		d.outbox,
@@ -230,9 +231,13 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		d.phoneCanonicalizer,
 		d.otpUC,
 		d.otpTemplateID,
+		allowCheckoutReference{},
+		merchantversions.New(),
+		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 		sagaRepo,
 		sagaExec,
 		sagaDef,
+		purchasegate.AllowAll{},
 		newAllowAllCheckoutObserver(t),
 	)
 }
@@ -307,6 +312,28 @@ func TestNew_ConstructsWithValidDependencies(t *testing.T) {
 	require.NotNil(t, uc)
 }
 
+func TestNew_RequiresValidManagedPolicyRuntime(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		runtime *policymanagementuc.Runtime
+	}{
+		{name: "missing"},
+		{name: "uninitialized", runtime: &policymanagementuc.Runtime{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := newTestDeps(t)
+			deps.managedRuntime = tc.runtime
+
+			uc, err := deps.newUseCase(t)
+
+			require.ErrorContains(t, err, "validate managed policy runtime")
+			require.Nil(t, uc)
+		})
+	}
+}
+
 func TestNew_RequiresCheckoutURLBuilder(t *testing.T) {
 	t.Parallel()
 
@@ -337,11 +364,11 @@ func TestNew_RequiresMerchantProfileRepository(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestNew_RequiresMerchantBranchProfileRepository(t *testing.T) {
+func TestNew_RequiresMerchantOutletRepository(t *testing.T) {
 	t.Parallel()
 
 	deps := newTestDeps(t)
-	deps.merchantBranchProfile = nil
+	deps.merchantOutlet = nil
 
 	_, err := deps.newUseCase(t)
 	require.Error(t, err)

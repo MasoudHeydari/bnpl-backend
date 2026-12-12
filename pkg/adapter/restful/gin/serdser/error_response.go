@@ -23,6 +23,6 @@ type ErrorViolation struct {
 type ErrorResponse struct {
 	Code    string        `json:"code" example:"VALIDATION_FAILED" i18n:"canonical"`
 	Message string        `json:"message" example:"Request validation failed." i18n:"localized"`
-	TraceID string        `json:"trace_id" example:"a1b2c3d4-e5f6-7890-abcd-ef1234567890" format:"uuid"`
+	TraceID string        `json:"trace_id" example:"4bf92f3577b34da6a3ce929d0e0e4736"`
 	Details *ErrorDetails `json:"details,omitempty"`
 }

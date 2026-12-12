@@ -103,7 +103,7 @@ func RegisterCustomerToken(
 	sessions := router.Group("/checkout-sessions")
 	sessions.Use(middleware.HostedExternalHardening())
 	sessions.GET("/:token", rs.GetHostedExternal)
-	sessions.POST("/:token/start", rs.StartHostedExternal)
+	sessions.PUT("/:token/selection", rs.SelectSelection)
 	sessions.POST("/:token/otp", rs.RequestHostedExternalOTP)
 	sessions.POST("/:token/confirm", rs.ConfirmHostedExternal)
 	sessions.GET("/:token/confirmation-status", rs.GetHostedConfirmationStatus)

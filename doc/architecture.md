@@ -33,9 +33,17 @@ See [API](api.md), [security](security.md), and
 
 Implemented business areas include Decision, installments and offers,
 CheckoutSession, Contract, PaymentAttempt, credit accounts and exposure,
-merchant and partner terminal context, reconciliation, collections and
-repayment reminders. Future legal-case processing and additional financial
-integrations are not implied by those implementations.
+merchant and partner terminal context, merchant participation / eligibility /
+agreements (Phase 3 — see
+[merchant-participation-agreements.md](architecture/merchant-participation-agreements.md);
+HTML→PDF via dedicated Gotenberg, not in-process Chromium),
+fees and settlement (Phase 4 — see
+[fees-and-settlement.md](architecture/fees-and-settlement.md);
+PDF renderer providers:
+[pdf-renderer.md](architecture/pdf-renderer.md)),
+reconciliation, collections and repayment reminders. Future legal-case
+processing and additional financial integrations are not implied by those
+implementations.
 
 The Runtime binary `bnpl` serves APIs and scheduled work. The separate DB
 Admin binary `bnpl-dbadmin` owns `db init-dev`, `db init-prod`, and `db
@@ -83,19 +91,19 @@ shutdown. Database management is not part of the Runtime binary.
 
 ## Merchant checkout context
 
-Merchant identity is independent of sales channel. `MerchantProfile` represents the business, while `MerchantBranchProfile` is a policy-bearing selling point that may be `physical` or `online`. This supports physical-only, online-only, and omnichannel merchants without introducing separate checkout APIs.
+Merchant identity is independent of sales channel. `MerchantProfile` represents the business and financing configuration, while `MerchantOutlet` is a selling point with one or more `presences` (`PHYSICAL` and/or `VIRTUAL`). This supports physical-only, virtual-only, and omnichannel merchants without introducing separate checkout APIs.
 
 Checkout accepts one explicit purchase-context discriminator:
 
 ```text
 purchase_context.type=pos
-    pos_gps_id -> merchant_pos_terminals -> physical MerchantBranchProfile -> MerchantProfile
+    external_pos_gps_id -> merchant_pos_terminals -> PHYSICAL MerchantOutlet -> MerchantProfile
 
 purchase_context.type=online
-    online_store_id -> merchant_online_stores -> online MerchantBranchProfile -> MerchantProfile
+    external_outlet_id -> MerchantOutlet (VIRTUAL) -> MerchantProfile
 ```
 
-The resolved merchant and branch are authoritative BNPL context; clients do not submit them directly. Purchase channel is orthogonal to checkout policy, so POS/online purchases may independently resolve to checkout policy v1, v2, or future versions. The Decision allocation snapshots both the resolved merchant context and original purchase-source identity for audit/idempotency.
+The resolved merchant and outlet are authoritative BNPL context; clients do not submit internal ids directly. Purchase channel is orthogonal to checkout policy, so POS/online purchases may independently resolve to checkout policy v1, v2, or future versions. The Decision allocation snapshots both the resolved merchant context and original purchase-source identity for audit/idempotency.
 
 For approved offers, `decisionuc` also derives a semantic `checkout_action` from the selected policy's contract plan. Clients render confirmation/payment UX from that action instead of knowing policy versions.
 
@@ -293,3 +301,7 @@ missing business implementations.
 | `pkg/core/usecase/outboxpublisheruc/` | Outbox publish orchestration |
 | `pkg/core/usecase/healthcheckuc/` | Health check use case |
 | `pkg/core/mock/` | Mockery-generated test doubles |
+
+## Credit allocation
+
+Credit eligibility is separate from credit authority and account enrollment. See [Credit allocation and requests](credit-allocation.md) for configuration locking, durable requests, and future credit bureau strategy.

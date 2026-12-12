@@ -6,9 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
-	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v1"
-	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
+	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v1"
+	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 
 	"github.com/google/uuid"
 	testifymock "github.com/stretchr/testify/mock"
@@ -21,6 +23,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/collectionsuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
 func newCollectionsUseCase(
@@ -51,11 +54,25 @@ func newCollectionsUseCase(
 		sha256fingerprint.New(),
 		metricsnoop.New(),
 		"bnpl.audit.events.v1",
-		10, testPolicies(),
+		10,
+		testPolicies(),
+		mock.NewSharedCredit(t),
+		managedPolicyFixture(t, clk),
 	)
 	require.NoError(t, err)
 
 	return uc
+}
+
+// managedPolicyFixture satisfies the mandatory Runtime requirement with an
+// explicit fixture. These tests resolve only compiled (non-UUID) identities,
+// which go through the use case's explicit legacy registry.
+func managedPolicyFixture(t *testing.T, clk *mock.Clock) *policymanagementuc.Runtime {
+	t.Helper()
+
+	clk.EXPECT().BusinessLocation().Return(time.UTC).Maybe()
+
+	return managedpolicyfixture.NewRuntime(t, clk)
 }
 
 func TestAssertNewCreditAllowed_LiveDefaultDoesNotMutateCollections(t *testing.T) {
@@ -80,35 +97,40 @@ func TestAssertNewCreditAllowed_LiveDefaultDoesNotMutateCollections(t *testing.T
 	restrictionTx := mock.NewCustomerRestrictionTxQueryer(t)
 	customerRestriction.EXPECT().Tx(tx).Return(restrictionTx).Once()
 	restrictionTx.EXPECT().
-		ListActiveByCustomerID(testifymock.Anything, customerID).
+		ListActiveForCreditOwner(testifymock.Anything, customerID).
 		Return(nil, nil).
 		Once()
 
 	episodeTx := mock.NewDefaultEpisodeTxQueryer(t)
 	defaultEpisode.EXPECT().Tx(tx).Return(episodeTx).Once()
 	episodeTx.EXPECT().
+		HasActiveForCreditOwner(testifymock.Anything, customerID).
+		Return(false, nil).
+		Once()
+	episodeTx.EXPECT().
 		GetActiveByCustomerID(testifymock.Anything, customerID).
 		Return(model.DefaultEpisode{}, cerr.ResourceNotFound(errors.New("none"))).
 		Once()
 
+	obligation := repo.CollectionsObligation{
+		Installment: model.Installment{
+			ID:                          installmentID,
+			ContractID:                  &contractID,
+			CustomerID:                  customerID,
+			DueAt:                       now.Add(-72 * time.Hour),
+			GracePeriodDays:             1,
+			CollectionsPolicyID:         "collections_default",
+			CollectionsPolicyVersion:    "v1",
+			CollectionsDefaultAfterDays: 0,
+			Status:                      model.OverdueInstallmentStatus,
+		},
+		HasUnresolvedPayment: false,
+	}
 	installmentTx := mock.NewInstallmentTxQueryer(t)
 	installment.EXPECT().Tx(tx).Return(installmentTx).Once()
 	installmentTx.EXPECT().
 		ListCollectionsObligationsByCustomerID(testifymock.Anything, customerID).
-		Return([]repo.CollectionsObligation{{
-			Installment: model.Installment{
-				ID:                          installmentID,
-				ContractID:                  &contractID,
-				CustomerID:                  customerID,
-				DueAt:                       now.Add(-72 * time.Hour),
-				GracePeriodDays:             1,
-				CollectionsPolicyID:         "collections_default",
-				CollectionsPolicyVersion:    "v1",
-				CollectionsDefaultAfterDays: 0,
-				Status:                      model.OverdueInstallmentStatus,
-			},
-			HasUnresolvedPayment: false,
-		}}, nil).
+		Return([]repo.CollectionsObligation{obligation}, nil).
 		Once()
 
 	// Decision / episode / restriction create paths must not be touched.
@@ -158,12 +180,16 @@ func TestAssertNewCreditAllowed_DueBlocksWithoutDefault(t *testing.T) {
 	restrictionTx := mock.NewCustomerRestrictionTxQueryer(t)
 	customerRestriction.EXPECT().Tx(tx).Return(restrictionTx).Once()
 	restrictionTx.EXPECT().
-		ListActiveByCustomerID(testifymock.Anything, customerID).
+		ListActiveForCreditOwner(testifymock.Anything, customerID).
 		Return(nil, nil).
 		Once()
 
 	episodeTx := mock.NewDefaultEpisodeTxQueryer(t)
 	defaultEpisode.EXPECT().Tx(tx).Return(episodeTx).Once()
+	episodeTx.EXPECT().
+		HasActiveForCreditOwner(testifymock.Anything, customerID).
+		Return(false, nil).
+		Once()
 	episodeTx.EXPECT().
 		GetActiveByCustomerID(testifymock.Anything, customerID).
 		Return(model.DefaultEpisode{}, cerr.ResourceNotFound(errors.New("none"))).
@@ -205,6 +231,8 @@ func TestAssertNewCreditAllowed_DueBlocksWithoutDefault(t *testing.T) {
 		"bnpl.audit.events.v1",
 		10,
 		v3Policies(loc),
+		mock.NewSharedCredit(t),
+		managedPolicyFixture(t, clk),
 	)
 	require.NoError(t, err)
 
@@ -230,4 +258,35 @@ func testPolicies() *collections.Registry {
 func v3Policies(loc *time.Location) *collections.Registry {
 	r, _ := collections.NewRegistry(collectionsv3.New(loc), collectionsv1.New())
 	return r
+}
+
+func TestNew_RequiresManagedPolicyRuntime(t *testing.T) {
+	t.Parallel()
+
+	construct := func(runtime *policymanagementuc.Runtime) (*collectionsuc.UseCase, error) {
+		return collectionsuc.New(
+			mock.NewPool(t),
+			mock.NewCustomerProfile(t),
+			mock.NewInstallment(t),
+			mock.NewDecision(t),
+			mock.NewDefaultEpisode(t),
+			mock.NewCustomerRestriction(t),
+			mock.NewCollectionsCase(t),
+			mock.NewOutbox(t),
+			mock.NewClock(t),
+			mock.NewIdentifierGenerator(t),
+			sha256fingerprint.New(),
+			metricsnoop.New(),
+			"bnpl.audit.events.v1",
+			10,
+			testPolicies(),
+			mock.NewSharedCredit(t),
+			runtime,
+		)
+	}
+
+	_, err := construct(nil)
+	require.ErrorContains(t, err, "managed policy runtime is required")
+	_, err = construct(&policymanagementuc.Runtime{})
+	require.ErrorContains(t, err, "managed policy runtime is required")
 }

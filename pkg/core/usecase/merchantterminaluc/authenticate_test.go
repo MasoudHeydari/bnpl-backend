@@ -107,6 +107,7 @@ func TestAuthenticateAcceptsRetiringKeyUntilDeadline(t *testing.T) {
 	grace := time.Hour
 	rotated, err := h.uc.Rotate(h.ctx, RotateInput{
 		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
 		GracePeriod:        &grace,
 		IdempotencyKey:     "rotate-1",
 	})

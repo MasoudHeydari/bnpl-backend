@@ -103,3 +103,53 @@ func TestBuildCreatePaymentAttemptAuditEvent(t *testing.T) {
 	assert.Equal(t, "payment_attempt.state", event.Data.Changes[0].Field)
 	assert.Equal(t, model.CreatedPaymentAttemptState, event.Data.Changes[0].After)
 }
+
+func TestBuildCreatePaymentAttemptAuditEvent_BusinessPartnerOperatorIsActor(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
+	contractID := model.ContractID(uuid.New())
+	customerID := model.CustomerID(uuid.New())
+	actorID := model.SubjectID(uuid.New())
+	link := model.BusinessPartnerContractLink{
+		BusinessPartnerID: model.BusinessPartnerID(uuid.New()),
+		ContractID:        contractID,
+		MembershipID:      model.BusinessPartnerMembershipID(uuid.New()),
+		MembershipStatus:  model.TerminatedBusinessPartnerMembershipStatus,
+	}
+	attempt := model.PaymentAttempt{
+		ID:            model.PaymentAttemptID(uuid.New()),
+		ContractID:    contractID,
+		InstallmentID: model.InstallmentID(uuid.New()),
+		State:         model.CreatedPaymentAttemptState,
+	}
+
+	event, err := buildCreatePaymentAttemptAuditEvent(
+		"audit-event-id",
+		"correlation-id",
+		"trace-id",
+		attempt,
+		installmentRepaymentAuditFacts{
+			CustomerID: customerID,
+			Party: repaymentParty{
+				DebtorCustomerID: customerID,
+				Payer:            model.BusinessPartnerPayerRef(link.BusinessPartnerID),
+				Link:             &link,
+				ActorSubjectID:   actorID,
+			},
+			Installment: model.Installment{ID: attempt.InstallmentID, ContractID: &contractID},
+		},
+		now,
+	)
+	require.NoError(t, err)
+	require.NoError(t, audit.ValidateEvent(event))
+
+	assert.Equal(t, audit.OperatorActorType, event.Data.Actor.Type)
+	require.NotNil(t, event.Data.Actor.ID)
+	assert.Equal(t, actorID.String(), *event.Data.Actor.ID)
+	assert.Equal(t, customerID.String(), event.Data.Metadata["customer_id"])
+	assert.Equal(t, model.BusinessPartnerPayerType, event.Data.Metadata["payer_type"])
+	assert.Equal(t, link.BusinessPartnerID.String(), event.Data.Metadata["business_partner_id"])
+	assert.Equal(t, link.MembershipID.String(), event.Data.Metadata["business_partner_membership_id"])
+	assert.NotContains(t, event.Data.Metadata, "identity_subject_id")
+}

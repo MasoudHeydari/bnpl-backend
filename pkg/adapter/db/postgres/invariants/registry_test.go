@@ -18,17 +18,19 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 
 	bodies := map[string]string{}
 	const functionPattern = `(?is)CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+bnpl\.(\w+)\s*\(\s*\)\s+RETURNS\s+trigger\s+` +
-		`LANGUAGE\s+plpgsql\s+SET\s+search_path\s*=\s*pg_catalog,\s*bnpl\s+AS\s+` +
+		`LANGUAGE\s+plpgsql(?:\s+SECURITY\s+DEFINER)?\s+SET\s+search_path\s*=\s*pg_catalog,\s*bnpl(?:,\s*pg_temp)?\s+AS\s+` +
 		`\$body\$(.*?)\$body\$;`
 	for _, m := range regexp.MustCompile(functionPattern).FindAllStringSubmatch(string(sql), -1) {
 		sum := sha256.Sum256([]byte(m[2]))
 		bodies[m[1]] = hex.EncodeToString(sum[:])
 	}
+
 	triggers := map[string]bool{}
 	const triggerPattern = `(?i)CREATE\s+(?:CONSTRAINT\s+)?TRIGGER\s+(\w+)\b`
 	for _, m := range regexp.MustCompile(triggerPattern).FindAllStringSubmatch(string(sql), -1) {
 		triggers[m[1]] = true
 	}
+
 	seen := map[string]bool{}
 	for _, v := range Registry() {
 		require.False(t, seen[v.Trigger])
@@ -38,7 +40,9 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 		require.Equal(t, bodies[v.Function], v.FunctionSHA256)
 		require.True(t, triggers[v.Trigger])
 	}
-	require.Len(t, seen, 9)
+
+	require.Len(t, seen, 48)
+	require.True(t, seen["enforce_merchant_payment_link_lifecycle"])
 	copy := Registry()
 	copy[0].Name = "corrupted"
 	require.NotEqual(t, "corrupted", Registry()[0].Name)

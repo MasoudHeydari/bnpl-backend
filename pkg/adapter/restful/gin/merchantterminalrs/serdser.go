@@ -99,43 +99,58 @@ func idempotencyKey(c *gin.Context) (string, bool) {
 func authenticatedMerchantID(c *gin.Context) (model.ExternalMerchantID, bool) {
 	const op = "merchantterminalrs.authenticatedMerchantID"
 
-	authCtx, ok := permission.FromContext(c.Request.Context())
+	workspace, ok := permission.MerchantWorkspaceFromContext(c.Request.Context())
 	if !ok {
-		serdser.SerErr(
-			c,
-			cerr.NewPublic(
-				cerr.CodeUnauthorized,
-				"error.authentication_context_missing",
-				fmt.Errorf("%s: authentication context is missing", op),
-				cerr.Details{
-					Fields: []string{
-						header.AuthSubjectID,
-						header.AuthTenantID,
-						header.AuthContextID,
-					},
-					Violations: []cerr.Violation{
-						{
-							Code:       "REQUIRED",
-							MessageKey: "error.trusted_authentication_headers_are_required",
-							Fields: []string{
-								header.AuthSubjectID,
-								header.AuthTenantID,
-								header.AuthContextID,
-							},
-						},
-					},
-				},
-			),
-		)
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: merchant workspace is missing", op)))
 
 		return model.ExternalMerchantID{}, false
 	}
 
-	return authCtx.SubjectID.AsExternalMerchantID(), true
+	if !workspace.Scope.IsValid() {
+		serdser.SerErr(c, cerr.Forbidden(fmt.Errorf("%s: invalid outlet scope", op)))
+
+		return model.ExternalMerchantID{}, false
+	}
+
+	return workspace.MerchantID, true
+}
+
+func pathOutletID(c *gin.Context) (model.ExternalOutletID, bool) {
+	const op = "merchantterminalrs.pathOutletID"
+
+	raw := c.Param("outlet_id")
+	outletID, err := model.ParseExternalOutletID(raw)
+	if err != nil || outletID.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("%s: invalid outlet_id", op)))
+
+		return model.ExternalOutletID{}, false
+	}
+
+	workspace, ok := permission.MerchantWorkspaceFromContext(c.Request.Context())
+	if !ok {
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: merchant workspace is missing", op)))
+
+		return model.ExternalOutletID{}, false
+	}
+
+	// ALL_OUTLETS and SELECTED_OUTLETS may both operate on an outlet within
+	// their scope; merchant-wide settings are the only ALL_OUTLETS-only surface.
+	if !workspace.Scope.AllowsOutlet(outletID) {
+		serdser.SerErr(c, cerr.Forbidden(fmt.Errorf("%s: outlet is outside the authorized scope", op)))
+
+		return model.ExternalOutletID{}, false
+	}
+
+	return outletID, true
 }
 
 func toProvisionInput(c *gin.Context) (merchantterminaluc.ProvisionInput, bool) {
 	merchantID, ok := authenticatedMerchantID(c)
+	if !ok {
+		return merchantterminaluc.ProvisionInput{}, false
+	}
+
+	outletID, ok := pathOutletID(c)
 	if !ok {
 		return merchantterminaluc.ProvisionInput{}, false
 	}
@@ -147,6 +162,7 @@ func toProvisionInput(c *gin.Context) (merchantterminaluc.ProvisionInput, bool) 
 
 	return merchantterminaluc.ProvisionInput{
 		ExternalMerchantID: merchantID,
+		ExternalOutletID:   outletID,
 		IdempotencyKey:     key,
 	}, true
 }
@@ -157,7 +173,15 @@ func toGetInput(c *gin.Context) (merchantterminaluc.GetInput, bool) {
 		return merchantterminaluc.GetInput{}, false
 	}
 
-	return merchantterminaluc.GetInput{ExternalMerchantID: merchantID}, true
+	outletID, ok := pathOutletID(c)
+	if !ok {
+		return merchantterminaluc.GetInput{}, false
+	}
+
+	return merchantterminaluc.GetInput{
+		ExternalMerchantID: merchantID,
+		ExternalOutletID:   outletID,
+	}, true
 }
 
 func toGetResponse(output merchantterminaluc.GetOutput) []getResponse {
@@ -213,6 +237,11 @@ func toRotateInput(c *gin.Context) (merchantterminaluc.RotateInput, bool) {
 		return merchantterminaluc.RotateInput{}, false
 	}
 
+	outletID, ok := pathOutletID(c)
+	if !ok {
+		return merchantterminaluc.RotateInput{}, false
+	}
+
 	key, ok := idempotencyKey(c)
 	if !ok {
 		return merchantterminaluc.RotateInput{}, false
@@ -236,6 +265,7 @@ func toRotateInput(c *gin.Context) (merchantterminaluc.RotateInput, bool) {
 
 	return merchantterminaluc.RotateInput{
 		ExternalMerchantID: merchantID,
+		ExternalOutletID:   outletID,
 		GracePeriod:        grace,
 		IdempotencyKey:     key,
 	}, true
@@ -270,6 +300,11 @@ func toRetireInput(c *gin.Context) (merchantterminaluc.RetireInput, bool) {
 		return merchantterminaluc.RetireInput{}, false
 	}
 
+	outletID, ok := pathOutletID(c)
+	if !ok {
+		return merchantterminaluc.RetireInput{}, false
+	}
+
 	credentialID, err := model.ParseMerchantTerminalCredentialID(c.Param("credential_id"))
 	if err != nil || credentialID.IsZero() {
 		serdser.SerValidationErr(c, "credential_id", "validation.credential_id_invalid")
@@ -279,6 +314,7 @@ func toRetireInput(c *gin.Context) (merchantterminaluc.RetireInput, bool) {
 
 	return merchantterminaluc.RetireInput{
 		ExternalMerchantID: merchantID,
+		ExternalOutletID:   outletID,
 		CredentialID:       credentialID,
 	}, true
 }

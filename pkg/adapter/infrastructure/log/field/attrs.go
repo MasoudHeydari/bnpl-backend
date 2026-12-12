@@ -14,6 +14,7 @@ import (
 const (
 	KeyEvent         = "event"
 	KeyTraceID       = "trace_id"
+	KeySpanID        = "span_id"
 	KeyRequestID     = "request_id"
 	KeyCorrelationID = "correlation_id"
 
@@ -23,7 +24,7 @@ const (
 	KeyExternalSubjectID  = "external_subject_id"
 	KeyMerchantProfileID  = "merchant_profile_id"
 	KeyExternalMerchantID = "external_merchant_id"
-	KeyMerchantBranchID   = "merchant_branch_id"
+	KeyMerchantOutletID   = "merchant_outlet_id"
 	KeyContractID         = "contract_id"
 	KeyPaymentAttemptID   = "payment_attempt_id"
 	KeyInstallmentID      = "installment_id"
@@ -119,9 +120,9 @@ func ExternalMerchantID(id model.ExternalMerchantID) log.Field {
 	return newAttr(KeyExternalMerchantID, id.String())
 }
 
-// MerchantBranchID attaches a merchant branch profile identifier.
-func MerchantBranchID(id model.MerchantBranchProfileID) log.Field {
-	return newAttr(KeyMerchantBranchID, id.String())
+// MerchantOutletID attaches a merchant outlet identifier.
+func MerchantOutletID(id model.MerchantOutletID) log.Field {
+	return newAttr(KeyMerchantOutletID, id.String())
 }
 
 // ContractID attaches a contract identifier.
@@ -291,9 +292,9 @@ func Reason(reason string) log.Field {
 
 // allowlist is the set of keys accepted by Sanitize.
 var allowlist = map[string]struct{}{
-	KeyEvent: {}, KeyTraceID: {}, KeyRequestID: {}, KeyCorrelationID: {},
+	KeyEvent: {}, KeyTraceID: {}, KeySpanID: {}, KeyRequestID: {}, KeyCorrelationID: {},
 	KeySessionID: {}, KeyCustomerID: {}, KeyExternalCustomerID: {}, KeyExternalSubjectID: {},
-	KeyMerchantProfileID: {}, KeyExternalMerchantID: {}, KeyMerchantBranchID: {},
+	KeyMerchantProfileID: {}, KeyExternalMerchantID: {}, KeyMerchantOutletID: {},
 	KeyContractID: {}, KeyPaymentAttemptID: {}, KeyInstallmentID: {}, KeyDecisionID: {},
 	KeyOTPChallengeID: {}, KeySagaID: {}, KeySagaStep: {},
 	KeyOutboxMessageID: {}, KeyInboxMessageID: {}, KeyEventID: {}, KeyCausationID: {},

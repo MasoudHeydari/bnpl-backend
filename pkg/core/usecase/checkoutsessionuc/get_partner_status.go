@@ -31,6 +31,10 @@ func (uc *UseCase) GetPartnerStatus(
 		return GetPartnerStatusOutput{}, merchantIDRequiredError()
 	}
 
+	if input.MerchantOutletID.IsZero() {
+		return GetPartnerStatusOutput{}, outletIDRequiredError()
+	}
+
 	var output GetPartnerStatusOutput
 
 	err := uc.pool.Conn(
@@ -54,10 +58,10 @@ func (uc *UseCase) GetPartnerStatus(
 			}
 
 			// Foreign checkouts are reported as missing so a merchant cannot probe
-			// for another merchant's order references.
-			if found.MerchantProfileID != profile.ID {
+			// for another merchant's or outlet's order references.
+			if found.MerchantProfileID != profile.ID || !found.OwnedByOutlet(input.MerchantOutletID) {
 				return checkoutSessionNotFoundError(
-					fmt.Errorf("%s: checkout session is owned by another merchant", op),
+					fmt.Errorf("%s: checkout session is owned by another merchant or outlet", op),
 				)
 			}
 
@@ -79,10 +83,14 @@ func (uc *UseCase) GetPartnerStatus(
 				output.VerificationDeadlineAt = found.VerificationDeadlineAt
 			}
 
-			if status == model.VerifiedByMerchantCheckoutSessionStatus {
-				output.VerifiedAt = found.MerchantVerifiedAt
-				if output.VerifiedAt == nil {
-					output.VerifiedAt = found.CompletedAt
+			if status == model.CompletedCheckoutSessionStatus {
+				output.CompletedAt = found.CompletedAt
+				output.CompletionMethod = found.CompletionMethod
+				if found.IsMerchantVerified() {
+					output.VerifiedAt = found.MerchantVerifiedAt
+					if output.VerifiedAt == nil {
+						output.VerifiedAt = found.CompletedAt
+					}
 				}
 			}
 

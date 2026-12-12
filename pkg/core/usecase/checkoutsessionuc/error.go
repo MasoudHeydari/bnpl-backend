@@ -2,9 +2,10 @@ package checkoutsessionuc
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 )
 
 // validationError builds a single-field public validation error. Every checkout
@@ -46,8 +47,8 @@ func checkoutSessionTokenInvalidError(cause error) error {
 	return validationError("INVALID", "checkout_session_id", "error.checkout_session_id_invalid")
 }
 
-func onlineStoreIDRequiredError() error {
-	return validationError("REQUIRED", "external_online_store_id", "error.online_store_id_required")
+func outletIDRequiredError() error {
+	return validationError("REQUIRED", "outlet_id", "error.outlet_id_required")
 }
 
 func merchantOrderIDRequiredError() error {
@@ -155,22 +156,56 @@ func returnDestinationNotRegisteredError(cause error) error {
 	)
 }
 
-// onlineStoreNotOwnedError rejects a storefront that resolves to a different
+// outletNotOwnedError rejects a storefront that resolves to a different
 // merchant than the authenticated one.
-func onlineStoreNotOwnedError(cause error) error {
+func outletNotOwnedError(cause error) error {
 	return cerr.NewPublic(
 		cerr.CodeForbidden,
-		"error.online_store_is_not_owned_by_the_authenticated_merchant",
+		"error.outlet_is_not_owned_by_the_authenticated_merchant",
 		cause,
 		cerr.Details{
-			Fields: []string{"external_online_store_id"},
+			Fields: []string{"outlet_id"},
 			Violations: []cerr.Violation{
 				{
 					Code:       "FORBIDDEN",
-					MessageKey: "error.online_store_is_not_owned_by_the_authenticated_merchant",
-					Fields:     []string{"external_online_store_id"},
+					MessageKey: "error.outlet_is_not_owned_by_the_authenticated_merchant",
+					Fields:     []string{"outlet_id"},
 				},
 			},
+		},
+	)
+}
+
+// outletAuthenticatedMismatchError rejects a Partner body outlet that does not
+// match the terminal-authenticated outlet.
+func outletAuthenticatedMismatchError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeForbidden,
+		"error.outlet_does_not_match_authenticated_terminal",
+		cause,
+		cerr.Details{
+			Fields: []string{"outlet_id"},
+			Violations: []cerr.Violation{
+				{
+					Code:       "FORBIDDEN",
+					MessageKey: "error.outlet_does_not_match_authenticated_terminal",
+					Fields:     []string{"outlet_id"},
+				},
+			},
+		},
+	)
+}
+
+// newCheckoutNotAllowedError rejects Partner checkout origination when Merchant
+// Reference denies new_checkout_allowed (or marks order-preparation-only).
+func newCheckoutNotAllowedError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeForbidden,
+		"error.new_checkout_not_allowed",
+		cause,
+		cerr.Details{
+			Fields:     []string{},
+			Violations: []cerr.Violation{},
 		},
 	)
 }
@@ -346,6 +381,23 @@ func checkoutVerificationDeadlinePassedError(cause error) error {
 	)
 }
 
+// paymentLinkCheckoutConflictError describes incompatible terms for a scoped key.
+func paymentLinkCheckoutConflictError(cause error) error {
+	const messageKey = "error.idempotency_key_conflicts_with_an_existing_request"
+
+	return cerr.NewPublic(
+		cerr.CodeIdempotencyConflict,
+		messageKey,
+		cause,
+		cerr.Details{
+			Fields: []string{"idempotency_key"},
+			Violations: []cerr.Violation{
+				{Code: "IDEMPOTENCY_CONFLICT", MessageKey: messageKey, Fields: []string{"idempotency_key"}},
+			},
+		},
+	)
+}
+
 // merchantOrderConflictError reports a reused merchant order reference carrying
 // different commercial terms. The stored session is never mutated.
 func merchantOrderConflictError(cause error) error {
@@ -439,6 +491,10 @@ func checkoutOfferUnavailableError(cause error) error {
 // Contract was committed for the current Decision (insufficient credit,
 // unusable credit account, or Decision/allocation no longer live).
 func isDeterministicOfferNoLongerHonorable(err error) bool {
+	if errors.Is(err, merchantadmission.ErrDenied) {
+		return true
+	}
+
 	var appErr *cerr.Error
 	if !errors.As(err, &appErr) {
 		return false
@@ -447,7 +503,8 @@ func isDeterministicOfferNoLongerHonorable(err error) bool {
 	switch appErr.MessageKey {
 	case "error.insufficient_credit_for_contract",
 		"error.credit_account_is_not_usable_for_new_contract",
-		"error.checkout_decision_allocation_expired":
+		"error.checkout_decision_allocation_expired",
+		"error.monthly_previous_cycle_unpaid":
 		return true
 	}
 
@@ -455,7 +512,8 @@ func isDeterministicOfferNoLongerHonorable(err error) bool {
 		switch violation.Code {
 		case "INSUFFICIENT_CREDIT",
 			"CREDIT_ACCOUNT_NOT_USABLE",
-			"CHECKOUT_DECISION_ALLOCATION_EXPIRED":
+			"CHECKOUT_DECISION_ALLOCATION_EXPIRED",
+			"MONTHLY_PREVIOUS_CYCLE_UNPAID":
 			return true
 		}
 	}
@@ -615,21 +673,6 @@ func checkoutCreditPurchaseUnavailableForPhoneError(cause error) error {
 	)
 }
 
-// checkoutCustomerIdentityVerificationRequiredError reports that the BNPL
-// customer exists but has no credit assessment yet. The public message asks
-// for identity verification and never exposes credit balances or reason codes.
-func checkoutCustomerIdentityVerificationRequiredError(cause error) error {
-	return cerr.NewPublic(
-		cerr.CodeForbidden,
-		"error.checkout_customer_identity_verification_required",
-		cause,
-		cerr.Details{
-			Fields:     []string{},
-			Violations: []cerr.Violation{},
-		},
-	)
-}
-
 // isCreditPurchaseUnavailableForPhone reports whether err is the merchant-safe
 // phone financing rejection.
 func isCreditPurchaseUnavailableForPhone(err error) bool {
@@ -641,15 +684,8 @@ func isCreditPurchaseUnavailableForPhone(err error) bool {
 	return appErr.MessageKey == "error.checkout_credit_purchase_unavailable_for_phone"
 }
 
-// decisionRequiresIdentityVerification reports whether a denied Decision is
-// specifically "no credit assessment / no credit account" rather than another
-// financing denial that stays as a generic denied offer.
-func decisionRequiresIdentityVerification(reasonCodes []string) bool {
-	for _, code := range reasonCodes {
-		if code == model.CreditLimitMissingDecisionReason {
-			return true
-		}
-	}
-
-	return false
+// invalidStoredPurchaseChannelError reports corrupt or incomplete persisted
+// checkout data rather than treating it as a valid online purchase.
+func invalidStoredPurchaseChannelError(op string) error {
+	return cerr.InternalError(fmt.Errorf("%s: stored checkout purchase channel is invalid", op))
 }

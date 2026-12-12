@@ -2,11 +2,13 @@ package checkoutdecisionallocationrp
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -15,7 +17,7 @@ const checkoutDecisionAllocationColumns = `
 	checkout_key,
 	customer_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
 	purchase_channel,
 	purchase_source_id,
 	merchant_order_id,
@@ -25,6 +27,15 @@ const checkoutDecisionAllocationColumns = `
 	available_credit_minor,
 	currency,
 	installment_count,
+	credit_kind,
+	financing_plan_id,
+	financing_plan_version_id,
+	financing_plan_code,
+	initial_payment_required,
+	agreement_id,
+	guarantee_agreement_id,
+	agreement_template_id,
+	agreement_template_version,
 	business_rule_id,
 	business_rule_version,
 	expires_at,
@@ -39,7 +50,7 @@ func Create[Q postgres.Queryer](
 	checkoutKey string,
 	customerID model.CustomerID,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID *model.MerchantBranchProfileID,
+	merchantOutletID *model.MerchantOutletID,
 	purchaseChannel model.PurchaseChannel,
 	purchaseSourceID uuid.UUID,
 	merchantOrderID *string,
@@ -49,16 +60,41 @@ func Create[Q postgres.Queryer](
 	availableCreditMinor uint64,
 	currency model.Currency,
 	installmentCount int,
+	planFreeze model.CheckoutFinancingPlanFreeze,
+	agreementFreeze model.CheckoutAgreementFreeze,
 	businessRuleID string,
 	businessRuleVersion string,
 	expiresAt time.Time,
 	createdAt time.Time,
 ) (model.CheckoutDecisionAllocation, error) {
+	const op = "checkoutdecisionallocationrp.Create"
+
 	if err := postgres.RequiredTimes(map[string]time.Time{
 		"expires_at": expiresAt,
 		"created_at": createdAt,
 	}); err != nil {
 		return model.CheckoutDecisionAllocation{}, err
+	}
+
+	if !purchaseChannel.IsValid() {
+		return model.CheckoutDecisionAllocation{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: unsupported purchase channel %q", op, purchaseChannel),
+			map[string]any{"purchase_channel": purchaseChannel},
+		)
+	}
+
+	if err := planFreeze.Validate(); err != nil {
+		return model.CheckoutDecisionAllocation{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: financing plan freeze: %w", op, err),
+			nil,
+		)
+	}
+
+	if err := agreementFreeze.Validate(); err != nil {
+		return model.CheckoutDecisionAllocation{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: agreement freeze: %w", op, err),
+			nil,
+		)
 	}
 
 	const query = `
@@ -67,7 +103,7 @@ INSERT INTO checkout_decision_allocations (
 	checkout_key,
 	customer_id,
 	merchant_profile_id,
-	merchant_branch_profile_id,
+	merchant_outlet_id,
 	purchase_channel,
 	purchase_source_id,
 	merchant_order_id,
@@ -77,12 +113,25 @@ INSERT INTO checkout_decision_allocations (
 	available_credit_minor,
 	currency,
 	installment_count,
+	credit_kind,
+	financing_plan_id,
+	financing_plan_version_id,
+	financing_plan_code,
+	initial_payment_required,
+	agreement_id,
+	guarantee_agreement_id,
+	agreement_template_id,
+	agreement_template_version,
 	business_rule_id,
 	business_rule_version,
 	expires_at,
 	created_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+VALUES (
+	$1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+	$11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+	$21, $22, $23, $24, $25, $26, $27
+)
 RETURNING` + checkoutDecisionAllocationColumns
 
 	return postgres.QueryOne[model.CheckoutDecisionAllocation](
@@ -94,7 +143,7 @@ RETURNING` + checkoutDecisionAllocationColumns
 		checkoutKey,
 		customerID,
 		merchantProfileID,
-		merchantBranchProfileID,
+		merchantOutletID,
 		purchaseChannel,
 		purchaseSourceID,
 		merchantOrderID,
@@ -104,6 +153,15 @@ RETURNING` + checkoutDecisionAllocationColumns
 		availableCreditMinor,
 		currency,
 		installmentCount,
+		planFreeze.CreditKind,
+		planFreeze.FinancingPlanID,
+		planFreeze.FinancingPlanVersionID,
+		planFreeze.FinancingPlanCode,
+		planFreeze.InitialPaymentRequired,
+		agreementFreeze.AgreementID,
+		postgres.Nullable(agreementFreeze.GuaranteeAgreementID),
+		agreementFreeze.AgreementTemplateID,
+		agreementFreeze.AgreementTemplateVersion,
 		businessRuleID,
 		businessRuleVersion,
 		expiresAt,

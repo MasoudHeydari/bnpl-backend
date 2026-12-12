@@ -25,17 +25,17 @@ type ActiveContract struct {
 	ID model.ContractID
 	// MerchantProfileID identifies the merchant profile.
 	MerchantProfileID model.MerchantProfileID
-	// MerchantBranchProfileID identifies the merchant branch profile when present.
-	MerchantBranchProfileID *model.MerchantBranchProfileID
+	// MerchantOutletID identifies the merchant branch profile when present.
+	MerchantOutletID *model.MerchantOutletID
 	// RequestedAmountMinor is the requested amount in minor currency units.
 	RequestedAmountMinor uint64
 	// Currency is the ISO currency for monetary amounts.
 	Currency model.Currency
 	// CreditKind identifies the independent credit account that financed the contract.
 	CreditKind model.CreditKind
-	// RepaymentPlan identifies the installment arrangement derived from the
-	// contractual installment count. Empty for monthly credit.
-	RepaymentPlan model.RepaymentPlanKind
+	// FinancingPlan is the immutable plan sold on this contract.
+	FinancingPlan model.FinancingPlanPresentation
+
 	// InstallmentCount is the number of installments in the schedule.
 	InstallmentCount int
 	// Status is the current lifecycle status.
@@ -109,9 +109,9 @@ type GetContractInstallmentsOutput struct {
 	Currency model.Currency
 	// CreditKind identifies the independent credit account that financed the contract.
 	CreditKind model.CreditKind
-	// RepaymentPlan identifies the installment arrangement derived from the
-	// contractual installment count. Empty for monthly credit.
-	RepaymentPlan model.RepaymentPlanKind
+	// FinancingPlan is the immutable plan sold on this contract.
+	FinancingPlan model.FinancingPlanPresentation
+
 	// InstallmentCount is the number of installments in the schedule.
 	InstallmentCount int
 	// Status is the current lifecycle status.
@@ -147,8 +147,8 @@ type UnpaidInstallment struct {
 	ContractID model.ContractID
 	// MerchantProfileID identifies the merchant profile.
 	MerchantProfileID model.MerchantProfileID
-	// MerchantBranchProfileID identifies the merchant branch profile when present.
-	MerchantBranchProfileID *model.MerchantBranchProfileID
+	// MerchantOutletID identifies the merchant branch profile when present.
+	MerchantOutletID *model.MerchantOutletID
 	// InstallmentOrder is the 1-based order of the installment in the schedule.
 	InstallmentOrder int
 	// PrincipalAmountMinor is the installment principal in minor units.

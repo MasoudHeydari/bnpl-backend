@@ -21,7 +21,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers"
 	messagingnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/noop"
 	tasknoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/noop"
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/ulid"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 )
 
@@ -284,7 +284,7 @@ func testShutdownApp(t *testing.T) *App {
 			Subscriber:     messagingnoop.NewSubscriber(),
 			Task:           tasknoop.New(lognoop.New()),
 			CircuitBreaker: cbnoop.New(),
-			Trace:          adaptertrace.NewULIDProvider(),
+			Trace:          adaptertrace.New(),
 		},
 	}
 }

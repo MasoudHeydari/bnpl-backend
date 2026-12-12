@@ -16,14 +16,24 @@ import (
 // creditSummaryResponse is the customer-facing credit inquiry payload.
 //
 // Field presence depends on status:
-//   - active: limit_amount_minor, available_amount_minor, currency, and expires_at when set
+//   - active: limit/outstanding/remaining/spendable amounts, currency, purchase_allowed,
+//     and expires_at when set (remaining stays visible while purchase_allowed is false)
 //   - not_assigned: status only (assessment has not occurred)
 //   - expired: status and expires_at only (reassessment required)
+//
+// CreditScope is an internal BNPL concept and must never appear here.
 type creditSummaryResponse struct {
-	CreditUsage          customercredituc.CreditUsage `json:"credit_usage"`
-	LimitAmountMinor     *uint64                      `json:"limit_amount_minor,omitempty" example:"90000000"`
-	AvailableAmountMinor *uint64                      `json:"available_amount_minor,omitempty" example:"4000000"`
-	Currency             model.Currency               `json:"currency,omitempty" example:"IRR"`
+	CreditRequest          *model.CreditRequestSummary  `json:"credit_request,omitempty"`
+	CreditUsage            customercredituc.CreditUsage `json:"credit_usage"`
+	LimitAmountMinor       *uint64                      `json:"limit_amount_minor,omitempty" example:"90000000"`
+	OutstandingAmountMinor *uint64                      `json:"outstanding_amount_minor,omitempty" example:"50000000"`
+	RemainingAmountMinor   *uint64                      `json:"remaining_amount_minor,omitempty" example:"40000000"`
+	AvailableAmountMinor   *uint64                      `json:"available_amount_minor,omitempty" example:"4000000"`
+	// SpendableAmountMinor is the amount spendable right now; zero while
+	// purchase_allowed is false.
+	SpendableAmountMinor *uint64        `json:"spendable_amount_minor,omitempty" example:"4000000"`
+	PurchaseAllowed      bool           `json:"purchase_allowed" example:"true"`
+	Currency             model.Currency `json:"currency,omitempty" example:"IRR"`
 	// Kept absent on legacy responses; supplied for monthly credit inquiries.
 	CreditKind model.CreditKind               `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
 	Status     customercredituc.SummaryStatus `json:"status" example:"active"`
@@ -32,8 +42,11 @@ type creditSummaryResponse struct {
 
 func toCreditSummaryResponse(output customercredituc.Output) creditSummaryResponse {
 	resp := creditSummaryResponse{
-		Status:      output.Status,
-		CreditUsage: output.CreditUsage,
+		Status:        output.Status,
+		CreditRequest: output.CreditRequest,
+		CreditUsage:   output.CreditUsage,
+
+		PurchaseAllowed: output.PurchaseAllowed,
 	}
 	if output.CreditKind == model.PayNextMonthCreditKind {
 		resp.CreditKind = output.CreditKind
@@ -56,24 +69,23 @@ func toCreditSummaryResponse(output customercredituc.Output) creditSummaryRespon
 
 	default:
 		limit := output.LimitAmountMinor
+		outstanding := output.OutstandingAmountMinor
+		remaining := output.RemainingAmountMinor
 		available := output.AvailableAmountMinor
+		spendable := output.SpendableAmountMinor
 		resp.LimitAmountMinor = &limit
+		resp.OutstandingAmountMinor = &outstanding
+		resp.RemainingAmountMinor = &remaining
 		resp.AvailableAmountMinor = &available
+		resp.SpendableAmountMinor = &spendable
 		resp.Currency = output.Currency
 		resp.ExpiresAt = output.ExpiresAt
 		return resp
 	}
 }
 
-// creditApplicationResponse describes the observed assignment lifecycle, not
-// a second untracked application state or an FC financial obligation.
-type creditApplicationResponse struct {
-	Status string `json:"status" enums:"assigned,not_assigned,reassessment_required"`
-}
-
 type creditProductResponse struct {
 	creditSummaryResponse
-	Application creditApplicationResponse `json:"application"`
 }
 
 type allCreditSummariesResponse struct {
@@ -91,18 +103,7 @@ func toAllCreditSummariesResponse(output customercredituc.AllSummariesOutput) al
 		summary := toCreditSummaryResponse(item)
 		// A uniform product array must identify pay-in-four as well as monthly.
 		summary.CreditKind = item.CreditKind
-		application := creditApplicationResponse{Status: "not_assigned"}
-		switch item.Status {
-		case customercredituc.SummaryStatusActive:
-			application.Status = "assigned"
-
-		case customercredituc.SummaryStatusExpired:
-			application.Status = "reassessment_required"
-		}
-		response.Credits = append(response.Credits, creditProductResponse{
-			creditSummaryResponse: summary,
-			Application:           application,
-		})
+		response.Credits = append(response.Credits, creditProductResponse{creditSummaryResponse: summary})
 	}
 	return response
 }

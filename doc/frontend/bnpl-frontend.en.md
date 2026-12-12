@@ -2,9 +2,10 @@
 
 > **Audience:** BNPL customer app, merchant administration UI, and BNPL-owned Hosted Checkout UI developers and QA.  
 > **Language:** English · [فارسی](bnpl-frontend.fa.md)  
-> **Wire contract update:** 2026-11-20 — dual independent credit products (`pay_in_installments`, `pay_next_month`), Partner credit-kind selection, repayment batches. External-ID delta remains: [changelog](bnpl-frontend-external-ids-changelog.en.md).  
+> **Wire contract update:** 2026-12-07 — Phase 5 Partner Checkout Session for **online and POS**; Hosted customer `PUT .../selection` + phone OTP; direct `POST /checkout-decisions` removed. Dual credit products and repayment batches unchanged. External-ID delta: [changelog](bnpl-frontend-external-ids-changelog.en.md).  
 > **API prefix:** `/api/v1`, without a service-name prefix. The origin and frontend route for Hosted Checkout are deployment configuration, **not** hard-coded by this document.  
-> **Related merchant-server documentation:** [Partner integration (EN)](../integration/partner-checkout.en.md) / [فارسی](../integration/partner-checkout.md).
+> **Related merchant-server documentation:** [Partner integration (EN)](../integration/partner-checkout.en.md) / [فارسی](../integration/partner-checkout.md).  
+> **Architecture:** [Checkout Phase 5](../architecture/checkout-architecture.md). Phase 6 Payment Link is a separate authenticated checkout flow (section 10); shared-environment acceptance remains open.
 
 This guide specifies **what the current Go backend actually exposes**. It distinguishes APIs for three trust surfaces. Not every backend feature is available through a browser API, and a redirect or optimistic UI state is never proof of a financial operation.
 
@@ -12,9 +13,9 @@ This guide specifies **what the current Go backend actually exposes**. It distin
 
 | Surface | Who uses it | Authentication | Allowed APIs |
 | --- | --- | --- | --- |
-| **Customer dashboard / POS-oriented customer UI** | Signed-in customer | Identity-provider login → trusted Envoy gateway; gateway validates identity and injects authorization context | Customer decision, credit, contract, installment, payment read/write endpoints |
+| **Customer dashboard** | Signed-in customer | Identity-provider login → trusted Envoy gateway; gateway validates identity and injects authorization context | Credit, contract, installment, payment read/write endpoints (no direct checkout-decision create) |
 | **Merchant management UI** | Signed-in merchant staff | The **same trusted-gateway authentication boundary**, with merchant subject and merchant permissions | Merchant profile, branches, sales, terminal provisioning/rotation/retirement |
-| **BNPL Hosted Checkout UI** | Customer redirected from a merchant checkout | Unguessable public `cs_…` token; SMS OTP for confirmation; **no gateway JWT auth context** | Only `/api/v1/checkout-sessions/{token}` and its hosted child routes |
+| **BNPL Hosted Checkout UI** | Customer redirected from a merchant checkout (online or POS Partner Session) | Unguessable public `cs_…` token; SMS OTP for confirmation; **no gateway JWT auth context** | Only `/api/v1/checkout-sessions/{token}` and its hosted child routes |
 | **Merchant server integration (not browser UI)** | Partner backend (Damz, Digikala, etc.) | `X-Terminal-Id` + `X-API-Key`, kept on merchant backend | `/api/v1/partner/**`; covered by the separate Partner guide |
 
 **Never mix the surfaces.** In particular, do not put merchant terminal API keys in a browser, do not manufacture `X-Auth-*` headers in a client, and do not require an authenticated dashboard session to open a public Hosted Checkout URL.
@@ -27,16 +28,20 @@ BNPL now maintains **two independent credit products**. Their balances, eligibil
 
 | Credit kind | Meaning | Repayment plan label | Typical schedule |
 | --- | --- | --- | --- |
-| `pay_in_installments` | Installment credit account | `pay_in_3` or `pay_in_4` (from the customer's governing Checkout Policy) | 3 (trusted policy **v2**) or 4 (ordinary policy **v1**) installments |
+| `pay_in_installments` | Installment credit account | Exact plan code and version | Read terms of the returned plan; examples are not exhaustive |
 | `pay_next_month` | Monthly / deferred credit account | **None** — no `pay_in_N` label | Single installment due at **00:00 Asia/Tehran on day 1 of the next Jalali month** after contract activation (Checkout Policy **v3**) |
 
-**`credit_kind` ≠ `repayment_plan`.** Kind selects the credit account. Plan is only a projection of installment-policy length. Monthly credit keeps `installment_count=1` and omits `repayment_plan`.
+**`credit_kind` ≠ `financing_plan`.** A CreditKind selects the independent account; the API projects the server-selected FinancingPlan code, version, installment count and initial-payment requirement. Monthly is a single payment and can have its own exact plan summary.
 
 **Active financing rule (launch):** full-financing-only. If available credit for the selected product cannot cover the whole purchase, the decision/offer is **denied**. Catalogued upfront-difference and excess-financing rules exist but are **inactive** — do not build UI for partial upfront top-up as a production path.
 
-**Exposure:** Available credit = product limit − **active** outstanding principal on that product's CreditAccount. Checkout decisions, offers, and `payment_pending` contracts do **not** reduce available credit. Credit is consumed only when a contract becomes `active`.
+**Exposure:** Governed capacity is `limit_amount_minor`. Committed financed principal on the product's `CreditAccount` is **not** returned as a separate wire field; derive **outstanding** as `limit_amount_minor − available_amount_minor` when both are present on an `active` row. **Remaining** capacity on the wire is `available_amount_minor` (limit minus committed exposure, before the purchase gate). Checkout decisions, offers, and `payment_pending` contracts do **not** reduce `available_amount_minor`. Credit is consumed only when a contract becomes `active`.
 
-**New-credit restrictions (server-authoritative via `credit_usage`):** due/overdue unpaid obligations can restrict **every** product; unpaid previous monthly cycle can restrict `pay_next_month` specifically (`previous_month_unpaid`).
+**Spendability (Phase 2):** `purchase_allowed` and `spendable_amount_minor` state whether the customer may start a **new** purchase with this product now. When `purchase_allowed` is `false`, set `spendable_amount_minor` to `0` even if `limit_amount_minor` / `available_amount_minor` are still present (for example organizational membership `suspended`). **Repayment** of existing installments remains allowed unless a separate collections block applies.
+
+**Internal-only:** `CreditScope` (`personal` / `organizational`) and business-partner membership status must **not** appear in customer UI or public JSON. Scope effects surface only through `purchase_allowed`, `spendable_amount_minor`, and generic `credit_usage` reasons.
+
+**New-credit restrictions (server-authoritative via `credit_usage`):** due/overdue unpaid obligations can restrict **every** product; unpaid previous monthly cycle can restrict `pay_next_month` specifically (`previous_month_unpaid`); scope/membership blocks use `credit_usage_restricted` without exposing scope.
 
 **Due date note:** Policy v3 comments historically said "end of day 1"; the implemented due instant is **start of day 1 (00:00 Asia/Tehran)** of the following Jalali month. Document and display that server `due_at`.
 
@@ -143,10 +148,8 @@ Every route below uses the gateway identity context and the listed backend permi
 
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/customer-credit` | `bnpl:credit-limits:read:self` | `200` |
-| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:credit-limits:create:self` | `201` if any product newly created; else `200` |
-| `POST` | `/api/v1/checkout-decisions` | `bnpl:decisions:create:self` | `201` new; `200` replay |
-| `POST` | `/api/v1/checkout-decisions/{decision_id}/contracts` | `bnpl:contracts:create:self` | `201` new; `200` existing |
+| `GET` | `/api/v1/customer-credit` | `bnpl:creditlimits:read:self` | `200` |
+| `POST` | `/api/v1/customer-credit/initiate` | `bnpl:creditlimits:create:self` | `201` new grant; `202` new pending request; `200` replay/rejection |
 | `POST` | `/api/v1/contracts/{contract_id}/cancel` | `bnpl:contracts:cancel:self` | `202` started; `200` replay |
 | `GET` | `/api/v1/contracts` | `bnpl:contracts:read:self` | `200` |
 | `GET` | `/api/v1/contracts/{contract_id}/installments` | `bnpl:installments:read:self` | `200` |
@@ -176,19 +179,23 @@ No customer ID or tenant ID is accepted from the browser for these operations. T
         "credit_usage": { "status": "allowed" },
         "limit_amount_minor": 2000000000,
         "available_amount_minor": 500000000,
+        "spendable_amount_minor": 500000000,
+        "purchase_allowed": true,
         "currency": "IRR",
         "expires_at": "2027-11-19T10:41:34Z",
-        "application": { "status": "assigned" }
+        "credit_request": { "id": "00000000-0000-4000-8000-000000000001", "status": "approved", "requested_at": "2026-11-19T12:00:00Z" }
       },
       {
         "credit_kind": "pay_next_month",
         "status": "active",
         "credit_usage": { "status": "restricted", "reason": "previous_month_unpaid" },
         "limit_amount_minor": 30000000,
-        "available_amount_minor": 30000000,
+        "available_amount_minor": 0,
+        "spendable_amount_minor": 0,
+        "purchase_allowed": false,
         "currency": "IRR",
         "expires_at": "2027-11-19T10:41:34Z",
-        "application": { "status": "assigned" }
+        "credit_request": { "id": "00000000-0000-4000-8000-000000000002", "status": "approved", "requested_at": "2026-11-19T12:00:00Z" }
       }
     ]
   },
@@ -206,19 +213,37 @@ No customer ID or tenant ID is accepted from the browser for these operations. T
 
 **Per-product `credits[].status`:** `active` | `not_assigned` | `expired`.
 
-**Per-product `application.status`:** `assigned` | `not_assigned` | `reassessment_required` (expired).
+**Per-product `credit_request.status`:** `pending` | `processing` | `approved` | `rejected` | `canceled`. The field is absent before submission; it is independent of the account status.
 
-**`credit_usage.status`:** `allowed` | `restricted` | `unavailable`. When `restricted`, optional public `reason` values include `previous_month_unpaid`, `collections_default`, `collections_due`, and `credit_usage_restricted`. An active limit with `restricted` usage must not be treated as spendable for new purchases.
+**Per-product wire fields (`credits[]` and legacy flat shape when `active`):**
+
+| Field | Meaning |
+| --- | --- |
+| `credit_kind` | `pay_in_installments` \| `pay_next_month` |
+| `status` | `active` \| `not_assigned` \| `expired` |
+| `limit_amount_minor` | Governed total capacity |
+| `outstanding_amount_minor` | Committed financed exposure |
+| `remaining_amount_minor` | Limit minus outstanding (still shown while purchases are blocked) |
+| `available_amount_minor` | Legacy usable remaining; prefer `remaining_amount_minor` + `spendable_amount_minor` |
+| `spendable_amount_minor` | Amount spendable **now**; `0` whenever `purchase_allowed` is `false` |
+| `purchase_allowed` | Whether new purchases may start for this product |
+| `credit_usage` | `allowed` \| `restricted` \| `unavailable` plus optional public `reason` |
+
+**`credit_usage.status`:** When `restricted`, optional public `reason` values include `previous_month_unpaid`, `collections_default`, `collections_due`, and `credit_usage_restricted` (membership/scope blocks — never show internal scope). Treat `purchase_allowed` / `spendable_amount_minor` as authoritative for buy CTAs; do not infer spendability from `limit_amount_minor` alone.
+
+**Suspension (organizational membership):** Server may return `status=active` with limit and remaining fields populated while `purchase_allowed=false`, `spendable_amount_minor=0`, and `credit_usage.status=restricted` with `reason=credit_usage_restricted`. Show limit/remaining for transparency; disable new purchase. Installment repayment flows stay enabled.
+
+**After organizational membership termination:** Products that no longer have active organizational credit may move to `status=not_assigned` (aggregate `not_assigned` or `partially_assigned`). Do not show expired organizational limits as usable personal credit.
 
 **Field presence:**
 
-- `active`: includes `limit_amount_minor`, `available_amount_minor`, `currency`, optional `expires_at`.
+- `active`: includes `limit_amount_minor`, `outstanding_amount_minor`, `remaining_amount_minor`, `available_amount_minor`, `spendable_amount_minor`, `purchase_allowed`, `currency`, optional `expires_at`.
 - `not_assigned`: **omit** monetary fields — never invent zeros.
 - `expired`: may include `expires_at` only; invite reassessment.
 
-Always render **two product cards**. Never sum `available_amount_minor` across kinds.
+Always render **two product cards**. Never sum `available_amount_minor` or `spendable_amount_minor` across kinds.
 
-When aggregate `status=not_assigned`, `meta.code` is `CUSTOMER_CREDIT_NOT_ASSIGNED`.
+When aggregate `status=not_assigned`, inspect `credit_request` first. `CREDIT_REQUEST_RECEIVED` is a successful pending request, not a denial. `CREDIT_REQUEST_REJECTED` carries a terminal rejection; `CREDIT_REQUEST_IDENTITY_MISMATCH` requires a new submission. Display localized `meta.message`.
 
 #### Example: only installment product assigned
 
@@ -233,13 +258,13 @@ When aggregate `status=not_assigned`, `meta.code` is `CUSTOMER_CREDIT_NOT_ASSIGN
       "limit_amount_minor": 90000000,
       "available_amount_minor": 90000000,
       "currency": "IRR",
-      "application": { "status": "assigned" }
+      "credit_request": { "id": "00000000-0000-4000-8000-000000000003", "status": "approved", "requested_at": "2026-11-19T12:00:00Z" }
     },
     {
       "credit_kind": "pay_next_month",
       "status": "not_assigned",
       "credit_usage": { "status": "unavailable" },
-      "application": { "status": "not_assigned" }
+      "credit_request": { "id": "00000000-0000-4000-8000-000000000004", "status": "pending", "requested_at": "2026-11-19T12:00:00Z" }
     }
   ]
 }
@@ -255,13 +280,13 @@ When aggregate `status=not_assigned`, `meta.code` is `CUSTOMER_CREDIT_NOT_ASSIGN
       "credit_kind": "pay_in_installments",
       "status": "not_assigned",
       "credit_usage": { "status": "unavailable" },
-      "application": { "status": "not_assigned" }
+      "credit_request": { "id": "00000000-0000-4000-8000-000000000005", "status": "pending", "requested_at": "2026-11-19T12:00:00Z" }
     },
     {
       "credit_kind": "pay_next_month",
       "status": "not_assigned",
       "credit_usage": { "status": "unavailable" },
-      "application": { "status": "not_assigned" }
+      "credit_request": { "id": "00000000-0000-4000-8000-000000000006", "status": "pending", "requested_at": "2026-11-19T12:00:00Z" }
     }
   ]
 }
@@ -285,7 +310,7 @@ Authorization: Bearer <access-token>
 
 No request body. The access token must include Identity claim `auth_mobile_number` (canonical E.164); Envoy injects `x-auth-mobile-number`. **Browser clients must not forge** trusted gateway headers. BNPL resolves the mobile through Customer Reference Service (`ACTIVE` only) and may create the local profile idempotently without assigning credit until assessment runs.
 
-**Without `credit_kind`:** assigns **both** independent products (all-products response):
+**Without `credit_kind`:** submits requests for both independent products. Only eligible, verified customers receive a grant. The default is disabled for both kinds. Example of an eligible customer:
 
 ~~~json
 {
@@ -321,132 +346,49 @@ No request body. The access token must include Identity claim `auth_mobile_numbe
 }
 ~~~
 
-Per-item `result`: `created` | `already_assigned` | `denied`. Decision `outcome`: `limit_set` | `denied`. HTTP `201` if **any** product was newly `created`; otherwise `200` (including mixed already-assigned/denied). **Never infer success from HTTP 200 alone** — inspect each `credit_limit_decision.outcome` / `result`.
+Per-item `result`: `created` | `already_assigned` | `pending` | `denied`. A pending result has `credit_request`, not a fabricated `credit_limit_decision` or `credit_limit`. HTTP `201` if any product was newly granted, otherwise `202` for a newly pending request, otherwise `200`. Inspect each product, not only HTTP status. A second account of the same legal person may receive a redacted pending result without the first account's request ID.
 
-**With `?credit_kind=…`:** legacy single-product response (`result`, `credit_limit_decision`, optional `credit_limit`) without the aggregate `credits[]` wrapper. `201` only for that product's new creation; `200` for already-assigned or denied.
+**With `?credit_kind=…`:** legacy single-product response (`result`, `credit_limit_decision`, optional `credit_limit`) without the aggregate `credits[]` wrapper. `201` for a new grant, `202` for a new pending request, `200` for replay or rejection.
 
-Trusted-customer Checkout Policy **v2** (three installments) may be selected server-side for eligible CRS customers; ordinary customers use **v1** (four). Monthly product uses Checkout Policy **v3**. Frontend must not hard-code plan length — read returned schedules/`repayment_plan` where exposed.
+Checkout Policy resolves an ordered FinancingPlan list server-side. Frontend must not hard-code plan length — read returned `financing_plan` / schedule fields where exposed (never infer plan identity from the count).
 
-## 6. Customer direct checkout: Decision → Offer → Contract
+## 6. Purchase checkout: Partner Session + Hosted (online and POS)
 
-This is the **authenticated customer** checkout path. Merchant-initiated Hosted Checkout is a separate route flow (section 10).
+**Phase 5 removed** authenticated customer `POST /api/v1/checkout-decisions` and
+`POST /api/v1/checkout-decisions/{id}/contracts`. Physical POS and online both
+use **Partner Checkout Session** (merchant backend) + **BNPL Hosted Checkout**
+(customer token UI). Do not call the deleted decision/contract create routes.
 
-### Create checkout Decision
+High-level path:
 
-~~~http
-POST /api/v1/checkout-decisions
-Authorization: Bearer <access-token>
-Idempotency-Key: checkout-intent-1001
-Content-Type: application/json
-~~~
+1. Merchant backend creates a session (`POST /api/v1/partner/checkout-sessions`)
+   with terminal auth. Channel comes from the terminal (`online`|`pos`); POS
+   also sends `external_pos_gps_id`.
+2. Optional Partner `PUT .../credit-kind` stores a **preferred** kind only
+   (Hosted UI default). It does not build an Offer.
+3. Customer opens Hosted Checkout with the public `cs_…` token (section 10):
+   GET options → `PUT .../selection` → OTP → Confirm.
+4. Merchant backend polls Partner Inquiry and calls `POST .../verify`.
 
-**Public request body does NOT include `credit_kind`.** The REST `createRequest` only accepts `purchase_context`, `requested_amount_minor`, and `currency`. Omitted kind is treated as installment credit (`pay_in_installments`) inside the use case. There is currently **no** authenticated public way to select `pay_next_month` on this endpoint — Partner Hosted Checkout is the dual-product selection path.
+Full Partner contract: [partner-checkout.en.md](../integration/partner-checkout.en.md).
+Hosted wire details: section 10 below.
 
-**POS purchase:**
+Payment Link uses the same financing engine without Partner terminal credentials. See section 10 for its JWT customer routes.
 
-~~~json
-{
-  "purchase_context": {
-    "type": "pos",
-    "external_pos_gps_id": "6ba7b811-9dad-11d1-80b4-00c04fd430c8"
-  },
-  "requested_amount_minor": 150000000,
-  "currency": "IRR"
-}
-~~~
+### Historical note (removed wire)
 
-**Online purchase:**
-
-~~~json
-{
-  "purchase_context": {
-    "type": "online",
-    "external_online_store_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
-    "merchant_order_id": "ORDER-1001"
-  },
-  "requested_amount_minor": 150000000,
-  "currency": "IRR"
-}
-~~~
-
-`purchase_context.type` is mandatory. `pos` requires `external_pos_gps_id` and forbids online fields; `online` requires `external_online_store_id`, forbids `external_pos_gps_id`, and accepts optional `merchant_order_id` (max 256). Currency on the wire is one of `IRR`, `EUR` or `USD`; business eligibility can be narrower.
-
-Key `data` fields on a successful **full-financing** approval (active launch rule — no partial upfront path):
-
-~~~json
-{
-  "result": "created",
-  "decision": {
-    "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-    "checkout_key": "checkout-intent-1001",
-    "outcome": "approved",
-    "reason_codes": []
-  },
-  "purchase_context": {
-    "type": "online",
-    "external_online_store_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
-    "merchant_order_id": "ORDER-1001"
-  },
-  "requested_amount_minor": 150000000,
-  "approved_financed_amount_minor": 150000000,
-  "upfront_amount_minor": 0,
-  "currency": "IRR",
-  "available_credit_minor": 500000000,
-  "expires_at": "2026-11-04T12:30:00Z",
-  "checkout_action": {
-    "type": "confirm_purchase",
-    "payment_required": false,
-    "payment_amount_minor": 0
-  },
-  "installment_offer": {
-    "installment_count": 3,
-    "payable_now_amount_minor": 0,
-    "total_payable_amount_minor": 150000000,
-    "currency": "IRR",
-    "expires_at": "2026-11-04T12:30:00Z",
-    "installments": []
-  }
-}
-~~~
-
-This is a **shape example**, not a calculated schedule. Actual installment arrays have `id`, `installment_order`, `status`, `due_at`, `principal_amount_minor`, `upfront_amount_minor`, `base_fee_amount_minor` and `total_amount_minor`. Always display returned terms; never calculate an alternative schedule.
-
-Under the active full-financing-only rule, insufficient available credit yields `decision.outcome=denied` (no usable `installment_offer`), not a customer cash top-up. Historical schemas may still expose `upfront_amount_minor`; treat non-zero upfront as non-launch behavior unless a future rule is activated.
-
-`checkout_action.type` is `confirm_and_pay` (initial payment required) or `confirm_purchase` (no customer payment redirect — typical merchant-funding / zero payable-now). Drive the CTA from this field. Creating a Decision **does not reserve** available credit.
-
-### Create contract from approved decision
-
-~~~http
-POST /api/v1/checkout-decisions/{decision_id}/contracts
-Authorization: Bearer <access-token>
-~~~
-
-No payment-provider selection or business request body. Idempotent by Decision ID. `data` includes:
-
-~~~json
-{
-  "result": "created",
-  "contract": {
-    "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-    "status": "payment_pending"
-  },
-  "payment_required": true,
-  "redirect_url": "https://payment.example/session/opaque",
-  "expires_at": "2026-11-04T12:40:00Z"
-}
-~~~
-
-If `payment_required=true` and `redirect_url` is present, perform a **top-level browser navigation** to exactly that URL. If `payment_required=false`, no payment redirect is required (merchant-funding activation path); **still verify** authoritative contract/session status before reporting final activation.
-
-A `201` contract creation response or browser payment return is **not** contract activation. Financial Core payment/funding is authoritative; BNPL activates only after backend processing. `payment_pending` can remain while FC merchant funding is incomplete — do not treat local `expires_at` alone as proof the gate is free for another purchase on the same credit product.
+`POST /api/v1/checkout-decisions` and
+`POST /api/v1/checkout-decisions/{decision_id}/contracts` no longer exist.
+Migrate purchase UX to Partner Session + Hosted (section 10). Payment redirects
+still come from Hosted Confirm (`payment_required` + `redirect_url`); browser
+return is never activation — FC is authoritative.
 
 ## 7. Customer dashboard, installments, and repayment
 
 ### Dashboard reads
 
-- `GET /api/v1/contracts` returns **active/canceling** contracts. Each item includes `credit_kind` and optional `repayment_plan` (`pay_in_3` / `pay_in_4`; omitted for monthly), plus `id`, merchant profile/branch IDs, `requested_amount_minor`, `currency`, `installment_count`, `status`, `created_at`.
-- `GET /api/v1/contracts/{contract_id}/installments` returns a **single object** including `credit_kind`, optional `repayment_plan`, `installment_count`, `installments[]`, and nullable `next_payable_installment`. Monthly contracts have one installment.
+- `GET /api/v1/contracts` returns **active/canceling** contracts. Each item includes `credit_kind` and optional frozen `financing_plan`, plus `id`, merchant profile/branch IDs, `requested_amount_minor`, `currency`, `installment_count`, `status`, `created_at`.
+- `GET /api/v1/contracts/{contract_id}/installments` returns a **single object** including `credit_kind`, optional frozen `financing_plan`, `installment_count`, `installments[]`, and nullable `next_payable_installment`. Monthly contracts have one installment.
 - `GET /api/v1/installments` returns **an object**: `data.installments[]` and `data.repayment` (customer-wide). Repayment summary includes `due_installments[]`, `due_count`, `unpaid_count`, nullable `next_payable`, and `has_pending_payment`. Items expose server amounts such as `customer_payable_amount_minor` (nullable when unknown), `principal_amount_minor`, `late_fee_amount_minor`, `grace_period_days`, `payment_block_reason`, and `has_pending_payment`.
 - `GET /api/v1/payments` returns finalized attempts only (`succeeded` / `failed` / `canceled`); in-progress attempts are omitted.
 
@@ -469,9 +411,9 @@ Content-Type: application/json
 
 `202` for a new attempt and `200` for replay. If `redirect_url` is returned, navigate to it. Final settlement is asynchronous — redirect ≠ paid.
 
-### Repayment batches (multi-installment)
+### Repayment batches (one or more installments)
 
-Use when the customer pays several installments together. Selection is validated server-side:
+**Availability:** the current BNPL bootstrap has no authoritative Financial Core financial-instructions resolver. New batch creation fails closed with `503`; do not switch the production repayment UI to batches until that integration is available. Keep the existing single-installment payment flow in the meantime. The eventual batch flow accepts a single eligible installment or several installments, subject to the same selection rules. Selection is validated server-side:
 
 1. **All overdue** installments across **both credit products and all merchants** must be included.
 2. Within a multi-installment contract, earlier unpaid installments cannot be skipped.
@@ -551,13 +493,15 @@ These are **gateway-authenticated merchant dashboard routes**, **not** the termi
 
 | Method | Path | Permission | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/merchant` | `bnpl:merchant-profile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
-| `GET` | `/api/v1/merchant/branches` | `bnpl:branches:read:merchant` | Physical and online branches (`external_branch_id`) |
-| `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Active BNPL sales |
-| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchant-terminals:manage:merchant` | Terminal list and credential metadata; **never plaintext key** |
+| `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
+| `GET` | `/api/v1/merchant/branches` | `bnpl:outlets:read:merchant` | Physical and online branches (`external_outlet_id`) |
+| `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Successful historical BNPL sales in the authorized outlet scope |
+| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchantterminals:manage:merchant` | Terminal list and credential metadata; **never plaintext key** |
 | `POST` | `/api/v1/merchant/terminal` | Same | Provision one terminal; `Idempotency-Key` required; `201`/`200` |
 | `POST` | `/api/v1/merchant/terminal/credentials/rotate` | Same | Rotate key; `Idempotency-Key` required; optional `{"grace_period_seconds":3600}` |
 | `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | Same | Retire a key according to backend policy |
+
+**Merchant Sales:** Payment Link purchases appear after automatic completion; Online/POS purchases appear only after merchant verification. `checkout_completed_at` and `completion_method` describe the sale. The existing `status` is the current contract state, and `remaining_principal_amount_minor` is the remaining debt, not the sale amount. Use `requested_amount_minor` for original gross purchase amount. Full repayment, default, and changing link status do not remove successful sales. Filter with `purchase_channel=online|pos|payment_link`; current outlet permissions still apply. Pending or failed purchases and missed merchant verification are not sales. This is not a cancellation, refund, or net-settlement report.
 
 One merchant currently has at most one terminal. The terminal list is an array in `data` and may be empty.
 
@@ -565,53 +509,65 @@ One merchant currently has at most one terminal. The terminal list is an array i
 
 Merchant pages must not invoke `/api/v1/partner/checkout-sessions` using this newly provisioned key from the browser. The merchant backend owns that integration. See the separate Partner guide.
 
-### Admin merchant credit-kind eligibility (not Partner Terminal)
+### Admin merchant gates (Phase 5)
 
-Authenticated **admin** APIs (gateway permissions, not terminal keys):
-
-| Method | Path | Permission |
-| --- | --- | --- |
-| `GET` | `/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds` | `bnpl:merchants:read:any` |
-| `PUT` | `/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds/{credit_kind}` | `bnpl:merchants:credit-kinds:update:any` |
-
-`PUT` body: `{"enabled": true|false}`. Defaults: `pay_in_installments` enabled unless disabled; `pay_next_month` **disabled until explicitly enabled**. Partner checkout selection fails for disabled kinds. These endpoints are **not** for Partner Backend terminal credentials.
+Legacy admin `GET|PUT /api/v1/admin/merchants/{id}/credit-kinds…` routes are
+**removed**. Merchant readiness is Phase 3 financing-plan + purchase-channel
+eligibility (admin/ops surfaces for those tables — not a per-kind toggle).
 
 ## 10. BNPL Hosted Checkout frontend — complete flow
 
-The merchant backend creates checkout and supplies `checkout_url`. The BNPL Hosted Checkout app receives the public `cs_` token through its own deployment-specific URL; that UI then uses only:
+The merchant backend creates the Partner Checkout Session and supplies
+`checkout_url` (online or POS). The BNPL Hosted Checkout app receives the
+public `cs_` token through its own deployment-specific URL; that UI then uses
+only:
 
 | Method | Endpoint | Role |
 | --- | --- | --- |
-| `GET` | `/api/v1/checkout-sessions/{token}` | Safe first render; no OTP sent |
-| `POST` | `.../{token}/start` | Prepare/reuse offer; **never sends OTP** |
+| `GET` | `/api/v1/checkout-sessions/{token}` | Safe first render + `credit_options`; no OTP sent |
+| `PUT` | `.../{token}/selection` | Customer selects credit kind → Decision/Offer |
 | `POST` | `.../{token}/otp` | Request SMS OTP for specific evaluation generation |
 | `POST` | `.../{token}/confirm` | Verify OTP, confirm purchase, potentially create payment redirect |
 | `GET` | `.../{token}/confirmation-status` | Read-only progress when Confirm outcome is ambiguous |
 | `GET` | `.../{token}/return` | `302` to the merchant's pre-registered return URL; never payment authority |
 | `POST` | `.../{token}/cancel` | Customer token cancellation if state permits |
 
+`POST .../start` is **removed**. Offer preparation happens on selection.
+
+Online and POS both use phone + SMS OTP on this surface. Payment Link uses ordinary customer login and the separate endpoints below.
+
 ### Step A: GET (initial render)
 
-`GET /api/v1/checkout-sessions/{token}` returns `checkout_session_id`, `status`, `merchant.display_name`, `amount_minor`, `currency`, `evaluation_generation`, optional Partner-selected `credit_kind`, `supported_credit_kinds[]` (merchant-enabled kinds — **not** customer purchase eligibility), optional privacy-safe `offer`, `verification.type=sms_otp`, masked `verification.destination`, and `expires_at`.
+`GET /api/v1/checkout-sessions/{token}` returns `checkout_session_id`, `status`,
+`merchant.display_name`, `amount_minor`, `currency`, `evaluation_generation`,
+optional `preferred_credit_kind`, optional `default_credit_kind` (preference if
+still available), optional `selected_credit_kind`, `credit_options[]` (per-kind
+availability, remaining/spendable amounts, `purchase_allowed`, optional
+`financing_plan` preview), optional privacy-safe `offer` **only after
+selection**, `verification.type=sms_otp`, masked `verification.destination`,
+and `expires_at`.
 
-The token is a random public `cs_` followed by 64 hex characters, not an internal UUID. GET is **read-only**: it does not resolve customer identity, create a Decision, send OTP, call Financial Core, or accept a credit-kind override.
+The token is a random public `cs_` followed by 64 hex characters, not an
+internal UUID. GET is **read-only**: it does not create a Decision, send OTP, or
+call Financial Core.
 
-`credit_kind` is omitted until Partner `PUT .../credit-kind`. Hosted UI must **not** invent product selection — that happens on the merchant website before redirect.
+Hosted UI **does** present credit options and accepts the customer's choice via
+selection. Partner preference is only a default highlight when
+`default_credit_kind` is set. **Hosted DTOs deliberately exclude
+`available_credit_minor`, customer IDs, and the full phone number.**
 
-An Offer may already be present when Partner selected a kind under branch mode `on_create`. Under `on_start`, Offer preparation is deferred until START (still bound to the Partner-selected kind).
-
-Hosted Offer fields include `outcome`, amounts, optional `credit_kind` / `repayment_plan`, schedule, and `checkout_action`. **Hosted DTOs deliberately exclude `available_credit_minor`, customer IDs, and the full phone number.**
-
-### Step B: START (prepare/re-read Offer)
+### Step B: selection (build Offer)
 
 ~~~http
-POST /api/v1/checkout-sessions/{token}/start
+PUT /api/v1/checkout-sessions/{token}/selection
 Content-Type: application/json
 
-{}
+{"credit_kind":"pay_in_installments","expected_evaluation_generation":1}
 ~~~
 
-START **cannot override** the Partner-selected credit kind. Partner SelectCreditKind must already have run; otherwise START fails as not continuable. Optional body `{"evaluation_generation":N}` fences stale offers. START returns current generation and offer when prepared; it **does not send OTP**.
+Creates Decision/Offer for the chosen kind (idempotent for the same kind;
+different kind bumps `evaluation_generation`). Response includes
+`selected_credit_kind`, generation, and privacy-safe `offer` when prepared.
 
 If Offer is denied/unavailable, show that state; do not progress to OTP/Confirm.
 
@@ -624,7 +580,11 @@ Content-Type: application/json
 {"evaluation_generation":1}
 ~~~
 
-Response `data`: `checkout_session_id`, `status`, `evaluation_generation`, `otp_sent`, optional `otp_expires_at`, `otp_next_issue_at` and `otp_availability`. The server may reuse an existing challenge without sending another SMS. Respect cooldown, rate limits and lockouts. The masked phone is informational only; UI cannot choose a new phone via this API.
+Response `data`: `checkout_session_id`, `status`, `evaluation_generation`,
+`otp_sent`, optional `otp_expires_at`, `otp_next_issue_at` and
+`otp_availability`. The server may reuse an existing challenge without sending
+another SMS. Respect cooldown, rate limits and lockouts. The masked phone is
+informational only; UI cannot choose a new phone via this API.
 
 ### Step D: confirm
 
@@ -635,7 +595,10 @@ Content-Type: application/json
 {"evaluation_generation":1,"otp":"123456"}
 ~~~
 
-This verifies a six-digit OTP and runs durable purchase confirmation. Response `data` contains `checkout_session_id`, `status`, `reconfirm_required`, `evaluation_generation`, optional `offer`, optional `contract` (`id`/`status`), `payment_required`, optional `redirect_url` and `expires_at`.
+This verifies a six-digit OTP and runs durable purchase confirmation. Response
+`data` contains `checkout_session_id`, `status`, `reconfirm_required`,
+`evaluation_generation`, optional `offer`, optional `contract` (`id`/`status`),
+`payment_required`, optional `redirect_url` and `expires_at`.
 
 - If `reconfirm_required=true`, show the refreshed Offer and obtain a **new** OTP for the new generation. Do not silently accept changed financing terms.
 - If `payment_required=true` and `redirect_url` exists, navigate to the opaque URL. Its presence is **not** proof of payment.
@@ -649,7 +612,7 @@ This verifies a six-digit OTP and runs durable purchase confirmation. Response `
 
 `not_started`, `processing`, `payment_action_required`, `payment_processing`, `reconfirm_required`, `retry_available`, `awaiting_merchant_verification`, `cancellation_pending`, `completed`, `needs_attention`, `canceled`, `expired`, `unavailable`.
 
-This endpoint **never** returns a payment URL, starts a Saga or creates financial operations. Use server `next_action` and `retry_after_seconds` as UX hints, then re-enter the permitted START/OTP/CONFIRM workflow as needed.
+This endpoint **never** returns a payment URL, starts a Saga or creates financial operations. Use server `next_action` and `retry_after_seconds` as UX hints, then re-enter the permitted selection/OTP/Confirm workflow as needed.
 
 When `confirmation_status=awaiting_merchant_verification` and `next_action=complete_hosted_return`, durable FC payment success is recorded but merchant acceptance is still pending. Show a short “payment completed” message, then call `GET .../return` to navigate to the merchant site. Do not invent the merchant URL from this poll, and do not declare the purchase fulfilled.
 
@@ -661,7 +624,46 @@ The receiving merchant webpage must treat the return as UX only and ask its own 
 
 ### Hosted session status state machine
 
-`open → confirming → processing → completed` is a common path. Terminal statuses include `canceled`, `expired` and `unavailable`. Successful merchant-funded checkouts may complete without a PSP redirect; failed payment initiation/repayment continuation may return to `open`. Cancellation/expiration is **not** permitted in every in-progress state. Always use the server state and current generation instead of assuming all transitions are legal.
+`open → confirming → processing → verify_pending → verified_by_merchant` (and related completed UX) is a common path. Terminal statuses include `canceled`, `expired` and `unavailable`. Successful merchant-funded checkouts may complete without a PSP redirect; failed payment initiation may return to `open`. Cancellation/expiration is **not** permitted in every in-progress state. Always use the server state and current generation instead of assuming all transitions are legal.
+
+### Payment Link: authenticated customer Checkout and browser return
+
+| Step | Method and path | UI behavior |
+| --- | --- | --- |
+| Landing | `GET /api/v1/payment/links/{token}` | Public display only. An unusable link cannot start a new purchase. |
+| Create | `POST /api/v1/payment/links/{token}/checkout/sessions` | After customer login, submit `requested_amount_minor` and `currency` with `Idempotency-Key`. Keep the session token in the hosted page URL. |
+| Read or resume | `GET /api/v1/payment/links/checkout/sessions/{session_token}` | Authenticated owner reads status, `credit_options`, current generation and the available Offer. |
+| Select | `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection` | Send `credit_kind` and `expected_evaluation_generation`. Render the resulting Offer without recalculating it. |
+| Confirm | `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm` | Submit the `evaluation_generation` the customer explicitly accepted. No checkout OTP or terminal credential. |
+
+One reusable link can admit multiple independent purchases. A create key represents one purchase for this customer and logical link. Retry with the original key and unchanged request; after rotation do not rebind the purchase to the replacement link or create it again. Use a fresh key for each independently intended purchase.
+
+Expose the actual FinancingPlan code, version, installment count and initial-payment requirement. Render all returned installments with due date and principal/fee split, the amount due now, total payable, and expiry. Do not guess omitted values or infer plan identity from installment count. A denial for one credit product need not deny the other. If `reconfirm_required` is true, replace the displayed terms and get explicit approval for the returned generation. Never auto-submit acceptance.
+
+Example selection response data (minor units; excerpt of the schedule only):
+
+```json
+{
+  "selected_credit_kind": "pay_in_installments",
+  "evaluation_generation": 3,
+  "offer": {
+    "outcome": "approved",
+    "financing_plan": {"code": "pay_in_4_upfront", "version": 1, "installment_count": 4, "initial_payment_required": true},
+    "requested_amount_minor": 100000000,
+    "payable_now_amount_minor": 25000000,
+    "total_payable_amount_minor": 100000000,
+    "customer_financing_fee_amount_minor": 0,
+    "currency": "IRR",
+    "installments": [
+      {"installment_order": 1, "due_at": "2027-01-01T08:00:00Z", "total_amount_minor": 25000000, "principal_amount_minor": 25000000, "base_fee_amount_minor": 0}
+    ]
+  }
+}
+```
+
+If a payment is required and Confirm returns `redirect_url`, navigate to it. Financial Core returns the browser to hosted `/checkout/{session_token}`. Re-establish normal customer login where needed and read the authenticated continuation API, also after page refresh. It needs neither a still-valid public link token nor tab memory. Existing nested routes still bind the exact original link version. Do not switch channels or log either token. A return or timeout is not financial success; read status while processing. Authoritative financial success leads to automatic `completed`, with no merchant Verify screen. A revoked or expired source bars new financial commitments but not owning-customer history, recovery of previously authorized operations, or repayments. A historical Offer is not permission to proceed; preserve it as history if the server blocks the next step.
+
+See [Frontend coordination](../coordination/frontend/README.md#frontend-001) for pending browser, gateway, and Financial Core acceptance.
 
 ## 11. UI state management and error/recovery table
 
@@ -673,18 +675,18 @@ The receiving merchant webpage must treat the return as UX only and ask its own 
 | Aggregate credit `not_assigned` | Offer `POST /customer-credit/initiate` for all products; not a zero-balance state |
 | Per-product `not_assigned` / `expired` | Show that card independently; do not invent monetary zeros |
 | `credit_usage.restricted` | Disable new spend for that product; show distinct monthly/collections messaging |
-| Decision denied | Show reason codes/message; do not attempt contract creation |
+| Hosted selection denied / unavailable option | Show reason; do not request OTP |
 | Full-financing denial | Do not invent an upfront cash top-up CTA under the active launch rule |
 | PSP/browser returns | Show pending; re-read authoritative BNPL state |
 | Installment `has_pending_payment=true` or `payment_block_reason` | Disable duplicate payment CTA; do not assume failed |
 | POST payment timeout | Reuse same idempotency key only for deliberate retry; refresh dashboard first |
 | Contract `canceling` | Display "cancellation in progress", not final cancellation |
-| Hosted START succeeds | Show Offer, then separately request OTP |
+| Hosted selection succeeds | Show Offer, then separately request OTP |
 | Hosted OTP cooldown/locked | Respect `otp_next_issue_at` / `otp_availability`, no aggressive re-request |
 | Hosted stale Offer generation | Show refreshed terms, require fresh user consent and OTP |
 | Hosted Confirm uncertain | Poll `confirmation-status` using retry hint; do not manufacture financial success |
 | Hosted `completed` | Show completion, then navigate via backend Return endpoint |
-| Hosted missing `credit_kind` | Wait / instruct merchant selection; Hosted must not choose the product |
+| Hosted no `default_credit_kind` | Let the customer pick from `credit_options`; preference is optional |
 | Repayment batch `202` / redirect | Poll batch until `posted` (or terminal failure); never mark installments paid early |
 | Hosted `expired/canceled/unavailable` | Show terminal UI, avoid mutating actions |
 | Any 429/503 | Use bounded backoff and server retry hint if returned |
@@ -706,7 +708,7 @@ The receiving merchant webpage must treat the return as UX only and ask its own 
 - [ ] Hosted Checkout uses public token and OTP only, not merchant terminal credentials or dashboard JWT.
 - [ ] Response parser distinguishes success `{data,meta}` from top-level error `{code,message,trace_id,details?}`.
 - [ ] All POSTs use correct idempotency policy and bounded retries; ambiguous financial operations remain pending until backend verification.
-- [ ] Dual credit cards never combine balances; `credit_kind` and optional `repayment_plan` render correctly.
+- [ ] Dual credit cards never combine balances; `credit_kind` and optional `financing_plan` render correctly.
 - [ ] All-products vs `?credit_kind=` response shapes use separate parsers.
 - [ ] Credit statuses `not_assigned` / `expired` / `active` and `credit_usage` are distinct UI states.
 - [ ] Full-financing-only launch behavior: no invented partial-upfront checkout path.
@@ -714,7 +716,7 @@ The receiving merchant webpage must treat the return as UX only and ask its own 
 - [ ] Repayment CTA uses server-selected `next_payable` / `payment_block_reason`; batches require overdue-complete selection.
 - [ ] Repayment-batch Create/Start require `Idempotency-Key`; settlement only when status is `posted`.
 - [ ] History pagination uses `meta.pagination` and the exact cursor pair.
-- [ ] Hosted START does not send OTP; `/otp` is separate and bound to `evaluation_generation`.
+- [ ] Hosted selection builds the Offer; `/otp` is separate and bound to `evaluation_generation`.
 - [ ] Stale Hosted Offer requires reconsent and OTP; uncertain Confirm uses read-only polling.
 - [ ] Merchant credentials are shown only at issuance, never persisted to browser storage.
 - [ ] `en-US` / `fa-IR` and RTL/LTR interaction are covered.
@@ -730,7 +732,7 @@ Implementation entrypoints:
 - Credit (dual products): `customercreditrs/get.go`, `customercreditrs/serdser.go`, `customercreditrs/assign_initial_limit.go`, `customercredituc/all_credits.go`.
 - Account reads and repayment: `customerrs/list_active_contracts.go`, `customerrs/list_unpaid_installments.go`, `customerrs/list_payments.go`, `installmentpaymentrs/serdser.go`, `repaymentbatchrs/resource.go`, `repaymentselection/selection.go`.
 - Policies: `policy/checkout/v1|v2|v3`, `policy/checkout/repayment.go`, `policy/checkout/businessrule/catalog.go`.
-- Merchant management, terminals, admin credit-kinds: `merchantrs/resource.go`, `merchantrs/list_credit_kinds.go`, `merchantrs/set_credit_kind.go`, `merchantterminalrs/`.
+- Merchant management, terminals: `merchantrs/resource.go`, `merchantterminalrs/`.
 - Hosted UI: `checkoutsessionrs/resource.go`, `checkoutsessionrs/hosted_external.go`, `checkoutsessionrs/request_otp.go`, `checkoutsessionrs/confirmation_status.go`.
 - Envelope, locale, pagination: `serdser/success_response.go`, `serdser/error_response.go`, `restful/i18n/locale.go`, `pagination/parse.go`.
 

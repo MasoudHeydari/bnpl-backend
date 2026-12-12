@@ -3,6 +3,7 @@ package contractuc
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -12,17 +13,22 @@ import (
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // CancellationSagaSettings contains business-specific retry timing for the
 // contract-cancellation-request Saga. Generic worker batch and lease settings
 // belong to the Saga executor configuration.
 type CancellationSagaSettings struct {
+	// AllowInitiation permits new cancellation requests; existing replay is independent.
+	AllowInitiation bool
+
 	// RetryBaseDelay is the initial retry delay.
 	RetryBaseDelay time.Duration
 	// RetryMaxDelay is the upper bound for exponential backoff.
@@ -31,6 +37,7 @@ type CancellationSagaSettings struct {
 
 // UseCase orchestrates checkout contract creation and activation.
 type UseCase struct {
+	managedRuntime             *policymanagementuc.Runtime
 	pool                       repo.Pool
 	customerProfile            repo.CustomerProfile
 	merchantProfile            repo.MerchantProfile
@@ -90,10 +97,17 @@ type UseCase struct {
 	// default (or other) restrictions prohibit new credit usage.
 	newCreditUsageGuard NewCreditUsageGuard
 
+	// merchantAdmission gates the first durable commitment only.
+	merchantAdmission    MerchantAdmission
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard
+
 	// hostedCheckoutSync aligns CheckoutSession state when a payment_pending
-	// contract is safely expired. Wired after construction to avoid a
-	// checkoutsessionuc ↔ contractuc import cycle; defaults to noop.
+	// contract is safely expired.
 	hostedCheckoutSync HostedCheckoutSync
+
+	// merchantSettlement freezes the contract's commercial terms and guards
+	// cancellation while settlement is in flight.
+	merchantSettlement MerchantSettlementPlanner
 }
 
 // New constructs the checkout contract use case with payment-attempt persistence,
@@ -135,8 +149,17 @@ func New(
 	creditDebitedNotificationEnabled bool,
 	newCreditUsageGuard NewCreditUsageGuard,
 	observer Observer,
+	managedRuntime *policymanagementuc.Runtime,
+	merchantAdmission MerchantAdmission,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
+	merchantSettlement MerchantSettlementPlanner,
+	hostedCheckoutSync HostedCheckoutSync,
 ) (*UseCase, error) {
 	const op = "contractuc.New"
+
+	if err := paymentLinkAdmission.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
 
 	if pool == nil {
 		return nil, fmt.Errorf("%s: pool is required", op)
@@ -276,7 +299,7 @@ func New(
 		return nil, fmt.Errorf("%s: business metrics is required", op)
 	}
 
-	if newCreditUsageGuard == nil {
+	if missingDependency(newCreditUsageGuard) {
 		return nil, fmt.Errorf("%s: new credit usage guard is required", op)
 	}
 
@@ -284,39 +307,83 @@ func New(
 		return nil, fmt.Errorf("%s: observer is required", op)
 	}
 
+	if managedRuntime == nil {
+		return nil, fmt.Errorf("%s: managed policy runtime is required", op)
+	}
+
+	if err := managedRuntime.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: validate managed policy runtime: %w", op, err)
+	}
+
+	if missingDependency(merchantAdmission) {
+		return nil, fmt.Errorf("%s: final merchant admission guard is required", op)
+	}
+
+	if err := merchantAdmission.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: validate final merchant admission guard: %w", op, err)
+	}
+
+	if missingDependency(merchantSettlement) {
+		return nil, fmt.Errorf("%s: merchant settlement planner is required", op)
+	}
+
+	if missingDependency(hostedCheckoutSync) {
+		return nil, fmt.Errorf("%s: hosted checkout synchronizer is required", op)
+	}
+
 	return &UseCase{
-		pool:                                 pool,
-		customerProfile:                      customerProfile,
-		merchantProfile:                      merchantProfile,
-		creditAccount:                        creditAccount,
-		decision:                             decision,
-		contract:                             contractRepo,
-		checkoutDecisionAllocation:           checkoutDecisionAllocation,
-		checkoutPolicies:                     checkoutPolicies,
-		installment:                          installment,
-		installmentCharge:                    installmentCharge,
-		paymentAttempt:                       paymentAttempt,
-		checkoutPaymentClient:                checkoutPaymentClient,
-		contractCancellationClient:           contractCancellationClient,
-		outbox:                               outbox,
-		checkoutSession:                      checkoutSession,
-		clock:                                clk,
-		logger:                               logger,
-		observer:                             observer,
-		auditDestination:                     auditDestination,
-		notificationCommandsTopic:            strings.TrimSpace(notificationCommandsTopic),
-		idGenerator:                          idGenerator,
-		paymentReturnURL:                     strings.TrimSpace(paymentReturnURL),
-		jurisdictions:                        jurisdictions,
-		cancellationSagaRepo:                 cancellationSagaRepo,
-		cancellationSagaExecutor:             cancellationSagaExecutor,
-		cancellationSagaDefinition:           cancellationSagaDefinition,
-		PaymentResultProcessingGracePeriod:   paymentResultProcessingGracePeriod,
-		ExpiryBatchSize:                      expiryBatchSize,
-		CancellationSaga:                     cancellationSaga,
-		businessMetrics:                      businessMetrics,
-		creditDebitedNotificationEnabled:     creditDebitedNotificationEnabled,
-		newCreditUsageGuard:                  newCreditUsageGuard,
-		hostedCheckoutSync:                   noopHostedCheckoutSync{},
+		managedRuntime:                     managedRuntime,
+		pool:                               pool,
+		customerProfile:                    customerProfile,
+		merchantProfile:                    merchantProfile,
+		creditAccount:                      creditAccount,
+		decision:                           decision,
+		contract:                           contractRepo,
+		checkoutDecisionAllocation:         checkoutDecisionAllocation,
+		checkoutPolicies:                   checkoutPolicies,
+		installment:                        installment,
+		installmentCharge:                  installmentCharge,
+		paymentAttempt:                     paymentAttempt,
+		checkoutPaymentClient:              checkoutPaymentClient,
+		contractCancellationClient:         contractCancellationClient,
+		outbox:                             outbox,
+		checkoutSession:                    checkoutSession,
+		clock:                              clk,
+		logger:                             logger,
+		observer:                           observer,
+		auditDestination:                   auditDestination,
+		notificationCommandsTopic:          strings.TrimSpace(notificationCommandsTopic),
+		idGenerator:                        idGenerator,
+		paymentReturnURL:                   strings.TrimSpace(paymentReturnURL),
+		jurisdictions:                      jurisdictions,
+		cancellationSagaRepo:               cancellationSagaRepo,
+		cancellationSagaExecutor:           cancellationSagaExecutor,
+		cancellationSagaDefinition:         cancellationSagaDefinition,
+		PaymentResultProcessingGracePeriod: paymentResultProcessingGracePeriod,
+		ExpiryBatchSize:                    expiryBatchSize,
+		CancellationSaga:                   cancellationSaga,
+		businessMetrics:                    businessMetrics,
+		creditDebitedNotificationEnabled:   creditDebitedNotificationEnabled,
+		newCreditUsageGuard:                newCreditUsageGuard,
+		hostedCheckoutSync:                 hostedCheckoutSync,
+		merchantSettlement:                 merchantSettlement,
+		merchantAdmission:                  merchantAdmission,
+		paymentLinkAdmission:               paymentLinkAdmission,
 	}, nil
+}
+
+// missingDependency recognizes typed nils stored behind constructor ports.
+func missingDependency(value any) bool {
+	if value == nil {
+		return true
+	}
+
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
+
+	default:
+		return false
+	}
 }

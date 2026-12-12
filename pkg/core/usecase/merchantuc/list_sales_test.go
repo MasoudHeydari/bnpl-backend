@@ -23,7 +23,8 @@ func TestListSales_MissingMerchantID(t *testing.T) {
 
 	uc := merchantuc.New(nil, nil, nil, nil)
 	_, err := uc.ListSales(context.Background(), merchantuc.ListSalesInput{
-		Mode: merchantuc.PaginationModeKeyset,
+		OutletScope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+		Mode:        merchantuc.PaginationModeKeyset,
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument))
 }
@@ -33,6 +34,7 @@ func TestListSales_InvalidPaginationMode(t *testing.T) {
 
 	uc := merchantuc.New(nil, nil, nil, nil)
 	_, err := uc.ListSales(context.Background(), merchantuc.ListSalesInput{
+		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 		ExternalMerchantID: model.ExternalMerchantID(uuid.New()),
 		Mode:               "cursor",
 	})
@@ -62,6 +64,7 @@ func TestListSales_Keyset_EmptyWhenMerchantMissing(t *testing.T) {
 	uc := merchantuc.New(pool, merchantProfile, nil, contract)
 
 	out, err := uc.ListSales(context.Background(), merchantuc.ListSalesInput{
+		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 		ExternalMerchantID: merchantID,
 		Mode:               merchantuc.PaginationModeKeyset,
 		Keyset:             pagination.KeysetRequest{Limit: 20},
@@ -74,7 +77,7 @@ func TestListSales_Keyset_EmptyWhenMerchantMissing(t *testing.T) {
 	require.Nil(t, out.Page)
 }
 
-func TestListSales_Keyset_ReturnsActiveSales(t *testing.T) {
+func TestListSales_Keyset_ReturnsHistoricalSales(t *testing.T) {
 	t.Parallel()
 
 	pool := mock.NewPool(t)
@@ -108,17 +111,18 @@ func TestListSales_Keyset_ReturnsActiveSales(t *testing.T) {
 		Return(model.MerchantProfile{ID: profileID, ExternalMerchantID: merchantID}, nil)
 	contract.EXPECT().Conn(testifymock.Anything).Return(contractQ)
 	contractQ.EXPECT().
-		ListActiveByMerchantProfileID(
+		ListSalesByMerchantProfileID(
 			testifymock.Anything,
 			profileID,
+			model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+			model.PurchaseChannel(""),
 			testifymock.MatchedBy(func(page pagination.KeysetRequest) bool {
-				return page.Limit == 21 && page.Order == pagination.OrderDesc
+				return page.Limit == 20 && page.Order == pagination.OrderDesc
 			}),
 		).
-		Return([]model.Contract{{
+		Return([]model.MerchantSale{{
 			ID:                            saleID,
 			CustomerID:                    model.CustomerID(uuid.New()),
-			MerchantProfileID:             profileID,
 			RequestedAmountMinor:          1_500_000,
 			RemainingPrincipalAmountMinor: 1_000_000,
 			Currency:                      model.IRRCurrency,
@@ -130,6 +134,7 @@ func TestListSales_Keyset_ReturnsActiveSales(t *testing.T) {
 	uc := merchantuc.New(pool, merchantProfile, nil, contract)
 
 	out, err := uc.ListSales(context.Background(), merchantuc.ListSalesInput{
+		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 		ExternalMerchantID: merchantID,
 		Mode:               merchantuc.PaginationModeKeyset,
 		Keyset:             pagination.KeysetRequest{Limit: 20},
@@ -146,10 +151,11 @@ func TestListSales_Page_ReturnsTotals(t *testing.T) {
 	t.Parallel()
 
 	pool := mock.NewPool(t)
+	conn := mock.NewConn(t)
 	merchantProfile := mock.NewMerchantProfile(t)
-	merchantProfileQ := mock.NewMerchantProfileConnQueryer(t)
+	merchantProfileQ := mock.NewMerchantProfileTxQueryer(t)
 	contract := mock.NewContract(t)
-	contractQ := mock.NewContractConnQueryer(t)
+	contractQ := mock.NewContractTxQueryer(t)
 
 	merchantID := model.ExternalMerchantID(uuid.New())
 	profileID := model.MerchantProfileID(uuid.New())
@@ -157,28 +163,39 @@ func TestListSales_Page_ReturnsTotals(t *testing.T) {
 	pool.EXPECT().
 		Conn(testifymock.Anything, testifymock.Anything).
 		RunAndReturn(func(ctx context.Context, fn repo.ConnHandler) error {
+			return fn(ctx, conn)
+		})
+	conn.EXPECT().
+		ReadSnapshot(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, fn repo.TxHandler) error {
 			return fn(ctx, nil)
 		})
-	merchantProfile.EXPECT().Conn(testifymock.Anything).Return(merchantProfileQ)
+	merchantProfile.EXPECT().Tx(testifymock.Anything).Return(merchantProfileQ)
 	merchantProfileQ.EXPECT().
 		GetByMerchantID(testifymock.Anything, merchantID).
 		Return(model.MerchantProfile{ID: profileID, ExternalMerchantID: merchantID}, nil)
-	contract.EXPECT().Conn(testifymock.Anything).Return(contractQ).Once()
+	contract.EXPECT().Tx(testifymock.Anything).Return(contractQ).Once()
 	contractQ.EXPECT().
-		CountActiveByMerchantProfileID(testifymock.Anything, profileID).
-		Return(int64(2), nil)
-	contractQ.EXPECT().
-		ListActiveByMerchantProfileIDOffset(
+		CountSalesByMerchantProfileID(
 			testifymock.Anything,
 			profileID,
+			model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+			model.PurchaseChannel(""),
+		).
+		Return(int64(2), nil)
+	contractQ.EXPECT().
+		ListSalesByMerchantProfileIDOffset(
+			testifymock.Anything,
+			profileID,
+			model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+			model.PurchaseChannel(""),
 			testifymock.MatchedBy(func(page pagination.OffsetRequest) bool {
 				return page.Page == 1 && page.Limit == 20 && page.Order == pagination.OrderDesc
 			}),
 		).
-		Return([]model.Contract{{
+		Return([]model.MerchantSale{{
 			ID:                   model.ContractID(uuid.New()),
 			CustomerID:           model.CustomerID(uuid.New()),
-			MerchantProfileID:    profileID,
 			RequestedAmountMinor: 500_000,
 			Currency:             model.IRRCurrency,
 			InstallmentCount:     2,
@@ -189,6 +206,7 @@ func TestListSales_Page_ReturnsTotals(t *testing.T) {
 	uc := merchantuc.New(pool, merchantProfile, nil, contract)
 
 	out, err := uc.ListSales(context.Background(), merchantuc.ListSalesInput{
+		OutletScope:        model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
 		ExternalMerchantID: merchantID,
 		Mode:               merchantuc.PaginationModePage,
 		Offset: pagination.OffsetRequest{

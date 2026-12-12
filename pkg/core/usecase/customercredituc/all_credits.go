@@ -2,11 +2,8 @@ package customercredituc
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // AllCreditStatus summarizes independent product assignments. Limits and
@@ -20,9 +17,16 @@ const (
 	AllCreditAssigned          AllCreditStatus = "assigned"
 )
 
-var supportedCreditKinds = [...]model.CreditKind{
-	model.PayInInstallmentsCreditKind,
-	model.PayNextMonthCreditKind,
+func offeredCreditKinds() []model.CreditKind {
+	definitions := model.RegisteredCreditKinds()
+	kinds := make([]model.CreditKind, 0, len(definitions))
+	for _, def := range definitions {
+		if def.Enabled {
+			kinds = append(kinds, def.Code)
+		}
+	}
+
+	return kinds
 }
 
 // AllSummariesOutput always includes every supported credit product,
@@ -48,7 +52,7 @@ func AggregateCreditStatus(credits []Output) AllCreditStatus {
 		}
 	}
 
-	if active == len(supportedCreditKinds) {
+	if active > 0 && active == len(credits) {
 		return AllCreditAssigned
 	}
 
@@ -64,117 +68,13 @@ func AggregateCreditStatus(credits []Output) AllCreditStatus {
 // collections restriction evaluation for both products. Neither account
 // inherits exposure, policy, or availability from the other.
 func (uc *UseCase) GetAllSummaries(ctx context.Context, input Input) (AllSummariesOutput, error) {
-	const op = "customercredituc.UseCase.GetAllSummaries"
-	externalCustomerID, err := uc.resolveActiveExternalCustomerID(ctx, input.MobileE164)
+	out, err := uc.readSummaries(ctx, input, offeredCreditKinds())
 	if err != nil {
 		return AllSummariesOutput{}, err
 	}
 
-	now := uc.clock.Now().UTC()
-	output := AllSummariesOutput{Credits: make([]Output, 0, len(supportedCreditKinds))}
-
-	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			customerProfileQ := uc.customerProfile.Tx(tx)
-			policyAssignmentQ := uc.policyAssignment.Tx(tx)
-			creditAccountQ := uc.creditAccount.Tx(tx)
-			customerRestrictionQ := uc.customerRestriction.Tx(tx)
-			installmentQ := uc.installment.Tx(tx)
-			defaultEpisodeQ := uc.defaultEpisode.Tx(tx)
-
-			profile, err := uc.ensureActiveCustomerProfile(
-				ctx, customerProfileQ, input.SubjectID.AsExternalSubjectID(),
-				externalCustomerID, now,
-			)
-			if err != nil {
-				return err
-			}
-
-			if !profile.IsActive() {
-				return cerr.Conflict(fmt.Errorf("%s: customer profile is inactive", op))
-			}
-
-			output.CustomerID = profile.ID
-
-			// Currency is determined by the customer's existing governed limit
-			// policy, not by a caller-supplied amount or HTTP query.
-			selectedPolicy, err := uc.resolveInitialLimitPolicy(
-				ctx, policyAssignmentQ, externalCustomerID, now,
-			)
-			if err != nil {
-				return err
-			}
-
-			currency := selectedPolicy.Terms().Currency
-			products, ok := creditAccountQ.(repo.CreditAccountProductTxQueryer)
-			if !ok {
-				return cerr.InternalError(fmt.Errorf("%s: product-aware account repository unavailable", op))
-			}
-
-			// Read restrictions once for one consistent response. Restriction
-			// truth is independent of assignment state.
-			blocked, reason, err := newCreditUsageBlocked(
-				ctx, customerRestrictionQ, installmentQ,
-				defaultEpisodeQ, profile.ID, now, uc.collectionsPolicy,
-			)
-			if err != nil {
-				return err
-			}
-
-			for _, kind := range supportedCreditKinds {
-				monthlyBlocked := false
-				if kind == model.PayNextMonthCreditKind {
-					monthlyBlocked, err = monthlyPreviousCycleBlocked(
-						ctx, products, profile.ID, currency, now,
-					)
-					if err != nil {
-						return err
-					}
-				}
-
-				if err := products.ExpireDueByCustomerIDCurrencyAndKind(
-					ctx, profile.ID, currency, kind, now,
-				); err != nil {
-					return err
-				}
-
-				account, err := products.GetByCustomerIDCurrencyAndKind(
-					ctx, profile.ID, currency, kind,
-				)
-				var item Output
-				switch {
-				case err == nil:
-					item = summaryFromAccount(account, blocked || monthlyBlocked)
-					if blocked {
-						item.CreditUsage.Reason = reason
-					} else if monthlyBlocked {
-						item.CreditUsage.Reason = "previous_month_unpaid"
-					}
-
-				case cerr.IsCode(err, cerr.CodeResourceNotFound):
-					item = zeroSummary(profile.ID, currency)
-				default:
-					return err
-				}
-				item.CreditKind = kind
-				output.Credits = append(output.Credits, item)
-			}
-			output.Status = AggregateCreditStatus(output.Credits)
-			return nil
-		})
-	})
-	if err != nil {
-		return AllSummariesOutput{}, err
-	}
-
-	for _, item := range output.Credits {
-		uc.observer.AvailabilityRetrieved(ctx, item.CustomerID, string(item.Status))
-		if item.CreditUsage.Status == "restricted" {
-			uc.observer.UsageRestricted(ctx, item.CustomerID, item.CreditUsage.Reason)
-		}
-	}
-
-	return output, nil
+	out.Status = AggregateCreditStatus(out.Credits)
+	return out, nil
 }
 
 // AllAssignmentsOutput describes the two independently persisted assessment
@@ -195,9 +95,10 @@ type CreditAssignment struct {
 // If the second assessment fails, the first assignment remains valid; retrying
 // the same request safely resumes the missing assessment.
 func (uc *UseCase) InitiateAll(ctx context.Context, input AssignInitialLimitInput) (AllAssignmentsOutput, error) {
-	output := AllAssignmentsOutput{Credits: make([]CreditAssignment, 0, len(supportedCreditKinds))}
+	kinds := offeredCreditKinds()
+	output := AllAssignmentsOutput{Credits: make([]CreditAssignment, 0, len(kinds))}
 	var active, assigned int
-	for _, kind := range supportedCreditKinds {
+	for _, kind := range kinds {
 		productInput := input
 		productInput.CreditKind = kind
 		assignment, err := uc.AssignInitialLimit(ctx, productInput)
@@ -216,7 +117,7 @@ func (uc *UseCase) InitiateAll(ctx context.Context, input AssignInitialLimitInpu
 		}
 	}
 	switch {
-	case active == len(supportedCreditKinds):
+	case active > 0 && active == len(kinds):
 		output.Status = AllCreditAssigned
 
 	case assigned == 0:

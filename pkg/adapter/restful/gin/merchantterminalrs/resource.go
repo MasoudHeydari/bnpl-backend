@@ -15,13 +15,15 @@ type resource struct {
 // RegisterOptions configures merchant terminal route registration.
 type RegisterOptions struct{}
 
-// RegisterMerchant attaches merchant terminal lifecycle routes to router.
+// RegisterMerchant attaches merchant outlet terminal lifecycle routes to router.
 //
 // router must be a /api/v1 group already guarded by
-// middleware.AuthContext.Attach. The merchant is taken from x-auth-subject-id
-// (merchant_profiles.external_merchant_id). These routes manage the partner terminal and
-// API keys of that merchant; they do not accept a path external_merchant_id or
-// partner API-key headers.
+// middleware.AuthContext.Attach. Merchant identity and outlet scope are
+// resolved by the Gateway; the human subject is not the merchant identity.
+// These routes manage the partner terminal and API keys of one outlet. They are
+// outlet-scoped: ALL_OUTLETS and SELECTED_OUTLETS grants both qualify, provided
+// the path outlet_id is inside the granted scope (enforced by the handlers).
+// They do not accept a path external_merchant_id or partner API-key headers.
 func RegisterMerchant(
 	router *gin.RouterGroup,
 	merchantTerminal *merchantterminaluc.UseCase,
@@ -33,14 +35,32 @@ func RegisterMerchant(
 
 	rs := &resource{merchantTerminal: merchantTerminal}
 	authMW := middleware.AuthContext()
+	requireRead := authMW.RequireAny(permission.MerchantTerminalsReadMerchant)
 	requireManage := authMW.RequireAny(permission.MerchantTerminalsManageMerchant)
+	workspace := authMW.RequireMerchantWorkspace()
 
-	router.GET("/merchant/terminal", requireManage, rs.Get)
-	router.POST("/merchant/terminal", requireManage, rs.Provision)
-	router.POST("/merchant/terminal/credentials/rotate", requireManage, rs.Rotate)
+	router.GET(
+		"/merchant/outlets/:outlet_id/terminal",
+		requireRead,
+		workspace,
+		rs.Get,
+	)
 	router.POST(
-		"/merchant/terminal/credentials/:credential_id/retire",
+		"/merchant/outlets/:outlet_id/terminal",
 		requireManage,
+		workspace,
+		rs.Provision,
+	)
+	router.POST(
+		"/merchant/outlets/:outlet_id/terminal/credentials/rotate",
+		requireManage,
+		workspace,
+		rs.Rotate,
+	)
+	router.POST(
+		"/merchant/outlets/:outlet_id/terminal/credentials/:credential_id/retire",
+		requireManage,
+		workspace,
 		rs.Retire,
 	)
 }

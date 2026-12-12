@@ -6,8 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
@@ -103,7 +102,7 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 
 			outcome := offerOutcome(decision.Outcome)
 			if outcome == DeniedOfferOutcome {
-				denied := Offer{Outcome: DeniedOfferOutcome}
+				denied := deniedOffer(decision.ReasonCodes)
 				offer = &denied
 
 				return nil
@@ -133,10 +132,7 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 				return chargeErr
 			}
 
-			selected, resolveErr := uc.checkoutPolicies.Resolve(policy.Ref{
-				ID:      decision.PolicyID,
-				Version: decision.PolicyVersion,
-			})
+			selected, resolveErr := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
 			if resolveErr != nil {
 				return fmt.Errorf("%s: resolve checkout policy: %w", op, resolveErr)
 			}
@@ -204,19 +200,16 @@ func offerFromPersistedDecision(
 		PayableNowAmountMinor:          schedule.PayableNowAmountMinor,
 		TotalPayableAmountMinor:        schedule.TotalPayableAmountMinor,
 		CheckoutAction:                 &action,
-		Installments:                   make([]OfferInstallment, 0, len(installments)),
 	}
 
-	if err := attachOfferFinancingIdentity(&offer, selected.Terms()); err != nil {
+	attachOfferFinancingIdentity(&offer, selected.Terms())
+
+	if allocation.CreditKind.IsValid() {
+		offer.CreditKind = allocation.CreditKind
+	}
+
+	if err := attachOfferSchedule(&offer, schedule.Installments); err != nil {
 		return Offer{}, err
-	}
-
-	for _, row := range installments {
-		offer.Installments = append(offer.Installments, OfferInstallment{
-			InstallmentOrder: row.InstallmentOrder,
-			DueAt:            row.DueAt,
-			TotalAmountMinor: row.TotalAmountMinor,
-		})
 	}
 
 	return offer, nil

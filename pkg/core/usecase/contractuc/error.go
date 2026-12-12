@@ -1,9 +1,11 @@
 package contractuc
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -1076,4 +1078,36 @@ func paymentAlreadyInProgressError(contractID model.ContractID) error {
 			}},
 		},
 	)
+}
+
+// personCreditPurchaseInProgressError is a public 409 when another customer
+// profile of the same national code is running a Checkout. The contract id is
+// private operational context only; account B must never receive A's contract.
+func personCreditPurchaseInProgressError(contractID model.ContractID) error {
+	return cerr.NewPublic(cerr.CodeConflict, "error.credit_purchase_in_progress",
+		fmt.Errorf("legal-person credit purchase is still running: contract=%s", contractID),
+		cerr.Details{Violations: []cerr.Violation{{Code: "CREDIT_PURCHASE_IN_PROGRESS", MessageKey: "error.credit_purchase_in_progress"}}})
+}
+
+func monthlyPreviousCycleUnpaidError() error {
+	const message = "error.monthly_previous_cycle_unpaid"
+	return cerr.NewPublic(
+		cerr.CodeConflict,
+		message,
+		nil,
+		cerr.Details{
+			Fields: []string{},
+			Violations: []cerr.Violation{{
+				Code: model.MonthlyPreviousCycleUnpaidDecisionReason, MessageKey: message, Fields: []string{},
+			}},
+		},
+	)
+}
+
+var errPaymentLinkCommitmentAlreadyLinked = errors.New("payment link commitment was already linked")
+
+func invalidPaymentLinkCommitment() error {
+	const op = "contractuc.invalidPaymentLinkCommitment"
+
+	return cerr.Conflict(fmt.Errorf("%s: missing or mismatched checkout source: %w", op, merchantadmission.ErrDenied))
 }

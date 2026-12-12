@@ -82,19 +82,14 @@ func (q txQueryer) Create(
 	ctx context.Context,
 	merchantID model.ExternalMerchantID,
 	displayName string,
-	legalName string,
-	logoURL string,
-	supportPhone string,
-	supportEmail string,
 	status model.MerchantStatus,
 	fundingModels []model.FundingModel,
 	settlementModels []model.SettlementModel,
 	currencies []model.Currency,
 	riskTier model.RiskTier,
 	maxAmountMinor uint64,
-	maxAmountCurrency model.Currency,
+	currency model.Currency,
 	maxTenureMonths uint,
-	requiresBranchMode bool,
 	jurisdiction model.Jurisdiction,
 	createdAt time.Time,
 	updatedAt time.Time,
@@ -104,19 +99,14 @@ func (q txQueryer) Create(
 		q.Tx,
 		merchantID,
 		displayName,
-		legalName,
-		logoURL,
-		supportPhone,
-		supportEmail,
 		status,
 		fundingModels,
 		settlementModels,
 		currencies,
 		riskTier,
 		maxAmountMinor,
-		maxAmountCurrency,
+		currency,
 		maxTenureMonths,
-		requiresBranchMode,
 		jurisdiction,
 		createdAt,
 		updatedAt,
@@ -139,15 +129,37 @@ func (q txQueryer) LockByMerchantID(
 	return LockByMerchantID(ctx, q.Tx, merchantID)
 }
 
-var _ repo.MerchantProductEligibilityQueryer = (*connQueryer)(nil)
-var _ repo.MerchantProductEligibilityTxQueryer = (*txQueryer)(nil)
+// ApplyReferenceProjection updates projection fields when aggregateVersion is newer.
+func (q txQueryer) ApplyReferenceProjection(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	displayName string,
+	commercialStatus model.MerchantCommercialStatus,
+	aggregateVersion int64,
+	updatedAt time.Time,
+) (bool, error) {
+	return ApplyReferenceProjection(
+		ctx,
+		q.Tx,
+		merchantID,
+		displayName,
+		commercialStatus,
+		aggregateVersion,
+		updatedAt,
+	)
+}
 
-func (q connQueryer) IsCreditKindEnabled(ctx context.Context, id model.MerchantProfileID, kind model.CreditKind) (bool, error) {
-	return IsCreditKindEnabled(ctx, q.Conn, id, kind)
-}
-func (q txQueryer) IsCreditKindEnabled(ctx context.Context, id model.MerchantProfileID, kind model.CreditKind) (bool, error) {
-	return IsCreditKindEnabled(ctx, q.Tx, id, kind)
-}
-func (q txQueryer) SetCreditKindEnabled(ctx context.Context, id model.MerchantProfileID, kind model.CreditKind, enabled bool, at time.Time) error {
-	return SetCreditKindEnabled(ctx, q.Tx, id, kind, enabled, at)
+// ChangeParticipationStatus changes only the BNPL participation state,
+// independently of authority-owned commercial Reference and product terms.
+func (*Repo) ChangeParticipationStatus(ctx context.Context, tx repo.Tx, id model.MerchantProfileID, next model.MerchantStatus, at time.Time) (model.MerchantProfile, error) {
+	const statement = `UPDATE merchant_profiles SET status=$2, updated_at=$3 WHERE id=$1 RETURNING` + merchantProfileColumns
+	return postgres.QueryOne[model.MerchantProfile](
+		ctx,
+		postgres.MustTx(tx),
+		"change BNPL merchant participation status",
+		statement,
+		id,
+		next,
+		at,
+	)
 }

@@ -41,12 +41,15 @@ import (
 	adapterobjectstorage "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage"
 	objectstoragefilesystem "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/filesystem"
 	objectstoragenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/noop"
+	objectstorages3 "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage/s3"
+	adapterpdf "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf"
+	pdfgotenberg "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/gotenberg"
+	pdfnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/noop"
 	taskadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/composite"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/inprocess"
 	tasknoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/noop"
 	tasktemporal "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/temporal"
-	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	"github.com/parstis/bnpl-backend/pkg/core/cache"
 	corecb "github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	coreclock "github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -57,6 +60,7 @@ import (
 	coremessaging "github.com/parstis/bnpl-backend/pkg/core/messaging"
 	coremetrics "github.com/parstis/bnpl-backend/pkg/core/metrics"
 	coreobjectstorage "github.com/parstis/bnpl-backend/pkg/core/objectstorage"
+	corepdf "github.com/parstis/bnpl-backend/pkg/core/pdf"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/task"
 )
@@ -106,13 +110,10 @@ type Infrastructure struct {
 
 	// CircuitBreaker configures the circuit breaker infrastructure.
 	CircuitBreaker CircuitBreaker `yaml:"circuit_breaker"`
-}
 
-// Trace contains tracing infrastructure configuration.
-type Trace struct{}
-
-func (t Trace) newTraceInfrastructure() (*trace.Provider, error) {
-	return trace.NewULIDProvider(), nil
+	// Renderer configures HTML-to-PDF rendering for agreement documents.
+	// Provider selects the implementation; Chromium never runs inside BNPL.
+	Renderer Renderer `yaml:"renderer"`
 }
 
 // Clock defines runtime clock configuration.
@@ -171,9 +172,15 @@ type Slog struct {
 	// Format controls log output encoding.
 	Format corelog.Format `yaml:"format"`
 
+	// PrettyPrint enables human-oriented formatting on stdout for JSON logs
+	// (indent + ANSI colors). Independent of Level. Ignored for text format.
+	// When File is set, the file always receives compact single-line JSON.
+	PrettyPrint bool `yaml:"pretty_print"`
+
 	// File is an optional append-only path for dual-write with stdout.
-	// Empty keeps stdout-only logging. Used on Hamravesh so Promtail can
-	// scrape a shared volume (LOG_FILE=/var/log/services/bnpl-service/bnpl.jsonl).
+	// Empty keeps stdout-only logging. On Hamravesh Alloy, Edge Alloy tails
+	// this path inside the BNPL container
+	// (LOG_FILE=/var/log/services/bnpl-service/bnpl.jsonl).
 	File string `yaml:"file"`
 }
 
@@ -212,21 +219,21 @@ func (l Logger) newSlogLoggerInfrastructure() (corelog.Logger, error) {
 		return nil, err
 	}
 
-	writer, err := l.slogWriter()
+	machine, err := l.slogFileWriter()
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
-	return adapterslog.New(writer, level, format), nil
+	return adapterslog.New(os.Stdout, machine, level, format, l.Slog.PrettyPrint), nil
 }
 
-// slogWriter returns stdout, or stdout+file when Slog.File is set.
-func (l Logger) slogWriter() (io.Writer, error) {
-	const op = "config.Logger.slogWriter"
+// slogFileWriter opens Slog.File when set. Empty keeps stdout-only logging.
+func (l Logger) slogFileWriter() (io.Writer, error) {
+	const op = "config.Logger.slogFileWriter"
 
 	path := strings.TrimSpace(l.Slog.File)
 	if path == "" {
-		return os.Stdout, nil
+		return nil, nil
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -238,7 +245,7 @@ func (l Logger) slogWriter() (io.Writer, error) {
 		return nil, fmt.Errorf("%s: open log file: %w", op, err)
 	}
 
-	return io.MultiWriter(os.Stdout, file), nil
+	return file, nil
 }
 
 // slogLevel converts config log level to slog level.
@@ -569,6 +576,7 @@ func (h HTTPClient) newHTTPClientInfrastructure(
 	clk coreclock.Clock,
 	logger corelog.Logger,
 	metrics coremetrics.OutboundHTTPMetrics,
+	wrap func(http.RoundTripper) http.RoundTripper,
 ) (corehttpclient.Client, error) {
 	const op = "config.HTTPClient.newHTTPClientInfrastructure"
 
@@ -579,6 +587,7 @@ func (h HTTPClient) newHTTPClientInfrastructure(
 	case adapterhttpclient.StandardProvider:
 		return httpclientstandard.New(
 			httpclientstandard.Config{
+				WrapTransport:         wrap,
 				MaxInFlight:           h.Standard.MaxInFlight,
 				MaxQueueSize:          h.Standard.MaxQueueSize,
 				QueueWaitTimeout:      h.Standard.QueueWaitTimeout,
@@ -739,6 +748,28 @@ type ObjectStorage struct {
 	// Filesystem stores immutable-style objects below one local directory and is
 	// intended for local development/integration testing.
 	Filesystem ObjectStorageFilesystem `yaml:"filesystem"`
+
+	// S3 configures the S3-compatible object store (production archival).
+	S3 ObjectStorageS3 `yaml:"s3"`
+}
+
+// ObjectStorageS3 configures the S3-compatible object store.
+type ObjectStorageS3 struct {
+	// Endpoint is the service base URL for S3-compatible providers. Empty
+	// selects Amazon S3.
+	Endpoint string `yaml:"endpoint"`
+
+	Region          string `yaml:"region"`
+	Bucket          string `yaml:"bucket"`
+	AccessKeyID     string `yaml:"access_key_id"`
+	SecretAccessKey string `yaml:"secret_access_key"`
+
+	// KeyPrefix is prepended to every object key.
+	KeyPrefix string `yaml:"key_prefix"`
+
+	// UsePathStyle selects path-style addressing (MinIO and most self-hosted
+	// providers).
+	UsePathStyle bool `yaml:"use_path_style"`
 }
 
 // ObjectStorageFilesystem configures the local filesystem object store.
@@ -757,6 +788,22 @@ func (o ObjectStorage) newObjectStorageInfrastructure() (coreobjectstorage.Store
 		store, err := objectstoragefilesystem.New(o.Filesystem.RootDir)
 		if err != nil {
 			return nil, fmt.Errorf("%s: initialize filesystem provider: %w", op, err)
+		}
+
+		return store, nil
+
+	case adapterobjectstorage.S3Provider:
+		store, err := objectstorages3.New(objectstorages3.Config{
+			Endpoint:        o.S3.Endpoint,
+			Region:          o.S3.Region,
+			Bucket:          o.S3.Bucket,
+			AccessKeyID:     o.S3.AccessKeyID,
+			SecretAccessKey: o.S3.SecretAccessKey,
+			KeyPrefix:       o.S3.KeyPrefix,
+			UsePathStyle:    o.S3.UsePathStyle,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("%s: initialize s3 provider: %w", op, err)
 		}
 
 		return store, nil
@@ -812,9 +859,21 @@ type Kafka struct {
 // Topic names are centralized here so use cases and adapters do not depend on
 // hard-coded Kafka topic strings.
 type Topics struct {
+	// MerchantLifecycle receives Merchant aggregate lifecycle wake-ups.
+	MerchantLifecycle string `yaml:"merchant_lifecycle"`
+
+	// MerchantOutletLifecycle receives Outlet aggregate lifecycle wake-ups.
+	MerchantOutletLifecycle string `yaml:"merchant_outlet_lifecycle"`
+
+	// MerchantParticipationLifecycle receives BNPL participation snapshot wake-ups.
+	MerchantParticipationLifecycle string `yaml:"merchant_participation_lifecycle"`
+
 	// PaymentResults receives payment gateway or financial-core payment result
 	// events.
 	PaymentResults string `yaml:"payment_results"`
+
+	// MerchantRefundResults is enabled only after producer ACL and the Financial Core contract are confirmed.
+	MerchantRefundResults string `yaml:"merchant_refund_results"`
 
 	// AuditEvents is the Kafka destination for BNPL audit-event outbox messages.
 	AuditEvents string `yaml:"audit_events"`
@@ -871,6 +930,15 @@ type Consumer struct {
 	// Topics contains physical Kafka topics consumed by this service.
 	Topics []string `yaml:"topics"`
 
+	// MerchantLifecycleTopic is an optional Merchant aggregate lifecycle subscription.
+	MerchantLifecycleTopic string `yaml:"merchant_lifecycle_topic"`
+
+	// MerchantOutletLifecycleTopic is an optional Outlet lifecycle subscription.
+	MerchantOutletLifecycleTopic string `yaml:"merchant_outlet_lifecycle_topic"`
+
+	// MerchantParticipationLifecycleTopic is an optional participation snapshot subscription.
+	MerchantParticipationLifecycleTopic string `yaml:"merchant_participation_lifecycle_topic"`
+
 	// InitialOffset is the transport-neutral policy ("oldest" | "newest") used
 	// when a consumer group has no committed offset. Parsed via
 	// messaging.ParseInitialOffset and mapped to broker constants by the Kafka
@@ -890,6 +958,24 @@ type Consumer struct {
 	// QuarantineTopic stores transport/envelope failures that handlers explicitly
 	// classify as non-retryable. It must not be one of the consumed source topics.
 	QuarantineTopic string `yaml:"quarantine_topic"`
+}
+
+// SubscriptionTopics returns configured consumer topics without mutating configuration.
+// Prefer Config.ActiveConsumerSubscriptionTopics for runtime subscribe lists; that
+// omits Merchant topics when external.merchant.provider is noop.
+func (c Consumer) SubscriptionTopics() []string {
+	topics := append([]string(nil), c.Topics...)
+	for _, topic := range []string{
+		c.MerchantLifecycleTopic,
+		c.MerchantOutletLifecycleTopic,
+		c.MerchantParticipationLifecycleTopic,
+	} {
+		if topic != "" {
+			topics = append(topics, topic)
+		}
+	}
+
+	return topics
 }
 
 func (c Consumer) quarantineTopic(groupID string) string {
@@ -924,6 +1010,7 @@ func (m Messaging) newPublisherInfrastructure() (coremessaging.Publisher, error)
 			m.Kafka.Producer.ReturnSuccesses,
 			sarama.RequiredAcks(m.Kafka.Producer.RequiredAcks),
 			m.Kafka.Producer.MaxRetries,
+			m.Kafka.ClientID,
 		)
 
 	default:
@@ -971,13 +1058,19 @@ func (m Messaging) newSubscriberInfrastructure(
 	logger corelog.Logger,
 	publisher coremessaging.Publisher,
 ) (coremessaging.Subscriber, error) {
-	return m.newSubscriberInfrastructureWithConsumer(logger, publisher, nil)
+	return m.newSubscriberInfrastructureWithConsumer(
+		logger,
+		publisher,
+		nil,
+		m.Kafka.Consumer.SubscriptionTopics(),
+	)
 }
 
 func (m Messaging) newSubscriberInfrastructureWithConsumer(
 	logger corelog.Logger,
 	publisher coremessaging.Publisher,
 	consumerHealth corehealth.ConsumerStateWriter,
+	subscriptionTopics []string,
 ) (coremessaging.Subscriber, error) {
 	const op = "config.Messaging.newSubscriberInfrastructureWithConsumer"
 
@@ -1006,9 +1099,10 @@ func (m Messaging) newSubscriberInfrastructureWithConsumer(
 		return saramamessaging.NewConsumer(
 			m.Kafka.Brokers,
 			m.Kafka.GroupID,
-			m.Kafka.Consumer.Topics,
+			subscriptionTopics,
 			logger,
 			saramamessaging.ConsumerConfig{
+				ClientID:            m.Kafka.ClientID,
 				InitialOffset:       initialOffset,
 				RetryInitialBackoff: m.Kafka.Consumer.RetryInitialBackoff,
 				RetryMaxBackoff:     m.Kafka.Consumer.RetryMaxBackoff,
@@ -1105,6 +1199,9 @@ type Composite struct{}
 // Runtime-created or user-triggered work should be executed through Dispatch,
 // not registered here.
 type ScheduledTasks struct {
+	// MerchantReferenceReconciliation reconciles Merchant reference projections.
+	MerchantReferenceReconciliation TaskDefinition `yaml:"merchant_reference_reconciliation"`
+
 	// RuntimeGoroutineMetrics periodically records runtime goroutine metrics.
 	RuntimeGoroutineMetrics TaskDefinition `yaml:"runtime_goroutine_metrics"`
 
@@ -1131,6 +1228,10 @@ type ScheduledTasks struct {
 	// deliveries, leaving idempotency tombstones.
 	MerchantTerminalIssuanceScrub TaskDefinition `yaml:"merchant_terminal_issuance_scrub"`
 
+	// MerchantPaymentLinkExpiry expires retiring payment-link versions whose
+	// rotation grace window has elapsed.
+	MerchantPaymentLinkExpiry TaskDefinition `yaml:"merchant_payment_link_expiry"`
+
 	// SagaExecutor resumes due durable Saga instances.
 	SagaExecutor TaskDefinition `yaml:"saga_executor"`
 
@@ -1149,6 +1250,8 @@ type ScheduledTasks struct {
 	// RepaymentBatchReconciliation polls authoritative Financial Core (FC target draft)
 	// collection state using durable BNPL snapshots, not shared Kafka topics.
 	RepaymentBatchReconciliation TaskDefinition `yaml:"repayment_batch_reconciliation"`
+	// CreditRequestProcessing resumes queued credit requests.
+	CreditRequestProcessing TaskDefinition `yaml:"credit_request_processing"`
 
 	// PaymentAttemptExpiration expires local CreateCheckoutPayment windows.
 	PaymentAttemptExpiration TaskDefinition `yaml:"payment_attempt_expiration"`
@@ -1158,6 +1261,10 @@ type ScheduledTasks struct {
 
 	// CollectionsAssessment evaluates default entry/recovery for candidate customers.
 	CollectionsAssessment TaskDefinition `yaml:"collections_assessment"`
+
+	// MerchantSettlementExecution claims due merchant settlement installments,
+	// executes them against Financial Core, and reconciles sent ones.
+	MerchantSettlementExecution TaskDefinition `yaml:"merchant_settlement_execution"`
 }
 
 // TaskDefinitionEntry associates a configured task definition with its
@@ -1365,6 +1472,10 @@ func (t Task) getTaskDefinitions() ([]TaskDefinitionEntry, error) {
 			Name:           "merchant_terminal_issuance_scrub",
 		},
 		{
+			TaskDefinition: t.Scheduled.MerchantPaymentLinkExpiry,
+			Name:           "merchant_payment_link_expiry",
+		},
+		{
 			TaskDefinition: t.Scheduled.SagaExecutor,
 			Name:           "saga_executor",
 		},
@@ -1398,9 +1509,19 @@ func (t Task) getTaskDefinitions() ([]TaskDefinitionEntry, error) {
 		},
 	}
 
+	if t.Scheduled.MerchantReferenceReconciliation.Enabled || t.Scheduled.MerchantReferenceReconciliation.Handler != "" {
+		definitions = append(definitions, TaskDefinitionEntry{
+			Name:           "merchant_reference_reconciliation",
+			TaskDefinition: t.Scheduled.MerchantReferenceReconciliation,
+		})
+	}
+
 	// This capability is absent from the legacy baseline task test configuration.
 	// Include it once explicitly configured, even when disabled, so durable
 	// runtimes can remove schedules that an earlier deployment registered.
+	if t.Scheduled.CreditRequestProcessing.Enabled || t.Scheduled.CreditRequestProcessing.Handler != "" {
+		definitions = append(definitions, TaskDefinitionEntry{Name: "credit_request_processing", TaskDefinition: t.Scheduled.CreditRequestProcessing})
+	}
 	if t.Scheduled.RepaymentBatchReconciliation.Enabled ||
 		t.Scheduled.RepaymentBatchReconciliation.Handler != "" {
 		definitions = append(definitions, TaskDefinitionEntry{
@@ -1409,7 +1530,88 @@ func (t Task) getTaskDefinitions() ([]TaskDefinitionEntry, error) {
 		})
 	}
 
+	if t.Scheduled.MerchantSettlementExecution.Enabled ||
+		t.Scheduled.MerchantSettlementExecution.Handler != "" {
+		definitions = append(definitions, TaskDefinitionEntry{
+			Name:           "merchant_settlement_execution",
+			TaskDefinition: t.Scheduled.MerchantSettlementExecution,
+		})
+	}
+
 	return definitions, nil
+}
+
+// Renderer configures HTML-to-PDF rendering.
+//
+// Provider selects the implementation constructed during bootstrap. Only the
+// selected provider's settings are validated and initialized.
+type Renderer struct {
+	// Provider identifies the PDF renderer implementation.
+	//
+	// Supported values:
+	//   - noop
+	//   - gotenberg
+	Provider adapterpdf.Provider `yaml:"provider"`
+
+	// Noop keeps rendering disabled while satisfying dependency wiring.
+	// RenderHTML returns core/pdf.ErrUnavailable. Forbidden in production.
+	Noop Noop `yaml:"noop"`
+
+	// Gotenberg configures the dedicated Chromium convert service.
+	Gotenberg RendererGotenberg `yaml:"gotenberg"`
+}
+
+// RendererGotenberg configures the Gotenberg PDF provider.
+//
+// BNPL never embeds Chromium; agreement rendering posts self-contained HTML
+// and offline Vazirmatn fonts to Gotenberg's convert endpoint.
+type RendererGotenberg struct {
+	// BaseURL is the Gotenberg origin, for example http://gotenberg:3000.
+	// It must be an absolute http(s) URL without a path.
+	BaseURL string `yaml:"base_url"`
+
+	// Timeout bounds one convert request, including upload and download.
+	// Zero means the adapter default (30s).
+	Timeout time.Duration `yaml:"timeout"`
+
+	// MaxConcurrent bounds simultaneous convert requests. Zero means 2.
+	MaxConcurrent int `yaml:"max_concurrent"`
+
+	// MaxBodyBytes rejects oversized HTML before contacting Gotenberg.
+	// Zero means the adapter default (8 MiB).
+	MaxBodyBytes int64 `yaml:"max_body_bytes"`
+}
+
+// newPDFRendererInfrastructure constructs the configured PDF renderer.
+//
+// breaker and logger are required for the gotenberg provider; the noop
+// provider ignores them. There is no silent fallback between providers.
+func (r Renderer) newPDFRendererInfrastructure(
+	breaker corecb.CircuitBreaker,
+	logger corelog.Logger,
+) (corepdf.Renderer, error) {
+	const op = "config.Renderer.newPDFRendererInfrastructure"
+
+	switch r.Provider {
+	case adapterpdf.NoopProvider:
+		return pdfnoop.New(), nil
+
+	case adapterpdf.GotenbergProvider:
+		renderer, err := pdfgotenberg.New(pdfgotenberg.Config{
+			BaseURL:       r.Gotenberg.BaseURL,
+			Timeout:       r.Gotenberg.Timeout,
+			MaxConcurrent: r.Gotenberg.MaxConcurrent,
+			MaxBodyBytes:  r.Gotenberg.MaxBodyBytes,
+		}, breaker, logger, nil)
+		if err != nil {
+			return nil, fmt.Errorf("%s: initialize gotenberg provider: %w", op, err)
+		}
+
+		return renderer, nil
+
+	default:
+		return nil, fmt.Errorf("%s: unsupported pdf renderer provider: %q", op, r.Provider)
+	}
 }
 
 // CircuitBreaker contains configuration for the runtime circuit breaker
@@ -1599,7 +1801,12 @@ func (m Messaging) newHealthInfrastructure() (coremessaging.Health, error) {
 		return noopmessaging.NewHealthChecker(), nil
 
 	case messaging.KafkaProvider:
-		client, err := sarama.NewClient(m.Kafka.Brokers, sarama.NewConfig())
+		cfg := sarama.NewConfig()
+		if m.Kafka.ClientID != "" {
+			cfg.ClientID = m.Kafka.ClientID
+		}
+
+		client, err := sarama.NewClient(m.Kafka.Brokers, cfg)
 		if err != nil {
 			return nil, fmt.Errorf("%s: create kafka health client: %w", op, err)
 		}

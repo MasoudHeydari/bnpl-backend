@@ -21,6 +21,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
+	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 )
 
 type fixture struct {
@@ -28,6 +31,7 @@ type fixture struct {
 	pool                            *postgres.Pool
 	schema                          string
 	customer, contract, installment uuid.UUID
+	agreementID                     uuid.UUID
 }
 
 func newFixture(t *testing.T, install bool) *fixture {
@@ -45,7 +49,15 @@ func newFixture(t *testing.T, install bool) *fixture {
 	p, e := postgres.NewPool(ctx, cfg)
 	require.NoError(t, e)
 	t.Cleanup(func() { p.Close() })
-	f := &fixture{ctx: ctx, pool: p, schema: schema, customer: uuid.New(), contract: uuid.New(), installment: uuid.New()}
+	f := &fixture{
+		ctx:         ctx,
+		pool:        p,
+		schema:      schema,
+		customer:    uuid.New(),
+		contract:    uuid.New(),
+		installment: uuid.New(),
+		agreementID: uuid.New(),
+	}
 	f.exec(t, "CREATE SCHEMA "+schema)
 	ddl, e := os.ReadFile("../migrationsrp/000_schema.sql")
 	require.NoError(t, e)
@@ -54,6 +66,8 @@ func newFixture(t *testing.T, install bool) *fixture {
 	baseline := strings.SplitN(string(ddl), "-- MANAGED DATABASE PERMISSIONS: canonical initial grants (pre-release)", 2)[0]
 	baseline = rewriteInvariantFixtureSchemaSQL(baseline, schema)
 	f.exec(t, baseline)
+	f.exec(t, financingplanfixture.SeedSQL)
+	f.exec(t, agreementfixture.SeedTemplateSQL)
 
 	if !install {
 		// A separately simulated legacy dataset can have historical bad rows.
@@ -63,11 +77,16 @@ func newFixture(t *testing.T, install bool) *fixture {
 		}
 	}
 	merchant, account, decision := uuid.New(), uuid.New(), uuid.New()
-	f.exec(t, `INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,jurisdiction,status) VALUES($1,$2,$3,'IR','active')`, f.customer, uuid.New(), uuid.New())
+	f.exec(t, `WITH created_credit_owner AS (
+  INSERT INTO credit_owners(national_code) VALUES (lpad((floor(random()*10000000000)::bigint)::text,10,'0'))
+  RETURNING id
+) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, f.customer, uuid.New(), uuid.New())
 	f.exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'test','active','low',12,'IR')`, merchant, uuid.New())
+	f.exec(t, agreementfixture.InsertMerchantAgreementSQL, merchant, f.agreementID)
 	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'restriction','customer_profile',$2,'restricted',ARRAY['COLLECTIONS_GRACE_PERIOD_EXCEEDED'],'collections_default','v2','IR','system',now(),$3,$4)`, decision, f.customer, uuid.NewString(), "sha256:"+strings.Repeat("0", 64))
 	f.exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',now())`, account, f.customer)
-	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'IRR',100,100,2,0,100,'active',now(),now())`, f.contract, decision, uuid.NewString(), f.customer, account, merchant)
+	f.exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3',$7,'a1111111-1111-4111-8111-111111111101',1,'IRR',100,100,2,0,100,'active',now(),now())`, f.contract, decision, uuid.NewString(), f.customer, account, merchant, f.agreementID)
 	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) VALUES($1,$2,$3,$4,$5,2,'IRR',100,100,now(),2,'collections_default','v3',90,'scheduled')`, f.installment, decision, f.contract, f.customer, merchant)
 	return f
 }
@@ -308,6 +327,77 @@ func (f *fixture) settleFixture(t *testing.T) {
 func rewriteInvariantFixtureSchemaSQL(sql, schema string) string {
 	out := strings.ReplaceAll(sql, "SET search_path TO bnpl;", "SET search_path TO "+schema+";")
 	out = strings.ReplaceAll(out, "bnpl.", schema+".")
+	// Preserve the fixture-specific search_path of functions created inside a
+	// temporary schema; production functions remain pinned to bnpl.
+	out = strings.ReplaceAll(out, "SET search_path = bnpl, pg_temp", "SET search_path = "+schema+", pg_temp")
 	out = strings.ReplaceAll(out, "pg_catalog, bnpl", "pg_catalog, "+schema)
 	return out
+}
+
+// TestLegalPersonCreditInvariants verifies the immutable account/person boundary
+// directly against PostgreSQL, including the new enrollment contract FK.
+//
+//go:generate echo "run with -tags 'development integration' and a disposable DB"
+func TestLegalPersonCreditInvariants(t *testing.T) {
+	f := newFixture(t, true)
+	var owner uuid.UUID
+	err := f.pool.Pool.QueryRow(f.ctx, `SELECT credit_owner_id FROM customer_profiles WHERE id=$1`, f.customer).Scan(&owner)
+	require.NoError(t, err)
+
+	// The legal-person national code can never be rewritten (even by the owner
+	// role used by these isolated integration fixtures).
+	_, err = f.pool.Pool.Exec(f.ctx, `UPDATE credit_owners SET national_code='1234567890' WHERE id=$1`, owner)
+	assertViolation(t, err, "23514")
+
+	// A distinct CRS account with the same national code has no spending
+	// permission until its authenticated credit-assignment request enrolls it.
+	second := uuid.New()
+	f.exec(t, `INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+ VALUES($1,$2,$3,$4,'IR','active')`, second, uuid.New(), uuid.New(), owner)
+	var accountID uuid.UUID
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT credit_account_id FROM contracts WHERE id=$1`, f.contract).Scan(&accountID))
+	var before int
+	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT count(*) FROM customer_credit_enrollments WHERE customer_id=$1`, second).Scan(&before))
+	require.Equal(t, 0, before)
+
+	// Attempt to create a contract for the second account before enrollment.
+	// A fresh Decision avoids violating the unrelated unique decision_id index
+	// before PostgreSQL can check the intended enrollment composite FK.
+	secondDecision := uuid.New()
+	f.exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint)
+ VALUES($1,'restriction','customer_profile',$2,'restricted',ARRAY['COLLECTIONS_GRACE_PERIOD_EXCEEDED'],'collections_default','v2','IR','system',now(),$3,$4)`,
+		secondDecision, second, uuid.NewString(), "sha256:"+strings.Repeat("0", 64))
+	_, err = f.pool.Pool.Exec(f.ctx, `INSERT INTO contracts (
+  decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,
+  purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,
+  agreement_id,agreement_template_id,agreement_template_version,
+  currency,requested_amount_minor,approved_financed_amount_minor,
+  installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at
+ ) SELECT $1,$2,$3,c.credit_account_id,c.merchant_profile_id,
+          c.purchase_channel,c.credit_kind,c.financing_plan_version_id,c.financing_plan_code,
+          c.agreement_id,c.agreement_template_id,c.agreement_template_version,
+          c.currency,c.requested_amount_minor,c.approved_financed_amount_minor,
+          c.installment_count,c.payable_now_amount_minor,c.remaining_principal_amount_minor,c.status,c.expires_at,c.activated_at
+ FROM contracts c WHERE c.id=$4`, secondDecision, uuid.NewString(), second, f.contract)
+	assertViolation(t, err, "23503")
+
+	// Enrollment is allowed only when customer and credit account have the same
+	// immutable credit owner. This row grants no second limit or exposure.
+	f.exec(t, `INSERT INTO customer_credit_enrollments(customer_id,credit_account_id,credit_owner_id)
+ VALUES($1,$2,$3)`, second, accountID, owner)
+	_, err = f.pool.Pool.Exec(f.ctx, `UPDATE customer_credit_enrollments SET credit_owner_id=$2 WHERE customer_id=$1`, second, uuid.New())
+	assertViolation(t, err, "23514")
+
+	// A third customer belonging to another legal person cannot enroll the
+	// first person's credit, even if buggy application code attempts it.
+	other := uuid.New()
+	otherOwner := uuid.New()
+	f.exec(t, `INSERT INTO credit_owners(id,national_code) VALUES($1,'9876543210')`, otherOwner)
+	f.exec(t, `INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+ VALUES($1,$2,$3,$4,'IR','active')`, other, uuid.New(), uuid.New(), otherOwner)
+	_, err = f.pool.Pool.Exec(f.ctx, `INSERT INTO customer_credit_enrollments(customer_id,credit_account_id,credit_owner_id)
+ VALUES($1,$2,$3)`, other, accountID, otherOwner)
+	assertViolation(t, err, "23503")
+	_, err = f.pool.Pool.Exec(f.ctx, `UPDATE customer_profiles SET credit_owner_id=$2 WHERE id=$1`, second, otherOwner)
+	assertViolation(t, err, "23514")
 }

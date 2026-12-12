@@ -44,6 +44,7 @@ type applicationProcess struct {
 	cmd        *exec.Cmd
 	tempDir    string
 	binaryPath string
+	adminPath  string
 	stdout     bytes.Buffer
 	stderr     bytes.Buffer
 	waitResult chan error
@@ -147,7 +148,19 @@ func runTestMain(m *testing.M) (code int) {
 		return 1
 	}
 
-	if err = app.start(root); err != nil {
+	crsAddress, stopCRS, err := startE2ECreditCRS()
+	if err != nil {
+		log.Printf("start loopback E2E Customer Reference: %v", err)
+		return 1
+	}
+
+	defer func() {
+		if err := stopCRS(); err != nil {
+			log.Printf("stop loopback E2E Customer Reference: %v", err)
+			code = 1
+		}
+	}()
+	if err = app.start(root, crsAddress); err != nil {
 		log.Printf("start E2E application: %v", err)
 		app.printLogs()
 		return 1
@@ -196,42 +209,67 @@ func newApplicationProcess() (*applicationProcess, error) {
 	return &applicationProcess{
 		tempDir:    tempDir,
 		binaryPath: filepath.Join(tempDir, "bnpl"),
+		adminPath:  filepath.Join(tempDir, "bnpl-dbadmin"),
 		waitResult: make(chan error, 1),
 	}, nil
 }
 
-// build compiles the production binary from root into the process's temp directory.
+// build compiles the runtime and its separate development database admin CLI.
 func (a *applicationProcess) build(root string) error {
+	const op = "e2e.applicationProcess.build"
+
+	for _, binary := range []struct{ path, source string }{
+		{a.binaryPath, "./cmd/bnpl"},
+		{a.adminPath, "./cmd/bnpl-dbadmin"},
+	} {
+		if err := a.runCommand(
+			root,
+			"go",
+			"build",
+			"-tags=go_json,nomsgpack,development",
+			"-o",
+			binary.path,
+			binary.source,
+		); err != nil {
+			return fmt.Errorf("%s: build %s: %w", op, binary.source, err)
+		}
+	}
+
+	return nil
+}
+
+// initSchema creates the test schema through the admin CLI, which has no
+// runtime serving capability. setupDB already selected the disposable container.
+func (a *applicationProcess) initSchema(root string) error {
+	const op = "e2e.applicationProcess.initSchema"
+
 	if err := a.runCommand(
 		root,
-		"go",
-		"build",
-		"-tags=go_json,nomsgpack,development",
-		"-o",
-		a.binaryPath,
-		"./cmd/bnpl",
+		a.adminPath,
+		"--config",
+		"configs/dbadmin.yaml",
+		"db",
+		"init-dev",
 	); err != nil {
-		return fmt.Errorf("build E2E binary: %w", err)
+		return fmt.Errorf("%s: initialize test database: %w", op, err)
 	}
 
 	return nil
 }
 
-// initSchema recreates the managed schema via the same binary and command
-// path used by the real application, instead of applying schema SQL directly.
-func (a *applicationProcess) initSchema(root string) error {
-	if err := a.runCommand(root, a.binaryPath, "db", "init-dev"); err != nil {
-		return fmt.Errorf("initialize E2E database: %w", err)
-	}
-
-	return nil
-}
-
-// migrate applies pending migrations via the same binary and command path
-// used by the real application.
+// migrate applies pending migrations using the separated database admin CLI.
 func (a *applicationProcess) migrate(root string) error {
-	if err := a.runCommand(root, a.binaryPath, "db", "migrate"); err != nil {
-		return fmt.Errorf("migrate E2E database: %w", err)
+	const op = "e2e.applicationProcess.migrate"
+
+	if err := a.runCommand(
+		root,
+		a.adminPath,
+		"--config",
+		"configs/dbadmin.yaml",
+		"db",
+		"migrate",
+	); err != nil {
+		return fmt.Errorf("%s: migrate test database: %w", op, err)
 	}
 
 	return nil
@@ -240,10 +278,20 @@ func (a *applicationProcess) migrate(root string) error {
 // start spawns the long-running application process and blocks until it
 // reports readiness. On failure, the spawned process (if any) is killed and
 // reaped before returning so no subprocess is leaked.
-func (a *applicationProcess) start(root string) error {
-	a.cmd = exec.Command(a.binaryPath)
+func (a *applicationProcess) start(root, crsAddress string) error {
+	a.cmd = exec.Command(a.binaryPath, "--config", "configs/runtime.yaml")
 	a.cmd.Dir = root
-	a.cmd.Env = os.Environ()
+	a.cmd.Env = append(os.Environ(),
+		// Body logging from the development env must not leak into E2E
+		// or conflict with the fixture's disabled Gin logger.
+		"GIN_RESPONSE_LOGGING_ENABLED=false",
+		"TRACE_PROVIDER=noop", // Keep E2E self-contained without an OTLP collector.
+		"EXTERNAL_CUSTOMER_PROVIDER=grpc",
+		"EXTERNAL_CUSTOMER_GRPC_ADDRESS="+crsAddress,
+		"EXTERNAL_CUSTOMER_GRPC_TIMEOUT=5s",
+		"EXTERNAL_CUSTOMER_GRPC_CONNECTION_TIMEOUT=5s",
+		"EXTERNAL_CUSTOMER_GRPC_INSECURE=true",
+	)
 	a.cmd.Stdout = &a.stdout
 	a.cmd.Stderr = &a.stderr
 
@@ -615,45 +663,94 @@ func openTestDB(ctx context.Context) (*pgxpool.Pool, error) {
 // request-generated business data touched by this E2E package. resetDatabase
 // truncates exactly these tables before each test.
 var mutableE2ETables = []string{
-	"decisions",
-	"customer_profiles",
-	"merchant_profiles",
-	"merchant_branch_profiles",
-	"merchant_pos_terminals",
-	"merchant_online_stores",
-	"merchant_return_destinations",
-	"credit_accounts",
-	"credit_transactions",
-	"contracts",
-	"installments",
-	"installment_charges",
-	"payment_attempts",
-	"payment_attempt_items",
+	"admin_command_receipts",
+	"agreement_acceptances",
+	"agreements",
+	"business_partner_membership_eligibilities",
+	"business_partner_memberships",
+	"business_partners",
 	"checkout_decision_allocations",
 	"checkout_sessions",
-	"otp_challenges",
-	"otp_rate_limits",
-	"integration_outbox",
+	"collections_case_events",
+	"collections_cases",
+	"contracts",
+	"credit_accounts",
+	"credit_allocation_rules",
+	"credit_eligibility_entries",
+	"credit_eligibility_mobiles",
+	"credit_group_memberships",
+	"credit_groups",
+	"credit_owner_checkout_claims",
+	"credit_owners",
+	"credit_requests",
+	"credit_transactions",
+	"customer_credit_enrollments",
+	"customer_profiles",
+	"customer_restrictions",
+	"decision_reasons",
+	"decisions",
+	"default_episode_triggers",
+	"default_episodes",
+	"installment_charges",
+	"installments",
 	"integration_inbox",
 	"integration_inbox_conflicts",
-	"saga_instances",
-	"saga_forward_step_completions",
-}
-
-// preservedE2ETables lists every bnpl-schema table that must survive a
-// reset: schema metadata and any static/reference data. "migrations" records
-// which migrations have been applied and is not business state. The schema
-// currently defines no separate static lookup/reference tables (enum-like
-// values are enforced via CHECK constraints), so there is nothing else here.
-var preservedE2ETables = []string{
-	"migrations",
-	"policy_assignments",
-	"policy_assignment_imports",
-	"policy_assignment_import_items",
-	"merchant_terminals",
+	"integration_outbox",
+	"merchant_commission_quotes",
+	"merchant_commissions",
+	"merchant_financing_eligibilities",
+	"merchant_outlets",
+	"merchant_participation_requests",
+	"merchant_payment_link_issuance_deliveries",
+	"merchant_payment_links",
+	"merchant_pos_terminals",
+	"merchant_presences",
+	"merchant_profiles",
+	"merchant_purchase_channel_eligibilities",
+	"merchant_reference_versions",
+	"merchant_return_destinations",
+	"merchant_settlement_adjustments",
+	"merchant_settlement_installments",
+	"merchant_settlement_plans",
+	"merchant_settlement_refund_inbox",
 	"merchant_terminal_credentials",
 	"merchant_terminal_issuance_deliveries",
 	"merchant_terminal_permissions",
+	"merchant_terminals",
+	"otp_challenges",
+	"otp_rate_limits",
+	"payment_attempt_items",
+	"payment_attempt_payers",
+	"payment_attempts",
+	"policy_assignment_import_items",
+	"policy_assignment_imports",
+	"policy_command_receipts",
+	"repayment_batch_installment_claims",
+	"repayment_batch_settlement_allocations",
+	"repayment_batch_settlements",
+	"repayment_batches",
+	"repayment_reminders",
+	"saga_forward_step_completions",
+	"saga_instances",
+	"short_links",
+	"signing_authorities",
+}
+
+// preservedE2ETables are migration metadata and durable configuration/catalog
+// fixtures needed across tests. Merchant and financial transaction evidence
+// remains in mutableE2ETables; no business rows survive a reset.
+var preservedE2ETables = []string{
+	"agreement_template_versions",
+	"agreement_templates",
+	"credit_allocation_control",
+	"credit_kinds",
+	"financing_plan_versions",
+	"financing_plans",
+	"migrations",
+	"policies",
+	"policy_assignments",
+	"policy_family_revisions",
+	"policy_versions",
 }
 
 // resetDatabase truncates every known mutable business table before each
@@ -888,9 +985,8 @@ func validateResetTablePolicyAgainstSchema(ctx context.Context) error {
 // configurePostgresEnv overrides runtime connection values with the host and
 // mapped port allocated by Testcontainers.
 //
-// Admin and normal pgpass entries must use distinct usernames: the container
-// bootstrap user (admin) and the application role (bnpl). init-dev looks up the
-// normal-role password via GetRolePassword(NormalRole) when creating that role.
+// Admin, migrator, and runtime use separate roles and explicitly local pgpass
+// entries. The administrator provisions the test runtime password without using it.
 func configurePostgresEnv(
 	host string,
 	port string,
@@ -899,38 +995,31 @@ func configurePostgresEnv(
 	dbPassword string,
 	connectionString string,
 ) error {
-	adminPgpass := fmt.Sprintf(
-		"%s:%s:%s:%s:%s",
-		host,
-		port,
-		dbName,
-		dbUser,
-		dbPassword,
-	)
-	normalPgpass := fmt.Sprintf(
-		"%s:%s:%s:%s:%s",
-		host,
-		port,
-		dbName,
-		string(repo.NormalRole),
-		dbPassword,
-	)
+	const op = "e2e.configurePostgresEnv"
+
+	pgpass := func(role, password string) string {
+		return strings.Join([]string{host, port, dbName, role, password}, ":")
+	}
+	runtimePassword := dbPassword + "-test-runtime"
+	migratorPassword := dbPassword + "-test-migrator"
 
 	values := map[string]string{
-		"E2E_POSTGRES_DSN":       connectionString,
-		"POSTGRES_DSN":           connectionString,
-		"POSTGRES_HOST":          host,
-		"POSTGRES_PORT":          port,
-		"POSTGRES_DB":            dbName,
-		"POSTGRES_USER":          dbUser,
-		"POSTGRES_PASSWORD":      dbPassword,
-		"POSTGRES_ADMIN_PGPASS":  adminPgpass,
-		"POSTGRES_NORMAL_PGPASS": normalPgpass,
+		"E2E_POSTGRES_DSN":                   connectionString,
+		"POSTGRES_DSN":                       connectionString,
+		"POSTGRES_HOST":                      host,
+		"POSTGRES_PORT":                      port,
+		"POSTGRES_DB":                        dbName,
+		"POSTGRES_USER":                      dbUser,
+		"POSTGRES_PASSWORD":                  dbPassword,
+		"POSTGRES_ADMIN_PGPASS":              pgpass(dbUser, dbPassword),
+		"POSTGRES_MIGRATOR_PGPASS":           pgpass(string(repo.MigratorRole), migratorPassword),
+		"POSTGRES_NORMAL_PGPASS":             pgpass(string(repo.NormalRole), runtimePassword),
+		"POSTGRES_PROVISION_NORMAL_PASSWORD": runtimePassword,
 	}
 
 	for name, value := range values {
 		if err := os.Setenv(name, value); err != nil {
-			return fmt.Errorf("set %s: %w", name, err)
+			return fmt.Errorf("%s: set %s: %w", op, name, err)
 		}
 	}
 

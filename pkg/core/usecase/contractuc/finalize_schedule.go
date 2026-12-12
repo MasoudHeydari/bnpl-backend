@@ -7,7 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -39,11 +39,31 @@ func finalizeOfferedInstallmentDueDatesAtActivation(
 		return installments, nil
 	}
 
+	// Customer financing fees are immutable decision-time snapshots. Never
+	// re-resolve fee policy at activation: replay the persisted per-installment
+	// fee, and prove it was computed from the same principal.
+	persistedByOrder := make(map[int]model.Installment, len(installments))
+	for _, installment := range installments {
+		persistedByOrder[installment.InstallmentOrder] = installment
+	}
+
 	schedule, err := selected.BuildInstallmentSchedule(checkout.ScheduleInput{
 		Now:                 activationAt,
 		FinancedAmountMinor: contractRow.ApprovedFinancedAmountMinor,
 		UpfrontAmountMinor:  contractRow.UpfrontAmountMinor,
 		InstallmentCount:    contractRow.InstallmentCount,
+		BaseFee: func(order int, principalMinor uint64) (uint64, error) {
+			persisted, exists := persistedByOrder[order]
+			if !exists {
+				return 0, fmt.Errorf("%s: installment %d is missing for fee snapshot", op, order)
+			}
+
+			if persisted.PrincipalAmountMinor != principalMinor {
+				return 0, fmt.Errorf("%s: installment %d principal differs from fee snapshot base", op, order)
+			}
+
+			return persisted.BaseFeeAmountMinor, nil
+		},
 	})
 	if err != nil {
 		return nil, cerr.InternalError(fmt.Errorf("%s: finalize installment schedule: %w", op, err))
@@ -64,6 +84,7 @@ func finalizeOfferedInstallmentDueDatesAtActivation(
 		if !exists ||
 			draft.PrincipalAmountMinor != installment.PrincipalAmountMinor ||
 			draft.UpfrontAmountMinor != installment.UpfrontAmountMinor ||
+			draft.BaseFeeAmountMinor != installment.BaseFeeAmountMinor ||
 			draft.TotalAmountMinor != installment.TotalAmountMinor {
 			return nil, cerr.InternalError(fmt.Errorf("%s: finalized installment economics differ from decision snapshot", op))
 		}

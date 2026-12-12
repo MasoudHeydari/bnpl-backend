@@ -8,7 +8,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// ExternalMerchantID is the external merchant identity (merchant_profiles.external_merchant_id).
+// ExternalMerchantID is the Merchant Service merchant identity (merchant_profiles.external_merchant_id).
+// A participation request uses the Merchant-owned identity, never an operator subject ID.
 type ExternalMerchantID uuid.UUID
 
 // ParseExternalMerchantID parses a ExternalMerchantID from its canonical string form.
@@ -179,6 +180,50 @@ func (s MerchantStatus) IsActive() bool {
 	return s == ActiveMerchantStatus
 }
 
+// MerchantCommercialStatus is the Merchant-owned commercial/operational status
+// projected from Merchant Reference. It is independent of the BNPL-owned
+// MerchantStatus and must never be used to derive or overwrite it.
+//
+// The empty value means no commercial status has been projected yet.
+type MerchantCommercialStatus string
+
+const (
+	// UnspecifiedMerchantCommercialStatus means no commercial status has been
+	// projected from Merchant Reference yet.
+	UnspecifiedMerchantCommercialStatus MerchantCommercialStatus = ""
+
+	// ActiveMerchantCommercialStatus indicates Merchant reports the merchant as
+	// commercially active.
+	ActiveMerchantCommercialStatus MerchantCommercialStatus = "ACTIVE"
+
+	// InactiveMerchantCommercialStatus indicates Merchant reports the merchant
+	// as commercially inactive.
+	InactiveMerchantCommercialStatus MerchantCommercialStatus = "INACTIVE"
+
+	// SuspendedMerchantCommercialStatus indicates Merchant reports the merchant
+	// as commercially suspended.
+	SuspendedMerchantCommercialStatus MerchantCommercialStatus = "SUSPENDED"
+
+	// ClosedMerchantCommercialStatus indicates Merchant reports the merchant
+	// relationship as closed.
+	ClosedMerchantCommercialStatus MerchantCommercialStatus = "CLOSED"
+)
+
+// IsValid reports whether the commercial status is a known value or unspecified.
+func (s MerchantCommercialStatus) IsValid() bool {
+	switch s {
+	case UnspecifiedMerchantCommercialStatus,
+		ActiveMerchantCommercialStatus,
+		InactiveMerchantCommercialStatus,
+		SuspendedMerchantCommercialStatus,
+		ClosedMerchantCommercialStatus:
+		return true
+
+	default:
+		return false
+	}
+}
+
 // FundingModel identifies who provides the capital disbursed for a BNPL
 // transaction.
 type FundingModel string
@@ -214,7 +259,7 @@ const (
 	MerchantFundedSettlementModel SettlementModel = "merchant_funded"
 )
 
-// RiskTier classifies the credit risk associated with a merchant or branch,
+// RiskTier classifies the credit risk associated with a merchant,
 // used to bound BNPL exposure limits.
 type RiskTier string
 
@@ -233,11 +278,10 @@ const (
 //
 // It defines whether and how a merchant offers BNPL to customers, including
 // funding and settlement arrangements, exposure limits, and supported
-// currencies. ExternalMerchantID is the external subject identity (today stored here;
-// later owned by Merchant Service). Display fields (name, logo, contacts) are
-// temporarily denormalized in BNPL until that service exists. When
-// RequiresBranchMode is true, individual branches may override these settings
-// via MerchantBranchProfile.
+// currencies. ExternalMerchantID is the Merchant Service merchant identity.
+// DisplayName is a BNPL-owned read-only projection for Hosted Checkout/OTP
+// (seeded from trade_name at provision; not the legal entity name). Outlets
+// inherit financing from this profile; they do not carry financial overrides.
 type MerchantProfile struct {
 	// ID uniquely identifies this BNPL profile record.
 	ID MerchantProfileID `db:"id" json:"id,omitempty"`
@@ -245,24 +289,18 @@ type MerchantProfile struct {
 	// ExternalMerchantID references the merchant's identity record.
 	ExternalMerchantID ExternalMerchantID `db:"external_merchant_id" json:"external_merchant_id,omitempty"`
 
-	// DisplayName is the merchant's public/trade name for UI surfaces.
+	// DisplayName is a BNPL-owned read-only projection for Hosted Checkout and
+	// OTP surfaces. It is seeded from Merchant trade_name at provision time
+	// and is not the legal entity name.
 	DisplayName string `db:"display_name" json:"display_name,omitempty"`
-
-	// LegalName is the registered legal entity name, when known.
-	LegalName string `db:"legal_name" json:"legal_name,omitempty"`
-
-	// LogoURL is an optional absolute URL for the merchant logo.
-	LogoURL string `db:"logo_url" json:"logo_url,omitempty"`
-
-	// SupportPhone is an optional customer-support phone number.
-	SupportPhone string `db:"support_phone" json:"support_phone,omitempty"`
-
-	// SupportEmail is an optional customer-support email address.
-	SupportEmail string `db:"support_email" json:"support_email,omitempty"`
 
 	// Status is the current lifecycle state of the merchant's BNPL
 	// participation.
 	Status MerchantStatus `db:"status" json:"status,omitempty"`
+
+	// CommercialStatus is the Merchant-owned commercial status last projected
+	// from Merchant Reference. It never changes Status.
+	CommercialStatus MerchantCommercialStatus `db:"commercial_status" json:"commercial_status,omitempty"`
 
 	// FundingModels lists the funding arrangements available to this
 	// merchant.
@@ -283,21 +321,20 @@ type MerchantProfile struct {
 	// merchant.
 	MaxAmountMinor uint64 `db:"max_amount_minor" json:"max_amount_minor,omitempty"`
 
-	// MaxAmountCurrency identifies the currency of MaxAmountMinor.
-	MaxAmountCurrency Currency `db:"max_amount_currency" json:"max_amount_currency,omitempty"`
+	// Currency identifies the currency of MaxAmountMinor.
+	Currency Currency `db:"currency" json:"currency,omitempty"`
 
 	// MaxTenureMonths is the maximum installment tenure, in months,
 	// permitted for this merchant.
 	MaxTenureMonths uint `db:"max_tenure_months" json:"max_tenure_months,omitempty"`
 
-	// RequiresBranchMode indicates whether this merchant must configure
-	// per-branch profiles instead of relying solely on this merchant-wide
-	// configuration.
-	RequiresBranchMode bool `db:"requires_branch_mode" json:"requires_branch_mode"`
-
 	// Jurisdiction is the regulatory jurisdiction governing this merchant's
 	// BNPL activity.
 	Jurisdiction Jurisdiction `db:"jurisdiction" json:"jurisdiction,omitempty"`
+
+	// AggregateVersion is the Merchant Reference aggregate_version last applied
+	// to this local projection. Zero means unset; never apply an older version.
+	AggregateVersion int64 `db:"aggregate_version" json:"aggregate_version,omitempty"`
 
 	// CreatedAt is when the profile was created.
 	CreatedAt time.Time `db:"created_at" json:"created_at,omitempty"`

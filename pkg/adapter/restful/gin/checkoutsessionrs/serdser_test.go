@@ -180,12 +180,15 @@ func TestToStatusResponse_EnrichedMerchantInquiry(t *testing.T) {
 	)
 	token := model.CheckoutSessionToken("cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 
+	method := model.MerchantVerifiedCheckoutCompletionMethod
 	raw, err := json.Marshal(toStatusResponse(checkoutsessionuc.GetPartnerStatusOutput{
 		CheckoutSessionToken: token,
 		MerchantOrderID:      "DAMZ-ORDER-1001",
-		Status:               model.VerifiedByMerchantCheckoutSessionStatus,
+		Status:               model.CompletedCheckoutSessionStatus,
 		AmountMinor:          120_000_000,
 		Currency:             model.Currency("IRR"),
+		CompletedAt:          &verifiedAt,
+		CompletionMethod:     &method,
 		VerifiedAt:           &verifiedAt,
 	}))
 	require.NoError(t, err)
@@ -194,9 +197,11 @@ func TestToStatusResponse_EnrichedMerchantInquiry(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &decoded))
 	require.Equal(t, token.String(), decoded["checkout_session_id"])
 	require.Equal(t, "DAMZ-ORDER-1001", decoded["merchant_order_id"])
-	require.Equal(t, "verified_by_merchant", decoded["status"])
+	require.Equal(t, "completed", decoded["status"])
 	require.EqualValues(t, 120_000_000, decoded["amount_minor"])
 	require.Equal(t, "IRR", decoded["currency"])
+	require.Equal(t, "2026-10-05T10:30:12Z", decoded["completed_at"])
+	require.Equal(t, "merchant_verified", decoded["completion_method"])
 	require.Equal(t, "2026-10-05T10:30:12Z", decoded["verified_at"])
 	require.NotContains(t, decoded, "available_credit_minor")
 	require.NotContains(t, decoded, "installments")
@@ -245,4 +250,64 @@ func assertNoExternalPaymentLeak(t *testing.T, raw string) {
 			raw,
 		)
 	}
+}
+
+func TestFinancingPlanProjectionDoesNotGuessFromCountOrPaymentAction(t *testing.T) {
+	t.Parallel()
+
+	one := model.FinancingPlanPresentation{
+		Code: "first_plan", Version: 2, InstallmentCount: 6, InitialPaymentRequired: true,
+	}
+	two := model.FinancingPlanPresentation{
+		Code: "second_plan", Version: 4, InstallmentCount: 6,
+	}
+	offer := toOfferResponse(checkoutsessionuc.Offer{
+		Outcome: checkoutsessionuc.ApprovedOfferOutcome, FinancingPlan: one,
+	})
+	require.NotNil(t, offer.FinancingPlan)
+	require.Equal(t, "first_plan", offer.FinancingPlan.Code)
+	require.Equal(t, 2, offer.FinancingPlan.Version)
+	require.True(t, offer.FinancingPlan.InitialPaymentRequired)
+	require.Equal(t, 6, offer.FinancingPlan.InstallmentCount)
+
+	other := toFinancingPlan(two)
+	require.NotNil(t, other)
+	require.Equal(t, "second_plan", other.Code)
+	require.Equal(t, 4, other.Version)
+	require.False(t, other.InitialPaymentRequired)
+	require.Equal(t, 6, other.InstallmentCount)
+
+	legacy := toOfferResponse(checkoutsessionuc.Offer{
+		Outcome: checkoutsessionuc.ApprovedOfferOutcome, CreditKind: model.PayNextMonthCreditKind,
+		InstallmentCount: 1,
+	})
+	require.Nil(t, legacy.FinancingPlan, "never fabricate an identity for a genuinely unversioned offer")
+}
+
+func TestHostedOfferResponse_DoesNotExposePaymentLinkOnlyFields(t *testing.T) {
+	t.Parallel()
+
+	raw, err := json.Marshal(toHostedExternalOfferResponse(checkoutsessionuc.Offer{
+		Outcome:                         checkoutsessionuc.ApprovedOfferOutcome,
+		AvailableCreditMinor:            250_000,
+		CustomerFinancingFeeAmountMinor: 15,
+		Installments: []checkoutsessionuc.OfferInstallment{{
+			InstallmentOrder: 1, PrincipalAmountMinor: 1000, BaseFeeAmountMinor: 15, TotalAmountMinor: 1015,
+		}},
+	}))
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "available_credit_minor")
+	require.NotContains(t, string(raw), "customer_financing_fee_amount_minor")
+	require.NotContains(t, string(raw), "principal_amount_minor")
+	require.NotContains(t, string(raw), "base_fee_amount_minor")
+	require.Contains(t, string(raw), `"total_amount_minor":1015`)
+
+	deny, err := json.Marshal(toHostedExternalOfferResponse(checkoutsessionuc.Offer{
+		Outcome: checkoutsessionuc.DeniedOfferOutcome,
+		Reason: &checkoutsessionuc.CreditKindPreviewReason{
+			Code: "CREDIT_NOT_ASSIGNED", MessageKey: "error.credit_not_assigned",
+		},
+	}))
+	require.NoError(t, err)
+	require.JSONEq(t, `{"outcome":"denied"}`, string(deny))
 }

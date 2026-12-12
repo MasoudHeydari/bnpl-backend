@@ -1,0 +1,617 @@
+package agreementrs
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
+	"github.com/google/uuid"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+)
+
+// createTemplateRequest is the body of a draft template creation.
+type createTemplateRequest struct {
+	// Code is the unique stable machine code of the template.
+	Code string `json:"code" binding:"required,max=64" example:"merchant_cooperation_fa"`
+
+	// AgreementType is the legal purpose of agreements built from the template.
+	AgreementType model.AgreementType `json:"agreement_type" binding:"required" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee" example:"merchant_cooperation"`
+
+	// Name is the human-readable template name.
+	Name string `json:"name" binding:"required,max=200" example:"Merchant cooperation agreement"`
+}
+
+// createVersionRequest is the body of a draft template version creation.
+type createVersionRequest struct {
+	// HTMLBody is the html/template source rendered with the agreement data.
+	HTMLBody string `json:"html_body" binding:"required,max=524288" example:"<html><body><h1>{{.Agreement.ID}}</h1></body></html>"`
+}
+
+// activateTemplateRequest selects the published version to make current.
+type activateTemplateRequest struct {
+	// Version is the published version number to make current.
+	Version int `json:"version" binding:"required,min=1" example:"1"`
+}
+
+// generateRequest is the body of an agreement generation.
+type generateRequest struct {
+	// CommandID makes the generation idempotent.
+	CommandID uuid.UUID `json:"command_id" binding:"required" swaggertype:"string" format:"uuid" example:"0d5f2d0e-3b0c-4b1e-9a77-6b2f4c1f9a10"`
+
+	// TemplateCode selects the active template; its current version is used.
+	TemplateCode string `json:"template_code" binding:"required,max=64" example:"merchant_cooperation_fa"`
+
+	// AgreementType is the legal purpose; it must match the template.
+	AgreementType model.AgreementType `json:"agreement_type" binding:"required" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee" example:"merchant_cooperation"`
+
+	// ChangeKind names the legal relation; defaults to initial only.
+	ChangeKind model.AgreementChangeKind `json:"change_kind,omitempty" swaggertype:"string" enums:"initial,renewal,replacement,addendum"`
+	// PredecessorID is required for a renewal, replacement, or addendum.
+	PredecessorID *model.AgreementID `json:"predecessor_id,omitempty" swaggertype:"string" format:"uuid"`
+
+	// MerchantProfileID is the BNPL merchant profile of a merchant agreement.
+	MerchantProfileID *model.MerchantProfileID `json:"merchant_profile_id,omitempty" swaggertype:"string" format:"uuid"`
+
+	// BusinessPartnerID is the business partner of a guarantee agreement.
+	BusinessPartnerID *model.BusinessPartnerID `json:"business_partner_id,omitempty" swaggertype:"string" format:"uuid"`
+
+	// MerchantTerms selects plans/channels and optional accepted commission bounds.
+	MerchantTerms agreementuc.MerchantTermsProposal `json:"merchant_terms,omitempty"`
+
+	// GuaranteedLimitMinor is the guarantee ceiling in minor units; positive for guarantee agreements and zero otherwise.
+	GuaranteedLimitMinor uint64 `json:"guaranteed_limit_minor,omitempty" example:"500000000"`
+
+	// GuaranteedLimitCurrency is the guarantee currency; it defaults to IRR.
+	GuaranteedLimitCurrency model.Currency `json:"guaranteed_limit_currency,omitempty" swaggertype:"string" example:"IRR"`
+
+	// ValidFrom is the optional start of the validity window.
+	ValidFrom *time.Time `json:"valid_from,omitempty" example:"2026-12-05T00:00:00Z"`
+
+	// ValidTo is the optional end of the validity window.
+	ValidTo *time.Time `json:"valid_to,omitempty" example:"2027-12-05T00:00:00Z"`
+
+	// RequiredAcceptanceCount is the number of distinct signers required.
+	RequiredAcceptanceCount int `json:"required_acceptance_count" binding:"required,min=1,max=20" example:"1"`
+}
+
+func (r generateRequest) input(actor model.SubjectID) agreementuc.GenerateInput {
+	return agreementuc.GenerateInput{
+		CommandID:               r.CommandID,
+		TemplateCode:            r.TemplateCode,
+		AgreementType:           r.AgreementType,
+		ChangeKind:              r.ChangeKind,
+		PredecessorID:           r.PredecessorID,
+		MerchantProfileID:       r.MerchantProfileID,
+		BusinessPartnerID:       r.BusinessPartnerID,
+		MerchantTerms:           r.MerchantTerms,
+		GuaranteedLimitMinor:    r.GuaranteedLimitMinor,
+		GuaranteedLimitCurrency: r.GuaranteedLimitCurrency,
+		ValidFrom:               r.ValidFrom,
+		ValidTo:                 r.ValidTo,
+		RequiredAcceptanceCount: r.RequiredAcceptanceCount,
+		Actor:                   actor,
+	}
+}
+
+// lifecycleRequest is the body of an expire or terminate command.
+type lifecycleRequest struct {
+	// CommandID makes the command idempotent.
+	CommandID uuid.UUID `json:"command_id" binding:"required" swaggertype:"string" format:"uuid" example:"5c8a4b61-2f3d-4e0a-b1c7-0a9d8e7f6b5a"`
+
+	// ReasonCodes are optional stable upper-snake-case reason codes recorded on the Decision.
+	ReasonCodes []string `json:"reason_codes,omitempty" binding:"max=20" example:"CONTRACT_ENDED"`
+}
+
+// acceptRequest is the body of a signer acceptance. It names the exact
+// document the signer saw; a mismatch with the stored document is rejected.
+type acceptRequest struct {
+	// CommandID makes the acceptance idempotent.
+	CommandID uuid.UUID `json:"command_id" binding:"required" swaggertype:"string" format:"uuid" example:"9b1c2d3e-4f5a-4b6c-8d7e-0f1a2b3c4d5e"`
+
+	// DocumentSHA256 is the digest of the document the signer saw.
+	DocumentSHA256 string `json:"document_sha256" binding:"required,len=64,hexadecimal" example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
+
+	// TemplateVersion is the template version of the document the signer saw.
+	TemplateVersion int `json:"template_version" binding:"required,min=1" example:"1"`
+}
+
+type templateResponse struct {
+	ID             model.AgreementTemplateID     `json:"id" swaggertype:"string" format:"uuid" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"`
+	Code           string                        `json:"code" example:"merchant_cooperation_fa"`
+	AgreementType  model.AgreementType           `json:"agreement_type" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee" example:"merchant_cooperation"`
+	Name           string                        `json:"name" example:"Merchant cooperation agreement"`
+	Status         model.AgreementTemplateStatus `json:"status" swaggertype:"string" enums:"draft,active,retired" example:"active"`
+	CurrentVersion int                           `json:"current_version" example:"1"`
+	CreatedBy      model.SubjectID               `json:"created_by" swaggertype:"string" format:"uuid"`
+	CreatedAt      time.Time                     `json:"created_at" example:"2026-12-05T10:00:00Z"`
+	UpdatedAt      time.Time                     `json:"updated_at" example:"2026-12-05T10:05:00Z"`
+}
+
+type versionResponse struct {
+	ID          model.AgreementTemplateVersionID `json:"id" swaggertype:"string" format:"uuid" example:"1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"`
+	TemplateID  model.AgreementTemplateID        `json:"template_id" swaggertype:"string" format:"uuid"`
+	Version     int                              `json:"version" example:"1"`
+	HTMLBody    string                           `json:"html_body,omitempty" example:"<html><body></body></html>"`
+	PublishedAt *time.Time                       `json:"published_at,omitempty" example:"2026-12-05T10:05:00Z"`
+	PublishedBy *model.SubjectID                 `json:"published_by,omitempty" swaggertype:"string" format:"uuid"`
+	CreatedBy   model.SubjectID                  `json:"created_by" swaggertype:"string" format:"uuid"`
+	CreatedAt   time.Time                        `json:"created_at" example:"2026-12-05T10:00:00Z"`
+}
+
+type templateDetailResponse struct {
+	Template templateResponse  `json:"template"`
+	Versions []versionResponse `json:"versions"`
+}
+
+type agreementResponse struct {
+	ID                model.AgreementID         `json:"id" swaggertype:"string" format:"uuid" example:"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"`
+	AgreementType     model.AgreementType       `json:"agreement_type" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee" example:"merchant_cooperation"`
+	TemplateID        model.AgreementTemplateID `json:"template_id" swaggertype:"string" format:"uuid"`
+	TemplateVersion   int                       `json:"template_version" example:"1"`
+	PartyType         model.AgreementPartyType  `json:"party_type" swaggertype:"string" enums:"merchant,business_partner" example:"merchant"`
+	MerchantProfileID *model.MerchantProfileID  `json:"merchant_profile_id,omitempty" swaggertype:"string" format:"uuid"`
+	BusinessPartnerID *model.BusinessPartnerID  `json:"business_partner_id,omitempty" swaggertype:"string" format:"uuid"`
+	Status            model.AgreementStatus     `json:"status" swaggertype:"string" enums:"draft,pending_acceptance,active,suspended,expired,terminated,superseded" example:"pending_acceptance"`
+	ChangeKind        model.AgreementChangeKind `json:"change_kind" swaggertype:"string" enums:"initial,renewal,replacement,addendum"`
+	PredecessorID     *model.AgreementID        `json:"predecessor_id,omitempty" swaggertype:"string" format:"uuid"`
+	GoverningSince    *time.Time                `json:"governing_since,omitempty"`
+	SupersededAt      *time.Time                `json:"superseded_at,omitempty"`
+
+	PartySnapshot           json.RawMessage   `json:"party_snapshot" swaggertype:"object"`
+	TermsSnapshot           json.RawMessage   `json:"terms_snapshot" swaggertype:"object"`
+	GuaranteedLimitMinor    uint64            `json:"guaranteed_limit_minor" example:"0"`
+	GuaranteedLimitCurrency model.Currency    `json:"guaranteed_limit_currency" swaggertype:"string" example:"IRR"`
+	DocumentSHA256          string            `json:"document_sha256" example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
+	DocumentContentType     string            `json:"document_content_type" example:"application/pdf"`
+	ValidFrom               *time.Time        `json:"valid_from,omitempty" example:"2026-12-05T00:00:00Z"`
+	ValidTo                 *time.Time        `json:"valid_to,omitempty" example:"2027-12-05T00:00:00Z"`
+	RequiredAcceptanceCount int               `json:"required_acceptance_count" example:"1"`
+	LastDecisionID          *model.DecisionID `json:"last_decision_id,omitempty" swaggertype:"string" format:"uuid"`
+	CreatedBy               *model.SubjectID  `json:"created_by,omitempty" swaggertype:"string" format:"uuid"`
+	CreatedAt               time.Time         `json:"created_at" example:"2026-12-05T10:00:00Z"`
+	UpdatedAt               time.Time         `json:"updated_at" example:"2026-12-05T10:05:00Z"`
+}
+
+type acceptanceResponse struct {
+	ID                 model.AgreementAcceptanceID `json:"id" swaggertype:"string" format:"uuid" example:"3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f"`
+	AgreementID        model.AgreementID           `json:"agreement_id" swaggertype:"string" format:"uuid"`
+	SignerSubjectID    model.SubjectID             `json:"signer_subject_id" swaggertype:"string" format:"uuid"`
+	SigningAuthorityID model.SigningAuthorityID    `json:"signing_authority_id" swaggertype:"string" format:"uuid"`
+	DocumentSHA256     string                      `json:"document_sha256" example:"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"`
+	TemplateVersion    int                         `json:"template_version" example:"1"`
+	AcceptedAt         time.Time                   `json:"accepted_at" example:"2026-12-05T10:10:00Z"`
+}
+
+type detailResponse struct {
+	Agreement   agreementResponse    `json:"agreement"`
+	Acceptances []acceptanceResponse `json:"acceptances"`
+}
+
+type outputResponse struct {
+	Agreement  agreementResponse   `json:"agreement"`
+	Acceptance *acceptanceResponse `json:"acceptance,omitempty"`
+	DecisionID *model.DecisionID   `json:"decision_id,omitempty" swaggertype:"string" format:"uuid"`
+	Replayed   bool                `json:"replayed" example:"false"`
+}
+
+func toTemplateResponse(template model.AgreementTemplate) templateResponse {
+	return templateResponse{
+		ID:             template.ID,
+		Code:           template.Code,
+		AgreementType:  template.AgreementType,
+		Name:           template.Name,
+		Status:         template.Status,
+		CurrentVersion: template.CurrentVersion,
+		CreatedBy:      template.CreatedBy,
+		CreatedAt:      template.CreatedAt,
+		UpdatedAt:      template.UpdatedAt,
+	}
+}
+
+func toTemplateResponses(templates []model.AgreementTemplate) []templateResponse {
+	items := make([]templateResponse, 0, len(templates))
+	for _, template := range templates {
+		items = append(items, toTemplateResponse(template))
+	}
+
+	return items
+}
+
+func toVersionResponse(version model.AgreementTemplateVersion, includeBody bool) versionResponse {
+	response := versionResponse{
+		ID:          version.ID,
+		TemplateID:  version.TemplateID,
+		Version:     version.Version,
+		PublishedAt: version.PublishedAt,
+		PublishedBy: version.PublishedBy,
+		CreatedBy:   version.CreatedBy,
+		CreatedAt:   version.CreatedAt,
+	}
+
+	if includeBody {
+		response.HTMLBody = version.HTMLBody
+	}
+
+	return response
+}
+
+func toTemplateDetailResponse(
+	template model.AgreementTemplate,
+	versions []model.AgreementTemplateVersion,
+) templateDetailResponse {
+	items := make([]versionResponse, 0, len(versions))
+	for _, version := range versions {
+		items = append(items, toVersionResponse(version, false))
+	}
+
+	return templateDetailResponse{
+		Template: toTemplateResponse(template),
+		Versions: items,
+	}
+}
+
+// toAgreementResponse maps an agreement. The admin view adds the operator
+// attribution fields that merchants and partners never need.
+func toAgreementResponse(agreement model.Agreement, admin bool) agreementResponse {
+	response := agreementResponse{
+		ID:                      agreement.ID,
+		AgreementType:           agreement.AgreementType,
+		TemplateID:              agreement.TemplateID,
+		TemplateVersion:         agreement.TemplateVersion,
+		PartyType:               agreement.PartyType,
+		MerchantProfileID:       agreement.MerchantProfileID,
+		BusinessPartnerID:       agreement.BusinessPartnerID,
+		Status:                  agreement.Status,
+		ChangeKind:              agreement.ChangeKind,
+		PredecessorID:           agreement.PredecessorID,
+		GoverningSince:          agreement.GoverningSince,
+		SupersededAt:            agreement.SupersededAt,
+		PartySnapshot:           jsonObjectOrEmpty(agreement.PartySnapshot),
+		TermsSnapshot:           jsonObjectOrEmpty(agreement.TermsSnapshot),
+		GuaranteedLimitMinor:    agreement.GuaranteedLimitMinor,
+		GuaranteedLimitCurrency: agreement.GuaranteedLimitCurrency,
+		DocumentSHA256:          agreement.DocumentSHA256,
+		DocumentContentType:     agreement.DocumentContentType,
+		ValidFrom:               agreement.ValidFrom,
+		ValidTo:                 agreement.ValidTo,
+		RequiredAcceptanceCount: agreement.RequiredAcceptanceCount,
+		CreatedAt:               agreement.CreatedAt,
+		UpdatedAt:               agreement.UpdatedAt,
+	}
+
+	if admin {
+		createdBy := agreement.CreatedBy
+		response.CreatedBy = &createdBy
+		response.LastDecisionID = agreement.LastDecisionID
+	}
+
+	return response
+}
+
+func toAgreementResponses(agreements []model.Agreement, admin bool) []agreementResponse {
+	items := make([]agreementResponse, 0, len(agreements))
+	for _, agreement := range agreements {
+		items = append(items, toAgreementResponse(agreement, admin))
+	}
+
+	return items
+}
+
+func toAcceptanceResponse(acceptance model.AgreementAcceptance) acceptanceResponse {
+	return acceptanceResponse{
+		ID:                 acceptance.ID,
+		AgreementID:        acceptance.AgreementID,
+		SignerSubjectID:    acceptance.SignerSubjectID,
+		SigningAuthorityID: acceptance.SigningAuthorityID,
+		DocumentSHA256:     acceptance.DocumentSHA256,
+		TemplateVersion:    acceptance.TemplateVersion,
+		AcceptedAt:         acceptance.AcceptedAt,
+	}
+}
+
+func toDetailResponse(detail agreementuc.Detail, admin bool) detailResponse {
+	acceptances := make([]acceptanceResponse, 0, len(detail.Acceptances))
+	for _, acceptance := range detail.Acceptances {
+		acceptances = append(acceptances, toAcceptanceResponse(acceptance))
+	}
+
+	return detailResponse{
+		Agreement:   toAgreementResponse(detail.Agreement, admin),
+		Acceptances: acceptances,
+	}
+}
+
+func toOutputResponse(output agreementuc.Output, admin bool) outputResponse {
+	response := outputResponse{
+		Agreement: toAgreementResponse(output.Agreement, admin),
+		Replayed:  output.Replayed,
+	}
+
+	if output.Acceptance != nil {
+		acceptance := toAcceptanceResponse(*output.Acceptance)
+		response.Acceptance = &acceptance
+	}
+
+	if output.Decision != nil {
+		decisionID := output.Decision.ID
+		response.DecisionID = &decisionID
+	}
+
+	return response
+}
+
+func jsonObjectOrEmpty(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return json.RawMessage(`{}`)
+	}
+
+	return raw
+}
+
+func errInvalid(field string) error {
+	return fmt.Errorf("invalid %s", field)
+}
+
+func errAgreementNotFound() error {
+	return cerr.ResourceNotFound(fmt.Errorf("agreement not found"))
+}
+
+func respondRead(c *gin.Context, data any) {
+	serdser.Ser(
+		c,
+		http.StatusOK,
+		serdser.SuccessCodeAgreementRetrieved,
+		serdser.SuccessMessageAgreementRetrieved,
+		data,
+	)
+}
+
+func respondWrite(c *gin.Context, status int, data any) {
+	serdser.Ser(
+		c,
+		status,
+		serdser.SuccessCodeAgreementConfigured,
+		serdser.SuccessMessageAgreementConfigured,
+		data,
+	)
+}
+
+func respondAccept(c *gin.Context, data outputResponse) {
+	serdser.Ser(
+		c,
+		http.StatusOK,
+		serdser.SuccessCodeAgreementAccepted,
+		serdser.SuccessMessageAgreementAccepted,
+		data,
+	)
+}
+
+// respondDocument writes the stored PDF bytes without any envelope. The
+// content is the immutable document; it is never cached by intermediaries.
+func respondDocument(c *gin.Context, document agreementuc.Document) {
+	contentType := document.ContentType
+	if contentType == "" {
+		contentType = "application/pdf"
+	}
+
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="agreement-%s.pdf"`, document.Agreement.ID))
+	c.Header("Cache-Control", "no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("X-Document-Sha256", document.SHA256)
+	c.Data(http.StatusOK, contentType, document.Content)
+}
+
+func templateIDParam(c *gin.Context) (model.AgreementTemplateID, bool) {
+	id, err := model.ParseAgreementTemplateID(c.Param("template_id"))
+	if err != nil || id.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("template_id")))
+
+		return model.AgreementTemplateID{}, false
+	}
+
+	return id, true
+}
+
+func versionParam(c *gin.Context) (int, bool) {
+	version, err := strconv.Atoi(c.Param("version"))
+	if err != nil || version <= 0 {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("version")))
+
+		return 0, false
+	}
+
+	return version, true
+}
+
+func agreementIDParam(c *gin.Context, name string) (model.AgreementID, bool) {
+	id, err := model.ParseAgreementID(c.Param(name))
+	if err != nil || id.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid(name)))
+
+		return model.AgreementID{}, false
+	}
+
+	return id, true
+}
+
+func partnerIDParam(c *gin.Context) (model.BusinessPartnerID, bool) {
+	id, err := model.ParseBusinessPartnerID(c.Param("id"))
+	if err != nil || id.IsZero() {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("id")))
+
+		return model.BusinessPartnerID{}, false
+	}
+
+	return id, true
+}
+
+func templateFilterFromQuery(c *gin.Context) (repo.AgreementTemplateListFilter, bool) {
+	filter := repo.AgreementTemplateListFilter{
+		AgreementType: model.AgreementType(c.Query("agreement_type")),
+		Status:        model.AgreementTemplateStatus(c.Query("status")),
+	}
+
+	if filter.AgreementType != "" && !filter.AgreementType.IsValid() {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("agreement_type")))
+
+		return repo.AgreementTemplateListFilter{}, false
+	}
+
+	if filter.Status != "" && !filter.Status.IsValid() {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("status")))
+
+		return repo.AgreementTemplateListFilter{}, false
+	}
+
+	return filter, true
+}
+
+func statusFromQuery(c *gin.Context) (model.AgreementStatus, bool) {
+	status := model.AgreementStatus(c.Query("status"))
+	if status != "" && !status.IsValid() {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("status")))
+
+		return "", false
+	}
+
+	return status, true
+}
+
+func agreementFilterFromQuery(c *gin.Context) (repo.AgreementListFilter, bool) {
+	status, ok := statusFromQuery(c)
+	if !ok {
+		return repo.AgreementListFilter{}, false
+	}
+
+	filter := repo.AgreementListFilter{
+		AgreementType: model.AgreementType(c.Query("agreement_type")),
+		Status:        status,
+	}
+
+	if filter.AgreementType != "" && !filter.AgreementType.IsValid() {
+		serdser.SerErr(c, cerr.InvalidArgument(errInvalid("agreement_type")))
+
+		return repo.AgreementListFilter{}, false
+	}
+
+	if raw := c.Query("merchant_profile_id"); raw != "" {
+		id, err := model.ParseMerchantProfileID(raw)
+		if err != nil || id.IsZero() {
+			serdser.SerErr(c, cerr.InvalidArgument(errInvalid("merchant_profile_id")))
+
+			return repo.AgreementListFilter{}, false
+		}
+
+		filter.MerchantProfileID = &id
+	}
+
+	if raw := c.Query("business_partner_id"); raw != "" {
+		id, err := model.ParseBusinessPartnerID(raw)
+		if err != nil || id.IsZero() {
+			serdser.SerErr(c, cerr.InvalidArgument(errInvalid("business_partner_id")))
+
+			return repo.AgreementListFilter{}, false
+		}
+
+		filter.BusinessPartnerID = &id
+	}
+
+	return filter, true
+}
+
+// authFromContext returns the trusted gateway authentication context.
+func authFromContext(c *gin.Context) (permission.AuthContext, bool) {
+	const op = "agreementrs.authFromContext"
+
+	auth, ok := permission.FromContext(c.Request.Context())
+	if !ok || auth.SubjectID.IsZero() {
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: authentication context missing", op)))
+
+		return permission.AuthContext{}, false
+	}
+
+	return auth, true
+}
+
+// actorFromContext returns the authenticated subject recorded as the actor or
+// signer. It never comes from a request body.
+func actorFromContext(c *gin.Context) (model.SubjectID, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return model.SubjectID{}, false
+	}
+
+	return auth.SubjectID, true
+}
+
+// merchantFromContext returns the Merchant Service merchant resolved by the
+// gateway for this request. The agreement signer stays the authenticated
+// subject; the merchant is never read from the path or body.
+func merchantFromContext(c *gin.Context) (model.ExternalMerchantID, bool) {
+	const op = "agreementrs.merchantFromContext"
+
+	workspace, ok := permission.MerchantWorkspaceFromContext(c.Request.Context())
+	if !ok || workspace.MerchantID.IsZero() {
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: merchant workspace missing", op)))
+
+		return model.ExternalMerchantID{}, false
+	}
+
+	return workspace.MerchantID, true
+}
+
+func lifecycleInput(c *gin.Context) (agreementuc.LifecycleInput, bool) {
+	auth, ok := authFromContext(c)
+	if !ok {
+		return agreementuc.LifecycleInput{}, false
+	}
+
+	agreementID, ok := agreementIDParam(c, "agreement_id")
+	if !ok {
+		return agreementuc.LifecycleInput{}, false
+	}
+
+	var req lifecycleRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.LifecycleInput{}, false
+	}
+
+	return agreementuc.LifecycleInput{
+		CommandID:   req.CommandID,
+		AgreementID: agreementID,
+		Actor:       auth.SubjectID,
+		TenantID:    auth.TenantID,
+		ContextID:   auth.ContextID,
+		ReasonCodes: req.ReasonCodes,
+	}, true
+}
+
+func acceptInput(c *gin.Context, agreementID model.AgreementID) (agreementuc.AcceptInput, bool) {
+	signer, ok := actorFromContext(c)
+	if !ok {
+		return agreementuc.AcceptInput{}, false
+	}
+
+	var req acceptRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return agreementuc.AcceptInput{}, false
+	}
+
+	return agreementuc.AcceptInput{
+		CommandID:       req.CommandID,
+		AgreementID:     agreementID,
+		Signer:          signer,
+		DocumentSHA256:  req.DocumentSHA256,
+		TemplateVersion: req.TemplateVersion,
+	}, true
+}

@@ -67,18 +67,6 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.CheckoutReturnDestinationsManageMerchant,
 		},
 		{
-			Method:      http.MethodPost,
-			GinPath:     "/api/v1/checkout-decisions",
-			SwaggerPath: "/api/v1/checkout-decisions",
-			Permission:  permission.DecisionsCreateSelf,
-		},
-		{
-			Method:      http.MethodPost,
-			GinPath:     "/api/v1/checkout-decisions/" + uuid.NewString() + "/contracts",
-			SwaggerPath: "/api/v1/checkout-decisions/{decision_id}/contracts",
-			Permission:  permission.ContractsCreateSelf,
-		},
-		{
 			Method: http.MethodPost,
 			GinPath: "/api/v1/contracts/" + uuid.NewString() + "/installments/" +
 				uuid.NewString() + "/pay",
@@ -153,9 +141,9 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodGet,
-			GinPath:     "/api/v1/merchant/branches",
-			SwaggerPath: "/api/v1/merchant/branches",
-			Permission:  permission.BranchesReadMerchant,
+			GinPath:     "/api/v1/merchant/outlets",
+			SwaggerPath: "/api/v1/merchant/outlets",
+			Permission:  permission.OutletsReadMerchant,
 		},
 		{
 			Method:      http.MethodGet,
@@ -165,39 +153,731 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodGet,
-			GinPath:     "/api/v1/admin/merchants/" + uuid.NewString() + "/credit-kinds",
-			SwaggerPath: "/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds",
-			Permission:  permission.MerchantsReadAny,
-		},
-		{
-			Method:      http.MethodPut,
-			GinPath:     "/api/v1/admin/merchants/" + uuid.NewString() + "/credit-kinds/pay_next_month",
-			SwaggerPath: "/api/v1/admin/merchants/{merchant_profile_id}/credit-kinds/{credit_kind}",
-			Permission:  permission.MerchantsCreditProductsUpdateAny,
+			GinPath:     "/api/v1/admin/contracts/" + uuid.NewString() + "/merchant-commission",
+			SwaggerPath: "/api/v1/admin/contracts/{contract_id}/merchant-commission",
+			Permission:  permission.MerchantCommissionsReadAny,
 		},
 		{
 			Method:      http.MethodGet,
-			GinPath:     "/api/v1/merchant/terminal",
-			SwaggerPath: "/api/v1/merchant/terminal",
+			GinPath:     "/api/v1/admin/contracts/" + uuid.NewString() + "/merchant-settlement-plan",
+			SwaggerPath: "/api/v1/admin/contracts/{contract_id}/merchant-settlement-plan",
+			Permission:  permission.MerchantSettlementsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/contracts/" + uuid.NewString() + "/commission",
+			SwaggerPath: "/api/v1/merchant/contracts/{contract_id}/commission",
+			Permission:  permission.MerchantCommissionsReadMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/contracts/" + uuid.NewString() + "/settlement-plan",
+			SwaggerPath: "/api/v1/merchant/contracts/{contract_id}/settlement-plan",
+			Permission:  permission.MerchantSettlementsReadMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/credits/groups",
+			SwaggerPath: "/api/v1/admin/credits/groups",
+			Permission:  permission.CreditAllocationsReadAny,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/admin/credits/groups/sample_group",
+			SwaggerPath: "/api/v1/admin/credits/groups/{group_code}",
+			Permission:  permission.CreditAllocationsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/credits/eligibility",
+			SwaggerPath: "/api/v1/admin/credits/eligibility",
+			Permission:  permission.CreditAllocationsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/credits/eligibility/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/credits/eligibility/{eligibility_id}",
+			Permission:  permission.CreditAllocationsReadAny,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/admin/credits/eligibility",
+			SwaggerPath: "/api/v1/admin/credits/eligibility",
+			Permission:  permission.CreditAllocationsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/credits/eligibility/import",
+			SwaggerPath: "/api/v1/admin/credits/eligibility/import",
+			Permission:  permission.CreditAllocationsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/credits/allocation/rules",
+			SwaggerPath: "/api/v1/admin/credits/allocation/rules",
+			Permission:  permission.CreditAllocationsReadAny,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/admin/credits/allocation/rules",
+			SwaggerPath: "/api/v1/admin/credits/allocation/rules",
+			Permission:  permission.CreditAllocationsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/credits/allocation/defaults",
+			SwaggerPath: "/api/v1/admin/credits/allocation/defaults",
+			Permission:  permission.CreditAllocationsReadAny,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/admin/credits/allocation/defaults",
+			SwaggerPath: "/api/v1/admin/credits/allocation/defaults",
+			Permission:  permission.CreditAllocationsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/credits/requests",
+			SwaggerPath: "/api/v1/admin/credits/requests",
+			Permission:  permission.CreditRequestsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/outlets/" + uuid.NewString() + "/terminal",
+			SwaggerPath: "/api/v1/merchant/outlets/{outlet_id}/terminal",
+			Permission:  permission.MerchantTerminalsReadMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/merchant/outlets/" + uuid.NewString() + "/terminal",
+			SwaggerPath: "/api/v1/merchant/outlets/{outlet_id}/terminal",
 			Permission:  permission.MerchantTerminalsManageMerchant,
 		},
 		{
 			Method:      http.MethodPost,
-			GinPath:     "/api/v1/merchant/terminal",
-			SwaggerPath: "/api/v1/merchant/terminal",
+			GinPath:     "/api/v1/merchant/outlets/" + uuid.NewString() + "/terminal/credentials/rotate",
+			SwaggerPath: "/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate",
 			Permission:  permission.MerchantTerminalsManageMerchant,
 		},
 		{
 			Method:      http.MethodPost,
-			GinPath:     "/api/v1/merchant/terminal/credentials/rotate",
-			SwaggerPath: "/api/v1/merchant/terminal/credentials/rotate",
+			GinPath:     "/api/v1/merchant/outlets/" + uuid.NewString() + "/terminal/credentials/" + uuid.NewString() + "/retire",
+			SwaggerPath: "/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire",
 			Permission:  permission.MerchantTerminalsManageMerchant,
 		},
 		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/payment/links",
+			SwaggerPath: "/api/v1/merchant/payment/links",
+			Permission:  permission.MerchantPaymentLinksReadMerchant,
+		},
+		{
 			Method:      http.MethodPost,
-			GinPath:     "/api/v1/merchant/terminal/credentials/" + uuid.NewString() + "/retire",
-			SwaggerPath: "/api/v1/merchant/terminal/credentials/{credential_id}/retire",
-			Permission:  permission.MerchantTerminalsManageMerchant,
+			GinPath:     "/api/v1/merchant/payment/links",
+			SwaggerPath: "/api/v1/merchant/payment/links",
+			Permission:  permission.MerchantPaymentLinksManageMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/payment/links/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/merchant/payment/links/{id}",
+			Permission:  permission.MerchantPaymentLinksReadMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/merchant/payment/links/" + uuid.NewString() + "/rotate",
+			SwaggerPath: "/api/v1/merchant/payment/links/{id}/rotate",
+			Permission:  permission.MerchantPaymentLinksManageMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/merchant/payment/links/" + uuid.NewString() + "/revoke",
+			SwaggerPath: "/api/v1/merchant/payment/links/{id}/revoke",
+			Permission:  permission.MerchantPaymentLinksManageMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/payment/links/" + uuid.NewString() + "/history",
+			SwaggerPath: "/api/v1/merchant/payment/links/{id}/history",
+			Permission:  permission.MerchantPaymentLinksReadMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/payment/links/" + uuid.NewString() + "/checkout/sessions",
+			SwaggerPath: "/api/v1/payment/links/{token}/checkout/sessions",
+			Permission:  permission.CheckoutSessionsStartSelf,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/payment/links/" + uuid.NewString() + "/checkout/sessions/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/payment/links/{token}/checkout/sessions/{session_token}",
+			Permission:  permission.CheckoutSessionsReadSelf,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/payment/links/" + uuid.NewString() + "/checkout/sessions/" + uuid.NewString() + "/selection",
+			SwaggerPath: "/api/v1/payment/links/{token}/checkout/sessions/{session_token}/selection",
+			Permission:  permission.CheckoutSessionsStartSelf,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/payment/links/" + uuid.NewString() + "/checkout/sessions/" + uuid.NewString() + "/confirm",
+			SwaggerPath: "/api/v1/payment/links/{token}/checkout/sessions/{session_token}/confirm",
+			Permission:  permission.CheckoutSessionsStartSelf,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/payment/links/checkout/sessions/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/payment/links/checkout/sessions/{session_token}",
+			Permission:  permission.CheckoutSessionsReadSelf,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/payment/links/checkout/sessions/" + uuid.NewString() + "/selection",
+			SwaggerPath: "/api/v1/payment/links/checkout/sessions/{session_token}/selection",
+			Permission:  permission.CheckoutSessionsStartSelf,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/payment/links/checkout/sessions/" + uuid.NewString() + "/confirm",
+			SwaggerPath: "/api/v1/payment/links/checkout/sessions/{session_token}/confirm",
+			Permission:  permission.CheckoutSessionsStartSelf,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policy/families",
+			SwaggerPath: "/api/v1/admin/policy/families",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/families/checkout/validate",
+			SwaggerPath: "/api/v1/admin/policy/families/{family}/validate",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/families/checkout/simulate",
+			SwaggerPath: "/api/v1/admin/policy/families/{family}/simulate",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/families/checkout/simulate-runtime",
+			SwaggerPath: "/api/v1/admin/policy/families/{family}/simulate-runtime",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policies",
+			SwaggerPath: "/api/v1/admin/policies",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policies",
+			SwaggerPath: "/api/v1/admin/policies",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions",
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions",
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{version_id}",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{version_id}",
+			Permission:  permission.PoliciesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policies/" + uuid.NewString() + "/versions/" + uuid.NewString() + "/publish",
+			SwaggerPath: "/api/v1/admin/policies/{policy_id}/versions/{version_id}/publish",
+			Permission:  permission.PoliciesPublishAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policy/assignments",
+			SwaggerPath: "/api/v1/admin/policy/assignments",
+			Permission:  permission.PoliciesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/assignments",
+			SwaggerPath: "/api/v1/admin/policy/assignments",
+			Permission:  permission.PoliciesActivateAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/assignments/reorder",
+			SwaggerPath: "/api/v1/admin/policy/assignments/reorder",
+			Permission:  permission.PoliciesActivateAny,
+		},
+		{
+			Method:      http.MethodPut,
+			GinPath:     "/api/v1/admin/policy/assignments/" + uuid.NewString() + "/expiration",
+			SwaggerPath: "/api/v1/admin/policy/assignments/{assignment_id}/expiration",
+			Permission:  permission.PoliciesActivateAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/financing/plans",
+			SwaggerPath: "/api/v1/admin/financing/plans",
+			Permission:  permission.FinancingPlansReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/financing/plans",
+			SwaggerPath: "/api/v1/admin/financing/plans",
+			Permission:  permission.FinancingPlansManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/financing/plans/" + uuid.NewString() + "",
+			SwaggerPath: "/api/v1/admin/financing/plans/{plan_id}",
+			Permission:  permission.FinancingPlansReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/financing/plans/" + uuid.NewString() + "/versions",
+			SwaggerPath: "/api/v1/admin/financing/plans/{plan_id}/versions",
+			Permission:  permission.FinancingPlansManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/financing/plans/" + uuid.NewString() + "/versions/" + uuid.NewString() + "",
+			SwaggerPath: "/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}",
+			Permission:  permission.FinancingPlansReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/financing/plans/" + uuid.NewString() + "/versions/" + uuid.NewString() + "/publish",
+			SwaggerPath: "/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/publish",
+			Permission:  permission.FinancingPlansManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/financing/plans/" + uuid.NewString() + "/versions/" + uuid.NewString() + "/activate",
+			SwaggerPath: "/api/v1/admin/financing/plans/{plan_id}/versions/{version_id}/activate",
+			Permission:  permission.FinancingPlansManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/financing/plans/" + uuid.NewString() + "/retire",
+			SwaggerPath: "/api/v1/admin/financing/plans/{plan_id}/retire",
+			Permission:  permission.FinancingPlansManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners",
+			SwaggerPath: "/api/v1/admin/business/partners",
+			Permission:  permission.BusinessPartnersManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/business/partners/{id}",
+			Permission:  permission.BusinessPartnersReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships",
+			Permission:  permission.BusinessPartnersReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships",
+			Permission:  permission.BusinessPartnerMembershipsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships/eligibility",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships/eligibility",
+			Permission:  permission.BusinessPartnerMembershipsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships/transfer-to-organizational",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships/transfer-to-organizational",
+			Permission:  permission.BusinessPartnerMembershipsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships/" + uuid.NewString() + "/activate",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships/{membership_id}/activate",
+			Permission:  permission.BusinessPartnerMembershipsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships/" + uuid.NewString() + "/suspend",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships/{membership_id}/suspend",
+			Permission:  permission.BusinessPartnerMembershipsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships/" + uuid.NewString() + "/reactivate",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships/{membership_id}/reactivate",
+			Permission:  permission.BusinessPartnerMembershipsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships/" + uuid.NewString() + "/request-termination",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships/{membership_id}/request-termination",
+			Permission:  permission.BusinessPartnerMembershipsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships/" + uuid.NewString() + "/cancel-termination",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships/{membership_id}/cancel-termination",
+			Permission:  permission.BusinessPartnerMembershipsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/memberships/" + uuid.NewString() + "/terminate",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/memberships/{membership_id}/terminate",
+			Permission:  permission.BusinessPartnerMembershipsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/merchant/participations",
+			SwaggerPath: "/api/v1/merchant/participations",
+			Permission:  permission.MerchantParticipationsSubmitMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/participations",
+			SwaggerPath: "/api/v1/merchant/participations",
+			Permission:  permission.MerchantParticipationsReadMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/participations/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/merchant/participations/{id}",
+			Permission:  permission.MerchantParticipationsReadMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/merchant/participations",
+			SwaggerPath: "/api/v1/admin/merchant/participations",
+			Permission:  permission.MerchantParticipationsReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/participations",
+			SwaggerPath: "/api/v1/admin/merchant/participations",
+			Permission:  permission.MerchantParticipationsSubmitAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/merchant/participations/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/merchant/participations/{id}",
+			Permission:  permission.MerchantParticipationsReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/participations/" + uuid.NewString() + "/review",
+			SwaggerPath: "/api/v1/admin/merchant/participations/{id}/review",
+			Permission:  permission.MerchantParticipationsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/participations/" + uuid.NewString() + "/approve",
+			SwaggerPath: "/api/v1/admin/merchant/participations/{id}/approve",
+			Permission:  permission.MerchantParticipationsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/participations/" + uuid.NewString() + "/reject",
+			SwaggerPath: "/api/v1/admin/merchant/participations/{id}/reject",
+			Permission:  permission.MerchantParticipationsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/participations/" + uuid.NewString() + "/activate",
+			SwaggerPath: "/api/v1/admin/merchant/participations/{id}/activate",
+			Permission:  permission.MerchantParticipationsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/participations/" + uuid.NewString() + "/suspend",
+			SwaggerPath: "/api/v1/admin/merchant/participations/{id}/suspend",
+			Permission:  permission.MerchantParticipationsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/financingeligibilities",
+			SwaggerPath: "/api/v1/merchant/financingeligibilities",
+			Permission:  permission.MerchantFinancingEligibilitiesReadMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/merchant/financingeligibilities",
+			SwaggerPath: "/api/v1/merchant/financingeligibilities",
+			Permission:  permission.MerchantFinancingEligibilitiesRequestMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/purchasechanneleligibilities",
+			SwaggerPath: "/api/v1/merchant/purchasechanneleligibilities",
+			Permission:  permission.MerchantPurchaseChannelEligibilitiesReadMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/merchant/purchasechanneleligibilities",
+			SwaggerPath: "/api/v1/merchant/purchasechanneleligibilities",
+			Permission:  permission.MerchantPurchaseChannelEligibilitiesRequestMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/financingeligibilities/" + uuid.NewString() + "/plans/" + uuid.NewString() + "/approve",
+			SwaggerPath: "/api/v1/admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/approve",
+			Permission:  permission.MerchantFinancingEligibilitiesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/financingeligibilities/" + uuid.NewString() + "/plans/" + uuid.NewString() + "/reject",
+			SwaggerPath: "/api/v1/admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/reject",
+			Permission:  permission.MerchantFinancingEligibilitiesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/financingeligibilities/" + uuid.NewString() + "/plans/" + uuid.NewString() + "/suspend",
+			SwaggerPath: "/api/v1/admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/suspend",
+			Permission:  permission.MerchantFinancingEligibilitiesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/financingeligibilities/" + uuid.NewString() + "/plans/" + uuid.NewString() + "/revoke",
+			SwaggerPath: "/api/v1/admin/merchant/financingeligibilities/{merchant_profile_id}/plans/{plan_id}/revoke",
+			Permission:  permission.MerchantFinancingEligibilitiesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/purchasechanneleligibilities/" + uuid.NewString() + "/channels/pos/approve",
+			SwaggerPath: "/api/v1/admin/merchant/purchasechanneleligibilities/{merchant_profile_id}/channels/{channel}/approve",
+			Permission:  permission.MerchantPurchaseChannelEligibilitiesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/purchasechanneleligibilities/" + uuid.NewString() + "/channels/pos/reject",
+			SwaggerPath: "/api/v1/admin/merchant/purchasechanneleligibilities/{merchant_profile_id}/channels/{channel}/reject",
+			Permission:  permission.MerchantPurchaseChannelEligibilitiesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/purchasechanneleligibilities/" + uuid.NewString() + "/channels/pos/suspend",
+			SwaggerPath: "/api/v1/admin/merchant/purchasechanneleligibilities/{merchant_profile_id}/channels/{channel}/suspend",
+			Permission:  permission.MerchantPurchaseChannelEligibilitiesManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/merchant/purchasechanneleligibilities/" + uuid.NewString() + "/channels/pos/revoke",
+			SwaggerPath: "/api/v1/admin/merchant/purchasechanneleligibilities/{merchant_profile_id}/channels/{channel}/revoke",
+			Permission:  permission.MerchantPurchaseChannelEligibilitiesManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/agreementtemplates",
+			SwaggerPath: "/api/v1/admin/agreementtemplates",
+			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreementtemplates",
+			SwaggerPath: "/api/v1/admin/agreementtemplates",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/agreementtemplates/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/agreementtemplates/{template_id}",
+			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreementtemplates/" + uuid.NewString() + "/versions",
+			SwaggerPath: "/api/v1/admin/agreementtemplates/{template_id}/versions",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreementtemplates/" + uuid.NewString() + "/versions/1/publish",
+			SwaggerPath: "/api/v1/admin/agreementtemplates/{template_id}/versions/{version}/publish",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreementtemplates/" + uuid.NewString() + "/activate",
+			SwaggerPath: "/api/v1/admin/agreementtemplates/{template_id}/activate",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/agreements",
+			SwaggerPath: "/api/v1/admin/agreements",
+			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreements/generate",
+			SwaggerPath: "/api/v1/admin/agreements/generate",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/agreements/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/agreements/{agreement_id}",
+			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/agreements/" + uuid.NewString() + "/document",
+			SwaggerPath: "/api/v1/admin/agreements/{agreement_id}/document",
+			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreements/" + uuid.NewString() + "/expire",
+			SwaggerPath: "/api/v1/admin/agreements/{agreement_id}/expire",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreements/" + uuid.NewString() + "/terminate",
+			SwaggerPath: "/api/v1/admin/agreements/{agreement_id}/terminate",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreements/" + uuid.NewString() + "/activate",
+			SwaggerPath: "/api/v1/admin/agreements/{agreement_id}/activate",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/signingauthorities",
+			SwaggerPath: "/api/v1/admin/signingauthorities",
+			Permission:  permission.SigningAuthoritiesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/signingauthorities",
+			SwaggerPath: "/api/v1/admin/signingauthorities",
+			Permission:  permission.SigningAuthoritiesManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/signingauthorities/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/signingauthorities/{authority_id}",
+			Permission:  permission.SigningAuthoritiesReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/signingauthorities/" + uuid.NewString() + "/document",
+			SwaggerPath: "/api/v1/admin/signingauthorities/{authority_id}/document",
+			Permission:  permission.SigningAuthoritiesReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/signingauthorities/" + uuid.NewString() + "/validate",
+			SwaggerPath: "/api/v1/admin/signingauthorities/{authority_id}/{action}",
+			Permission:  permission.SigningAuthoritiesReviewAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/agreements",
+			SwaggerPath: "/api/v1/merchant/agreements",
+			Permission:  permission.AgreementsReadMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/agreements/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/merchant/agreements/{id}",
+			Permission:  permission.AgreementsReadMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/agreements/" + uuid.NewString() + "/document",
+			SwaggerPath: "/api/v1/merchant/agreements/{id}/document",
+			Permission:  permission.AgreementsReadMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/merchant/agreements/" + uuid.NewString() + "/accept",
+			SwaggerPath: "/api/v1/merchant/agreements/{id}/accept",
+			Permission:  permission.AgreementsAcceptMerchant,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/agreements",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/agreements",
+			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/agreements/" + uuid.NewString(),
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/agreements/{agreement_id}",
+			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/agreements/" + uuid.NewString() + "/document",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/agreements/{agreement_id}/document",
+			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/agreements/" + uuid.NewString() + "/accept",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/agreements/{agreement_id}/accept",
+			Permission:  permission.AgreementsAcceptBusinessPartner,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/business/partners/" + uuid.NewString() + "/obligations",
+			SwaggerPath: "/api/v1/admin/business/partners/{id}/obligations",
+			Permission:  permission.BusinessPartnersReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/business/partners/" + uuid.NewString() + "/obligations",
+			SwaggerPath: "/api/v1/business/partners/{id}/obligations",
+			Permission:  permission.ObligationsReadBusinessPartner,
+		},
+		{
+			Method: http.MethodPost,
+			GinPath: "/api/v1/business/partners/" + uuid.NewString() +
+				"/contracts/" + uuid.NewString() +
+				"/installments/" + uuid.NewString() + "/pay",
+			SwaggerPath: "/api/v1/business/partners/{id}/contracts/{contract_id}/installments/{installment_id}/pay",
+			Permission:  permission.PaymentsStartBusinessPartner,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/policy/decisions/" + uuid.NewString() + "/reasons",
+			SwaggerPath: "/api/v1/admin/policy/decisions/{decision_id}/reasons",
+			Permission:  permission.DecisionsReadAny,
 		},
 	}
 }
@@ -214,9 +894,7 @@ func permissionExample(route protectedRoutePermission) string {
 // HTTP endpoints. Shared codes (for example InstallmentsReadSelf) appear once.
 func allEndpointPermissions() []permission.Permission {
 	return []permission.Permission{
-		permission.DecisionsCreateSelf,
 		permission.DecisionsCreateOnBehalf,
-		permission.ContractsCreateSelf,
 		permission.PaymentsStartSelf,
 		permission.ContractsReadSelf,
 		permission.InstallmentsReadSelf,
@@ -225,15 +903,64 @@ func allEndpointPermissions() []permission.Permission {
 		permission.CreditLimitsReadSelf,
 		permission.ContractsCancelSelf,
 		permission.ContractsReadMerchant,
-		permission.BranchesReadMerchant,
+		permission.OutletsReadMerchant,
 		permission.CheckoutSessionsCreateMerchant,
 		permission.CheckoutSessionsReadMerchant,
 		permission.CheckoutReturnDestinationsManageMerchant,
 		permission.MerchantProfileReadMerchant,
+		permission.MerchantTerminalsReadMerchant,
 		permission.MerchantTerminalsManageMerchant,
+		permission.MerchantPaymentLinksReadMerchant,
+		permission.MerchantPaymentLinksManageMerchant,
+		permission.CheckoutSessionsReadSelf,
+		permission.CheckoutSessionsStartSelf,
 		permission.MerchantsReadAny,
-		permission.MerchantsCreditProductsUpdateAny,
+		permission.PoliciesReadAny,
+		permission.PoliciesManageAny,
+		permission.PoliciesPublishAny,
+		permission.PoliciesActivateAny,
+		permission.DecisionsReadAny,
+		permission.FinancingPlansReadAny,
+		permission.FinancingPlansManageAny,
+		permission.BusinessPartnersReadAny,
+		permission.BusinessPartnersManageAny,
+		permission.BusinessPartnerMembershipsManageAny,
+		permission.AgreementsAcceptBusinessPartner,
+		permission.ObligationsReadBusinessPartner,
+		permission.PaymentsStartBusinessPartner,
+		permission.AgreementsAcceptMerchant,
+		permission.AgreementsManageAny,
+		permission.AgreementsReadAny,
+		permission.AgreementsReadMerchant,
+		permission.MerchantFinancingEligibilitiesManageAny,
+		permission.MerchantFinancingEligibilitiesReadMerchant,
+		permission.MerchantFinancingEligibilitiesRequestMerchant,
+		permission.MerchantParticipationsManageAny,
+		permission.MerchantParticipationsReadAny,
+		permission.MerchantParticipationsReadMerchant,
+		permission.MerchantParticipationsSubmitAny,
+		permission.MerchantParticipationsSubmitMerchant,
+		permission.MerchantPurchaseChannelEligibilitiesManageAny,
+		permission.MerchantPurchaseChannelEligibilitiesReadMerchant,
+		permission.MerchantPurchaseChannelEligibilitiesRequestMerchant,
 	}
+}
+
+// isSubjectIdentifiedMerchantRoute reports merchant-panel routes whose use case
+// derives the merchant from the gateway subject instead of the merchant
+// workspace.
+func isSubjectIdentifiedMerchantRoute(route protectedRoutePermission) bool {
+	for _, prefix := range []string{
+		"/api/v1/merchant/participations",
+		"/api/v1/merchant/financingeligibilities",
+		"/api/v1/merchant/purchasechanneleligibilities",
+	} {
+		if strings.HasPrefix(route.SwaggerPath, prefix) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func isPartnerRoute(route protectedRoutePermission) bool {
@@ -410,6 +1137,54 @@ func TestRegisterPartnerRoutes_RequiresExactEndpointPermission(t *testing.T) {
 				route.SwaggerPath,
 				route.Permission.Code,
 			)
+		})
+	}
+}
+
+// TestMerchantPanelRequiresResolvedWorkspace guards the pre-integration closed state.
+func TestMerchantPanelRequiresResolvedWorkspace(t *testing.T) {
+	cfg := noopTestConfig()
+	cfg.Usecases.Health.Enabled = false
+	cfg.Gin.Swagger.Enabled = false
+	app := testAppWithInfrastructure(t, cfg)
+	usecases, err := app.NewUseCases()
+	require.NoError(t, err)
+	app.UseCases = usecases
+	engine, err := cfg.NewGinEngine(app.Infrastructure.Trace, app.Infrastructure.Logger, app.Infrastructure.ErrorReporter)
+	require.NoError(t, err)
+	require.NoError(t, app.RegisterRoutes(engine))
+
+	for _, route := range protectedRoutePermissions() {
+		if route.SwaggerPath != "/api/v1/merchant" && !strings.HasPrefix(route.SwaggerPath, "/api/v1/merchant/") {
+			continue
+		}
+
+		// Participation and eligibility requests identify the merchant from the
+		// gateway subject (see merchantparticipationuc and merchanteligibilityuc):
+		// a merchant applying to join BNPL has no resolved workspace yet.
+		if isSubjectIdentifiedMerchantRoute(route) {
+			continue
+		}
+
+		t.Run(route.Method+" "+route.SwaggerPath, func(t *testing.T) {
+			req := httptest.NewRequest(route.Method, route.GinPath, http.NoBody)
+			req.Header.Set(header.AuthSubjectID, uuid.NewString())
+			req.Header.Set(header.AuthTenantID, uuid.NewString())
+			req.Header.Set(header.AuthContextID, uuid.NewString())
+			req.Header.Set(header.AuthPermissions, route.Permission.Code)
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, req)
+			require.Equal(t, http.StatusUnauthorized, recorder.Code)
+
+			if strings.Contains(route.SwaggerPath, "/terminal") {
+				req = req.Clone(req.Context())
+				req.Header.Set(header.AuthMerchantID, uuid.NewString())
+				req.Header.Set(header.AuthOutletScope, "SELECTED_OUTLETS")
+				req.Header.Set(header.AuthOutletIDs, "[]")
+				recorder = httptest.NewRecorder()
+				engine.ServeHTTP(recorder, req)
+				require.Equal(t, http.StatusForbidden, recorder.Code)
+			}
 		})
 	}
 }

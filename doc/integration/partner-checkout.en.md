@@ -2,19 +2,20 @@
 
 > **Audience:** Partner backend, frontend, QA and operations teams (Damz, Digikala and every other merchant).  
 > **Language:** English · [فارسی](partner-checkout.md)  
-> **Wire update (2026-11-23):** After durable Financial Core success the session enters `verify_pending`. Merchants fulfill only after Partner `POST .../verify` (or Inquiry `status=verified_by_merchant`). Lifecycle merchant webhooks are removed. Dual credit + Partner `PUT .../credit-kind` remain as of 2026-11-20. External-ID rename delta: [changelog](../frontend/bnpl-frontend-external-ids-changelog.en.md).  
+> **Wire update (2026-12-07):** Phase 5 complete — Partner Checkout Session for online and POS; Hosted customer selection + OTP; direct `POST /checkout-decisions` **deleted**. After durable FC success the session enters `verify_pending`; fulfill only after Partner `POST .../verify`. Dual credit + Partner preference `PUT .../credit-kind` remain. External-ID delta: [changelog](../frontend/bnpl-frontend-external-ids-changelog.en.md).  
 > **API base path:** `/api/v1`. Ask BNPL for actual Sandbox/Production origins, terminal credentials and Hosted Checkout URL.  
-> **Related BNPL-owned UI guide:** [Frontend (EN)](../frontend/bnpl-frontend.en.md) / [فارسی](../frontend/bnpl-frontend.fa.md).
+> **Related BNPL-owned UI guide:** [Frontend (EN)](../frontend/bnpl-frontend.en.md) / [فارسی](../frontend/bnpl-frontend.fa.md).  
+> **Architecture / delivery:** [checkout-architecture.md](../architecture/checkout-architecture.md), [phase-5-checkout.md](../delivery/phase-5-checkout.md). Phase 6 Payment Link is a separate customer-JWT flow. It does not use Partner routes, terminal credentials, checkout OTP, or Partner Verify. See [customer integration](../frontend/bnpl-frontend.en.md#payment-link-authenticated-customer-checkout-and-browser-return); shared-environment acceptance remains open.
 
-This is the **single partner integration contract**. Merchant origin ("internal" Damz vs "external" Digikala) does **not** select different APIs. All partner backends use terminal authentication and the same route family. What differs is **server-side Merchant/Branch configuration**, including `offer_preparation_mode`.
+This is the **single partner integration contract**. Merchant origin ("internal" Damz vs "external" Digikala) does **not** select different APIs. All partner backends use terminal authentication and the same route family. What differs is **server-side Merchant/Outlet configuration** (including terminal `channel` for online vs POS). `offer_preparation_mode` is removed in Phase 5 — Decision/Offer are created only after the customer selects a credit kind on Hosted Checkout. Direct `POST /api/v1/checkout-decisions` is **deleted**; use Partner Checkout Session for online and POS.
 
 ## 1. Principles and responsibilities
 
 1. **Merchant backend** makes `/api/v1/partner/**` calls with `X-Terminal-Id` and `X-API-Key`. It never exposes either secret in JavaScript/browser code.
-2. **Merchant storefront** presents BNPL `credit_kinds[]` eligibility and collects the customer's product choice; the **merchant backend** records it with Partner `PUT .../credit-kind` before redirect.
-3. **Merchant frontend** navigates the user to the exact opaque `checkout_url` returned by BNPL; it must not construct an alternative URL or choose the credit product inside Hosted Checkout.
-4. **BNPL Hosted Checkout frontend** calls public-token routes `/api/v1/checkout-sessions/{token}/**`, uses SMS OTP for confirmation, and interacts with the payment provider only through redirect. It cannot override Partner-selected `credit_kind`.
-5. **Merchant backend** records acceptance with Partner `POST .../verify` while Inquiry shows `verify_pending`, then treats Inquiry `status=verified_by_merchant` as the fulfillable outcome. Neither browser return nor PSP redirects prove payment or authorize fulfillment.
+2. **Merchant backend** may optionally record a **preferred** credit kind with Partner `PUT .../credit-kind` (Hosted UI default only). It does not restrict Hosted options and does not create an Offer.
+3. **Merchant frontend** navigates the user to the exact opaque `checkout_url` returned by BNPL; it must not construct an alternative URL.
+4. **BNPL Hosted Checkout frontend** calls public-token routes `/api/v1/checkout-sessions/{token}/**`, lets the customer `PUT .../selection`, uses SMS OTP for confirmation, and interacts with the payment provider only through redirect.
+5. **Merchant backend** records acceptance with Partner `POST .../verify` while Inquiry shows `verify_pending`, then treats Inquiry `status=completed` as the fulfillable outcome. Neither browser return nor PSP redirects prove payment or authorize fulfillment.
 6. Applying an order fulfillment transition on the merchant side must be **idempotent**.
 
 The existing code's `InternalCheckoutSessionOrigin` is an internal domain distinction, **not** a second Partner HTTP integration. The current Partner Create uses the common external-partner hosted session origin.
@@ -25,19 +26,17 @@ The existing code's `InternalCheckoutSessionOrigin` is an internal domain distin
 Merchant Backend -- X-Terminal-Id / X-API-Key --> BNPL /api/v1/partner/
           |
           +-- POST /partner/checkout-sessions
-          |    <-- cs_ token, checkout_url, evaluation_generation, credit_kinds[] preview
+          |    <-- cs_ token, checkout_url, evaluation_generation, purchase_channel
           |        (Create does NOT select a product and does NOT prepare offers)
           |
-Merchant storefront -- show eligible credit_kinds --> customer chooses product
-          |
-          +-- PUT /partner/checkout-sessions/{id}/credit-kind
-          |    body: {credit_kind, expected_evaluation_generation}
-          |    <-- selected kind; offer only if branch mode on_create
+          +-- PUT /partner/checkout-sessions/{id}/credit-kind   (optional preference only)
+          |    body: {credit_kind}
+          |    <-- preferred_credit_kind; never bumps generation; never returns offer
           |
 Merchant Frontend -- navigate to checkout_url --> BNPL Hosted Checkout
                                                    |
-                                                   | GET  /checkout-sessions/{token}
-                                                   | POST .../start   (prepare/read offer for Partner-selected kind)
+                                                   | GET  /checkout-sessions/{token}   (credit_options)
+                                                   | PUT  .../selection                (Decision/Offer)
                                                    | POST .../otp
                                                    | POST .../confirm
                                                    | GET  .../confirmation-status
@@ -61,7 +60,7 @@ The public `checkout_session_id` is a `cs_` prefix plus 64 hexadecimal character
 
 ### 3.1 Provisioning a terminal
 
-An authenticated Merchant management client, with gateway permission `bnpl:merchant-terminals:manage:merchant`, may use:
+An authenticated Merchant management client, with gateway permission `bnpl:merchantterminals:manage:merchant`, may use:
 
 | Method | Path | Behavior |
 | --- | --- | --- |
@@ -76,9 +75,9 @@ Terminal permissions are assigned server-side when provisioning and checked on e
 
 | Persisted terminal permission | Operations |
 | --- | --- |
-| `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMerchant`) | Create, Select credit kind (`PUT .../credit-kind`), Verify (`POST .../verify`), and Cancel sessions |
-| `bnpl:checkout-sessions:read:merchant` | Partner Inquiry |
-| `bnpl:checkout-return-destinations:manage:merchant` | Return Destination configuration |
+| `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerchant`) | Create, Select credit kind (`PUT .../credit-kind`), Verify (`POST .../verify`), and Cancel sessions |
+| `bnpl:checkoutsessions:read:merchant` | Partner Inquiry |
+| `bnpl:checkoutreturndestinations:manage:merchant` | Return Destination configuration |
 
 An authenticated key can still return `403` if its terminal lacks an assigned permission.
 
@@ -115,20 +114,20 @@ The symbolic `destination_name` must match `^[a-z0-9]+(-[a-z0-9]+)*$`, length 1�
 
 ### 3.4 Online Store and branch configuration
 
-Every Partner Create refers to a registered `external_online_store_id` belonging to the authenticated merchant. BNPL resolves the online merchant branch, its policies, and eligibility. Do **not** send free-form `external_merchant_id` or `external_branch_id` (BNPL resolves them from the store mapping).
+Every Partner Create refers to a registered `external_outlet_id` belonging to the authenticated merchant. BNPL resolves the online merchant branch, its policies, and eligibility. Do **not** send free-form `external_merchant_id` or `external_outlet_id` (BNPL resolves them from the store mapping).
 
-`merchant_branch_profiles.offer_preparation_mode` belongs to server-side branch configuration and is snapshotted onto the session when created. It cannot be selected by the Merchant via a Checkout Create field.
+`offer_preparation_mode` is **removed** in Phase 5. Do not send it on Create.
 
 ## 4. Partner backend endpoint index
 
 | Method | Path | Terminal permission |
 | --- | --- | --- |
-| `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkout-sessions:create:merchant` |
-| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkout-sessions:create:merchant` |
-| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkout-sessions:read:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkout-sessions:create:merchant` |
-| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkout-sessions:create:merchant` |
-| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkout-return-destinations:manage:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/credit-kind` | `bnpl:checkoutsessions:create:merchant` |
+| `GET` | `/api/v1/partner/checkout-sessions/{checkout_session_id}` | `bnpl:checkoutsessions:read:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/verify` | `bnpl:checkoutsessions:create:merchant` |
+| `POST` | `/api/v1/partner/checkout-sessions/{checkout_session_id}/cancel` | `bnpl:checkoutsessions:create:merchant` |
+| `PUT` | `/api/v1/partner/return-destinations/{destination_name}` | `bnpl:checkoutreturndestinations:manage:merchant` |
 
 These are the **only** public Partner checkout integration endpoints in this route family. Browser-only token endpoints are listed in section 8. Admin merchant credit-kind configuration uses authenticated admin routes (section 5.7), **not** terminal credentials. There is **no** Partner webhook-destination API.
 
@@ -143,7 +142,7 @@ X-API-Key: ...
 
 ~~~json
 {
-  "external_online_store_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+  "external_outlet_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
   "merchant_order_id": "ORDER-1001",
   "idempotency_key": "ORDER-1001-ATTEMPT-1",
   "customer_reference": "CUSTOMER-12345",
@@ -157,7 +156,7 @@ X-API-Key: ...
 
 | Field | Contract |
 | --- | --- |
-| `external_online_store_id` | Required; UUID registered for this merchant |
+| `external_outlet_id` | Required; UUID registered for this merchant |
 | `merchant_order_id` | Required merchant order reference; max 256 characters |
 | `idempotency_key` | Optional; max 256; defaults to `merchant_order_id` when omitted. Recommend supplying it explicitly |
 | `customer_reference` | Optional, max 256; merchant-only correlation, **not** customer identity |
@@ -169,7 +168,7 @@ X-API-Key: ...
 
 **Create does not accept or select `credit_kind`.** Product selection is a separate Partner PUT after the merchant UI presents `credit_kinds[]`.
 
-Do not send `external_merchant_id`, `external_branch_id`, `identity_subject_id`, `offer_preparation_mode`, or an arbitrary return URL.
+Do not send `external_merchant_id`, `external_outlet_id`, `identity_subject_id`, `offer_preparation_mode`, or an arbitrary return URL.
 
 **HTTP:** `201` new checkout; `200` idempotent replay.
 
@@ -185,7 +184,7 @@ Do not send `external_merchant_id`, `external_branch_id`, `identity_subject_id`,
       {
         "kind": "pay_in_installments",
         "available": true,
-        "repayment_plan": "pay_in_3",
+        "financing_plan": {"code": "pay_in_3", "version": 1, "installment_count": 3, "initial_payment_required": false},
         "installment_count": 3
       },
       {
@@ -216,10 +215,10 @@ Each entry:
 | `kind` | `pay_in_installments` or `pay_next_month` |
 | `available` | Whether the merchant UI should enable that choice for **this** amount/customer |
 | `reason.code` / `reason.message` | Present when unavailable (localized message) |
-| `repayment_plan` | Optional; only for installment kind (`pay_in_3` / `pay_in_4`) |
+| `financing_plan` | Optional frozen plan: `code`, `version`, `installment_count`, `initial_payment_required`; do not guess this identity from the schedule. |
 | `installment_count` | Optional policy length (1 for monthly) |
 
-Common reason codes (exact runtime values): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_BRANCH_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` is localized for display.)
+Common reason codes (exact runtime values): `MERCHANT_CREDIT_KIND_DISABLED`, `CUSTOMER_NOT_RESOLVED`, `MERCHANT_OUTLET_NOT_ACTIVE`, `CREDIT_NOT_ASSIGNED`, `CREDIT_ACCOUNT_UNUSABLE`, `INSUFFICIENT_AVAILABLE_CREDIT`, `NEW_CREDIT_USAGE_RESTRICTED`, `MONTHLY_PREVIOUS_CYCLE_UNPAID`, `CUSTOMER_NOT_ACTIVE`, `CHECKOUT_UPFRONT_PAYMENT_UNAVAILABLE`. (`reason.message` is localized for display.)
 
 **Privacy:** the preview does **not** expose account-level monetary fields (`available_credit_minor`, limits, customer IDs). Disable unavailable choices in the merchant UI; do not invent balances.
 
@@ -236,7 +235,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-**Method is PUT (not POST).** Permission: `bnpl:checkout-sessions:create:merchant`.
+**Method is PUT (not POST).** Permission: `bnpl:checkoutsessions:create:merchant`.
 
 ~~~json
 {
@@ -286,6 +285,9 @@ Race/retry scenario: two parallel PUTs with the same kind and generation — bot
 
 After selection, the merchant frontend navigates to the existing `checkout_url`. Hosted Checkout must not re-choose the product.
 
+
+
+> **Phase 5 supersession:** `offer_preparation_mode` / `on_create` / `on_start` / Hosted `POST .../start` are **removed**. Customer selection is Hosted `PUT .../selection`. Partner `PUT .../credit-kind` is preference-only. See [checkout-architecture.md](../architecture/checkout-architecture.md) and [bnpl-frontend.en.md](../frontend/bnpl-frontend.en.md) §10 for the current Hosted contract. Sections below that still mention START or offer modes are historical and must not be implemented.
 ## 6. Offer preparation modes after dual-credit selection: `on_create` / `on_start`
 
 Both modes are **branch** configuration. Product selection always happens via Partner PUT **before** Hosted START.
@@ -301,7 +303,7 @@ Both modes are **branch** configuration. Product selection always happens via Pa
 
 ### What an optional Partner `offer` contains (after Select, `on_create`)
 
-For approved offers: financing amounts, schedule (`installment_count`, installments), optional `credit_kind` / `repayment_plan`, `checkout_action`. Denied offers expose `outcome` without a usable schedule. Treat Offer as a financing proposal, **not** fulfillment evidence.
+For approved offers: financing amounts, schedule (`installment_count`, installments), optional `credit_kind` / frozen `financing_plan`, `checkout_action`. Denied offers expose `outcome` without a usable schedule. Treat Offer as a financing proposal, **not** fulfillment evidence.
 
 **Data minimization on Hosted public token:** Hosted GET/START never expose `available_credit_minor` or full customer identity. Partner Select/`on_create` responses are merchant-backend confidential.
 
@@ -360,9 +362,9 @@ X-API-Key: ...
 }
 ~~~
 
-When `status=verified_by_merchant`, Inquiry returns `verified_at` instead of `verification_deadline_at`. Inquiry is **read-only**: it may project a past-deadline `open` session as `expired` without mutating the stored record. Another merchant's session is reported as `404`, protecting ownership from enumeration.
+When `status=completed`, Inquiry returns `verified_at` instead of `verification_deadline_at`. Inquiry is **read-only**: it may project a past-deadline `open` session as `expired` without mutating the stored record. Another merchant's session is reported as `404`, protecting ownership from enumeration.
 
-Before order fulfillment, compare **all of**: `checkout_session_id`, `merchant_order_id`, `amount_minor`, `currency` and `status=verified_by_merchant` to the order persisted by your backend. Fulfillment must be idempotent. Prefer calling Partner Verify first when Inquiry shows `verify_pending`.
+Before order fulfillment, compare **all of**: `checkout_session_id`, `merchant_order_id`, `amount_minor`, `currency` and `status=completed` to the order persisted by your backend. Fulfillment must be idempotent. Prefer calling Partner Verify first when Inquiry shows `verify_pending`.
 
 | Session `status` | Meaning | Fulfill? |
 | --- | --- | --- |
@@ -370,7 +372,7 @@ Before order fulfillment, compare **all of**: `checkout_session_id`, `merchant_o
 | `confirming` | Customer confirmation / setup in progress | No |
 | `processing` | Authoritative payment outcome pending | No |
 | `verify_pending` | Durable FC success recorded; merchant must Verify before deadline | No — call Verify |
-| `verified_by_merchant` | Merchant accepted the checkout within the verify window | **Yes, after matching** |
+| `completed` | Merchant accepted the checkout within the verify window | **Yes, after matching** |
 | `cancellation_pending` | Verify window elapsed (or cancellation in progress); not fulfillable | No |
 | `canceled` | Customer or merchant canceled | No |
 | `expired` | Checkout deadline passed | No |
@@ -386,7 +388,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-On permitted cancellation, `200` and `data` includes `checkout_session_id`, `status=canceled` and `return_url`. Already-canceled replay is idempotent. Cancellation of `confirming`, `processing`, or `verify_pending` may return `409` because the financial outcome is still uncertain or already settled pending merchant Verify; `verified_by_merchant`, `cancellation_pending`, `expired` and `unavailable` are not cancellable via this Partner path. On conflict, inquire rather than assuming the payment was canceled.
+On permitted cancellation, `200` and `data` includes `checkout_session_id`, `status=canceled` and `return_url`. Already-canceled replay is idempotent. Cancellation of `confirming`, `processing`, or `verify_pending` may return `409` because the financial outcome is still uncertain or already settled pending merchant Verify; `completed`, `cancellation_pending`, `expired` and `unavailable` are not cancellable via this Partner path. On conflict, inquire rather than assuming the payment was canceled.
 
 ## 10. Merchant Verify — explicit acceptance after FC success
 
@@ -399,7 +401,7 @@ X-Terminal-Id: ...
 X-API-Key: ...
 ~~~
 
-Permission: `bnpl:checkout-sessions:create:merchant` (`CheckoutSessionsCreateMerchant`).
+Permission: `bnpl:checkoutsessions:create:merchant` (`CheckoutSessionsCreateMerchant`).
 
 ~~~json
 {
@@ -414,7 +416,7 @@ Success `200`:
   "data": {
     "checkout_session_id": "cs_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "merchant_order_id": "ORDER-1001",
-    "status": "verified_by_merchant",
+    "status": "completed",
     "verified_at": "2026-11-04T13:05:12Z"
   }
 }
@@ -425,20 +427,20 @@ Success `200`:
 | Window | **30 minutes** from durable FC success, policy `checkout_merchant_verification/v1` |
 | Deadline source | Stored `verification_deadline_at` on the session (Inquiry returns it while `verify_pending`) |
 | Body | Required `merchant_order_id` must match the checkout; max 256 characters |
-| Idempotency | Repeating Verify for an already `verified_by_merchant` session owned by the same merchant with a matching `merchant_order_id` returns the stored receipt |
+| Idempotency | Repeating Verify for an already `completed` session owned by the same merchant with a matching `merchant_order_id` returns the stored receipt |
 | Wrong order / wrong status | Conflict — Inquire and do not fulfill |
 | Past deadline | Conflict (`verification_deadline_passed`) — session is (or will become) `cancellation_pending` |
 
 ### Verification timeout job
 
-Scheduled task `checkout_verification_expiry` (interval ~`1m`, env `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) claims due `verify_pending` rows using the **stored** `verification_deadline_at` and moves them to `cancellation_pending` **without** refunding the customer or releasing credit exposure. Authoritative financial compensation remains a separate cancellation path; merchants must not fulfill after the verify window elapses.
+Scheduled task `checkout_verification_expiry` (interval ~`1m`, env `TASK_CHECKOUT_VERIFICATION_EXPIRY_*`) claims due `verify_pending` rows using the **stored** `verification_deadline_at` and moves them to `cancellation_pending` **without** refunding the customer or releasing credit exposure. Authoritative financial compensation is deferred; this state may remain unresolved. Merchants must not fulfill after the verify window elapses.
 
 ## 11. Idempotency, errors, and recovery
 
 - `idempotency_key` for **Partner Checkout Create** is a **JSON body field**, not the `Idempotency-Key` HTTP header used to Provision/Rotate the merchant terminal.
 - If Create times out, **retry the same input with the same key**; do not generate a new checkout immediately.
 - Reusing a key with different order/online store, amount, currency or customer phone is a conflict. BNPL compares canonicalized customer phone.
-- After terminal `canceled`/`expired`/`unavailable`/`cancellation_pending`, a genuinely new checkout attempt needs a **new** key. An already `verified_by_merchant` order must not produce a duplicate checkout.
+- After terminal `canceled`/`expired`/`unavailable`/`cancellation_pending`, a genuinely new checkout attempt needs a **new** key. An already `completed` order must not produce a duplicate checkout.
 - A newly chosen key does not authorize concurrent active CheckoutSessions for the same `merchant_order_id`. Inquire into the previous session first.
 - Treat browser return query parameters as untrusted UX input; they are never an authoritative verify or fulfill signal.
 
@@ -489,7 +491,7 @@ Errors are **not** nested inside `data/meta`:
 | Hosted Confirm with invalid/stale generation | Denied or reconfirm; no unapproved purchase |
 | Ambiguous Confirm | Read-only status poll, no automatic double confirmation |
 | Inquiry shows `verify_pending` | Merchant calls Verify with matching `merchant_order_id` |
-| Verify twice with same order id | Idempotent `verified_by_merchant` receipt |
+| Verify twice with same order id | Idempotent `completed` receipt |
 | Verify after deadline | Conflict; session moves/stays `cancellation_pending`; do not fulfill |
 | Browser Return alone | Merchant shows pending, Inquires, then Verifies — never fulfills from redirect |
 | Merchant Cancel races with Confirm | Conflict possible; inquire and await authoritative outcome |
@@ -512,7 +514,7 @@ curl -sS -X POST "$BNPL_API_BASE/api/v1/partner/checkout-sessions" \
   -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "external_online_store_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+    "external_outlet_id":"6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id":"ORDER-1001",
     "idempotency_key":"ORDER-1001-ATTEMPT-1",
     "customer_phone":"+989121234567",
@@ -545,13 +547,13 @@ After return it requests the result from its own backend, not from a guessed sta
 
 **Merchant Backend**
 - [ ] Terminal ID and API key stored securely; HTTPS and required permissions in place.
-- [ ] `external_online_store_id` and Return Destination provisioned.
+- [ ] `external_outlet_id` and Return Destination provisioned.
 - [ ] Customer phone comes from the actual order; `customer_reference` is not treated as identity.
 - [ ] `on_create` and `on_start` are both supported without merchant-name conditionals.
 - [ ] Merchant UI presents `credit_kinds[]`, disables unavailable options, and PUTs selected kind with `expected_evaluation_generation`.
 - [ ] Hosted redirect happens only after successful SelectCreditKind.
 - [ ] Order ID, create idempotency key, checkout token, evaluation generation, selected kind, amount and currency are durably stored.
-- [ ] Only Partner Verify (and Inquiry `verified_by_merchant`) can authorize fulfillment; browser return is UX only.
+- [ ] Only Partner Verify (and Inquiry `completed`) can authorize fulfillment; browser return is UX only.
 - [ ] Verify is called while Inquiry shows `verify_pending`, within `verification_deadline_at`, with matching `merchant_order_id`.
 - [ ] Verify timeout / `cancellation_pending` is treated as non-fulfillable; retries do not invent success.
 - [ ] HTTP timeouts, conflicts, cancellation during Confirm, and session expiration are tested.
@@ -568,7 +570,7 @@ After return it requests the result from its own backend, not from a guessed sta
 
 ## 14. Environment handoff and implementation reference
 
-Request from BNPL per environment: API Gateway origin, Hosted Checkout origin, Terminal ID/secure API Key issuance, registered `external_online_store_id` and branch mode, Return Destination, safe testing OTP/checkout data, the 30-minute merchant verify window (`checkout_merchant_verification/v1`), and instructions for any `available_credit_minor` confidentiality restrictions.
+Request from BNPL per environment: API Gateway origin, Hosted Checkout origin, Terminal ID/secure API Key issuance, registered `external_outlet_id` and branch mode, Return Destination, safe testing OTP/checkout data, the 30-minute merchant verify window (`checkout_merchant_verification/v1`), and instructions for any `available_credit_minor` confidentiality restrictions.
 
 Backend code reference map:
 
@@ -579,7 +581,7 @@ Backend code reference map:
 | Terminal lifecycle | `merchantterminalrs/resource.go`; `merchantterminaluc/provision.go` |
 | Create + credit_kinds preview | `checkoutsessionrs/create_partner.go`; `checkoutsessionrs/serdser.go`; `checkoutsessionuc/credit_kinds_preview.go` |
 | Select credit kind (PUT) | `checkoutsessionrs/select_credit_kind.go`; `checkoutsessionuc/partner_select_credit_kind.go` |
-| Offer timing after selection | `checkoutsessionuc/partner_select_credit_kind.go`; `checkoutsessionuc/external_prepare.go`; `model/merchant_branch_profile.go` |
+| Offer timing after selection | `checkoutsessionuc/partner_select_credit_kind.go`; `checkoutsessionuc/external_prepare.go`; `model/merchant_outlet.go` |
 | Admin merchant credit-kinds | `merchantrs/list_credit_kinds.go`; `merchantrs/set_credit_kind.go` |
 | Hosted GET/START/OTP/CONFIRM | `checkoutsessionrs/hosted_external.go`; `checkoutsessionrs/request_otp.go`; `checkoutsessionuc/external_start.go` |
 | Inquiry / cancellation | `checkoutsessionuc/get_partner_status.go`; `checkoutsessionrs/cancel.go` |

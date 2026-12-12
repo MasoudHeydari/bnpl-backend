@@ -4,18 +4,23 @@ package e2e_test
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	checkoutlifecycle "github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 )
 
 func TestE2E_ConfirmSaga_Q_InitialPaymentPrepareCreatesPaymentAttempt(t *testing.T) {
@@ -182,6 +187,23 @@ func TestE2E_ConfirmSaga_W_DuplicatePaymentSuccessDoesNotDoubleApply(t *testing.
 
 	require.Equal(t, int64(0), h.creditExposureMinor(seed.CustomerID))
 
+	// Payment recognition must consume the quote already pinned at origination,
+	// not the new commission assignment.
+	var quotedPolicy string
+	var quotedFee int64
+	require.NoError(t, testDB.QueryRow(h.ctx, `
+		SELECT commission_policy_id, commission_amount_minor
+		FROM bnpl.merchant_commission_quotes WHERE contract_id = $1
+	`, contractRow.ID).Scan(&quotedPolicy, &quotedFee))
+	require.Equal(t, int64(200_000), quotedFee)
+	require.NoError(t, h.managedStore.Add(managedpolicyfixture.Candidate{
+		Family:        merchantcommission.FamilyCode,
+		PolicyID:      uuid.NewString(),
+		Version:       "1",
+		Priority:      2,
+		Configuration: json.RawMessage(`{"default_rate_bps":0,"channel_rates":{},"currency":"IRR"}`),
+	}))
+
 	input := h.buildCheckoutPaymentProcessInput(attempt, contractRow, "fc-event-dup-success")
 	first := h.processPaymentResult(input)
 	require.Equal(t, financialcorepaymentresultuc.ProcessResultPaymentApplied, first.Result)
@@ -218,11 +240,24 @@ func TestE2E_ConfirmSaga_W_DuplicatePaymentSuccessDoesNotDoubleApply(t *testing.
 	require.Greater(t, exposureAmount, int64(0))
 	require.Equal(t, exposureAmount, h.creditExposureMinor(seed.CustomerID))
 
-	// Merchant lifecycle events are keyed by the public checkout token, never the
-	// internal session id. One row after two authoritative replays is the
-	// duplicate-completion invariant.
-	require.Equal(t, 1, h.countOutboxEvents("bnpl.checkout.completed.v1", session.PublicToken.String()))
-	require.Equal(t, 0, h.countOutboxEvents("bnpl.checkout.completed.v1", seed.Session.ID.String()))
+	var actualPolicy string
+	var actualFee, netPayout int64
+	require.NoError(t, testDB.QueryRow(h.ctx, `
+		SELECT c.policy_id, c.commission_amount_minor, p.net_settlement_amount_minor
+		FROM bnpl.merchant_commissions c JOIN bnpl.merchant_settlement_plans p
+		    ON p.merchant_commission_id = c.id
+		WHERE c.contract_id = $1
+	`, contractRow.ID).Scan(&actualPolicy, &actualFee, &netPayout))
+	require.Equal(t, quotedPolicy, actualPolicy)
+	require.Equal(t, quotedFee, actualFee)
+	require.Equal(t, int64(confirmSagaTestAmountMinor)-quotedFee, netPayout)
+	require.Equal(t, 1, h.fc.committedEntitlementCount())
+
+	// Online FC success requires merchant verification, not automatic completion.
+	// The verification event is emitted once per public token despite replays.
+	require.Equal(t, 1, h.countOutboxEvents(checkoutlifecycle.EventTypeVerifyPending, session.PublicToken.String()))
+	require.Equal(t, 0, h.countOutboxEvents(checkoutlifecycle.EventTypeVerifyPending, seed.Session.ID.String()))
+	require.Equal(t, 0, h.countOutboxEvents(checkoutlifecycle.EventTypeCompleted, session.PublicToken.String()))
 
 	status, inboxCount := h.inboxStatus("financial-core", "fc-event-dup-success")
 	require.Equal(t, 1, inboxCount)
@@ -415,6 +450,6 @@ func assertAcceptablePaymentRetryConfirm(t *testing.T, err error) {
 		return
 
 	default:
-		t.Fatalf("retry Confirm returned %s (%s)", appErr.Code, appErr.MessageKey)
+		t.Fatalf("retry Confirm returned %s (%s): %v", appErr.Code, appErr.MessageKey, err)
 	}
 }

@@ -2,12 +2,13 @@ package contractuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -34,6 +35,16 @@ type CreateContractInput struct {
 	// Empty means FC may apply its default provider/payment policy. Unused when
 	// the Decision policy activates without an initial payment.
 	ProviderCode string
+
+	// CheckoutSessionID is set by the hosted confirmation saga. A first
+	// Payment Link commitment requires its exact durable source session.
+	CheckoutSessionID     model.CheckoutSessionID
+	ConfirmationAttemptID model.ConfirmationAttemptID
+
+	admissionEvidence extmerchant.AdmissionEvidence
+	admissionErr      error
+	presenceEvidence  extmerchant.PresenceRef
+	linkSession       model.CheckoutSession
 }
 
 // CreateContractOutput returns the result of generic checkout contract creation.
@@ -161,10 +172,7 @@ func (uc *UseCase) resolveContractActivationMode(
 		}
 
 		var resolveErr error
-		selected, resolveErr = uc.checkoutPolicies.Resolve(policy.Ref{
-			ID:      decision.PolicyID,
-			Version: decision.PolicyVersion,
-		})
+		selected, resolveErr = uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
 		if resolveErr != nil {
 			return fmt.Errorf("%s: resolve decision checkout policy: %w", op, resolveErr)
 		}
@@ -188,6 +196,7 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 	uc.observer.PreparationStarted(ctx, input.DecisionID)
 
 	var selected checkout.Policy
+	var admission candidateAdmission
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		decisionQ := uc.decision.Conn(conn)
 		decision, err := decisionQ.GetByID(ctx, input.DecisionID)
@@ -195,13 +204,14 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 			return err
 		}
 
-		selected, err = uc.checkoutPolicies.Resolve(policy.Ref{
-			ID:      decision.PolicyID,
-			Version: decision.PolicyVersion,
-		})
+		selected, err = uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
 		if err != nil {
 			return fmt.Errorf("%s: resolve decision checkout policy: %w", op, err)
 		}
+
+		// Store a preflight denial instead of returning immediately: another
+		// transaction may already have originated this exact Decision.
+		admission, input.admissionErr = uc.admissionCandidate(ctx, conn, input)
 
 		return nil
 	})
@@ -209,9 +219,37 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 		return CreateContractOutput{}, err
 	}
 
+	if admission.required {
+		input.admissionEvidence, input.admissionErr = uc.merchantAdmission.Preflight(ctx, admission.outlet, admission.channel)
+		if input.admissionErr == nil && admission.channel == model.PaymentLinkPurchaseChannel {
+			input.presenceEvidence, input.admissionErr = uc.paymentLinkAdmission.Preflight(ctx, admission.link)
+		}
+	}
+
+	result, err := uc.prepareContractByActivationMode(ctx, input, selected, submitPayment)
+	if errors.Is(err, errPaymentLinkCommitmentAlreadyLinked) {
+		// The first attempt released its Checkout lock before replay. Existing
+		// financial synchronization may own Contract and then need Checkout.
+		input.CheckoutSessionID = model.CheckoutSessionID{}
+		input.ConfirmationAttemptID = model.ConfirmationAttemptID{}
+
+		return uc.prepareContractByActivationMode(ctx, input, selected, submitPayment)
+	}
+
+	return result, err
+}
+
+func (uc *UseCase) prepareContractByActivationMode(
+	ctx context.Context,
+	input CreateContractInput,
+	selected checkout.Policy,
+	submitPayment bool,
+) (CreateContractOutput, error) {
+	const op = "contractuc.UseCase.prepareContractByActivationMode"
+
 	switch selected.Terms().ActivationMode {
 	case checkout.ActivationAfterInitialPayment:
-		return uc.createPaymentPending(ctx, input, submitPayment)
+		return uc.createPaymentPending(ctx, input, selected, submitPayment)
 
 	case checkout.ActivationAfterMerchantFunding:
 		return uc.createMerchantFundingContract(ctx, input, selected, submitPayment)
@@ -235,6 +273,7 @@ func buildContractPlan(
 		FinancedAmountMinor:                  allocation.ApprovedFinancedAmountMinor,
 		UpfrontAmountMinor:                   allocation.UpfrontAmountMinor,
 		FirstInstallmentPrincipalAmountMinor: first.PrincipalAmountMinor,
+		FirstInstallmentBaseFeeAmountMinor:   first.BaseFeeAmountMinor,
 		FirstInstallmentTotalAmountMinor:     first.TotalAmountMinor,
 	})
 }

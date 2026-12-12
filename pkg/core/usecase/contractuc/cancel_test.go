@@ -22,6 +22,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 type cancelDeps struct {
@@ -80,6 +81,7 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 	t.Helper()
 
 	settings := testCancellationSagaSettings()
+	settings.AllowInitiation = true
 	definition, err := NewCancellationSagaDefinition(
 		d.pool,
 		d.contract,
@@ -88,6 +90,8 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 		d.clock,
 		settings.RetryBaseDelay,
 		settings.RetryMaxDelay,
+		contractfixture.Settlement{},
+		d.customerProfile,
 	)
 	require.NoError(t, err)
 
@@ -122,8 +126,13 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 		lognoop.New(),
 		metricsnoop.New(),
 		false,
-		AllowAllNewCreditUsage{},
+		contractfixture.PersonalCreditUsage{},
 		newTestObserver(t),
+		testManagedPolicies(t, d.clock),
+		contractfixture.Admission{},
+		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
+		contractfixture.Settlement{},
+		contractfixture.NoHostedCheckout{},
 	)
 	if err != nil {
 		panic(err)
@@ -207,6 +216,10 @@ func (d cancelDeps) expectStartCancellationSaga(
 	}).Once()
 
 	d.contract.EXPECT().Tx(d.tx).Return(d.contractTx).Twice()
+	d.contractTx.EXPECT().GetByID(ctx, contractID).Return(canceling, nil).Once()
+	d.customerProfile.EXPECT().Tx(d.tx).Return(d.customerProfileTx).Once()
+	d.customerProfileTx.EXPECT().LockByID(ctx, canceling.CustomerID).
+		Return(model.CustomerProfile{ID: canceling.CustomerID}, nil).Once()
 	d.contractTx.EXPECT().LockByID(ctx, contractID).Return(canceling, nil).Once()
 	d.sagaTx.EXPECT().Update(
 		ctx,

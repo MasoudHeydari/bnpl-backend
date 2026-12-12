@@ -12,10 +12,12 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 func testCancellationSagaSettings() CancellationSagaSettings {
@@ -44,6 +46,8 @@ func mustTestCancellationSagaDeps(
 		clk,
 		settings.RetryBaseDelay,
 		settings.RetryMaxDelay,
+		contractfixture.Settlement{},
+		mock.NewCustomerProfile(t),
 	)
 	require.NoError(t, err)
 
@@ -59,8 +63,14 @@ func TestNew_ConfigValidation(t *testing.T) {
 	contractRepo := mock.NewContract(t)
 	cancellationClient := mock.NewContractCancellationClient(t)
 
-	newUC := func(t *testing.T, grace time.Duration, batchSize int) (*UseCase, error) {
+	newUC := func(t *testing.T, grace time.Duration, batchSize int, admissions ...MerchantAdmission) (*UseCase, error) {
 		t.Helper()
+
+		var admission MerchantAdmission = contractfixture.Admission{}
+		if len(admissions) > 0 {
+			admission = admissions[0]
+		}
+
 		sagaRepo, sagaExecutor, sagaDefinition := mustTestCancellationSagaDeps(
 			t,
 			pool,
@@ -100,10 +110,29 @@ func TestNew_ConfigValidation(t *testing.T) {
 			lognoop.New(),
 			metricsnoop.New(),
 			false,
-			AllowAllNewCreditUsage{},
+			contractfixture.PersonalCreditUsage{},
 			newTestObserver(t),
+			testManagedPolicies(t, clock),
+			admission,
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
+			contractfixture.Settlement{},
+			contractfixture.NoHostedCheckout{},
 		)
 	}
+
+	t.Run("requires a valid final merchant admission guard", func(t *testing.T) {
+		t.Parallel()
+
+		for _, admission := range []MerchantAdmission{
+			nil,
+			(*merchantadmission.Guard)(nil),
+			&merchantadmission.Guard{},
+		} {
+			uc, err := newUC(t, 0, 1, admission)
+			require.ErrorContains(t, err, "final merchant admission guard")
+			require.Nil(t, uc)
+		}
+	})
 
 	t.Run("zero processing grace accepted", func(t *testing.T) {
 		t.Parallel()
@@ -176,6 +205,8 @@ func TestNew_ConfigValidation(t *testing.T) {
 			clock,
 			settings.RetryBaseDelay,
 			settings.RetryMaxDelay,
+			contractfixture.Settlement{},
+			mock.NewCustomerProfile(t),
 		)
 		require.NoError(t, err)
 		uc, err := New(
@@ -209,10 +240,16 @@ func TestNew_ConfigValidation(t *testing.T) {
 			lognoop.New(),
 			metricsnoop.New(),
 			false,
-			AllowAllNewCreditUsage{},
+			contractfixture.PersonalCreditUsage{},
 			newTestObserver(t),
+			testManagedPolicies(t, clock),
+			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
+			contractfixture.Settlement{},
+			contractfixture.NoHostedCheckout{},
 		)
 		require.NoError(t, err)
+
 		require.Equal(t, settings, uc.CancellationSaga)
 	})
 
@@ -253,8 +290,13 @@ func TestNew_ConfigValidation(t *testing.T) {
 			lognoop.New(),
 			metricsnoop.New(),
 			false,
-			AllowAllNewCreditUsage{},
+			contractfixture.PersonalCreditUsage{},
 			newTestObserver(t),
+			testManagedPolicies(t, clock),
+			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
+			contractfixture.Settlement{},
+			contractfixture.NoHostedCheckout{},
 		)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "retry max delay")
@@ -302,8 +344,13 @@ func TestNew_ConfigValidation(t *testing.T) {
 			lognoop.New(),
 			metricsnoop.New(),
 			false,
-			AllowAllNewCreditUsage{},
+			contractfixture.PersonalCreditUsage{},
 			newTestObserver(t),
+			testManagedPolicies(t, clock),
+			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
+			contractfixture.Settlement{},
+			contractfixture.NoHostedCheckout{},
 		)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "origination jurisdictions is required")
@@ -343,8 +390,13 @@ func TestNew_ConfigValidation(t *testing.T) {
 			lognoop.New(),
 			metricsnoop.New(),
 			false,
-			AllowAllNewCreditUsage{},
+			contractfixture.PersonalCreditUsage{},
 			newTestObserver(t),
+			testManagedPolicies(t, clock),
+			contractfixture.Admission{},
+			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
+			contractfixture.Settlement{},
+			contractfixture.NoHostedCheckout{},
 		)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cancellation saga repository is required")

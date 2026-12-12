@@ -11,7 +11,10 @@ import (
 	"os"
 	"strings"
 
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
+
 	"github.com/gin-gonic/gin"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/inboxrp"
@@ -21,16 +24,18 @@ import (
 	reconciliationevent "github.com/parstis/bnpl-backend/pkg/core/event/installmentpaymentreconciliation"
 	fc "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	cancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
-	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v1"
-	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v2"
-	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v3"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
+	collectionsv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v1"
+	collectionsv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v2"
+	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	reconciliationuc "github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentreconciliationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
 
 	"sync"
 	"testing"
@@ -38,6 +43,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/collectionscaserp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
@@ -55,13 +62,14 @@ import (
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/shortlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/repaymentreminder/v1"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	reminderv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/repaymentreminder/v1"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/paymentattemptreconciliationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentreminderuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/shortlinkuc"
-	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 )
 
 type rejectingOutbox struct{ repo.Outbox }
@@ -118,10 +126,32 @@ func newCollectionsFixture(t *testing.T, locations ...*time.Location) *collectio
 	baseline = rewriteFixtureSchemaSQL(baseline, schema)
 	_, err = pool.Pool.Exec(ctx, baseline)
 	require.NoError(t, err)
+	_, err = pool.Pool.Exec(ctx, financingplanfixture.SeedSQL)
+	require.NoError(t, err)
+	_, err = pool.Pool.Exec(ctx, agreementfixture.SeedTemplateSQL)
+	require.NoError(t, err)
 
 	now := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 	clk := adapterclock.NewFixed(now, location)
-	uc, err := New(pool, customerprofilerp.New(), installmentrp.New(), decisionrp.New(), defaultepisoderp.New(), customerrestrictionrp.New(), collectionscaserp.New(), outboxrp.New(), clk, uuidgen.New(), sha256fingerprint.New(), metricsnoop.New(), "bnpl.audit.events.v1", 10, currentTestPolicies(location))
+	uc, err := New(
+		pool,
+		customerprofilerp.New(),
+		installmentrp.New(),
+		decisionrp.New(),
+		defaultepisoderp.New(),
+		customerrestrictionrp.New(),
+		collectionscaserp.New(),
+		outboxrp.New(),
+		clk,
+		uuidgen.New(),
+		sha256fingerprint.New(),
+		metricsnoop.New(),
+		"bnpl.audit.events.v1",
+		10,
+		currentTestPolicies(location),
+		creditaccountrp.NewSharedCredit(),
+		managedpolicyfixture.NewRuntime(t, clk),
+	)
 	require.NoError(t, err)
 	exec := func(t *testing.T, sql string, args ...any) {
 		t.Helper()
@@ -136,15 +166,20 @@ func newCollectionsFixture(t *testing.T, locations ...*time.Location) *collectio
 	}
 	seed := func(t *testing.T) (model.CustomerID, uuid.UUID) {
 		t.Helper()
-		customer, merchant, account, decision, contract, installment := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
-		exec(t, `INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,jurisdiction,status) VALUES($1,$2,$3,'IR','active')`, customer, uuid.New(), uuid.New())
+		customer, merchant, account, decision, contract, installment, agreementID := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+		exec(t, `WITH created_credit_owner AS (
+  INSERT INTO credit_owners(national_code) VALUES (lpad((floor(random()*10000000000)::bigint)::text,10,'0'))
+  RETURNING id
+) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`, customer, uuid.New(), uuid.New())
 		exec(t, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,$2,'test','active','low',12,'IR')`, merchant, uuid.New())
+		exec(t, agreementfixture.InsertMerchantAgreementSQL, merchant, agreementID)
 		// Installment/contract lineage must reference a Checkout Policy so
 		// repaymentreminderuc can resolve Reminder.LeadDays. Collections
 		// restriction decisions are created later by AssessCustomer.
 		exec(t, `INSERT INTO decisions(id,type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,jurisdiction,actor_type,decided_at,idempotency_key,idempotency_fingerprint) VALUES($1,'credit_limit','customer_profile',$2,'approved',ARRAY['CHECKOUT_APPROVED'],'checkout_contract_approval','v1','IR','system',$3,$4,$5)`, decision, customer, now, uuid.NewString(), "sha256:"+fmt.Sprintf("%064x", 1))
 		exec(t, `INSERT INTO credit_accounts(id,customer_id,currency,status,effective_from) VALUES($1,$2,'IRR','active',$3)`, account, customer, now)
-		exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'IRR',100,100,2,0,100,'active',$7,$7)`, contract, decision, uuid.NewString(), customer, account, merchant, now)
+		exec(t, `INSERT INTO contracts(id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,currency,requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at,activated_at) VALUES($1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3',$8,'a1111111-1111-4111-8111-111111111101',1,'IRR',100,100,2,0,100,'active',$7,$7)`, contract, decision, uuid.NewString(), customer, account, merchant, now, agreementID)
 		for order := 1; order <= 2; order++ {
 			id := installment
 			due := now.Add(-73 * time.Hour)
@@ -241,7 +276,7 @@ func TestPostgreSQLCollections_TransactionRollback(t *testing.T) {
 
 func TestPostgreSQLCollections_RecoveryRollbackAndRestrictionIdentity(t *testing.T) {
 	f := newCollectionsFixture(t)
-	ctx, uc, now, exec, scalar, seed := f.ctx, f.uc, f.now, f.exec, f.scalar, f.seed
+	ctx, uc, now, scalar, seed := f.ctx, f.uc, f.now, f.scalar, f.seed
 
 	customer, installment := seed(t)
 	opened, e := uc.AssessCustomer(ctx, customer)
@@ -255,14 +290,23 @@ func TestPostgreSQLCollections_RecoveryRollbackAndRestrictionIdentity(t *testing
 	require.Equal(t, 1, scalar(t, `SELECT count(*) FROM default_episodes WHERE customer_id=$1 AND closing_decision_id IS NULL`, customer))
 	require.Equal(t, 2, scalar(t, `SELECT count(*) FROM decisions WHERE target_id=$1`, customer))
 	require.Equal(t, 1, scalar(t, `SELECT count(*) FROM collections_case_events e JOIN collections_cases c ON c.id=e.case_id WHERE c.customer_id=$1`, customer))
-	// An unrelated/mismatched active restriction is not released by recovery.
-	exec(t, `UPDATE customer_restrictions SET default_episode_id=NULL WHERE customer_id=$1`, customer)
-	_, e = uc.AssessCustomer(ctx, customer)
+	// Provenance is immutable in PostgreSQL: neither application code nor an
+	// operator may detach a restriction from the default episode that caused
+	// it. The failed update does not change the pending recovery state.
+	_, e = f.pool.Pool.Exec(ctx,
+		`UPDATE customer_restrictions SET default_episode_id=NULL WHERE customer_id=$1`,
+		customer,
+	)
 	require.Error(t, e)
+	require.ErrorContains(t, e, "Restriction origin and legal owner are immutable")
 	require.Equal(t, 1, scalar(t, `SELECT count(*) FROM customer_restrictions WHERE customer_id=$1 AND status='active'`, customer))
-	exec(t, `UPDATE customer_restrictions SET default_episode_id=$2 WHERE customer_id=$1`, customer, opened.EpisodeID)
+	require.Equal(t, 1, scalar(t, `SELECT count(*) FROM customer_restrictions WHERE customer_id=$1 AND default_episode_id=$2`, customer, opened.EpisodeID))
+
+	// Once the independent event can be recorded again, recovery releases
+	// precisely that original restriction without rewriting its provenance.
 	_, e = uc.AssessCustomer(ctx, customer)
 	require.NoError(t, e)
+	require.Zero(t, scalar(t, `SELECT count(*) FROM customer_restrictions WHERE customer_id=$1 AND status='active'`, customer))
 }
 
 func TestPostgreSQLCollections_ReadSnapshot(t *testing.T) {
@@ -303,7 +347,26 @@ func TestPostgreSQLCollections_ReminderAtomicDispatch(t *testing.T) {
 	build := func(outbox repo.Outbox) *repaymentreminderuc.UseCase {
 		checkoutPolicies, regErr := checkoutcatalog.NewRegistry()
 		require.NoError(t, regErr)
-		reminder, e := repaymentreminderuc.New(pool, installmentrp.New(), contractrp.New(), repaymentreminderrp.New(), paymentattemptrp.New(), decisionrp.New(), checkoutPolicies, outbox, links, clk, uuidgen.New(), metricsnoop.New(), "bnpl.notifications.v1", "s.example.com", "https://pay.example.com/installments", 10)
+		reminder, e := repaymentreminderuc.New(
+			pool,
+			installmentrp.New(),
+			contractrp.New(),
+			repaymentreminderrp.New(),
+			paymentattemptrp.New(),
+			decisionrp.New(),
+			checkoutPolicies,
+			outbox,
+			links,
+			clk,
+			uuidgen.New(),
+			metricsnoop.New(),
+			"bnpl.notifications.v1",
+			"s.example.com",
+			"https://pay.example.com/installments",
+			10,
+			managedpolicyfixture.NewRuntime(t, clk, managedpolicyfixture.WithReminder()),
+			f.uc,
+		)
 		require.NoError(t, e)
 		return reminder
 	}
@@ -469,9 +532,28 @@ func (f *collectionsFixture) reminders(t *testing.T, at time.Time, outbox repo.O
 	require.NoError(t, e)
 	checkoutPolicies, regErr := checkoutcatalog.NewRegistry()
 	require.NoError(t, regErr)
-	reminders, e := repaymentreminderuc.New(f.pool, installmentrp.New(), contractrp.New(), repaymentreminderrp.New(), paymentattemptrp.New(), decisionrp.New(), checkoutPolicies, outbox, links, clk, uuidgen.New(), metricsnoop.New(), "bnpl.notifications.v1", "s.example.com", "https://pay.example.com/installments", 10)
+	reminders, e := repaymentreminderuc.New(
+		f.pool,
+		installmentrp.New(),
+		contractrp.New(),
+		repaymentreminderrp.New(),
+		paymentattemptrp.New(),
+		decisionrp.New(),
+		checkoutPolicies,
+		outbox,
+		links,
+		clk,
+		uuidgen.New(),
+		metricsnoop.New(),
+		"bnpl.notifications.v1",
+		"s.example.com",
+		"https://pay.example.com/installments",
+		10,
+		managedpolicyfixture.NewRuntime(t, clk, managedpolicyfixture.WithReminder()),
+		f.uc,
+	)
 	require.NoError(t, e)
-	return reminders.WithDefaultNotifications(f.uc)
+	return reminders
 }
 
 func TestPostgreSQLRepaymentReminder_DefaultNotification(t *testing.T) {
@@ -745,9 +827,18 @@ func TestPostgreSQLCollections_AuthoritativeCancellationSaga(t *testing.T) {
 			f.exec(t, `UPDATE contracts SET status='canceling',cancellation_idempotency_key='test',cancellation_reason='customer_requested',cancellation_request_fingerprint=$2,cancellation_requested_at=$3,cancellation_financial_core_idempotency_key='test',cancellation_tenant_id=$4,cancellation_context_id=$5 WHERE customer_id=$1`, customer, "sha256:"+fmt.Sprintf("%064x", 1), f.now, uuid.New(), uuid.New())
 			var contract model.ContractID
 			require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT contract_id FROM installments WHERE id=$1`, installment).Scan(&contract))
-			definition, e := contractuc.NewCancellationSagaDefinition(f.pool, contractrp.New(), creditaccountrp.New(), cancellationClient{accepted}, f.clk, time.Second, time.Minute)
+			definition, e := contractuc.NewCancellationSagaDefinition(
+				f.pool,
+				contractrp.New(),
+				creditaccountrp.New(),
+				cancellationClient{accepted},
+				f.clk,
+				time.Second,
+				time.Minute,
+				contractfixture.Settlement{},
+				customerprofilerp.New(),
+			)
 			require.NoError(t, e)
-			definition.WithCustomerSynchronization(customerprofilerp.New())
 			subjectType, subjectID := "contract", contract.String()
 			instance := model.SagaInstance{SubjectType: &subjectType, SubjectID: &subjectID}
 			step, ok := definition.Step("contract_cancellation_external_request")
@@ -793,6 +884,10 @@ func TestPostgreSQLCollections_ReconciledSettlementTriggersRecovery(t *testing.T
 	var attempt model.PaymentAttemptID
 	require.NoError(t, f.pool.Pool.QueryRow(f.ctx, `SELECT id FROM payment_attempts WHERE financial_payment_intent_id=$1`, input.PaymentIntentID).Scan(&attempt))
 	f.exec(t, `UPDATE payment_attempts SET state='reconciliation_required',reconciliation_reason='financial_core_status_still_unknown',reconciliation_requested_at=$2,reconciliation_attempt_count=1 WHERE id=$1`, attempt, f.now)
+	individualDeny := f.denyAllocationForInstallment(t, installment)
+	useRestrictedRuntime(t, f)
+	individualDeny(t)
+
 	_, e := f.uc.AssessCustomer(f.ctx, customer)
 	require.NoError(t, e)
 	uc, e := reconciliationuc.New(f.pool, result, inboxrp.New(), outboxrp.New(), paymentattemptrp.New(), contractrp.New(), installmentrp.New(), installmentchargerp.New(), creditaccountrp.New(), sha256fingerprint.New(), uuidgen.New(), "fc.reconciliation.acks", "bnpl.audit.events.v1", time.Second, time.Minute, f.clk, lognoop.New(), newFinancialCorePaymentReconciliationObserver())
@@ -804,14 +899,20 @@ func TestPostgreSQLCollections_ReconciledSettlementTriggersRecovery(t *testing.T
 	require.Equal(t, reconciliationuc.ProcessResultResolvedSucceeded, got.Result)
 	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM default_episodes WHERE customer_id=$1 AND status='recovered'`, customer))
 	require.Equal(t, 100, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
-	_, e = uc.Process(f.ctx, message)
+	got, e = uc.Process(f.ctx, message)
 	require.NoError(t, e)
+	require.Equal(t, reconciliationuc.ProcessResultAlreadyProcessed, got.Result)
+	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM credit_transactions WHERE reference_id=$1 AND type='exposure_decreased'`, installment))
+	require.Equal(t, 1, f.scalar(t, `SELECT count(*) FROM installments WHERE id=$1 AND status='paid' AND paid_amount_minor=100`, installment))
+	individualDeny(t)
 	require.Equal(t, 100, f.scalar(t, `SELECT exposure_amount_minor FROM credit_accounts WHERE customer_id=$1`, customer))
 }
 
 func TestPostgreSQLCollections_HistoricalPolicyRemainsV1(t *testing.T) {
 	f := newCollectionsFixture(t)
-	f.uc.policies = legacyTestPoliciesForUnit()
+	historical, err := collections.NewRegistry(collectionsv1.New())
+	require.NoError(t, err)
+	f.uc.policies = historical
 	customer, installment := f.seed(t)
 	// Seed stamps current (v3) identity; rewrite to a historical v1 snapshot so
 	// opening/recovery stay pinned to the legacy rule under test.
@@ -1331,6 +1432,93 @@ WHERE i.id=$1`, installment).Scan(&contractID, &externalCustomerID))
 func rewriteFixtureSchemaSQL(sql, schema string) string {
 	out := strings.ReplaceAll(sql, "SET search_path TO bnpl;", "SET search_path TO "+schema+";")
 	out = strings.ReplaceAll(out, "bnpl.", schema+".")
+	out = strings.ReplaceAll(out, "SET search_path = bnpl, pg_temp", "SET search_path = "+schema+", pg_temp")
 	out = strings.ReplaceAll(out, "pg_catalog, bnpl", "pg_catalog, "+schema)
 	return out
+}
+
+// TestCollectionsSharesPersonLockWithOtherAccounts proves that a default
+// assessment for account A cannot commit while account B is creating a
+// contract under their shared legal-person credit-owner lock.
+func TestCollectionsSharesPersonLockWithOtherAccounts(t *testing.T) {
+	f := newCollectionsFixture(t)
+	customerA, _ := f.seed(t)
+
+	var ownerID uuid.UUID
+	err := f.pool.Pool.QueryRow(
+		f.ctx,
+		"SELECT credit_owner_id FROM customer_profiles WHERE id=$1",
+		customerA,
+	).Scan(&ownerID)
+	require.NoError(t, err)
+
+	customerB := uuid.New()
+	externalSubjectB := uuid.New()
+	f.exec(
+		t,
+		`INSERT INTO customer_profiles (
+			id, external_subject_id, external_customer_id,
+			credit_owner_id, jurisdiction, status
+		) VALUES ($1,$2,$3,$4,'IR','active')`,
+		customerB,
+		externalSubjectB,
+		uuid.New(),
+		ownerID,
+	)
+
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+
+	go func() {
+		done <- f.pool.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				err := f.uc.LockCreditOwnerForCheckout(
+					ctx,
+					tx,
+					model.ExternalSubjectID(externalSubjectB),
+				)
+				if err != nil {
+					return err
+				}
+
+				close(held)
+				select {
+				case <-release:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			})
+		})
+	}()
+
+	select {
+	case <-held:
+	case err := <-done:
+		t.Fatalf("acquire B credit-owner lock: %v", err)
+	case <-f.ctx.Done():
+		t.Fatal("timed out acquiring B credit-owner lock")
+	}
+
+	// The collection transaction must block before reading/writing default
+	// state, even though account A and B have DIFFERENT customer profile IDs.
+	blockedCtx, cancel := context.WithTimeout(f.ctx, 200*time.Millisecond)
+	_, err = f.uc.AssessCustomer(blockedCtx, customerA)
+	cancel()
+	require.Error(t, err, "collections assessment must wait for the same legal-person lock")
+
+	close(release)
+	require.NoError(t, <-done)
+
+	// Once B's contract-side transaction ends, normal assessment recovers.
+	_, err = f.uc.AssessCustomer(f.ctx, customerA)
+	require.NoError(t, err)
 }

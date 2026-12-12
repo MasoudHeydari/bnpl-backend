@@ -9,16 +9,11 @@ import (
 )
 
 type resource struct {
-	merchant      *merchantuc.UseCase
-	creditKind *merchantuc.CreditKindUseCase
+	merchant *merchantuc.UseCase
 }
 
 // RegisterOptions configures merchant route registration.
-type RegisterOptions struct {
-	// CreditKind enables the admin merchant credit kind eligibility
-	// routes. When nil those routes are not registered.
-	CreditKind *merchantuc.CreditKindUseCase
-}
+type RegisterOptions struct{}
 
 // Register attaches merchant routes to the API RouterGroup provided by wiring
 // (typically /api/v1). Passing *gin.RouterGroup keeps this resource from
@@ -26,40 +21,30 @@ type RegisterOptions struct {
 func Register(
 	router *gin.RouterGroup,
 	merchant *merchantuc.UseCase,
-	opts RegisterOptions,
+	_ RegisterOptions,
 ) {
 	if merchant == nil {
 		return
 	}
 
-	rs := &resource{merchant: merchant, creditKind: opts.CreditKind}
+	rs := &resource{merchant: merchant}
 	authMW := middleware.AuthContext()
 	router.GET(
 		"/merchant",
 		authMW.RequireAny(permission.MerchantProfileReadMerchant),
+		authMW.RequireMerchantWorkspace(),
 		rs.Get,
 	)
 	router.GET(
-		"/merchant/branches",
-		authMW.RequireAny(permission.BranchesReadMerchant),
-		rs.ListBranches,
+		"/merchant/outlets",
+		authMW.RequireAny(permission.OutletsReadMerchant),
+		authMW.RequireMerchantWorkspace(),
+		rs.ListOutlets,
 	)
 	router.GET(
 		"/merchant/sales",
 		authMW.RequireAny(permission.ContractsReadMerchant),
+		authMW.RequireMerchantWorkspace(),
 		rs.ListSales,
 	)
-
-	if opts.CreditKind != nil {
-		router.GET(
-			"/admin/merchants/:merchant_profile_id/credit-kinds",
-			authMW.RequireAny(permission.MerchantsReadAny),
-			rs.ListCreditKinds,
-		)
-		router.PUT(
-			"/admin/merchants/:merchant_profile_id/credit-kinds/:credit_kind",
-			authMW.RequireAny(permission.MerchantsCreditProductsUpdateAny),
-			rs.SetCreditKind,
-		)
-	}
 }

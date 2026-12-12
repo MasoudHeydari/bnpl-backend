@@ -18,12 +18,12 @@ const MaxMerchantOrderIDLength = maxMerchantOrderIDLength
 // PurchaseContext identifies the merchant sales surface used for checkout.
 // Exactly one source identifier is populated according to Channel.
 type PurchaseContext struct {
-	// Channel selects physical POS or online-store resolution.
+	// Channel selects physical POS or virtual outlet resolution.
 	Channel model.PurchaseChannel
 	// ExternalPosGpsID addresses a physical POS terminal when Channel is pos.
 	ExternalPosGpsID model.ExternalPosGpsID
-	// ExternalOnlineStoreID addresses an online storefront when Channel is online.
-	ExternalOnlineStoreID model.ExternalOnlineStoreID
+	// ExternalOutletID addresses a virtual/online outlet when Channel is online.
+	ExternalOutletID model.ExternalOutletID
 	// MerchantOrderID optionally correlates an online BNPL checkout to the merchant's own order.
 	MerchantOrderID string
 }
@@ -42,8 +42,8 @@ func (p PurchaseContext) sourceID() uuid.UUID {
 	case model.POSPurchaseChannel:
 		return p.ExternalPosGpsID.UUID()
 
-	case model.OnlinePurchaseChannel:
-		return p.ExternalOnlineStoreID.UUID()
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
+		return p.ExternalOutletID.UUID()
 
 	default:
 		return uuid.Nil
@@ -74,17 +74,17 @@ func (p PurchaseContext) validate() error {
 			return posGpsIDRequiredError()
 		}
 
-		if !p.ExternalOnlineStoreID.IsZero() {
-			return onlineStoreIDNotAllowedError()
+		if !p.ExternalOutletID.IsZero() {
+			return outletIDNotAllowedError()
 		}
 
 		if p.MerchantOrderID != "" {
 			return merchantOrderIDNotAllowedError()
 		}
 
-	case model.OnlinePurchaseChannel:
-		if p.ExternalOnlineStoreID.IsZero() {
-			return onlineStoreIDRequiredError()
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
+		if p.ExternalOutletID.IsZero() {
+			return outletIDRequiredError()
 		}
 
 		if !p.ExternalPosGpsID.IsZero() {
@@ -99,22 +99,42 @@ func (p PurchaseContext) validate() error {
 	return nil
 }
 
-// resolveMerchantBranch locks and returns the selling point mapped to this
-// purchase source. POS mappings can only resolve physical selling points and
-// online-store mappings can only resolve online selling points.
-func (p PurchaseContext) resolveMerchantBranch(
+// resolveMerchantOutlet locks and returns the selling point mapped to this
+// purchase source. POS mappings resolve PHYSICAL-capable outlets; online
+// checkouts resolve by ExternalOutletID.
+func (p PurchaseContext) resolveMerchantOutlet(
 	ctx context.Context,
-	branchQ repo.MerchantBranchProfileTxQueryer,
-) (model.MerchantBranchProfile, error) {
+	outletQ repo.MerchantOutletTxQueryer,
+) (model.MerchantOutlet, error) {
 	switch p.Channel {
 	case model.POSPurchaseChannel:
-		return branchQ.LockByPosGpsID(ctx, p.ExternalPosGpsID)
+		return outletQ.LockByPosGpsID(ctx, p.ExternalPosGpsID)
 
-	case model.OnlinePurchaseChannel:
-		return branchQ.LockByOnlineStoreID(ctx, p.ExternalOnlineStoreID)
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
+		return outletQ.LockByOutletID(ctx, p.ExternalOutletID)
 
 	default:
-		return model.MerchantBranchProfile{}, purchaseChannelInvalidError()
+		return model.MerchantOutlet{}, purchaseChannelInvalidError()
+	}
+}
+
+// peekMerchantOutlet resolves the same selling point as resolveMerchantOutlet
+// without taking a lock. It is used only to decide which outlet to admit through
+// Merchant Reference before the write transaction; the transaction re-resolves
+// under lock and is authoritative.
+func (p PurchaseContext) peekMerchantOutlet(
+	ctx context.Context,
+	outletQ repo.MerchantOutletQueryer,
+) (model.MerchantOutlet, error) {
+	switch p.Channel {
+	case model.POSPurchaseChannel:
+		return outletQ.GetByPosGpsID(ctx, p.ExternalPosGpsID)
+
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
+		return outletQ.GetByOutletID(ctx, p.ExternalOutletID)
+
+	default:
+		return model.MerchantOutlet{}, purchaseChannelInvalidError()
 	}
 }
 
@@ -131,8 +151,8 @@ func purchaseContextFromAllocation(allocation model.CheckoutDecisionAllocation) 
 	case model.POSPurchaseChannel:
 		context.ExternalPosGpsID = model.ExternalPosGpsID(allocation.PurchaseSourceID)
 
-	case model.OnlinePurchaseChannel:
-		context.ExternalOnlineStoreID = model.ExternalOnlineStoreID(allocation.PurchaseSourceID)
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
+		context.ExternalOutletID = model.ExternalOutletID(allocation.PurchaseSourceID)
 	}
 
 	return context

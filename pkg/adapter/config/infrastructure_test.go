@@ -32,6 +32,7 @@ func TestHTTPClient_newHTTPClientInfrastructure_UnknownProvider(t *testing.T) {
 		adapterclock.NewSystem(time.UTC, time.UTC),
 		lognoop.New(),
 		metricsnoop.New(),
+		nil,
 	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `unsupported http client provider: "unknown"`)
@@ -47,6 +48,7 @@ func TestHTTPClient_newHTTPClientInfrastructure_Noop(t *testing.T) {
 		adapterclock.NewSystem(time.UTC, time.UTC),
 		lognoop.New(),
 		httpMetrics,
+		nil,
 	)
 	require.NoError(t, err)
 	require.NotNil(t, client)
@@ -64,6 +66,7 @@ func TestHTTPClient_newHTTPClientInfrastructure_Standard(t *testing.T) {
 		adapterclock.NewSystem(time.UTC, time.UTC),
 		lognoop.New(),
 		httpMetrics,
+		nil,
 	)
 	require.NoError(t, err)
 	require.NotNil(t, client)
@@ -282,8 +285,24 @@ func TestLogger_newSlogLoggerInfrastructure(t *testing.T) {
 	logger, err := (Logger{
 		Provider: adapterlog.SlogProvider,
 		Slog: Slog{
-			Level:  log.InfoLevel,
-			Format: log.JSONFormat,
+			Level:       log.InfoLevel,
+			Format:      log.JSONFormat,
+			PrettyPrint: false,
+		},
+	}).newLoggerInfrastructure()
+	require.NoError(t, err)
+	require.NotNil(t, logger)
+}
+
+func TestLogger_newSlogLoggerInfrastructure_PrettyPrintDoesNotRequireDebug(t *testing.T) {
+	t.Parallel()
+
+	logger, err := (Logger{
+		Provider: adapterlog.SlogProvider,
+		Slog: Slog{
+			Level:       log.InfoLevel,
+			Format:      log.JSONFormat,
+			PrettyPrint: true,
 		},
 	}).newLoggerInfrastructure()
 	require.NoError(t, err)
@@ -363,7 +382,7 @@ func TestTask_getTaskDefinitions(t *testing.T) {
 
 	definitions, err := taskCfg.getTaskDefinitions()
 	require.NoError(t, err)
-	require.Len(t, definitions, 16)
+	require.Len(t, definitions, 17)
 	assert.Equal(t, "runtime_goroutine_metrics", definitions[0].Name)
 	assert.True(t, definitions[0].Enabled)
 	assert.Equal(t, "outbox_publisher", definitions[1].Name)
@@ -380,22 +399,24 @@ func TestTask_getTaskDefinitions(t *testing.T) {
 	assert.False(t, definitions[6].Enabled)
 	assert.Equal(t, "merchant_terminal_issuance_scrub", definitions[7].Name)
 	assert.False(t, definitions[7].Enabled)
-	assert.Equal(t, "saga_executor", definitions[8].Name)
+	assert.Equal(t, "merchant_payment_link_expiry", definitions[8].Name)
 	assert.False(t, definitions[8].Enabled)
-	assert.Equal(t, "installment_mark_due", definitions[9].Name)
+	assert.Equal(t, "saga_executor", definitions[9].Name)
 	assert.False(t, definitions[9].Enabled)
-	assert.Equal(t, "installment_mark_overdue", definitions[10].Name)
+	assert.Equal(t, "installment_mark_due", definitions[10].Name)
 	assert.False(t, definitions[10].Enabled)
-	assert.Equal(t, "installment_assess_late_fees", definitions[11].Name)
+	assert.Equal(t, "installment_mark_overdue", definitions[11].Name)
 	assert.False(t, definitions[11].Enabled)
-	assert.Equal(t, "payment_attempt_reconciliation", definitions[12].Name)
+	assert.Equal(t, "installment_assess_late_fees", definitions[12].Name)
 	assert.False(t, definitions[12].Enabled)
-	assert.Equal(t, "payment_attempt_expiration", definitions[13].Name)
+	assert.Equal(t, "payment_attempt_reconciliation", definitions[13].Name)
 	assert.False(t, definitions[13].Enabled)
-	assert.Equal(t, "repayment_reminder_dispatch", definitions[14].Name)
+	assert.Equal(t, "payment_attempt_expiration", definitions[14].Name)
 	assert.False(t, definitions[14].Enabled)
-	assert.Equal(t, "collections_assessment", definitions[15].Name)
+	assert.Equal(t, "repayment_reminder_dispatch", definitions[15].Name)
 	assert.False(t, definitions[15].Enabled)
+	assert.Equal(t, "collections_assessment", definitions[16].Name)
+	assert.False(t, definitions[16].Enabled)
 }
 
 func TestTaskTrigger_ToCore_InvalidInterval(t *testing.T) {
@@ -485,7 +506,7 @@ func TestClock_newSystemClockInfrastructure_Valid(t *testing.T) {
 func TestTrace_newTraceInfrastructure(t *testing.T) {
 	t.Parallel()
 
-	provider, err := (Trace{}).newTraceInfrastructure()
+	provider, err := (Trace{}).newTraceInfrastructure(context.Background(), "development")
 	require.NoError(t, err)
 	require.NotNil(t, provider)
 }

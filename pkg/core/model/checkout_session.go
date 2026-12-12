@@ -160,12 +160,14 @@ const (
 	ProcessingCheckoutSessionStatus CheckoutSessionStatus = "processing"
 
 	// VerifyPendingCheckoutSessionStatus indicates Financial Core success is durable
-	// and BNPL awaits explicit merchant Verify. It is not merchant-verified success.
+	// and BNPL awaits explicit merchant Verify. Used for online/pos only — never
+	// for payment_link, which auto-completes. It is not successful terminal status.
 	VerifyPendingCheckoutSessionStatus CheckoutSessionStatus = "verify_pending"
 
-	// VerifiedByMerchantCheckoutSessionStatus is the successful terminal checkout
-	// state after the merchant Idempotently verified the purchase.
-	VerifiedByMerchantCheckoutSessionStatus CheckoutSessionStatus = "verified_by_merchant"
+	// CompletedCheckoutSessionStatus is the successful terminal checkout state.
+	// completion_method distinguishes merchant_verified (online/pos Verify) from
+	// automatic (payment_link after durable FC success).
+	CompletedCheckoutSessionStatus CheckoutSessionStatus = "completed"
 
 	// CancellationPendingCheckoutSessionStatus indicates the merchant missed the
 	// verify deadline. Financial compensation is not yet authoritative; contract
@@ -190,7 +192,7 @@ const (
 // resolve the Merchant-asserted verified phone through Identity during Partner
 // Create, then require OTP later as possession proof and authorization of the
 // exact offer generation. Internal sessions are created already bound to a
-// trusted customer.
+// resolved customer.
 type CheckoutSessionOrigin string
 
 const (
@@ -199,7 +201,7 @@ const (
 	ExternalPartnerCheckoutSessionOrigin CheckoutSessionOrigin = "external_partner"
 
 	// InternalCheckoutSessionOrigin indicates the session was created by a
-	// trusted first-party caller on behalf of a known customer.
+	// first-party caller on behalf of a known customer.
 	InternalCheckoutSessionOrigin CheckoutSessionOrigin = "internal"
 )
 
@@ -255,21 +257,25 @@ var checkoutSessionStatusTransitions = newStatusTransitionTable(
 			// A replacement checkout payment is submitted against the Contract
 			// that is already linked. That handoff returns to processing without
 			// minting another ConfirmationAttempt. Authoritative FC success may
-			// also enter verify_pending directly when the processing update was lost.
+			// also enter verify_pending (online/pos) or completed (payment_link)
+			// directly when the processing update was lost.
 			ProcessingCheckoutSessionStatus,
 			VerifyPendingCheckoutSessionStatus,
+			CompletedCheckoutSessionStatus,
 			CanceledCheckoutSessionStatus,
 			ExpiredCheckoutSessionStatus,
 			UnavailableCheckoutSessionStatus,
 		},
 		// confirming owns the session through contract/payment initialization.
 		// Safe local termination may cancel it only after financial-safety
-		// evidence is verified. Merchant-funding may jump to verify_pending;
-		// initial-payment advances to processing; a failed init before FC may
-		// return to open so the customer can retry Confirm.
+		// evidence is verified. Merchant-funding may jump to verify_pending
+		// (online/pos) or completed (payment_link); initial-payment advances to
+		// processing; a failed init before FC may return to open so the
+		// customer can retry Confirm.
 		ConfirmingCheckoutSessionStatus: {
 			ProcessingCheckoutSessionStatus,
 			VerifyPendingCheckoutSessionStatus,
+			CompletedCheckoutSessionStatus,
 			OpenCheckoutSessionStatus,
 			CanceledCheckoutSessionStatus,
 			ExpiredCheckoutSessionStatus,
@@ -279,6 +285,7 @@ var checkoutSessionStatusTransitions = newStatusTransitionTable(
 		// absence of successful/unknown financial effect.
 		ProcessingCheckoutSessionStatus: {
 			VerifyPendingCheckoutSessionStatus,
+			CompletedCheckoutSessionStatus,
 			// Retryable payment failure returns the session to open so the
 			// customer may confirm again against the same Contract.
 			OpenCheckoutSessionStatus,
@@ -286,7 +293,7 @@ var checkoutSessionStatusTransitions = newStatusTransitionTable(
 			ExpiredCheckoutSessionStatus,
 		},
 		VerifyPendingCheckoutSessionStatus: {
-			VerifiedByMerchantCheckoutSessionStatus,
+			CompletedCheckoutSessionStatus,
 			CancellationPendingCheckoutSessionStatus,
 		},
 		// Future authoritative FC compensation may terminalize cancellation_pending.
@@ -295,7 +302,7 @@ var checkoutSessionStatusTransitions = newStatusTransitionTable(
 		},
 	},
 	[]CheckoutSessionStatus{
-		VerifiedByMerchantCheckoutSessionStatus,
+		CompletedCheckoutSessionStatus,
 		CanceledCheckoutSessionStatus,
 		ExpiredCheckoutSessionStatus,
 		UnavailableCheckoutSessionStatus,
@@ -361,11 +368,11 @@ func (s CheckoutSessionStatus) IsActiveCheckoutAttempt() bool {
 }
 
 // IsFinanciallySuccessful reports whether durable FC success is recorded on the
-// checkout conversation, regardless of merchant verification.
+// checkout conversation, regardless of completion method.
 func (s CheckoutSessionStatus) IsFinanciallySuccessful() bool {
 	switch s {
 	case VerifyPendingCheckoutSessionStatus,
-		VerifiedByMerchantCheckoutSessionStatus,
+		CompletedCheckoutSessionStatus,
 		CancellationPendingCheckoutSessionStatus:
 		return true
 
@@ -374,9 +381,33 @@ func (s CheckoutSessionStatus) IsFinanciallySuccessful() bool {
 	}
 }
 
-// IsMerchantVerified reports whether the merchant accepted the purchase.
-func (s CheckoutSessionStatus) IsMerchantVerified() bool {
-	return s == VerifiedByMerchantCheckoutSessionStatus
+// IsCompleted reports whether the checkout reached successful terminal status.
+func (s CheckoutSessionStatus) IsCompleted() bool {
+	return s == CompletedCheckoutSessionStatus
+}
+
+// CheckoutCompletionMethod records how a completed checkout became terminal.
+type CheckoutCompletionMethod string
+
+const (
+	// MerchantVerifiedCheckoutCompletionMethod means Partner Verify completed
+	// the checkout after verify_pending (online/pos).
+	MerchantVerifiedCheckoutCompletionMethod CheckoutCompletionMethod = "merchant_verified"
+
+	// AutomaticCheckoutCompletionMethod means BNPL auto-completed after durable
+	// FC success without merchant Verify (payment_link).
+	AutomaticCheckoutCompletionMethod CheckoutCompletionMethod = "automatic"
+)
+
+// IsValid reports whether the completion method is a known canonical value.
+func (m CheckoutCompletionMethod) IsValid() bool {
+	switch m {
+	case MerchantVerifiedCheckoutCompletionMethod, AutomaticCheckoutCompletionMethod:
+		return true
+
+	default:
+		return false
+	}
 }
 
 // CheckoutSession is the merchant integration boundary for one BNPL checkout.
@@ -400,11 +431,21 @@ type CheckoutSession struct {
 	// MerchantProfileID is the owning merchant BNPL profile primary key.
 	MerchantProfileID MerchantProfileID `db:"merchant_profile_id" json:"merchant_profile_id"`
 
-	// MerchantBranchProfileID is the online selling point resolved from ExternalOnlineStoreID.
-	MerchantBranchProfileID MerchantBranchProfileID `db:"merchant_branch_profile_id" json:"merchant_branch_profile_id"`
+	// MerchantOutletID is the selling point resolved at Partner Create.
+	MerchantOutletID MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id"`
 
-	// ExternalOnlineStoreID is the external storefront identity supplied by the merchant.
-	ExternalOnlineStoreID ExternalOnlineStoreID `db:"external_online_store_id" json:"external_online_store_id"`
+	// PurchaseChannel is the trusted sales channel. Partner Create derives it
+	// from the authenticated MerchantTerminal; payment_link is set only by
+	// payment-link issuance. It is never taken from the request body.
+	PurchaseChannel PurchaseChannel `db:"purchase_channel" json:"purchase_channel"`
+
+	// MerchantTerminalID is the authenticated partner terminal that created the
+	// session. Nil for payment_link and internal sessions; required for pos.
+	MerchantTerminalID *MerchantTerminalID `db:"merchant_terminal_id" json:"merchant_terminal_id,omitempty"`
+
+	// MerchantPaymentLinkID is the payment-link version that created the
+	// session. Required when PurchaseChannel is payment_link; nil otherwise.
+	MerchantPaymentLinkID *MerchantPaymentLinkID `db:"merchant_payment_link_id" json:"merchant_payment_link_id,omitempty"`
 
 	// MerchantOrderID is the merchant-owned business order reference. Multiple
 	// checkout attempts may share one order after prior attempts terminalize.
@@ -426,9 +467,6 @@ type CheckoutSession struct {
 	// CustomerPhoneKeyID identifies the key that encrypted CustomerPhoneCiphertext.
 	CustomerPhoneKeyID *string `db:"customer_phone_key_id" json:"-"`
 
-	// OfferPreparationMode is snapshotted from MerchantBranchProfile at create time.
-	OfferPreparationMode OfferPreparationMode `db:"offer_preparation_mode" json:"-"`
-
 	// CustomerID is the internal customer profile primary key, set once BNPL trusts the customer identity.
 	CustomerID *CustomerID `db:"customer_id" json:"customer_id,omitempty"`
 
@@ -447,9 +485,15 @@ type CheckoutSession struct {
 	// Currency is the currency of RequestedAmountMinor.
 	Currency Currency `db:"currency" json:"currency"`
 
-	// CreditKind snapshots the credit product selected for this purchase.
+	// PreferredCreditKind is the merchant-communicated preference. It is
+	// advisory only: it may pre-highlight an option but never selects,
+	// evaluates, or prices a credit kind. Empty when not communicated.
+	PreferredCreditKind CreditKind `db:"preferred_credit_kind" json:"preferred_credit_kind,omitempty"`
+
+	// SelectedCreditKind is the customer-selected credit product. Empty until
+	// the customer chooses; no Decision or Offer exists before selection.
 	// One checkout may use only one credit account and policy.
-	CreditKind CreditKind `db:"credit_kind" json:"credit_kind"`
+	SelectedCreditKind CreditKind `db:"selected_credit_kind" json:"selected_credit_kind,omitempty"`
 
 	// Status is the current checkout session lifecycle state.
 	Status CheckoutSessionStatus `db:"status" json:"status"`
@@ -487,19 +531,25 @@ type CheckoutSession struct {
 	// VerificationDeadlineAt. Later policy revisions must not rewrite it.
 	VerificationPolicyVersion *string `db:"verification_policy_version" json:"verification_policy_version,omitempty"`
 
-	// MerchantVerifiedAt is when Status became verified_by_merchant.
-	// It is also persisted as CompletedAt for the successful terminal timestamp.
+	// CompletionMethod is set when Status is completed:
+	// merchant_verified (Partner Verify) or automatic (payment_link).
+	CompletionMethod *CheckoutCompletionMethod `db:"completion_method" json:"completion_method,omitempty"`
+
+	// MerchantVerifiedAt is when Partner Verify completed the checkout.
+	// Set only for completion_method=merchant_verified; equals CompletedAt then.
 	MerchantVerifiedAt *time.Time `db:"merchant_verified_at" json:"merchant_verified_at,omitempty"`
 
 	// MerchantVerifiedTerminalID is the authenticated partner terminal that
-	// performed Verify. It is audit evidence and never an API secret.
+	// performed Verify. Required for merchant_verified; nil for automatic.
+	// Audit evidence only — never an API secret.
 	MerchantVerifiedTerminalID *MerchantTerminalID `db:"merchant_verified_terminal_id" json:"merchant_verified_terminal_id,omitempty"`
 
 	// CancellationPendingAt is when Status became cancellation_pending.
 	CancellationPendingAt *time.Time `db:"cancellation_pending_at" json:"cancellation_pending_at,omitempty"`
 
-	// CompletedAt is set when Status becomes verified_by_merchant. It equals
-	// MerchantVerifiedAt and must never mean FC success alone.
+	// CompletedAt is always set when Status is completed. For merchant_verified
+	// it equals MerchantVerifiedAt; for automatic it is the auto-complete time.
+	// It must never mean FC success alone without terminal completion.
 	CompletedAt *time.Time `db:"completed_at" json:"completed_at,omitempty"`
 
 	// CanceledAt is set when Status becomes canceled.
@@ -517,20 +567,25 @@ func (s CheckoutSession) IsExpiredAt(now time.Time) bool {
 	return !now.Before(s.ExpiresAt)
 }
 
-// EffectiveOfferPreparationMode returns the snapshotted preparation mode.
-func (s CheckoutSession) EffectiveOfferPreparationMode() OfferPreparationMode {
-	if s.OfferPreparationMode.IsValid() {
-		return s.OfferPreparationMode
-	}
+// IsMerchantVerified reports whether Partner Verify completed this checkout.
+func (s CheckoutSession) IsMerchantVerified() bool {
+	return s.Status == CompletedCheckoutSessionStatus &&
+		s.CompletionMethod != nil &&
+		*s.CompletionMethod == MerchantVerifiedCheckoutCompletionMethod
+}
 
-	return DefaultOfferPreparationMode
+// OwnedByOutlet reports whether the session was originated for outletID.
+// Partner credentials must use this (with merchant ownership) so Outlet A
+// cannot observe or mutate Outlet B resources under the same merchant.
+func (s CheckoutSession) OwnedByOutlet(outletID MerchantOutletID) bool {
+	return !outletID.IsZero() && s.MerchantOutletID == outletID
 }
 
 // MatchesCreateRequest reports whether an idempotent replay carries the same
 // commercial terms as the stored session. A mismatch is an idempotency conflict
 // and must never mutate the stored session.
 func (s CheckoutSession) MatchesCreateRequest(
-	onlineStoreID ExternalOnlineStoreID,
+	outletID MerchantOutletID,
 	merchantOrderID string,
 	customerReference string,
 	returnDestination string,
@@ -538,7 +593,7 @@ func (s CheckoutSession) MatchesCreateRequest(
 	requestedAmountMinor uint64,
 	currency Currency,
 ) bool {
-	return s.ExternalOnlineStoreID == onlineStoreID &&
+	return s.MerchantOutletID == outletID &&
 		s.MerchantOrderID == merchantOrderID &&
 		s.CustomerReference == customerReference &&
 		s.ReturnDestination == returnDestination &&

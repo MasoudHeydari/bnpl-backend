@@ -9,12 +9,16 @@ import (
 	checkoutgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment/grpc"
 	collectiongrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/collectionpayment/grpc"
 	collectionnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/collectionpayment/noop"
+	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcollection "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
 	"github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	extidentityorg "github.com/parstis/bnpl-backend/pkg/core/external/identityorg"
 	extinstallmentpayment "github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 )
 
@@ -42,6 +46,19 @@ type External struct {
 	// Service customer_id (stored as customer_profiles.external_customer_id).
 	CustomerResolver extcustomer.Resolver
 
+	// IdentityOrganizationClient reads Identity Service organization
+	// references for business partner validation. Its noop mode knows no
+	// organization and fails closed.
+	IdentityOrganizationClient extidentityorg.OrganizationClient
+
+	// MerchantReferenceClient reads Merchant/Outlet reference projections for
+	// admission and lifecycle materialization.
+	MerchantReferenceClient extmerchant.ReferenceClient
+
+	// MerchantPresenceClient reads Merchant-owned presence projections for
+	// payment-link admission.
+	MerchantPresenceClient extmerchant.PresenceClient
+
 	// NotificationSubmitter durably submits checkout OTP notifications.
 	NotificationSubmitter extnotification.Submitter
 
@@ -50,6 +67,10 @@ type External struct {
 
 	// ContractCancellationClient requests contract cancellation from Financial Core.
 	ContractCancellationClient extcontractcancellation.Client
+
+	// MerchantSettlementClient pays net merchant settlement through Financial
+	// Core. Its default noop mode reports the capability as unsupported.
+	MerchantSettlementClient extmerchantsettlement.Client
 
 	// closers tracks closable transports created during NewExternal.
 	closers []io.Closer
@@ -77,6 +98,7 @@ func (e External) Close() error {
 // release them on partial failure or process shutdown.
 func (a *App) NewExternal() (_ External, err error) {
 	const op = "bootstrap.App.NewExternal"
+	traceOptions := adaptertrace.GRPCDialOptions(a.Infrastructure.Trace)
 
 	external := External{}
 
@@ -108,6 +130,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.CheckoutPaymentClient, checkoutPaymentCloser, err = a.Config.NewExternalCheckoutPaymentClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external checkout payment client: %w", op, err)
@@ -136,6 +159,7 @@ func (a *App) NewExternal() (_ External, err error) {
 				KeyFile:    financialConfig.TLS.KeyFile,
 				ServerName: financialConfig.TLS.ServerName,
 			},
+			traceOptions...,
 		)
 		if dialErr != nil {
 			return External{}, fmt.Errorf("%s: dial collection payment service: %w", op, dialErr)
@@ -158,6 +182,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.CustomerResolver, customerCloser, err = a.Config.NewExternalCustomerClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external customer client: %w", op, err)
@@ -167,10 +192,42 @@ func (a *App) NewExternal() (_ External, err error) {
 		external.closers = append(external.closers, customerCloser)
 	}
 
+	var identityOrgCloser io.Closer
+	external.IdentityOrganizationClient, identityOrgCloser, err = a.Config.NewExternalIdentityOrganizationClient(
+		a.Infrastructure.CircuitBreaker,
+		a.Infrastructure.Logger,
+		traceOptions...,
+	)
+	if err != nil {
+		return External{}, fmt.Errorf("%s: initialize external identity organization client: %w", op, err)
+	}
+
+	if identityOrgCloser != nil {
+		external.closers = append(external.closers, identityOrgCloser)
+	}
+
+	var merchantCloser io.Closer
+	merchantClients, merchantCloser, err := a.Config.NewExternalMerchantClients(
+		a.Infrastructure.CircuitBreaker,
+		a.Infrastructure.Logger,
+		traceOptions...,
+	)
+	if err != nil {
+		return External{}, fmt.Errorf("%s: initialize external merchant clients: %w", op, err)
+	}
+
+	external.MerchantReferenceClient = merchantClients.Reference
+	external.MerchantPresenceClient = merchantClients.Presence
+
+	if merchantCloser != nil {
+		external.closers = append(external.closers, merchantCloser)
+	}
+
 	var notificationCloser io.Closer
 	external.NotificationSubmitter, notificationCloser, err = a.Config.NewExternalNotificationClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		traceOptions...,
 	)
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external notification client: %w", op, err)
@@ -191,6 +248,19 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.ContractCancellationClient, err = a.Config.NewExternalContractCancellationClient()
 	if err != nil {
 		return External{}, fmt.Errorf("%s: initialize external contract cancellation client: %w", op, err)
+	}
+
+	var merchantSettlementCloser io.Closer
+	external.MerchantSettlementClient, merchantSettlementCloser, err = a.Config.NewExternalMerchantSettlementClient(
+		a.Infrastructure.CircuitBreaker,
+		traceOptions...,
+	)
+	if err != nil {
+		return External{}, fmt.Errorf("%s: initialize external merchant settlement client: %w", op, err)
+	}
+
+	if merchantSettlementCloser != nil {
+		external.closers = append(external.closers, merchantSettlementCloser)
 	}
 
 	return external, nil

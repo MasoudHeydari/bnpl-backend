@@ -3,21 +3,23 @@ package customercredituc
 import (
 	"fmt"
 
-	"github.com/parstis/bnpl-backend/pkg/core/policy/collections"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
 
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	extcreditassessment "github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/initialcreditlimit"
+	"github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // UseCase orchestrates customer credit summary reads and governed limit assignments.
 type UseCase struct {
 	collectionsPolicy      collections.Policy
+	managedRuntime         *policymanagementuc.Runtime
 	pool                   repo.Pool
 	customerProfile        repo.CustomerProfile
 	creditAccount          repo.CreditAccount
@@ -30,13 +32,15 @@ type UseCase struct {
 	fingerprintHasher      fingerprint.Hasher
 	creditAssessmentClient extcreditassessment.Client
 	customerResolver       extcustomer.Resolver
-	policyAssignment       repo.PolicyAssignment
-	initialLimitPolicies   *initialcreditlimit.Registry
-	defaultInitialLimitRef policy.Ref
-	monthlyLimitRef        policy.Ref
+	sharedCredit           repo.SharedCredit
+	creditAllocation       repo.CreditAllocation
+	creditOwners           repo.CreditOwner
 	auditDestination       string
 	idGenerator            identifier.Generator
 	observer               Observer
+	logger                 log.Logger
+	purchaseGate           purchasegate.Decider
+	orgGuarantee           purchasegate.OrganizationalGuarantee
 }
 
 // New constructs a customer credit use case.
@@ -53,15 +57,27 @@ func New(
 	fingerprintHasher fingerprint.Hasher,
 	creditAssessmentClient extcreditassessment.Client,
 	customerResolver extcustomer.Resolver,
-	policyAssignment repo.PolicyAssignment,
-	initialLimitPolicies *initialcreditlimit.Registry,
-	defaultInitialLimitRef policy.Ref,
 	auditDestination string,
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,
 	observer Observer,
+	sharedCredit repo.SharedCredit,
+	creditAllocation repo.CreditAllocation,
+	logger log.Logger,
+	purchaseGate purchasegate.Decider,
+	orgGuarantee purchasegate.OrganizationalGuarantee,
+	creditOwners repo.CreditOwner,
+	managedRuntime *policymanagementuc.Runtime,
 ) (*UseCase, error) {
 	const op = "customercredituc.New"
+
+	if err := managedRuntime.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: managed policy runtime is required: %w", op, err)
+	}
+
+	if creditOwners == nil {
+		return nil, fmt.Errorf("%s: credit owner scope repository is required", op)
+	}
 
 	if collectionsPolicy == nil {
 		return nil, fmt.Errorf("%s: collections policy is required", op)
@@ -115,18 +131,6 @@ func New(
 		return nil, fmt.Errorf("%s: customer resolver is required", op)
 	}
 
-	if policyAssignment == nil {
-		return nil, fmt.Errorf("%s: policy assignment repository is required", op)
-	}
-
-	if initialLimitPolicies == nil {
-		return nil, fmt.Errorf("%s: initial limit policy registry is required", op)
-	}
-
-	if defaultInitialLimitRef.ID == "" || defaultInitialLimitRef.Version == "" {
-		return nil, fmt.Errorf("%s: default initial limit policy ref is required", op)
-	}
-
 	if auditDestination == "" {
 		return nil, fmt.Errorf("%s: audit destination is required", op)
 	}
@@ -139,7 +143,29 @@ func New(
 		return nil, fmt.Errorf("%s: observer is required", op)
 	}
 
+	if sharedCredit == nil {
+		return nil, fmt.Errorf("%s: shared credit repository is required", op)
+	}
+
+	if creditAllocation == nil {
+		return nil, fmt.Errorf("%s: credit allocation repository is required", op)
+	}
+
+	if logger == nil {
+		return nil, fmt.Errorf("%s: logger is required", op)
+	}
+
+	if purchaseGate == nil {
+		return nil, fmt.Errorf("%s: purchase gate is required", op)
+	}
+
+	if orgGuarantee == nil {
+		return nil, fmt.Errorf("%s: organizational guarantee is required", op)
+	}
+
 	return &UseCase{
+		managedRuntime:         managedRuntime,
+		creditOwners:           creditOwners,
 		pool:                   pool,
 		collectionsPolicy:      collectionsPolicy,
 		customerProfile:        customerProfile,
@@ -153,18 +179,13 @@ func New(
 		fingerprintHasher:      fingerprintHasher,
 		creditAssessmentClient: creditAssessmentClient,
 		customerResolver:       customerResolver,
-		policyAssignment:       policyAssignment,
-		initialLimitPolicies:   initialLimitPolicies,
-		defaultInitialLimitRef: defaultInitialLimitRef,
+		sharedCredit:           sharedCredit,
+		creditAllocation:       creditAllocation,
+		logger:                 logger,
+		purchaseGate:           purchaseGate,
+		orgGuarantee:           orgGuarantee,
 		auditDestination:       auditDestination,
 		idGenerator:            idGenerator,
 		observer:               observer,
 	}, nil
-}
-
-// WithMonthlyLimitPolicy selects the independently registered monthly limit
-// assessment. Legacy credit-limit calls remain on their assigned v1/v2 policy.
-func (uc *UseCase) WithMonthlyLimitPolicy(ref policy.Ref) *UseCase {
-	uc.monthlyLimitRef = ref
-	return uc
 }

@@ -4,7 +4,9 @@ package e2e_test
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -82,12 +84,25 @@ func insertCustomerProfile(t *testing.T, externalCustomerID model.ExternalCustom
 
 	var idStr string
 	require.NoError(t, testDB.QueryRow(ctx, `
-		INSERT INTO bnpl.customer_profiles (external_subject_id, external_customer_id, jurisdiction, status, created_at, updated_at)
-		VALUES ($1, $2, 'IR', $3, now(), now())
+		WITH owner AS (
+		    INSERT INTO bnpl.credit_owners (national_code) VALUES ($4) RETURNING id
+		)
+		INSERT INTO bnpl.customer_profiles (external_subject_id, external_customer_id, jurisdiction, status, credit_owner_id)
+		SELECT $1, $2, 'IR', $3, id FROM owner
 		RETURNING id
-	`, uuid.New(), externalCustomerID, string(status)).Scan(&idStr))
+	`,
+		uuid.New(),
+		externalCustomerID,
+		string(status),
+		fixtureNationalCode(externalCustomerID),
+	).Scan(&idStr))
 
 	return model.CustomerID(assertValidUUID(t, idStr))
+}
+
+// fixtureNationalCode keeps synthetic CRS and PostgreSQL legal identities aligned.
+func fixtureNationalCode(id model.ExternalCustomerID) string {
+	return fmt.Sprintf("%010d", binary.BigEndian.Uint32(id[:4]))
 }
 
 func externalSubjectIDForCustomer(t *testing.T, customerID model.CustomerID) model.ExternalSubjectID {

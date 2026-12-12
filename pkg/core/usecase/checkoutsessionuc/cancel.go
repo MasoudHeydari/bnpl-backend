@@ -35,11 +35,15 @@ func (uc *UseCase) CancelByMerchant(
 		return CancelOutput{}, merchantIDRequiredError()
 	}
 
+	if input.MerchantOutletID.IsZero() {
+		return CancelOutput{}, outletIDRequiredError()
+	}
+
 	return uc.cancelByPublicToken(
 		ctx,
 		input.CheckoutSessionToken,
 		model.MerchantCanceledCheckoutReason,
-		uc.merchantAuthorizer(input.ExternalMerchantID),
+		uc.merchantOutletAuthorizer(input.ExternalMerchantID, input.MerchantOutletID),
 	)
 }
 
@@ -257,8 +261,14 @@ func (uc *UseCase) cancel(
 	return CancelOutput{Session: session, ReturnURL: returnURL}, nil
 }
 
-func (uc *UseCase) merchantAuthorizer(merchantID model.ExternalMerchantID) sessionAuthorizer {
-	const op = "checkoutsessionuc.UseCase.merchantAuthorizer"
+// merchantOutletAuthorizer enforces that the locked session belongs to both the
+// authenticated merchant and the authenticated outlet. Cross-outlet access under
+// the same merchant is opaque not-found — never a leak of existence.
+func (uc *UseCase) merchantOutletAuthorizer(
+	merchantID model.ExternalMerchantID,
+	outletID model.MerchantOutletID,
+) sessionAuthorizer {
+	const op = "checkoutsessionuc.UseCase.merchantOutletAuthorizer"
 
 	return func(ctx context.Context, tx repo.Tx, session model.CheckoutSession) error {
 		merchantProfileQ := uc.merchantProfile.Tx(tx)
@@ -268,9 +278,9 @@ func (uc *UseCase) merchantAuthorizer(merchantID model.ExternalMerchantID) sessi
 			return err
 		}
 
-		if session.MerchantProfileID != profile.ID {
+		if session.MerchantProfileID != profile.ID || !session.OwnedByOutlet(outletID) {
 			return checkoutSessionNotFoundError(
-				fmt.Errorf("%s: checkout session is owned by another merchant", op),
+				fmt.Errorf("%s: checkout session is owned by another merchant or outlet", op),
 			)
 		}
 

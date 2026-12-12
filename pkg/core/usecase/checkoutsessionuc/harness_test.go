@@ -22,18 +22,24 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutorigin"
-	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutverification/v1"
-	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/otp"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutorigin"
+	checkoutverificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutverification/v1"
+	otppolicy "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/otp"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	otpusecase "github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 const testMerchantEventsDestination = "bnpl.merchant.checkout.events.v1"
@@ -121,6 +127,39 @@ type fakeDecisionCreator struct {
 	revalidateCalls  []decisionuc.RevalidateCheckoutOfferInput
 	revalidateOutput decisionuc.RevalidateCheckoutOfferOutput
 	revalidateErr    error
+	preview          func(decisionuc.CheckoutFinancingPreviewInput) (checkout.Policy, error)
+	previewCreditErr error
+	previewFeeErr    error
+}
+
+func (f *fakeDecisionCreator) AssessCheckoutCreditUse(
+	context.Context,
+	repo.Tx,
+	model.CustomerProfile,
+	model.Currency,
+	time.Time,
+) error {
+	return f.previewCreditErr
+}
+
+func (f *fakeDecisionCreator) CheckCheckoutPreviewFees(
+	context.Context,
+	repo.Tx,
+	policymanagementuc.CustomerFinancingFeeQuery,
+) error {
+	return f.previewFeeErr
+}
+
+func (f *fakeDecisionCreator) PreviewCheckoutFinancingPolicy(
+	_ context.Context,
+	_ repo.Tx,
+	input decisionuc.CheckoutFinancingPreviewInput,
+) (checkout.Policy, error) {
+	if f.preview != nil {
+		return f.preview(input)
+	}
+
+	return nil, policymanagementuc.ErrNoEligibleCheckoutFinancingPlan
 }
 
 func (f *fakeDecisionCreator) Create(
@@ -168,31 +207,28 @@ type harness struct {
 	conn *mock.Conn
 	tx   *mock.Tx
 
-	sessionTx  *mock.CheckoutSessionTxQueryer
-	merchantTx *mock.MerchantProfileTxQueryer
-	merchantCQ *mock.MerchantProfileConnQueryer
-	branchTx   *mock.MerchantBranchProfileTxQueryer
-	branchCQ   *mock.MerchantBranchProfileConnQueryer
-	// branchOfferMode is returned by LockByOnlineStoreID during Create. Default
-	// on_create matches existing Partner Create tests that expect an Offer.
-	branchOfferMode model.OfferPreparationMode
-	customerTx      *mock.CustomerProfileTxQueryer
-	customerCQ      *mock.CustomerProfileConnQueryer
-	sessionCQ       *mock.CheckoutSessionConnQueryer
-	decisionCQ      *mock.DecisionConnQueryer
-	decisionTx      *mock.DecisionTxQueryer
-	allocationCQ    *mock.CheckoutDecisionAllocationConnQueryer
-	installCQ       *mock.InstallmentConnQueryer
-	chargeCQ        *mock.InstallmentChargeConnQueryer
-	outboxTx        *mock.OutboxTxQueryer
-	contractTx      *mock.ContractTxQueryer
-	contractCQ      *mock.ContractConnQueryer
-	attemptTx       *mock.PaymentAttemptTxQueryer
-	attemptCQ       *mock.PaymentAttemptConnQueryer
-	installTx       *mock.InstallmentTxQueryer
-	chargeTx        *mock.InstallmentChargeTxQueryer
-	contracts       *fakeContractCreator
-	decisions       *fakeDecisionCreator
+	sessionTx    *mock.CheckoutSessionTxQueryer
+	merchantTx   *mock.MerchantProfileTxQueryer
+	merchantCQ   *mock.MerchantProfileConnQueryer
+	branchTx     *mock.MerchantOutletTxQueryer
+	branchCQ     *mock.MerchantOutletConnQueryer
+	customerTx   *mock.CustomerProfileTxQueryer
+	customerCQ   *mock.CustomerProfileConnQueryer
+	sessionCQ    *mock.CheckoutSessionConnQueryer
+	decisionCQ   *mock.DecisionConnQueryer
+	decisionTx   *mock.DecisionTxQueryer
+	allocationCQ *mock.CheckoutDecisionAllocationConnQueryer
+	installCQ    *mock.InstallmentConnQueryer
+	chargeCQ     *mock.InstallmentChargeConnQueryer
+	outboxTx     *mock.OutboxTxQueryer
+	contractTx   *mock.ContractTxQueryer
+	contractCQ   *mock.ContractConnQueryer
+	attemptTx    *mock.PaymentAttemptTxQueryer
+	attemptCQ    *mock.PaymentAttemptConnQueryer
+	installTx    *mock.InstallmentTxQueryer
+	chargeTx     *mock.InstallmentChargeTxQueryer
+	contracts    *fakeContractCreator
+	decisions    *fakeDecisionCreator
 
 	identity             *mock.CustomerResolver
 	identityErr          error
@@ -209,20 +245,28 @@ type harness struct {
 	otpUC                *otpusecase.UseCase
 	otpRandom            *sequentialReader
 
-	uc                    *UseCase
-	sessionID             model.CheckoutSessionID
-	publicToken           model.CheckoutSessionToken
-	decisionID            model.DecisionID
-	contractID            model.ContractID
-	attemptID             model.PaymentAttemptID
-	customerID            model.CustomerID
-	profileID             model.ExternalCustomerID
-	merchantPID           model.MerchantProfileID
-	merchantID            model.ExternalMerchantID
-	storeID               model.ExternalOnlineStoreID
-	confirmationAttemptID model.ConfirmationAttemptID
-	idGenerator           *mock.IdentifierGenerator
-	policyAssignmentCQ    *mock.PolicyAssignmentConnQueryer
+	uc          *UseCase
+	sessionID   model.CheckoutSessionID
+	publicToken model.CheckoutSessionToken
+	decisionID  model.DecisionID
+	contractID  model.ContractID
+	attemptID   model.PaymentAttemptID
+	customerID  model.CustomerID
+	profileID   model.ExternalCustomerID
+	merchantPID model.MerchantProfileID
+	merchantID  model.ExternalMerchantID
+	storeID     model.ExternalOutletID
+	branchID    model.MerchantOutletID
+
+	// peekSessionByKey / peekSessionByOrder drive Partner Create sales-admission
+	// Conn peeks. Nil means ResourceNotFound (new origination).
+	// peekKeyMissesRemaining skips that many GetByMerchantIdempotencyKey hits
+	// before returning peekSessionByKey (conflict recovery after a create race).
+	peekSessionByKey       *model.CheckoutSession
+	peekSessionByOrder     *model.CheckoutSession
+	peekKeyMissesRemaining int
+	confirmationAttemptID  model.ConfirmationAttemptID
+	idGenerator            *mock.IdentifierGenerator
 }
 
 func newHarness(t *testing.T) *harness {
@@ -240,34 +284,33 @@ func newHarness(t *testing.T) *harness {
 	)
 
 	h := &harness{
-		t:               t,
-		ctx:             context.Background(),
-		now:             now,
-		pool:            mock.NewPool(t),
-		conn:            mock.NewConn(t),
-		tx:              mock.NewTx(t),
-		sessionTx:       mock.NewCheckoutSessionTxQueryer(t),
-		merchantTx:      mock.NewMerchantProfileTxQueryer(t),
-		merchantCQ:      mock.NewMerchantProfileConnQueryer(t),
-		branchTx:        mock.NewMerchantBranchProfileTxQueryer(t),
-		branchCQ:        mock.NewMerchantBranchProfileConnQueryer(t),
-		branchOfferMode: model.OfferPreparationOnCreate,
-		customerTx:      mock.NewCustomerProfileTxQueryer(t),
-		customerCQ:      mock.NewCustomerProfileConnQueryer(t),
-		sessionCQ:       mock.NewCheckoutSessionConnQueryer(t),
-		decisionCQ:      mock.NewDecisionConnQueryer(t),
-		decisionTx:      mock.NewDecisionTxQueryer(t),
-		allocationCQ:    mock.NewCheckoutDecisionAllocationConnQueryer(t),
-		installCQ:       mock.NewInstallmentConnQueryer(t),
-		chargeCQ:        mock.NewInstallmentChargeConnQueryer(t),
-		outboxTx:        mock.NewOutboxTxQueryer(t),
-		contractTx:      mock.NewContractTxQueryer(t),
-		contractCQ:      mock.NewContractConnQueryer(t),
-		attemptTx:       mock.NewPaymentAttemptTxQueryer(t),
-		attemptCQ:       mock.NewPaymentAttemptConnQueryer(t),
-		installTx:       mock.NewInstallmentTxQueryer(t),
-		chargeTx:        mock.NewInstallmentChargeTxQueryer(t),
-		contracts:       &fakeContractCreator{},
+		t:            t,
+		ctx:          context.Background(),
+		now:          now,
+		pool:         mock.NewPool(t),
+		conn:         mock.NewConn(t),
+		tx:           mock.NewTx(t),
+		sessionTx:    mock.NewCheckoutSessionTxQueryer(t),
+		merchantTx:   mock.NewMerchantProfileTxQueryer(t),
+		merchantCQ:   mock.NewMerchantProfileConnQueryer(t),
+		branchTx:     mock.NewMerchantOutletTxQueryer(t),
+		branchCQ:     mock.NewMerchantOutletConnQueryer(t),
+		customerTx:   mock.NewCustomerProfileTxQueryer(t),
+		customerCQ:   mock.NewCustomerProfileConnQueryer(t),
+		sessionCQ:    mock.NewCheckoutSessionConnQueryer(t),
+		decisionCQ:   mock.NewDecisionConnQueryer(t),
+		decisionTx:   mock.NewDecisionTxQueryer(t),
+		allocationCQ: mock.NewCheckoutDecisionAllocationConnQueryer(t),
+		installCQ:    mock.NewInstallmentConnQueryer(t),
+		chargeCQ:     mock.NewInstallmentChargeConnQueryer(t),
+		outboxTx:     mock.NewOutboxTxQueryer(t),
+		contractTx:   mock.NewContractTxQueryer(t),
+		contractCQ:   mock.NewContractConnQueryer(t),
+		attemptTx:    mock.NewPaymentAttemptTxQueryer(t),
+		attemptCQ:    mock.NewPaymentAttemptConnQueryer(t),
+		installTx:    mock.NewInstallmentTxQueryer(t),
+		chargeTx:     mock.NewInstallmentChargeTxQueryer(t),
+		contracts:    &fakeContractCreator{},
 		decisions: &fakeDecisionCreator{
 			revalidateOutput: decisionuc.RevalidateCheckoutOfferOutput{StillHonorable: true},
 		},
@@ -286,12 +329,52 @@ func newHarness(t *testing.T) *harness {
 		profileID:          model.ExternalCustomerID(uuid.New()),
 		merchantPID:        model.MerchantProfileID(uuid.New()),
 		merchantID:         model.ExternalMerchantID(uuid.New()),
-		storeID:            model.ExternalOnlineStoreID(uuid.New()),
+		storeID:            model.ExternalOutletID(uuid.New()),
+		branchID:           model.MerchantOutletID(uuid.New()),
 	}
 
 	h.confirmationAttemptID = model.ConfirmationAttemptID(uuid.New())
 	h.idGenerator = mock.NewIdentifierGenerator(t)
 	h.idGenerator.EXPECT().Generate().Return(h.confirmationAttemptID.String()).Maybe()
+
+	// Replay/conflict paths resolve the request outlet before comparing terms.
+	h.branchTx.EXPECT().
+		GetByID(testifymock.Anything, h.branchID).
+		Return(model.MerchantOutlet{
+			ID:                 h.branchID,
+			MerchantProfileID:  h.merchantPID,
+			ExternalMerchantID: h.merchantID,
+			ExternalOutletID:   h.storeID,
+			Status:             model.ActiveOutletStatus,
+		}, nil).
+		Maybe()
+	h.branchCQ.EXPECT().
+		GetByOutletID(testifymock.Anything, h.storeID).
+		Return(model.MerchantOutlet{
+			ID:                 h.branchID,
+			MerchantProfileID:  h.merchantPID,
+			ExternalMerchantID: h.merchantID,
+			Status:             model.ActiveOutletStatus,
+		}, nil).
+		Maybe()
+	h.branchCQ.EXPECT().
+		GetByID(testifymock.Anything, h.branchID).
+		Return(model.MerchantOutlet{
+			ID:                 h.branchID,
+			MerchantProfileID:  h.merchantPID,
+			ExternalMerchantID: h.merchantID,
+			ExternalOutletID:   h.storeID,
+			Status:             model.ActiveOutletStatus,
+		}, nil).
+		Maybe()
+
+	h.branchTx.EXPECT().LockByID(testifymock.Anything, h.branchID).Return(model.MerchantOutlet{
+		ID: h.branchID, MerchantProfileID: h.merchantPID, ExternalMerchantID: h.merchantID,
+		ExternalOutletID: h.storeID, Status: model.ActiveOutletStatus,
+	}, nil).Maybe()
+	h.merchantTx.EXPECT().LockByID(testifymock.Anything, h.merchantPID).Return(model.MerchantProfile{
+		ID: h.merchantPID, ExternalMerchantID: h.merchantID, Status: model.ActiveMerchantStatus, Jurisdiction: model.IRJurisdiction,
+	}, nil).Maybe()
 
 	jurisdictions, err := domaincapability.NewJurisdictions([]model.Jurisdiction{model.IRJurisdiction})
 	if err != nil {
@@ -304,7 +387,7 @@ func newHarness(t *testing.T) *harness {
 
 	sessionRepo := mock.NewCheckoutSession(t)
 	merchantRepo := mock.NewMerchantProfile(t)
-	branchRepo := mock.NewMerchantBranchProfile(t)
+	branchRepo := mock.NewMerchantOutlet(t)
 	customerRepo := mock.NewCustomerProfile(t)
 	decisionRepo := mock.NewDecision(t)
 	outboxRepo := mock.NewOutbox(t)
@@ -317,38 +400,51 @@ func newHarness(t *testing.T) *harness {
 	sessionRepo.EXPECT().Conn(h.conn).Return(h.sessionCQ).Maybe()
 	merchantRepo.EXPECT().Tx(h.tx).Return(h.merchantTx).Maybe()
 	merchantRepo.EXPECT().Conn(h.conn).Return(h.merchantCQ).Maybe()
-	// Default product provisioning: pay-in-four only. Monthly stays off so
-	// CreatePartner on_create still prepares the immutable Decision unless a
-	// test opts into dual-product selection.
-	h.merchantCQ.EXPECT().
-		IsCreditKindEnabled(testifymock.Anything, testifymock.Anything, model.PayInInstallmentsCreditKind).
-		Return(true, nil).
+	// Partner Create admission peeks session existence on Conn before the write Tx.
+	// Merchant profile Conn peeks are registered per-test (expectActiveMerchant /
+	// conflict recovery) so GetPartnerStatus Once expectations stay exclusive.
+	h.sessionCQ.EXPECT().
+		GetByMerchantIdempotencyKey(testifymock.Anything, testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(_ context.Context, _ model.MerchantProfileID, _ string) (model.CheckoutSession, error) {
+			if h.peekKeyMissesRemaining > 0 {
+				h.peekKeyMissesRemaining--
+				return model.CheckoutSession{}, cerr.ResourceNotFound(errors.New("no attempt for key"))
+			}
+
+			if h.peekSessionByKey != nil {
+				return *h.peekSessionByKey, nil
+			}
+
+			return model.CheckoutSession{}, cerr.ResourceNotFound(errors.New("no attempt for key"))
+		}).
 		Maybe()
-	h.merchantCQ.EXPECT().
-		IsCreditKindEnabled(testifymock.Anything, testifymock.Anything, model.PayNextMonthCreditKind).
-		Return(false, nil).
-		Maybe()
-	h.merchantTx.EXPECT().
-		IsCreditKindEnabled(testifymock.Anything, testifymock.Anything, model.PayInInstallmentsCreditKind).
-		Return(true, nil).
-		Maybe()
-	h.merchantTx.EXPECT().
-		IsCreditKindEnabled(testifymock.Anything, testifymock.Anything, model.PayNextMonthCreditKind).
-		Return(false, nil).
+	h.sessionCQ.EXPECT().
+		GetByMerchantOrderID(testifymock.Anything, testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(_ context.Context, _ model.MerchantProfileID, _ string) (model.CheckoutSession, error) {
+			if h.peekSessionByOrder != nil {
+				return *h.peekSessionByOrder, nil
+			}
+
+			return model.CheckoutSession{}, cerr.ResourceNotFound(errors.New("no order attempt"))
+		}).
 		Maybe()
 	branchRepo.EXPECT().Tx(h.tx).Return(h.branchTx).Maybe()
 	branchRepo.EXPECT().Conn(h.conn).Return(h.branchCQ).Maybe()
 	h.branchCQ.EXPECT().
 		GetByID(testifymock.Anything, testifymock.Anything).
-		Return(model.MerchantBranchProfile{
-			Status: model.ActiveMerchantBranchStatus,
+		Return(model.MerchantOutlet{
+			Status: model.ActiveOutletStatus,
 		}, nil).
 		Maybe()
 	customerRepo.EXPECT().Tx(h.tx).Return(h.customerTx).Maybe()
 	customerRepo.EXPECT().Conn(h.conn).Return(h.customerCQ).Maybe()
-	h.installCQ.EXPECT().
+	h.installTx.EXPECT().
 		ListDueUnpaidByCustomerID(testifymock.Anything, testifymock.Anything, testifymock.Anything).
 		Return(nil, nil).
+		Maybe()
+	h.installTx.EXPECT().
+		HasDueUnpaidForCreditOwner(testifymock.Anything, testifymock.Anything, testifymock.Anything).
+		Return(false, nil).
 		Maybe()
 	decisionRepo.EXPECT().Conn(h.conn).Return(h.decisionCQ).Maybe()
 	decisionRepo.EXPECT().Tx(h.tx).Return(h.decisionTx).Maybe()
@@ -413,28 +509,28 @@ func newHarness(t *testing.T) *harness {
 
 	checkoutObserver := newAllowAllCheckoutObserver(t)
 
-	creditAccountRepo := &harnessCreditAccountRepo{conn: mock.NewCreditAccountConnQueryer(t)}
+	creditAccountRepo := mock.NewCreditAccount(t)
+	accountPreviewQ := mock.NewCreditAccountProductTxQueryer(t)
+	accountPreviewQ.EXPECT().GetByCustomerIDCurrencyAndKind(testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything).
+		Return(model.CreditAccount{}, cerr.ResourceNotFound(nil)).Maybe()
+	accountPreviewQ.EXPECT().HasUnpaidMonthlyCycleBefore(testifymock.Anything, testifymock.Anything, testifymock.Anything, testifymock.Anything).
+		Return(false, nil).Maybe()
+	creditAccountRepo.EXPECT().Tx(h.tx).Return(accountPreviewQ).Maybe()
 
-	policyAssignmentRepo := mock.NewPolicyAssignment(t)
-	h.policyAssignmentCQ = mock.NewPolicyAssignmentConnQueryer(t)
-	policyAssignmentRepo.EXPECT().Conn(h.conn).Return(h.policyAssignmentCQ).Maybe()
-	// Ordinary customers have no trusted assignment; preview falls back to catalog default (v1).
-	h.policyAssignmentCQ.EXPECT().
-		GetActive(
-			testifymock.Anything,
-			model.CustomerPolicySubjectType,
-			testifymock.Anything,
-			model.CheckoutPolicyFamily,
-			testifymock.Anything,
-		).
-		Return(model.PolicyAssignment{}, cerr.ResourceNotFound(nil)).
-		Maybe()
+	// Checkout policy calls use the same mandatory runtime in fixtures.
+	managedRuntime := managedpolicyfixture.NewRuntime(
+		t,
+		adapterclock.NewFixed(now, time.UTC),
+		managedpolicyfixture.WithCheckout(checkoutPolicies, checkoutcatalog.DefaultRef()),
+		managedpolicyfixture.WithCollections(time.UTC),
+	)
 
 	h.uc = &UseCase{
+		managedRuntime:             managedRuntime,
 		pool:                       h.pool,
 		checkoutSession:            sessionRepo,
 		merchantProfile:            merchantRepo,
-		merchantBranchProfile:      branchRepo,
+		merchantOutlet:             branchRepo,
 		customerProfile:            customerRepo,
 		creditAccount:              creditAccountRepo,
 		contract:                   contractRepo,
@@ -444,7 +540,6 @@ func newHarness(t *testing.T) *harness {
 		decisionRepo:               decisionRepo,
 		checkoutDecisionAllocation: allocationRepo,
 		checkoutPolicies:           checkoutPolicies,
-		policyAssignment:           policyAssignmentRepo,
 		decision:                   h.decisions,
 		contractUC:                 h.contracts,
 		lifecycle:                  lifecycle,
@@ -461,9 +556,19 @@ func newHarness(t *testing.T) *harness {
 		phoneCanonicalizer:         h.phoneCanonicalizer,
 		otp:                        h.otpUC,
 		otpTemplateID:              testOTPTemplateID,
+		reference:                  allowCheckoutReference{},
+		versions:                   merchantversions.New(),
 		idGenerator:                h.idGenerator,
 		observer:                   checkoutObserver,
+		purchaseGate:               purchasegate.AllowAll{},
 	}
+
+	// Hosted preview reads customer, merchant, outlet and account facts in one snapshot.
+	h.conn.EXPECT().ReadSnapshot(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, h.tx)
+		}).
+		Maybe()
 
 	installHarnessSaga(h)
 
@@ -555,31 +660,21 @@ func (h *harness) installDefaultCoreCollaborators() {
 		Maybe()
 }
 
-// expectPool registers connCalls Pool.Conn invocations that never open a
-// transaction plus txCalls Pool.Conn invocations that immediately open one.
-
-// expectSelectedCreditKindForStart expects Hosted START's read that the Partner
-// selection already recorded a credit kind.
-func (h *harness) expectSelectedCreditKindForStart(session model.CheckoutSession) {
+// expectExternalConfirmPreflight expects the session read preceding OTP
+// consumption. The harness already provides a read-only customer-profile
+// lookup; security regression tests can override the CRS response explicitly.
+func (h *harness) expectExternalConfirmPreflight(session model.CheckoutSession) {
 	h.t.Helper()
 
-	require.True(h.t, session.CreditKind.IsValid())
 	h.sessionCQ.EXPECT().
 		GetByPublicToken(h.ctx, h.publicToken).
 		Return(session, nil).
 		Once()
+
 }
 
-// expectStartExternalPrepareLoad expects Hosted START's selected-kind probe.
-// Offer preparation reuses that loaded session (no second GetByPublicToken).
-func (h *harness) expectStartExternalPrepareLoad() {
-	h.t.Helper()
-
-	prepared := h.session(func(s *model.CheckoutSession) {
-		s.CreditKind = model.PayInInstallmentsCreditKind
-	})
-	h.expectSelectedCreditKindForStart(prepared)
-}
+// expectPool registers connCalls Pool.Conn invocations that never open a
+// transaction plus txCalls Pool.Conn invocations that immediately open one.
 
 func (h *harness) expectPool(connCalls int, txCalls int) {
 	h.t.Helper()
@@ -617,20 +712,20 @@ func (h *harness) session(mods ...func(*model.CheckoutSession)) model.CheckoutSe
 		PublicToken:             h.publicToken,
 		Origin:                  model.ExternalPartnerCheckoutSessionOrigin,
 		MerchantProfileID:       h.merchantPID,
-		ExternalOnlineStoreID:   h.storeID,
+		MerchantOutletID:        h.branchID,
 		MerchantOrderID:         "order-1",
 		IdempotencyKey:          "order-1",
 		CustomerReference:       "cust-1",
 		CustomerPhoneCiphertext: &phoneCiphertext,
 		CustomerPhoneKeyID:      &phoneKeyID,
-		OfferPreparationMode:    model.OfferPreparationOnCreate,
 		CustomerID:              &customerID,
 		ReturnDestination:       "storefront",
 		ReturnURL:               "https://shop.example/return",
 		MerchantState:           "cart-42",
 		RequestedAmountMinor:    150000000,
 		Currency:                model.IRRCurrency,
-		CreditKind:              model.PayInInstallmentsCreditKind,
+		PurchaseChannel:         model.OnlinePurchaseChannel,
+		SelectedCreditKind:      model.PayInInstallmentsCreditKind,
 		Status:                  model.OpenCheckoutSessionStatus,
 		DecisionID:              &decisionID,
 		EvaluationGeneration:    1,
@@ -885,13 +980,6 @@ func (h *harness) expectOTPContinuationDepsWithAttempt(
 	h.attemptTx.EXPECT().LockByIDWithItems(h.ctx, attempt.ID).Return(attempt, nil).Once()
 }
 
-func (h *harness) startExternalInput(generation int) StartExternalInput {
-	return StartExternalInput{
-		Token:                h.publicToken,
-		EvaluationGeneration: generation,
-	}
-}
-
 func (h *harness) approvedDecisionExpiresAt() time.Time {
 	return h.now.Add(time.Hour)
 }
@@ -1022,9 +1110,9 @@ func (h *harness) expectPreparedExternalOfferReload(session model.CheckoutSessio
 	h.expectProjectApprovedOffer(session)
 }
 
-// expectExternalOfferPreparation expects Identity bind + Decision evaluate.
-// Used by SelectCreditKind / deferred START paths that still prepare offers.
-func (h *harness) expectExternalOfferPreparation(unbound, bound, linked model.CheckoutSession) {
+// expectExternalSelectionOffer expects Identity bind + Decision evaluate after
+// customer credit-kind selection.
+func (h *harness) expectExternalSelectionOffer(unbound, bound, linked model.CheckoutSession) {
 	h.t.Helper()
 
 	h.setApprovedDecisionCreateOutput()
@@ -1046,4 +1134,57 @@ func (h *harness) expectPartnerCreateCustomerBind(unbound, bound model.CheckoutS
 	h.t.Helper()
 
 	h.expectExternalBind(unbound, bound)
+}
+
+// allowCheckoutReference admits Partner new-checkout origination in unit tests.
+type allowCheckoutReference struct{}
+
+func (allowCheckoutReference) GetMerchant(
+	_ context.Context,
+	merchantID model.ExternalMerchantID,
+) (extmerchant.MerchantRef, error) {
+	return extmerchant.MerchantRef{
+		MerchantID:       merchantID,
+		TradeName:        "test",
+		CommercialStatus: extmerchant.OperationalStatusActive,
+		AggregateVersion: 1,
+	}, nil
+}
+
+func (allowCheckoutReference) GetOutlet(
+	_ context.Context,
+	merchantID model.ExternalMerchantID,
+	outletID model.ExternalOutletID,
+) (extmerchant.OutletRef, error) {
+	return extmerchant.OutletRef{
+		OutletID:         outletID,
+		MerchantID:       merchantID,
+		DisplayName:      "test",
+		Status:           extmerchant.OperationalStatusActive,
+		AggregateVersion: 1,
+		Presences:        []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
+		Versions: extmerchant.ReferenceVersions{
+			MerchantAggregateVersion: 1,
+			OutletAggregateVersion:   1,
+		},
+	}, nil
+}
+
+func (allowCheckoutReference) ListMerchantOutlets(
+	context.Context,
+	model.ExternalMerchantID,
+	uint32,
+	string,
+) (extmerchant.ListOutletsResult, error) {
+	return extmerchant.ListOutletsResult{}, nil
+}
+
+func (h *harness) expectHostedPreviewMerchant() {
+	h.t.Helper()
+
+	h.merchantTx.EXPECT().GetByID(h.ctx, h.merchantPID).
+		Return(model.MerchantProfile{
+			ID: h.merchantPID, ExternalMerchantID: h.merchantID, Status: model.ActiveMerchantStatus,
+			Jurisdiction: model.IRJurisdiction, Currencies: []model.Currency{model.IRRCurrency},
+		}, nil).Once()
 }

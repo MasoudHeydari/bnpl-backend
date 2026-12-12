@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package parstis.merchant.reference.v1;
+
+option go_package = "github.com/parstis/bnpl-backend/gen/proto/merchant/reference/v1;referencev1";
+
+// Private, read-only service; not a human workspace resolver.
+service MerchantReferenceService {
+  rpc GetMerchant(GetMerchantRequest) returns (MerchantReference);
+  rpc GetOutlet(GetOutletRequest) returns (OutletReference);
+  rpc ListMerchantOutlets(ListMerchantOutletsRequest) returns (ListMerchantOutletsResponse);
+}
+
+message GetMerchantRequest {string merchant_id = 1;}
+
+message GetOutletRequest {
+  string merchant_id = 1;
+  string outlet_id = 2;
+}
+
+message ListMerchantOutletsRequest {
+  string merchant_id = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListMerchantOutletsResponse {
+  repeated OutletReference outlets = 1;
+  string next_page_token = 2;
+}
+
+enum OperationalStatus {
+  OPERATIONAL_STATUS_UNSPECIFIED = 0;
+  OPERATIONAL_STATUS_INACTIVE = 1;
+  OPERATIONAL_STATUS_ACTIVE = 2;
+  OPERATIONAL_STATUS_SUSPENDED = 3;
+  OPERATIONAL_STATUS_CLOSED = 4;
+}
+
+enum OutletPresence {
+  OUTLET_PRESENCE_UNSPECIFIED = 0;
+  OUTLET_PRESENCE_PHYSICAL = 1;
+  OUTLET_PRESENCE_VIRTUAL = 2;
+}
+
+message MerchantReference {
+  string merchant_id = 1;
+  string trade_name = 2;
+  OperationalStatus commercial_status = 3;
+  int64 aggregate_version = 4;
+  // Legal Agreement generation requires authority-verified values. Older
+  // endpoints may omit them; BNPL then rejects new legal issuance.
+  string legal_name = 5;
+  string registration_id = 6;
+}
+
+message OutletReference {
+  string outlet_id = 1;
+  string merchant_id = 2;
+  string display_name = 3;
+  OperationalStatus status = 5;
+  // Only Merchant-owned admission predicates. Not a Terminal, credential, or payment decision.
+  BnplOutletAccess bnpl = 7;
+  int64 aggregate_version = 8;
+  repeated OutletPresence presences = 9;
+  bool order_preparation_only = 10;
+}
+
+message BnplOutletAccess {
+  bool terminal_setup_allowed = 1;
+  bool new_checkout_allowed = 2;
+  // Stable lower snake_case codes. No PII or free-form errors.
+  repeated string blockers = 3;
+  BnplAccessVersions versions = 4;
+}
+
+// Read coherently with the predicates; none of these counters is owner_version.
+message BnplAccessVersions {
+  int64 merchant_aggregate_version = 1;
+  int64 outlet_aggregate_version = 2;
+  // Zero only when no BNPL participation exists; positive once created.
+  int64 participation_aggregate_version = 3;
+}

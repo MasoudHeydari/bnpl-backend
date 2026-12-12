@@ -74,10 +74,10 @@ func (q connQueryer) GetByContractID(
 
 func (q connQueryer) GetReturnDestination(
 	ctx context.Context,
-	merchantID model.ExternalMerchantID,
+	outletID model.MerchantOutletID,
 	destinationName string,
 ) (model.MerchantReturnDestination, error) {
-	return GetReturnDestination(ctx, q.Conn, merchantID, destinationName)
+	return GetReturnDestination(ctx, q.Conn, outletID, destinationName)
 }
 
 type txQueryer struct {
@@ -125,10 +125,10 @@ func (q txQueryer) GetByContractID(
 
 func (q txQueryer) GetReturnDestination(
 	ctx context.Context,
-	merchantID model.ExternalMerchantID,
+	outletID model.MerchantOutletID,
 	destinationName string,
 ) (model.MerchantReturnDestination, error) {
-	return GetReturnDestination(ctx, q.Tx, merchantID, destinationName)
+	return GetReturnDestination(ctx, q.Tx, outletID, destinationName)
 }
 
 func (q txQueryer) LockByID(
@@ -164,8 +164,9 @@ func (q txQueryer) LockByMerchantOrderID(
 func (q txQueryer) Create(
 	ctx context.Context,
 	merchantProfileID model.MerchantProfileID,
-	merchantBranchProfileID model.MerchantBranchProfileID,
-	onlineStoreID model.ExternalOnlineStoreID,
+	merchantOutletID model.MerchantOutletID,
+	purchaseChannel model.PurchaseChannel,
+	merchantTerminalID *model.MerchantTerminalID,
 	merchantOrderID string,
 	idempotencyKey string,
 	publicToken model.CheckoutSessionToken,
@@ -173,7 +174,7 @@ func (q txQueryer) Create(
 	customerReference string,
 	customerPhoneCiphertext *string,
 	customerPhoneKeyID *string,
-	offerPreparationMode model.OfferPreparationMode,
+	preferredCreditKind model.CreditKind,
 	customerID *model.CustomerID,
 	returnDestination string,
 	returnURL string,
@@ -189,8 +190,9 @@ func (q txQueryer) Create(
 		ctx,
 		q.Tx,
 		merchantProfileID,
-		merchantBranchProfileID,
-		onlineStoreID,
+		merchantOutletID,
+		purchaseChannel,
+		merchantTerminalID,
 		merchantOrderID,
 		idempotencyKey,
 		publicToken,
@@ -198,7 +200,7 @@ func (q txQueryer) Create(
 		customerReference,
 		customerPhoneCiphertext,
 		customerPhoneKeyID,
-		offerPreparationMode,
+		preferredCreditKind,
 		customerID,
 		returnDestination,
 		returnURL,
@@ -206,6 +208,43 @@ func (q txQueryer) Create(
 		requestedAmountMinor,
 		currency,
 		status,
+		expiresAt,
+		createdAt,
+		updatedAt,
+	)
+}
+
+func (q txQueryer) CreateFromPaymentLink(
+	ctx context.Context,
+	merchantProfileID model.MerchantProfileID,
+	merchantOutletID model.MerchantOutletID,
+	paymentLinkID model.MerchantPaymentLinkID,
+	merchantOrderID string,
+	idempotencyKey string,
+	publicToken model.CheckoutSessionToken,
+	customerID model.CustomerID,
+	returnDestination string,
+	returnURL string,
+	requestedAmountMinor uint64,
+	currency model.Currency,
+	expiresAt time.Time,
+	createdAt time.Time,
+	updatedAt time.Time,
+) (model.CheckoutSession, error) {
+	return CreateFromPaymentLink(
+		ctx,
+		q.Tx,
+		merchantProfileID,
+		merchantOutletID,
+		paymentLinkID,
+		merchantOrderID,
+		idempotencyKey,
+		publicToken,
+		customerID,
+		returnDestination,
+		returnURL,
+		requestedAmountMinor,
+		currency,
 		expiresAt,
 		createdAt,
 		updatedAt,
@@ -246,13 +285,21 @@ func (q txQueryer) MarkVerifyPending(
 	)
 }
 
-func (q txQueryer) MarkVerifiedByMerchant(
+func (q txQueryer) MarkCompletedByMerchant(
 	ctx context.Context,
 	id model.CheckoutSessionID,
 	terminalID model.MerchantTerminalID,
-	verifiedAt time.Time,
+	completedAt time.Time,
 ) (model.CheckoutSession, error) {
-	return MarkVerifiedByMerchant(ctx, q.Tx, id, terminalID, verifiedAt)
+	return MarkCompletedByMerchant(ctx, q.Tx, id, terminalID, completedAt)
+}
+
+func (q txQueryer) MarkCompletedAutomatic(
+	ctx context.Context,
+	id model.CheckoutSessionID,
+	completedAt time.Time,
+) (model.CheckoutSession, error) {
+	return MarkCompletedAutomatic(ctx, q.Tx, id, completedAt)
 }
 
 func (q txQueryer) MarkCancellationPending(
@@ -450,6 +497,7 @@ func (q txQueryer) BumpEvaluationGenerationCAS(
 
 func (q txQueryer) UpsertReturnDestination(
 	ctx context.Context,
+	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
 	destinationName string,
 	returnURL string,
@@ -459,6 +507,7 @@ func (q txQueryer) UpsertReturnDestination(
 	return UpsertReturnDestination(
 		ctx,
 		q.Tx,
+		outletID,
 		merchantID,
 		destinationName,
 		returnURL,
@@ -469,10 +518,10 @@ func (q txQueryer) UpsertReturnDestination(
 
 var _ repo.CheckoutSessionCreditKindTxQueryer = (*txQueryer)(nil)
 
-// ReplaceCreditKindAndInvalidateEvaluation stores a first credit-kind selection
-// or replaces a prior selection under optimistic concurrency. The caller must
-// hold the checkout row lock in the same transaction.
-func (q txQueryer) ReplaceCreditKindAndInvalidateEvaluation(
+// ReplaceSelectedCreditKindAndInvalidateEvaluation stores a first credit-kind
+// selection or replaces a prior selection under optimistic concurrency. The
+// caller must hold the checkout row lock in the same transaction.
+func (q txQueryer) ReplaceSelectedCreditKindAndInvalidateEvaluation(
 	ctx context.Context,
 	id model.CheckoutSessionID,
 	kind model.CreditKind,
@@ -480,13 +529,29 @@ func (q txQueryer) ReplaceCreditKindAndInvalidateEvaluation(
 	expectedDecisionID *model.DecisionID,
 	now time.Time,
 ) (model.CheckoutSession, error) {
-	return ReplaceCreditKindAndInvalidateEvaluation(
+	return ReplaceSelectedCreditKindAndInvalidateEvaluation(
 		ctx,
 		q.Tx,
 		id,
 		kind,
 		expectedGeneration,
 		expectedDecisionID,
+		now,
+	)
+}
+
+// SetPreferredCreditKind records or clears the advisory merchant preference.
+func (q txQueryer) SetPreferredCreditKind(
+	ctx context.Context,
+	id model.CheckoutSessionID,
+	kind model.CreditKind,
+	now time.Time,
+) (model.CheckoutSession, error) {
+	return SetPreferredCreditKind(
+		ctx,
+		q.Tx,
+		id,
+		kind,
 		now,
 	)
 }

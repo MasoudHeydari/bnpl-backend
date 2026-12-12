@@ -14,6 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
+	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
+
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
@@ -49,16 +52,21 @@ func TestCreditDebitedNotification_OutboxAtomicWithExposure(t *testing.T) {
 	baseline = rewriteActivationFixtureSchemaSQL(baseline, schema)
 	_, err = pool.Pool.Exec(ctx, baseline)
 	require.NoError(t, err)
+	_, err = pool.Pool.Exec(ctx, financingplanfixture.SeedSQL)
+	require.NoError(t, err)
+	_, err = pool.Pool.Exec(ctx, agreementfixture.SeedTemplateSQL)
+	require.NoError(t, err)
 
 	customerID := uuid.New()
 	externalCustomerID := uuid.New()
 	merchantID := uuid.New()
 	externalMerchantID := uuid.New()
-	branchID := uuid.New()
+	outletID := uuid.New()
 	accountID := uuid.New()
 	decisionID := uuid.New()
 	contractID := uuid.New()
 	sessionID := uuid.New()
+	agreementID := uuid.New()
 	now := time.Now().UTC().Truncate(time.Second)
 
 	mustExec := func(sql string, args ...any) {
@@ -68,8 +76,11 @@ func TestCreditDebitedNotification_OutboxAtomicWithExposure(t *testing.T) {
 	}
 
 	mustExec(
-		`INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,jurisdiction,status)
-VALUES($1,$2,$3,'IR','active')`,
+		`WITH created_credit_owner AS (
+  INSERT INTO credit_owners(national_code) VALUES (lpad((floor(random()*10000000000)::bigint)::text,10,'0'))
+  RETURNING id
+) INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+SELECT $1,$2,$3,id,'IR','active' FROM created_credit_owner`,
 		customerID, uuid.New(), externalCustomerID,
 	)
 	mustExec(
@@ -77,11 +88,12 @@ VALUES($1,$2,$3,'IR','active')`,
 VALUES($1,$2,'test','active','low',12,'IR')`,
 		merchantID, externalMerchantID,
 	)
+	mustExec(agreementfixture.InsertMerchantAgreementSQL, merchantID, agreementID)
 	mustExec(
-		`INSERT INTO merchant_branch_profiles(
-id,external_merchant_id,external_branch_id,branch_type,status,jurisdiction,offer_preparation_mode
-) VALUES($1,$2,$3,'online','active','IR','on_start')`,
-		branchID, externalMerchantID, uuid.New(),
+		`INSERT INTO merchant_outlets(
+id,merchant_profile_id,external_merchant_id,external_outlet_id,status,presences,jurisdiction
+) VALUES($1,$2,$3,$4,'active','["VIRTUAL"]','IR')`,
+		outletID, merchantID, externalMerchantID, uuid.New(),
 	)
 	mustExec(
 		`INSERT INTO decisions(
@@ -97,25 +109,27 @@ id,customer_id,currency,credit_kind,limit_amount_minor,exposure_amount_minor,sta
 	)
 	mustExec(
 		`INSERT INTO contracts(
-id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,currency,
+id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,
+purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,
+agreement_id,agreement_template_id,agreement_template_version,currency,
 requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,
 remaining_principal_amount_minor,status,expires_at,activated_at
-) VALUES($1,$2,$3,$4,$5,$6,'IRR',100,100,1,0,100,'active',$7,$8)`,
-		contractID, decisionID, uuid.NewString(), customerID, accountID, merchantID, now.Add(time.Hour), now,
+) VALUES($1,$2,$3,$4,$5,$6,'online','pay_next_month','b2222222-2222-4222-8222-222222222302','pay_next_month',$7,'a1111111-1111-4111-8111-111111111101',1,'IRR',100,100,1,0,100,'active',$8,$9)`,
+		contractID, decisionID, uuid.NewString(), customerID, accountID, merchantID, agreementID, now.Add(time.Hour), now,
 	)
 	publicToken := "cs_" + strings.Repeat("a", 64)
 	verifyDeadline := now.Add(30 * time.Minute)
 	mustExec(
 		`INSERT INTO checkout_sessions(
-id,public_token,origin,merchant_profile_id,merchant_branch_profile_id,external_online_store_id,
-idempotency_key,merchant_order_id,offer_preparation_mode,customer_id,return_destination,return_url,
-requested_amount_minor,currency,status,decision_id,contract_id,expires_at,credit_kind,
+id,public_token,origin,merchant_profile_id,merchant_outlet_id,purchase_channel,
+idempotency_key,merchant_order_id,customer_id,return_destination,return_url,
+requested_amount_minor,currency,status,decision_id,contract_id,expires_at,selected_credit_kind,
 verification_pending_at,verification_deadline_at,verification_policy_version
 ) VALUES(
-$1,$2,'internal',$3,$4,$5,$6,$7,'on_start',$8,'default','https://merchant.example/return',
-100,'IRR','verify_pending',$9,$10,$11,'pay_next_month',$12,$13,'v1'
+$1,$2,'internal',$3,$4,'online',$5,$6,$7,'default','https://merchant.example/return',
+100,'IRR','verify_pending',$8,$9,$10,'pay_next_month',$11,$12,'v1'
 )`,
-		sessionID, publicToken, merchantID, branchID, uuid.New(), uuid.NewString(), uuid.NewString(),
+		sessionID, publicToken, merchantID, outletID, uuid.NewString(), uuid.NewString(),
 		customerID, decisionID, contractID, now.Add(time.Hour), now, verifyDeadline,
 	)
 

@@ -43,8 +43,12 @@ func StatusCode(code cerr.Code) int {
 	case cerr.CodeForbidden:
 		return http.StatusForbidden
 
-	case cerr.CodeServiceUnavailable:
+	case cerr.CodeServiceUnavailable,
+		cerr.CodePDFRendererUnavailable:
 		return http.StatusServiceUnavailable
+
+	case cerr.CodeUnsupportedMediaType:
+		return http.StatusUnsupportedMediaType
 
 	case cerr.CodePayloadTooLarge:
 		return http.StatusRequestEntityTooLarge

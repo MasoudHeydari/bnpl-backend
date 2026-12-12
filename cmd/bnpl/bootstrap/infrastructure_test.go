@@ -89,10 +89,13 @@ func noopTestConfig() *config.Config {
 					{ID: "m1", Secret: model.NewSecret("dGVzdC1tZXJjaGFudC1hdXRoLWlzc3VhbmNlLWtleSE=")},
 				},
 			},
-			PolicyAssignment: config.PolicyAssignment{
-				MobileHashPepperKeys: config.KeyEntries{
-					{ID: "v1", Secret: model.NewSecret("test-policy-assignment-mobile-hash-pepper-32b")},
+			MerchantPaymentLink: config.MerchantPaymentLink{
+				Rotation: config.MerchantPaymentLinkRotation{
+					DefaultGracePeriod: time.Hour,
+					MaxGracePeriod:     24 * time.Hour,
 				},
+				IssuanceDeliveryTTL: 24 * time.Hour,
+				ExpireBatchSize:     100,
 			},
 		},
 		Infrastructure: config.Infrastructure{
@@ -125,6 +128,12 @@ func noopTestConfig() *config.Config {
 			},
 			CircuitBreaker: config.CircuitBreaker{
 				Provider: circuitbreaker.NoopProvider,
+			},
+			Renderer: config.Renderer{
+				Provider: "gotenberg",
+				Gotenberg: config.RendererGotenberg{
+					BaseURL: "http://gotenberg:3000",
+				},
 			},
 			Task: config.Task{
 				Provider: taskadapter.NoopProvider,

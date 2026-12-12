@@ -11,7 +11,7 @@
 
 services:
   bnpl:
-    image: registry.hamdocker.ir/parstis-technology/bnpl-backend:v0.1.0-development
+    image: registry.hamdocker.ir/parstis-technology/bnpl-backend:v0.1.0-development-alloy
     environment:
       CONFIG_FILE: "configs/runtime.yaml"
       APP_ENVIRONMENT: "development"
@@ -78,10 +78,21 @@ services:
       MERCHANT_TERMINAL_ROTATION_DEFAULT_GRACE_PERIOD: "24h"
       MERCHANT_TERMINAL_ROTATION_MAX_GRACE_PERIOD: "168h"
       MERCHANT_TERMINAL_ISSUANCE_DELIVERY_TTL: "24h"
-      POLICY_ASSIGNMENT_MOBILE_HASH_ACTIVE_PEPPER_KEY_ID: "v1"
-      POLICY_ASSIGNMENT_MOBILE_HASH_PEPPER_KEYS: "v1:dev-only-policy-assignment-mobile-hash-pepper-32b"
       MERCHANT_TERMINAL_ISSUANCE_ENCRYPTION_ACTIVE_KEY_ID: "dev1"
       MERCHANT_TERMINAL_ISSUANCE_ENCRYPTION_KEYS: "dev1:ZGV2LW9ubHktbWVyY2hhbnQtYXV0aC1pc3N1YW5jZSE="
+      MERCHANT_PAYMENT_LINK_ROTATION_DEFAULT_GRACE_PERIOD: "1h"
+      MERCHANT_PAYMENT_LINK_ROTATION_MAX_GRACE_PERIOD: "24h"
+      MERCHANT_PAYMENT_LINK_ISSUANCE_DELIVERY_TTL: "24h"
+      MERCHANT_PAYMENT_LINK_EXPIRE_BATCH_SIZE: "100"
+      # Development may keep resolve rate limit off with CACHE_PROVIDER=noop.
+      # Production requires enabled=true, Redis and a Gateway-proven client counter.
+      MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_ENABLED: "false"
+      MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_REQUESTS_PER_WINDOW: "60"
+      MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_WINDOW: "1m"
+      MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_CLIENT_ENABLED: "false"
+      MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_CLIENT_REQUESTS_PER_WINDOW: "120"
+      MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_CLIENT_WINDOW: "1m"
+      MERCHANT_PAYMENT_LINK_RESOLVE_RATE_LIMIT_TRUSTED_PROXY_PROOF: ""
       MIGRATIONS_FILES_DIR: "assets/db/migrations"
       MIGRATIONS_LOCK_TIMEOUT: "30s"
       OUTBOX_PUBLISHER_WORKER_ID: "local"
@@ -153,11 +164,29 @@ services:
       METRICS_HOST: "0.0.0.0"
       METRICS_PORT: "9090"
       METRICS_PATH: "/metrics"
+      TRACE_PROVIDER: "otel"
+      OTEL_SERVICE_NAME: "bnpl-service"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.parstis-technology-dpay-dev.svc:4317"
+      OTEL_EXPORTER_OTLP_INSECURE: "true"
+      OTEL_TRACES_SAMPLER: "parentbased_always_on"
+      OTEL_TRACES_SAMPLER_ARG: "1.0"
+      OTEL_EXPORTER_OTLP_TIMEOUT: "5000"
+      TRACE_SHUTDOWN_TIMEOUT: "5s"
+      TRACE_OTEL_TRUST_REMOTE_PARENT: "false"
       LOG_PROVIDER: "slog"
       LOG_LEVEL: "debug"
       LOG_FORMAT: "json"
-      ERROR_REPORTING_PROVIDER: "noop"
-      SENTRY_DSN: ""
+      # Pretty is independent of level; keep false so Alloy tails compact JSONL.
+      LOG_PRETTY_PRINT: "false"
+      LOG_FILE: "/var/log/services/bnpl-service/bnpl.jsonl"
+      # Edge Alloy → Central Alloy (not Loki directly).
+      ALLOY_PUSH_URL: "http://alloy.parstis-technology-dpay-dev.svc:3500/loki/api/v1/push"
+      # Unexpected errors/panics go through the core error-reporting port.
+      # DSN/release live in the Darkoob panel (see secrets.example); do not
+      # hardcode SENTRY_DSN here or an empty compose value will wipe the secret.
+      ERROR_REPORTING_PROVIDER: "sentry"
+      SENTRY_ENVIRONMENT: "development"
+      SENTRY_SAMPLE_RATE: "1.0"
       SENTRY_DEBUG: "false"
       HTTP_CLIENT_PROVIDER: "standard"
       HTTP_CLIENT_MAX_IN_FLIGHT: "50"
@@ -173,7 +202,9 @@ services:
       HTTP_CLIENT_MAX_CONNS_PER_HOST: "50"
       CACHE_PROVIDER: "noop"
       CACHE_REDIS_ADDR: "redis.parstis-technology-dpay-dev.svc:6379"
-      CACHE_REDIS_USERNAME: "CACHE_REDIS_PASSWORD=      CACHE_REDIS_DB=0"
+      CACHE_REDIS_USERNAME: ""
+      CACHE_REDIS_PASSWORD: ""
+      CACHE_REDIS_DB: "0"
       CACHE_REDIS_DIAL_TIMEOUT: "5s"
       CACHE_REDIS_READ_TIMEOUT: "3s"
       CACHE_REDIS_WRITE_TIMEOUT: "3s"
@@ -181,6 +212,16 @@ services:
       CACHE_REDIS_MIN_IDLE_CONNS: "1"
       OBJECT_STORAGE_PROVIDER: "noop"
       OBJECT_STORAGE_FILESYSTEM_ROOT_DIR: ".local/object-storage"
+      # Verified issuer identity is deployment-controlled. Empty values block only new legal issuance.
+      BNPL_AGREEMENT_ISSUER_ID: "${BNPL_AGREEMENT_ISSUER_ID:-}"
+      BNPL_AGREEMENT_ISSUER_LEGAL_NAME: "${BNPL_AGREEMENT_ISSUER_LEGAL_NAME:-}"
+      BNPL_AGREEMENT_ISSUER_REGISTRATION_ID: "${BNPL_AGREEMENT_ISSUER_REGISTRATION_ID:-}"
+      BNPL_AGREEMENT_ISSUER_REVISION: "${BNPL_AGREEMENT_ISSUER_REVISION:-}"
+      PDF_RENDERER_PROVIDER: "gotenberg"
+      PDF_GOTENBERG_BASE_URL: "http://gotenberg.parstis-technology-dpay-dev.svc:3000"
+      PDF_GOTENBERG_TIMEOUT: "30s"
+      PDF_GOTENBERG_MAX_CONCURRENT: "2"
+      PDF_GOTENBERG_MAX_BODY_BYTES: "8388608"
       MESSAGING_PROVIDER: "kafka"
       KAFKA_BROKER_1: "kafka.parstis-technology-dpay-dev.svc:29092"
       KAFKA_CLIENT_ID: "bnpl-backend"
@@ -193,6 +234,13 @@ services:
       KAFKA_TOPIC_INSTALLMENT_PAYMENT_RECONCILIATION_RESULTS: "financial.core.installment.payment.reconciliation.results.v1"
       KAFKA_TOPIC_INSTALLMENT_PAYMENT_RECONCILIATION_ACKNOWLEDGEMENTS: "bnpl.installment.payment.reconciliation.acknowledgements.v1"
       KAFKA_TOPIC_NOTIFICATION_SMS_REQUESTS: "notification.sms.requests"
+      KAFKA_TOPIC_MERCHANT_LIFECYCLE: "merchant.lifecycle.events.v1"
+      KAFKA_TOPIC_MERCHANT_OUTLET_LIFECYCLE: "merchant.outlet.lifecycle.events.v1"
+      KAFKA_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE: "merchant.business.line.participation.events.v1"
+      # Merchant consumer topics are ignored when EXTERNAL_MERCHANT_PROVIDER=noop.
+      KAFKA_CONSUMER_TOPIC_MERCHANT_LIFECYCLE: "merchant.lifecycle.events.v1"
+      KAFKA_CONSUMER_TOPIC_MERCHANT_OUTLET_LIFECYCLE: "merchant.outlet.lifecycle.events.v1"
+      KAFKA_CONSUMER_TOPIC_MERCHANT_PARTICIPATION_LIFECYCLE: "merchant.business.line.participation.events.v1"
       KAFKA_TOPIC_DOCUMENT_LIFECYCLE: "document.lifecycle.v1"
       KAFKA_TOPIC_DOCUMENT_OWNER_LIFECYCLE: "document.owner.lifecycle.v1"
       KAFKA_TOPIC_FINANCIAL_EVENTS: "financial.events.v1"
@@ -216,21 +264,21 @@ services:
       TASK_INPROCESS_MAX_CONCURRENT_RUNS: "64"
       TASK_TEMPORAL_ADDRESS: "temporal.parstis-technology-dpay-dev.svc:7233"
       TEMPORAL_UI_PORT: "8233"
-      IDENTITY_LOG_DIR: "./assets/local-development/logs/identity-service"
+      IDENTITY_LOG_DIR: "./deploy/infrastructure/local/alloy/logs/identity-service"
       IDENTITY_LOG_SOURCE: "host"
-      MERCHANT_LOG_DIR: "./assets/local-development/logs/merchant-service"
+      MERCHANT_LOG_DIR: "./deploy/infrastructure/local/alloy/logs/merchant-service"
       MERCHANT_LOG_SOURCE: "host"
-      LOCATION_LOG_DIR: "./assets/local-development/logs/location-service"
+      LOCATION_LOG_DIR: "./deploy/infrastructure/local/alloy/logs/location-service"
       LOCATION_LOG_SOURCE: "host"
-      BNPL_LOG_DIR: "./assets/local-development/logs/bnpl-service"
+      BNPL_LOG_DIR: "./deploy/infrastructure/local/alloy/logs/bnpl-service"
       BNPL_LOG_SOURCE: "host"
-      DOCUMENT_LOG_DIR: "./assets/local-development/logs/document-service"
+      DOCUMENT_LOG_DIR: "./deploy/infrastructure/local/alloy/logs/document-service"
       DOCUMENT_LOG_SOURCE: "host"
-      FINANCIAL_CORE_LOG_DIR: "./assets/local-development/logs/financial-core-service"
+      FINANCIAL_CORE_LOG_DIR: "./deploy/infrastructure/local/alloy/logs/financial-core-service"
       FINANCIAL_CORE_LOG_SOURCE: "host"
-      CUSTOMER_LOG_DIR: "./assets/local-development/logs/customer-service"
+      CUSTOMER_LOG_DIR: "./deploy/infrastructure/local/alloy/logs/customer-service"
       CUSTOMER_LOG_SOURCE: "host"
-      NOTIFICATION_LOG_DIR: "./assets/local-development/logs/notification-service"
+      NOTIFICATION_LOG_DIR: "./deploy/infrastructure/local/alloy/logs/notification-service"
       NOTIFICATION_LOG_SOURCE: "host"
       GRAFANA_PORT: "3001"
       TASK_TEMPORAL_NAMESPACE: "default"
@@ -281,6 +329,12 @@ services:
       TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_CRON: "UTC"
       TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_INTERVAL: "5m"
       TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_RUN_ON_START: "true"
+      TASK_MERCHANT_PAYMENT_LINK_EXPIRY_ENABLED: "true"
+      TASK_MERCHANT_PAYMENT_LINK_EXPIRY_EXECUTION: ""
+      TASK_MERCHANT_PAYMENT_LINK_EXPIRY_TRIGGER_TYPE: "interval"
+      TASK_MERCHANT_PAYMENT_LINK_EXPIRY_CRON: "UTC"
+      TASK_MERCHANT_PAYMENT_LINK_EXPIRY_INTERVAL: "5m"
+      TASK_MERCHANT_PAYMENT_LINK_EXPIRY_RUN_ON_START: "true"
       TASK_SAGA_EXECUTOR_ENABLED: "true"
       TASK_SAGA_EXECUTOR_EXECUTION: ""
       TASK_SAGA_EXECUTOR_TRIGGER_TYPE: "interval"
@@ -340,6 +394,16 @@ services:
       TASK_PAYMENT_ATTEMPT_EXPIRATION_HANDLER: "payment_attempt_expiration"
       TASK_REPAYMENT_REMINDER_DISPATCH_HANDLER: "repayment_reminder_dispatch"
       TASK_COLLECTIONS_ASSESSMENT_HANDLER: "collections_assessment"
+      CREDIT_ELIGIBILITY_IMPORT_MAX_ITEMS: "1000"
+      CREDIT_ELIGIBILITY_IMPORT_MAX_BODY_BYTES: "2097152"
+      TASK_CREDIT_REQUEST_PROCESSING_ENABLED: "true"
+      TASK_CREDIT_REQUEST_PROCESSING_EXECUTION: ""
+      TASK_CREDIT_REQUEST_PROCESSING_HANDLER: "credit_request_processing"
+      TASK_CREDIT_REQUEST_PROCESSING_TRIGGER_TYPE: "interval"
+      TASK_CREDIT_REQUEST_PROCESSING_CRON: ""
+      TASK_CREDIT_REQUEST_PROCESSING_TIMEZONE: "UTC"
+      TASK_CREDIT_REQUEST_PROCESSING_INTERVAL: "30s"
+      TASK_CREDIT_REQUEST_PROCESSING_RUN_ON_START: "true"
       TASK_REPAYMENT_BATCH_RECONCILIATION_ENABLED: "false"
       TASK_REPAYMENT_BATCH_RECONCILIATION_EXECUTION: ""
       TASK_REPAYMENT_BATCH_RECONCILIATION_TRIGGER_TYPE: "interval"
@@ -364,6 +428,7 @@ services:
       TASK_CHECKOUT_SESSION_CONFIRMING_RECOVERY_HANDLER: "checkout_session_confirming_recovery"
       TASK_INSTALLMENT_OFFER_EXPIRY_HANDLER: "installment_offer_expiry"
       TASK_MERCHANT_TERMINAL_ISSUANCE_SCRUB_HANDLER: "merchant_terminal_issuance_scrub"
+      TASK_MERCHANT_PAYMENT_LINK_EXPIRY_HANDLER: "merchant_payment_link_expiry"
       TASK_INSTALLMENT_MARK_DUE_HANDLER: "installment_mark_due"
       TASK_INSTALLMENT_MARK_OVERDUE_HANDLER: "installment_mark_overdue"
       TASK_SAGA_EXECUTOR_HANDLER: "saga_executor"
@@ -374,12 +439,9 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      # Same named volume as infrastructure Promtail (dpay_service_logs).
-      # BNPL writes LOG_FILE under /var/log/services/bnpl-service/.
+      # BNPL-app disk only (Darkoob disks are not shared across apps). Holds
+      # LOG_FILE, Edge Alloy positions/WAL, and logrotate state.
       - dpay_service_logs:/var/log/services
 
 volumes:
-  # Prefer an external volume created once by infrastructure compose so both
-  # deployments share the same filesystem for Promtail scrape.
   dpay_service_logs:
-    external: true

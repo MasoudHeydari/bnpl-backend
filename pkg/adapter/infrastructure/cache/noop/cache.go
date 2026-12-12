@@ -13,7 +13,8 @@ var _ cache.Cache = (*Cache)(nil)
 // Cache is a no-op cache implementation.
 //
 // All write operations succeed without storing data. Read operations always
-// behave as cache misses.
+// behave as cache misses. Increment does not accumulate, so rate limits and
+// other coordination semantics cannot be enforced with this provider.
 type Cache struct{}
 
 // New constructs a no-op cache adapter.

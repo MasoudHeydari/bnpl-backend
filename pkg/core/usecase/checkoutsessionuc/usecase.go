@@ -12,22 +12,34 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	"github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/fingerprint"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	returndestination "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/returndestination"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/secretbox"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/otp"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // decisionCreator is the slice of decisionuc.UseCase the checkout session
 // depends on. It exists so evaluation can be exercised without a full decision
 // use case.
 type decisionCreator interface {
+	AssessCheckoutCreditUse(context.Context, repo.Tx, model.CustomerProfile, model.Currency, time.Time) error
+	CheckCheckoutPreviewFees(context.Context, repo.Tx, policymanagementuc.CustomerFinancingFeeQuery) error
+	PreviewCheckoutFinancingPolicy(
+		ctx context.Context,
+		tx repo.Tx,
+		input decisionuc.CheckoutFinancingPreviewInput,
+	) (checkout.Policy, error)
 	Create(ctx context.Context, input decisionuc.CreateInput) (decisionuc.CreateOutput, error)
 	RevalidateCheckoutOffer(
 		ctx context.Context,
@@ -54,10 +66,11 @@ type contractCreator interface {
 // TODO(checkout-session-metrics): decide whether create/start/cancel rates belong
 // on BusinessMetrics; decisionuc/contractuc already take that dependency.
 type UseCase struct {
+	managedRuntime             *policymanagementuc.Runtime
 	pool                       repo.Pool
 	checkoutSession            repo.CheckoutSession
 	merchantProfile            repo.MerchantProfile
-	merchantBranchProfile      repo.MerchantBranchProfile
+	merchantOutlet             repo.MerchantOutlet
 	customerProfile            repo.CustomerProfile
 	creditAccount              repo.CreditAccount
 	contract                   repo.Contract
@@ -67,7 +80,6 @@ type UseCase struct {
 	decisionRepo               repo.Decision
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation
 	checkoutPolicies           *checkout.Registry
-	policyAssignment           repo.PolicyAssignment
 	decision                   decisionCreator
 	contractUC                 contractCreator
 	lifecycle                  *LifecycleOutbox
@@ -87,11 +99,22 @@ type UseCase struct {
 	otp                otpService
 	otpTemplateID      string
 
+	// reference admits Partner new-checkout origination via GetOutlet
+	// (new_checkout_allowed). Idempotent replays never call it.
+	reference            extmerchant.ReferenceClient
+	versions             repo.MerchantReferenceVersions
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard
+
 	confirmationSagaRepo       repo.Saga
 	confirmationSagaExecutor   saga.Executor
 	confirmationSagaDefinition *ConfirmationSagaDefinition
 	idGenerator                identifier.Generator
-	observer                   Observer
+
+	// purchaseGate re-checks the credit scope gate when a customer is bound
+	// (credit kind preview) and again at Confirm, so a membership suspension
+	// that lands mid-flow blocks the purchase.
+	purchaseGate purchasegate.Decider
+	observer     Observer
 }
 
 // New constructs a checkout session use case.
@@ -114,7 +137,7 @@ func New(
 	pool repo.Pool,
 	checkoutSession repo.CheckoutSession,
 	merchantProfile repo.MerchantProfile,
-	merchantBranchProfile repo.MerchantBranchProfile,
+	merchantOutlet repo.MerchantOutlet,
 	customerProfile repo.CustomerProfile,
 	creditAccount repo.CreditAccount,
 	contract repo.Contract,
@@ -124,7 +147,7 @@ func New(
 	decisionRepo repo.Decision,
 	checkoutDecisionAllocation repo.CheckoutDecisionAllocation,
 	checkoutPolicies *checkout.Registry,
-	policyAssignment repo.PolicyAssignment,
+	managedRuntime *policymanagementuc.Runtime,
 	decision *decisionuc.UseCase,
 	contractUC *contractuc.UseCase,
 	outbox repo.Outbox,
@@ -142,12 +165,20 @@ func New(
 	phoneCanonicalizer phonenumber.Canonicalizer,
 	otpUC *otp.UseCase,
 	otpTemplateID string,
+	reference extmerchant.ReferenceClient,
+	versions repo.MerchantReferenceVersions,
+	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	confirmationSagaRepo repo.Saga,
 	confirmationSagaExecutor saga.Executor,
 	confirmationSagaDefinition *ConfirmationSagaDefinition,
+	purchaseGate purchasegate.Decider,
 	observer Observer,
 ) (*UseCase, error) {
 	const op = "checkoutsessionuc.New"
+
+	if err := paymentLinkAdmission.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
 
 	if pool == nil {
 		return nil, fmt.Errorf("%s: pool is required", op)
@@ -161,7 +192,7 @@ func New(
 		return nil, fmt.Errorf("%s: merchant profile repository is required", op)
 	}
 
-	if merchantBranchProfile == nil {
+	if merchantOutlet == nil {
 		return nil, fmt.Errorf("%s: merchant branch profile repository is required", op)
 	}
 
@@ -201,8 +232,9 @@ func New(
 		return nil, fmt.Errorf("%s: checkout policy registry is required", op)
 	}
 
-	if policyAssignment == nil {
-		return nil, fmt.Errorf("%s: policy assignment repository is required", op)
+	runtimeErr := managedRuntime.Validate()
+	if runtimeErr != nil {
+		return nil, fmt.Errorf("%s: validate managed policy runtime: %w", op, runtimeErr)
 	}
 
 	if decision == nil {
@@ -287,15 +319,28 @@ func New(
 		return nil, fmt.Errorf("%s: confirmation saga definition is required", op)
 	}
 
+	if versions == nil {
+		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
+	}
+
+	if reference == nil {
+		return nil, fmt.Errorf("%s: merchant reference client is required", op)
+	}
+
+	if purchaseGate == nil {
+		return nil, fmt.Errorf("%s: purchase gate is required", op)
+	}
+
 	if observer == nil {
 		return nil, fmt.Errorf("%s: observer is required", op)
 	}
 
 	return &UseCase{
+		managedRuntime:             managedRuntime,
 		pool:                       pool,
 		checkoutSession:            checkoutSession,
 		merchantProfile:            merchantProfile,
-		merchantBranchProfile:      merchantBranchProfile,
+		merchantOutlet:             merchantOutlet,
 		customerProfile:            customerProfile,
 		creditAccount:              creditAccount,
 		contract:                   contract,
@@ -305,7 +350,6 @@ func New(
 		decisionRepo:               decisionRepo,
 		checkoutDecisionAllocation: checkoutDecisionAllocation,
 		checkoutPolicies:           checkoutPolicies,
-		policyAssignment:           policyAssignment,
 		decision:                   decision,
 		contractUC:                 contractUC,
 		lifecycle:                  lifecycle,
@@ -322,10 +366,14 @@ func New(
 		phoneCanonicalizer:         phoneCanonicalizer,
 		otp:                        otpUC,
 		otpTemplateID:              otpTemplateID,
+		reference:                  reference,
+		versions:                   versions,
+		paymentLinkAdmission:       paymentLinkAdmission,
 		confirmationSagaRepo:       confirmationSagaRepo,
 		confirmationSagaExecutor:   confirmationSagaExecutor,
 		confirmationSagaDefinition: confirmationSagaDefinition,
 		idGenerator:                idGenerator,
+		purchaseGate:               purchaseGate,
 		observer:                   observer,
 	}, nil
 }

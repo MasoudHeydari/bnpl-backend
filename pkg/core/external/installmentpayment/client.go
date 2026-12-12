@@ -19,8 +19,13 @@ type CreateInstallmentPaymentInput struct {
 	// InstallmentID is the BNPL installment being repaid.
 	InstallmentID model.InstallmentID
 
-	// CustomerID is the internal BNPL customer primary key for the repayment.
+	// CustomerID is the internal BNPL customer primary key for the debtor whose
+	// obligations are being repaid.
 	CustomerID model.CustomerID
+
+	// Payer optionally identifies who funds the session. Nil means CustomerID
+	// (debtor self-pay).
+	Payer *model.PayerRef
 
 	// AmountMinor is the repayment amount in minor currency units.
 	AmountMinor int64

@@ -379,3 +379,31 @@ func newHTTPDebugEngine(
 
 	return e
 }
+
+func TestHTTPDebugLogger_DoesNotCapturePaymentLinkExchanges(t *testing.T) {
+	for _, path := range []string{
+		"/api/v1/payment/links/mpl_synthetic",
+		"/api/v1/payment/links/mpl_synthetic/checkout/sessions",
+		"/api/v1/merchant/payment/links",
+		"/api/v1/merchant/payment/links/example/rotate",
+	} {
+		t.Run(path, func(t *testing.T) {
+			logger := newRecordingLogger()
+
+			engine := gin.New()
+			engine.Use(HTTPDebugLogger(logger, HTTPDebugLoggerOptions{}))
+			engine.Any(path, func(c *gin.Context) {
+				c.JSON(http.StatusOK, gin.H{"public_token": "mpl_example"})
+			})
+
+			req := httptest.NewRequest(http.MethodPost, path, nil)
+			req.Header.Set("x-internal-payment-link-proxy-proof", "test-only-gateway-proof")
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, req)
+
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Contains(t, rec.Body.String(), "mpl_example")
+			require.Empty(t, logger.snapshot())
+		})
+	}
+}

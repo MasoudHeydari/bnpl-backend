@@ -10,7 +10,7 @@ export BNPL_API_BASE="${BNPL_API_BASE:-http://127.0.0.1:7080/}"
 
 # Damz from 000_dev.sql (merchant_profiles.external_merchant_id).
 export BNPL_EXTERNAL_MERCHANT_ID="${BNPL_EXTERNAL_MERCHANT_ID:-1e7c3dd4-0e8b-4ec1-aede-2a119f3ffecc}"
-export BNPL_MERCHANT_TERMINAL_PERM="${BNPL_MERCHANT_TERMINAL_PERM:-bnpl:merchant-terminals:manage:merchant}"
+export BNPL_MERCHANT_TERMINAL_PERM="${BNPL_MERCHANT_TERMINAL_PERM:-bnpl:merchantterminals:manage:merchant}"
 
 # Grace used for the rotate → retire portion of the smoke (seconds).
 export BNPL_ROTATE_GRACE_SECONDS="${BNPL_ROTATE_GRACE_SECONDS:-3600}"

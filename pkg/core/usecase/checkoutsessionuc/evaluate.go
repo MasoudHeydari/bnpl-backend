@@ -8,8 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
@@ -19,6 +18,55 @@ import (
 // expired offer can be re-evaluated without mutating Decision history: each
 // generation is a new immutable Decision keyed separately.
 const checkoutSessionDecisionKeyPrefix = "checkout-session:"
+
+// purchaseContextForSession builds the Decision purchase context from the
+// frozen session channel and outlet mapping. POS resolves an enabled POS/GPS
+// identity for the session outlet; online uses ExternalOutletID.
+func (uc *UseCase) purchaseContextForSession(
+	ctx context.Context,
+	conn repo.Conn,
+	session model.CheckoutSession,
+	outlet model.MerchantOutlet,
+	channel model.PurchaseChannel,
+) (decisionuc.PurchaseContext, error) {
+	const op = "checkoutsessionuc.UseCase.purchaseContextForSession"
+
+	switch channel {
+	case model.OnlinePurchaseChannel, model.PaymentLinkPurchaseChannel:
+		return decisionuc.PurchaseContext{
+			Channel:          channel,
+			ExternalOutletID: outlet.ExternalOutletID,
+			MerchantOrderID:  session.MerchantOrderID,
+		}, nil
+
+	case model.POSPurchaseChannel:
+		outletQ := uc.merchantOutlet.Conn(conn)
+		posGpsID, err := outletQ.GetEnabledPosGpsIDByOutletID(ctx, session.MerchantOutletID)
+		if err != nil {
+			if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+				return decisionuc.PurchaseContext{}, validationError(
+					"REQUIRED",
+					"external_pos_gps_id",
+					"error.pos_gps_id_required",
+				)
+			}
+
+			return decisionuc.PurchaseContext{}, fmt.Errorf("%s: resolve pos gps: %w", op, err)
+		}
+
+		return decisionuc.PurchaseContext{
+			Channel:          model.POSPurchaseChannel,
+			ExternalPosGpsID: posGpsID,
+		}, nil
+
+	default:
+		return decisionuc.PurchaseContext{}, validationError(
+			"INVALID",
+			"purchase_channel",
+			"error.purchase_channel_invalid",
+		)
+	}
+}
 
 // evaluateSession creates or replays the personalized Decision for a checkout
 // session and records the result on the session.
@@ -30,6 +78,11 @@ func (uc *UseCase) evaluateSession(
 	session model.CheckoutSession,
 ) (model.CheckoutSession, Offer, error) {
 	const op = "checkoutsessionuc.UseCase.evaluateSession"
+
+	channel := session.PurchaseChannel
+	if !channel.IsValid() {
+		return model.CheckoutSession{}, Offer{}, invalidStoredPurchaseChannelError(op)
+	}
 
 	session, err := uc.prepareEvaluationGeneration(ctx, session)
 	if err != nil {
@@ -48,7 +101,18 @@ func (uc *UseCase) evaluateSession(
 		))
 	}
 
-	var externalSubjectID model.ExternalSubjectID
+	if session.SelectedCreditKind == "" || !session.SelectedCreditKind.IsValid() {
+		return model.CheckoutSession{}, Offer{}, validationError(
+			"REQUIRED",
+			"credit_kind",
+			"error.credit_kind_required",
+		)
+	}
+
+	var (
+		externalSubjectID model.ExternalSubjectID
+		purchaseContext   decisionuc.PurchaseContext
+	)
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		customerProfileQ := uc.customerProfile.Conn(conn)
 		profile, profileErr := customerProfileQ.GetByID(ctx, *session.CustomerID)
@@ -57,6 +121,19 @@ func (uc *UseCase) evaluateSession(
 		}
 
 		externalSubjectID = profile.ExternalSubjectID
+
+		outletQ := uc.merchantOutlet.Conn(conn)
+		outlet, outletErr := outletQ.GetByID(ctx, session.MerchantOutletID)
+		if outletErr != nil {
+			return outletErr
+		}
+
+		built, buildErr := uc.purchaseContextForSession(ctx, conn, session, outlet, channel)
+		if buildErr != nil {
+			return buildErr
+		}
+
+		purchaseContext = built
 		return nil
 	})
 	if err != nil {
@@ -75,24 +152,17 @@ func (uc *UseCase) evaluateSession(
 			session.ID,
 			generation,
 		),
-		ExternalSubjectID: externalSubjectID,
-		PurchaseContext: decisionuc.PurchaseContext{
-			Channel:               model.OnlinePurchaseChannel,
-			ExternalOnlineStoreID: session.ExternalOnlineStoreID,
-			MerchantOrderID:       session.MerchantOrderID,
-		},
+		ExternalSubjectID:    externalSubjectID,
+		PurchaseContext:      purchaseContext,
 		RequestedAmountMinor: session.RequestedAmountMinor,
 		Currency:             session.Currency,
-		CreditKind:           model.EffectiveCreditKind(session.CreditKind),
+		CreditKind:           session.SelectedCreditKind,
 	})
 	if err != nil {
 		return model.CheckoutSession{}, Offer{}, err
 	}
 
-	selectedPolicy, policyErr := uc.checkoutPolicies.Resolve(policy.Ref{
-		ID:      output.Decision.PolicyID,
-		Version: output.Decision.PolicyVersion,
-	})
+	selectedPolicy, policyErr := uc.managedRuntime.ReadCheckoutForDecision(ctx, uc.pool, uc.checkoutPolicies, output.Decision)
 	if policyErr != nil {
 		return model.CheckoutSession{}, Offer{}, fmt.Errorf(
 			"%s: resolve decision policy: %w", op, policyErr,
@@ -129,20 +199,15 @@ func (uc *UseCase) evaluateSession(
 		return model.CheckoutSession{}, Offer{}, err
 	}
 
-	// Missing credit assessment is a public verification prompt, not a generic
-	// denied offer. Reason codes stay internal; only the message key is exposed.
-	if offer.Outcome == DeniedOfferOutcome &&
-		decisionRequiresIdentityVerification(output.Decision.ReasonCodes) {
-		return updated, Offer{}, checkoutCustomerIdentityVerificationRequiredError(
-			fmt.Errorf("%s: credit assessment is missing", op),
-		)
-	}
-
 	// Durable CheckoutSession state wins over this caller's local Decision
 	// projection. A concurrent denied evaluation may already have terminalized
 	// the session while this caller still holds an approved CreateOutput.
 	if updated.Status == model.UnavailableCheckoutSessionStatus {
-		return updated, Offer{Outcome: DeniedOfferOutcome}, nil
+		if offer.Outcome == DeniedOfferOutcome {
+			return updated, terminalDeniedOffer(offer.Reason), nil
+		}
+
+		return updated, terminalDeniedOffer(nil), nil
 	}
 
 	return updated, offer, nil
@@ -158,7 +223,8 @@ func isSessionTerminalDecisionDenial(reasonCodes []string) bool {
 
 	for _, code := range reasonCodes {
 		switch code {
-		case model.MerchantCreditKindNotEnabledDecisionReason,
+		case model.CreditLimitMissingDecisionReason,
+			model.MerchantCreditKindNotEnabledDecisionReason,
 			model.MonthlyPreviousCycleUnpaidDecisionReason,
 			model.NoAvailableCreditDecisionReason,
 			model.CreditLimitNotActiveDecisionReason,
@@ -170,19 +236,18 @@ func isSessionTerminalDecisionDenial(reasonCodes []string) bool {
 			// Product or capacity scoped to the selected credit_kind / offer.
 			continue
 
-		case model.CreditLimitMissingDecisionReason,
-			model.CollectionsDefaultBlocksNewCreditDecisionReason,
+		case model.CollectionsDefaultBlocksNewCreditDecisionReason,
+			model.CreditScopePurchaseBlockedDecisionReason,
 			model.CollectionsGracePeriodExceededDecisionReason,
 			model.CustomerProfileNotActiveDecisionReason,
 			model.MerchantProfileNotActiveDecisionReason,
-			model.MerchantBranchProfileRequiredDecisionReason,
-			model.MerchantBranchProfileNotActiveDecisionReason,
-			model.MerchantBranchDoesNotBelongToMerchantDecisionReason,
+			model.MerchantOutletRequiredDecisionReason,
+			model.MerchantOutletNotActiveDecisionReason,
+			model.MerchantOutletDoesNotBelongToMerchantDecisionReason,
 			model.CurrencyNotSupportedDecisionReason,
 			model.MerchantAmountCurrencyMismatchDecisionReason,
 			model.JurisdictionMismatchDecisionReason:
-			// CreditLimitMissing is session-terminal because Hosted Checkout must
-			// prompt identity verification rather than product switching.
+			// These denials apply independently of the selected product.
 			return true
 
 		default:
@@ -303,6 +368,17 @@ func (uc *UseCase) recordEvaluation(
 						return cerr.Conflict(fmt.Errorf("checkout evaluation was superseded before decision linkage"))
 					}
 
+					if locked.PurchaseChannel == model.PaymentLinkPurchaseChannel {
+						if err := uc.requirePaymentLinkSourceTx(ctx, tx, locked); err != nil {
+							return err
+						}
+
+						now = uc.clock.Now().UTC()
+						if locked.IsExpiredAt(now) {
+							return checkoutSessionExpiredError()
+						}
+					}
+
 					linked, linkErr := sessionQ.LinkDecision(
 						ctx,
 						locked.ID,
@@ -362,16 +438,14 @@ func (uc *UseCase) recordEvaluation(
 
 // offerFromDecision projects merchant-safe offer economics from a Decision.
 //
-// Reason codes are never returned to Partner/Hosted clients. A denied checkout
-// normally reports only that financing is unavailable. Capacity shortfalls
-// (NO_AVAILABLE_CREDIT) additionally keep AvailableCreditMinor so Partner
+// Internal reason codes never cross the transport boundary. A denied Partner
+// or Hosted checkout normally reports only that financing is unavailable. Capacity
+// shortfalls (NO_AVAILABLE_CREDIT) additionally keep AvailableCreditMinor so Partner
 // on_create SelectCreditKind can show the customer why financing was refused.
 func offerFromDecision(output decisionuc.CreateOutput, terms checkout.Terms) (Offer, error) {
-	const op = "checkoutsessionuc.offerFromDecision"
-
 	outcome := offerOutcome(output.Decision.Outcome)
 	if outcome == DeniedOfferOutcome {
-		offer := Offer{Outcome: DeniedOfferOutcome}
+		offer := deniedOffer(output.Decision.ReasonCodes)
 		if shouldExposeAvailableCreditOnDenial(output.Decision.ReasonCodes) {
 			offer.AvailableCreditMinor = output.AvailableCreditMinor
 			offer.ExposeAvailableCredit = true
@@ -392,9 +466,7 @@ func offerFromDecision(output decisionuc.CreateOutput, terms checkout.Terms) (Of
 		Installments:                   []OfferInstallment{},
 	}
 
-	if err := attachOfferFinancingIdentity(&offer, terms); err != nil {
-		return Offer{}, fmt.Errorf("%s: %w", op, err)
-	}
+	attachOfferFinancingIdentity(&offer, terms)
 
 	if output.InstallmentOffer == nil {
 		return offer, nil
@@ -405,33 +477,95 @@ func offerFromDecision(output decisionuc.CreateOutput, terms checkout.Terms) (Of
 	offer.PayableNowAmountMinor = schedule.PayableNowAmountMinor
 	offer.TotalPayableAmountMinor = schedule.TotalPayableAmountMinor
 
-	installments := make([]OfferInstallment, 0, len(schedule.Installments))
-	for _, row := range schedule.Installments {
-		installments = append(installments, OfferInstallment{
-			InstallmentOrder: row.InstallmentOrder,
-			DueAt:            row.DueAt,
-			TotalAmountMinor: row.TotalAmountMinor,
-		})
+	if err := attachOfferSchedule(&offer, schedule.Installments); err != nil {
+		return Offer{}, err
 	}
-
-	offer.Installments = installments
 
 	return offer, nil
 }
 
-func attachOfferFinancingIdentity(offer *Offer, terms checkout.Terms) error {
-	offer.CreditKind = model.EffectiveCreditKind(terms.CreditKind)
+func attachOfferSchedule(offer *Offer, installments []model.Installment) error {
+	const op = "checkoutsessionuc.attachOfferSchedule"
 
-	plan, ok, err := checkout.RepaymentPlan(terms)
-	if err != nil {
-		return err
-	}
+	offer.Installments = make([]OfferInstallment, 0, len(installments))
+	for _, row := range installments {
+		fee, err := model.AddAmountMinor(offer.CustomerFinancingFeeAmountMinor, row.BaseFeeAmountMinor)
+		if err != nil {
+			return fmt.Errorf("%s: sum installment financing fees: %w", op, err)
+		}
 
-	if ok {
-		offer.RepaymentPlan = plan
+		offer.CustomerFinancingFeeAmountMinor = fee
+		offer.Installments = append(offer.Installments, OfferInstallment{
+			InstallmentOrder:     row.InstallmentOrder,
+			DueAt:                row.DueAt,
+			PrincipalAmountMinor: row.PrincipalAmountMinor,
+			BaseFeeAmountMinor:   row.BaseFeeAmountMinor,
+			TotalAmountMinor:     row.TotalAmountMinor,
+		})
 	}
 
 	return nil
+}
+
+func deniedOffer(reasonCodes []string) Offer {
+	return Offer{Outcome: DeniedOfferOutcome, Reason: checkoutOfferDenialReason(reasonCodes)}
+}
+
+func terminalDeniedOffer(reason *CreditKindPreviewReason) Offer {
+	if reason == nil {
+		reason = checkoutPreviewDenial(nil)
+	}
+
+	return Offer{Outcome: DeniedOfferOutcome, Reason: reason}
+}
+
+func checkoutOfferDenialReason(reasonCodes []string) *CreditKindPreviewReason {
+	if len(reasonCodes) != 1 {
+		return checkoutPreviewDenial(nil)
+	}
+
+	switch reasonCodes[0] {
+	case model.MerchantCreditKindNotEnabledDecisionReason:
+		return &CreditKindPreviewReason{Code: "CREDIT_KIND_DISABLED", MessageKey: "error.credit_kind_not_enabled"}
+
+	case model.MonthlyPreviousCycleUnpaidDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.MonthlyPreviousCycleUnpaidDecisionReason,
+			MessageKey: "error.monthly_previous_cycle_unpaid",
+		}
+
+	case model.RequestedAmountExceedsMerchantLimitDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.RequestedAmountExceedsMerchantLimitDecisionReason,
+			MessageKey: "error.checkout_merchant_purchase_limit_exceeded",
+		}
+
+	case model.RequestedAmountExceedsSupportedRangeDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.RequestedAmountExceedsSupportedRangeDecisionReason,
+			MessageKey: "error.requested_amount_exceeds_supported_range",
+		}
+
+	case model.InstallmentCountNotSupportedDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.InstallmentCountNotSupportedDecisionReason,
+			MessageKey: "error.checkout_installment_schedule_unavailable",
+		}
+
+	case model.FinancedAmountTooSmallForInstallmentCountDecisionReason:
+		return &CreditKindPreviewReason{
+			Code:       model.FinancedAmountTooSmallForInstallmentCountDecisionReason,
+			MessageKey: "error.checkout_amount_too_small_for_schedule",
+		}
+
+	default:
+		return checkoutPreviewDenial(reasonCodes)
+	}
+}
+
+func attachOfferFinancingIdentity(offer *Offer, terms checkout.Terms) {
+	offer.CreditKind = model.EffectiveCreditKind(terms.CreditKind)
+	offer.FinancingPlan = terms.FinancingPlan
 }
 
 // offerOutcome maps persisted decision outcomes onto the two-value checkout

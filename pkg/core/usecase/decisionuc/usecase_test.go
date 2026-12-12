@@ -3,6 +3,9 @@ package decisionuc
 import (
 	"testing"
 
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
+
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 
 	testifymock "github.com/stretchr/testify/mock"
@@ -12,8 +15,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func testCheckoutRegistry(t *testing.T) *checkout.Registry {
@@ -34,22 +38,27 @@ func TestNew_ConstructsWithValidDependencies(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
+		StubMerchantFinancingEligibility(),
+		StubMerchantPurchaseChannelEligibility(),
+		StubFinancingPlanCatalog(),
+		StubAgreementRepo(),
 		mock.NewCheckoutDecisionAllocation(t),
-		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
 		mock.NewInstallmentCharge(t),
 		mock.NewOutbox(t),
 		mock.NewClock(t),
 		sha256fingerprint.New(),
 		testCheckoutRegistry(t),
-		checkoutcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
+		managedpolicyfixture.NewRuntime(t, mock.NewClock(t)),
 	)
 	require.NoError(t, err)
 	require.NotNil(t, uc)
@@ -64,25 +73,30 @@ func TestNew_RequiresCreditAccount(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		nil,
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
+		StubMerchantFinancingEligibility(),
+		StubMerchantPurchaseChannelEligibility(),
+		StubFinancingPlanCatalog(),
+		StubAgreementRepo(),
 		mock.NewCheckoutDecisionAllocation(t),
-		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
 		mock.NewInstallmentCharge(t),
 		mock.NewOutbox(t),
 		mock.NewClock(t),
 		sha256fingerprint.New(),
 		testCheckoutRegistry(t),
-		checkoutcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
+		managedpolicyfixture.NewRuntime(t, mock.NewClock(t)),
 	)
 	require.Error(t, err)
-	require.ErrorContains(t, err, "decision use case dependencies are required")
+	require.ErrorContains(t, err, "credit account repository is required")
 }
 
 func TestNew_RequiresCheckoutPolicy(t *testing.T) {
@@ -94,25 +108,30 @@ func TestNew_RequiresCheckoutPolicy(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
+		StubMerchantFinancingEligibility(),
+		StubMerchantPurchaseChannelEligibility(),
+		StubFinancingPlanCatalog(),
+		StubAgreementRepo(),
 		mock.NewCheckoutDecisionAllocation(t),
-		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
 		mock.NewInstallmentCharge(t),
 		mock.NewOutbox(t),
 		mock.NewClock(t),
 		sha256fingerprint.New(),
 		nil,
-		checkoutcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
+		managedpolicyfixture.NewRuntime(t, mock.NewClock(t)),
 	)
 	require.Error(t, err)
-	require.ErrorContains(t, err, "decision use case dependencies are required")
+	require.ErrorContains(t, err, "historical checkout policy registry is required")
 }
 
 func TestNew_RequiresJurisdictionCapability(t *testing.T) {
@@ -124,22 +143,27 @@ func TestNew_RequiresJurisdictionCapability(t *testing.T) {
 		mock.NewCustomerProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewMerchantProfile(t),
-		mock.NewMerchantBranchProfile(t),
+		mock.NewMerchantOutlet(t),
+		StubMerchantFinancingEligibility(),
+		StubMerchantPurchaseChannelEligibility(),
+		StubFinancingPlanCatalog(),
+		StubAgreementRepo(),
 		mock.NewCheckoutDecisionAllocation(t),
-		mock.NewPolicyAssignment(t),
 		mock.NewInstallment(t),
 		mock.NewInstallmentCharge(t),
 		mock.NewOutbox(t),
 		mock.NewClock(t),
 		sha256fingerprint.New(),
 		testCheckoutRegistry(t),
-		checkoutcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		nil,
 		metricsnoop.New(),
 		AllowAllNewCreditUsage{},
+		AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newInternalTestObserver(t),
+		managedpolicyfixture.NewRuntime(t, mock.NewClock(t)),
 	)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "jurisdiction capability is required")
@@ -175,4 +199,44 @@ func newInternalTestObserver(t *testing.T) *mock.DecisionObserver {
 	observer.EXPECT().OfferInvalidated(testifymock.Anything, testifymock.Anything, testifymock.Anything).Maybe()
 
 	return observer
+}
+
+func TestNew_RequiresManagedPolicyRuntime(t *testing.T) {
+	t.Parallel()
+
+	construct := func(runtime *policymanagementuc.Runtime) (*UseCase, error) {
+		return New(
+			mock.NewPool(t),
+			mock.NewDecision(t),
+			mock.NewCustomerProfile(t),
+			mock.NewCreditAccount(t),
+			mock.NewMerchantProfile(t),
+			mock.NewMerchantOutlet(t),
+			StubMerchantFinancingEligibility(),
+			StubMerchantPurchaseChannelEligibility(),
+			StubFinancingPlanCatalog(),
+			StubAgreementRepo(),
+			mock.NewCheckoutDecisionAllocation(t),
+			mock.NewInstallment(t),
+			mock.NewInstallmentCharge(t),
+			mock.NewOutbox(t),
+			mock.NewClock(t),
+			sha256fingerprint.New(),
+			testCheckoutRegistry(t),
+			"bnpl.audit.events.v1",
+			mock.NewIdentifierGenerator(t),
+			mustTestJurisdictions(t),
+			metricsnoop.New(),
+			AllowAllNewCreditUsage{},
+			AllowNewCheckoutReference{},
+			merchantversions.New(),
+			newInternalTestObserver(t),
+			runtime,
+		)
+	}
+
+	_, err := construct(nil)
+	require.ErrorContains(t, err, "managed policy runtime is required")
+	_, err = construct(&policymanagementuc.Runtime{})
+	require.ErrorContains(t, err, "managed policy runtime is required")
 }

@@ -195,7 +195,7 @@ func (uc *UseCase) projectConfirmationStatus(
 	now time.Time,
 ) (confirmationStatusProjection, error) {
 	switch status {
-	case model.VerifiedByMerchantCheckoutSessionStatus:
+	case model.CompletedCheckoutSessionStatus:
 		return confirmationStatusProjection{
 			confirmationStatus: ConfirmationStatusCompleted,
 			nextAction:         ConfirmationNextActionShowSuccess,
@@ -282,8 +282,9 @@ func (uc *UseCase) projectOpenConfirmation(
 	if session.ContractID == nil || session.ContractID.IsZero() {
 		// Durable reconfirm signal after compensation / generation invalidation:
 		// ReopenConfirmingToOpen clears confirmation_attempt_id and decision_id
-		// while bumping evaluation_generation. First-time on_start stays at
-		// generation 1 with no Decision and must not look like reconfirm.
+		// while bumping evaluation_generation. First-time Hosted open sessions
+		// stay at generation 1 with no Decision (pre-selection) and must not
+		// look like reconfirm.
 		if session.EvaluationGeneration > 1 {
 			return confirmationStatusProjection{
 				confirmationStatus: ConfirmationStatusReconfirmRequired,

@@ -14,11 +14,13 @@ import (
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout/businessrule"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
-	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/v2"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/businessrule"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func TestRevalidateCheckoutOffer_StillHonorableWhenAvailableCreditDropsButTermsMatch(t *testing.T) {
@@ -53,18 +55,7 @@ func TestRevalidateCheckoutOffer_UsesPersistedPolicySnapshotNotActiveAssignment(
 	h := newRevalidateHarness(t)
 	h.wireProfilesAndCredit(200_000)
 
-	// Revalidation must not consult the active policy assignment table.
-	h.assignment.AssertNotCalled(
-		t,
-		"Conn",
-		testifymock.Anything,
-	)
-	h.assignment.AssertNotCalled(
-		t,
-		"Tx",
-		testifymock.Anything,
-	)
-
+	// The runtime fixture has no current checkout policy assignment.
 	got, err := h.uc.RevalidateCheckoutOffer(h.ctx, decisionuc.RevalidateCheckoutOfferInput{
 		DecisionID: h.decisionID,
 	})
@@ -88,17 +79,16 @@ type revalidateHarness struct {
 	customerTQ   *mock.CustomerProfileTxQueryer
 	merchant     *mock.MerchantProfile
 	merchantTQ   *mock.MerchantProfileTxQueryer
-	branch       *mock.MerchantBranchProfile
-	branchTQ     *mock.MerchantBranchProfileTxQueryer
+	branch       *mock.MerchantOutlet
+	branchTQ     *mock.MerchantOutletTxQueryer
 	credit       *mock.CreditAccount
-	creditTQ     *mock.CreditAccountTxQueryer
-	assignment   *mock.PolicyAssignment
+	creditTQ     *mock.CreditAccountProductTxQueryer
 	decisionID   model.DecisionID
 	customerID   model.CustomerID
 	profileID    model.ExternalCustomerID
 	merchantPID  model.MerchantProfileID
 	merchantID   model.ExternalMerchantID
-	branchPID    model.MerchantBranchProfileID
+	branchPID    model.MerchantOutletID
 	expires      time.Time
 }
 
@@ -130,17 +120,16 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		customerTQ:   mock.NewCustomerProfileTxQueryer(t),
 		merchant:     mock.NewMerchantProfile(t),
 		merchantTQ:   mock.NewMerchantProfileTxQueryer(t),
-		branch:       mock.NewMerchantBranchProfile(t),
-		branchTQ:     mock.NewMerchantBranchProfileTxQueryer(t),
+		branch:       mock.NewMerchantOutlet(t),
+		branchTQ:     mock.NewMerchantOutletTxQueryer(t),
 		credit:       mock.NewCreditAccount(t),
-		creditTQ:     mock.NewCreditAccountTxQueryer(t),
-		assignment:   mock.NewPolicyAssignment(t),
+		creditTQ:     mock.NewCreditAccountProductTxQueryer(t),
 		decisionID:   model.DecisionID(uuid.New()),
 		customerID:   model.CustomerID(uuid.New()),
 		profileID:    model.ExternalCustomerID(uuid.New()),
 		merchantPID:  model.MerchantProfileID(uuid.New()),
 		merchantID:   model.ExternalMerchantID(uuid.New()),
-		branchPID:    model.MerchantBranchProfileID(uuid.New()),
+		branchPID:    model.MerchantOutletID(uuid.New()),
 		expires:      now.Add(15 * time.Minute),
 	}
 
@@ -159,21 +148,26 @@ func newRevalidateHarness(t *testing.T) *revalidateHarness {
 		h.credit,
 		h.merchant,
 		h.branch,
+		decisionuc.StubMerchantFinancingEligibility(),
+		decisionuc.StubMerchantPurchaseChannelEligibility(),
+		decisionuc.StubFinancingPlanCatalog(),
+		decisionuc.StubAgreementRepo(),
 		h.allocation,
-		h.assignment,
 		installment,
 		charge,
 		outbox,
 		adapterclock.NewFixed(now, time.UTC),
 		sha256fingerprint.New(),
 		registry,
-		checkoutcatalog.DefaultRef(),
 		"bnpl.audit.events.v1",
 		idGen,
 		mustTestJurisdictions(t),
 		metricsnoop.New(),
 		decisionuc.AllowAllNewCreditUsage{},
+		decisionuc.AllowNewCheckoutReference{},
+		merchantversions.New(),
 		newTestObserver(t),
+		managedpolicyfixture.NewRuntime(t, adapterclock.NewFixed(now, time.UTC)),
 	)
 	require.NoError(t, err)
 	h.uc = uc
@@ -201,7 +195,7 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 	h.branch.EXPECT().Tx(h.tx).Return(h.branchTQ).Once()
 	h.credit.EXPECT().Tx(h.tx).Return(h.creditTQ).Once()
 
-	// Persisted Decision uses trusted v2 (full financing) under the launch
+	// Persisted Decision uses checkout v2 (three installments, full financing) under the launch
 	// reject business rule — matching Active() for new decisions.
 	v2 := checkoutv2.New()
 	activeRule := businessrule.Active()
@@ -212,11 +206,20 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		PolicyVersion: v2.Ref().Version,
 		ExpiresAt:     &h.expires,
 	}
+	planID := model.FinancingPlanID(uuid.MustParse("b2222222-2222-4222-8222-222222222201"))
 	allocation := model.CheckoutDecisionAllocation{
 		DecisionID:                  h.decisionID,
 		CustomerID:                  h.customerID,
 		MerchantProfileID:           h.merchantPID,
-		MerchantBranchProfileID:     &h.branchPID,
+		MerchantOutletID:            &h.branchPID,
+		PurchaseChannel:             model.OnlinePurchaseChannel,
+		FinancingPlanID:             planID,
+		FinancingPlanVersionID:      model.FinancingPlanVersionID(uuid.MustParse("b2222222-2222-4222-8222-222222222202")),
+		CreditKind:                  model.PayInInstallmentsCreditKind,
+		FinancingPlanCode:           "pay_in_3",
+		AgreementID:                 decisionuc.StubMerchantCooperationAgreementID(),
+		AgreementTemplateID:         decisionuc.StubMerchantCooperationTemplateID(),
+		AgreementTemplateVersion:    1,
 		RequestedAmountMinor:        100_000,
 		ApprovedFinancedAmountMinor: 100_000,
 		UpfrontAmountMinor:          0,
@@ -240,13 +243,14 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		Jurisdiction:       model.IRJurisdiction,
 		Currencies:         []model.Currency{model.IRRCurrency},
 		MaxAmountMinor:     2_000_000_000,
-		MaxAmountCurrency:  model.IRRCurrency,
+		Currency:           model.IRRCurrency,
 		MaxTenureMonths:    12,
 	}
-	branch := model.MerchantBranchProfile{
+	branch := model.MerchantOutlet{
 		ID:                 h.branchPID,
+		MerchantProfileID:  h.merchantPID,
 		ExternalMerchantID: h.merchantID,
-		Status:             model.ActiveMerchantBranchStatus,
+		Status:             model.ActiveOutletStatus,
 	}
 	account := model.CreditAccount{
 		CustomerID:          h.customerID,
@@ -260,10 +264,6 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 	h.allocationTQ.EXPECT().GetByDecisionID(h.ctx, h.decisionID).Return(allocation, nil).Once()
 	h.customerTQ.EXPECT().LockByID(h.ctx, h.customerID).Return(customer, nil).Once()
 	h.merchantTQ.EXPECT().GetByID(h.ctx, h.merchantPID).Return(merchant, nil).Once()
-	h.merchantTQ.EXPECT().
-		IsCreditKindEnabled(h.ctx, h.merchantPID, testifymock.Anything).
-		Return(true, nil).
-		Once()
 	h.branchTQ.EXPECT().GetByID(h.ctx, h.branchPID).Return(branch, nil).Once()
 	h.creditTQ.EXPECT().GetByCustomerIDAndCurrency(h.ctx, h.customerID, model.IRRCurrency).Return(account, nil).Once()
 }

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
-
 	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
 	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment"
 	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
@@ -17,9 +16,10 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
 	adapterobjectstorage "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/objectstorage"
+	adapterpdf "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf"
 	taskadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/shortlinkdestination"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/shortlinkdestination"
 	coretask "github.com/parstis/bnpl-backend/pkg/core/task"
 )
 
@@ -104,6 +104,52 @@ func (c *Config) Validate() error {
 
 	if err := c.External.validate(c.Runtime.Environment, c.Infrastructure.HTTPClient); err != nil {
 		return err
+	}
+
+	if err := c.validateMerchantParticipation(); err != nil {
+		return err
+	}
+
+	if err := c.validateMerchantSettlement(); err != nil {
+		return err
+	}
+
+	if err := c.validatePaymentLinkResolveRateLimit(env); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// validatePaymentLinkResolveRateLimit requires public resolve rate limiting in
+// production. All replicas must share Redis and require a proven client IP
+// before performing a token lookup.
+func (c *Config) validatePaymentLinkResolveRateLimit(env model.RuntimeEnvironment) error {
+	const op = "config.Config.validatePaymentLinkResolveRateLimit"
+
+	if !isProductionMode(env) {
+		return nil
+	}
+
+	if !c.Usecases.MerchantPaymentLink.ResolveRateLimit.Enabled {
+		return fmt.Errorf(
+			"%s: usecases.merchant_payment_link.resolve_rate_limit.enabled must be true in production",
+			op,
+		)
+	}
+
+	if c.Infrastructure.Cache.Provider != adaptercache.RedisProvider {
+		return fmt.Errorf(
+			"%s: infrastructure.cache.provider must be redis (not noop) for payment link rate limiting in production",
+			op,
+		)
+	}
+
+	if !c.Usecases.MerchantPaymentLink.ResolveRateLimit.ClientEnabled {
+		return fmt.Errorf(
+			"%s: usecases.merchant_payment_link.resolve_rate_limit.client_enabled must be true in production",
+			op,
+		)
 	}
 
 	return nil
@@ -259,6 +305,9 @@ func (g Gin) validate(environment string) error {
 
 func (u *Usecases) validate(environment string) error {
 	const op = "config.Usecases.validate"
+	if u.CreditAllocation.ImportMaxItems < 0 || u.CreditAllocation.ImportMaxBodyBytes < 0 {
+		return fmt.Errorf("%s: credit allocation import limits must be nonnegative", op)
+	}
 
 	env, err := model.ParseRuntimeEnvironment(environment)
 	if err != nil {
@@ -384,10 +433,10 @@ func (u *Usecases) validate(environment string) error {
 	}
 
 	if err := u.MerchantTerminal.validate(); err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return err
 	}
 
-	if err := u.PolicyAssignment.validate(); err != nil {
+	if err := u.MerchantPaymentLink.validate(); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 
@@ -400,6 +449,10 @@ func (i Infrastructure) validate(environment string) error {
 	env, err := model.ParseRuntimeEnvironment(environment)
 	if err != nil {
 		return err
+	}
+
+	if err = i.Trace.validate(environment); err != nil {
+		return fmt.Errorf("%s: invalid infrastructure.trace: %w", op, err)
 	}
 
 	if strings.TrimSpace(i.Clock.Location) == "" {
@@ -444,6 +497,72 @@ func (i Infrastructure) validate(environment string) error {
 
 	if err = i.CircuitBreaker.validate(env); err != nil {
 		return err
+	}
+
+	if err = i.Renderer.validate(env); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r Renderer) validate(env model.RuntimeEnvironment) error {
+	const op = "config.Renderer.validate"
+
+	switch r.Provider {
+	case adapterpdf.NoopProvider:
+		if isProductionMode(env) {
+			return fmt.Errorf("%s: pdf renderer provider \"noop\" is not allowed in production", op)
+		}
+
+		return nil
+
+	case adapterpdf.GotenbergProvider:
+		return r.Gotenberg.validate()
+
+	case "":
+		return fmt.Errorf("%s: infrastructure.renderer.provider is required", op)
+
+	default:
+		return fmt.Errorf("%s: invalid infrastructure.renderer.provider: unsupported value %q", op, r.Provider)
+	}
+}
+
+func (g RendererGotenberg) validate() error {
+	const op = "config.RendererGotenberg.validate"
+
+	baseURL := strings.TrimSpace(g.BaseURL)
+	if baseURL == "" {
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url is required", op)
+	}
+
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url: %w", op, err)
+	}
+
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url scheme must be http or https", op)
+	}
+
+	if parsed.Host == "" || parsed.Opaque != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url must be an absolute origin", op)
+	}
+
+	if parsed.Path != "" && parsed.Path != "/" {
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.base_url must not include a path", op)
+	}
+
+	if g.Timeout < 0 {
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.timeout must not be negative", op)
+	}
+
+	if g.MaxConcurrent < 0 {
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.max_concurrent must not be negative", op)
+	}
+
+	if g.MaxBodyBytes < 0 {
+		return fmt.Errorf("%s: infrastructure.renderer.gotenberg.max_body_bytes must not be negative", op)
 	}
 
 	return nil
@@ -593,9 +712,34 @@ func (o ObjectStorage) validate(env model.RuntimeEnvironment) error {
 
 		return nil
 
+	case adapterobjectstorage.S3Provider:
+		return o.S3.validate()
+
 	default:
 		return fmt.Errorf("%s: unsupported object storage provider %q", op, o.Provider)
 	}
+}
+
+func (s ObjectStorageS3) validate() error {
+	const op = "config.ObjectStorageS3.validate"
+
+	if strings.TrimSpace(s.Region) == "" {
+		return fmt.Errorf("%s: infrastructure.object_storage.s3.region is required", op)
+	}
+
+	if strings.TrimSpace(s.Bucket) == "" {
+		return fmt.Errorf("%s: infrastructure.object_storage.s3.bucket is required", op)
+	}
+
+	if strings.TrimSpace(s.AccessKeyID) == "" {
+		return fmt.Errorf("%s: infrastructure.object_storage.s3.access_key_id is required", op)
+	}
+
+	if strings.TrimSpace(s.SecretAccessKey) == "" {
+		return fmt.Errorf("%s: infrastructure.object_storage.s3.secret_access_key is required", op)
+	}
+
+	return nil
 }
 
 func (m Messaging) validate(env model.RuntimeEnvironment) error {
@@ -633,7 +777,7 @@ func (m Messaging) validate(env model.RuntimeEnvironment) error {
 			return fmt.Errorf("%s: invalid infrastructure.messaging.kafka.consumer.quarantine_topic: value or group_id is required", op)
 		}
 
-		for _, topic := range m.Kafka.Consumer.Topics {
+		for _, topic := range m.Kafka.Consumer.SubscriptionTopics() {
 			if strings.TrimSpace(topic) == quarantineTopic {
 				return fmt.Errorf("%s: infrastructure.messaging.kafka.consumer.quarantine_topic must not be consumed by the same consumer group", op)
 			}
@@ -876,6 +1020,10 @@ func (e External) validate(environment string, httpClient HTTPClient) error {
 	}
 
 	if err := e.Customer.validate(env); err != nil {
+		return err
+	}
+
+	if err := e.IdentityOrganization.validate(); err != nil {
 		return err
 	}
 

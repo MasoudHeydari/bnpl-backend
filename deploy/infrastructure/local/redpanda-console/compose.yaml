@@ -1,0 +1,29 @@
+# Local development; image is built explicitly by this service Makefile.
+services:
+  redpanda-console:
+    image: ${REDPANDA_CONSOLE_LOCAL_IMAGE:?set REDPANDA_CONSOLE_LOCAL_IMAGE}
+    pull_policy: never
+    container_name: bnpl-redpanda-console
+    restart: unless-stopped
+
+    environment:
+      # Use Kafka's internal Docker listener.
+      KAFKA_BROKERS: ${REDPANDA_KAFKA_BROKERS:-kafka:29092}
+
+    ports:
+      # Port 8080 is reserved for the host-side BNPL application.
+      - "${COMPOSE_PUBLISH_HOST}:${REDPANDA_CONSOLE_PORT:-8081}:8080"
+
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+    networks:
+      - bnpl-net

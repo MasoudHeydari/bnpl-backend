@@ -34,7 +34,7 @@ func authHeaders(subjectID model.SubjectID, permissions ...string) map[string]st
 }
 
 // creditCreateAuthHeaders returns auth headers for the initial credit-limit
-// endpoint (permission bnpl:credit-limits:create:self).
+// endpoint (permission bnpl:creditlimits:create:self).
 //
 // subjectID authenticates the caller; mobileE164 is resolved through Customer
 // Reference Service to customer_profiles.external_customer_id.

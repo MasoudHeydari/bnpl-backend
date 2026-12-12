@@ -48,6 +48,18 @@ type OfferInstallmentSchema struct {
 	InstallmentOrder int       `json:"installment_order"`
 	DueAt            time.Time `json:"due_at"`
 	TotalAmountMinor uint64    `json:"total_amount_minor"`
+	// Only authenticated Payment Link offers include the frozen component split.
+	PrincipalAmountMinor *uint64 `json:"principal_amount_minor,omitempty"`
+	BaseFeeAmountMinor   *uint64 `json:"base_fee_amount_minor,omitempty"`
+}
+
+// FinancingPlanSchema is the public Financing Plan summary on checkout offers.
+type FinancingPlanSchema struct {
+	Code                   string `json:"code" example:"pay_in_4_upfront"`
+	Name                   string `json:"name,omitempty" example:"Pay in 4 (upfront)"`
+	Version                int    `json:"version" example:"1"`
+	InstallmentCount       int    `json:"installment_count" example:"4"`
+	InitialPaymentRequired bool   `json:"initial_payment_required" example:"true"`
 }
 
 // OfferSchema is the swagger-stable financing offer projection.
@@ -58,7 +70,7 @@ type OfferInstallmentSchema struct {
 type OfferSchema struct {
 	Outcome                        checkoutsessionuc.OfferOutcome `json:"outcome" enums:"approved,denied"`
 	CreditKind                     model.CreditKind               `json:"credit_kind,omitempty" enums:"pay_in_installments,pay_next_month"`
-	RepaymentPlan                  *model.RepaymentPlanKind       `json:"repayment_plan,omitempty" enums:"pay_in_3,pay_in_4"`
+	FinancingPlan                  *FinancingPlanSchema           `json:"financing_plan,omitempty"`
 	AvailableCreditMinor           *uint64                        `json:"available_credit_minor,omitempty"`
 	RequestedAmountMinor           *uint64                        `json:"requested_amount_minor,omitempty"`
 	ApprovedFinancedAmountMinor    *uint64                        `json:"approved_financed_amount_minor,omitempty"`
@@ -145,18 +157,6 @@ type HostedExternalGetResponseSchema hostedExternalGetResponse
 type HostedExternalGetSuccessSchema struct {
 	Data HostedExternalGetResponseSchema `json:"data"`
 	Meta serdser.SuccessMetaNoPagination `json:"meta"`
-}
-
-// HostedExternalStartRequestSchema is a schema-only hosted external start body.
-type HostedExternalStartRequestSchema hostedExternalStartRequest
-
-// HostedExternalStartResponseSchema is a schema-only hosted external start response.
-type HostedExternalStartResponseSchema hostedExternalStartResponse
-
-// HostedExternalStartSuccessSchema is a schema-only success envelope for the hosted external start.
-type HostedExternalStartSuccessSchema struct {
-	Data HostedExternalStartResponseSchema `json:"data"`
-	Meta serdser.SuccessMetaNoPagination   `json:"meta"`
 }
 
 // HostedExternalConfirmRequestSchema is a schema-only hosted external confirm body.
