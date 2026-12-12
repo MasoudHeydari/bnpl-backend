@@ -1,3 +1,5 @@
+//go:build integration
+
 package agreementuc
 
 import (
@@ -18,6 +20,7 @@ import (
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/gotenberg"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/test/support/gotenbergfixture"
 )
 
 // persianCooperationTemplate is a multi-page RTL template with a table.
@@ -76,13 +79,10 @@ func visualFixtureBody(input string, clauses, rows int) string {
 
 var visualPagePattern = regexp.MustCompile(`/Type\s*/Page[^s]`)
 
-func newGotenbergRendererOrSkip(t *testing.T) *gotenberg.Renderer {
+func newVisualGotenbergRenderer(t *testing.T) *gotenberg.Renderer {
 	t.Helper()
 
-	baseURL := os.Getenv("PDF_GOTENBERG_BASE_URL")
-	if baseURL == "" {
-		baseURL = "http://127.0.0.1:3000"
-	}
+	baseURL := gotenbergfixture.Start(t)
 
 	r, err := gotenberg.New(
 		gotenberg.Config{BaseURL: baseURL, Timeout: 0, MaxConcurrent: 1},
@@ -92,11 +92,9 @@ func newGotenbergRendererOrSkip(t *testing.T) *gotenberg.Renderer {
 	)
 	require.NoError(t, err)
 
-	// Probe with a tiny document; skip when the local service is down.
+	// Probe with a tiny document before exercising the agreement use case.
 	_, err = r.RenderHTML(context.Background(), `<html lang="fa" dir="rtl"><body><p>سلام</p></body></html>`)
-	if err != nil {
-		t.Skipf("gotenberg unavailable at %s: %v", baseURL, err)
-	}
+	require.NoError(t, err, "configured Gotenberg renderer at %s", baseURL)
 
 	return r
 }
@@ -105,7 +103,7 @@ func newGotenbergRendererOrSkip(t *testing.T) *gotenberg.Renderer {
 // agreements (merchant + business partner) through the use case, writes them
 // for visual inspection, and converts pages to PNG when pdftoppm is available.
 func TestGenerateAgreementVisualPersianPDF(t *testing.T) {
-	renderer := newGotenbergRendererOrSkip(t)
+	renderer := newVisualGotenbergRenderer(t)
 
 	h := newHarness(t)
 	h.uc.renderer = renderer

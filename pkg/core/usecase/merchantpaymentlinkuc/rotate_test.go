@@ -1,7 +1,6 @@
 package merchantpaymentlinkuc
 
 import (
-	"sync"
 	"testing"
 	"time"
 
@@ -144,53 +143,62 @@ func TestRotateConcurrentSameKeyIsIdempotent(t *testing.T) {
 
 	h := newHarness(t)
 	first := h.create("create-1")
+	input := rotateInput(h, first.LinkID, "rotate-concurrent", nil)
 
 	const workers = 8
 
-	var (
-		wg     sync.WaitGroup
-		mu     sync.Mutex
-		tokens []string
-	)
+	type rotation struct {
+		out RotateOutput
+		err error
+	}
 
-	wg.Add(workers)
-
+	start := make(chan struct{})
+	results := make(chan rotation, workers)
 	for range workers {
 		go func() {
-			defer wg.Done()
-
-			out, err := h.uc.Rotate(h.ctx, rotateInput(h, first.LinkID, "rotate-concurrent", nil))
-			if err != nil {
-				// In-memory fakes are not fully transactional; a racing second
-				// rotate may observe rotation-in-progress and conflict.
-				requireCode(t, err, cerr.CodeConflict)
-
-				return
-			}
-
-			mu.Lock()
-			tokens = append(tokens, out.PublicToken)
-			mu.Unlock()
+			<-start
+			out, err := h.uc.Rotate(h.ctx, input)
+			results <- rotation{out: out, err: err}
 		}()
 	}
 
-	wg.Wait()
+	close(start)
 
-	require.NotEmpty(t, tokens)
+	issued := 0
+	var expected RotateOutput
+	for i := range workers {
+		result := <-results
+		require.NoError(t, result.err)
 
-	firstToken := tokens[0]
-	for _, token := range tokens {
-		require.Equal(t, firstToken, token)
-	}
-
-	actives := 0
-	for _, link := range h.links.links {
-		if link.Status == model.ActiveMerchantPaymentLinkStatus {
-			actives++
+		out := result.out
+		if !out.Replayed {
+			issued++
 		}
+
+		out.Replayed = false
+		if i == 0 {
+			expected = out
+		}
+
+		require.Equal(t, expected, out)
 	}
 
-	require.Equal(t, 1, actives)
+	require.Equal(t, 1, issued)
+	require.Equal(t, first.RootLinkID, expected.RootLinkID)
+	require.NotEqual(t, first.LinkID, expected.LinkID)
+	require.NotEqual(t, first.PublicToken, expected.PublicToken)
+	require.NotEmpty(t, expected.PublicToken)
+	require.Equal(t, int64(2), expected.Version)
+
+	require.Len(t, h.links.links, 2)
+	require.Equal(t, first.LinkID, h.links.links[0].ID)
+	require.Equal(t, model.RetiringMerchantPaymentLinkStatus, h.links.links[0].Status)
+	require.Equal(t, expected.LinkID, h.links.links[1].ID)
+	require.Equal(t, model.ActiveMerchantPaymentLinkStatus, h.links.links[1].Status)
+	require.Len(t, h.links.deliveries, 2)
+	require.Equal(t, rotateKeyPrefix+input.IdempotencyKey, h.links.deliveries[1].IdempotencyKey)
+	require.Equal(t, expected.LinkID, h.links.deliveries[1].LinkID)
+	require.NotNil(t, h.links.deliveries[1].ConsumedAt)
 }
 
 func TestCreatePersistsPaymentLinkChannel(t *testing.T) {

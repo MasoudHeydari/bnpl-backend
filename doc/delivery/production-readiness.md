@@ -91,3 +91,7 @@ Companions:
 4. Gateway permission grants + Hamravesh secret panel / cutover runbooks.
 5. Observability SLOs — dashboards/alerts for automatic completion lag and rotation conflicts.
 6. **No Phase 7** — do not expand scope until explicitly requested.
+
+### Phase 6 local engineering evidence
+
+The final local candidate passed 134 E2E records, both builds, the unit/integration suites and targeted native Redis/Race. This supersedes older local E2E counts, not the production decision. Shared ingress/TLS/ACL, live Financial Core/Merchant/Identity contracts, browser acceptance, managed Redis, sustained load, and rollout remain unverified. See [final Phase 6 evidence](phase-6-independent-review.md#final-local-candidate-including-the-added-active-flows).

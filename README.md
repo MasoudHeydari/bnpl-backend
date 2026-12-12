@@ -224,10 +224,21 @@ Database bootstrap is separate: `make init-dev`, `make init-prod`, or `bnpl db m
 | `make init-dev` | Destructive development schema recreate (`APP_ENVIRONMENT=development`) |
 | `make init-prod` | One-time production schema create (`APP_ENVIRONMENT=production`; refuses if exists) |
 | `make test` | Run unit tests |
-| `make test-integration` | Run integration tests in an isolated temporary PostgreSQL 18 container |
+| `make test-integration` | Run integration tests with isolated PostgreSQL 18 and Gotenberg containers |
 | `make test-coverage` | Generate coverage report |
 | `make lint` | Run golangci-lint |
 | `make -C deploy/bnpl/local image-development` | Build BNPL runtime image |
+
+`make test` does not start Gotenberg. The real PDF integration tests (run by
+`make test-integration` and `make test-all`) use Testcontainers to start
+disposable renderers with randomized names and ports published only on
+loopback. Each fixture waits for health before use and is removed when its
+test ends. It does not use the development renderer or its PDF URL. Override
+the pinned `INTEGRATION_GOTENBERG_IMAGE` if needed.
+The development renderer started by `make up` is separate: Compose names
+it within the project, it retains the configured `GOTENBERG_PORT`, and its
+network name remains `gotenberg`. Read its logs with
+`make -C deploy/infrastructure/local logs SERVICE=gotenberg`.
 
 ## Release Preconditions and Known Limits
 

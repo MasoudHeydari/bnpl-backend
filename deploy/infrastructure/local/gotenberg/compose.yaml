@@ -3,7 +3,7 @@ services:
   gotenberg:
     image: ${GOTENBERG_LOCAL_IMAGE:?set GOTENBERG_LOCAL_IMAGE}
     pull_policy: never
-    container_name: bnpl-gotenberg
+    # Let Compose name this container within the project.
     restart: unless-stopped
 
     # Bind only on the compose publish host / loopback-style access path used by

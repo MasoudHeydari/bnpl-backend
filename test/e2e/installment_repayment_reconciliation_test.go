@@ -20,8 +20,8 @@ import (
 )
 
 // TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscovery
-// drives logical time with the harness Fixed clock / aged created_at — it does not
-// sleep for PaymentSessionTTL.
+// advances the harness clock past the payment session TTL without changing
+// the immutable payment attempt or waiting in wall-clock time.
 func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscovery(t *testing.T) {
 	resetDatabase(t)
 
@@ -95,11 +95,10 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 	require.Nil(t, attempt.FinancialPaymentIntentID)
 	require.Equal(t, 1, h.fc.committedPaymentCount())
 
-	// Age past the immutable session TTL so local expiration may reclaim the row.
-	staleCreatedAt := h.clock.Now().UTC().Add(-model.InstallmentRepaymentPaymentSessionTTL - time.Minute)
-	updatePaymentAttemptCreatedAt(t, attempt.ID, staleCreatedAt)
-
-	h.advanceClock(time.Minute)
+	// Move past the attempt's session window without rewriting its immutable
+	// economic identity.
+	expiresAt := attempt.CreatedAt.Add(model.InstallmentRepaymentPaymentSessionTTL)
+	h.advanceClock(expiresAt.Sub(h.clock.Now()) + time.Minute)
 	_, err = repaymentUC.CreatePaymentAttempt(h.ctx, installmentrepaymentuc.CreatePaymentAttemptInput{
 		TenantID:          tenantID,
 		ContextID:         contextID,
@@ -116,6 +115,7 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 	afterTTL := queryInstallmentRepaymentAttemptByIdempotency(t, installmentID, idempotencyKey)
 	require.Equal(t, model.CreatedPaymentAttemptState, afterTTL.State)
 	require.Equal(t, attempt.ID, afterTTL.ID)
+	require.True(t, attempt.CreatedAt.Equal(afterTTL.CreatedAt))
 	require.Equal(t, idempotencyKey, afterTTL.IdempotencyKey)
 
 	expirationObserver, err := observer.NewPaymentAttemptExpiration(h.logger)
@@ -134,6 +134,7 @@ func TestE2E_InstallmentRepayment_LostFCResponse_ExpiresWithoutSessionRediscover
 
 	expired := queryInstallmentRepaymentAttemptByIdempotency(t, installmentID, idempotencyKey)
 	require.Equal(t, model.ExpiredPaymentAttemptState, expired.State)
+	require.True(t, attempt.CreatedAt.Equal(expired.CreatedAt))
 	require.False(t, expired.FinancialOutcomeResolved)
 	require.NotNil(t, expired.ExpiredAt)
 	require.Nil(t, expired.FinancialPaymentIntentID)
@@ -230,20 +231,6 @@ func queryInstallmentRepaymentAttemptByIdempotency(
 	require.NoError(t, err)
 
 	return attempt
-}
-
-func updatePaymentAttemptCreatedAt(t *testing.T, id model.PaymentAttemptID, createdAt time.Time) {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	_, err := testDB.Exec(ctx, `
-		UPDATE bnpl.payment_attempts
-		SET created_at = $2, updated_at = $2
-		WHERE id = $1
-	`, id, createdAt.UTC())
-	require.NoError(t, err)
 }
 
 func countInstallmentRepaymentAttempts(t *testing.T, contractID model.ContractID) int {

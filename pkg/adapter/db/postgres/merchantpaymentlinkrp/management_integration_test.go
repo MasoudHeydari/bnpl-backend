@@ -308,6 +308,117 @@ func TestPostgreSQLPaymentLinkRootSerializesDifferentVersions(t *testing.T) {
 	require.Equal(t, 1, active)
 }
 
+func TestPostgreSQLPaymentLinkConcurrentSameKeyRotatesOnce(t *testing.T) {
+	f := setupPGLinkFixture(t)
+	source := f.seedOutlet(t, "same-key-source")
+	root, err := f.uc.Create(f.ctx, source)
+	require.NoError(t, err)
+
+	input := linkuc.RotateInput{
+		ExternalMerchantID: f.merchant,
+		OutletScope:        source.OutletScope,
+		LinkID:             root.LinkID,
+		IdempotencyKey:     "concurrent-rotation",
+	}
+
+	pid, release := f.hold(
+		t,
+		"SELECT pg_backend_pid() FROM merchant_payment_links WHERE id = $1 FOR UPDATE",
+		root.RootLinkID,
+	)
+	defer release()
+
+	const workers = 5 // Leave connections for the lock holder and observer.
+
+	type rotation struct {
+		out linkuc.RotateOutput
+		err error
+	}
+
+	results := make(chan rotation, workers)
+	for range workers {
+		go func() {
+			out, err := f.uc.Rotate(f.ctx, input)
+			results <- rotation{out: out, err: err}
+		}()
+	}
+
+	f.waitForBlocked(t, pid, "FROM merchant_payment_links", workers)
+	release()
+
+	issued := 0
+	var expected linkuc.RotateOutput
+	for i := range workers {
+		result := <-results
+		require.NoError(t, result.err)
+
+		out := result.out
+		if !out.Replayed {
+			issued++
+		}
+
+		// Compare instants, not the location attached by the database driver.
+		out.Replayed = false
+		out.ValidFrom = out.ValidFrom.UTC()
+		out.ExpiresAt = out.ExpiresAt.UTC()
+		require.NotNil(t, out.Retiring)
+		retiring := *out.Retiring
+		retiring.ValidUntil = retiring.ValidUntil.UTC()
+		out.Retiring = &retiring
+		if i == 0 {
+			expected = out
+		}
+
+		require.Equal(t, expected, out)
+	}
+
+	require.Equal(t, 1, issued)
+	require.Equal(t, root.RootLinkID, expected.RootLinkID)
+	require.NotEqual(t, root.LinkID, expected.LinkID)
+	require.NotEqual(t, root.PublicToken, expected.PublicToken)
+	require.NotEmpty(t, expected.PublicToken)
+	require.Equal(t, int64(2), expected.Version)
+	require.Equal(t, model.ActiveMerchantPaymentLinkStatus, expected.Status)
+	require.NotNil(t, expected.Retiring)
+	require.Equal(t, root.LinkID, expected.Retiring.LinkID)
+	require.Equal(t, int64(1), expected.Retiring.Version)
+	require.True(t, expected.Retiring.ValidUntil.Equal(f.now.Add(time.Hour)))
+
+	changedGrace := 2 * time.Hour
+	input.GracePeriod = &changedGrace
+	_, err = f.uc.Rotate(f.ctx, input)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "changed grace must conflict: %v", err)
+
+	var versions, active, retiring int
+	err = f.pool.QueryRow(
+		f.ctx,
+		`SELECT count(*), count(*) FILTER (WHERE id = $2 AND version = 2 AND status = 'active'),
+			count(*) FILTER (WHERE id = $3 AND version = 1 AND status = 'retiring' AND valid_until = $4)
+		FROM merchant_payment_links WHERE root_link_id = $1`,
+		root.RootLinkID,
+		expected.LinkID,
+		root.LinkID,
+		expected.Retiring.ValidUntil,
+	).Scan(&versions, &active, &retiring)
+	require.NoError(t, err)
+	require.Equal(t, 2, versions)
+	require.Equal(t, 1, active)
+	require.Equal(t, 1, retiring)
+
+	var deliveries, consumed int
+	err = f.pool.QueryRow(
+		f.ctx,
+		`SELECT count(*), count(*) FILTER (WHERE link_id = $2 AND consumed_at IS NOT NULL)
+		FROM merchant_payment_link_issuance_deliveries
+		WHERE root_link_id = $1 AND idempotency_key LIKE 'rotate:%'`,
+		root.RootLinkID,
+		expected.LinkID,
+	).Scan(&deliveries, &consumed)
+	require.NoError(t, err)
+	require.Equal(t, 1, deliveries)
+	require.Equal(t, 1, consumed)
+}
+
 func TestPostgreSQLPaymentLinkExpiryAndRevokeShareRootFence(t *testing.T) {
 	f := setupPGLinkFixture(t)
 	input := f.seedOutlet(t, "expire-source")

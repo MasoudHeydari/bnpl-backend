@@ -594,8 +594,15 @@ func newHarness(t *testing.T) *harness {
 		RunAndReturn(func(ctx context.Context, handler repo.ConnHandler) error {
 			return handler(ctx, conn)
 		}).Maybe()
+	// The fake maps protect individual calls only. Serialize transaction
+	// callbacks so another writer cannot see a half-completed rotation.
+	// PostgreSQL integration tests exercise the narrower root fence.
+	var txMu sync.Mutex
 	conn.EXPECT().Tx(testifymock.Anything, testifymock.Anything).
 		RunAndReturn(func(ctx context.Context, handler repo.TxHandler) error {
+			txMu.Lock()
+			defer txMu.Unlock()
+
 			return handler(ctx, tx)
 		}).Maybe()
 

@@ -57,7 +57,8 @@ type committedCheckoutPayment struct {
 }
 
 type controllableCheckoutPaymentClient struct {
-	mu sync.Mutex
+	mu              sync.Mutex
+	recognitionTime func() time.Time
 
 	entitlementBehavior fcEntitlementBehavior
 	paymentBehavior     fcEntitlementBehavior
@@ -80,7 +81,16 @@ type controllableCheckoutPaymentClient struct {
 }
 
 func newControllableCheckoutPaymentClient() *controllableCheckoutPaymentClient {
+	return newControllableCheckoutPaymentClientWithRecognitionClock(time.Now)
+}
+
+func newControllableCheckoutPaymentClientWithRecognitionClock(now func() time.Time) *controllableCheckoutPaymentClient {
+	if now == nil {
+		panic("Financial Core fixture recognition clock is required")
+	}
+
 	return &controllableCheckoutPaymentClient{
+		recognitionTime:      now,
 		entitlementsBySource: make(map[string]extcheckoutpayment.RecordMerchantEntitlementResult),
 		obligationsBySource:  make(map[string]extcheckoutpayment.PrepareCollectionObligationResult),
 		paymentsByKey:        make(map[string]committedCheckoutPayment),
@@ -673,7 +683,7 @@ func (c *controllableCheckoutPaymentClient) RecordMerchantEntitlement(
 
 	result := extcheckoutpayment.RecordMerchantEntitlementResult{
 		MerchantEntitlementID: fmt.Sprintf("entitlement-%s", input.SourceID),
-		RecognizedAt:          time.Now().UTC(),
+		RecognizedAt:          c.recognitionTime().UTC(),
 	}
 
 	c.mu.Lock()

@@ -14,8 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	checkoutv1 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v1"
+	checkoutv2 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/v2"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
 	"github.com/parstis/bnpl-backend/test/support/managedpolicyfixture"
@@ -25,6 +27,8 @@ import (
 const (
 	confirmSagaTestAmountMinor = uint64(10_000_000)
 	confirmSagaReturnDest      = "e2e-return"
+	merchantFundingPlanCode    = "pay_in_3"
+	initialPaymentPlanCode     = "pay_in_4_upfront"
 )
 
 type confirmSagaSeed struct {
@@ -35,24 +39,34 @@ type confirmSagaSeed struct {
 	Session            model.CheckoutSession
 }
 
-func seedMerchantFundingCheckout(
+// createMerchantFundingCheckout prepares the merchant and creates the checkout
+// without making a credit selection or creating a Decision.
+func createMerchantFundingCheckout(
 	t *testing.T,
 	h *confirmSagaHarness,
 	externalCustomerID model.ExternalCustomerID,
-) confirmSagaSeed {
+) (confirmSagaSeed, string) {
 	t.Helper()
 
 	customerID := insertCustomerProfile(t, externalCustomerID, model.ActiveCustomerStatus)
 	insertCreditAccount(t, customerID, 90_000_000)
-	insertCheckoutPolicyV2Assignment(t, externalCustomerID)
 
 	merchantID := model.ExternalMerchantID(uuid.New())
 	outletID := model.ExternalOutletID(uuid.New())
-	_, outletProfileID := insertMerchantOutletStack(
+	merchantProfileID, outletProfileID := insertMerchantOutletStack(
 		t,
 		merchantID,
 		outletID,
 		confirmSagaReturnDest,
+	)
+
+	h.clock.Time = seedCheckoutMerchantTerms(t, h.ctx, merchantProfileID, merchantFundingPlanCode)
+	policyID := seedManagedCheckoutPolicy(
+		t,
+		h,
+		merchantProfileID,
+		merchantFundingPlanCode,
+		checkoutv2.New().Terms(),
 	)
 
 	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
@@ -73,28 +87,46 @@ func seedMerchantFundingCheckout(
 	})
 	require.NoError(t, err)
 	require.Nil(t, out.Session.DecisionID, "merchant Create only binds the customer")
-	selected, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
-		Token:                        out.Session.PublicToken,
-		CreditKind:                   model.PayInInstallmentsCreditKind,
-		ExpectedEvaluationGeneration: out.Session.EvaluationGeneration,
-	})
-	require.NoError(t, err)
-	require.Equal(t, checkoutsessionuc.ApprovedOfferOutcome, selected.Offer.Outcome)
-
-	session := h.querySession(out.Session.ID)
-	require.NotNil(t, session.DecisionID)
-
-	decision := queryDecisionByID(t, *session.DecisionID)
-	require.Equal(t, "checkout_contract_approval", decision.PolicyID)
-	require.Equal(t, "v2", decision.PolicyVersion, "policy assignment must select merchant-funding checkout policy")
-
 	return confirmSagaSeed{
 		ExternalMerchantID: merchantID,
 		ExternalOutletID:   outletID,
 		ExternalCustomerID: externalCustomerID,
 		CustomerID:         customerID,
-		Session:            session,
-	}
+		Session:            out.Session,
+	}, policyID
+}
+
+func seedMerchantFundingCheckout(
+	t *testing.T,
+	h *confirmSagaHarness,
+	externalCustomerID model.ExternalCustomerID,
+) confirmSagaSeed {
+	t.Helper()
+
+	seed, policyID := createMerchantFundingCheckout(t, h, externalCustomerID)
+	selected, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   model.PayInInstallmentsCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
+	})
+	require.NoError(t, err)
+	require.Equal(t, checkoutsessionuc.ApprovedOfferOutcome, selected.Offer.Outcome)
+
+	session := h.querySession(seed.Session.ID)
+	require.NotNil(t, session.DecisionID)
+
+	decision := queryDecisionByID(t, *session.DecisionID)
+	require.Equal(t, policyID, decision.PolicyID)
+	require.Equal(t, "1", decision.PolicyVersion)
+	require.Equal(t, merchantFundingPlanCode, selected.Offer.FinancingPlan.Code)
+	require.Equal(t, 1, selected.Offer.FinancingPlan.Version)
+	require.Equal(t, 3, selected.Offer.FinancingPlan.InstallmentCount)
+	require.False(t, selected.Offer.FinancingPlan.InitialPaymentRequired)
+	require.Zero(t, selected.Offer.RequiredDownPaymentAmountMinor)
+	require.Zero(t, selected.Offer.PayableNowAmountMinor)
+
+	seed.Session = session
+	return seed
 }
 
 func insertCreditAccount(t *testing.T, customerID model.CustomerID, limitMinor uint64) {
@@ -133,8 +165,14 @@ func seedInitialPaymentCheckout(
 		confirmSagaReturnDest,
 	)
 
-	h.clock.Time = seedInitialPaymentMerchantTerms(t, h.ctx, merchantProfileID)
-	policyID := seedInitialPaymentManagedPolicy(t, h, merchantProfileID)
+	h.clock.Time = seedCheckoutMerchantTerms(t, h.ctx, merchantProfileID, initialPaymentPlanCode)
+	policyID := seedManagedCheckoutPolicy(
+		t,
+		h,
+		merchantProfileID,
+		initialPaymentPlanCode,
+		checkoutv1.New().Terms(),
+	)
 
 	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
 		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
@@ -170,7 +208,7 @@ func seedInitialPaymentCheckout(
 	decision := queryDecisionByID(t, *session.DecisionID)
 	require.Equal(t, policyID, decision.PolicyID)
 	require.Equal(t, "1", decision.PolicyVersion)
-	require.Equal(t, "pay_in_4_upfront", selected.Offer.FinancingPlan.Code)
+	require.Equal(t, initialPaymentPlanCode, selected.Offer.FinancingPlan.Code)
 	require.True(t, selected.Offer.FinancingPlan.InitialPaymentRequired)
 
 	return confirmSagaSeed{
@@ -182,20 +220,21 @@ func seedInitialPaymentCheckout(
 	}
 }
 
-// seedInitialPaymentManagedPolicy publishes an explicit synthetic managed
+// seedManagedCheckoutPolicy publishes an explicit synthetic managed
 // version scoped to this merchant. The text-ID legacy registry is deliberately
 // not used for revalidating a newly created frozen full-financing Decision.
-func seedInitialPaymentManagedPolicy(
+func seedManagedCheckoutPolicy(
 	t *testing.T,
 	h *confirmSagaHarness,
 	merchant model.MerchantProfileID,
+	planCode string,
+	terms checkout.Terms,
 ) string {
 	t.Helper()
 
-	terms := checkoutv1.New().Terms()
 	raw, err := json.Marshal(configuredcheckout.Configuration{
-		CreditKind:                  model.PayInInstallmentsCreditKind,
-		FinancingPlanCodes:          []string{"pay_in_4_upfront"},
+		CreditKind:                  terms.CreditKind,
+		FinancingPlanCodes:          []string{planCode},
 		DecisionTTLSeconds:          uint(terms.DecisionTTL / time.Second),
 		InitialPaymentWindowSeconds: uint(terms.FirstInstallmentPaymentWindow / time.Second),
 		MaxFinancedAmountMinor:      terms.MaxFinancedAmountMinor,
@@ -217,13 +256,30 @@ func seedInitialPaymentManagedPolicy(
 	return policyID
 }
 
-// seedInitialPaymentMerchantTerms authorizes the catalog plan used by the
-// managed v1 fixture. It returns the signing transaction's clock so the
-// canary uses one fixed effective instant throughout, never future consent.
-func seedInitialPaymentMerchantTerms(
+// seedCheckoutMerchantTerms explicitly authorizes one published plan for
+// Online. It returns the signing transaction's clock so checkout uses one
+// fixed effective instant throughout, never future consent.
+func seedCheckoutMerchantTerms(
 	t *testing.T,
 	ctx context.Context,
 	merchant model.MerchantProfileID,
+	planCode string,
+) time.Time {
+	return seedCheckoutMerchantTermsForChannel(
+		t,
+		ctx,
+		merchant,
+		planCode,
+		model.OnlinePurchaseChannel,
+	)
+}
+
+func seedCheckoutMerchantTermsForChannel(
+	t *testing.T,
+	ctx context.Context,
+	merchant model.MerchantProfileID,
+	planCode string,
+	channel model.PurchaseChannel,
 ) time.Time {
 	t.Helper()
 
@@ -249,8 +305,8 @@ func seedInitialPaymentMerchantTerms(
 		       v.initial_payment_required, v.schedule, CURRENT_TIMESTAMP
 		FROM financing_plans p
 		JOIN financing_plan_versions v ON v.plan_id = p.id AND v.version = p.current_version
-		WHERE p.code = 'pay_in_4_upfront' AND v.published_at IS NOT NULL
-	`).Scan(
+		WHERE p.code = $1 AND p.status = 'active' AND v.published_at <= CURRENT_TIMESTAMP
+	`, planCode).Scan(
 		&plan.ID,
 		&plan.Code,
 		&version.ID,
@@ -262,7 +318,6 @@ func seedInitialPaymentMerchantTerms(
 	)
 	require.NoError(t, err)
 	version.PlanID = plan.ID
-	require.True(t, version.InitialPaymentRequired)
 
 	_, err = tx.Exec(
 		ctx,
@@ -277,39 +332,18 @@ func seedInitialPaymentMerchantTerms(
 
 	_, err = tx.Exec(ctx, `INSERT INTO merchant_purchase_channel_eligibilities
 		(merchant_profile_id, channel, status, decided_at)
-		VALUES ($1, 'online', 'approved', CURRENT_TIMESTAMP)`, merchant)
+		VALUES ($1, $2, 'approved', CURRENT_TIMESTAMP)`, merchant, channel)
 	require.NoError(t, err)
 
 	terms := merchanttermsfixture.TermsJSON(
 		model.IRRCurrency,
-		merchanttermsfixture.Row(plan, version, model.OnlinePurchaseChannel),
+		merchanttermsfixture.Row(plan, version, channel),
 	)
 	_, err = tx.Exec(ctx, agreementfixture.InsertTypedMerchantAgreementSQL, merchant, uuid.New(), terms)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit(ctx))
 
 	return at.UTC().Add(time.Second)
-}
-
-func insertCheckoutPolicyV2Assignment(t *testing.T, externalCustomerID model.ExternalCustomerID) {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	// valid_from must precede the confirm-saga harness fixed clock (2026-10-18),
-	// not PostgreSQL wall-clock now(), or GetActive misses the row.
-	_, err := testDB.Exec(ctx, `
-		INSERT INTO bnpl.policy_assignments (
-			id, subject_type, subject_id, policy_family, policy_id, policy_version,
-			reason, source, valid_from, created_by, created_at, updated_at
-		) VALUES (
-			$1, 'customer', $2, 'checkout', 'checkout_contract_approval', 'v2',
-			'e2e_trusted', 'manual', timestamptz '2020-01-01T00:00:00Z', 'e2e',
-			timestamptz '2020-01-01T00:00:00Z', timestamptz '2020-01-01T00:00:00Z'
-		)
-	`, uuid.New(), externalCustomerID.String())
-	require.NoError(t, err)
 }
 
 func insertMerchantOutletStack(

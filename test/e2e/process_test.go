@@ -282,6 +282,10 @@ func (a *applicationProcess) start(root, crsAddress string) error {
 	a.cmd = exec.Command(a.binaryPath, "--config", "configs/runtime.yaml")
 	a.cmd.Dir = root
 	a.cmd.Env = append(os.Environ(),
+		// Body logging from the development env must not leak into E2E
+		// or conflict with the fixture's disabled Gin logger.
+		"GIN_RESPONSE_LOGGING_ENABLED=false",
+		"TRACE_PROVIDER=noop", // Keep E2E self-contained without an OTLP collector.
 		"EXTERNAL_CUSTOMER_PROVIDER=grpc",
 		"EXTERNAL_CUSTOMER_GRPC_ADDRESS="+crsAddress,
 		"EXTERNAL_CUSTOMER_GRPC_TIMEOUT=5s",

@@ -177,33 +177,8 @@ func TestE2E_OTP_OnStartStatusIsNotReconfirm(t *testing.T) {
 	externalCustomerID := newExternalCustomer(t)
 	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: externalCustomerID})
 
-	customerID := insertCustomerProfile(t, externalCustomerID, model.ActiveCustomerStatus)
-	insertCreditAccount(t, customerID, 90_000_000)
-	insertCheckoutPolicyV2Assignment(t, externalCustomerID)
-
-	merchantID := model.ExternalMerchantID(uuid.New())
-	outletID := model.ExternalOutletID(uuid.New())
-	_, outletProfileID := insertMerchantOutletStackOnStart(t, merchantID, outletID, confirmSagaReturnDest)
-
-	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
-		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
-			ExternalMerchantID:   merchantID,
-			ExternalOutletID:     outletID,
-			MerchantOrderID:      "order-" + uuid.NewString(),
-			IdempotencyKey:       "idem-" + uuid.NewString(),
-			CustomerReference:    "cust-ref",
-			ReturnDestination:    confirmSagaReturnDest,
-			MerchantState:        "state",
-			RequestedAmountMinor: confirmSagaTestAmountMinor,
-			Currency:             model.IRRCurrency,
-		},
-		CustomerPhone:      "+989121111111",
-		PurchaseChannel:    model.OnlinePurchaseChannel,
-		MerchantTerminalID: insertOnlineCheckoutTerminal(t, merchantID, outletProfileID),
-	})
-	require.NoError(t, err)
-
-	session := h.querySession(out.Session.ID)
+	seed, _ := createMerchantFundingCheckout(t, h, externalCustomerID)
+	session := h.querySession(seed.Session.ID)
 	require.Equal(t, 1, session.EvaluationGeneration)
 	require.Nil(t, session.DecisionID)
 

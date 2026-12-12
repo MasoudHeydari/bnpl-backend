@@ -44,6 +44,7 @@ SWAG_SEARCH_DIRS ?= ./cmd/bnpl,./pkg
 DOCKER_HOST_PODMAN ?= unix://$(XDG_RUNTIME_DIR)/podman/podman.sock
 INTEGRATION_CONTAINER_ENGINE ?= docker
 INTEGRATION_POSTGRES_IMAGE ?= docker.arvancloud.ir/postgres:18.7-alpine
+INTEGRATION_GOTENBERG_IMAGE ?= docker.arvancloud.ir/gotenberg/gotenberg:8.20.1
 
 .PHONY: all
 all: build
@@ -108,6 +109,7 @@ test:
 test-integration:
 	@INTEGRATION_CONTAINER_ENGINE="$(INTEGRATION_CONTAINER_ENGINE)" \
 		INTEGRATION_POSTGRES_IMAGE="$(INTEGRATION_POSTGRES_IMAGE)" \
+		INTEGRATION_GOTENBERG_IMAGE="$(INTEGRATION_GOTENBERG_IMAGE)" \
 		bash scripts/test/testing/run-integration-tests.sh \
 		$(GOTESTSUM) --format $(GOTESTSUM_FORMAT) -- \
 		-tags="$(DEVELOPMENT_BUILD_TAGS) integration" -count=1 -timeout=15m -p 1 $(GO_TEST_PACKAGES)

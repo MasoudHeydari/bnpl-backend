@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,21 +15,17 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 
 	cbnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker/noop"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf/gotenberg"
+	"github.com/parstis/bnpl-backend/test/support/gotenbergfixture"
 )
-
-const pinnedGotenbergImage = "docker.arvancloud.ir/gotenberg/gotenberg:8.20.1"
 
 var pdfPagePattern = regexp.MustCompile(`/Type\s*/Page[^s]`)
 
 func TestGotenbergIntegration_PersianMultiPage(t *testing.T) {
-	baseURL, cleanup := startGotenberg(t)
-	defer cleanup()
+	baseURL := gotenbergfixture.Start(t)
 
 	r, err := gotenberg.New(
 		gotenberg.Config{BaseURL: baseURL, Timeout: 45 * time.Second, MaxConcurrent: 1},
@@ -52,8 +47,7 @@ func TestGotenbergIntegration_PersianMultiPage(t *testing.T) {
 }
 
 func TestGotenbergIntegration_RejectsExternalResourceFetch(t *testing.T) {
-	baseURL, cleanup := startGotenberg(t)
-	defer cleanup()
+	baseURL := gotenbergfixture.Start(t)
 
 	r, err := gotenberg.New(gotenberg.Config{BaseURL: baseURL}, cbnoop.New(), lognoop.New(), nil)
 	require.NoError(t, err)
@@ -72,8 +66,7 @@ func TestGotenbergIntegration_RejectsExternalResourceFetch(t *testing.T) {
 }
 
 func TestGotenbergIntegration_Timeout(t *testing.T) {
-	baseURL, cleanup := startGotenberg(t)
-	defer cleanup()
+	baseURL := gotenbergfixture.Start(t)
 
 	r, err := gotenberg.New(
 		gotenberg.Config{BaseURL: baseURL, Timeout: time.Second},
@@ -88,83 +81,6 @@ func TestGotenbergIntegration_Timeout(t *testing.T) {
 
 	_, err = r.RenderHTML(ctx, persianSampleHTML("timeout", 2, 5))
 	require.Error(t, err)
-}
-
-func startGotenberg(t *testing.T) (baseURL string, cleanup func()) {
-	t.Helper()
-
-	if url := strings.TrimSpace(os.Getenv("PDF_GOTENBERG_BASE_URL")); url != "" {
-		requireGotenbergReachableOrSkip(t, url)
-
-		return url, func() {}
-	}
-
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("docker is required for Gotenberg integration tests")
-	}
-
-	ctx := context.Background()
-	req := testcontainers.ContainerRequest{
-		Image:        pinnedGotenbergImage,
-		ExposedPorts: []string{"3000/tcp"},
-		Env: map[string]string{
-			"CHROMIUM_ALLOW_LIST":         "^file:///tmp/|^data:|^about:blank$",
-			"API_DISABLE_DOWNLOAD_FROM":   "true",
-			"WEBHOOK_DISABLE":             "true",
-			"CHROMIUM_DISABLE_JAVASCRIPT": "true",
-			"LIBREOFFICE_DISABLE_ROUTES":  "true",
-			"API_BODY_LIMIT":              "15MB",
-		},
-		WaitingFor: wait.ForHTTP("/health").WithPort("3000/tcp").WithStartupTimeout(2 * time.Minute),
-	}
-
-	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: req,
-		Started:          true,
-	})
-	if err != nil {
-		t.Skipf("unable to start Gotenberg container: %v", err)
-	}
-
-	host, err := container.Host(ctx)
-	require.NoError(t, err)
-
-	port, err := container.MappedPort(ctx, "3000/tcp")
-	require.NoError(t, err)
-
-	cleanup = func() {
-		_ = container.Terminate(context.Background())
-	}
-
-	return fmt.Sprintf("http://%s:%s", host, port.Port()), cleanup
-}
-
-func requireGotenbergReachableOrSkip(t *testing.T, baseURL string) {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodGet,
-		strings.TrimRight(baseURL, "/")+"/health",
-		nil,
-	)
-	if err != nil {
-		t.Skipf("gotenberg unavailable at %s: %v", baseURL, err)
-	}
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Skipf("gotenberg unavailable at %s: %v", baseURL, err)
-	}
-
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Skipf("gotenberg unavailable at %s: health status %d", baseURL, resp.StatusCode)
-	}
 }
 
 func persianSampleHTML(title string, clauses, rows int) string {

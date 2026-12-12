@@ -4,6 +4,7 @@ package e2e_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	extcontractcancellationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/contractcancellation/noop"
+	extsettlementnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchantsettlement/noop"
 	extnotificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/noop"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
@@ -29,10 +31,13 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
+	settlementpolicy "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/saga"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
@@ -110,13 +115,14 @@ type confirmSagaHarness struct {
 	t   *testing.T
 	ctx context.Context
 
-	pool              repo.Pool
-	fc                *controllableCheckoutPaymentClient
-	clock             *adapterclock.Fixed
-	logger            corelog.Logger
-	fingerprintHasher fingerprint.Hasher
-	repos             bootstrap.Repos
-	managedStore      *managedpolicyfixture.Store
+	pool                   repo.Pool
+	fc                     *controllableCheckoutPaymentClient
+	clock                  *adapterclock.Fixed
+	logger                 corelog.Logger
+	fingerprintHasher      fingerprint.Hasher
+	repos                  bootstrap.Repos
+	managedStore           *managedpolicyfixture.Store
+	organizationalCapacity *agreementuc.OwnerCapacityChecker
 
 	CheckoutSession            *checkoutsessionuc.UseCase
 	OTP                        *otpusecase.UseCase
@@ -128,6 +134,8 @@ type confirmSagaHarness struct {
 }
 
 type confirmSagaHarnessOptions struct {
+	organizationalCredit                     bool
+	presenceClient                           extmerchant.PresenceClient
 	hooks                                    checkoutsessionuc.ConfirmationSagaHooks
 	externalCustomerID                       model.ExternalCustomerID
 	beforeTerminalCheckoutPaymentReplacement func(context.Context) error
@@ -144,6 +152,9 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	root, err := repositoryRoot()
 	require.NoError(t, err)
 
+	t.Setenv("GIN_RESPONSE_LOGGING_ENABLED", "false")
+	t.Setenv("TRACE_PROVIDER", "noop")
+
 	cfg, err := config.Load(filepath.Join(root, "configs/runtime.yaml"))
 	require.NoError(t, err)
 
@@ -152,7 +163,6 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = infra.Close() })
 
-	fc := newControllableCheckoutPaymentClient()
 	now := time.Date(
 		2026,
 		10,
@@ -165,6 +175,11 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	)
 	clk := adapterclock.NewFixed(now, time.UTC)
 	fixedClock := &clk
+	// Recognition evidence follows the synthetic timeline, including advances
+	// after merchant terms are signed and during saga recovery.
+	fc := newControllableCheckoutPaymentClientWithRecognitionClock(func() time.Time {
+		return fixedClock.Now()
+	})
 
 	pool := &postgres.Pool{Pool: testDB}
 	repos := app.Repos
@@ -187,6 +202,22 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		managedpolicyfixture.WithCheckout(checkoutPolicies, checkoutcatalog.DefaultRef()),
 		managedpolicyfixture.WithCollections(fixedClock.BusinessLocation()),
 		managedpolicyfixture.WithCustomerFinancingFee(0, 0),
+		// Prefer a published fixture identity over the shorthand defaults:
+		// activation resolves the exact pinned versions after origination.
+		managedpolicyfixture.WithCandidate(managedpolicyfixture.Candidate{
+			Family:        merchantcommission.FamilyCode,
+			PolicyID:      uuid.NewString(),
+			Version:       "1",
+			Priority:      1,
+			Configuration: json.RawMessage(`{"default_rate_bps":200,"channel_rates":{},"currency":"IRR"}`),
+		}),
+		managedpolicyfixture.WithCandidate(managedpolicyfixture.Candidate{
+			Family:        settlementpolicy.FamilyCode,
+			PolicyID:      uuid.NewString(),
+			Version:       "1",
+			Priority:      1,
+			Configuration: json.RawMessage(`{"installments":[{"month_offset":1,"day_of_month":10,"share_bps":10000}],"business_day_adjustment":"none"}`),
+		}),
 	} {
 		require.NoError(t, seed(managedStore))
 	}
@@ -202,6 +233,23 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		repos.FinancingPlan,
 	)
 	require.NoError(t, err)
+
+	var decisionGuard decisionuc.NewCreditUsageGuard = decisionuc.AllowAllNewCreditUsage{}
+	var contractGuard contractuc.NewCreditUsageGuard = contractfixture.PersonalCreditUsage{}
+	var scopeGate purchasegate.Decider = purchasegate.AllowAll{}
+	var organizationalCapacity *agreementuc.OwnerCapacityChecker
+	if opts.organizationalCredit {
+		gate, guard, capacity := newOrganizationalCheckoutGuards(
+			t,
+			cfg,
+			pool,
+			repos,
+			infra,
+			fixedClock,
+			managedRuntime,
+		)
+		decisionGuard, contractGuard, scopeGate, organizationalCapacity = guard, guard, gate, capacity
+	}
 
 	decisionUC, err := cfg.NewDecisionUseCase(
 		pool,
@@ -224,7 +272,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		infra.IdentifierGenerator,
 		jurisdictions,
 		businessMetrics,
-		decisionuc.AllowAllNewCreditUsage{},
+		decisionGuard,
 		allowNewCheckoutReference{},
 		repos.MerchantReferenceVersions,
 		decisionObserver,
@@ -232,7 +280,29 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	)
 	require.NoError(t, err)
 
-	settlement := contractfixture.Settlement{}
+	// This harness keeps Financial Core synthetic but runs actual commission
+	// quoting and settlement persistence. The fee capability applies only
+	// to its controllable FC client; payout RPCs are deliberately disabled.
+	cfg.Usecases.MerchantSettlement.FinancialCoreFeeEnabled = true
+	settlement, err := cfg.NewMerchantSettlementUseCase(
+		pool,
+		repos.MerchantCommission,
+		repos.MerchantSettlementPlan,
+		repos.MerchantSettlementInstallment,
+		repos.MerchantSettlementAdjustment,
+		repos.Contract,
+		repos.MerchantProfile,
+		repos.CheckoutDecisionAllocation,
+		repos.Agreement,
+		managedRuntime,
+		managedRuntime,
+		managedRuntime,
+		extsettlementnoop.New(),
+		fixedClock,
+		infra.Logger,
+		infra.IdentifierGenerator,
+	)
+	require.NoError(t, err)
 	cancellationClient := extcontractcancellationnoop.New()
 	cancellationSagaDefinition, err := cfg.NewContractCancellationSagaDefinition(
 		pool,
@@ -270,11 +340,16 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	)
 	require.NoError(t, err)
 
+	presenceClient := opts.presenceClient
+	if presenceClient == nil {
+		presenceClient = sagaHarnessUnavailablePresence{}
+	}
+
 	linkAdmission, err := merchantadmission.NewPaymentLinkGuard(
 		repos.MerchantPaymentLink,
 		repos.MerchantOutlet,
 		repos.MerchantPresence,
-		sagaHarnessUnavailablePresence{},
+		presenceClient,
 		fixedClock,
 	)
 	require.NoError(t, err)
@@ -304,7 +379,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		jurisdictions,
 		infra.Logger,
 		businessMetrics,
-		contractfixture.PersonalCreditUsage{},
+		contractGuard,
 		contractObserver,
 		managedRuntime,
 		admission,
@@ -409,7 +484,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		repos.Saga,
 		sagaExecutor,
 		confirmationSagaDefinition,
-		purchasegate.AllowAll{},
+		scopeGate,
 		checkoutSessionObserver,
 	)
 	require.NoError(t, err)
@@ -454,6 +529,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		logger:                     infra.Logger,
 		fingerprintHasher:          infra.FingerprintHasher,
 		repos:                      repos,
+		organizationalCapacity:     organizationalCapacity,
 		managedStore:               managedStore,
 		CheckoutSession:            checkoutUC,
 		OTP:                        otpUC,

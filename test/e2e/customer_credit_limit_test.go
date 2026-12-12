@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -55,9 +56,10 @@ type creditLimitDecisionDTO struct {
 }
 
 type assignInitialLimitDataDTO struct {
-	Result              string                 `json:"result"`
-	CreditLimitDecision creditLimitDecisionDTO `json:"credit_limit_decision"`
-	CreditLimit         *creditLimitDTO        `json:"credit_limit"`
+	Result              string                      `json:"result"`
+	CreditLimitDecision creditLimitDecisionDTO      `json:"credit_limit_decision"`
+	CreditLimit         *creditLimitDTO             `json:"credit_limit"`
+	CreditRequest       *model.CreditRequestSummary `json:"credit_request"`
 }
 
 // -----------------------------------------------------------------------------
@@ -551,38 +553,8 @@ func TestE2E_CustomerCreditLimit_MissingProfile_ConcurrentRequests_CreateOneProf
 		require.NoErrorf(t, err, "concurrent request %d failed", i)
 	}
 
-	var createdCount, alreadyAssignedCount int
-	for i, code := range statusCodes {
-		var envelope successEnvelope[assignInitialLimitDataDTO]
-		require.NoErrorf(
-			t,
-			json.Unmarshal(responseBodies[i], &envelope),
-			"decode response %d: %s",
-			i,
-			responseBodies[i],
-		)
-		require.NotNilf(t, envelope.Data.CreditLimit, "response %d must carry a credit limit", i)
+	requestID := assertConcurrentCreditResponses(t, statusCodes, responseBodies)
 
-		switch {
-		case code == http.StatusCreated && envelope.Data.Result == "created":
-			createdCount++
-
-		case code == http.StatusOK && envelope.Data.Result == "already_assigned":
-			alreadyAssignedCount++
-
-		default:
-			t.Fatalf(
-				"response %d: status %d must pair with result \"created\" (201) or \"already_assigned\" (200), got result %q (body: %s)",
-				i,
-				code,
-				envelope.Data.Result,
-				responseBodies[i],
-			)
-		}
-	}
-
-	assert.Equal(t, 1, createdCount)
-	assert.Equal(t, concurrency-1, alreadyAssignedCount)
 	assert.Equal(t, 1, countAllCustomerProfiles(t), "exactly one customer profile must be created")
 	assert.Equal(t, 1, countAllCreditAccounts(t))
 
@@ -593,6 +565,16 @@ func TestE2E_CustomerCreditLimit_MissingProfile_ConcurrentRequests_CreateOneProf
 	assert.Equal(t, "active", profile.Status)
 	assert.Equal(t, "IR", profile.Jurisdiction)
 	assert.Equal(t, 1, countActiveCreditAccountsByCustomerID(t, model.CustomerID(profile.ID)))
+	customerID := model.CustomerID(profile.ID)
+	rows := queryCreditAccountsByCustomerID(t, customerID)
+	require.Len(t, rows, 1)
+	assertCreditRequestGrant(
+		t,
+		requestID,
+		customerID,
+		rows[0],
+		1,
+	)
 }
 
 func TestE2E_CustomerCreditLimit_MissingProfile_IdempotentRetry(t *testing.T) {
@@ -1005,7 +987,7 @@ func TestE2E_CustomerCreditLimit_TraceHeaders_GeneratedWhenAbsent(t *testing.T) 
 	assertTraceHeadersGenerated(t, response.Header)
 }
 
-func TestE2E_CustomerCreditLimit_TraceHeaders_PreservedWhenSupplied(t *testing.T) {
+func TestE2E_CustomerCreditLimit_TraceHeaders_ServerTracePreservesRequestAndCorrelation(t *testing.T) {
 	resetDatabase(t)
 
 	bp := createActiveCustomerProfile(t)
@@ -1019,9 +1001,15 @@ func TestE2E_CustomerCreditLimit_TraceHeaders_PreservedWhenSupplied(t *testing.T
 
 	response := assignInitialLimit(t, headers)
 	require.Equal(t, http.StatusCreated, response.StatusCode)
-	defer drainAndClose(response)
+	defer response.Body.Close()
 
-	assert.Equal(t, "client-trace-id", response.Header.Get(header.TraceID))
+	var envelope successEnvelope[assignInitialLimitDataDTO]
+	require.NoError(t, json.NewDecoder(response.Body).Decode(&envelope))
+
+	serverTraceID := response.Header.Get(header.TraceID)
+	require.NotEmpty(t, serverTraceID)
+	assert.NotEqual(t, "client-trace-id", serverTraceID)
+	assert.Equal(t, serverTraceID, envelope.Meta.TraceID)
 	assert.Equal(t, "client-request-id", response.Header.Get(header.RequestID))
 	assert.Equal(t, "client-correlation-id", response.Header.Get(header.CorrelationID))
 }
@@ -1029,6 +1017,179 @@ func TestE2E_CustomerCreditLimit_TraceHeaders_PreservedWhenSupplied(t *testing.T
 // -----------------------------------------------------------------------------
 // 11. Concurrency: identical concurrent requests for the same customer
 // -----------------------------------------------------------------------------
+
+// assertConcurrentCreditResponses checks the HTTP contract without requiring
+// callers that find an in-flight allocation to pretend it has already finished.
+func assertConcurrentCreditResponses(t *testing.T, statusCodes []int, responseBodies [][]byte) model.CreditRequestID {
+	t.Helper()
+
+	var requestID model.CreditRequestID
+	createdCount, acceptedCount := 0, 0
+	for i, status := range statusCodes {
+		var envelope successEnvelope[assignInitialLimitDataDTO]
+		raw := responseBodies[i]
+		require.NoErrorf(
+			t,
+			json.Unmarshal(raw, &envelope),
+			"response %d: HTTP %d: %s",
+			i,
+			status,
+			raw,
+		)
+
+		data, meta := envelope.Data, envelope.Meta
+		t.Logf(
+			"response %d: HTTP %d, outcome=%s, code=%s, trace=%s, request=%+v, limit=%t",
+			i,
+			status,
+			data.Result,
+			meta.Code,
+			meta.TraceID,
+			data.CreditRequest,
+			data.CreditLimit != nil,
+		)
+		require.Equalf(
+			t,
+			"success",
+			meta.Status,
+			"response %d: HTTP %d: %s",
+			i,
+			status,
+			raw,
+		)
+		require.Equal(t, status, meta.StatusCode)
+		require.NotEmpty(t, meta.TraceID)
+		require.NotNil(t, data.CreditRequest, "the same authenticated customer owns this request")
+		require.False(t, data.CreditRequest.ID.IsZero())
+		require.NotZero(t, data.CreditRequest.RequestedAt)
+		require.Empty(t, data.CreditRequest.ReasonCode)
+		if requestID.IsZero() {
+			requestID = data.CreditRequest.ID
+		}
+
+		require.Equal(t, requestID, data.CreditRequest.ID, "concurrent callers must see the same durable request")
+
+		switch {
+		case (status == http.StatusOK || status == http.StatusAccepted) && data.Result == "pending":
+			require.Equal(t, string(serdser.SuccessCodeCreditRequestReceived), meta.Code)
+			require.Contains(t, []model.CreditRequestStatus{
+				model.PendingCreditRequestStatus, model.ProcessingCreditRequestStatus,
+			}, data.CreditRequest.Status)
+			require.Nil(t, data.CreditLimit)
+			require.Empty(t, data.CreditLimitDecision.Outcome)
+			if status == http.StatusAccepted {
+				acceptedCount++
+			}
+
+		case status == http.StatusCreated && data.Result == "created":
+			createdCount++
+			assertConcurrentCreditGrantResponse(t, data, meta)
+
+		case status == http.StatusOK && data.Result == "already_assigned":
+			assertConcurrentCreditGrantResponse(t, data, meta)
+
+		default:
+			t.Fatalf("unexpected concurrent response %d: HTTP %d: %s", i, status, raw)
+		}
+	}
+
+	require.NotEmpty(t, statusCodes)
+	require.LessOrEqual(t, acceptedCount, 1, "at most one caller may create the pending request")
+	require.LessOrEqual(t, createdCount, 1, "at most one caller may return a new grant")
+	require.False(t, requestID.IsZero())
+
+	// The processing owner can be a concurrent caller or the real worker.
+	// Allow one 30-second fixture-worker interval, then fail on non-completion.
+	require.EventuallyWithT(
+		t,
+		func(collect *assert.CollectT) {
+			var status model.CreditRequestStatus
+			err := testDB.QueryRow(t.Context(), `
+				SELECT status FROM bnpl.credit_requests WHERE id = $1
+			`, requestID).Scan(&status)
+			require.NoError(collect, err)
+			assert.Equal(collect, model.ApprovedCreditRequestStatus, status)
+		},
+		35*time.Second,
+		100*time.Millisecond,
+		"fixed allocation must finish on the same recorded request",
+	)
+
+	return requestID
+}
+
+func assertConcurrentCreditGrantResponse(t *testing.T, data assignInitialLimitDataDTO, meta serdser.SuccessMeta) {
+	t.Helper()
+
+	require.Equal(t, string(serdser.SuccessCodeCustomerInitialCreditLimitAssigned), meta.Code)
+	require.Equal(t, model.ApprovedCreditRequestStatus, data.CreditRequest.Status)
+	require.NotNil(t, data.CreditLimit)
+	assert.Equal(t, uint64(staticInitialLimitAmountMinor), data.CreditLimit.AmountMinor)
+	assert.Equal(t, staticInitialLimitCurrency, data.CreditLimit.Currency)
+	assert.Equal(t, "active", data.CreditLimit.Status)
+	assert.Equal(t, "limit_set", data.CreditLimitDecision.Outcome)
+}
+
+func assertCreditRequestGrant(
+	t *testing.T,
+	requestID model.CreditRequestID,
+	customerID model.CustomerID,
+	account creditAccountRow,
+	expectedGrants int,
+) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	var status string
+	var requestDecision model.DecisionID
+	var leaseCleared, sameOwnerScope, finished bool
+	err := testDB.QueryRow(ctx, `
+		SELECT r.status, r.decision_id,
+		       r.lease_token IS NULL AND r.lease_until IS NULL AND r.queue_source IS NULL AND r.next_attempt_at IS NULL,
+		       r.credit_owner_id = p.credit_owner_id AND r.external_customer_id = p.external_customer_id
+		           AND r.credit_scope = COALESCE(o.credit_scope, 'personal')
+		           AND r.scope_generation = o.scope_generation AND r.membership_id IS NULL,
+		       r.completed_at IS NOT NULL
+		FROM bnpl.credit_requests r
+		JOIN bnpl.customer_profiles p ON p.id = r.customer_id
+		JOIN bnpl.credit_owners o ON o.id = r.credit_owner_id
+		WHERE r.id = $1 AND r.customer_id = $2 AND r.credit_kind = 'pay_in_installments' AND r.currency = 'IRR'
+	`, requestID, customerID).Scan(&status, &requestDecision, &leaseCleared, &sameOwnerScope, &finished)
+	require.NoError(t, err, "fixed allocation must finish after all HTTP calls have joined")
+
+	assert.Equal(t, string(model.ApprovedCreditRequestStatus), status)
+	assert.Equal(t, account.LastLimitDecisionID, requestDecision)
+	assert.True(t, leaseCleared)
+	assert.True(t, sameOwnerScope)
+	assert.True(t, finished)
+	assert.Equal(t, uint64(staticInitialLimitAmountMinor), account.AmountMinor)
+	assert.Equal(t, staticInitialLimitCurrency, account.Currency)
+	assert.Equal(t, "active", account.Status)
+	assert.Equal(t, expectedGrants, countDecisionsByTargetAndType(t, "customer_profile", customerID.UUID(), "credit_limit"))
+
+	var requests, openRequests, matchingAuditEvents int
+	err = testDB.QueryRow(ctx, `
+		SELECT count(*), count(*) FILTER (WHERE status IN ('pending', 'processing'))
+		FROM bnpl.credit_requests WHERE customer_id = $1 AND credit_kind = 'pay_in_installments'
+	`, customerID).Scan(&requests, &openRequests)
+	require.NoError(t, err)
+
+	err = testDB.QueryRow(ctx, `
+		SELECT count(*) FROM bnpl.integration_outbox
+		WHERE message_key = $1
+		  AND payload->'data'->'metadata'->>'decision_id' = $2
+	`, account.ID.String(), requestDecision.String()).Scan(&matchingAuditEvents)
+	require.NoError(t, err)
+
+	assert.Equal(t, expectedGrants, requests)
+	assert.Zero(t, openRequests)
+	assert.Equal(t, 1, matchingAuditEvents)
+	journal := queryCreditTransactionsByAccountID(t, account.ID)
+	require.Len(t, journal, expectedGrants)
+	assert.Equal(t, requestDecision.UUID(), journal[len(journal)-1].ReferenceID)
+}
 
 func TestE2E_CustomerCreditLimit_ConcurrentIdenticalRequests(t *testing.T) {
 	resetDatabase(t)
@@ -1080,45 +1241,7 @@ func TestE2E_CustomerCreditLimit_ConcurrentIdenticalRequests(t *testing.T) {
 		require.NoErrorf(t, err, "concurrent request %d failed", i)
 	}
 
-	var createdCount, alreadyAssignedCount int
-	amounts := make(map[uint64]struct{})
-
-	for i, code := range statusCodes {
-		var envelope successEnvelope[assignInitialLimitDataDTO]
-		require.NoErrorf(
-			t,
-			json.Unmarshal(responseBodies[i], &envelope),
-			"decode response %d: %s",
-			i,
-			responseBodies[i],
-		)
-		require.NotNilf(t, envelope.Data.CreditLimit, "response %d must carry a credit limit", i)
-
-		switch {
-		case code == http.StatusCreated && envelope.Data.Result == "created":
-			createdCount++
-
-		case code == http.StatusOK && envelope.Data.Result == "already_assigned":
-			alreadyAssignedCount++
-
-		default:
-			t.Fatalf(
-				"response %d: status %d must pair with result \"created\" (201) or \"already_assigned\" (200), got result %q (body: %s)",
-				i,
-				code,
-				envelope.Data.Result,
-				responseBodies[i],
-			)
-		}
-
-		amounts[envelope.Data.CreditLimit.AmountMinor] = struct{}{}
-		assert.Equal(t, "active", envelope.Data.CreditLimit.Status)
-		assert.Equal(t, "limit_set", envelope.Data.CreditLimitDecision.Outcome)
-	}
-
-	assert.Equal(t, 1, createdCount, "exactly one concurrent request must return 201 Created with result=created")
-	assert.Equal(t, concurrency-1, alreadyAssignedCount, "every other concurrent request must return 200 OK with result=already_assigned, never a conflict or failure")
-	assert.Len(t, amounts, 1, "all concurrent responses must report the same limit amount")
+	requestID := assertConcurrentCreditResponses(t, statusCodes, responseBodies)
 
 	assert.Equal(t, 1, countAllCreditAccounts(t), "exactly one credit-account row must be persisted")
 	assert.Equal(t, 1, countActiveCreditAccountsByCustomerID(t, bp.CustomerID))
@@ -1126,7 +1249,13 @@ func TestE2E_CustomerCreditLimit_ConcurrentIdenticalRequests(t *testing.T) {
 
 	rows := queryCreditAccountsByCustomerID(t, bp.CustomerID)
 	require.Len(t, rows, 1)
-	require.Len(t, queryCreditTransactionsByAccountID(t, rows[0].ID), 1)
+	assertCreditRequestGrant(
+		t,
+		requestID,
+		bp.CustomerID,
+		rows[0],
+		1,
+	)
 }
 
 // -----------------------------------------------------------------------------
@@ -1196,48 +1325,21 @@ func TestE2E_CustomerCreditLimit_ConcurrentRefreshRequests(t *testing.T) {
 		require.NoErrorf(t, err, "concurrent refresh request %d failed", i)
 	}
 
-	var createdCount, alreadyAssignedCount int
-
-	for i, code := range statusCodes {
-		var envelope successEnvelope[assignInitialLimitDataDTO]
-		require.NoErrorf(
-			t,
-			json.Unmarshal(responseBodies[i], &envelope),
-			"decode response %d: %s",
-			i,
-			responseBodies[i],
-		)
-		require.NotNilf(t, envelope.Data.CreditLimit, "response %d must carry a credit limit", i)
-
-		switch {
-		case code == http.StatusCreated && envelope.Data.Result == "created":
-			createdCount++
-
-		case code == http.StatusOK && envelope.Data.Result == "already_assigned":
-			alreadyAssignedCount++
-
-		default:
-			t.Fatalf(
-				"response %d: status %d must pair with result \"created\" (201) or \"already_assigned\" (200), got result %q (body: %s)",
-				i,
-				code,
-				envelope.Data.Result,
-				responseBodies[i],
-			)
-		}
-
-		assert.Equal(t, "active", envelope.Data.CreditLimit.Status)
-		assert.Equal(t, "limit_set", envelope.Data.CreditLimitDecision.Outcome)
-	}
-
-	assert.Equal(t, 1, createdCount, "exactly one concurrent refresh request must return 201 Created with result=created")
-	assert.Equal(t, concurrency-1, alreadyAssignedCount, "every other concurrent refresh request must return 200 OK with result=already_assigned")
+	requestID := assertConcurrentCreditResponses(t, statusCodes, responseBodies)
 
 	rows := queryCreditAccountsByCustomerID(t, bp.CustomerID)
 	require.Len(t, rows, 1, "refresh must keep a single CreditAccount row")
 	row := rows[0]
 	assert.Equal(t, accountID, row.ID)
 	assert.Equal(t, "active", row.Status)
+	assert.Equal(t, firstRows[0].ExposureAmountMinor, row.ExposureAmountMinor)
+	assertCreditRequestGrant(
+		t,
+		requestID,
+		bp.CustomerID,
+		row,
+		2,
+	)
 	assert.NotEqual(t, originalDecisionID, row.LastLimitDecisionID, "the refresh must be authorized by its own decision, distinct from the original assignment")
 
 	txs := queryCreditTransactionsByAccountID(t, accountID)

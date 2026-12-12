@@ -11,6 +11,8 @@
 
 **فاز ۶، مسئول Frontend با BNPL:** پس از Resolve و JWT، خرید مستقل را nested بسازید؛ retry همان مشتری با همان کلید و نسخهٔ منبع باشد. `GET /api/v1/payment/links/checkout/sessions/{session_token}` و `PUT .../selection` / `POST .../confirm` به توکن لینک نیاز ندارند؛ مسیر nested فقط به همان نسخهٔ تاریخی مربوط است. `/checkout/{session_token}` پس از بازگشت و refresh دوباره احراز کند و وضعیت را از سرور بخواند. Offer واقعی (کد و نسخهٔ طرح، اقساط، سررسید و کارمزد) و تأیید مجدد صریح در `reconfirm_required` لازم است. وضعیت `completed` خودکار است و Verify UI ندارد. Merchant Sales باید فروش تاریخی و وضعیت بدهی/تسویه را جدا نشان دهد. پذیرش: هر دو نوع طرح، بازگشت و refresh پس از revoke، تغییر نسل، کاربر دیگر، خطای سرویس و سابقه پس از تسویه. [راهنمای فارسی](../../frontend/bnpl-frontend.fa.md) و [نمونهٔ JSON](../../frontend/bnpl-frontend.en.md#payment-link-authenticated-customer-checkout-and-browser-return). پذیرش مرورگر/FC مشترک باز و مانع عرضهٔ این تجربه است.
 
+**تخصیص هم‌زمان اعتبار:** پاسخ `CREDIT_REQUEST_RECEIVED` با ۲۰۰ یا ۲۰۲ و شناسهٔ CreditRequest متعلق به کاربر یعنی درخواست در صف یا در حال پردازش است. نبود CreditLimit در این پاسخ عادی است؛ رابط نباید آن را رد، خرابی یا اعطای اعتبار نمایش دهد. وضعیت و سقف نهایی را از API وضعیت بخواند، نه با تکرار پیاپی درخواست تخصیص. سه سناریوی HTTP محلی، رسید یکسان و ثبت یکتای اعتبار را در بازآزمایی تأیید کردند؛ پذیرش رابط واقعی باز است.
+
 <a id="frontend-002"></a>
 
 ## FRONTEND-002: نمایش هم‌زمان وضعیت قرارداد و سابقهٔ تسویه
