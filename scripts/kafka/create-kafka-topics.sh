@@ -18,37 +18,37 @@ KAFKA_TOPICS="/opt/kafka/bin/kafka-topics.sh"
 
 # Topics to provision
 TOPICS=(
-  "merchant.business.line.participation.requests.v1:3:1"
-  # "example.events.v1:3:1"
-  # "example.commands.v1:6:1"
+	"merchant.business.line.participation.requests.v1:3:1"
+	# "example.events.v1:3:1"
+	# "example.commands.v1:6:1"
 )
 
 # Create and verify each configured topic.
 for TOPIC in "${TOPICS[@]}"; do
-  IFS=':' read -r TOPIC_NAME PARTITIONS REPLICATION_FACTOR <<< "$TOPIC"
+	IFS=':' read -r TOPIC_NAME PARTITIONS REPLICATION_FACTOR <<<"$TOPIC"
 
-  echo "=================================================="
-  echo "Provisioning topic: $TOPIC_NAME"
-  echo "Partitions: $PARTITIONS"
-  echo "Replication factor: $REPLICATION_FACTOR"
-  echo "=================================================="
+	echo "=================================================="
+	echo "Provisioning topic: $TOPIC_NAME"
+	echo "Partitions: $PARTITIONS"
+	echo "Replication factor: $REPLICATION_FACTOR"
+	echo "=================================================="
 
-  # Create the topic if it does not already exist.
-  "$KAFKA_TOPICS" \
-    --bootstrap-server "$BOOTSTRAP_SERVER" \
-    --create \
-    --if-not-exists \
-    --topic "$TOPIC_NAME" \
-    --partitions "$PARTITIONS" \
-    --replication-factor "$REPLICATION_FACTOR"
+	# Create the topic if it does not already exist.
+	"$KAFKA_TOPICS" \
+		--bootstrap-server "$BOOTSTRAP_SERVER" \
+		--create \
+		--if-not-exists \
+		--topic "$TOPIC_NAME" \
+		--partitions "$PARTITIONS" \
+		--replication-factor "$REPLICATION_FACTOR"
 
-  # Describe the topic to verify its current configuration.
-  "$KAFKA_TOPICS" \
-    --bootstrap-server "$BOOTSTRAP_SERVER" \
-    --describe \
-    --topic "$TOPIC_NAME"
+	# Describe the topic to verify its current configuration.
+	"$KAFKA_TOPICS" \
+		--bootstrap-server "$BOOTSTRAP_SERVER" \
+		--describe \
+		--topic "$TOPIC_NAME"
 
-  echo
+	echo
 done
 
 echo "All Kafka topics processed successfully."

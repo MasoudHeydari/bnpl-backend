@@ -4,10 +4,12 @@ package customer
 type Provider string
 
 const (
+	// FakeProvider reads explicit local fixtures in development and tests.
+	FakeProvider Provider = "fake"
+
 	// GRPCProvider uses the Customer Reference Service over gRPC.
 	GRPCProvider Provider = "grpc"
 
-	// NoopProvider resolves mobiles to deterministic local customers without
-	// calling an external service. It is never allowed in production.
+	// NoopProvider fails closed without resolving a customer.
 	NoopProvider Provider = "noop"
 )

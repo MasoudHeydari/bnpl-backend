@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
+	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
 	checkoutgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment/grpc"
 	collectiongrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/collectionpayment/grpc"
 	collectionnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/collectionpayment/noop"
@@ -125,56 +127,23 @@ func (a *App) NewExternal() (_ External, err error) {
 		return External{}, fmt.Errorf("%s: initialize external credit assessment client: %w", op, err)
 	}
 
-	var checkoutPaymentCloser io.Closer
-	external.CheckoutPaymentClient, checkoutPaymentCloser, err = a.Config.NewExternalCheckoutPaymentClient(
-		a.Infrastructure.CircuitBreaker,
-		a.Infrastructure.Logger,
-		traceOptions...,
-	)
-	if err != nil {
-		return External{}, fmt.Errorf("%s: initialize external checkout payment client: %w", op, err)
-	}
-
-	if checkoutPaymentCloser != nil {
-		external.closers = append(external.closers, checkoutPaymentCloser)
-	}
-
-	// CollectionPayment v1 (FC target draft) uses the same already-configured Financial Core
-	// transport security as CheckoutPayment. Keep the client optional at the
-	// provider level; the old Kafka-dependent flows remain intact until the
-	// durable query-based replacement is fully cut over.
-	switch a.Config.External.FinancialCore.Provider {
-	case "noop":
-		external.CollectionPaymentClient = collectionnoop.New()
-
-	case "grpc":
-		financialConfig := a.Config.External.FinancialCore.GRPC
-		conn, dialErr := checkoutgrpc.Dial(
-			financialConfig.Address,
-			financialConfig.Insecure,
-			checkoutgrpc.TLSConfig{
-				CAFile:     financialConfig.TLS.CAFile,
-				CertFile:   financialConfig.TLS.CertFile,
-				KeyFile:    financialConfig.TLS.KeyFile,
-				ServerName: financialConfig.TLS.ServerName,
-			},
-			traceOptions...,
-		)
-		if dialErr != nil {
-			return External{}, fmt.Errorf("%s: dial collection payment service: %w", op, dialErr)
+	var fakeEntitlements config.FakeSettlementEntitlements
+	if a.Config.External.FinancialCore.Provider == string(checkoutpaymentext.FakeProvider) {
+		client, fakeErr := a.Config.NewExternalFinancialCoreFake(a.Infrastructure.Clock)
+		if fakeErr != nil {
+			return External{}, fmt.Errorf("%s: initialize fake financial core: %w", op, fakeErr)
 		}
 
-		external.closers = append(external.closers, conn)
-		external.CollectionPaymentClient, err = collectiongrpc.New(
-			conn,
-			financialConfig.Timeout,
-			a.Infrastructure.Logger,
-		)
+		external.CheckoutPaymentClient = client
+		external.CollectionPaymentClient = client
+		external.InstallmentPaymentClient = client
+		external.ContractCancellationClient = client
+		fakeEntitlements = client
+	} else {
+		err = a.initializeFinancialCore(&external)
 		if err != nil {
-			return External{}, fmt.Errorf("%s: initialize collection payment v1 client: %w", op, err)
+			return External{}, fmt.Errorf("%s: initialize financial core: %w", op, err)
 		}
-	default:
-		return External{}, fmt.Errorf("%s: unsupported Financial Core provider for collection payment v1: %q", op, a.Config.External.FinancialCore.Provider)
 	}
 
 	var customerCloser io.Closer
@@ -226,6 +195,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	external.NotificationSubmitter, notificationCloser, err = a.Config.NewExternalNotificationClient(
 		a.Infrastructure.CircuitBreaker,
 		a.Infrastructure.Logger,
+		a.Infrastructure.Clock,
 		traceOptions...,
 	)
 	if err != nil {
@@ -236,22 +206,11 @@ func (a *App) NewExternal() (_ External, err error) {
 		external.closers = append(external.closers, notificationCloser)
 	}
 
-	external.InstallmentPaymentClient, err = a.Config.NewExternalInstallmentPaymentClient(
-		a.Infrastructure.CircuitBreaker,
-		a.Infrastructure.Clock,
-	)
-	if err != nil {
-		return External{}, fmt.Errorf("%s: initialize external installment payment client: %w", op, err)
-	}
-
-	external.ContractCancellationClient, err = a.Config.NewExternalContractCancellationClient()
-	if err != nil {
-		return External{}, fmt.Errorf("%s: initialize external contract cancellation client: %w", op, err)
-	}
-
 	var merchantSettlementCloser io.Closer
 	external.MerchantSettlementClient, merchantSettlementCloser, err = a.Config.NewExternalMerchantSettlementClient(
 		a.Infrastructure.CircuitBreaker,
+		a.Infrastructure.Clock,
+		fakeEntitlements,
 		traceOptions...,
 	)
 	if err != nil {
@@ -263,4 +222,79 @@ func (a *App) NewExternal() (_ External, err error) {
 	}
 
 	return external, nil
+}
+
+func (a *App) initializeFinancialCore(external *External) error {
+	const op = "bootstrap.App.initializeFinancialCore"
+
+	traceOptions := adaptertrace.GRPCDialOptions(a.Infrastructure.Trace)
+	var err error
+
+	var checkoutPaymentCloser io.Closer
+	external.CheckoutPaymentClient, checkoutPaymentCloser, err = a.Config.NewExternalCheckoutPaymentClient(
+		a.Infrastructure.CircuitBreaker,
+		a.Infrastructure.Logger,
+		traceOptions...,
+	)
+	if err != nil {
+		return fmt.Errorf("%s: initialize external checkout payment client: %w", op, err)
+	}
+
+	if checkoutPaymentCloser != nil {
+		external.closers = append(external.closers, checkoutPaymentCloser)
+	}
+
+	// CollectionPayment v1 (FC target draft) uses the same already-configured Financial Core
+	// transport security as CheckoutPayment. Keep the client optional at the
+	// provider level; the old Kafka-dependent flows remain intact until the
+	// durable query-based replacement is fully cut over.
+	switch a.Config.External.FinancialCore.Provider {
+	case string(checkoutpaymentext.NoopProvider):
+		external.CollectionPaymentClient = collectionnoop.New()
+
+	case string(checkoutpaymentext.GRPCProvider):
+		financialConfig := a.Config.External.FinancialCore.GRPC
+		conn, dialErr := checkoutgrpc.Dial(
+			financialConfig.Address,
+			financialConfig.Insecure,
+			checkoutgrpc.TLSConfig{
+				CAFile:     financialConfig.TLS.CAFile,
+				CertFile:   financialConfig.TLS.CertFile,
+				KeyFile:    financialConfig.TLS.KeyFile,
+				ServerName: financialConfig.TLS.ServerName,
+			},
+			traceOptions...,
+		)
+		if dialErr != nil {
+			return fmt.Errorf("%s: dial collection payment service: %w", op, dialErr)
+		}
+
+		external.closers = append(external.closers, conn)
+		external.CollectionPaymentClient, err = collectiongrpc.New(
+			conn,
+			financialConfig.Timeout,
+			a.Infrastructure.Logger,
+		)
+		if err != nil {
+			return fmt.Errorf("%s: initialize collection payment v1 client: %w", op, err)
+		}
+
+	default:
+		return fmt.Errorf("%s: unsupported Financial Core provider for collection payment v1: %q", op, a.Config.External.FinancialCore.Provider)
+	}
+
+	external.InstallmentPaymentClient, err = a.Config.NewExternalInstallmentPaymentClient(
+		a.Infrastructure.CircuitBreaker,
+		a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return fmt.Errorf("%s: initialize external installment payment client: %w", op, err)
+	}
+
+	external.ContractCancellationClient, err = a.Config.NewExternalContractCancellationClient()
+	if err != nil {
+		return fmt.Errorf("%s: initialize external contract cancellation client: %w", op, err)
+	}
+
+	return nil
 }

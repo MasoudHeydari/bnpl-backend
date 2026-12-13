@@ -1,5 +1,15 @@
 # Merchant terminal lifecycle smoke
 
+> **Legacy script, no longer supported for the current outlet-scoped API.**
+> Do not run it against a shared or production environment. It uses retired
+> merchant-wide routes and emits plaintext test credentials. For the current
+> route, use the [Provision contract](../../../doc/integration/merchant-terminal/provision.md)
+> or the [HTTP client example](../../../doc/collections/apis.http) through an
+> isolated gateway with an authorized merchant JWT. A new provision request
+> explicitly sends `{"channel":"online"}` or `{"channel":"pos"}`.
+>
+> The remainder of this file documents the historical script only.
+
 Non-interactive script that exercises panel terminal APIs and partner authenticate:
 
 1. `GET /api/v1/merchant/terminal`

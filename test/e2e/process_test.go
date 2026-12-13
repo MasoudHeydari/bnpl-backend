@@ -37,6 +37,9 @@ var (
 	e2eBaseURL string
 	e2eClient  = &http.Client{Timeout: 5 * time.Second}
 	testDB     *pgxpool.Pool
+	// e2eAdminBinaryPath lets scenarios initialize a second disposable DB
+	// with the same verified official schema/seed entry point as TestMain.
+	e2eAdminBinaryPath string
 )
 
 // applicationProcess owns the E2E application subprocess and its captured logs.
@@ -166,6 +169,7 @@ func runTestMain(m *testing.M) (code int) {
 		return 1
 	}
 
+	e2eAdminBinaryPath = app.adminPath
 	code = m.Run()
 
 	if err = app.stop(); err != nil {

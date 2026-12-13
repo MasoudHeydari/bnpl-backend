@@ -9,3 +9,7 @@ and `make image-dbadmin-production` build separate images from the shared Docker
 The local development runtime target does not bake private mTLS material; mount it
 explicitly if running a container. Hamravesh retains its existing development-only
 certificate workflow. `make verify-docker-boundaries` checks the four built images.
+
+Opt-in external simulations for an isolated development/test process are
+documented in [Local external provider simulation](../../../doc/development/external-fake-providers.md).
+They do not change the default local endpoints, credentials, or provider selection.

@@ -27124,7 +27124,7 @@
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates the single partner terminal of the authenticated merchant together with its first API key.\nx-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.\nIdempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.\nThis endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.",
+                "description": "Creates the partner terminal for the selected outlet together with its first API key.\nx-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.\nThe JSON body must explicitly select channel online or pos. No channel is inferred or defaulted; payment_link does not use a terminal.\nRequires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.\nALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.\nShow-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.\nIt is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.\nAn exact retry for the same outlet, key, and channel returns the same terminal and API key within the replay window. Reusing the key with a different channel conflicts.\nThis endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.",
                 "consumes": [
                     "application/json"
                 ],
@@ -27200,6 +27200,15 @@
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
                         "in": "header"
+                    },
+                    {
+                        "description": "Terminal purchase channel",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/merchantterminalrs.ProvisionRequestSchema"
+                        }
                     }
                 ],
                 "responses": {
@@ -40508,6 +40517,23 @@
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "merchantterminalrs.ProvisionRequestSchema": {
+            "type": "object",
+            "required": [
+                "channel"
+            ],
+            "properties": {
+                "channel": {
+                    "description": "Channel is the explicitly selected checkout channel for this terminal.",
+                    "type": "string",
+                    "enum": [
+                        "online",
+                        "pos"
+                    ],
+                    "example": "online"
                 }
             }
         },

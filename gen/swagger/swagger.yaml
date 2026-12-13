@@ -4138,6 +4138,19 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
+  merchantterminalrs.ProvisionRequestSchema:
+    properties:
+      channel:
+        description: Channel is the explicitly selected checkout channel for this
+          terminal.
+        enum:
+        - online
+        - pos
+        example: online
+        type: string
+    required:
+    - channel
+    type: object
   merchantterminalrs.ProvisionResponseSchema:
     properties:
       api_key:
@@ -24659,13 +24672,14 @@ paths:
       consumes:
       - application/json
       description: |-
-        Creates the single partner terminal of the authenticated merchant together with its first API key.
+        Creates the partner terminal for the selected outlet together with its first API key.
         x-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.
+        The JSON body must explicitly select channel online or pos. No channel is inferred or defaulted; payment_link does not use a terminal.
         Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
         ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
         Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
         It is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.
-        Idempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.
+        An exact retry for the same outlet, key, and channel returns the same terminal and API key within the replay window. Reusing the key with a different channel conflicts.
         This endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.
       parameters:
       - description: External outlet identifier
@@ -24716,6 +24730,12 @@ paths:
         in: header
         name: X-Correlation-Id
         type: string
+      - description: Terminal purchase channel
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/merchantterminalrs.ProvisionRequestSchema'
       produces:
       - application/json
       responses:

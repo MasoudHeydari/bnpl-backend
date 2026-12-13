@@ -51,7 +51,7 @@ There are three distinct auth surfaces:
 | Surface | Authentication | Consumer |
 | --- | --- | --- |
 | `/api/v1/partner/**` | Partner terminal ID / API key and persisted terminal permissions | Merchant backend |
-| `/api/v1/merchant/terminal/**` | Trusted Gateway identity and merchant permissions | Authenticated Merchant management UI |
+| `/api/v1/merchant/outlets/{outlet_id}/terminal/**` | Trusted Gateway identity and merchant permissions | Authenticated Merchant management UI |
 | `/api/v1/checkout-sessions/{token}/**` | Public checkout token and OTP where required; no Gateway identity JWT | BNPL Hosted Checkout UI |
 
 The public `checkout_session_id` is a `cs_` prefix plus 64 hexadecimal characters, **not** the checkout session's internal UUID.
@@ -64,12 +64,12 @@ An authenticated Merchant management client, with gateway permission `bnpl:merch
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| `POST` | `/api/v1/merchant/terminal` | Provision the merchant's terminal and initial API key; requires `Idempotency-Key` |
-| `GET` | `/api/v1/merchant/terminal` | Return a terminal metadata array **without** plaintext keys |
-| `POST` | `/api/v1/merchant/terminal/credentials/rotate` | Issue a new key, optionally grace-period the previous key |
-| `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | Retire a previous credential |
+| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | Provision the outlet terminal and initial API key; requires `Idempotency-Key` and JSON `{"channel":"online"}` or `{"channel":"pos"}` (no default) |
+| `GET` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | Return a terminal metadata array **without** plaintext keys |
+| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate` | Issue a new key, optionally grace-period the previous key |
+| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire` | Retire a previous credential |
 
-Currently each merchant has at most one terminal. `terminal_id` is a positive decimal identifier; treat it as a **string in JS** to avoid losing precision. `api_key` is confidential and has the `bnpl_…` prefix. It is returned upon Provision/Rotate and eligible idempotent replay during the limited replay window. `GET` never returns it. Store it in a secret-management system immediately; a lost credential requires rotation once the replay window has passed.
+Each authorized outlet has at most one terminal. `terminal_id` is a positive decimal identifier; treat it as a **string in JS** to avoid losing precision. `api_key` is confidential and has the `bnpl_…` prefix. It is returned upon Provision/Rotate and eligible idempotent replay during the limited replay window. `GET` never returns it. Store it in a secret-management system immediately; a lost credential requires rotation once the replay window has passed.
 
 Terminal permissions are assigned server-side when provisioning and checked on every request. An API key is **not** a JWT and does not encode permissions.
 

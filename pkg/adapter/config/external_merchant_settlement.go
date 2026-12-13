@@ -12,11 +12,15 @@ import (
 	merchantsettlementgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/merchantsettlement/grpc"
 	merchantsettlementnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchantsettlement/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
+	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 )
 
 // Merchant settlement provider identifiers.
 const (
+	// MerchantSettlementFakeProvider simulates settlement only in development.
+	MerchantSettlementFakeProvider = "fake"
+
 	// MerchantSettlementNoopProvider reports the capability as unsupported so
 	// installments are never marked settled locally.
 	MerchantSettlementNoopProvider = "noop"
@@ -32,8 +36,10 @@ const (
 // settlement RPCs, so payouts fail closed with ErrNotSupported until the
 // deployment opts into grpc.
 type ExternalFinancialCoreMerchantSettlement struct {
-	// Provider is noop (default) or grpc.
+	// Provider is noop (default), grpc, or development-only fake.
 	Provider string `yaml:"provider"`
+	// FakeOutcome controls the development-only settlement result.
+	FakeOutcome string `yaml:"fake_outcome"`
 }
 
 func (m ExternalFinancialCoreMerchantSettlement) provider() string {
@@ -54,6 +60,13 @@ func (m ExternalFinancialCoreMerchantSettlement) Validate(financialCoreProvider 
 	case MerchantSettlementNoopProvider:
 		return nil
 
+	case MerchantSettlementFakeProvider:
+		if strings.TrimSpace(financialCoreProvider) != MerchantSettlementFakeProvider {
+			return fmt.Errorf("%s: merchant_settlement.provider=fake requires financial_core.provider=fake", op)
+		}
+
+		return nil
+
 	case MerchantSettlementGRPCProvider:
 		if strings.TrimSpace(financialCoreProvider) != MerchantSettlementGRPCProvider {
 			return fmt.Errorf("%s: merchant_settlement.provider=grpc requires financial_core.provider=grpc", op)
@@ -70,6 +83,8 @@ func (m ExternalFinancialCoreMerchantSettlement) Validate(financialCoreProvider 
 // client. The returned closer is nil for noop.
 func (c *Config) NewExternalMerchantSettlementClient(
 	breaker circuitbreaker.CircuitBreaker,
+	clk clock.Clock,
+	entitlements FakeSettlementEntitlements,
 	options ...grpc.DialOption,
 ) (extmerchantsettlement.Client, io.Closer, error) {
 	const op = "config.Config.NewExternalMerchantSettlementClient"
@@ -81,6 +96,17 @@ func (c *Config) NewExternalMerchantSettlementClient(
 
 	if financialCore.MerchantSettlement.provider() == MerchantSettlementNoopProvider {
 		return merchantsettlementnoop.New(), nil, nil
+	}
+
+	if financialCore.MerchantSettlement.provider() == MerchantSettlementFakeProvider {
+		err := c.requireFakeRuntime()
+		if err != nil {
+			return nil, nil, err
+		}
+
+		client, err := newMerchantSettlementFake(clk, financialCore.MerchantSettlement.FakeOutcome, entitlements)
+
+		return client, nil, err
 	}
 
 	if strings.TrimSpace(financialCore.GRPC.Address) == "" {

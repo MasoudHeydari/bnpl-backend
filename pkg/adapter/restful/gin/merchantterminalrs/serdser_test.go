@@ -229,8 +229,8 @@ func TestToProvisionInput(t *testing.T) {
 	c, _ := newTestContext(
 		t,
 		http.MethodPost,
-		"/merchant/terminal",
-		"",
+		"/merchant/outlets/"+testOutletID.String()+"/terminal",
+		`{"channel":"online"}`,
 		&authCtx,
 	)
 	c.Request.Header.Set(header.IdempotencyKey, "key-1")
@@ -240,12 +240,13 @@ func TestToProvisionInput(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, testMerchantID, input.ExternalMerchantID)
 	require.Equal(t, testOutletID, input.ExternalOutletID)
+	require.Equal(t, model.OnlinePurchaseChannel, input.Channel)
 	require.Equal(t, "key-1", input.IdempotencyKey)
 
 	missingAuth, _ := newTestContext(
 		t,
 		http.MethodPost,
-		"/merchant/terminal",
+		"/merchant/outlets/"+testOutletID.String()+"/terminal",
 		"",
 		nil,
 	)
@@ -259,7 +260,7 @@ func TestToProvisionInput(t *testing.T) {
 	missingKey, _ := newTestContext(
 		t,
 		http.MethodPost,
-		"/merchant/terminal",
+		"/merchant/outlets/"+testOutletID.String()+"/terminal",
 		"",
 		&authCtx,
 	)

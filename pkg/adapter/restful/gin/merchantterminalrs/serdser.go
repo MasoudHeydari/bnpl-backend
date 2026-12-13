@@ -26,6 +26,11 @@ const cacheControlNoStore = "no-store"
 // exceeding the configured maximum.
 const maxGraceSeconds = int64(math.MaxInt64 / int64(time.Second))
 
+type provisionRequest struct {
+	// Channel is the explicitly selected checkout channel for this terminal.
+	Channel model.PurchaseChannel `json:"channel" binding:"required" swaggertype:"string" enums:"online,pos" example:"online"`
+}
+
 type rotateRequest struct {
 	// GracePeriodSeconds is how long the previous API key stays accepted. Omit
 	// it to use the server default; 0 retires the previous key immediately.
@@ -160,9 +165,22 @@ func toProvisionInput(c *gin.Context) (merchantterminaluc.ProvisionInput, bool) 
 		return merchantterminaluc.ProvisionInput{}, false
 	}
 
+	var req provisionRequest
+	if !serdser.Bind(c, &req, binding.JSON) {
+		return merchantterminaluc.ProvisionInput{}, false
+	}
+
+	err := model.ValidateMerchantTerminalChannel(req.Channel)
+	if err != nil {
+		serdser.SerValidationErr(c, "channel", "validation.terminal_channel_invalid")
+
+		return merchantterminaluc.ProvisionInput{}, false
+	}
+
 	return merchantterminaluc.ProvisionInput{
 		ExternalMerchantID: merchantID,
 		ExternalOutletID:   outletID,
+		Channel:            req.Channel,
 		IdempotencyKey:     key,
 	}, true
 }

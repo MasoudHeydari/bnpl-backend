@@ -23,6 +23,10 @@ type Client struct {
 func New(breaker circuitbreaker.CircuitBreaker, clk clock.Clock) (*Client, error) {
 	const op = "noop.New"
 
+	if breaker == nil {
+		return nil, fmt.Errorf("%s: circuit breaker is required", op)
+	}
+
 	if clk == nil {
 		return nil, fmt.Errorf("%s: clock is required", op)
 	}

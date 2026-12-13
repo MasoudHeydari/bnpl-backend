@@ -17,7 +17,7 @@ type Client interface {
 type FetchSignalsInput struct {
 	// CustomerID is the internal BNPL customer primary key.
 	CustomerID model.CustomerID
-	// ExternalCustomerID is the external Identity Service subject identifier.
+	// ExternalCustomerID is the Customer Reference Service identifier.
 	ExternalCustomerID model.ExternalCustomerID
 	// Jurisdiction is the regulatory jurisdiction governing the assessment.
 	Jurisdiction model.Jurisdiction

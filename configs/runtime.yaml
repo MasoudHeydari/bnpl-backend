@@ -646,6 +646,8 @@ infrastructure:
 external:
   credit_assessment:
     provider: ${EXTERNAL_CREDIT_ASSESSMENT_PROVIDER}
+    fake:
+      fixtures_file: ${EXTERNAL_CREDIT_ASSESSMENT_FAKE_FIXTURES_FILE}
 
     noop:
 
@@ -654,6 +656,12 @@ external:
 
   financial_core:
     provider: ${EXTERNAL_FINANCIAL_CORE_PROVIDER}
+    fake:
+      payment_base_url: ${EXTERNAL_FINANCIAL_CORE_FAKE_PAYMENT_BASE_URL}
+      checkout_outcome: ${EXTERNAL_FINANCIAL_CORE_FAKE_CHECKOUT_OUTCOME}
+      collection_outcome: ${EXTERNAL_FINANCIAL_CORE_FAKE_COLLECTION_OUTCOME}
+      cancellation_outcome: ${EXTERNAL_FINANCIAL_CORE_FAKE_CANCELLATION_OUTCOME}
+      installment_ttl: ${EXTERNAL_FINANCIAL_CORE_FAKE_INSTALLMENT_TTL}
     payment_return_url: ${FINANCIAL_CORE_PAYMENT_RETURN_URL}
     # Local/simulated FC requires exactly sandbox_payment. Leave empty for FC-owned defaults.
     checkout_payment_provider_code: ${EXTERNAL_FINANCIAL_CORE_CHECKOUT_PAYMENT_PROVIDER_CODE}
@@ -662,6 +670,7 @@ external:
       # noop (default) reports settlement as unsupported; grpc requires the
       # Financial Core MerchantSettlementService RPCs to be deployed.
       provider: ${EXTERNAL_FINANCIAL_CORE_MERCHANT_SETTLEMENT_PROVIDER}
+      fake_outcome: ${EXTERNAL_FINANCIAL_CORE_MERCHANT_SETTLEMENT_FAKE_OUTCOME}
 
     noop:
 
@@ -678,6 +687,8 @@ external:
 
   merchant:
     provider: ${EXTERNAL_MERCHANT_PROVIDER}
+    fake:
+      fixtures_file: ${EXTERNAL_MERCHANT_FAKE_FIXTURES_FILE}
 
     noop:
 
@@ -693,6 +704,8 @@ external:
 
   customer:
     provider: ${EXTERNAL_CUSTOMER_PROVIDER}
+    fake:
+      fixtures_file: ${EXTERNAL_CUSTOMER_FAKE_FIXTURES_FILE}
 
     noop:
 
@@ -709,6 +722,8 @@ external:
 
   notification:
     provider: ${EXTERNAL_NOTIFICATION_PROVIDER}
+    fake:
+      outcome: ${EXTERNAL_NOTIFICATION_FAKE_OUTCOME}
 
     noop:
 
@@ -723,7 +738,24 @@ external:
         key_file: ${EXTERNAL_NOTIFICATION_GRPC_TLS_KEY_FILE}
         server_name: ${EXTERNAL_NOTIFICATION_GRPC_TLS_SERVER_NAME}
 
+  # An empty provider retains the fail-closed Identity Organization noop.
+  identity_organization:
+    provider: ${EXTERNAL_IDENTITY_ORGANIZATION_PROVIDER}
+    fake:
+      fixtures_file: ${EXTERNAL_IDENTITY_ORGANIZATION_FAKE_FIXTURES_FILE}
+    grpc:
+      address: ${EXTERNAL_IDENTITY_ORGANIZATION_GRPC_ADDRESS}
+      timeout: ${EXTERNAL_IDENTITY_ORGANIZATION_GRPC_TIMEOUT}
+      connection_timeout: ${EXTERNAL_IDENTITY_ORGANIZATION_GRPC_CONNECTION_TIMEOUT}
+      tls:
+        ca_file: ${EXTERNAL_IDENTITY_ORGANIZATION_GRPC_TLS_CA_FILE}
+        cert_file: ${EXTERNAL_IDENTITY_ORGANIZATION_GRPC_TLS_CERT_FILE}
+        key_file: ${EXTERNAL_IDENTITY_ORGANIZATION_GRPC_TLS_KEY_FILE}
+        server_name: ${EXTERNAL_IDENTITY_ORGANIZATION_GRPC_TLS_SERVER_NAME}
+
   bot_messaging:
+    fake:
+      enabled: ${EXTERNAL_BOT_MESSAGING_FAKE_ENABLED}
     # Noop is mutually exclusive with Telegram/Bale. Telegram and Bale may both
     # be enabled so one process can listen and send through both providers.
     noop:
@@ -747,4 +779,4 @@ versions:
   # semantic version of the database schema
   database: 0.2.0
   # semantic version of the configuration file itself
-  config: 0.3.0
+  config: 0.4.0

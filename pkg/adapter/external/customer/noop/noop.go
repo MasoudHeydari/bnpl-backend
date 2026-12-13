@@ -1,3 +1,2 @@
-// Package noop provides a local Customer Reference Service client that does not
-// perform network I/O.
+// Package noop disables the Customer Reference integration without simulating business results.
 package noop

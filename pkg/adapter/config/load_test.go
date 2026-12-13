@@ -13,7 +13,7 @@ import (
 const validVersionsYAML = `
 versions:
   database: 0.2.0
-  config: 0.3.0
+  config: 0.4.0
 `
 
 const validMinimalValidationYAML = `
@@ -294,4 +294,13 @@ func TestConfig_String_RedactsSecrets(t *testing.T) {
 	require.NotEmpty(t, out)
 	assert.NotContains(t, out, "secret-value")
 	assert.Contains(t, out, "REDACTED")
+}
+
+func TestLoadRetainsCompatibilityWithPreviousConfigVersion(t *testing.T) {
+	t.Parallel()
+
+	content := strings.Replace(validVersionsYAML, "config: 0.4.0", "config: 0.3.0", 1) + validMinimalValidationYAML
+	cfg, err := Load(writeConfigFile(t, content))
+	require.NoError(t, err)
+	require.Equal(t, "0.3.0", cfg.Versions.Config.String())
 }

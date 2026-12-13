@@ -1,3 +1,2 @@
-// Package noop provides a local Notification Service client for development
-// and tests. It accepts submissions without network I/O.
+// Package noop disables the Notification integration without simulating business results.
 package noop

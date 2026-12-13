@@ -15,6 +15,7 @@ import (
 	notificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
+	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -23,6 +24,9 @@ import (
 // ExternalNotification configures the Notification Service integration used by
 // hosted external checkout OTP submission.
 type ExternalNotification struct {
+	// Fake configures the local submission outcome when provider is fake.
+	Fake ExternalNotificationFake `yaml:"fake"`
+
 	// Provider selects the Notification Service client implementation.
 	Provider string `yaml:"provider"`
 
@@ -31,6 +35,11 @@ type ExternalNotification struct {
 
 	// GRPC configures the Notification Service gRPC client.
 	GRPC ExternalNotificationGRPC `yaml:"grpc"`
+}
+
+// ExternalNotificationFake holds the local submission outcome.
+type ExternalNotificationFake struct {
+	Outcome string `yaml:"outcome"`
 }
 
 // ExternalNotificationNoop holds noop provider settings.
@@ -77,8 +86,18 @@ type ExternalNotificationGRPCTLS struct {
 func (c *Config) NewExternalNotificationClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	clk clock.Clock,
 	options ...grpc.DialOption,
 ) (extnotification.Submitter, io.Closer, error) {
+	if c.External.Notification.Provider == string(notificationext.FakeProvider) {
+		err := c.requireFakeRuntime()
+		if err != nil {
+			return nil, nil, err
+		}
+
+		return newNotificationFake(clk, c.External.Notification.Fake.Outcome)
+	}
+
 	return c.External.Notification.newClient(breaker, logger, options...)
 }
 
@@ -153,6 +172,9 @@ func (e ExternalNotification) validate(env model.RuntimeEnvironment) error {
 	provider := notificationext.Provider(e.Provider)
 
 	switch provider {
+	case notificationext.FakeProvider:
+		return validateFakeRuntime(env)
+
 	case notificationext.NoopProvider:
 		if isProductionMode(env) {
 			return fmt.Errorf("%s: external notification provider \"noop\" is not allowed in production", op)

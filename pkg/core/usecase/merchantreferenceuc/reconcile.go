@@ -29,7 +29,8 @@ func (uc *UseCase) ReconcileDue(ctx context.Context) error {
 		err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				var claimErr error
-				merchantID, claimErr = uc.versions.Tx(tx).ClaimDueSync(ctx, now, now.Add(interval))
+				versionsQ := uc.versions.Tx(tx)
+				merchantID, claimErr = versionsQ.ClaimDueSync(ctx, now, now.Add(interval))
 				return claimErr
 			})
 		})

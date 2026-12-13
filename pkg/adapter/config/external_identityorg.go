@@ -17,6 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	"github.com/parstis/bnpl-backend/pkg/core/external/identityorg"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // ExternalIdentityOrganization configures the Identity Service organization
@@ -25,7 +26,10 @@ import (
 // An empty provider selects the fail-closed noop client, which reports every
 // organization as not found.
 type ExternalIdentityOrganization struct {
-	// Provider selects the Identity organization client: noop or grpc.
+	// Fake configures the development-only fixture-backed provider.
+	Fake ExternalFake `yaml:"fake"`
+
+	// Provider selects the Identity organization client: noop, grpc, or fake.
 	Provider string `yaml:"provider"`
 
 	// Noop contains configuration for the noop provider.
@@ -76,6 +80,17 @@ func (c *Config) NewExternalIdentityOrganizationClient(
 	logger log.Logger,
 	options ...grpc.DialOption,
 ) (identityorg.OrganizationClient, io.Closer, error) {
+	if c.External.IdentityOrganization.Provider == string(identityorgext.FakeProvider) {
+		path, err := c.externalFakePath(c.External.IdentityOrganization.Fake)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		client, err := newIdentityOrganizationFake(path)
+
+		return client, nil, err
+	}
+
 	return c.External.IdentityOrganization.newClient(breaker, logger, options...)
 }
 
@@ -139,10 +154,13 @@ func (e ExternalIdentityOrganization) newGRPCClient(
 	return client, conn, nil
 }
 
-func (e ExternalIdentityOrganization) validate() error {
+func (e ExternalIdentityOrganization) validate(env model.RuntimeEnvironment) error {
 	const op = "config.ExternalIdentityOrganization.validate"
 
 	switch identityorgext.Provider(e.Provider) {
+	case identityorgext.FakeProvider:
+		return e.Fake.validate(env)
+
 	case "", identityorgext.NoopProvider:
 		return nil
 

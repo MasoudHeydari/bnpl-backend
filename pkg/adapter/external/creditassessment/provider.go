@@ -4,6 +4,9 @@ package creditassessment
 type Provider string
 
 const (
+	// FakeProvider enables explicit development-only simulation.
+	FakeProvider Provider = "fake"
+
 	// NoopProvider returns an empty signal set without calling an external service.
 	NoopProvider Provider = "noop"
 

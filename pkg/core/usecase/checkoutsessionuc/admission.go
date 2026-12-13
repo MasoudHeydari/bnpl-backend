@@ -86,7 +86,8 @@ func (uc *UseCase) partnerCreateWouldOriginate(
 	if err == nil {
 		// Do not classify another outlet's order by its financial state. The
 		// transactional path will return the same opaque order conflict.
-		outlet, err := uc.merchantOutlet.Conn(conn).GetByID(ctx, existing.MerchantOutletID)
+		outletQ := uc.merchantOutlet.Conn(conn)
+		outlet, err := outletQ.GetByID(ctx, existing.MerchantOutletID)
 		if err != nil {
 			return false, fmt.Errorf("%s: resolve order outlet: %w", op, err)
 		}

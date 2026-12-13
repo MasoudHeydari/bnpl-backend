@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -80,6 +81,9 @@ type Noop struct{}
 // environment variable expansion. Callers typically load it once at startup
 // and treat it as immutable afterwards.
 type Config struct {
+	// sourceDir holds the absolute directory for relative fixture paths.
+	sourceDir string
+
 	// Runtime contains root deployment runtime settings.
 	Runtime Runtime `yaml:"runtime"`
 
@@ -162,6 +166,13 @@ func Load(path string) (*Config, error) {
 	if err = c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: validating configuration: %w", op, err)
 	}
+
+	absolutePath, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s: resolve configuration path: %w", op, err)
+	}
+
+	c.sourceDir = filepath.Dir(absolutePath)
 
 	return c, nil
 }
@@ -1106,6 +1117,20 @@ func (c *Config) NewExternalBotMessagingManager(
 	httpClient corehttpclient.Client,
 	logger corelog.Logger,
 ) (*adapterbotmessage.Manager, error) {
+	if c.External.BotMessaging.Fake.Enabled {
+		env, err := c.Runtime.ParsedEnvironment()
+		if err != nil {
+			return nil, err
+		}
+
+		err = c.External.BotMessaging.validate(c.Infrastructure.HTTPClient, env)
+		if err != nil {
+			return nil, err
+		}
+
+		return newBotMessagingFake()
+	}
+
 	return c.External.BotMessaging.newManager(httpClient, logger)
 }
 
@@ -1114,6 +1139,15 @@ func (c *Config) NewExternalCreditAssessmentClient(
 	breaker circuitbreaker.CircuitBreaker,
 	clk clock.Clock,
 ) (extcreditassessment.Client, error) {
+	if c.External.CreditAssessment.Provider == "fake" {
+		path, err := c.externalFakePath(c.External.CreditAssessment.Fake)
+		if err != nil {
+			return nil, err
+		}
+
+		return newCreditAssessmentFake(path, clk)
+	}
+
 	return c.External.CreditAssessment.newExternalCreditAssessmentClient(breaker, clk)
 }
 

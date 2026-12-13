@@ -360,16 +360,16 @@ Permission جاری، Scope سراسری و در اتصال هدف، شاهد م
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` |
 | `GET` | `/api/v1/merchant/branches` | `bnpl:outlets:read:merchant` |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` |
-| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchantterminals:manage:merchant` |
-| `POST` | `/api/v1/merchant/terminal` | همان؛ `Idempotency-Key` الزامی |
-| `POST` | `/api/v1/merchant/terminal/credentials/rotate` | همان؛ `Idempotency-Key` الزامی؛ Body اختیاری `{"grace_period_seconds":3600}` |
-| `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | همان |
+| `GET` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` |
+| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant`؛ `Idempotency-Key` و بدنهٔ `{"channel":"online"}` یا `{"channel":"pos"}` الزامی و بدون پیش‌فرض |
+| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate` | همان؛ `Idempotency-Key` الزامی؛ Body اختیاری `{"grace_period_seconds":3600}` |
+| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire` | همان |
 
 `GET /merchant` اطلاعات پروفایل از جمله `external_merchant_id`، `display_name`، `status`، `currencies`، `funding_models`، `settlement_models` و محدودیت‌ها را دارد. Branchها `external_outlet_id`، نوع `physical` یا `online` و وضعیت مستقل دارند.
 
 **تاریخچهٔ فروش پذیرنده:** خرید Payment Link بعد از تکمیل خودکار، و خرید Online/POS فقط بعد از تأیید پذیرنده در تاریخچه می‌آید. `checkout_completed_at` و `completion_method` زمان و روش تکمیل فروش‌اند. `status` وضعیت فعلی قرارداد و `remaining_principal_amount_minor` ماندهٔ اصل بدهی است؛ مبلغ ناخالص اولیهٔ فروش در `requested_amount_minor` می‌آید. پرداخت کامل، نکول یا تغییر وضعیت لینک، فروش موفق را حذف نمی‌کند. فیلتر `purchase_channel=online|pos|payment_link` و مجوز فعلی شعبه اعمال می‌شوند. خرید معلق، ناموفق یا بدون تأیید لازم فروش محسوب نمی‌شود. این فهرست، گزارش لغو، استرداد یا تسویهٔ خالص نیست.
 
-هر Merchant فعلاً حداکثر یک Terminal دارد. `GET /merchant/terminal` همیشه لیست `data[]` برمی‌گرداند و می‌تواند خالی باشد؛ **کلید خام را برنمی‌گرداند**.
+هر شعبه حداکثر یک Terminal دارد. `GET /merchant/outlets/{outlet_id}/terminal` همیشه لیست `data[]` برمی‌گرداند و می‌تواند خالی باشد؛ **کلید خام را برنمی‌گرداند**.
 
 Provision/Rotate فقط هنگام صدور (و Replay مجاز همان درخواست در بازهٔ مربوطه) `api_key` را تحویل می‌دهد. آن را با UI نمایشی یک‌باره و Copy امن نشان دهید؛ در Redux، LocalStorage، Analytics، Log یا Crash Report ذخیره نکنید. `terminal_id` ممکن است بزرگ باشد؛ برای جلوگیری از افت دقت در JavaScript از String در State استفاده کنید.
 

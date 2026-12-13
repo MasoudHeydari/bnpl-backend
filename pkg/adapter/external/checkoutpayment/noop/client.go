@@ -2,111 +2,50 @@ package noop
 
 import (
 	"context"
-	"fmt"
-	"strings"
-	"time"
+	"errors"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 )
 
 var _ extcheckoutpayment.Client = (*Client)(nil)
 
-// Client returns a deterministic local checkout payment result without calling Financial Core.
+// Client does not simulate or claim to perform Financial Core checkout operations.
 type Client struct{}
 
-// New constructs a noop checkout payment client.
+// New constructs a disabled Financial Core checkout client.
 func New() *Client {
 	return &Client{}
 }
 
-// PrepareCollectionObligation returns a deterministic local obligation without calling Financial Core.
+// PrepareCollectionObligation fails closed while the integration is disabled.
 func (c *Client) PrepareCollectionObligation(
 	_ context.Context,
-	input extcheckoutpayment.PrepareCollectionObligationInput,
+	_ extcheckoutpayment.PrepareCollectionObligationInput,
 ) (extcheckoutpayment.PrepareCollectionObligationResult, error) {
-	const op = "noop.Client.PrepareCollectionObligation"
-
-	if input.AmountMinor <= 0 || input.Currency == "" || input.SourceID == "" {
-		return extcheckoutpayment.PrepareCollectionObligationResult{}, fmt.Errorf("%s: invalid input", op)
-	}
-
-	return extcheckoutpayment.PrepareCollectionObligationResult{
-		CollectionObligationID: fmt.Sprintf("collection-%s", input.SourceID),
-		OutstandingAmountMinor: input.AmountMinor,
-		Currency:               input.Currency,
-		PaymentRecipientType:   extcheckoutpayment.PartyPlatform,
-		PaymentRecipientID:     "",
-	}, nil
+	return extcheckoutpayment.PrepareCollectionObligationResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
 }
 
-// CreateCheckoutPayment returns a local checkout payment session without calling Financial Core.
-//
-// Local/dev harnesses may still synthesize a payment session. This is not a
-// production Financial Core path.
+// CreateCheckoutPayment fails closed while the integration is disabled.
 func (c *Client) CreateCheckoutPayment(
 	_ context.Context,
-	input extcheckoutpayment.CreateCheckoutPaymentInput,
+	_ extcheckoutpayment.CreateCheckoutPaymentInput,
 ) (extcheckoutpayment.CreateCheckoutPaymentResult, error) {
-	const op = "noop.Client.CreateCheckoutPayment"
-
-	if input.AmountMinor == 0 {
-		return extcheckoutpayment.CreateCheckoutPaymentResult{}, fmt.Errorf("%s: payment amount is required", op)
-	}
-
-	if input.Currency == "" {
-		return extcheckoutpayment.CreateCheckoutPaymentResult{}, fmt.Errorf("%s: payment currency is required", op)
-	}
-
-	if strings.TrimSpace(input.CollectionObligationID) == "" {
-		return extcheckoutpayment.CreateCheckoutPaymentResult{}, fmt.Errorf("%s: collection obligation target is required", op)
-	}
-
-	sourceID := input.SourceID
-	if sourceID == "" {
-		sourceID = "local"
-	}
-
-	expiresAt := input.ExpiresAt.UTC()
-	if expiresAt.IsZero() {
-		expiresAt = time.Now().UTC().Add(15 * time.Minute)
-	}
-
-	return extcheckoutpayment.CreateCheckoutPaymentResult{
-		InvoiceID:        fmt.Sprintf("invoice-%s", sourceID),
-		PaymentIntentID:  fmt.Sprintf("intent-%s", sourceID),
-		PaymentAttemptID: fmt.Sprintf("attempt-%s", sourceID),
-		PaymentSessionID: fmt.Sprintf("session-%s", sourceID),
-		Status:           extcheckoutpayment.RequiresActionPaymentStatus,
-		AmountMinor:      input.AmountMinor,
-		Currency:         input.Currency,
-		PaymentLink:      fmt.Sprintf("https://example.test/payments/%s", sourceID),
-		ExpiresAt:        expiresAt,
-	}, nil
+	return extcheckoutpayment.CreateCheckoutPaymentResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
 }
 
-// GetPaymentStatus returns a deterministic non-terminal local status.
+// GetPaymentStatus fails closed while the integration is disabled.
 func (c *Client) GetPaymentStatus(
 	_ context.Context,
-	input extcheckoutpayment.GetPaymentStatusInput,
+	_ extcheckoutpayment.GetPaymentStatusInput,
 ) (extcheckoutpayment.GetPaymentStatusResult, error) {
-	return extcheckoutpayment.GetPaymentStatusResult{
-		PaymentIntentID: input.PaymentIntentID,
-		Status:          extcheckoutpayment.RequiresActionPaymentStatus,
-	}, nil
+	return extcheckoutpayment.GetPaymentStatusResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
 }
 
-// RecordMerchantEntitlement returns a deterministic local entitlement without calling Financial Core.
+// RecordMerchantEntitlement fails closed while the integration is disabled.
 func (c *Client) RecordMerchantEntitlement(
 	_ context.Context,
-	input extcheckoutpayment.RecordMerchantEntitlementInput,
+	_ extcheckoutpayment.RecordMerchantEntitlementInput,
 ) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
-	const op = "noop.Client.RecordMerchantEntitlement"
-
-	if input.SourceID == "" {
-		return extcheckoutpayment.RecordMerchantEntitlementResult{}, fmt.Errorf("%s: source id is required", op)
-	}
-
-	return extcheckoutpayment.RecordMerchantEntitlementResult{
-		MerchantEntitlementID: fmt.Sprintf("entitlement-%s", input.SourceID),
-	}, nil
+	return extcheckoutpayment.RecordMerchantEntitlementResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
 }

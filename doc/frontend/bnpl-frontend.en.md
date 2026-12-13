@@ -549,14 +549,14 @@ These are **gateway-authenticated merchant dashboard routes**, **not** the termi
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
 | `GET` | `/api/v1/merchant/branches` | `bnpl:outlets:read:merchant` | Physical and online branches (`external_outlet_id`) |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Successful historical BNPL sales in the authorized outlet scope |
-| `GET` | `/api/v1/merchant/terminal` | `bnpl:merchantterminals:manage:merchant` | Terminal list and credential metadata; **never plaintext key** |
-| `POST` | `/api/v1/merchant/terminal` | Same | Provision one terminal; `Idempotency-Key` required; `201`/`200` |
-| `POST` | `/api/v1/merchant/terminal/credentials/rotate` | Same | Rotate key; `Idempotency-Key` required; optional `{"grace_period_seconds":3600}` |
-| `POST` | `/api/v1/merchant/terminal/credentials/{credential_id}/retire` | Same | Retire a key according to backend policy |
+| `GET` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` | Terminal list and credential metadata; **never plaintext key** |
+| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant` | Provision one terminal for the outlet; `Idempotency-Key` and JSON `{"channel":"online"}` or `{"channel":"pos"}` required. No default. `201`/`200` |
+| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate` | `bnpl:merchantterminals:manage:merchant` | Rotate key; `Idempotency-Key` required; optional `{"grace_period_seconds":3600}` |
+| `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire` | `bnpl:merchantterminals:manage:merchant` | Retire a key according to backend policy |
 
 **Merchant Sales:** Payment Link purchases appear after automatic completion; Online/POS purchases appear only after merchant verification. `checkout_completed_at` and `completion_method` describe the sale. The existing `status` is the current contract state, and `remaining_principal_amount_minor` is the remaining debt, not the sale amount. Use `requested_amount_minor` for original gross purchase amount. Full repayment, default, and changing link status do not remove successful sales. Filter with `purchase_channel=online|pos|payment_link`; current outlet permissions still apply. Pending or failed purchases and missed merchant verification are not sales. This is not a cancellation, refund, or net-settlement report.
 
-One merchant currently has at most one terminal. The terminal list is an array in `data` and may be empty.
+Each authorized outlet has at most one terminal. The terminal list is an array in `data` and may be empty.
 
 **Sensitive-key UX:** Provision and Rotate can return `api_key` **only on issue and permitted replay during the replay window**. Show a one-time reveal/copy UI, warn that it cannot be retrieved through GET, and never persist the key in Redux, localStorage, analytics, crash reports or unencrypted browser storage. Prefer a secure server-side credential-transfer procedure; do not treat browser rendering as secure long-term storage. `terminal_id` is a potentially large numeric ID; represent it as a string in UI state to avoid JS precision loss.
 

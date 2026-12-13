@@ -4,10 +4,12 @@ package checkoutpayment
 type Provider string
 
 const (
+	// FakeProvider enables explicit development-only simulation.
+	FakeProvider Provider = "fake"
+
 	// GRPCProvider uses Financial Core over gRPC.
 	GRPCProvider Provider = "grpc"
 
-	// NoopProvider returns a deterministic local checkout payment result without
-	// calling an external service.
+	// NoopProvider disables checkout payment without simulating financial results.
 	NoopProvider Provider = "noop"
 )

@@ -18,7 +18,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	extcontractcancellationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/contractcancellation/noop"
 	extsettlementnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchantsettlement/noop"
-	extnotificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/noop"
+	notificationfake "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/fake"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
@@ -432,7 +432,8 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	customerResolver := fixedCustomerResolver{externalCustomerID: opts.externalCustomerID}
 	notificationSubmitter := opts.notificationSubmitter
 	if notificationSubmitter == nil {
-		notificationSubmitter = extnotificationnoop.New()
+		notificationSubmitter, err = notificationfake.New(fixedClock, notificationfake.Accepted)
+		require.NoError(t, err)
 	}
 
 	otpObserver, err := observer.NewOTP(infra.Logger)

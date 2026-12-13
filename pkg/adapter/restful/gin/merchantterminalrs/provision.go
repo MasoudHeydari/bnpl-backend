@@ -11,13 +11,14 @@ import (
 // Provision handles POST /api/v1/merchant/outlets/{outlet_id}/terminal.
 //
 //	@Summary		Provision partner terminal for the authenticated merchant
-//	@Description	Creates the single partner terminal of the authenticated merchant together with its first API key.
+//	@Description	Creates the partner terminal for the selected outlet together with its first API key.
 //	@Description	x-auth-subject-id identifies the Identity Service actor. The target merchant comes from the trusted Merchant Workspace.
+//	@Description	The JSON body must explicitly select channel online or pos. No channel is inferred or defaulted; payment_link does not use a terminal.
 //	@Description	Requires bnpl:merchantterminals:manage:merchant together with the standard gateway tenant and context headers.
 //	@Description	ALL_OUTLETS and SELECTED_OUTLETS grants may call this endpoint when outlet_id is inside the granted scope.
 //	@Description	Show-once: the plaintext api_key is returned only by this issuance response and by an idempotent replay of the same Idempotency-Key within the configured replay window.
 //	@Description	It is never exposed by read APIs (GET) because BNPL persists only a keyed hash. Store it securely immediately.
-//	@Description	Idempotent per merchant and Idempotency-Key: a retry within the issuance replay window returns the same terminal and API key with replayed=true.
+//	@Description	An exact retry for the same outlet, key, and channel returns the same terminal and API key within the replay window. Reusing the key with a different channel conflicts.
 //	@Description	This endpoint issues credentials to the merchant; it does not accept a partner API key and does not take external_merchant_id from the path.
 //	@Tags			Merchant Terminals
 //	@Accept			json
@@ -31,6 +32,7 @@ import (
 //	@Param			X-Trace-Id			header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string					false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			body				body		ProvisionRequestSchema	true	"Terminal purchase channel"
 //	@Success		201					{object}	ProvisionSuccessSchema	"Terminal provisioned"
 //	@Success		200					{object}	ProvisionSuccessSchema	"Idempotent replay of an earlier provisioning"
 //	@Failure		400					{object}	serdser.ErrorResponse

@@ -23,6 +23,7 @@ import (
 
 // ExternalMerchant configures the private Merchant reference integration.
 type ExternalMerchant struct {
+	Fake     ExternalFake         `yaml:"fake"`
 	Provider string               `yaml:"provider"`
 	Noop     ExternalMerchantNoop `yaml:"noop"`
 	GRPC     ExternalMerchantGRPC `yaml:"grpc"`
@@ -34,6 +35,7 @@ type MerchantClients struct {
 	LegalReference merchant.LegalReferenceClient
 }
 
+// ExternalMerchantNoop holds settings for the disabled Merchant provider.
 type ExternalMerchantNoop struct{}
 
 // ExternalMerchantGRPC holds the transport settings.
@@ -44,6 +46,7 @@ type ExternalMerchantGRPC struct {
 	TLS               ExternalMerchantGRPCTLS `yaml:"tls"`
 }
 
+// ExternalMerchantGRPCTLS supplies the Merchant gRPC mutual TLS settings.
 type ExternalMerchantGRPCTLS struct {
 	CAFile     string `yaml:"ca_file"`
 	CertFile   string `yaml:"cert_file"`
@@ -61,6 +64,16 @@ func (c *Config) NewExternalMerchantClients(
 
 	e := c.External.Merchant
 	switch merchantext.Provider(e.Provider) {
+	case merchantext.FakeProvider:
+		path, err := c.externalFakePath(e.Fake)
+		if err != nil {
+			return MerchantClients{}, nil, err
+		}
+
+		clients, err := newMerchantFake(path)
+
+		return clients, nil, err
+
 	case "", merchantext.NoopProvider:
 		return MerchantClients{
 			Reference:      merchantnoop.NewReferenceClient(),
@@ -143,6 +156,14 @@ func (c *Config) validateMerchantParticipation() error {
 	active := c.ActiveConsumerSubscriptionTopics()
 
 	switch merchantext.Provider(e.Provider) {
+	case merchantext.FakeProvider:
+		env, err := c.Runtime.ParsedEnvironment()
+		if err != nil {
+			return err
+		}
+
+		return e.Fake.validate(env)
+
 	case "", merchantext.NoopProvider:
 		// The noop Reference client return ErrBlocked (fail-closed). In
 		// production that would refuse every merchant admission/payment-link

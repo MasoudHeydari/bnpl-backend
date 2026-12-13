@@ -102,28 +102,23 @@ x-auth-context-id: {{auth.context_id}}
 x-auth-permissions: bnpl:contracts:read:merchant
 
 ### Merchant panel — Provision partner terminal
-# Issues the merchant's partner terminal + first API key (show-once).
-# Why: /api/v1/partner/** authenticates with X-Terminal-Id + X-API-Key, not x-auth-*.
-# Prerequisite: merchant profile exists; gateway auth with
-# bnpl:merchantterminals:manage:merchant. Paste terminal_id / api_key into
-# merchant.terminal_id / merchant.api_key in the env file immediately.
-POST {{base_url}}/api/v1/merchant/terminal
+# Merchant Workspace must authorize this outlet. Use an authorized merchant JWT via the gateway.
+# Merchant token requires bnpl:merchantterminals:manage:merchant.
+# Set merchant.outlet_id and merchant.access_token in your private HTTP client environment.
+# Choose exactly one channel: "online" or "pos". Keep this channel on an exact replay.
+POST {{base_url}}/api/v1/merchant/outlets/{{merchant.outlet_id}}/terminal
 Accept: application/json
 Content-Type: application/json
+Authorization: Bearer {{merchant.access_token}}
 Idempotency-Key: merchant-terminal-provision-{{$timestamp}}
-x-auth-subject-id: {{merchant.subject_id}}
-x-auth-tenant-id: {{auth.tenant_id}}
-x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:merchantterminals:manage:merchant
 
-### Merchant panel — List partner terminals
-# Metadata only — never returns plaintext api_key.
-GET {{base_url}}/api/v1/merchant/terminal
+{"channel":"online"}
+
+### Merchant panel — Read partner terminal
+# Metadata only; requires bnpl:merchantterminals:read:merchant. Never returns plaintext api_key.
+GET {{base_url}}/api/v1/merchant/outlets/{{merchant.outlet_id}}/terminal
 Accept: application/json
-x-auth-subject-id: {{merchant.subject_id}}
-x-auth-tenant-id: {{auth.tenant_id}}
-x-auth-context-id: {{auth.context_id}}
-x-auth-permissions: bnpl:merchantterminals:manage:merchant
+Authorization: Bearer {{merchant.access_token}}
 
 ### Partner config — Upsert return destination
 # Registers/updates a symbolic return_destination → return_url mapping.

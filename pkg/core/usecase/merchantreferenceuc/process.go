@@ -94,7 +94,8 @@ func (uc *UseCase) process(ctx context.Context, input LifecycleInput) error {
 	}
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			_, observeErr := uc.versions.Tx(tx).Observe(ctx, observation)
+			versionsQ := uc.versions.Tx(tx)
+			_, observeErr := versionsQ.Observe(ctx, observation)
 			return observeErr
 		})
 	})

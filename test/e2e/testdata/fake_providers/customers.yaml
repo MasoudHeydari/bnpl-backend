@@ -1,0 +1,5 @@
+customers:
+  - mobile_number: "+989120000001"
+    external_customer_id: "8a000001-0000-4000-8000-000000000001"
+    national_code: "1000000014"
+    status: active

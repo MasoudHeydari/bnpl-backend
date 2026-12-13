@@ -20,6 +20,7 @@ import (
 	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment"
 	"github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment/creditbureau"
 	creditassessmentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment/noop"
+	installmentpaymentgrpccompat "github.com/parstis/bnpl-backend/pkg/adapter/external/installmentpayment/grpccompat"
 	installmentpaymentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/installmentpayment/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
@@ -66,6 +67,9 @@ type External struct {
 // be enabled at the same time; the resulting manager listens to both and routes
 // outbound messages by Destination.IntegrationID.
 type ExternalBotMessaging struct {
+	// Fake enables the development-only in-memory bot integration.
+	Fake ExternalBotMessagingFake `yaml:"fake"`
+
 	// Noop configures the disabled/local bot messaging provider.
 	Noop ExternalBotMessagingNoop `yaml:"noop"`
 
@@ -74,6 +78,11 @@ type ExternalBotMessaging struct {
 
 	// Bale configures Bale Bot API integration.
 	Bale ExternalBotMessagingBale `yaml:"bale"`
+}
+
+// ExternalBotMessagingFake holds the development bot toggle.
+type ExternalBotMessagingFake struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 // ExternalBotMessagingNoop holds noop provider settings.
@@ -178,6 +187,9 @@ func (e ExternalBotMessaging) newManager(
 
 // ExternalCreditAssessment configures the external credit assessment signal integration.
 type ExternalCreditAssessment struct {
+	// Fake configures the fixture-backed development provider.
+	Fake ExternalFake `yaml:"fake"`
+
 	// Provider selects the credit assessment client implementation.
 	Provider string `yaml:"provider"`
 
@@ -222,6 +234,9 @@ func (e ExternalCreditAssessment) newExternalCreditAssessmentClient(
 
 // ExternalFinancialCore configures Financial Core integrations.
 type ExternalFinancialCore struct {
+	// Fake configures the development-only Financial Core simulation.
+	Fake ExternalFinancialCoreFake `yaml:"fake"`
+
 	// Provider selects the Financial Core provider implementation.
 	Provider string `yaml:"provider"`
 
@@ -243,6 +258,15 @@ type ExternalFinancialCore struct {
 
 	// MerchantSettlement selects the merchant settlement payout adapter.
 	MerchantSettlement ExternalFinancialCoreMerchantSettlement `yaml:"merchant_settlement"`
+}
+
+// ExternalFinancialCoreFake controls outcomes for a development simulation.
+type ExternalFinancialCoreFake struct {
+	PaymentBaseURL      string        `yaml:"payment_base_url"`
+	CheckoutOutcome     string        `yaml:"checkout_outcome"`
+	CollectionOutcome   string        `yaml:"collection_outcome"`
+	CancellationOutcome string        `yaml:"cancellation_outcome"`
+	InstallmentTTL      time.Duration `yaml:"installment_ttl"`
 }
 
 // ExternalFinancialCoreNoop holds noop provider settings.
@@ -366,10 +390,13 @@ func (e ExternalFinancialCore) newExternalInstallmentPaymentClient(
 	provider := checkoutpaymentext.Provider(e.Provider)
 
 	switch provider {
-	case checkoutpaymentext.NoopProvider, checkoutpaymentext.GRPCProvider:
-		// Installment repayment is event-driven today; the direct client is only
-		// used in local development until a gRPC installment payment adapter exists.
-		return installmentpaymentnoop.New(clk)
+	case checkoutpaymentext.NoopProvider:
+		return installmentpaymentnoop.New(), nil
+
+	case checkoutpaymentext.GRPCProvider:
+		// The production repayment path is event-driven. Keep the existing
+		// gRPC-configured compatibility behavior until the upstream RPC is available.
+		return installmentpaymentgrpccompat.New(clk)
 
 	default:
 		return nil, fmt.Errorf("%s: unsupported external financial core provider: %q", op, e.Provider)

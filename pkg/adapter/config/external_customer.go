@@ -23,6 +23,9 @@ import (
 // ExternalCustomer configures the Customer Reference Service integration used
 // by Partner checkout for mobile → external customer_id resolution.
 type ExternalCustomer struct {
+	// Fake configures the development-only fixture-backed provider.
+	Fake ExternalFake `yaml:"fake"`
+
 	// Provider selects the Customer Reference Service client implementation.
 	Provider string `yaml:"provider"`
 
@@ -79,6 +82,17 @@ func (c *Config) NewExternalCustomerClient(
 	logger log.Logger,
 	options ...grpc.DialOption,
 ) (extcustomer.Resolver, io.Closer, error) {
+	if c.External.Customer.Provider == string(customerext.FakeProvider) {
+		path, err := c.externalFakePath(c.External.Customer.Fake)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		client, err := newCustomerFake(path)
+
+		return client, nil, err
+	}
+
 	return c.External.Customer.newClient(breaker, logger, options...)
 }
 
@@ -153,6 +167,9 @@ func (e ExternalCustomer) validate(env model.RuntimeEnvironment) error {
 	provider := customerext.Provider(e.Provider)
 
 	switch provider {
+	case customerext.FakeProvider:
+		return e.Fake.validate(env)
+
 	case customerext.NoopProvider:
 		if isProductionMode(env) {
 			return fmt.Errorf("%s: external customer provider \"noop\" is not allowed in production", op)

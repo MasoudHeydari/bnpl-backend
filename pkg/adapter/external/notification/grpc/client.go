@@ -35,10 +35,9 @@ var _ extnotification.Submitter = (*Client)(nil)
 
 // Client calls NotificationSubmission over gRPC.
 //
-// Requests may carry recipient phones and OTP template variables. Production
-// builds never log request/response payloads; development builds may log the
-// outbound OTP via logOutboundOTP. Returned errors never embed raw upstream
-// gRPC status messages (they may contain PII or OTP secrets).
+// Requests may carry recipient phones and OTP template variables. Request
+// and response payloads are never logged. Returned errors never embed raw
+// upstream gRPC status messages (they may contain PII or OTP secrets).
 type Client struct {
 	client  notificationv1.NotificationSubmissionClient
 	timeout time.Duration
@@ -114,8 +113,6 @@ func (c *Client) Submit(
 	if correlationID == "" {
 		return extnotification.SubmitOutput{}, fmt.Errorf("%s: correlation id is required", op)
 	}
-
-	c.logOutboundOTP(ctx, input)
 
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()

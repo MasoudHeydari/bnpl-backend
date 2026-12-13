@@ -4,6 +4,9 @@ package notification
 type Provider string
 
 const (
+	// FakeProvider enables explicit development-only simulation.
+	FakeProvider Provider = "fake"
+
 	// GRPCProvider uses the Notification Service over gRPC.
 	GRPCProvider Provider = "grpc"
 

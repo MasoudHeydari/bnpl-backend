@@ -1023,7 +1023,7 @@ func (e External) validate(environment string, httpClient HTTPClient) error {
 		return err
 	}
 
-	if err := e.IdentityOrganization.validate(); err != nil {
+	if err := e.IdentityOrganization.validate(env); err != nil {
 		return err
 	}
 
@@ -1031,15 +1031,23 @@ func (e External) validate(environment string, httpClient HTTPClient) error {
 		return err
 	}
 
-	if err := e.BotMessaging.validate(httpClient); err != nil {
+	if err := e.BotMessaging.validate(httpClient, env); err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func (e ExternalBotMessaging) validate(httpClient HTTPClient) error {
+func (e ExternalBotMessaging) validate(httpClient HTTPClient, env model.RuntimeEnvironment) error {
 	const op = "config.ExternalBotMessaging.validate"
+
+	if e.Fake.Enabled {
+		if e.Noop.Enabled || e.Bale.Enabled || e.Telegram.Enabled {
+			return fmt.Errorf("%s: fake bot cannot be mixed with other bot integrations", op)
+		}
+
+		return validateFakeRuntime(env)
+	}
 
 	realProviders := 0
 	if e.Telegram.Enabled {
@@ -1141,6 +1149,9 @@ func (e ExternalCreditAssessment) validate(env model.RuntimeEnvironment) error {
 	provider := creditassessmentext.Provider(e.Provider)
 
 	switch provider {
+	case creditassessmentext.FakeProvider:
+		return e.Fake.validate(env)
+
 	case creditassessmentext.NoopProvider:
 		if isProductionMode(env) {
 			return fmt.Errorf("%s: external credit assessment provider \"noop\" is not allowed in production", op)
@@ -1161,6 +1172,11 @@ func (e ExternalFinancialCore) validate(env model.RuntimeEnvironment) error {
 	provider := checkoutpaymentext.Provider(e.Provider)
 
 	switch provider {
+	case checkoutpaymentext.FakeProvider:
+		if err := validateFakeRuntime(env); err != nil {
+			return err
+		}
+
 	case checkoutpaymentext.NoopProvider:
 		if isProductionMode(env) {
 			return fmt.Errorf("%s: external financial core provider \"noop\" is not allowed in production", op)

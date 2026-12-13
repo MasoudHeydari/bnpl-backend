@@ -92,7 +92,7 @@ external:
 | `versions.database` | Yes | **Yes** | Same rules as config version |
 | `infrastructure.trace` | Yes (empty) | Yes (always ULID; no sub-options) | — |
 
-Current supported versions in binary: **config 0.3.0** / **database 0.2.0**.
+Current supported versions in binary: **config 0.4.0** / **database 0.2.0**.
 
 ### Domain capabilities
 
@@ -529,3 +529,7 @@ For credit request background processing, copy `TASK_CREDIT_REQUEST_PROCESSING_*
 ### Credit eligibility import
 
 `CREDIT_ELIGIBILITY_IMPORT_MAX_ITEMS` defaults to 1000 and `CREDIT_ELIGIBILITY_IMPORT_MAX_BODY_BYTES` defaults to 2097152. Both bound the JSON import endpoint; missing or zero uses the default, negative values fail configuration validation.
+
+### Development-only external fixtures
+
+See [Local external provider simulation](development/external-fake-providers.md) for opt-in fixture paths, controls, and provider limitations. Existing development and deployment values are not changed by the example.
