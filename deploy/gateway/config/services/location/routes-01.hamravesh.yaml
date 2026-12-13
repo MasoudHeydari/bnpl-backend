@@ -1,0 +1,70 @@
+# Location: only the public, read-only geography contract. Keep address,
+# suggestion and postal lookup on the private Location gRPC listener.
+- name: location_geography_read
+  match:
+    safe_regex: {regex: '^/geography/countries(?:/[^/]+/regions)?$'}
+    headers:
+      - name: ":method"
+        string_match: {exact: GET}
+  typed_per_filter_config:
+    envoy.filters.http.cors:
+      "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+      allow_origin_string_match:
+        - exact: "https://dev.dlend.ir"
+        - exact: "https://api.dev.dlend.ir"
+        - exact: "https://dlend.darkube.ir"
+        - exact: "https://dlend.ir"
+        - exact: "http://localhost:5173"
+        - exact: "http://127.0.0.1:5173"
+        - exact: "http://localhost:3000"
+        - exact: "http://localhost:3333"
+        - exact: "http://127.0.0.1:3000"
+        - exact: "http://localhost:8080"
+        - exact: "https://frontend.bnpl.test:5173"
+      allow_methods: "GET, OPTIONS"
+      allow_headers: "accept, accept-language, content-type, x-client-id, x-request-id, x-trace-id, x-correlation-id"
+      expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+      allow_credentials: false
+      max_age: "600"
+      forward_not_matching_preflights: false
+  route: {cluster: location_geography_http, timeout: 5s}
+  request_headers_to_remove: [authorization, cookie, x-applicant-credential, x-signup-continuation]
+  response_headers_to_add:
+    - header: {key: "vary", value: "Origin"}
+      append_action: APPEND_IF_EXISTS_OR_ADD
+- name: location_geography_preflight
+  match:
+    safe_regex: {regex: '^/geography/countries(?:/[^/]+/regions)?$'}
+    headers:
+      - name: ":method"
+        string_match: {exact: OPTIONS}
+      - name: "origin"
+        present_match: true
+      - name: "access-control-request-method"
+        string_match: {exact: GET}
+  typed_per_filter_config:
+    envoy.filters.http.cors:
+      "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+      allow_origin_string_match:
+        - exact: "https://dev.dlend.ir"
+        - exact: "https://api.dev.dlend.ir"
+        - exact: "https://dlend.darkube.ir"
+        - exact: "https://dlend.ir"
+        - exact: "http://localhost:5173"
+        - exact: "http://127.0.0.1:5173"
+        - exact: "http://localhost:3000"
+        - exact: "http://localhost:3333"
+        - exact: "http://127.0.0.1:3000"
+        - exact: "http://localhost:8080"
+        - exact: "https://frontend.bnpl.test:5173"
+      allow_methods: "GET, OPTIONS"
+      allow_headers: "accept, accept-language, content-type, x-client-id, x-request-id, x-trace-id, x-correlation-id"
+      expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+      allow_credentials: false
+      max_age: "600"
+      forward_not_matching_preflights: false
+  route: {cluster: location_geography_http, timeout: 5s}
+  request_headers_to_remove: [authorization, cookie, x-applicant-credential, x-signup-continuation]
+  response_headers_to_add:
+    - header: {key: "vary", value: "Origin"}
+      append_action: APPEND_IF_EXISTS_OR_ADD

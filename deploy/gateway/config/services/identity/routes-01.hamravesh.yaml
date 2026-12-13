@@ -1,0 +1,30 @@
+# ── Identity: Documentation & JWKS ────────────────────────────────────────
+- match:
+    path: "/swagger/auth-api.yaml"
+  route:
+    cluster: "identity_service"
+    timeout: 10s
+- match:
+    path: "/identity/swagger/auth-api.yaml"
+  route:
+    cluster: "identity_service"
+    prefix_rewrite: "/swagger/auth-api.yaml"
+    timeout: 10s
+- match:
+    path: "/identity/swagger"
+  route:
+    cluster: "identity_service"
+    prefix_rewrite: "/swagger"
+    timeout: 10s
+- match:
+    path: "/identity/openapi"
+  route:
+    cluster: "identity_service"
+    prefix_rewrite: "/openapi"
+    timeout: 10s
+- name: identity_jwks_public
+  match:
+    path: "/.well-known/jwks.json"
+  route:
+    cluster: "identity_service"
+    timeout: 5s

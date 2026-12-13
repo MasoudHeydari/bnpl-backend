@@ -1,0 +1,269 @@
+# ── BNPL: Health & Documentation ──────────────────────────────────────────
+- match:
+    path: "/healthz/live"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 5s
+- match:
+    path: "/healthz/ready"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 5s
+- match:
+    path_separated_prefix: "/bnpl/swagger"
+  route:
+    cluster: "bnpl_backend"
+    prefix_rewrite: "/swagger"
+    timeout: 10s
+# ── BNPL: Partner Checkout APIs ──────────────────────────────────────────
+#
+# Partner endpoints authenticate in BNPL with X-Terminal-Id + X-API-Key.
+# They intentionally bypass the gateway JWT requirement.
+- match:
+    path_separated_prefix: "/api/v1/partner"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+# ── BNPL: Read APIs ───────────────────────────────────────────────────────
+#
+# GET requests are safe to retry on transient upstream/network failures.
+- match:
+    path_separated_prefix: "/api/v1/contracts"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+    retry_policy:
+      retry_on: "connect-failure,refused-stream,reset,gateway-error"
+      num_retries: 1
+      per_try_timeout: 15s
+- match:
+    path_separated_prefix: "/api/v1/installments"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+    retry_policy:
+      retry_on: "connect-failure,refused-stream,reset,gateway-error"
+      num_retries: 1
+      per_try_timeout: 15s
+- match:
+    path_separated_prefix: "/api/v1/repayment-batches"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+    retry_policy:
+      retry_on: "connect-failure,refused-stream,reset,gateway-error"
+      num_retries: 1
+      per_try_timeout: 15s
+- match:
+    path_separated_prefix: "/api/v1/payments"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+    retry_policy:
+      retry_on: "connect-failure,refused-stream,reset,gateway-error"
+      num_retries: 1
+      per_try_timeout: 15s
+- match:
+    path_separated_prefix: "/api/v1/checkout-sessions"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+    retry_policy:
+      retry_on: "connect-failure,refused-stream,reset,gateway-error"
+      num_retries: 1
+      per_try_timeout: 15s
+# ── BNPL: API Families ────────────────────────────────────────────────────
+#
+# These routes also act as the non-GET fallback for resources that have a
+# GET-specific route above.
+- match:
+    path_separated_prefix: "/api/v1/checkout-sessions"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+# Public payment-link resolve + authenticated customer checkout.
+# Resolve may rate-limit per gateway-proven client address.
+# Lua strips client copies before these trusted headers are added.
+- match:
+    path_separated_prefix: "/api/v1/payment/links"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+  request_headers_to_add:
+    - header:
+        key: "x-internal-payment-link-client-ip"
+        value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+      append_action: OVERWRITE_IF_EXISTS_OR_ADD
+    - header:
+        key: "x-internal-payment-link-proxy-proof"
+        value: "__REQUIRED_PAYMENT_LINK_RESOLVE_PROXY_PROOF__"
+      append_action: OVERWRITE_IF_EXISTS_OR_ADD
+- match:
+    path_separated_prefix: "/api/v1/contracts"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    path_separated_prefix: "/api/v1/installments"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+# Repayment Batch writes must not be retried by Envoy.
+# New batch creation remains fail-closed until FC provisioning is wired.
+- match:
+    path_separated_prefix: "/api/v1/repayment-batches"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    path_separated_prefix: "/api/v1/payments"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+# Business Policy Maker is gateway-authenticated; BNPL checks per-command permission.
+- match:
+    path_separated_prefix: "/api/v1/admin/policies"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    path_separated_prefix: "/api/v1/admin/policy"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+# Phase 3 BNPL administration; gateway JWT and trusted scope
+# headers still apply, and BNPL checks each route permission.
+- match:
+    path: "/api/v1/admin/agreements/generate"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 45s
+- match:
+    path_separated_prefix: "/api/v1/admin/agreements"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    path_separated_prefix: "/api/v1/admin/agreementtemplates"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    path_separated_prefix: "/api/v1/admin/signingauthorities"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    path_separated_prefix: "/api/v1/admin/merchant/participations"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    path_separated_prefix: "/api/v1/admin/merchant/financingeligibilities"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    path_separated_prefix: "/api/v1/admin/merchant/purchasechanneleligibilities"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    safe_regex:
+      regex: "^/api/v1/admin/business/partners/[^/]+/agreements(/.*)?$"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    path_separated_prefix: "/api/v1/customer-credit"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+# ── BNPL: Merchant panel — outlet terminal (singular) ─────────────────────
+#
+# One partner terminal per outlet:
+#   GET/POST /api/v1/merchant/outlets/{outlet_id}/terminal
+#   POST     /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/rotate
+#   POST     /api/v1/merchant/outlets/{outlet_id}/terminal/credentials/{credential_id}/retire
+#
+# These are panel (JWT) routes: they fall under the /api/ JWT rule and the
+# Lua x-auth-* injection like every other /api/v1/merchant route. Partner
+# checkout (/api/v1/partner) authenticates with X-Terminal-Id + X-API-Key
+# in BNPL and bypasses the gateway JWT; do not mix the two.
+#
+# Explicit routes pin the exact singular shape (no legacy plural
+# /terminals) and keep these mutating calls free of retries. They add no
+# ext_authz and do not widen access: BNPL still enforces workspace,
+# permission and outlet scope.
+#
+# EXTERNAL DEPENDENCY: the Gateway Workspace Resolver (the component that
+# resolves the selected merchant workspace and outlet scope into trusted
+# x-auth-merchant-id / x-auth-outlet-scope / x-auth-outlet-ids) is NOT
+# implemented in this Envoy snapshot. The Lua filter only strips
+# client-supplied copies of those headers. Until the platform-infra
+# Resolver is installed these protected routes stay closed in BNPL
+# (no workspace headers => deny). Do not simulate it here.
+- match:
+    safe_regex:
+      regex: "^/api/v1/merchant/outlets/[^/]+/terminal$"
+    headers:
+      - name: ":method"
+        string_match:
+          safe_regex:
+            regex: "^(GET|POST)$"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    safe_regex:
+      regex: "^/api/v1/merchant/outlets/[^/]+/terminal/credentials/rotate$"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+- match:
+    safe_regex:
+      regex: "^/api/v1/merchant/outlets/[^/]+/terminal/credentials/[^/]+/retire$"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s
+# Merchant payment links (panel JWT):
+#   GET/POST /api/v1/merchant/payment/links
+#   GET      /api/v1/merchant/payment/links/{id}
+#   POST     /api/v1/merchant/payment/links/{id}/rotate
+#   POST     /api/v1/merchant/payment/links/{id}/revoke
+#   GET      /api/v1/merchant/payment/links/{id}/history
+# Covered by the /api/v1/merchant prefix below; BNPL still
+# enforces workspace + bnpl:merchantpaymentlinks:* permissions.
+- match:
+    path_separated_prefix: "/api/v1/merchant"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 30s

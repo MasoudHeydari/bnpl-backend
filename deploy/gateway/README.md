@@ -1,0 +1,29 @@
+# BNPL Envoy configuration
+
+BNPL renders the Hamravesh configuration in this repository. Local Envoy is a separate, manually maintained development configuration. The generator does not read or write Local's YAML, certificates, settings or credentials.
+
+The external platform-infra renderer remains authoritative for platform-owned snapshots. This repository owns only the Hamravesh artifact it generates here; changing which repository supplies shared environments requires Gateway/Infrastructure coordination.
+
+## Sources and order
+
+- config/common contains bootstrap/admin, shared listener and filter settings, CORS policy, JWT provider settings, secure logging, shared Lua, gateway health/fallback and local replies.
+- config/services contains the existing BNPL, Merchant, Identity, Financial Core, Customer and Location routes, authentication exceptions and clusters applicable to each owner. Identity owns the separate loopback-only OIDC listener, which must not gain an access logger.
+- config/environments/hamravesh.yaml is the ordered manifest: listeners, virtual hosts, route sequences, JWT rules and filters are composed in manifest order without alphabetical sorting. Ordered header operations inside fragments are retained.
+- tools/render uses the existing Go module and YAML nodes. Mapping fragments may contribute only disjoint keys; route, filter and cluster fragments are concatenated in order. Embedded Lua is assembled into a single string in the generated file, with no external Lua files at runtime.
+
+To change a route or JWT rule, edit its owner's fragment and keep specific matches, public exceptions and denials before applicable broad matches. If it must be noncontiguous, add another ordered fragment. Change upstream addresses only in the owning cluster fragment. For logging edits use common/access-logging.yaml and common/lua; preserve sanitized-only paths and restricted logging when metadata is not available. Never put deployment credentials into source files.
+
+## Commands
+
+| Command | Effect |
+| --- | --- |
+| make -C deploy/gateway render | Render Hamravesh only; render-hamravesh is explicit alias. |
+| make -C deploy/gateway check | Fail without writing if the checked-in artifact has drifted. |
+| make -C deploy/gateway test | Run renderer tests. |
+| make -C deploy/gateway validate | Check drift, then run isolated Envoy 1.40.2 validation with disposable TLS and test-only substitution. |
+| make -C deploy/gateway validate CONFIG=/absolute/path/to/old/envoy.yaml | Validate the prior Hamravesh template as well, using the same isolation. |
+| make -C deploy/gateway/hamravesh image | Render first, then build using the original image, certificate requirements and tags. |
+
+The only generated artifact is hamravesh/envoy/envoy.yaml. Do not edit it manually. An explicit docker build consumes the checked-in generated artifact; run check or use the Make target. Push targets do not render, build or deploy. The runtime image does not include Go or rendering dependencies. Local Compose and image workflows continue using local/envoy/config.yaml exactly as before.
+
+To compare a refactor, capture the original from the intended Git revision and resolve its file hash. Parse both complete YAML documents, recursively require identical keys and typed scalars, and compare every sequence in order. No fields are excluded, including inline Lua, regexes, header values, CORS, retry rules and TLS paths. Mapping order and comments do not affect equality; separately preserve useful source comments. Then validate both artifacts with the same Envoy image and run the same synthetic gateway/upstream fixtures against both. Keep logs free of credentials when recording comparison evidence.

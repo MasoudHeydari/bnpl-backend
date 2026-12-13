@@ -1,28 +1,10 @@
-# dpay / Hamravesh-dev Envoy gateway (self-hosted).
-#
-# Derived from deploy/gateway/local/envoy/config.yaml (full platform
-# gateway: JWT, Lua x-auth injection, CORS, BNPL/Identity/Customer/Merchant routes).
-# Adapted for the unified Compose stack:
-#   - TLS-only listener on 0.0.0.0:443 (no plaintext :80)
-#   - Upstream STRICT_DNS → dpay-* Compose service names
-#   - Public hosts: dev.dlend.ir / api.dev.dlend.ir / dlend.darkube.ir / s.dev.dlend.ir
-#   - TLS material baked into envoy.parstis-technology-dpay-dev.svc:v0.1.0 at /etc/envoy/certs/tls.{crt,key}
-#
-# JWT issuer/audiences must match Identity ENV (IDENTITY_ACCESS_JWT_*). Rebuild the
-# image when envoy.yaml or certs change.
-#
-# Merchant API is private on merchant.parstis-technology-dpay-dev.svc:8085.
-# Document gRPC, ClamAV and RustFS management are not routed through this gateway.
-#
-# Authoritative renderer remains platform-infra scripts/render-envoy.py; keep this
-# snapshot aligned when gateway fragments change.
-
+# Code generated for Envoy (hamravesh); DO NOT EDIT.
+# Regenerate with make -C deploy/gateway render-hamravesh.
 admin:
   address:
     socket_address:
       address: 127.0.0.1
       port_value: 9901
-
 static_resources:
   listeners:
     - name: https_listener
@@ -46,117 +28,16 @@ static_resources:
                 stream_idle_timeout: 60s
                 request_headers_timeout: 5s
                 max_request_headers_kb: 32
-
                 common_http_protocol_options:
                   headers_with_underscores_action: REJECT_REQUEST
                 path_with_escaped_slashes_action: REJECT_REQUEST
-                access_log:
-                  - name: envoy.access_loggers.stdout
-                    filter:
-                      metadata_filter:
-                        matcher:
-                          filter: bnpl.safe_access_log
-                          path:
-                            - key: general
-                          value:
-                            bool_match: true
-                        match_if_key_not_found: false
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
-                      log_format:
-                        json_format:
-                          timestamp: "%START_TIME%"
-
-                          # Request
-                          method: "%REQ(:METHOD)%"
-                          path: "%DYNAMIC_METADATA(bnpl.safe_access_log:path)%"
-                          protocol: "%PROTOCOL%"
-                          scheme: "%REQ(:SCHEME)%"
-
-
-                          # TLS / connection
-                          downstream_tls_version: "%DOWNSTREAM_TLS_VERSION%"
-                          downstream_tls_cipher: "%DOWNSTREAM_TLS_CIPHER%"
-
-                          # Request identity / tracing
-                          request_id: "%REQ(X-REQUEST-ID)%"
-                          trace_id: "%REQ(X-TRACE-ID)%"
-                          correlation_id: "%REQ(X-CORRELATION-ID)%"
-
-                          # Client information
-                          downstream_remote_address: "%DOWNSTREAM_REMOTE_ADDRESS%"
-                          downstream_direct_remote_address: "%DOWNSTREAM_DIRECT_REMOTE_ADDRESS%"
-                          downstream_local_address: "%DOWNSTREAM_LOCAL_ADDRESS%"
-
-                          # Routing
-                          route_name: "%ROUTE_NAME%"
-                          upstream_cluster: "%UPSTREAM_CLUSTER%"
-                          upstream_host: "%UPSTREAM_HOST%"
-                          upstream_local_address: "%UPSTREAM_LOCAL_ADDRESS%"
-                          upstream_protocol: "%UPSTREAM_PROTOCOL%"
-
-                          # Response
-                          response_code: "%RESPONSE_CODE%"
-                          response_status_text: "%DYNAMIC_METADATA(envoy.filters.http.lua:response_status_text)%"
-                          response_code_details: "%RESPONSE_CODE_DETAILS%"
-                          response_flags: "%RESPONSE_FLAGS%"
-
-                          # Timing
-                          duration_ms: "%DURATION%"
-                          request_duration_ms: "%REQUEST_DURATION%"
-                          request_tx_duration_ms: "%REQUEST_TX_DURATION%"
-                          response_duration_ms: "%RESPONSE_DURATION%"
-                          response_tx_duration_ms: "%RESPONSE_TX_DURATION%"
-
-                          # Payload size
-                          request_body_bytes: "%BYTES_RECEIVED%"
-                          response_body_bytes: "%BYTES_SENT%"
-                          request_headers_bytes: "%REQUEST_HEADERS_BYTES%"
-                          response_headers_bytes: "%RESPONSE_HEADERS_BYTES%"
-
-                          # Retry / upstream attempts
-                          upstream_request_attempt_count: "%UPSTREAM_REQUEST_ATTEMPT_COUNT%"
-
-                          # Failure diagnostics
-                          upstream_transport_failure_reason: "%UPSTREAM_TRANSPORT_FAILURE_REASON%"
-                          connection_termination_details: "%CONNECTION_TERMINATION_DETAILS%"
-
-                          # Useful response/request headers
-                          upstream_service_time_ms: "%RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)%"
-
-                          # Connection / stream identifiers
-                          connection_id: "%CONNECTION_ID%"
-                          stream_id: "%STREAM_ID%"
-                  - name: envoy.access_loggers.stdout
-                    filter:
-                      metadata_filter:
-                        matcher:
-                          filter: bnpl.safe_access_log
-                          path:
-                            - key: general
-                          value:
-                            bool_match: false
-                        match_if_key_not_found: true
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
-                      log_format:
-                        json_format:
-                          timestamp: "%START_TIME%"
-                          method: "%REQ(:METHOD)%"
-                          route_name: "%ROUTE_NAME%"
-                          upstream_cluster: "%UPSTREAM_CLUSTER%"
-                          response_code: "%RESPONSE_CODE%"
-                          request_id: "%REQ(X-REQUEST-ID)%"
-                          duration_ms: "%DURATION%"
-                          response_flags: "%RESPONSE_FLAGS%"
-
                 route_config:
                   name: platform_gateway_routes
                   virtual_hosts:
-                    # BNPL short links are publicly accessible only on their own host.
-                    # Needs DNS + TLS SAN including s.dev.dlend.ir.
-                    # Match authority with and without explicit :443.
-                    - name: bnpl_short_links
+                    - # BNPL short links are publicly accessible only on their own host.
+                      # Needs DNS + TLS SAN including s.dev.dlend.ir.
+                      # Match authority with and without explicit :443.
+                      name: bnpl_short_links
                       # SHORT_LINK_PUBLIC_HOST — TLS SAN must include s.dev.dlend.ir
                       domains:
                         - "s.dev.dlend.ir"
@@ -174,7 +55,6 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 10s
-
                     - name: platform_services
                       domains: ["*"]
                       typed_per_filter_config:
@@ -196,27 +76,9 @@ static_resources:
                             - prefix: https://192.168.
                           allow_methods: "GET, POST, PUT, PATCH, DELETE, OPTIONS"
                           allow_headers: >-
-                            authorization,
-                            content-type,
-                            accept,
-                            accept-language,
-                            x-request-id,
-                            x-trace-id,
-                            x-correlation-id,
-                            x-client-id,
-                            x-device-id,
-                            idempotency-key,
-                            x-idempotency-key,
-                            x-signup-continuation,
-                            x-applicant-credential,
-                            x-document-kind,
-                            x-signatory-national-code
+                            authorization, content-type, accept, accept-language, x-request-id, x-trace-id, x-correlation-id, x-client-id, x-device-id, idempotency-key, x-idempotency-key, x-signup-continuation, x-applicant-credential, x-document-kind, x-signatory-national-code
                           expose_headers: >-
-                            x-request-id,
-                            x-trace-id,
-                            x-correlation-id,
-                            x-applicant-credential-idle-expires-at,
-                            x-applicant-credential-absolute-expires-at
+                            x-request-id, x-trace-id, x-correlation-id, x-applicant-credential-idle-expires-at, x-applicant-credential-absolute-expires-at
                           allow_credentials: true
                           max_age: "86400"
                           forward_not_matching_preflights: false
@@ -233,62 +95,53 @@ static_resources:
                             - header:
                                 key: "content-type"
                                 value: "application/json"
-
                         # ── Identity: Documentation & JWKS ────────────────────────────────────────
                         - match:
                             path: "/swagger/auth-api.yaml"
                           route:
                             cluster: "identity_service"
                             timeout: 10s
-
                         - match:
                             path: "/identity/swagger/auth-api.yaml"
                           route:
                             cluster: "identity_service"
                             prefix_rewrite: "/swagger/auth-api.yaml"
                             timeout: 10s
-
                         - match:
                             path: "/identity/swagger"
                           route:
                             cluster: "identity_service"
                             prefix_rewrite: "/swagger"
                             timeout: 10s
-
                         - match:
                             path: "/identity/openapi"
                           route:
                             cluster: "identity_service"
                             prefix_rewrite: "/openapi"
                             timeout: 10s
-
                         - name: identity_jwks_public
                           match:
                             path: "/.well-known/jwks.json"
                           route:
                             cluster: "identity_service"
                             timeout: 5s
-
                         # ── BNPL: Health & Documentation ──────────────────────────────────────────
                         - match:
                             path: "/healthz/live"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 5s
-
                         - match:
                             path: "/healthz/ready"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 5s
-
                         - match:
                             path_separated_prefix: "/bnpl/swagger"
                           route:
                             cluster: "bnpl_backend"
                             prefix_rewrite: "/swagger"
                             timeout: 10s
-
                         # ── BNPL: Partner Checkout APIs ──────────────────────────────────────────
                         #
                         # Partner endpoints authenticate in BNPL with X-Terminal-Id + X-API-Key.
@@ -298,7 +151,6 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         # ── BNPL: Read APIs ───────────────────────────────────────────────────────
                         #
                         # GET requests are safe to retry on transient upstream/network failures.
@@ -315,7 +167,6 @@ static_resources:
                               retry_on: "connect-failure,refused-stream,reset,gateway-error"
                               num_retries: 1
                               per_try_timeout: 15s
-
                         - match:
                             path_separated_prefix: "/api/v1/installments"
                             headers:
@@ -329,7 +180,6 @@ static_resources:
                               retry_on: "connect-failure,refused-stream,reset,gateway-error"
                               num_retries: 1
                               per_try_timeout: 15s
-
                         - match:
                             path_separated_prefix: "/api/v1/repayment-batches"
                             headers:
@@ -343,7 +193,6 @@ static_resources:
                               retry_on: "connect-failure,refused-stream,reset,gateway-error"
                               num_retries: 1
                               per_try_timeout: 15s
-
                         - match:
                             path_separated_prefix: "/api/v1/payments"
                             headers:
@@ -357,7 +206,6 @@ static_resources:
                               retry_on: "connect-failure,refused-stream,reset,gateway-error"
                               num_retries: 1
                               per_try_timeout: 15s
-
                         - match:
                             path_separated_prefix: "/api/v1/checkout-sessions"
                             headers:
@@ -371,18 +219,15 @@ static_resources:
                               retry_on: "connect-failure,refused-stream,reset,gateway-error"
                               num_retries: 1
                               per_try_timeout: 15s
-
                         # ── BNPL: API Families ────────────────────────────────────────────────────
                         #
                         # These routes also act as the non-GET fallback for resources that have a
                         # GET-specific route above.
-
                         - match:
                             path_separated_prefix: "/api/v1/checkout-sessions"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         # Public payment-link resolve + authenticated customer checkout.
                         # Resolve may rate-limit per gateway-proven client address.
                         # Lua strips client copies before these trusted headers are added.
@@ -400,19 +245,16 @@ static_resources:
                                 key: "x-internal-payment-link-proxy-proof"
                                 value: "__REQUIRED_PAYMENT_LINK_RESOLVE_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
-
                         - match:
                             path_separated_prefix: "/api/v1/contracts"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             path_separated_prefix: "/api/v1/installments"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         # Repayment Batch writes must not be retried by Envoy.
                         # New batch creation remains fail-closed until FC provisioning is wired.
                         - match:
@@ -420,26 +262,22 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             path_separated_prefix: "/api/v1/payments"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         # Business Policy Maker is gateway-authenticated; BNPL checks per-command permission.
                         - match:
                             path_separated_prefix: "/api/v1/admin/policies"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             path_separated_prefix: "/api/v1/admin/policy"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         # Phase 3 BNPL administration; gateway JWT and trusted scope
                         # headers still apply, and BNPL checks each route permission.
                         - match:
@@ -447,56 +285,47 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 45s
-
                         - match:
                             path_separated_prefix: "/api/v1/admin/agreements"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             path_separated_prefix: "/api/v1/admin/agreementtemplates"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             path_separated_prefix: "/api/v1/admin/signingauthorities"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             path_separated_prefix: "/api/v1/admin/merchant/participations"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             path_separated_prefix: "/api/v1/admin/merchant/financingeligibilities"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             path_separated_prefix: "/api/v1/admin/merchant/purchasechanneleligibilities"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             safe_regex:
                               regex: "^/api/v1/admin/business/partners/[^/]+/agreements(/.*)?$"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             path_separated_prefix: "/api/v1/customer-credit"
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         # ── BNPL: Merchant panel — outlet terminal (singular) ─────────────────────
                         #
                         # One partner terminal per outlet:
@@ -532,7 +361,6 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             safe_regex:
                               regex: "^/api/v1/merchant/outlets/[^/]+/terminal/credentials/rotate$"
@@ -543,7 +371,6 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         - match:
                             safe_regex:
                               regex: "^/api/v1/merchant/outlets/[^/]+/terminal/credentials/[^/]+/retire$"
@@ -554,7 +381,6 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         # Merchant payment links (panel JWT):
                         #   GET/POST /api/v1/merchant/payment/links
                         #   GET      /api/v1/merchant/payment/links/{id}
@@ -568,16 +394,13 @@ static_resources:
                           route:
                             cluster: "bnpl_backend"
                             timeout: 30s
-
                         # ── Identity: APIs ────────────────────────────────────────────────────────
-
                         - match:
                             safe_regex:
                               regex: "^/api/v[0-9]+/(auth|subjects|sessions|memberships)(/.*)?$"
                           route:
                             cluster: "identity_service"
                             timeout: 15s
-
                         # ── Merchant: Documentation ───────────────────────────────────────────────
                         - match:
                             prefix: "/merchant/swagger/"
@@ -585,15 +408,13 @@ static_resources:
                             cluster: "merchant_service"
                             prefix_rewrite: "/swagger/"
                             timeout: 10s
-
                         # ── Merchant: APIs ────────────────────────────────────────────────────────
                         # Retired guest/signup entry and local-only preview routes are never proxied.
                         - name: merchant_retired_or_private
                           match:
                             safe_regex:
                               regex: '^/api/v[0-9]+/(?:merchant-guest|merchant-signup|merchant-onboarding/(?:internal|legal-signer-invitations/signing-preview))(?:/.*)?$'
-                          direct_response: { status: 404 }
-
+                          direct_response: {status: 404}
                         # Self-declaration entry before an Identity session. Merchant checks its own
                         # scoped cookies, exact Origin, idempotency and signed gateway proof.
                         - name: registration_phone_and_case
@@ -603,12 +424,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -639,12 +460,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                                  safe_regex: {regex: "^(GET|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -675,12 +496,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                                  safe_regex: {regex: "^(GET|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -711,12 +532,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                                  safe_regex: {regex: "^(GET|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -747,12 +568,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(PUT|OPTIONS)$" }
+                                  safe_regex: {regex: "^(PUT|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -783,12 +604,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -819,12 +640,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -855,12 +676,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -891,12 +712,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                                  safe_regex: {regex: "^(GET|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -927,12 +748,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -963,12 +784,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -999,12 +820,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -1035,12 +856,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -1071,12 +892,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(PUT|OPTIONS)$" }
+                                  safe_regex: {regex: "^(PUT|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -1107,12 +928,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -1143,12 +964,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                                  safe_regex: {regex: "^(GET|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -1179,12 +1000,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -1215,12 +1036,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -1251,12 +1072,12 @@ static_resources:
                             headers:
                               - name: ":method"
                                 string_match:
-                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                                  safe_regex: {regex: "^(POST|OPTIONS)$"}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
                               # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_origin_string_match: [{exact: "https://dlend.ir"}]
                               allow_methods: "GET, POST, PUT, OPTIONS"
                               allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
                               expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -1280,7 +1101,6 @@ static_resources:
                                 key: "x-internal-signup-proxy-proof"
                                 value: "__DPAY_GATEWAY_TRUST_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
-
                         # Historical/operational and legal-review routes keep their JWT rule.
                         - name: merchant_onboarding_protected
                           match:
@@ -1293,37 +1113,33 @@ static_resources:
                               pattern:
                                 regex: "^/api/v[0-9]+/merchant-onboarding(/.*)?$"
                               substitution: "/merchants/onboarding\\1"
-
                         - match:
                             safe_regex:
                               regex: "^/api/v[0-9]+/merchant-consent-policies(/.*)?$"
                           route:
                             cluster: "merchant_service"
                             timeout: 30s
-
                         - match:
                             safe_regex:
                               regex: "^/api/v[0-9]+/merchants(/.*)?$"
                           route:
                             cluster: "merchant_service"
                             timeout: 30s
-
                         # Financial browser pages and provider callbacks. Financial owns the
                         # session/callback token and verification. Do not retry callbacks here.
                         - name: financial_payment_session
                           match:
-                            safe_regex: { regex: '^/api/v1/payment-sessions/[^/]+(?:/(?:success|failed|cancelled))?$' }
-                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "^(GET|OPTIONS)$" } } }]
-                          route: { cluster: financial_service, timeout: 30s }
+                            safe_regex: {regex: '^/api/v1/payment-sessions/[^/]+(?:/(?:success|failed|cancelled))?$'}
+                            headers: [{name: ":method", string_match: {safe_regex: {regex: "^(GET|OPTIONS)$"}}}]
+                          route: {cluster: financial_service, timeout: 30s}
                         - name: financial_payment_callback
                           match:
-                            safe_regex: { regex: '^/api/v1/payment-callbacks/[^/]+$' }
-                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "^(GET|POST)$" } } }]
-                          route: { cluster: financial_service, timeout: 30s }
+                            safe_regex: {regex: '^/api/v1/payment-callbacks/[^/]+$'}
+                            headers: [{name: ":method", string_match: {safe_regex: {regex: "^(GET|POST)$"}}}]
+                          route: {cluster: financial_service, timeout: 30s}
                         - name: financial_payout_destinations
-                          match: { path_separated_prefix: "/api/v1/payout-destinations" }
-                          route: { cluster: financial_service, timeout: 30s }
-
+                          match: {path_separated_prefix: "/api/v1/payout-destinations"}
+                          route: {cluster: financial_service, timeout: 30s}
                         # ── Customer: APIs ────────────────────────────────────────────────────────
                         # Keep the original path; existing /api/ JWT and Lua protections apply.
                         - match:
@@ -1332,15 +1148,14 @@ static_resources:
                           route:
                             cluster: "customer_service"
                             timeout: 30s
-
                         # Location: only the public, read-only geography contract. Keep address,
                         # suggestion and postal lookup on the private Location gRPC listener.
                         - name: location_geography_read
                           match:
-                            safe_regex: { regex: '^/geography/countries(?:/[^/]+/regions)?$' }
+                            safe_regex: {regex: '^/geography/countries(?:/[^/]+/regions)?$'}
                             headers:
                               - name: ":method"
-                                string_match: { exact: GET }
+                                string_match: {exact: GET}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
@@ -1362,21 +1177,21 @@ static_resources:
                               allow_credentials: false
                               max_age: "600"
                               forward_not_matching_preflights: false
-                          route: { cluster: location_geography_http, timeout: 5s }
+                          route: {cluster: location_geography_http, timeout: 5s}
                           request_headers_to_remove: [authorization, cookie, x-applicant-credential, x-signup-continuation]
                           response_headers_to_add:
-                            - header: { key: "vary", value: "Origin" }
+                            - header: {key: "vary", value: "Origin"}
                               append_action: APPEND_IF_EXISTS_OR_ADD
                         - name: location_geography_preflight
                           match:
-                            safe_regex: { regex: '^/geography/countries(?:/[^/]+/regions)?$' }
+                            safe_regex: {regex: '^/geography/countries(?:/[^/]+/regions)?$'}
                             headers:
                               - name: ":method"
-                                string_match: { exact: OPTIONS }
+                                string_match: {exact: OPTIONS}
                               - name: "origin"
                                 present_match: true
                               - name: "access-control-request-method"
-                                string_match: { exact: GET }
+                                string_match: {exact: GET}
                           typed_per_filter_config:
                             envoy.filters.http.cors:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
@@ -1398,19 +1213,16 @@ static_resources:
                               allow_credentials: false
                               max_age: "600"
                               forward_not_matching_preflights: false
-                          route: { cluster: location_geography_http, timeout: 5s }
+                          route: {cluster: location_geography_http, timeout: 5s}
                           request_headers_to_remove: [authorization, cookie, x-applicant-credential, x-signup-continuation]
                           response_headers_to_add:
-                            - header: { key: "vary", value: "Origin" }
+                            - header: {key: "vary", value: "Origin"}
                               append_action: APPEND_IF_EXISTS_OR_ADD
-
                         # OIDC stays on the loopback private listener below.
                         - name: oidc_private_only
-                          match: { path_separated_prefix: "/oidc" }
-                          direct_response: { status: 404 }
-
+                          match: {path_separated_prefix: "/oidc"}
+                          direct_response: {status: 404}
                         # ── Fallback ──────────────────────────────────────────────────────────────
-
                         - match:
                             prefix: "/"
                           direct_response:
@@ -1421,7 +1233,6 @@ static_resources:
                             - header:
                                 key: "content-type"
                                 value: "application/json"
-
                 http_filters:
                   - name: envoy.filters.http.cors
                     typed_config:
@@ -1766,11 +1577,11 @@ static_resources:
                         # Exact pre-session financial routes. Payouts and membership administration
                         # still match the Identity JWT rule immediately below.
                         - match:
-                            safe_regex: { regex: '^/api/v1/payment-sessions/[^/]+(?:/(?:success|failed|cancelled))?$' }
-                            headers: [{ name: ":method", string_match: { exact: GET } }]
+                            safe_regex: {regex: '^/api/v1/payment-sessions/[^/]+(?:/(?:success|failed|cancelled))?$'}
+                            headers: [{name: ":method", string_match: {exact: GET}}]
                         - match:
-                            safe_regex: { regex: '^/api/v1/payment-callbacks/[^/]+$' }
-                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "^(GET|POST)$" } } }]
+                            safe_regex: {regex: '^/api/v1/payment-callbacks/[^/]+$'}
+                            headers: [{name: ":method", string_match: {safe_regex: {regex: "^(GET|POST)$"}}}]
                         - match:
                             prefix: /api/
                           requires:
@@ -1778,487 +1589,96 @@ static_resources:
                   - name: envoy.filters.http.lua
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
-                      default_source_code:
-                        inline_string: |
-                          local function remove_trusted_headers(headers)
-                            headers:remove("x-auth-subject-id")
-                            headers:remove("x-auth-subject-type")
-                            headers:remove("x-auth-session-id")
-                            headers:remove("x-auth-tenant-id")
-                            headers:remove("x-auth-context-id")
-                            headers:remove("x-auth-membership-id")
-                            headers:remove("x-auth-business-line")
-                            headers:remove("x-auth-client-id")
-                            headers:remove("x-auth-roles")
-                            headers:remove("x-auth-permissions")
-                            headers:remove("x-auth-mobile-number")
-                            headers:remove("x-auth-merchant-id")
-                            headers:remove("x-auth-outlet-scope")
-                            headers:remove("x-auth-outlet-ids")
-                            headers:remove("x-internal-auth-gateway-proof")
-                            headers:remove("x-internal-signup-client-ip")
-                            headers:remove("x-internal-signup-proxy-proof")
-                            headers:remove("x-internal-payment-link-client-ip")
-                            headers:remove("x-internal-payment-link-proxy-proof")
-                          end
-                          
-                          local function non_empty_string(value)
-                            if type(value) ~= "string" then
-                              return nil
-                            end
-                          
-                            local normalized = string.match(value, "^%s*(.-)%s*$")
-                          
-                            if normalized == nil or normalized == "" then
-                              return nil
-                            end
-                          
-                            return normalized
-                          end
-                          
-                          local function canonical_list(value)
-                            if value == nil then
-                              return nil
-                            end
-                          
-                            if type(value) ~= "table" then
-                              return nil
-                            end
-                          
-                            local normalized = {}
-                          
-                            for _, item in ipairs(value) do
-                              local item_value = non_empty_string(item)
-                          
-                              if item_value == nil then
-                                return nil
-                              end
-                          
-                              table.insert(normalized, item_value)
-                            end
-                          
-                            if #normalized == 0 then
-                              return nil
-                            end
-                          
-                            return table.concat(normalized, ",")
-                          end
-                          
-                          local function put_optional_string(
-                            headers,
-                            header_name,
-                            claim_value
-                          )
-                            local value = non_empty_string(claim_value)
-                          
-                            if value ~= nil then
-                              headers:replace(header_name, value)
-                            end
-                          end
-                          
-                          local function put_optional_list(
-                            headers,
-                            header_name,
-                            claim_value
-                          )
-                            local value = canonical_list(claim_value)
-                          
-                            if value ~= nil then
-                              headers:replace(header_name, value)
-                            end
-                          end
-                          
-                          local function reject_invalid_principal(
-                            request_handle,
-                            reason
-                          )
-                            request_handle:logWarn(
-                              "Rejecting verified JWT with invalid principal contract: "
-                                .. reason
-                            )
-                          
-                            request_handle:respond(
-                              {
-                                [":status"] = "401",
-                                ["content-type"] = "application/json"
-                              },
-                              '{"code":"auth.invalid_token","message":"Authenticated principal claims are invalid.","status_code":401}'
-                            )
-                          end
-
-                          -- Customer credit APIs resolve the BNPL customer through
-                          -- Customer Reference Service using the authenticated mobile.
-                          -- Header name stays in the x-auth-* family (gateway-injected
-                          -- principal claim), not a client-supplied customer_* field.
-                          local function customer_credit_path(path)
-                            local bare = string.match(path or "", "^[^?]*")
-                            if bare == nil then
-                              return false
-                            end
-                            return string.match(bare, "^/api/v%d+/customer%-credit") ~= nil
-                          end
-                          
-                          -- Access logs contain only fixed route labels, never request-derived suffixes.
-                          local access_log_exact_paths = {
-                            ["/healthz"] = true,
-                            ["/healthz/live"] = true,
-                            ["/healthz/ready"] = true,
-                            ["/swagger/auth-api.yaml"] = true,
-                            ["/identity/swagger/auth-api.yaml"] = true,
-                            ["/identity/swagger"] = true,
-                            ["/identity/openapi"] = true,
-                            ["/.well-known/jwks.json"] = true,
-                            ["/api/v1/admin/agreements/generate"] = true,
-                          }
-
-                          local access_log_route_families = {
-                            "/api/v1/admin/merchant/purchasechanneleligibilities",
-                            "/api/v1/admin/merchant/financingeligibilities",
-                            "/api/v1/admin/merchant/participations",
-                            "/api/v1/admin/signingauthorities",
-                            "/api/v1/admin/agreementtemplates",
-                            "/api/v1/admin/business/partners",
-                            "/api/v1/admin/agreements",
-                            "/api/v1/admin/policies",
-                            "/api/v1/admin/policy",
-                            "/api/v1/customer-credit",
-                            "/api/v1/repayment-batches",
-                            "/api/v1/payout-destinations",
-                            "/api/v1/installments",
-                            "/api/v1/contracts",
-                            "/api/v1/payments",
-                            "/api/v1/partner",
-                            "/api/v1/merchant",
-                            "/bnpl/swagger",
-                            "/merchant/swagger",
-                            "/geography/countries",
-                          }
-
-                          local function access_log_has_prefix(path, prefix)
-                            return path == prefix or string.sub(path, 1, #prefix + 1) == prefix .. "/"
-                          end
-
-                          local function set_safe_access_log_path(request_handle, headers)
-                            local path = string.match(headers:get(":path") or "", "^[^?]*")
-                            path = string.gsub(path, "%%(%x%x)", function(byte)
-                              return string.char(tonumber(byte, 16))
-                            end)
-                            local host = string.lower(headers:get(":authority") or "")
-                            host = string.gsub(host, ":%d+$", "")
-
-                            local metadata = request_handle:streamInfo():dynamicMetadata()
-                            -- Unknown/ambiguous targets and pre-Lua rejections use the reduced logger.
-                            if string.sub(path, 1, 1) ~= "/" or string.find(path, "[%%?#%c\\]")
-                                or string.find(path, "//", 1, true) or string.find(path, "/./", 1, true)
-                                or string.find(path, "/../", 1, true) or string.match(path, "/%.%.?$") then
-                              return
-                            end
-
-                            local label = nil
-                            if host == "s.dev.dlend.ir" then
-                              label = "/[REDACTED]"
-                            elseif access_log_has_prefix(path, "/oidc")
-                                or access_log_has_prefix(path, "/merchants/onboarding")
-                                or access_log_has_prefix(path, "/api/v1/payment-sessions")
-                                or access_log_has_prefix(path, "/api/v1/payment-callbacks") then
-                              return
-                            else
-                              local family = string.match(path, "^/api/v%d+/([^/]+)")
-                              if family == "merchant-onboarding" or family == "merchant-guest"
-                                  or family == "merchant-signup" or family == "auth"
-                                  or family == "subjects" or family == "sessions" or family == "memberships" then
-                                return
-                              end
-
-                              if string.find(path, "/payment/links", 1, true)
-                                  or string.find(path, "/mpl_", 1, true) then
-                                label = "/payment/links/[REDACTED]"
-                              elseif string.find(path, "/checkout-sessions", 1, true)
-                                  or string.find(path, "/cs_", 1, true) then
-                                label = "/checkout-sessions/[REDACTED]"
-                              elseif access_log_exact_paths[path] then
-                                label = path
-                              else
-                                for _, prefix in ipairs(access_log_route_families) do
-                                  if access_log_has_prefix(path, prefix) then
-                                    label = path == prefix and prefix or prefix .. "/[REDACTED]"
-                                    break
-                                  end
-                                end
-                              end
-                            end
-
-                            if label ~= nil then
-                              metadata:set("bnpl.safe_access_log", "path", label)
-                              metadata:set("bnpl.safe_access_log", "general", true)
-                            end
-                          end
-
-                          function envoy_on_request(request_handle)
-                            -- Request bodies are not read or logged: they carry passwords, OTP codes
-                            -- and identity numbers, and buffering them breaks document uploads.
-                            local headers = request_handle:headers()
-                            set_safe_access_log_path(request_handle, headers)
-
-                            -- Caller-supplied trusted headers are never forwarded.
-                            remove_trusted_headers(headers)
-                          
-                            local metadata = request_handle
-                              :streamInfo()
-                              :dynamicMetadata()
-                              :get("envoy.filters.http.jwt_authn")
-                          
-                            if metadata == nil then
-                              return
-                            end
-                          
-                            local claims = metadata["verified_jwt"]
-                          
-                            if claims == nil then
-                              return
-                            end
-                          
-                            local token_type = non_empty_string(claims["typ"])
-                          
-                            if token_type ~= "access" then
-                              reject_invalid_principal(
-                                request_handle,
-                                "typ must be access"
-                              )
-                              return
-                            end
-                          
-                            local subject_id = non_empty_string(claims["sub"])
-                            local session_id = non_empty_string(claims["sid"])
-                          
-                            if subject_id == nil then
-                              reject_invalid_principal(
-                                request_handle,
-                                "sub is required"
-                              )
-                              return
-                            end
-                          
-                            if session_id == nil then
-                              reject_invalid_principal(
-                                request_handle,
-                                "sid is required"
-                              )
-                              return
-                            end
-                          
-                            local roles = claims["roles"]
-                            if roles ~= nil and canonical_list(roles) == nil then
-                              reject_invalid_principal(
-                                request_handle,
-                                "roles must be a non-empty string array"
-                              )
-                              return
-                            end
-                          
-                            local permissions = claims["permissions"]
-                            if permissions ~= nil then
-                              if type(permissions) ~= "table" then
-                                reject_invalid_principal(
-                                  request_handle,
-                                  "permissions must be a string array"
-                                )
-                                return
-                              end
-
-                              -- Empty arrays are valid. Non-empty arrays must contain strings.
-                              for _, permission in ipairs(permissions) do
-                                if type(permission) ~= "string" then
-                                  reject_invalid_principal(
-                                    request_handle,
-                                    "permissions must be a string array"
-                                  )
-                                  return
-                                end
-                              end
-                            end
-                          
-                            -- auth_mobile_number is Identity's canonical E.164 mobile claim.
-                            -- Forwarded as x-auth-mobile-number for BNPL customer-credit routes
-                            -- (ResolveCustomerByMobile → CRS customer_id). Required on
-                            -- /api/vN/customer-credit/**; optional on other authenticated paths.
-                            local mobile_number = non_empty_string(claims["auth_mobile_number"])
-                            local require_mobile = customer_credit_path(headers:get(":path"))
-                            if require_mobile and mobile_number == nil then
-                              reject_invalid_principal(
-                                request_handle,
-                                "auth_mobile_number is required for customer credit"
-                              )
-                              return
-                            end
-
-                            if mobile_number ~= nil then
-                              if string.match(mobile_number, "^%+[0-9]+$") == nil
-                                or string.len(mobile_number) < 9
-                                or string.len(mobile_number) > 16 then
-                                reject_invalid_principal(
-                                  request_handle,
-                                  "auth_mobile_number must be canonical E.164"
-                                )
-                                return
-                              end
-                            end
-                          
-                            -- Gateway proof is added only after the verified JWT
-                            -- satisfies the canonical Identity principal contract.
-                            headers:replace(
-                              "x-internal-auth-gateway-proof",
-                              "__DPAY_GATEWAY_TRUST_PROOF__"
-                            )
-                          
-                            headers:replace(
-                              "x-auth-subject-id",
-                              subject_id
-                            )
-
-                            put_optional_string(
-                              headers,
-                              "x-auth-subject-type",
-                              claims["subject_type"]
-                            )
-                          
-                            headers:replace(
-                              "x-auth-session-id",
-                              session_id
-                            )
-                          
-                            put_optional_string(
-                              headers,
-                              "x-auth-tenant-id",
-                              claims["tid"]
-                            )
-                          
-                            put_optional_string(
-                              headers,
-                              "x-auth-context-id",
-                              claims["ctx"]
-                            )
-                          
-                            put_optional_string(
-                              headers,
-                              "x-auth-membership-id",
-                              claims["mid"]
-                            )
-                          
-                            local business_line = non_empty_string(claims["business_line"])
-                            if business_line == nil then
-                              business_line = non_empty_string(claims["product"])
-                            end
-
-                            put_optional_string(
-                              headers,
-                              "x-auth-business-line",
-                              business_line
-                            )
-
-                            put_optional_string(
-                              headers,
-                              "x-auth-client-id",
-                              claims["client_id"]
-                            )
-                          
-                            put_optional_list(
-                              headers,
-                              "x-auth-roles",
-                              roles
-                            )
-                          
-                            put_optional_list(
-                              headers,
-                              "x-auth-permissions",
-                              permissions
-                            )
-                          
-                            put_optional_string(
-                              headers,
-                              "x-auth-mobile-number",
-                              mobile_number
-                            )
-                          end
-
-                          -- HTTP reason phrases are not exposed as a native Envoy access-log operator.
-                          -- Derive the standard phrase from the final HTTP :status pseudo-header.
-                          local http_status_text = {
-                            ["100"] = "Continue",
-                            ["101"] = "Switching Protocols",
-                            ["102"] = "Processing",
-                            ["103"] = "Early Hints",
-                            ["200"] = "OK",
-                            ["201"] = "Created",
-                            ["202"] = "Accepted",
-                            ["203"] = "Non-Authoritative Information",
-                            ["204"] = "No Content",
-                            ["205"] = "Reset Content",
-                            ["206"] = "Partial Content",
-                            ["207"] = "Multi-Status",
-                            ["208"] = "Already Reported",
-                            ["226"] = "IM Used",
-                            ["300"] = "Multiple Choices",
-                            ["301"] = "Moved Permanently",
-                            ["302"] = "Found",
-                            ["303"] = "See Other",
-                            ["304"] = "Not Modified",
-                            ["307"] = "Temporary Redirect",
-                            ["308"] = "Permanent Redirect",
-                            ["400"] = "Bad Request",
-                            ["401"] = "Unauthorized",
-                            ["402"] = "Payment Required",
-                            ["403"] = "Forbidden",
-                            ["404"] = "Not Found",
-                            ["405"] = "Method Not Allowed",
-                            ["406"] = "Not Acceptable",
-                            ["407"] = "Proxy Authentication Required",
-                            ["408"] = "Request Timeout",
-                            ["409"] = "Conflict",
-                            ["410"] = "Gone",
-                            ["411"] = "Length Required",
-                            ["412"] = "Precondition Failed",
-                            ["413"] = "Content Too Large",
-                            ["414"] = "URI Too Long",
-                            ["415"] = "Unsupported Media Type",
-                            ["416"] = "Range Not Satisfiable",
-                            ["417"] = "Expectation Failed",
-                            ["418"] = "I'm a Teapot",
-                            ["421"] = "Misdirected Request",
-                            ["422"] = "Unprocessable Content",
-                            ["423"] = "Locked",
-                            ["424"] = "Failed Dependency",
-                            ["425"] = "Too Early",
-                            ["426"] = "Upgrade Required",
-                            ["428"] = "Precondition Required",
-                            ["429"] = "Too Many Requests",
-                            ["431"] = "Request Header Fields Too Large",
-                            ["451"] = "Unavailable For Legal Reasons",
-                            ["500"] = "Internal Server Error",
-                            ["501"] = "Not Implemented",
-                            ["502"] = "Bad Gateway",
-                            ["503"] = "Service Unavailable",
-                            ["504"] = "Gateway Timeout",
-                            ["505"] = "HTTP Version Not Supported",
-                            ["506"] = "Variant Also Negotiates",
-                            ["507"] = "Insufficient Storage",
-                            ["508"] = "Loop Detected",
-                            ["510"] = "Not Extended",
-                            ["511"] = "Network Authentication Required",
-                          }
-
-                          function envoy_on_response(response_handle)
-                            local namespace = "envoy.filters.http.lua"
-                            local metadata = response_handle:streamInfo():dynamicMetadata()
-                            local headers = response_handle:headers()
-                            local status = headers:get(":status")
-                            metadata:set(namespace, "response_status_text", http_status_text[status] or "Unknown")
-                          end
-
+                      default_source_code: {inline_string: "local function remove_trusted_headers(headers)\n  headers:remove(\"x-auth-subject-id\")\n  headers:remove(\"x-auth-subject-type\")\n  headers:remove(\"x-auth-session-id\")\n  headers:remove(\"x-auth-tenant-id\")\n  headers:remove(\"x-auth-context-id\")\n  headers:remove(\"x-auth-membership-id\")\n  headers:remove(\"x-auth-business-line\")\n  headers:remove(\"x-auth-client-id\")\n  headers:remove(\"x-auth-roles\")\n  headers:remove(\"x-auth-permissions\")\n  headers:remove(\"x-auth-mobile-number\")\n  headers:remove(\"x-auth-merchant-id\")\n  headers:remove(\"x-auth-outlet-scope\")\n  headers:remove(\"x-auth-outlet-ids\")\n  headers:remove(\"x-internal-auth-gateway-proof\")\n  headers:remove(\"x-internal-signup-client-ip\")\n  headers:remove(\"x-internal-signup-proxy-proof\")\n  headers:remove(\"x-internal-payment-link-client-ip\")\n  headers:remove(\"x-internal-payment-link-proxy-proof\")\nend\n\nlocal function non_empty_string(value)\n  if type(value) ~= \"string\" then\n    return nil\n  end\n\n  local normalized = string.match(value, \"^%s*(.-)%s*$\")\n\n  if normalized == nil or normalized == \"\" then\n    return nil\n  end\n\n  return normalized\nend\n\nlocal function canonical_list(value)\n  if value == nil then\n    return nil\n  end\n\n  if type(value) ~= \"table\" then\n    return nil\n  end\n\n  local normalized = {}\n\n  for _, item in ipairs(value) do\n    local item_value = non_empty_string(item)\n\n    if item_value == nil then\n      return nil\n    end\n\n    table.insert(normalized, item_value)\n  end\n\n  if #normalized == 0 then\n    return nil\n  end\n\n  return table.concat(normalized, \",\")\nend\n\nlocal function put_optional_string(\n  headers,\n  header_name,\n  claim_value\n)\n  local value = non_empty_string(claim_value)\n\n  if value ~= nil then\n    headers:replace(header_name, value)\n  end\nend\n\nlocal function put_optional_list(\n  headers,\n  header_name,\n  claim_value\n)\n  local value = canonical_list(claim_value)\n\n  if value ~= nil then\n    headers:replace(header_name, value)\n  end\nend\n\nlocal function reject_invalid_principal(\n  request_handle,\n  reason\n)\n  request_handle:logWarn(\n    \"Rejecting verified JWT with invalid principal contract: \"\n      .. reason\n  )\n\n  request_handle:respond(\n    {\n      [\":status\"] = \"401\",\n      [\"content-type\"] = \"application/json\"\n    },\n    '{\"code\":\"auth.invalid_token\",\"message\":\"Authenticated principal claims are invalid.\",\"status_code\":401}'\n  )\nend\n\n-- Customer credit APIs resolve the BNPL customer through\n-- Customer Reference Service using the authenticated mobile.\n-- Header name stays in the x-auth-* family (gateway-injected\n-- principal claim), not a client-supplied customer_* field.\nlocal function customer_credit_path(path)\n  local bare = string.match(path or \"\", \"^[^?]*\")\n  if bare == nil then\n    return false\n  end\n  return string.match(bare, \"^/api/v%d+/customer%-credit\") ~= nil\nend\n\n-- Access logs contain only fixed route labels, never request-derived suffixes.\nlocal access_log_exact_paths = {\n  [\"/healthz\"] = true,\n  [\"/healthz/live\"] = true,\n  [\"/healthz/ready\"] = true,\n  [\"/swagger/auth-api.yaml\"] = true,\n  [\"/identity/swagger/auth-api.yaml\"] = true,\n  [\"/identity/swagger\"] = true,\n  [\"/identity/openapi\"] = true,\n  [\"/.well-known/jwks.json\"] = true,\n  [\"/api/v1/admin/agreements/generate\"] = true,\n}\n\nlocal access_log_route_families = {\n  \"/api/v1/admin/merchant/purchasechanneleligibilities\",\n  \"/api/v1/admin/merchant/financingeligibilities\",\n  \"/api/v1/admin/merchant/participations\",\n  \"/api/v1/admin/signingauthorities\",\n  \"/api/v1/admin/agreementtemplates\",\n  \"/api/v1/admin/business/partners\",\n  \"/api/v1/admin/agreements\",\n  \"/api/v1/admin/policies\",\n  \"/api/v1/admin/policy\",\n  \"/api/v1/customer-credit\",\n  \"/api/v1/repayment-batches\",\n  \"/api/v1/payout-destinations\",\n  \"/api/v1/installments\",\n  \"/api/v1/contracts\",\n  \"/api/v1/payments\",\n  \"/api/v1/partner\",\n  \"/api/v1/merchant\",\n  \"/bnpl/swagger\",\n  \"/merchant/swagger\",\n  \"/geography/countries\",\n}\n\nlocal function access_log_has_prefix(path, prefix)\n  return path == prefix or string.sub(path, 1, #prefix + 1) == prefix .. \"/\"\nend\n\nlocal function set_safe_access_log_path(request_handle, headers)\n  local path = string.match(headers:get(\":path\") or \"\", \"^[^?]*\")\n  path = string.gsub(path, \"%%(%x%x)\", function(byte)\n    return string.char(tonumber(byte, 16))\n  end)\n  local host = string.lower(headers:get(\":authority\") or \"\")\n  host = string.gsub(host, \":%d+$\", \"\")\n\n  local metadata = request_handle:streamInfo():dynamicMetadata()\n  -- Unknown/ambiguous targets and pre-Lua rejections use the reduced logger.\n  if string.sub(path, 1, 1) ~= \"/\" or string.find(path, \"[%%?#%c\\\\]\")\n      or string.find(path, \"//\", 1, true) or string.find(path, \"/./\", 1, true)\n      or string.find(path, \"/../\", 1, true) or string.match(path, \"/%.%.?$\") then\n    return\n  end\n\n  local label = nil\n  if host == \"s.dev.dlend.ir\" then\n    label = \"/[REDACTED]\"\n  elseif access_log_has_prefix(path, \"/oidc\")\n      or access_log_has_prefix(path, \"/merchants/onboarding\")\n      or access_log_has_prefix(path, \"/api/v1/payment-sessions\")\n      or access_log_has_prefix(path, \"/api/v1/payment-callbacks\") then\n    return\n  else\n    local family = string.match(path, \"^/api/v%d+/([^/]+)\")\n    if family == \"merchant-onboarding\" or family == \"merchant-guest\"\n        or family == \"merchant-signup\" or family == \"auth\"\n        or family == \"subjects\" or family == \"sessions\" or family == \"memberships\" then\n      return\n    end\n\n    if string.find(path, \"/payment/links\", 1, true)\n        or string.find(path, \"/mpl_\", 1, true) then\n      label = \"/payment/links/[REDACTED]\"\n    elseif string.find(path, \"/checkout-sessions\", 1, true)\n        or string.find(path, \"/cs_\", 1, true) then\n      label = \"/checkout-sessions/[REDACTED]\"\n    elseif access_log_exact_paths[path] then\n      label = path\n    else\n      for _, prefix in ipairs(access_log_route_families) do\n        if access_log_has_prefix(path, prefix) then\n          label = path == prefix and prefix or prefix .. \"/[REDACTED]\"\n          break\n        end\n      end\n    end\n  end\n\n  if label ~= nil then\n    metadata:set(\"bnpl.safe_access_log\", \"path\", label)\n    metadata:set(\"bnpl.safe_access_log\", \"general\", true)\n  end\nend\n\nfunction envoy_on_request(request_handle)\n  -- Request bodies are not read or logged: they carry passwords, OTP codes\n  -- and identity numbers, and buffering them breaks document uploads.\n  local headers = request_handle:headers()\n  set_safe_access_log_path(request_handle, headers)\n\n  -- Caller-supplied trusted headers are never forwarded.\n  remove_trusted_headers(headers)\n\n  local metadata = request_handle\n    :streamInfo()\n    :dynamicMetadata()\n    :get(\"envoy.filters.http.jwt_authn\")\n\n  if metadata == nil then\n    return\n  end\n\n  local claims = metadata[\"verified_jwt\"]\n\n  if claims == nil then\n    return\n  end\n\n  local token_type = non_empty_string(claims[\"typ\"])\n\n  if token_type ~= \"access\" then\n    reject_invalid_principal(\n      request_handle,\n      \"typ must be access\"\n    )\n    return\n  end\n\n  local subject_id = non_empty_string(claims[\"sub\"])\n  local session_id = non_empty_string(claims[\"sid\"])\n\n  if subject_id == nil then\n    reject_invalid_principal(\n      request_handle,\n      \"sub is required\"\n    )\n    return\n  end\n\n  if session_id == nil then\n    reject_invalid_principal(\n      request_handle,\n      \"sid is required\"\n    )\n    return\n  end\n\n  local roles = claims[\"roles\"]\n  if roles ~= nil and canonical_list(roles) == nil then\n    reject_invalid_principal(\n      request_handle,\n      \"roles must be a non-empty string array\"\n    )\n    return\n  end\n\n  local permissions = claims[\"permissions\"]\n  if permissions ~= nil then\n    if type(permissions) ~= \"table\" then\n      reject_invalid_principal(\n        request_handle,\n        \"permissions must be a string array\"\n      )\n      return\n    end\n\n    -- Empty arrays are valid. Non-empty arrays must contain strings.\n    for _, permission in ipairs(permissions) do\n      if type(permission) ~= \"string\" then\n        reject_invalid_principal(\n          request_handle,\n          \"permissions must be a string array\"\n        )\n        return\n      end\n    end\n  end\n\n  -- auth_mobile_number is Identity's canonical E.164 mobile claim.\n  -- Forwarded as x-auth-mobile-number for BNPL customer-credit routes\n  -- (ResolveCustomerByMobile → CRS customer_id). Required on\n  -- /api/vN/customer-credit/**; optional on other authenticated paths.\n  local mobile_number = non_empty_string(claims[\"auth_mobile_number\"])\n  local require_mobile = customer_credit_path(headers:get(\":path\"))\n  if require_mobile and mobile_number == nil then\n    reject_invalid_principal(\n      request_handle,\n      \"auth_mobile_number is required for customer credit\"\n    )\n    return\n  end\n\n  if mobile_number ~= nil then\n    if string.match(mobile_number, \"^%+[0-9]+$\") == nil\n      or string.len(mobile_number) < 9\n      or string.len(mobile_number) > 16 then\n      reject_invalid_principal(\n        request_handle,\n        \"auth_mobile_number must be canonical E.164\"\n      )\n      return\n    end\n  end\n\n  -- Gateway proof is added only after the verified JWT\n  -- satisfies the canonical Identity principal contract.\n  headers:replace(\n    \"x-internal-auth-gateway-proof\",\n    \"__DPAY_GATEWAY_TRUST_PROOF__\"\n  )\n\n  headers:replace(\n    \"x-auth-subject-id\",\n    subject_id\n  )\n\n  put_optional_string(\n    headers,\n    \"x-auth-subject-type\",\n    claims[\"subject_type\"]\n  )\n\n  headers:replace(\n    \"x-auth-session-id\",\n    session_id\n  )\n\n  put_optional_string(\n    headers,\n    \"x-auth-tenant-id\",\n    claims[\"tid\"]\n  )\n\n  put_optional_string(\n    headers,\n    \"x-auth-context-id\",\n    claims[\"ctx\"]\n  )\n\n  put_optional_string(\n    headers,\n    \"x-auth-membership-id\",\n    claims[\"mid\"]\n  )\n\n  local business_line = non_empty_string(claims[\"business_line\"])\n  if business_line == nil then\n    business_line = non_empty_string(claims[\"product\"])\n  end\n\n  put_optional_string(\n    headers,\n    \"x-auth-business-line\",\n    business_line\n  )\n\n  put_optional_string(\n    headers,\n    \"x-auth-client-id\",\n    claims[\"client_id\"]\n  )\n\n  put_optional_list(\n    headers,\n    \"x-auth-roles\",\n    roles\n  )\n\n  put_optional_list(\n    headers,\n    \"x-auth-permissions\",\n    permissions\n  )\n\n  put_optional_string(\n    headers,\n    \"x-auth-mobile-number\",\n    mobile_number\n  )\nend\n\n-- HTTP reason phrases are not exposed as a native Envoy access-log operator.\n-- Derive the standard phrase from the final HTTP :status pseudo-header.\nlocal http_status_text = {\n  [\"100\"] = \"Continue\",\n  [\"101\"] = \"Switching Protocols\",\n  [\"102\"] = \"Processing\",\n  [\"103\"] = \"Early Hints\",\n  [\"200\"] = \"OK\",\n  [\"201\"] = \"Created\",\n  [\"202\"] = \"Accepted\",\n  [\"203\"] = \"Non-Authoritative Information\",\n  [\"204\"] = \"No Content\",\n  [\"205\"] = \"Reset Content\",\n  [\"206\"] = \"Partial Content\",\n  [\"207\"] = \"Multi-Status\",\n  [\"208\"] = \"Already Reported\",\n  [\"226\"] = \"IM Used\",\n  [\"300\"] = \"Multiple Choices\",\n  [\"301\"] = \"Moved Permanently\",\n  [\"302\"] = \"Found\",\n  [\"303\"] = \"See Other\",\n  [\"304\"] = \"Not Modified\",\n  [\"307\"] = \"Temporary Redirect\",\n  [\"308\"] = \"Permanent Redirect\",\n  [\"400\"] = \"Bad Request\",\n  [\"401\"] = \"Unauthorized\",\n  [\"402\"] = \"Payment Required\",\n  [\"403\"] = \"Forbidden\",\n  [\"404\"] = \"Not Found\",\n  [\"405\"] = \"Method Not Allowed\",\n  [\"406\"] = \"Not Acceptable\",\n  [\"407\"] = \"Proxy Authentication Required\",\n  [\"408\"] = \"Request Timeout\",\n  [\"409\"] = \"Conflict\",\n  [\"410\"] = \"Gone\",\n  [\"411\"] = \"Length Required\",\n  [\"412\"] = \"Precondition Failed\",\n  [\"413\"] = \"Content Too Large\",\n  [\"414\"] = \"URI Too Long\",\n  [\"415\"] = \"Unsupported Media Type\",\n  [\"416\"] = \"Range Not Satisfiable\",\n  [\"417\"] = \"Expectation Failed\",\n  [\"418\"] = \"I'm a Teapot\",\n  [\"421\"] = \"Misdirected Request\",\n  [\"422\"] = \"Unprocessable Content\",\n  [\"423\"] = \"Locked\",\n  [\"424\"] = \"Failed Dependency\",\n  [\"425\"] = \"Too Early\",\n  [\"426\"] = \"Upgrade Required\",\n  [\"428\"] = \"Precondition Required\",\n  [\"429\"] = \"Too Many Requests\",\n  [\"431\"] = \"Request Header Fields Too Large\",\n  [\"451\"] = \"Unavailable For Legal Reasons\",\n  [\"500\"] = \"Internal Server Error\",\n  [\"501\"] = \"Not Implemented\",\n  [\"502\"] = \"Bad Gateway\",\n  [\"503\"] = \"Service Unavailable\",\n  [\"504\"] = \"Gateway Timeout\",\n  [\"505\"] = \"HTTP Version Not Supported\",\n  [\"506\"] = \"Variant Also Negotiates\",\n  [\"507\"] = \"Insufficient Storage\",\n  [\"508\"] = \"Loop Detected\",\n  [\"510\"] = \"Not Extended\",\n  [\"511\"] = \"Network Authentication Required\",\n}\n\nfunction envoy_on_response(response_handle)\n  local namespace = \"envoy.filters.http.lua\"\n  local metadata = response_handle:streamInfo():dynamicMetadata()\n  local headers = response_handle:headers()\n  local status = headers:get(\":status\")\n  metadata:set(namespace, \"response_status_text\", http_status_text[status] or \"Unknown\")\nend\n"}
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
-
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    filter:
+                      metadata_filter:
+                        matcher:
+                          filter: bnpl.safe_access_log
+                          path:
+                            - key: general
+                          value:
+                            bool_match: true
+                        match_if_key_not_found: false
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          timestamp: "%START_TIME%"
+                          # Request
+                          method: "%REQ(:METHOD)%"
+                          path: "%DYNAMIC_METADATA(bnpl.safe_access_log:path)%"
+                          protocol: "%PROTOCOL%"
+                          scheme: "%REQ(:SCHEME)%"
+                          # TLS / connection
+                          downstream_tls_version: "%DOWNSTREAM_TLS_VERSION%"
+                          downstream_tls_cipher: "%DOWNSTREAM_TLS_CIPHER%"
+                          # Request identity / tracing
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          trace_id: "%REQ(X-TRACE-ID)%"
+                          correlation_id: "%REQ(X-CORRELATION-ID)%"
+                          # Client information
+                          downstream_remote_address: "%DOWNSTREAM_REMOTE_ADDRESS%"
+                          downstream_direct_remote_address: "%DOWNSTREAM_DIRECT_REMOTE_ADDRESS%"
+                          downstream_local_address: "%DOWNSTREAM_LOCAL_ADDRESS%"
+                          # Routing
+                          route_name: "%ROUTE_NAME%"
+                          upstream_cluster: "%UPSTREAM_CLUSTER%"
+                          upstream_host: "%UPSTREAM_HOST%"
+                          upstream_local_address: "%UPSTREAM_LOCAL_ADDRESS%"
+                          upstream_protocol: "%UPSTREAM_PROTOCOL%"
+                          # Response
+                          response_code: "%RESPONSE_CODE%"
+                          response_status_text: "%DYNAMIC_METADATA(envoy.filters.http.lua:response_status_text)%"
+                          response_code_details: "%RESPONSE_CODE_DETAILS%"
+                          response_flags: "%RESPONSE_FLAGS%"
+                          # Timing
+                          duration_ms: "%DURATION%"
+                          request_duration_ms: "%REQUEST_DURATION%"
+                          request_tx_duration_ms: "%REQUEST_TX_DURATION%"
+                          response_duration_ms: "%RESPONSE_DURATION%"
+                          response_tx_duration_ms: "%RESPONSE_TX_DURATION%"
+                          # Payload size
+                          request_body_bytes: "%BYTES_RECEIVED%"
+                          response_body_bytes: "%BYTES_SENT%"
+                          request_headers_bytes: "%REQUEST_HEADERS_BYTES%"
+                          response_headers_bytes: "%RESPONSE_HEADERS_BYTES%"
+                          # Retry / upstream attempts
+                          upstream_request_attempt_count: "%UPSTREAM_REQUEST_ATTEMPT_COUNT%"
+                          # Failure diagnostics
+                          upstream_transport_failure_reason: "%UPSTREAM_TRANSPORT_FAILURE_REASON%"
+                          connection_termination_details: "%CONNECTION_TERMINATION_DETAILS%"
+                          # Useful response/request headers
+                          upstream_service_time_ms: "%RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)%"
+                          # Connection / stream identifiers
+                          connection_id: "%CONNECTION_ID%"
+                          stream_id: "%STREAM_ID%"
+                  - name: envoy.access_loggers.stdout
+                    filter:
+                      metadata_filter:
+                        matcher:
+                          filter: bnpl.safe_access_log
+                          path:
+                            - key: general
+                          value:
+                            bool_match: false
+                        match_if_key_not_found: true
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          timestamp: "%START_TIME%"
+                          method: "%REQ(:METHOD)%"
+                          route_name: "%ROUTE_NAME%"
+                          upstream_cluster: "%UPSTREAM_CLUSTER%"
+                          response_code: "%RESPONSE_CODE%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          duration_ms: "%DURATION%"
+                          response_flags: "%RESPONSE_FLAGS%"
                 local_reply_config:
                   mappers:
                     - filter:
@@ -2361,18 +1781,15 @@ static_resources:
                       filename: /etc/envoy/certs/tls.crt
                     private_key:
                       filename: /etc/envoy/certs/tls.key
-    # Private OIDC pilot only. Same file, isolated listener and upstream.
-    # Do not publish 8081 or forward to it from the public listener.
-    # A private TLS frontend in the same network namespace must preserve :authority.
-    # Replace the example hostname with the private pilot issuer host; point the
-    # dedicated cluster below at the private pilot Identity (not shared Identity).
-    - name: private_oidc_edge
+    - # The private OIDC pilot is loopback-only.
+      name: private_oidc_edge
       address:
-        socket_address: { address: 127.0.0.1, port_value: 8081 }
+        socket_address: {address: 127.0.0.1, port_value: 8081}
       filter_chains:
         - filters:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
+                # Intentionally no access_log or wire logging: queries can contain codes.
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: oidc_pilot
                 codec_type: AUTO
@@ -2389,42 +1806,42 @@ static_resources:
                       routes:
                         - match:
                             path: /oidc/.well-known/openid-configuration
-                            headers: [{ name: ":method", string_match: { exact: GET } }]
-                          route: { cluster: identity_oidc_pilot }
+                            headers: [{name: ":method", string_match: {exact: GET}}]
+                          route: {cluster: identity_oidc_pilot}
                         - match:
                             path: /oidc/jwks
-                            headers: [{ name: ":method", string_match: { exact: GET } }]
-                          route: { cluster: identity_oidc_pilot }
+                            headers: [{name: ":method", string_match: {exact: GET}}]
+                          route: {cluster: identity_oidc_pilot}
                         - match:
                             path: /oidc/authorize
-                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "GET|POST" } } }]
-                          route: { cluster: identity_oidc_pilot }
+                            headers: [{name: ":method", string_match: {safe_regex: {regex: "GET|POST"}}}]
+                          route: {cluster: identity_oidc_pilot}
                         - match:
                             path: /oidc/challenge
-                            headers: [{ name: ":method", string_match: { exact: POST } }]
-                          route: { cluster: identity_oidc_pilot }
+                            headers: [{name: ":method", string_match: {exact: POST}}]
+                          route: {cluster: identity_oidc_pilot}
                         - match:
                             path: /oidc/challenge/verify
-                            headers: [{ name: ":method", string_match: { exact: POST } }]
-                          route: { cluster: identity_oidc_pilot }
+                            headers: [{name: ":method", string_match: {exact: POST}}]
+                          route: {cluster: identity_oidc_pilot}
                         - match:
                             path: /oidc/confirm-account
-                            headers: [{ name: ":method", string_match: { exact: POST } }]
-                          route: { cluster: identity_oidc_pilot }
+                            headers: [{name: ":method", string_match: {exact: POST}}]
+                          route: {cluster: identity_oidc_pilot}
                         - match:
                             path: /oidc/complete-profile
-                            headers: [{ name: ":method", string_match: { exact: POST } }]
-                          route: { cluster: identity_oidc_pilot }
+                            headers: [{name: ":method", string_match: {exact: POST}}]
+                          route: {cluster: identity_oidc_pilot}
                         - match:
                             path: /oidc/token
-                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "POST|OPTIONS" } } }]
-                          route: { cluster: identity_oidc_pilot }
+                            headers: [{name: ":method", string_match: {safe_regex: {regex: "POST|OPTIONS"}}}]
+                          route: {cluster: identity_oidc_pilot}
                         - match:
                             path: /oidc/userinfo
-                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "GET|POST|OPTIONS" } } }]
-                          route: { cluster: identity_oidc_pilot }
-                        - match: { prefix: / }
-                          direct_response: { status: 404 }
+                            headers: [{name: ":method", string_match: {safe_regex: {regex: "GET|POST|OPTIONS"}}}]
+                          route: {cluster: identity_oidc_pilot}
+                        - match: {prefix: /}
+                          direct_response: {status: 404}
                 http_filters:
                   - name: envoy.filters.http.router
                     typed_config:
@@ -2438,7 +1855,7 @@ static_resources:
         endpoints:
           - lb_endpoints:
               - endpoint:
-                  address: { socket_address: { address: identity-oidc-pilot, port_value: 8080 } }
+                  address: {socket_address: {address: identity-oidc-pilot, port_value: 8080}}
     - name: bnpl_backend
       connect_timeout: 5s
       type: STRICT_DNS
@@ -2453,7 +1870,6 @@ static_resources:
                     socket_address:
                       address: bnpl.parstis-technology-dpay-dev.svc
                       port_value: 7080
-
     - name: identity_service
       connect_timeout: 5s
       type: STRICT_DNS
@@ -2468,7 +1884,6 @@ static_resources:
                     socket_address:
                       address: identity.parstis-technology-dpay-dev.svc
                       port_value: 8080
-
     - name: financial_service
       connect_timeout: 5s
       type: STRICT_DNS
@@ -2483,7 +1898,6 @@ static_resources:
                     socket_address:
                       address: financial-core.parstis-technology-dpay-dev.svc
                       port_value: 8082
-
     - name: merchant_service
       connect_timeout: 5s
       type: STRICT_DNS
@@ -2499,7 +1913,6 @@ static_resources:
                       # Private Merchant API deployed by merchant.compose.yaml.
                       address: merchant.parstis-technology-dpay-dev.svc
                       port_value: 8085
-
     - name: customer_service
       connect_timeout: 5s
       type: STRICT_DNS
@@ -2514,7 +1927,6 @@ static_resources:
                     socket_address:
                       address: customer.parstis-technology-dpay-dev.svc
                       port_value: 8081
-
     - name: location_geography_http
       connect_timeout: 2s
       type: STRICT_DNS
@@ -2530,7 +1942,6 @@ static_resources:
                       # Private HTTP only. The platform Service must expose TCP 8087 internally.
                       address: location.parstis-technology-dpay-dev.svc
                       port_value: 8087
-
     - name: identity_jwks
       connect_timeout: 5s
       type: STRICT_DNS

@@ -1,0 +1,12 @@
+# Restrict public redirects to a single path segment (opaque code).
+# Do not expose /api/v1 or operational paths on this virtual host.
+- match:
+    safe_regex:
+      regex: "^/[A-Za-z0-9_-]+$"
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "GET"
+  route:
+    cluster: "bnpl_backend"
+    timeout: 10s

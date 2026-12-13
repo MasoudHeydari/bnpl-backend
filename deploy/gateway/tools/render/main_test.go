@@ -1,0 +1,128 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
+)
+
+func writeFixture(t *testing.T, path, text string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
+}
+
+func TestEnvironmentManifests(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		listeners int
+		clusters  int
+		rules     int
+	}{
+		{name: "hamravesh", listeners: 2, clusters: 8, rules: 48},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := "../../config"
+			got, err := render(root, tc.name)
+			require.NoError(t, err)
+			again, err := render(root, tc.name)
+			require.NoError(t, err)
+			require.True(t, bytes.Equal(got, again))
+			var cfg yaml.Node
+			require.NoError(t, yaml.Unmarshal(got, &cfg))
+			statics := field(cfg.Content[0], "static_resources")
+			listeners := field(statics, "listeners")
+			require.Len(t, listeners.Content, tc.listeners)
+			require.Len(t, field(statics, "clusters").Content, tc.clusters)
+			network := field(field(listeners.Content[0], "filter_chains").Content[0], "filters").Content[0]
+			hcm := field(network, "typed_config")
+			filters := field(hcm, "http_filters").Content
+			require.Equal(t, "envoy.filters.http.jwt_authn", field(filters[1], "name").Value)
+			require.Len(t, field(field(filters[1], "typed_config"), "rules").Content, tc.rules)
+			require.Equal(t, "envoy.filters.http.router", field(filters[len(filters)-1], "name").Value)
+			lua := field(field(field(filters[2], "typed_config"), "default_source_code"), "inline_string")
+			require.True(t, strings.Contains(lua.Value, "set_safe_access_log_path"))
+			require.Len(t, field(hcm, "access_log").Content, 2)
+		})
+	}
+}
+
+func TestFragmentTypesAndComposition(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, filepath.Join(root, "first.yaml"), "name: example\nretries: 3\nregex: '^/x/[0-9]+$'\n")
+	writeFixture(t, filepath.Join(root, "second.yaml"), "enabled: true\n")
+	writeFixture(t, filepath.Join(root, "one.yaml"), "- name: first\n- name: second\n")
+	writeFixture(t, filepath.Join(root, "two.yaml"), "- name: third\n")
+	writeFixture(t, filepath.Join(root, "duplicate.yaml"), "name: one\nname: duplicate\n")
+	writeFixture(t, filepath.Join(root, "two-docs.yaml"), "name: one\n---\nname: duplicate\n")
+	fs, err := os.OpenRoot(root)
+	require.NoError(t, err)
+	defer fs.Close()
+	src := sources{root: fs}
+	m, err := src.mapping([]string{"first.yaml", "second.yaml"})
+	require.NoError(t, err)
+	require.Equal(t, "!!int", field(m, "retries").Tag)
+	require.Equal(t, "!!bool", field(m, "enabled").Tag)
+	require.Equal(t, "^/x/[0-9]+$", field(m, "regex").Value)
+	seq, err := src.sequence([]string{"two.yaml", "one.yaml"})
+	require.NoError(t, err)
+	require.Len(t, seq.Content, 3)
+	require.Equal(t,
+		[]string{"third", "first", "second"},
+		[]string{
+			field(seq.Content[0], "name").Value,
+			field(seq.Content[1], "name").Value,
+			field(seq.Content[2], "name").Value,
+		},
+	)
+
+	for _, tc := range []struct{ file, reason string }{
+		{"missing.yaml", "missing.yaml"},
+		{"duplicate.yaml", "mapping key"},
+		{"one.yaml", "fragment type"},
+		{"../outside.yaml", "invalid fragment path"},
+		{"two-docs.yaml", "one YAML document"},
+	} {
+		_, err := src.load(tc.file, yaml.MappingNode)
+		require.ErrorContains(t, err, tc.reason)
+	}
+
+	_, err = src.mapping([]string{"first.yaml", "first.yaml"})
+	require.ErrorContains(t, err, "conflicting key")
+	duplicate, err := src.sequence([]string{"one.yaml", "one.yaml"})
+	require.NoError(t, err)
+	require.ErrorContains(t, names(duplicate), "duplicate resource")
+	outside := filepath.Join(t.TempDir(), "outside.yaml")
+	writeFixture(t, outside, "unsafe: true\n")
+	require.NoError(t, os.Symlink(outside, filepath.Join(root, "link.yaml")))
+	_, err = src.load("link.yaml", yaml.MappingNode)
+	require.ErrorContains(t, err, "link.yaml")
+}
+
+func TestUnknownManifestAndStaleArtifact(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "existing.yaml")
+	writeFixture(t, path, "baseline\n")
+	writeFixture(t, filepath.Join(root, "environments/hamravesh.yaml"), "unknown_option: true\n")
+	if data, err := render(root, "hamravesh"); err == nil {
+		require.NoError(t, output(path, data, false))
+		t.Fatal("unknown manifest field accepted")
+	} else {
+		require.ErrorContains(t, err, "unknown_option")
+	}
+
+	original, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, "baseline\n", string(original))
+	require.ErrorContains(t, output(path, []byte("new\n"), true), "stale")
+	afterCheck, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, original, afterCheck)
+	require.NoError(t, output(path, []byte("new\n"), false))
+	require.NoError(t, output(path, []byte("new\n"), true))
+}

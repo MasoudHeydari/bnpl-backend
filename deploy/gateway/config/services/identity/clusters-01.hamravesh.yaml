@@ -1,0 +1,9 @@
+- name: identity_oidc_pilot
+  type: STRICT_DNS
+  connect_timeout: 2s
+  load_assignment:
+    cluster_name: identity_oidc_pilot
+    endpoints:
+      - lb_endpoints:
+          - endpoint:
+              address: {socket_address: {address: identity-oidc-pilot, port_value: 8080}}

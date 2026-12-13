@@ -33,6 +33,12 @@ type merchantGatewayMatch struct {
 func (m merchantGatewayMatch) matches(t *testing.T, path, method string) bool {
 	t.Helper()
 
+	// Unrelated paths may use richer header predicates than these fixtures.
+	// Keep rejecting unsupported predicates for routes that match the path.
+	if !m.matchesPath(t, path) {
+		return false
+	}
+
 	for _, h := range m.Headers {
 		require.Equal(t, ":method", h.Name, "update gateway test for new match predicates")
 		switch {
@@ -50,6 +56,12 @@ func (m merchantGatewayMatch) matches(t *testing.T, path, method string) bool {
 			t.Fatal("gateway rule uses an unsupported method matcher")
 		}
 	}
+
+	return true
+}
+
+func (m merchantGatewayMatch) matchesPath(t *testing.T, path string) bool {
+	t.Helper()
 
 	switch {
 	case m.Path != "":
@@ -84,18 +96,32 @@ func merchantGatewayFullMatch(t *testing.T, pattern, value string) bool {
 type merchantGatewayConfig struct {
 	StaticResources struct {
 		Listeners []struct {
-			FilterChains []struct {
+			Name    string `yaml:"name"`
+			Address struct {
+				SocketAddress struct {
+					Address   string `yaml:"address"`
+					PortValue int    `yaml:"port_value"`
+				} `yaml:"socket_address"`
+			} `yaml:"address"`
+			AdditionalAddresses []yaml.Node `yaml:"additional_addresses"`
+			AccessLog           []yaml.Node `yaml:"access_log"`
+			FilterChains        []struct {
 				Filters []struct {
 					Name        string `yaml:"name"`
 					TypedConfig struct {
+						AccessLog   []yaml.Node `yaml:"access_log"`
 						RouteConfig struct {
 							VirtualHosts []struct {
-								Name   string `yaml:"name"`
-								Routes []struct {
+								Name    string   `yaml:"name"`
+								Domains []string `yaml:"domains"`
+								Routes  []struct {
 									Match merchantGatewayMatch `yaml:"match"`
 									Route struct {
 										Cluster string `yaml:"cluster"`
 									} `yaml:"route"`
+									DirectResponse struct {
+										Status int `yaml:"status"`
+									} `yaml:"direct_response"`
 									FilterOverrides map[string]any `yaml:"typed_per_filter_config"`
 								} `yaml:"routes"`
 							} `yaml:"virtual_hosts"`
@@ -128,9 +154,13 @@ type merchantGatewayConfig struct {
 
 func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 	const (
-		jwtFilter = "envoy.filters.http.jwt_authn"
-		luaFilter = "envoy.filters.http.lua"
-		provider  = "identity_access_token"
+		publicListener = "https_listener"
+		oidcListener   = "private_oidc_edge"
+		oidcCluster    = "identity_oidc_pilot"
+		hcmFilter      = "envoy.filters.network.http_connection_manager"
+		jwtFilter      = "envoy.filters.http.jwt_authn"
+		luaFilter      = "envoy.filters.http.lua"
+		provider       = "identity_access_token"
 	)
 
 	cases := []struct {
@@ -158,22 +188,65 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 		{http.MethodOptions, "/api/v1/merchant/participation/status", false},
 	}
 
-	for _, configPath := range []string{
-		"deploy/gateway/local/envoy/config.yaml",
-		"deploy/gateway/hamravesh/envoy/envoy.yaml",
+	for _, configCase := range []struct {
+		path      string
+		listeners []string
+	}{
+		{"deploy/gateway/local/envoy/config.yaml", []string{publicListener}},
+		{"deploy/gateway/hamravesh/envoy/envoy.yaml", []string{publicListener, oidcListener}},
 	} {
-		t.Run(configPath, func(t *testing.T) {
-			data, err := os.ReadFile(filepath.Join(moduleRoot(t), configPath))
+		t.Run(configCase.path, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join(moduleRoot(t), configCase.path))
 			require.NoError(t, err)
 
 			var config merchantGatewayConfig
 			require.NoError(t, yaml.Unmarshal(data, &config))
-			require.Len(t, config.StaticResources.Listeners, 1)
-			chains := config.StaticResources.Listeners[0].FilterChains
-			require.Len(t, chains, 1)
-			require.Len(t, chains[0].Filters, 1)
+			var names []string
+			publicIndex := -1
+			for i, listener := range config.StaticResources.Listeners {
+				names = append(names, listener.Name)
+				switch listener.Name {
+				case publicListener:
+					publicIndex = i
+
+				case oidcListener:
+					require.Equal(t, "127.0.0.1", listener.Address.SocketAddress.Address)
+					require.Equal(t, 8081, listener.Address.SocketAddress.PortValue)
+					require.Zero(t, len(listener.AdditionalAddresses))
+					require.Zero(t, len(listener.AccessLog))
+					require.Equal(t, 1, len(listener.FilterChains))
+					filters := listener.FilterChains[0].Filters
+					require.Equal(t, 1, len(filters))
+					require.Equal(t, hcmFilter, filters[0].Name)
+					private := filters[0].TypedConfig
+					require.Zero(t, len(private.AccessLog))
+					require.Equal(t, 1, len(private.HTTPFilters))
+					require.Equal(t, "envoy.filters.http.router", private.HTTPFilters[0].Name)
+
+					require.Equal(t, 1, len(private.RouteConfig.VirtualHosts))
+					host := private.RouteConfig.VirtualHosts[0]
+					require.Equal(t, "provider", host.Name)
+					require.Equal(t, []string{"oidc-login.example.test", "oidc-login.example.test:443"}, host.Domains)
+					require.Equal(t, 10, len(host.Routes))
+					for _, route := range host.Routes[:len(host.Routes)-1] {
+						require.True(t, strings.HasPrefix(route.Match.Path, "/oidc/"))
+						require.Equal(t, oidcCluster, route.Route.Cluster)
+					}
+
+					fallback := host.Routes[len(host.Routes)-1]
+					require.Equal(t, "/", fallback.Match.Prefix)
+					require.Equal(t, http.StatusNotFound, fallback.DirectResponse.Status)
+					require.Empty(t, fallback.Route.Cluster)
+				}
+			}
+
+			require.Equal(t, configCase.listeners, names)
+			require.GreaterOrEqual(t, publicIndex, 0)
+			chains := config.StaticResources.Listeners[publicIndex].FilterChains
+			require.Equal(t, 1, len(chains))
+			require.Equal(t, 1, len(chains[0].Filters))
 			manager := chains[0].Filters[0]
-			require.Equal(t, "envoy.filters.network.http_connection_manager", manager.Name)
+			require.Equal(t, hcmFilter, manager.Name)
 
 			jwtIndex, luaIndex, routerIndex := -1, -1, -1
 			for i, filter := range manager.TypedConfig.HTTPFilters {
@@ -210,7 +283,7 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 				"x-auth-outlet-ids",
 				"x-internal-auth-gateway-proof",
 			} {
-				require.Contains(t, lua, `headers:remove("`+name+`")`)
+				require.True(t, strings.Contains(lua, `headers:remove("`+name+`")`), "expected stripping of %s", name)
 			}
 
 			// The snapshots have no trusted workspace resolver. Verify the
@@ -225,6 +298,10 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 
 			foundHost := false
 			for _, host := range manager.TypedConfig.RouteConfig.VirtualHosts {
+				for _, route := range host.Routes {
+					require.NotEqual(t, oidcCluster, route.Route.Cluster)
+				}
+
 				if host.Name != "platform_services" {
 					continue
 				}

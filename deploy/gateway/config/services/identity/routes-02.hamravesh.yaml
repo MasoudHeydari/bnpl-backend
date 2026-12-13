@@ -1,0 +1,7 @@
+# ── Identity: APIs ────────────────────────────────────────────────────────
+- match:
+    safe_regex:
+      regex: "^/api/v[0-9]+/(auth|subjects|sessions|memberships)(/.*)?$"
+  route:
+    cluster: "identity_service"
+    timeout: 15s

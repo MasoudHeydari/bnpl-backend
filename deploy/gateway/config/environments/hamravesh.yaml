@@ -1,0 +1,78 @@
+bootstrap:
+- common/bootstrap.yaml
+clusters:
+- services/identity/clusters-01.hamravesh.yaml
+- services/bnpl/clusters-01.hamravesh.yaml
+- services/identity/clusters-02.hamravesh.yaml
+- services/financial-core/clusters-01.hamravesh.yaml
+- services/merchant/clusters-01.hamravesh.yaml
+- services/customer/clusters-01.hamravesh.yaml
+- services/location/clusters-01.hamravesh.yaml
+- services/identity/clusters-03.hamravesh.yaml
+listeners:
+- access_log: common/access-logging.yaml
+  base: environments/hamravesh.public-listener.yaml
+  filters:
+  - base: common/cors/filter.yaml
+  - base: common/jwt/filter.yaml
+    providers:
+    - common/jwt/providers.hamravesh.yaml
+    rules:
+    - common/jwt-rules-01.yaml
+    - services/bnpl/jwt-rules-01.hamravesh.yaml
+    - services/identity/jwt-rules-01.hamravesh.yaml
+    - services/bnpl/jwt-rules-02.yaml
+    - services/merchant/jwt-rules-01.hamravesh.yaml
+    - services/identity/jwt-rules-02.hamravesh.yaml
+    - services/merchant/jwt-rules-02.hamravesh.yaml
+    - services/financial-core/jwt-rules-01.hamravesh.yaml
+    - common/jwt-rules-02.yaml
+  - base: common/lua/filter.yaml
+    lua:
+    - common/lua/trusted-header-helpers.lua
+    - common/lua/invalid-principal.hamravesh.lua
+    - common/lua/safe-route-labels.lua
+    - common/lua/request-and-logging.hamravesh.lua
+    - common/lua/response-status.hamravesh.lua
+  - base: common/listeners/router.yaml
+  local_replies: common/local-replies.yaml
+  manager:
+  - common/listeners/public-manager.yaml
+  - environments/hamravesh.public-manager.yaml
+  virtual_hosts:
+  - base: services/bnpl/short-link-host.hamravesh.yaml
+    routes:
+    - services/bnpl/short-link-routes-01.hamravesh.yaml
+  - base: common/cors/platform-services.hamravesh.yaml
+    routes:
+    - common/routes-01.hamravesh.yaml
+    - services/identity/routes-01.hamravesh.yaml
+    - services/bnpl/routes-01.hamravesh.yaml
+    - services/identity/routes-02.hamravesh.yaml
+    - services/merchant/routes-01.hamravesh.yaml
+    - services/financial-core/routes-01.hamravesh.yaml
+    - services/customer/routes-01.yaml
+    - services/location/routes-01.hamravesh.yaml
+    - services/identity/routes-03.hamravesh.yaml
+    - common/routes-02.yaml
+- base: services/identity/private-oidc-listener.yaml
+  filters:
+  - base: common/listeners/router.yaml
+  manager:
+  - services/identity/private-oidc-manager.yaml
+  virtual_hosts:
+  - base: services/identity/private-oidc-host.yaml
+    routes:
+    - services/identity/private-oidc-routes.yaml
+
+# Operational constraints retained from the original Hamravesh snapshot:
+# - The public listener is TLS-only on 443; do not add a plaintext listener.
+# - Use the existing service DNS names and image-baked TLS certificate/key paths.
+# - Identity's JWT issuer and audiences must agree with the workload environment.
+# - Merchant is internal upstream infrastructure. Document gRPC, ClamAV and
+#   RustFS management must not be added as public routes.
+# - Private pilot OIDC uses a dedicated Identity cluster. Never publish 8081
+#   or forward public requests to it. Its private TLS edge stays in the same
+#   network namespace, preserves :authority, and uses the private issuer host.
+# - Coordinate upstream platform-infra snapshots; this manifest is authoritative
+#   only for the artifact generated inside this BNPL checkout.
