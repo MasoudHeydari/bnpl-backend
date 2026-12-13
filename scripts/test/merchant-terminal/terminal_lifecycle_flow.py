@@ -1,38 +1,25 @@
 #!/usr/bin/env python3
-"""Smoke-test merchant terminal panel + partner authenticate flows.
+"""Exercise an isolated Merchant Workspace through its trusted local gateway.
 
-Flow:
-  1. GET /api/v1/merchant/terminal
-  2. Provision (if empty) OR Rotate grace=0 (if terminal already exists)
-  3. Idempotent replay of that issuance (same Idempotency-Key)
-  4. Partner auth probe: wrong key → 401
-  5. Rotate with short grace → retiring credential present
-  6. GET shows retiring; both old and new keys authenticate
-  7. Retire retiring credential
-  8. Old key → 401; new key still accepted; GET has no retiring
-  9. Print final terminal_id + api_key for other partner APIs
-
-Panel routes use synthetic gateway X-Auth-* headers. Hit BNPL directly
-(default http://127.0.0.1:7080), not Envoy — Envoy strips inbound X-Auth
-and expects a real JWT.
-
-Config (env, optional repo .env):
-  BNPL_API_BASE                 default http://127.0.0.1:7080
-  BNPL_EXTERNAL_MERCHANT_ID     default Damz seed (1e7c3dd4-…)
-  BNPL_MERCHANT_TERMINAL_PERM   default bnpl:merchantterminals:manage:merchant
-  BNPL_ROTATE_GRACE_SECONDS     default 3600 (grace used in step 5)
-  BNPL_CA_CERT / BNPL_SSL_INSECURE  same TLS helpers as checkout-flow
+Inputs are read only from the process environment. The caller supplies an
+authorized Merchant JWT, an external outlet UUID and an explicit terminal
+channel. The script never creates Identity or Workspace headers.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import os
+import re
+import socket
 import ssl
 import sys
 import time
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
@@ -41,57 +28,105 @@ if str(SCRIPTS_DIR) not in sys.path:
 from lib import cli_style  # noqa: E402
 from lib.api_client import APIClient  # noqa: E402
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-DEFAULT_EXTERNAL_MERCHANT_ID = "1e7c3dd4-0e8b-4ec1-aede-2a119f3ffecc"
-DEFAULT_MANAGE_PERM = "bnpl:merchantterminals:manage:merchant"
 REQUEST_DELAY_SECONDS = 0.5
-
-
-def load_dotenv(path: Path) -> None:
-    if not path.is_file():
-        return
-
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = value.strip().strip("'").strip('"')
-        os.environ.setdefault(key, value)
+LOCAL_GATEWAY_NAMES = {"localhost", "api.bnpl.test"}
 
 
 def optional_env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
-def candidate_ca_files() -> list[Path]:
-    candidates: list[Path] = []
+def required_env(name: str) -> str:
+    value = os.environ.get(name, "")
+    if not value or value != value.strip():
+        raise SystemExit(f"{name} must be provided without surrounding whitespace")
 
-    explicit = optional_env("BNPL_CA_CERT")
-    if explicit:
-        candidates.append(Path(explicit).expanduser())
-
-    mkcert_root = Path.home() / ".local/share/mkcert/rootCA.pem"
-    candidates.append(mkcert_root)
-    candidates.append(REPO_ROOT / "deploy/bnpl/local/certs/ca.crt")
-    return candidates
+    return value
 
 
-def build_ssl_context() -> ssl.SSLContext | None:
-    if optional_env("BNPL_SSL_INSECURE") in {"1", "true", "TRUE", "yes", "YES"}:
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        return ctx
+def outlet_uuid() -> str:
+    value = required_env("BNPL_EXTERNAL_OUTLET_ID")
+    try:
+        outlet = uuid.UUID(value)
+    except ValueError:
+        raise SystemExit("BNPL_EXTERNAL_OUTLET_ID must be a nonzero UUID") from None
 
-    for ca in candidate_ca_files():
-        if ca.is_file():
-            return ssl.create_default_context(cafile=str(ca))
+    if outlet.int == 0:
+        raise SystemExit("BNPL_EXTERNAL_OUTLET_ID must be a nonzero UUID")
 
-    return None
+    return str(outlet)
+
+
+def required_channel() -> str:
+    channel = required_env("BNPL_TERMINAL_CHANNEL")
+    if channel not in {"online", "pos"}:
+        raise SystemExit("BNPL_TERMINAL_CHANNEL must be exactly online or pos")
+
+    return channel
+
+
+def verified_local_gateway_url() -> str:
+    url = required_env("BNPL_API_BASE")
+    try:
+        origin = urlsplit(url)
+        hostname = origin.hostname
+        port = origin.port
+    except ValueError:
+        raise SystemExit("BNPL_API_BASE must be a valid local gateway origin") from None
+
+    if (
+        origin.scheme != "https"
+        or not hostname
+        or origin.username is not None
+        or origin.password is not None
+        or origin.path not in {"", "/"}
+        or origin.query
+        or origin.fragment
+        or "?" in url
+        or "#" in url
+        or any(ord(char) < 33 for char in url)
+    ):
+        raise SystemExit("BNPL_API_BASE must be a verified HTTPS loopback gateway origin")
+
+    if hostname in LOCAL_GATEWAY_NAMES:
+        try:
+            addresses = socket.getaddrinfo(hostname, port or 443, type=socket.SOCK_STREAM)
+        except OSError:
+            raise SystemExit("local gateway hostname must resolve to loopback") from None
+
+        if addresses and all(ipaddress.ip_address(addr[4][0]).is_loopback for addr in addresses):
+            return url
+
+    else:
+        try:
+            if ipaddress.ip_address(hostname).is_loopback:
+                return url
+        except ValueError:
+            pass
+
+    raise SystemExit("BNPL_API_BASE must resolve only to loopback")
+
+
+class RejectRedirects(urllib.request.HTTPRedirectHandler):
+    """Do not forward bearer tokens or terminal keys to another URL."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def build_gateway_client(base_url: str) -> APIClient:
+    ca_file = optional_env("BNPL_CA_CERT")
+    try:
+        context = ssl.create_default_context(cafile=ca_file or None)
+    except (OSError, ssl.SSLError):
+        raise SystemExit("could not load the supplied gateway CA bundle") from None
+
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        RejectRedirects(),
+        urllib.request.HTTPSHandler(context=context),
+    )
+    return APIClient(base_url, context, verbose=False, opener=opener)
 
 
 def pause(seconds: float = REQUEST_DELAY_SECONDS) -> None:
@@ -106,13 +141,12 @@ def data_of(response: dict[str, Any]) -> Any:
     return response["data"]
 
 
-def panel_headers(external_merchant_id: str, permission: str) -> dict[str, str]:
-    return {
-        "x-auth-subject-id": external_merchant_id,
-        "x-auth-tenant-id": str(uuid.uuid4()),
-        "x-auth-context-id": str(uuid.uuid4()),
-        "x-auth-permissions": permission,
-    }
+def panel_headers() -> dict[str, str]:
+    jwt = required_env("BNPL_MERCHANT_JWT")
+    if re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}", jwt) is None:
+        raise SystemExit("BNPL_MERCHANT_JWT must be a compact signed token, without the Bearer prefix")
+
+    return {"Authorization": f"Bearer {jwt}"}
 
 
 def partner_headers(terminal_id: str, api_key: str) -> dict[str, str]:
@@ -129,40 +163,27 @@ def probe_partner_auth(
     *,
     expect_unauthorized: bool,
 ) -> None:
-    """Probe PartnerTerminalAuth without creating a real checkout session.
-
-    Hits GET /partner/checkout-sessions/{cs_…} with a well-formed but
-    non-existent public token. Middleware runs first:
-      - 401 → credentials rejected
-      - anything else (typically 404) → credentials accepted; handler ran
-    """
-    # Canonical public token shape: cs_ + 64 lowercase hex (see CheckoutSessionToken).
-    probe_token = "cs_" + ("0" * 64)
-    path = f"/api/v1/partner/checkout-sessions/{probe_token}"
-    status, _ = client.request(
+    """Run the authenticated partner read route without creating a checkout."""
+    # The current Partner GET accepts a BNPL checkout session UUID, not a
+    # hosted customer token. An unused UUID must hit the not-found business path.
+    path = f"/api/v1/partner/checkout-sessions/{uuid.uuid4()}"
+    status, payload = client.request(
         "GET",
         path,
         headers=partner_headers(terminal_id, api_key),
         accept_any_status=True,
     )
-    unauthorized = status == 401
-    if expect_unauthorized and not unauthorized:
-        raise SystemExit(
-            f"partner auth expected 401 with bad/retired key, got HTTP {status}"
-        )
+    if expect_unauthorized:
+        if status != 401:
+            raise SystemExit(f"partner auth expected 401 with bad/retired key, got HTTP {status}")
 
-    if not expect_unauthorized and unauthorized:
-        raise SystemExit("partner auth unexpected 401 with presented key")
-
-    if unauthorized:
         print(cli_style.ok("partner auth probe: rejected (401)"))
-    else:
-        print(
-            cli_style.ok(
-                f"partner auth probe: credentials accepted (HTTP {status}; "
-                "session lookup not the point of this step)"
-            )
-        )
+        return
+
+    if status != 404 or payload.get("code") != "RESOURCE_NOT_FOUND":
+        raise SystemExit(f"valid terminal key did not reach the BNPL checkout lookup (HTTP {status})")
+
+    print(cli_style.ok("partner auth probe: authenticated; unused checkout UUID returned 404"))
 
 
 def require_str(data: dict[str, Any], key: str) -> str:
@@ -170,43 +191,51 @@ def require_str(data: dict[str, Any], key: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise SystemExit(f"response data missing string field {key!r}")
 
+    if key == "api_key" and re.fullmatch(r"bnpl_[A-Za-z0-9_-]+", value) is None:
+        raise SystemExit("response contains an invalid API key format")
+
+    if key == "terminal_id" and re.fullmatch(r"[1-9][0-9]*", value) is None:
+        raise SystemExit("response contains an invalid terminal ID format")
+
+    if key == "credential_id":
+        try:
+            identifier = uuid.UUID(value)
+        except ValueError:
+            raise SystemExit("response contains an invalid credential ID format") from None
+
+        if identifier.int == 0:
+            raise SystemExit("response contains an invalid credential ID format")
+
+        return str(identifier)
+
     return value.strip()
 
 
 def main() -> None:
-    load_dotenv(REPO_ROOT / ".env")
+    outlet = outlet_uuid()
+    channel = required_channel()
+    auth = panel_headers()
+    base_url = verified_local_gateway_url()
+    terminal_path = f"/api/v1/merchant/outlets/{outlet}/terminal"
+    try:
+        grace_seconds = int(optional_env("BNPL_ROTATE_GRACE_SECONDS", "3600"))
+    except ValueError:
+        raise SystemExit("BNPL_ROTATE_GRACE_SECONDS must be a positive integer") from None
 
-    base_url = optional_env("BNPL_API_BASE", "http://127.0.0.1:7080")
-    external_merchant_id = optional_env(
-        "BNPL_EXTERNAL_MERCHANT_ID",
-        DEFAULT_EXTERNAL_MERCHANT_ID,
-    )
-    manage_perm = optional_env("BNPL_MERCHANT_TERMINAL_PERM", DEFAULT_MANAGE_PERM)
-    grace_seconds = int(optional_env("BNPL_ROTATE_GRACE_SECONDS", "3600"))
     if grace_seconds < 1:
         raise SystemExit("BNPL_ROTATE_GRACE_SECONDS must be >= 1 for the grace/retire path")
 
-    stamp = time.strftime("%Y%m%d%H%M%S")
-    provision_idem = optional_env(
-        "BNPL_PROVISION_IDEMPOTENCY_KEY",
-        f"smoke-provision-{stamp}",
-    )
-    rotate_zero_idem = optional_env(
-        "BNPL_ROTATE_ZERO_IDEMPOTENCY_KEY",
-        f"smoke-rotate-zero-{stamp}",
-    )
-    rotate_grace_idem = optional_env(
-        "BNPL_ROTATE_GRACE_IDEMPOTENCY_KEY",
-        f"smoke-rotate-grace-{stamp}",
-    )
+    stamp = uuid.uuid4().hex
+    provision_idem = optional_env("BNPL_PROVISION_IDEMPOTENCY_KEY", f"smoke-provision-{stamp}")
+    rotate_zero_idem = optional_env("BNPL_ROTATE_ZERO_IDEMPOTENCY_KEY", f"smoke-rotate-zero-{stamp}")
+    rotate_grace_idem = optional_env("BNPL_ROTATE_GRACE_IDEMPOTENCY_KEY", f"smoke-rotate-grace-{stamp}")
 
-    client = APIClient(base_url, build_ssl_context())
-    auth = panel_headers(external_merchant_id, manage_perm)
+    client = build_gateway_client(base_url)
 
-    print(cli_style.step("1) GET /api/v1/merchant/terminal"))
+    print(cli_style.step("1) GET authorized outlet terminal"))
     _, get_resp = client.request(
         "GET",
-        "/api/v1/merchant/terminal",
+        terminal_path,
         headers=auth,
         expect_statuses={200},
     )
@@ -220,18 +249,17 @@ def main() -> None:
     issuance_path = ""
     issuance_idem = ""
     issuance_body: dict[str, Any] | None = None
-    final_issue_status = 0
 
     pause()
     if len(terminals) == 0:
-        print(cli_style.step("2) Provision (merchant has no terminal)"))
-        issuance_path = "/api/v1/merchant/terminal"
+        print(cli_style.step("2) Provision the outlet terminal"))
+        issuance_path = terminal_path
         issuance_idem = provision_idem
-        issuance_body = None
+        issuance_body = {"channel": channel}
         issue_status, provision_resp = client.request(
             "POST",
             issuance_path,
-            body={},
+            body=issuance_body,
             headers={**auth, "Idempotency-Key": issuance_idem},
             expect_statuses={200, 201},
         )
@@ -241,7 +269,6 @@ def main() -> None:
 
         terminal_id = require_str(provision_data, "terminal_id")
         api_key = require_str(provision_data, "api_key")
-        final_issue_status = issue_status
         if provision_data.get("replayed") is True:
             print(cli_style.warn("provision returned replayed=true on first call"))
     else:
@@ -256,7 +283,7 @@ def main() -> None:
                 "Rotate with grace_period_seconds=0 to obtain a known api_key"
             )
         )
-        issuance_path = "/api/v1/merchant/terminal/credentials/rotate"
+        issuance_path = f"{terminal_path}/credentials/rotate"
         issuance_idem = rotate_zero_idem
         issuance_body = {"grace_period_seconds": 0}
         issue_status, rotate_resp = client.request(
@@ -272,18 +299,17 @@ def main() -> None:
 
         terminal_id = require_str(rotate_data, "terminal_id")
         api_key = require_str(rotate_data, "api_key")
-        final_issue_status = issue_status
         if rotate_data.get("retiring") is not None:
             raise SystemExit("grace=0 rotate must not return retiring")
 
-    print(cli_style.ok(f"issued terminal_id={terminal_id} (HTTP {final_issue_status})"))
+    print(cli_style.ok(f"issued terminal_id={terminal_id} (HTTP {issue_status})"))
 
     pause()
     print(cli_style.step("3) Idempotent replay of issuance (same Idempotency-Key)"))
     _, replay_resp = client.request(
         "POST",
         issuance_path,
-        body=issuance_body if issuance_body is not None else {},
+        body=issuance_body,
         headers={**auth, "Idempotency-Key": issuance_idem},
         expect_statuses={200, 201},
     )
@@ -316,7 +342,7 @@ def main() -> None:
     previous_api_key = api_key
     grace_status, grace_resp = client.request(
         "POST",
-        "/api/v1/merchant/terminal/credentials/rotate",
+        f"{terminal_path}/credentials/rotate",
         body={"grace_period_seconds": grace_seconds},
         headers={**auth, "Idempotency-Key": rotate_grace_idem},
         expect_statuses={200, 201},
@@ -326,20 +352,18 @@ def main() -> None:
         raise SystemExit("grace rotate response data must be an object")
 
     api_key = require_str(grace_data, "api_key")
-    final_issue_status = grace_status
     retiring = grace_data.get("retiring")
     if not isinstance(retiring, dict):
         raise SystemExit("grace rotate must return retiring object")
 
     retiring_credential_id = require_str(retiring, "credential_id")
     print(cli_style.ok(f"active key issued (HTTP {grace_status})"))
-    print(cli_style.ok(f"retiring.credential_id={retiring_credential_id}"))
 
     pause()
     print(cli_style.step("6) GET after grace rotate — expect active + retiring"))
     _, get_after_rotate = client.request(
         "GET",
-        "/api/v1/merchant/terminal",
+        terminal_path,
         headers=auth,
         expect_statuses={200},
     )
@@ -371,10 +395,10 @@ def main() -> None:
     probe_partner_auth(client, terminal_id, api_key, expect_unauthorized=False)
 
     pause()
-    print(cli_style.step(f"7) Retire retiring credential {retiring_credential_id}"))
+    print(cli_style.step("7) Retire the retiring credential"))
     _, retire_resp = client.request(
         "POST",
-        f"/api/v1/merchant/terminal/credentials/{retiring_credential_id}/retire",
+        f"{terminal_path}/credentials/{retiring_credential_id}/retire",
         body={},
         headers=auth,
         expect_statuses={200},
@@ -406,7 +430,7 @@ def main() -> None:
     print(cli_style.step("9) GET after retire — retiring must be gone"))
     _, get_final = client.request(
         "GET",
-        "/api/v1/merchant/terminal",
+        terminal_path,
         headers=auth,
         expect_statuses={200},
     )
@@ -425,18 +449,6 @@ def main() -> None:
         raise SystemExit("GET after retire missing active_credential")
 
     print(cli_style.ok("merchant terminal lifecycle smoke OK"))
-    cli_style.print_credentials_block(
-        terminal_id=terminal_id,
-        api_key=api_key,
-        http_status=final_issue_status,
-        extra={"external_merchant_id": external_merchant_id},
-    )
-    print(
-        cli_style.warn(
-            "If checkout-flow still points at Damz, update BNPL_TERMINAL_ID / "
-            "BNPL_API_KEY there to the values above."
-        )
-    )
 
 
 if __name__ == "__main__":

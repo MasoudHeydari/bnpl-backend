@@ -71,6 +71,13 @@ type ProcessInput struct {
 
 	// FailureCode is the provider failure code when payment failed.
 	FailureCode *string
+
+	// checkoutReportedIdentity keeps the original event facts separate from
+	// hydrated database metadata, which must not change the inbox fingerprint.
+	checkoutReportedIdentity *checkoutPaymentIdentity
+	// Non-success raw money hints are evidence for legacy Inbox identity
+	// only. They are never used as Financial Core payment evidence.
+	checkoutReportedMoney *checkoutReportedMoney
 }
 
 // Process applies a Financial Core payment result durably.
@@ -137,6 +144,8 @@ func (uc *UseCase) Process(
 	if isCompletedPaymentAttemptResult(output.Result) {
 		uc.businessMetrics.PaymentAttemptCompleted(ctx, string(input.PaymentStatus), "financial_core")
 	}
+
+	output.paymentStatus = input.PaymentStatus
 
 	return output, nil
 }
@@ -527,6 +536,27 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 			output,
 		)
 	}
+
+	identity, identityErr := resolveCheckoutPaymentIdentity(input, attempt, contractRow)
+	if identityErr != nil {
+		input.PaymentAttemptID = ""
+
+		return uc.persistUnmatchedTerminalCheckoutResult(
+			ctx,
+			inboxQ,
+			outboxQ,
+			inboxID,
+			input,
+			"payment_reference_mismatch",
+			"terminal checkout result does not match stored external references",
+			&attempt,
+			contractRow.ID,
+			now,
+			output,
+		)
+	}
+
+	input.applyCheckoutIdentity(identity)
 
 	if input.PaymentStatus == model.FailedFinancialPaymentResultStatus &&
 		attempt.State == model.FailedPaymentAttemptState {
@@ -1109,27 +1139,42 @@ func (uc *UseCase) acquireInboxEvent(
 		return inboxAcquire{}, err
 	}
 
-	row, result, err := inboxQ.AcquireForProcessing(
-		ctx,
-		model.InboxEvent{
-			EventID:               input.EventID,
-			EventType:             input.EventType,
-			EventVersion:          input.EventVersion,
-			SourceService:         input.SourceService,
-			CorrelationID:         input.CorrelationID,
-			CausationID:           input.CausationID,
-			Payload:               input.RawPayload,
-			PayloadFingerprint:    payloadFingerprint,
-			ConsumerName:          model.FinancialCorePaymentResultInboxConsumerName,
-			SubjectType:           subjectType,
-			SubjectID:             subjectID,
-			ExternalReferenceType: externalReferenceType,
-			ExternalReference:     externalReference,
-		},
-		now,
-	)
+	event := model.InboxEvent{
+		EventID:               input.EventID,
+		EventType:             input.EventType,
+		EventVersion:          input.EventVersion,
+		SourceService:         input.SourceService,
+		CorrelationID:         input.CorrelationID,
+		CausationID:           input.CausationID,
+		Payload:               input.RawPayload,
+		PayloadFingerprint:    payloadFingerprint,
+		ConsumerName:          model.FinancialCorePaymentResultInboxConsumerName,
+		SubjectType:           subjectType,
+		SubjectID:             subjectID,
+		ExternalReferenceType: externalReferenceType,
+		ExternalReference:     externalReference,
+	}
+	row, result, err := inboxQ.AcquireForProcessing(ctx, event, now)
 	if err != nil {
 		return inboxAcquire{}, err
+	}
+
+	if result == model.InboxAcquirePayloadMismatch {
+		matchesLegacy, err := uc.matchesLegacyRecoveryFingerprint(row, input, purpose)
+		if err != nil {
+			return inboxAcquire{}, err
+		}
+
+		if matchesLegacy {
+			// The row is already locked by AcquireForProcessing. Delegate
+			// the status mapping to the same repository without rewriting
+			// its original payload or weakening its payload comparison.
+			event.PayloadFingerprint = row.PayloadFingerprint
+			row, result, err = inboxQ.AcquireForProcessing(ctx, event, now)
+			if err != nil {
+				return inboxAcquire{}, err
+			}
+		}
 	}
 
 	return inboxAcquire{Result: result, Row: row}, nil

@@ -1,5 +1,7 @@
 package financialcorepaymentresultuc
 
+import "github.com/parstis/bnpl-backend/pkg/core/model"
+
 // ProcessResult reports durable payment-result processing outcome at the use-case boundary.
 type ProcessResult string
 
@@ -20,6 +22,10 @@ const (
 type ProcessOutput struct {
 	// Result reports the use-case outcome classification.
 	Result ProcessResult
+
+	// paymentStatus is the authoritative value already resolved by Process,
+	// not the caller's wake-up payload status.
+	paymentStatus model.FinancialPaymentResultStatus
 
 	// inboxDuplicate reports that the inbox row already existed, so Result
 	// describes a prior outcome rather than a new application. It is

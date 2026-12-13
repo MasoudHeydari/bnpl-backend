@@ -1280,6 +1280,8 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
     currency text NOT NULL DEFAULT '',
     -- Maximum installment tenure, in months.
     max_tenure_months integer NOT NULL,
+    -- Immutable checker decision for the initial BNPL commercial terms; never synthesized for seed data.
+    commercial_terms_approval_id uuid REFERENCES decisions (id),
     -- Regulatory jurisdiction governing this merchant's BNPL activity.
     jurisdiction text NOT NULL,
     -- Merchant Reference aggregate_version last applied to this projection (0 = unset).
@@ -1304,6 +1306,111 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
 CREATE INDEX idx_merchant_profiles_reference_sync ON merchant_profiles (reference_sync_after, id);
 
 COMMENT ON COLUMN merchant_profiles.aggregate_version IS 'Merchant Reference aggregate_version applied to this local projection; never apply an older version over a newer one.';
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_commercial_terms() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    new_terms jsonb;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.commercial_terms_approval_id IS NOT NULL OR (current_user = 'bnpl' AND (
+            NEW.status <> 'pending_review' OR NEW.funding_models <> '[]'::jsonb OR
+            NEW.settlement_models <> '[]'::jsonb OR NEW.currencies <> '[]'::jsonb OR
+            NEW.risk_tier <> 'high' OR NEW.max_amount_minor <> 0 OR NEW.currency <> '' OR NEW.max_tenure_months <> 0
+        )) THEN
+            RAISE EXCEPTION 'runtime merchant profile must start without commercial terms'
+                USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF (OLD.funding_models, OLD.settlement_models, OLD.currencies, OLD.risk_tier, OLD.max_amount_minor,
+        OLD.currency, OLD.max_tenure_months, OLD.commercial_terms_approval_id)
+        IS NOT DISTINCT FROM
+       (NEW.funding_models, NEW.settlement_models, NEW.currencies, NEW.risk_tier, NEW.max_amount_minor,
+        NEW.currency, NEW.max_tenure_months, NEW.commercial_terms_approval_id) THEN
+        RETURN NEW;
+    END IF;
+
+    IF OLD.status <> 'active' OR OLD.commercial_status <> 'ACTIVE' OR OLD.commercial_terms_approval_id IS NOT NULL OR
+       OLD.funding_models <> '[]'::jsonb OR OLD.settlement_models <> '[]'::jsonb OR OLD.currencies <> '[]'::jsonb OR
+       OLD.risk_tier <> 'high' OR OLD.max_amount_minor <> 0 OR OLD.currency <> '' OR OLD.max_tenure_months <> 0 THEN
+        RAISE EXCEPTION 'merchant commercial terms cannot be replaced or initialized outside active participation'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF (OLD.id, OLD.external_merchant_id, OLD.external_subject_id, OLD.display_name, OLD.status, OLD.commercial_status,
+        OLD.jurisdiction, OLD.aggregate_version, OLD.reference_sync_after, OLD.created_at)
+        IS DISTINCT FROM
+       (NEW.id, NEW.external_merchant_id, NEW.external_subject_id, NEW.display_name, NEW.status, NEW.commercial_status,
+        NEW.jurisdiction, NEW.aggregate_version, NEW.reference_sync_after, NEW.created_at) THEN
+        RAISE EXCEPTION 'merchant commercial terms issuance cannot change the merchant profile identity, lifecycle, or projection'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.commercial_terms_approval_id IS NULL OR NEW.max_amount_minor <= 0 OR NEW.max_tenure_months NOT BETWEEN 1 AND 12 OR
+       NEW.funding_models <> '["platform_funded"]'::jsonb OR NEW.settlement_models <> '["direct"]'::jsonb OR
+       NEW.currency <> 'IRR' OR NEW.currencies <> '["IRR"]'::jsonb THEN
+        RAISE EXCEPTION 'invalid or unapproved initial merchant commercial terms' USING ERRCODE = '23514';
+    END IF;
+
+    new_terms := jsonb_build_object(
+        'funding_models', NEW.funding_models, 'settlement_models', NEW.settlement_models,
+        'currencies', NEW.currencies, 'risk_tier', NEW.risk_tier, 'max_amount_minor', NEW.max_amount_minor,
+        'currency', NEW.currency, 'max_tenure_months', NEW.max_tenure_months
+    );
+    IF NOT EXISTS (
+        SELECT 1 FROM bnpl.decisions checker
+        JOIN bnpl.decisions maker ON maker.id = checker.prior_decision_id
+        JOIN bnpl.decision_reasons checked ON checked.decision_id = checker.id AND checked.sequence_no = 1
+        JOIN bnpl.decision_reasons proposed ON proposed.decision_id = maker.id AND proposed.sequence_no = 1
+        WHERE checker.id = NEW.commercial_terms_approval_id
+          AND checker.type = 'policy_governance' AND maker.type = checker.type
+          AND checker.target_type = 'merchant_profile' AND maker.target_type = checker.target_type
+          AND checker.target_id = NEW.id AND maker.target_id = NEW.id
+          AND checker.jurisdiction = NEW.jurisdiction AND maker.jurisdiction = checker.jurisdiction
+          AND checker.outcome = 'approved' AND maker.outcome = 'conditional' AND maker.prior_decision_id IS NULL
+          AND checker.reason_codes = ARRAY['MERCHANT_COMMERCIAL_TERMS_APPROVED']
+          AND maker.reason_codes = ARRAY['MERCHANT_COMMERCIAL_TERMS_PROPOSED']
+          AND checker.policy_id = 'merchant_commercial_terms' AND maker.policy_id = checker.policy_id
+          AND checker.policy_version = 'v1' AND maker.policy_version = checker.policy_version
+          AND checker.actor_type = 'admin' AND maker.actor_type = 'admin' AND checker.actor_id <> maker.actor_id
+          AND checker.decided_at = NEW.updated_at AND checker.decided_at >= maker.decided_at
+          AND checked.reason_code = 'MERCHANT_COMMERCIAL_TERMS_APPROVED'
+          AND proposed.reason_code = 'MERCHANT_COMMERCIAL_TERMS_PROPOSED'
+          AND checked.rule_code = checker.policy_id AND proposed.rule_code = maker.policy_id
+          AND checked.rule_version = checker.policy_version AND proposed.rule_version = maker.policy_version
+          AND checked.evaluation_outcome = 'passed' AND proposed.evaluation_outcome = 'passed'
+          AND checked.evidence->'terms' = new_terms AND proposed.evidence->'terms' = new_terms
+          AND checked.evidence->>'proposal_id' = maker.id::text
+          AND checked.evidence->>'merchant_profile_id' = NEW.id::text
+          AND proposed.evidence->>'merchant_profile_id' = NEW.id::text
+          AND checked.evidence->>'subject_id' = checker.actor_id::text
+          AND proposed.evidence->>'subject_id' = maker.actor_id::text
+          AND checked.evidence#>>'{maker,subject_id}' = maker.actor_id::text
+          AND checked.evidence#>>'{maker,tenant_id}' = proposed.evidence->>'tenant_id'
+          AND checked.evidence#>>'{maker,context_id}' = proposed.evidence->>'context_id'
+          AND checked.evidence->>'tenant_id' = proposed.evidence->>'tenant_id'
+          AND checked.evidence->>'context_id' = proposed.evidence->>'context_id'
+          AND NULLIF(proposed.evidence->>'agreement_id', '') IS NOT NULL
+          AND checked.evidence->>'agreement_id' = proposed.evidence->>'agreement_id'
+          AND NULLIF(proposed.evidence->>'financing_plan_version_id', '') IS NOT NULL
+          AND checked.evidence->>'financing_plan_version_id' = proposed.evidence->>'financing_plan_version_id'
+          AND proposed.evidence->>'purchase_channel' IN ('online', 'pos', 'payment_link')
+          AND checked.evidence->>'purchase_channel' = proposed.evidence->>'purchase_channel'
+          AND jsonb_typeof(proposed.evidence->'qualification') = 'object'
+          AND proposed.evidence->'qualification' <> '{}'::jsonb
+          AND checked.evidence->'qualification' = proposed.evidence->'qualification'
+    ) THEN
+        RAISE EXCEPTION 'merchant commercial terms must match distinct maker and checker evidence'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_merchant_commercial_terms BEFORE INSERT OR UPDATE ON merchant_profiles
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commercial_terms();
 
 -- -----------------------------------------------------------------------------
 -- Merchant Participation (BNPL-owned HTTP lifecycle)
@@ -5741,9 +5848,14 @@ GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record (), bnpl.guard_agree
 GRANT SELECT, INSERT ON bnpl.merchant_reference_versions TO bnpl;
 GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint, reference_version, reference_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;
 
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms () TO bnpl;
+
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 
-GRANT UPDATE (display_name, external_subject_id, status, commercial_status, aggregate_version, reference_sync_after, updated_at) ON bnpl.merchant_profiles TO bnpl;
+GRANT UPDATE (
+    display_name, external_subject_id, status, commercial_status, aggregate_version, reference_sync_after, updated_at,
+    funding_models, settlement_models, currencies, risk_tier, max_amount_minor, currency, max_tenure_months, commercial_terms_approval_id
+) ON bnpl.merchant_profiles TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_outlets TO bnpl;
 

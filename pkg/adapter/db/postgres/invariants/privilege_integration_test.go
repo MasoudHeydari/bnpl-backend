@@ -307,7 +307,7 @@ func TestRuntimeTerminalPermissionHistoryAndConcurrency(t *testing.T) {
 	f := newSecurityFixture(t)
 	f.init(t)
 	merchant, outlet, terminal := uuid.New(), uuid.New(), uuid.New()
-	_, e := f.runtime.Exec(f.ctx, `INSERT INTO merchant_profiles(external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,'security','active','low',12,'IR')`, merchant)
+	_, e := f.admin.Exec(f.ctx, `INSERT INTO bnpl.merchant_profiles(external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction) VALUES($1,'security','active','low',12,'IR')`, merchant)
 	require.NoError(t, e)
 	var merchantProfileID uuid.UUID
 	require.NoError(t, f.runtime.QueryRow(f.ctx, `SELECT id FROM merchant_profiles WHERE external_merchant_id=$1`, merchant).Scan(&merchantProfileID))

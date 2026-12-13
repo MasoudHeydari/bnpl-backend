@@ -36,11 +36,12 @@ import (
 )
 
 type fakeProviderMerchant struct {
-	merchant model.ExternalMerchantID
-	outlet   model.ExternalOutletID
-	profile  model.MerchantProfileID
-	scope    model.MerchantOutletScope
-	manager  permission.AuthContext
+	merchant  model.ExternalMerchantID
+	outlet    model.ExternalOutletID
+	profile   model.MerchantProfileID
+	agreement model.AgreementID
+	scope     model.MerchantOutletScope
+	manager   permission.AuthContext
 }
 
 func TestE2E_FakeProviderMerchantOnboarding(t *testing.T) {
@@ -234,7 +235,7 @@ func onboardFakeProviderMerchant(t *testing.T, app *bootstrap.App) fakeProviderM
 	issueFakeProviderCommercialPolicies(t, app, maker, reviewer, profile)
 
 	planID := model.FinancingPlanID(financingplanfixture.PayIn4UpfrontPlanID)
-	signFakeProviderAgreement(
+	signedAgreement := signFakeProviderAgreement(
 		t,
 		app,
 		merchantCtx,
@@ -281,7 +282,7 @@ func onboardFakeProviderMerchant(t *testing.T, app *bootstrap.App) fakeProviderM
 		require.NoError(t, err)
 	}
 
-	return fakeProviderMerchant{merchant: merchant, outlet: outlet, profile: profile, scope: scope, manager: manager}
+	return fakeProviderMerchant{merchant: merchant, outlet: outlet, profile: profile, agreement: signedAgreement, scope: scope, manager: manager}
 }
 
 func refreshFakeProviderMerchant(
@@ -368,7 +369,7 @@ func signFakeProviderAgreement(
 	parties fakeAgreementParties,
 	channels []model.PurchaseChannel,
 	planID model.FinancingPlanID,
-) {
+) model.AgreementID {
 	t.Helper()
 
 	ctx := t.Context()
@@ -436,6 +437,8 @@ func signFakeProviderAgreement(
 	require.NoError(t, err)
 	require.NotNil(t, accepted.Acceptance)
 	require.Equal(t, model.ActiveAgreementStatus, accepted.Agreement.Status)
+
+	return accepted.Agreement.ID
 }
 
 func makeFakeProviderPolicy(

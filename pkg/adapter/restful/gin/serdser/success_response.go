@@ -42,6 +42,10 @@ const (
 	SuccessCodeMerchantEligibilityRetrieved SuccessCode = "MERCHANT_ELIGIBILITY_RETRIEVED"
 	// SuccessCodeMerchantEligibilityDecided indicates an administrator eligibility decision succeeded.
 	SuccessCodeMerchantEligibilityDecided SuccessCode = "MERCHANT_ELIGIBILITY_DECIDED"
+	// SuccessCodeMerchantCommercialTermsProposed indicates a commercial proposal was recorded.
+	SuccessCodeMerchantCommercialTermsProposed SuccessCode = "MERCHANT_COMMERCIAL_TERMS_PROPOSED"
+	// SuccessCodeMerchantCommercialTermsReviewed indicates an independent review was recorded.
+	SuccessCodeMerchantCommercialTermsReviewed SuccessCode = "MERCHANT_COMMERCIAL_TERMS_REVIEWED"
 	// SuccessCodeAgreementRetrieved indicates an agreement or template read succeeded.
 	SuccessCodeAgreementRetrieved SuccessCode = "AGREEMENT_RETRIEVED"
 	// SuccessCodeAgreementConfigured indicates an agreement or template write succeeded.
@@ -625,15 +629,17 @@ var (
 	SuccessMessageFinancingPlanConfigured       = SuccessMessageKey{value: "success.financing_plan_configured"}
 	SuccessMessageFinancingPlanRetrieved        = SuccessMessageKey{value: "success.financing_plan_retrieved"}
 
-	SuccessMessageMerchantParticipationSubmitted = SuccessMessageKey{value: "success.merchant_participation_submitted"}
-	SuccessMessageMerchantParticipationRetrieved = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
-	SuccessMessageMerchantParticipationReviewed  = SuccessMessageKey{value: "success.merchant_participation_reviewed"}
-	SuccessMessageMerchantEligibilityRequested   = SuccessMessageKey{value: "success.merchant_eligibility_requested"}
-	SuccessMessageMerchantEligibilityRetrieved   = SuccessMessageKey{value: "success.merchant_eligibility_retrieved"}
-	SuccessMessageMerchantEligibilityDecided     = SuccessMessageKey{value: "success.merchant_eligibility_decided"}
-	SuccessMessageAgreementRetrieved             = SuccessMessageKey{value: "success.agreement_retrieved"}
-	SuccessMessageAgreementConfigured            = SuccessMessageKey{value: "success.agreement_configured"}
-	SuccessMessageAgreementAccepted              = SuccessMessageKey{value: "success.agreement_accepted"}
+	SuccessMessageMerchantParticipationSubmitted  = SuccessMessageKey{value: "success.merchant_participation_submitted"}
+	SuccessMessageMerchantParticipationRetrieved  = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
+	SuccessMessageMerchantParticipationReviewed   = SuccessMessageKey{value: "success.merchant_participation_reviewed"}
+	SuccessMessageMerchantEligibilityRequested    = SuccessMessageKey{value: "success.merchant_eligibility_requested"}
+	SuccessMessageMerchantEligibilityRetrieved    = SuccessMessageKey{value: "success.merchant_eligibility_retrieved"}
+	SuccessMessageMerchantEligibilityDecided      = SuccessMessageKey{value: "success.merchant_eligibility_decided"}
+	SuccessMessageMerchantCommercialTermsProposed = SuccessMessageKey{value: "success.merchant_commercial_terms_proposed"}
+	SuccessMessageMerchantCommercialTermsReviewed = SuccessMessageKey{value: "success.merchant_commercial_terms_reviewed"}
+	SuccessMessageAgreementRetrieved              = SuccessMessageKey{value: "success.agreement_retrieved"}
+	SuccessMessageAgreementConfigured             = SuccessMessageKey{value: "success.agreement_configured"}
+	SuccessMessageAgreementAccepted               = SuccessMessageKey{value: "success.agreement_accepted"}
 
 	SuccessMessageBusinessPartnerMembershipUpdated   = SuccessMessageKey{value: "success.business_partner_membership_updated"}
 	SuccessMessageBusinessPartnerMembershipRetrieved = SuccessMessageKey{value: "success.business_partner_membership_retrieved"}

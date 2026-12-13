@@ -118,3 +118,225 @@ Get-only recovery.
   context-propagation finding through the Customer path. A fresh full-tree
   lint was stopped under local resource pressure; no clean full-tree lint
   claim is made. Local actual settings, Hamravesh and live services were not used.
+
+## Local follow-up: recovery, Partner admission, and simulator
+
+The work starts on actual local HEAD `b68f0f40`. The requested comparison
+`264524c8` is a sibling with the same parent; its tree differs only in the
+Kafka topic-creation script. The branch and the user's version were preserved.
+
+- **Get-only:** The prior recovery constructed an event without a session and
+  invoice and returned an initial failed placeholder. Recovery now queries
+  Financial Core once for money and status, reuses only stored references
+  belonging to the exact intent, and rechecks them inside the existing lock
+  boundary. Missing/conflicting evidence cannot activate a contract.
+  Replays deduplicate durable effects and known legacy fingerprints are
+  accepted only if the reconstructed exact old fingerprint matches.
+- **Early Kafka event:** An isolated Kafka 4.3.1 / PostgreSQL 18.7 E2E proved
+  that an early event is retried and not acknowledged or quarantined, that
+  a fresh consumer in the same group receives it after same-key persistence,
+  and that duplicates do not reapply payment. Existing retry/ack logic remains.
+- **Control listener:** Development-only, explicit opt-in, literal loopback,
+  with a strong bearer token for session-bound operations. It retrieves the
+  actual OTP once and publishes a configuration-selected official payment
+  result from the corresponding Fake Financial Core instance. Component Race
+  acceptance used the real Fake and verified its official event through an
+  instrumented publisher; the separate Kafka proof does not claim the HTTP
+  listener was driven against a real broker.
+- **Graceful shutdown:** Disabled surfaces no longer have an unwritten channel
+  for shutdown to await. The HTTP, metrics, and optional simulator listeners
+  drain before workers and resources are released. Actual loopback HTTP
+  regression tests passed with Metrics both enabled and disabled.
+- **Terminal and Partner:** New issuance requires the exact approval and
+  authoritative outlet support for the requested channel, and tests proved
+  transactional rejection if approval is revoked concurrently. Exact replay
+  remains unchanged. The smoke script uses a real gateway bearer token,
+  explicit outlet and channel, no synthesized identity, no printed secret.
+  Six offline script tests passed; the script was not pointed at a live gateway.
+
+### Acceptance boundary for a new Partner merchant
+
+The genuine unseeded Partner Checkout E2E proved merchant materialization,
+legal agreement, independent Identity Organization reference access, real
+authorized online terminal, rejected unapproved POS, 401 with an incorrect
+key, and exact Partner session replay with only one persisted session.
+It deliberately asserts the existing fail-closed `CURRENCY_NOT_SUPPORTED`
+result at credit selection and that no contract/payment is created. Current
+activation never grants currencies, funding models or commercial limits, and
+the administered policy registry does not write those terms to the specific
+merchant. A separately authorized BNPL commercial-terms maker/checker path is
+required before a positive full Partner payment can be proven for this fresh
+merchant. Do not equate seeded Payment Link or Get-only evidence with that
+criterion.
+
+### Approved commercial-terms workflow and positive Partner E2E
+
+The operator approved a separate initial-terms workflow after the earlier
+fail-closed test. That earlier result remains a regression case for a
+merchant that has **not** received terms; it is not the final result for a
+properly approved merchant.
+
+A maker-proposal and an independent checker decision have distinct
+permissions, an immutable command receipt and decision evidence, and one
+authenticated tenant/context. An operator with both grants still cannot
+approve their own proposal. The checker revalidates the active merchant,
+governing signed agreement, exact published and approved financing version,
+approved channel, current Merchant Reference floor, and applicable checkout,
+commission and settlement policy limits in the transaction. Existing
+agreements, participation and channel approvals are not modified; the
+specified initial terms are written once. The database refuses mismatched
+evidence, same-actor approval, concurrent duplicate issuance and subsequent
+replacement even for the restricted runtime role. The project has not released and no existing database data needs preservation.
+The optional pre-release upgrade and its dedicated test were removed at the
+owner’s request. Fresh databases receive all checks and privileges from the
+canonical baseline.
+
+The independent positive Partner E2E
+`TestE2E_FakeProviderPartnerCheckoutFromUnseededMerchantToVerifiedPurchase`
+passed in 41.92 seconds (package exit 0 with Metrics disabled). It creates
+the target merchant through its real workflow without seeding that merchant,
+checks proposal and review replay, objections to self-review and bad
+credentials, genuine online-terminal Partner Create, Hosted OTP rejection
+and verification, and the Financial Core Fake's official event through the
+configured consumer on isolated Kafka. The first installment, credit
+exposure and contract activation are durable and single-effect. Duplicate
+payment and Partner Verify return/replay without a second financial or
+completion event. PostgreSQL, Gotenberg and Kafka were disposable.
+
+See the [BNPL operator API](../integration/merchant-commercial-terms-admin.md).
+
+### Working-tree change manifest
+
+Changes are on `feat/person-shared-credit-v1-20261124`, based on
+`b68f0f40f481cfe2b03a22b8642eb69ddc50ebd1`. No stage, commit, push or deploy.
+
+- `cmd/bnpl/bootstrap/development_simulator_development.go` (added)
+- `cmd/bnpl/bootstrap/development_simulator_production.go` (added)
+- `cmd/bnpl/bootstrap/development_simulator_test.go` (added)
+- `cmd/bnpl/bootstrap/lifecycle_test.go` (modified)
+- `cmd/bnpl/bootstrap/permission_contract_test.go` (modified)
+- `cmd/bnpl/bootstrap/repo.go` (modified)
+- `cmd/bnpl/bootstrap/route.go` (modified)
+- `cmd/bnpl/bootstrap/run.go` (modified)
+- `cmd/bnpl/bootstrap/run_shutdown_test.go` (added)
+- `cmd/bnpl/bootstrap/shutdown.go` (modified)
+- `cmd/bnpl/bootstrap/shutdown_test.go` (modified)
+- `cmd/bnpl/bootstrap/usecase.go` (modified)
+- `doc/architecture/policy-maker.md` (modified)
+- `doc/delivery/external-fake-providers.fa.md` (modified)
+- `doc/delivery/external-fake-providers.md` (modified)
+- `doc/development/external-fake-providers.md` (modified)
+- `doc/integration/merchant-commercial-terms-admin.md` (added)
+- `gen/swagger/docs.go` (modified)
+- `gen/swagger/swagger.json` (modified)
+- `gen/swagger/swagger.yaml` (modified)
+- `pkg/adapter/config/development_control.go` (added)
+- `pkg/adapter/config/development_control_test.go` (added)
+- `pkg/adapter/config/external_fake.go` (modified)
+- `pkg/adapter/config/load.go` (modified)
+- `pkg/adapter/config/merchant_terminal.go` (modified)
+- `pkg/adapter/config/runtime.go` (modified)
+- `pkg/adapter/config/validate.go` (modified)
+- `pkg/adapter/db/postgres/invariants/merchant_commercial_terms_integration_test.go` (added)
+- `pkg/adapter/db/postgres/invariants/privilege_integration_test.go` (modified)
+- `pkg/adapter/db/postgres/invariants/privilege_registry.go` (modified)
+- `pkg/adapter/db/postgres/invariants/registry.go` (modified)
+- `pkg/adapter/db/postgres/invariants/registry_test.go` (modified)
+- `pkg/adapter/db/postgres/merchantprofilerp/commercial_terms.go` (added)
+- `pkg/adapter/db/postgres/merchantreferenceversionrp/repo.go` (modified)
+- `pkg/adapter/db/postgres/migrationsrp/000_schema.sql` (modified)
+- `pkg/adapter/db/postgres/migrationsrp/settler.go` (modified)
+- `pkg/adapter/external/financialcorefake/checkout.go` (modified)
+- `pkg/adapter/external/financialcorefake/client.go` (modified)
+- `pkg/adapter/external/financialcorefake/payment_result.go` (added)
+- `pkg/adapter/external/financialcorefake/simulation.go` (added)
+- `pkg/adapter/external/financialcorefake/test_event.go` (deleted)
+- `pkg/adapter/external/notification/fake/client.go` (modified)
+- `pkg/adapter/restful/devcontrol/devcontrol.go` (added)
+- `pkg/adapter/restful/devcontrol/handler.go` (added)
+- `pkg/adapter/restful/devcontrol/handler_test.go` (added)
+- `pkg/adapter/restful/devcontrol/payment.html` (added)
+- `pkg/adapter/restful/devcontrol/payment.js` (added)
+- `pkg/adapter/restful/gin/merchantcommercialtermsrs/merchantcommercialtermsrs.go` (added)
+- `pkg/adapter/restful/gin/merchantcommercialtermsrs/resource.go` (added)
+- `pkg/adapter/restful/gin/merchantcommercialtermsrs/resource_test.go` (added)
+- `pkg/adapter/restful/gin/merchantcommercialtermsrs/serdser.go` (added)
+- `pkg/adapter/restful/gin/routes/options.go` (modified)
+- `pkg/adapter/restful/gin/routes/register.go` (modified)
+- `pkg/adapter/restful/gin/serdser/success_response.go` (modified)
+- `pkg/adapter/restful/i18n/builtin/messages/en-US.yaml` (modified)
+- `pkg/adapter/restful/i18n/builtin/messages/fa-IR.yaml` (modified)
+- `pkg/core/external/merchant/admission.go` (modified)
+- `pkg/core/external/merchant/admission_test.go` (modified)
+- `pkg/core/model/merchant_commercial_terms.go` (added)
+- `pkg/core/permission/catalog_admin_panel.go` (modified)
+- `pkg/core/permission/catalog_test.go` (modified)
+- `pkg/core/repo/merchant_profilerp.go` (modified)
+- `pkg/core/usecase/financialcorepaymentresultuc/checkout.go` (modified)
+- `pkg/core/usecase/financialcorepaymentresultuc/checkout_authority.go` (modified)
+- `pkg/core/usecase/financialcorepaymentresultuc/checkout_authority_test.go` (modified)
+- `pkg/core/usecase/financialcorepaymentresultuc/checkout_identity.go` (added)
+- `pkg/core/usecase/financialcorepaymentresultuc/checkout_identity_test.go` (added)
+- `pkg/core/usecase/financialcorepaymentresultuc/event_fingerprint.go` (modified)
+- `pkg/core/usecase/financialcorepaymentresultuc/installment_authority.go` (modified)
+- `pkg/core/usecase/financialcorepaymentresultuc/process.go` (modified)
+- `pkg/core/usecase/financialcorepaymentresultuc/process_result.go` (modified)
+- `pkg/core/usecase/financialcorepaymentresultuc/recover_payment_status.go` (modified)
+- `pkg/core/usecase/financialcorepaymentresultuc/recover_payment_status_test.go` (added)
+- `pkg/core/usecase/financialcorepaymentresultuc/recovery_inbox_integration_test.go` (added)
+- `pkg/core/usecase/merchantcommercialtermsuc/commands.go` (added)
+- `pkg/core/usecase/merchantcommercialtermsuc/governance_test.go` (added)
+- `pkg/core/usecase/merchantcommercialtermsuc/merchantcommercialtermsuc.go` (added)
+- `pkg/core/usecase/merchantcommercialtermsuc/qualification.go` (added)
+- `pkg/core/usecase/merchantcommercialtermsuc/usecase.go` (added)
+- `pkg/core/usecase/merchanteligibilityuc/financing_version_integration_test.go` (modified)
+- `pkg/core/usecase/merchantterminaluc/fakes_test.go` (modified)
+- `pkg/core/usecase/merchantterminaluc/provision.go` (modified)
+- `pkg/core/usecase/merchantterminaluc/provision_admission_test.go` (modified)
+- `pkg/core/usecase/merchantterminaluc/provision_channel_integration_test.go` (added)
+- `pkg/core/usecase/merchantterminaluc/provision_channel_test.go` (added)
+- `pkg/core/usecase/merchantterminaluc/provision_test.go` (modified)
+- `pkg/core/usecase/merchantterminaluc/retire_test.go` (modified)
+- `pkg/core/usecase/merchantterminaluc/usecase.go` (modified)
+- `scripts/test/lib/api_client.py` (modified)
+- `scripts/test/merchant-terminal/README.md` (modified)
+- `scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh` (modified)
+- `scripts/test/merchant-terminal/terminal_lifecycle_flow.py` (modified)
+- `scripts/test/merchant-terminal/test_terminal_lifecycle_flow.py` (added)
+- `test/e2e/early_payment_event_kafka_test.go` (added)
+- `test/e2e/early_payment_event_test.go` (added)
+- `test/e2e/fake_provider_checkout_recovery_test.go` (added)
+- `test/e2e/fake_provider_checkout_test.go` (modified)
+- `test/e2e/fake_provider_onboarding_test.go` (modified)
+- `test/e2e/fake_provider_partner_checkout_success_test.go` (added)
+- `test/e2e/fake_provider_partner_checkout_test.go` (added)
+- `test/e2e/process_test.go` (modified)
+- `test/e2e/testdata/fake_providers/organizations.yaml` (added)
+
+### Final verification evidence
+
+- Aggregate development suite: 3,946 unit tests passed. The PostgreSQL
+  integration run reported 4,295 passes, with two opt-in load tests skipped.
+  That run still included the subsequently retired one-test optional upgrade.
+  After the removal, the fresh-schema PostgreSQL invariants suite passed
+  113 tests; its one opt-in load test remained skipped.
+- All 141 E2E tests passed with Metrics disabled; development and production
+  builds also passed. The earlier running setup and candidate did not use an
+  operational database, local configuration or live service provider.
+- The four directed production build guards passed. The broader production-tag
+  probe also selected an existing unrelated rate-limit config test; the exact
+  same case and error were reproduced at the pristine branch base. The
+  production dependency graph contains neither the fake adapters nor devcontrol.
+- Full Lint versus the unchanged branch base identified four new diagnostics
+  (wrapped EOF comparison, line length, two embedded selectors) and four
+  resolved baseline diagnostics. After the corrections, all three affected
+  packages passed unit tests and focused Lint showed no new diagnostic
+  relative to baseline (86 inherited findings in those packages, unchanged).
+  Repository-wide Lint is not zero; no checks were disabled.
+- This is local acceptance of the scenario with external providers simulated.
+  Live integrations, actual payment networks and production deployment are
+  out of scope. The browser simulator-to-real-broker route itself was not
+  independently verified; Partner E2E used the authorized test harness
+  and a real disposable Kafka broker.
+- After the Lint fixes on the final working tree, the real unseeded Partner
+  Checkout E2E passed again (39.97 s; package exit 0).

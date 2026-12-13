@@ -20,6 +20,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartneruc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/creditallocationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantcommercialtermsuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
@@ -56,6 +57,9 @@ type RegisterOptions struct {
 	// MerchantEligibility configures merchant financing and purchase channel
 	// eligibility routes. A nil use case registers no routes.
 	MerchantEligibility *merchanteligibilityuc.UseCase
+
+	// MerchantCommercialTerms configures distinct operator command routes.
+	MerchantCommercialTerms *merchantcommercialtermsuc.UseCase
 
 	// Agreement configures administrator, business partner, and agreement
 	// template routes. A nil use case registers no agreement routes.

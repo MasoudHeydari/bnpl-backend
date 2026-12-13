@@ -45,6 +45,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/healthcheckuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentlifecycleuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantcommercialtermsuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
@@ -156,6 +157,9 @@ type UseCases struct {
 	// MerchantEligibility administers per-plan financing and per-channel
 	// purchase channel eligibility of merchants.
 	MerchantEligibility *merchanteligibilityuc.UseCase
+
+	// MerchantCommercialTerms records independent operator proposals and reviews.
+	MerchantCommercialTerms *merchantcommercialtermsuc.UseCase
 
 	// Agreement manages agreement templates, generation, documents, and
 	// signer acceptance.
@@ -830,6 +834,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Pool,
 		a.Repos.MerchantProfile,
 		a.Repos.MerchantOutlet,
+		a.Repos.MerchantPurchaseChannelEligibility,
 		a.Repos.MerchantTerminal,
 		admissionReference,
 		a.Repos.MerchantReferenceVersions,
@@ -1160,6 +1165,25 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct merchant eligibility use case: %w", op, err)
 	}
 
+	merchantCommercialTerms, err := merchantcommercialtermsuc.New(
+		a.Pool,
+		a.Repos.MerchantProfile,
+		a.Repos.MerchantCommercialTerms,
+		a.Repos.Agreement,
+		a.Repos.MerchantPurchaseChannelEligibility,
+		a.Repos.Decision,
+		a.Repos.ManagedPolicy,
+		commandreceiptrp.New(),
+		a.Repos.FinancingPlan,
+		a.Repos.MerchantFinancingEligibility,
+		a.Repos.MerchantReferenceVersions,
+		managedRuntime,
+		a.Infrastructure.Clock,
+	)
+	if err != nil {
+		return UseCases{}, fmt.Errorf("%s: construct merchant commercial terms use case: %w", op, err)
+	}
+
 	return UseCases{
 		OutboxPublisher:                    outboxPublisherUseCase,
 		Health:                             healthUseCase,
@@ -1189,6 +1213,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		BusinessPartnerObligation:          businessPartnerObligationUseCase,
 		MerchantParticipation:              merchantParticipationUseCase,
 		MerchantEligibility:                merchantEligibilityUseCase,
+		MerchantCommercialTerms:            merchantCommercialTerms,
 		Agreement:                          agreementUseCase,
 		MerchantAgreement:                  merchantAgreementAccess,
 		ShortLink:                          shortLinkUseCase,

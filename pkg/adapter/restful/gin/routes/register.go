@@ -18,11 +18,12 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/decisionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/installmentpaymentrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantcommercialtermsrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchanteligibilityrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantsettlementrs"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/paymentlinkrs"
@@ -132,6 +133,7 @@ func Register(
 	)
 	merchantparticipationrs.Register(v1, opts.MerchantParticipation)
 	merchanteligibilityrs.Register(v1, opts.MerchantEligibility)
+	merchantcommercialtermsrs.Register(v1, opts.MerchantCommercialTerms)
 	agreementrs.Register(v1, opts.Agreement, opts.MerchantAgreement)
 	merchantsettlementrs.Register(v1, opts.MerchantSettlement)
 

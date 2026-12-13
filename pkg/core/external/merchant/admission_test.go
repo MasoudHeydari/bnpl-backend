@@ -132,6 +132,7 @@ func TestAdmitTerminalSetupUsesCommercialFactsOnly(t *testing.T) {
 		outletReferenceClient{outlet: admissibleOutlet(merchantID, outletID)},
 		merchantID,
 		outletID,
+		model.OnlinePurchaseChannel,
 	)
 	require.NoError(t, err)
 	require.True(t, evidence.Covers(merchantID, outletID))
@@ -144,6 +145,7 @@ func TestAdmitTerminalSetupUsesCommercialFactsOnly(t *testing.T) {
 		outletReferenceClient{outlet: outlet},
 		merchantID,
 		outletID,
+		model.OnlinePurchaseChannel,
 	)
 	require.ErrorIs(t, err, merchant.ErrTerminalSetupNotAllowed)
 }
@@ -273,7 +275,13 @@ func TestCommercialAdmissionRejectsMalformedOutletWithoutBusinessDenial(t *testi
 			require.ErrorIs(t, err, merchant.ErrProtocolFailure)
 			require.Zero(t, e)
 
-			e, err = merchant.AdmitTerminalSetup(ctx, client, mid, oid)
+			e, err = merchant.AdmitTerminalSetup(
+				ctx,
+				client,
+				mid,
+				oid,
+				model.OnlinePurchaseChannel,
+			)
 			require.ErrorIs(t, err, merchant.ErrProtocolFailure)
 			require.Zero(t, e)
 		})

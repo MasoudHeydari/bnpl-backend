@@ -208,6 +208,16 @@ var (
 		"Submit merchant BNPL participation request on behalf",
 		"Allows an administrator to submit a BNPL participation request on behalf of a merchant (admin proxy submit).",
 	)
+	MerchantCommercialTermsProposeAny = permission(
+		"bnpl:merchantcommercialterms:propose:any",
+		"Propose initial merchant BNPL commercial terms",
+		"Allows an administrator to propose, but never activate, initial terms for an approved merchant.",
+	)
+	MerchantCommercialTermsReviewAny = permission(
+		"bnpl:merchantcommercialterms:review:any",
+		"Review initial merchant BNPL commercial terms",
+		"Allows an independent administrator to approve or reject the exact initial terms proposal.",
+	)
 	MerchantFinancingEligibilitiesReadAny = permission(
 		"bnpl:merchant:financingeligibilities:read:any",
 		"Read any merchant BNPL financing eligibility",
@@ -300,6 +310,8 @@ var adminPanel = []Permission{
 	AuditsReadAny,
 	MerchantParticipationsReadAny,
 	MerchantParticipationsManageAny,
+	MerchantCommercialTermsProposeAny,
+	MerchantCommercialTermsReviewAny,
 	MerchantParticipationsSubmitAny,
 	MerchantFinancingEligibilitiesReadAny,
 	MerchantFinancingEligibilitiesManageAny,

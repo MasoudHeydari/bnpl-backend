@@ -55,6 +55,7 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 			BusinessPartnerObligation:  a.UseCases.BusinessPartnerObligation,
 			MerchantParticipation:      a.UseCases.MerchantParticipation,
 			MerchantEligibility:        a.UseCases.MerchantEligibility,
+			MerchantCommercialTerms:    a.UseCases.MerchantCommercialTerms,
 			Agreement:                  a.UseCases.Agreement,
 			MerchantAgreement:          a.UseCases.MerchantAgreement,
 			MerchantSettlement:         a.UseCases.MerchantSettlementReader,

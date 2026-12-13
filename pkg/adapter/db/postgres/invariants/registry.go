@@ -7,9 +7,17 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:38ffabc81f2fdef427bd519611425bc8e3aaba29aabdef969639c27ada14a88c"
+const MigrationSHA256 = "sha256:e798d7fef8be4aa33a898685590f931dfe946f3e24a1c4ced3fc1f1906212228"
 
 var managed = []Invariant{
+	{
+		Name: "guard_merchant_commercial_terms", Description: "Initial BNPL commercial terms require matching maker and checker evidence and are immutable after issuance.", Owner: "MerchantCommercialTerms",
+		Schema: "bnpl", Table: "merchant_profiles", Trigger: "guard_merchant_commercial_terms",
+		Function: "guard_merchant_commercial_terms", Migration: Migration,
+		Guidance: "Preserve approved commercial terms and restore a missing guard using a reviewed migration.",
+		Code:     "pkg/adapter/db/postgres/merchantprofilerp", EnabledState: "O",
+		TriggerType: 23, FunctionSHA256: "3f458d5e51868d525d12bf9f777c24db657ee23fe39761fd74b0e1199b261bfa",
+	},
 	{
 		Name: "enforce_merchant_payment_link_lifecycle", Description: "Source version identity is immutable and terminal links never reactivate.", Owner: "MerchantPaymentLink",
 		Schema: "bnpl", Table: "merchant_payment_links", Trigger: "enforce_merchant_payment_link_lifecycle",

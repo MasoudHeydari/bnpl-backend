@@ -329,6 +329,10 @@ Existing permissions: `bnpl:policies:read:any`, `manage:any`, `publish:any`,
 authentication context. Reorder uses activate. External services remain outside
 transactions. Reuse the existing private admin routing prefix.
 
+The separate [merchant commercial terms operator API](../integration/merchant-commercial-terms-admin.md)
+uses this private ingress prefix but requires independent proposal and review
+grants. An ordinary Policy Maker grant never authorizes commercial terms.
+
 ## Startup and testing
 
 Start the service and publish/activate valid policies through Admin. Production

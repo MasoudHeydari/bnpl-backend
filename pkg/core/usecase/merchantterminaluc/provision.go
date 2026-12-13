@@ -14,7 +14,7 @@ import (
 )
 
 // errTerminalSetupAdmissionRequired is returned when a new terminal would be
-// created but Merchant Reference terminal_setup_allowed was not confirmed for
+// created but Merchant Reference commercial facts were not confirmed for
 // this attempt. The transaction rolls back; Provision admits outside Tx and
 // retries once. Exact issuance replay never requires current admission.
 var errTerminalSetupAdmissionRequired = errors.New(
@@ -35,13 +35,12 @@ var errTerminalSetupAdmissionRequired = errors.New(
 // violation aborts the PostgreSQL transaction that hit it, so a terminal id
 // collision cannot be retried inside the same one.
 //
-// Admission boundary: only a NEW provisioning requires current Merchant
-// Reference terminal_setup_allowed. An exact replay (and every other outcome
-// that does not create a terminal) never calls Merchant Reference, so a Merchant
-// outage or later revocation cannot make an in-window replay undeliverable.
+// Admission boundary: only new issuance requires an approved BNPL purchase
+// channel and current Merchant Reference evidence for that exact channel.
+// Existing terminals never require a new eligibility read or an external call.
 //
-// Replay and new provisioning are classified under the outlet lock inside the
-// write transaction. When that transaction finds no terminal and admission has
+// The write transaction locks the profile before the outlet and classifies
+// replay or new provisioning. When that transaction finds no terminal and admission has
 // not been performed for this call, it rolls back with
 // errTerminalSetupAdmissionRequired before any write; Provision then admits outside
 // the transaction (never a network call inside a Tx) and retries. Because the
@@ -113,7 +112,7 @@ func (uc *UseCase) Provision(ctx context.Context, input ProvisionInput) (Provisi
 	)
 }
 
-// admitTerminalSetup requires current Merchant Reference terminal_setup_allowed.
+// admitTerminalSetup reads current Merchant Reference commercial facts.
 // It performs a network call and must run outside any transaction.
 func (uc *UseCase) admitTerminalSetup(ctx context.Context, input ProvisionInput) (extmerchant.AdmissionEvidence, error) {
 	const op = "merchantterminaluc.UseCase.admitTerminalSetup"
@@ -123,6 +122,7 @@ func (uc *UseCase) admitTerminalSetup(ctx context.Context, input ProvisionInput)
 		uc.reference,
 		input.ExternalMerchantID,
 		input.ExternalOutletID,
+		input.Channel,
 	)
 	if err != nil {
 		if errors.Is(err, extmerchant.ErrTerminalSetupNotAllowed) {
@@ -158,7 +158,9 @@ func (uc *UseCase) provisionOnce(
 					profileQ := uc.merchantProfile.Tx(tx)
 					outletQ := uc.merchantOutlet.Tx(tx)
 
-					profile, err := profileQ.GetByMerchantID(ctx, input.ExternalMerchantID)
+					// Acquire the same profile fence used by channel eligibility
+					// changes before locking the outlet or terminal.
+					profile, err := profileQ.LockByMerchantID(ctx, input.ExternalMerchantID)
 					if err != nil {
 						if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 							return merchantProfileNotFoundError(err)
@@ -219,20 +221,22 @@ func (uc *UseCase) provisionOnce(
 						return nil
 
 					case cerr.IsCode(err, cerr.CodeResourceNotFound):
+						if !outlet.Status.IsActive() {
+							return terminalSetupNotAllowedError(fmt.Errorf("%s: outlet is not active", op))
+						}
+
+						channelsQ := uc.channels.Tx(tx)
+						err = requireApprovedTerminalChannel(ctx, channelsQ, profile.ID, input.Channel)
+						if err != nil {
+							return err
+						}
+
 						if !terminalAdmission.Covers(input.ExternalMerchantID, input.ExternalOutletID) {
 							return errTerminalSetupAdmissionRequired
 						}
 
-						lockedProfile, err := profileQ.LockByID(ctx, profile.ID)
-						if err != nil {
-							return fmt.Errorf("%s: lock merchant account: %w", op, err)
-						}
-
-						if !lockedProfile.Status.IsActive() {
-							return merchantNotActiveError(fmt.Errorf("%s: merchant account is not active", op))
-						}
-
-						if err := terminalAdmission.RequireCurrent(ctx, uc.versions.Tx(tx)); err != nil {
+						versionsQ := uc.versions.Tx(tx)
+						if err := terminalAdmission.RequireCurrent(ctx, versionsQ); err != nil {
 							return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: verify terminal admission: %w", op, err))
 						}
 
@@ -266,6 +270,33 @@ func (uc *UseCase) provisionOnce(
 	}
 
 	return output, nil
+}
+
+// requireApprovedTerminalChannel reads exact-channel eligibility while the
+// caller holds the merchant profile lock used by eligibility mutations.
+func requireApprovedTerminalChannel(
+	ctx context.Context,
+	channelsQ repo.MerchantPurchaseChannelEligibilityQueryer,
+	profileID model.MerchantProfileID,
+	channel model.PurchaseChannel,
+) error {
+	const op = "merchantterminaluc.requireApprovedTerminalChannel"
+
+	eligibility, err := channelsQ.GetByMerchantAndChannel(ctx, profileID, channel)
+	if err != nil {
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return terminalSetupNotAllowedError(fmt.Errorf("%s: %w", op, err))
+		}
+
+		return fmt.Errorf("%s: load purchase channel eligibility: %w", op, err)
+	}
+
+	if eligibility.MerchantProfileID != profileID ||
+		eligibility.Channel != channel || !eligibility.IsApproved() {
+		return terminalSetupNotAllowedError(fmt.Errorf("%s: terminal channel eligibility is not approved", op))
+	}
+
+	return nil
 }
 
 // replayProvision answers a retry for a merchant that already owns a terminal.

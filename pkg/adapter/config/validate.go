@@ -31,6 +31,10 @@ func (c *Config) Validate() error {
 		return err
 	}
 
+	if _, err := c.DevelopmentControlSettings(); err != nil {
+		return err
+	}
+
 	if err := c.Database.validate(c.Runtime.Environment); err != nil {
 		return err
 	}

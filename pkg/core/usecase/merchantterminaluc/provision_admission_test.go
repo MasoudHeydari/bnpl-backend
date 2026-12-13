@@ -21,6 +21,7 @@ import (
 type recordingReference struct {
 	calls atomic.Int32
 
+	presences            []model.OutletPresence
 	orderPreparationOnly bool
 	mismatchedOutlet     bool
 	err                  error
@@ -53,9 +54,14 @@ func (r *recordingReference) GetOutlet(
 		outletID = model.ExternalOutletID(uuid.New())
 	}
 
+	presences := r.presences
+	if presences == nil {
+		presences = []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual}
+	}
+
 	return extmerchant.OutletRef{
 		AggregateVersion:     1,
-		Presences:            []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
+		Presences:            presences,
 		OutletID:             outletID,
 		MerchantID:           merchantID,
 		Status:               extmerchant.OperationalStatusActive,

@@ -150,9 +150,14 @@ var privileges = []TablePrivilegePolicy{
 	},
 	{
 		Schema: "bnpl", Table: "merchant_profiles", Migration: PrivilegeMigration,
-		Description:   "Versioned Merchant projection, including the verified contracting subject. Merchant and internal identity keys remain read-only.",
-		Operations:    []Operation{SelectOperation, InsertOperation},
-		UpdateColumns: []string{"display_name", "external_subject_id", "status", "commercial_status", "aggregate_version", "reference_sync_after", "updated_at"},
+		Description: "Versioned Merchant projection; separately governed initial BNPL terms are writable only with immutable maker/checker evidence. Identity keys remain read-only.",
+		Operations:  []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{
+			"display_name", "external_subject_id", "status", "commercial_status",
+			"aggregate_version", "reference_sync_after", "updated_at", "funding_models",
+			"settlement_models", "currencies", "risk_tier", "max_amount_minor",
+			"currency", "max_tenure_months", "commercial_terms_approval_id",
+		},
 	},
 	{Schema: "bnpl", Table: "merchant_outlets", Migration: PrivilegeMigration, Description: "BNPL status is independent from commercial_status projected from Merchant Reference.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"display_name", "status", "commercial_status", "presences", "order_preparation_only", "aggregate_version", "updated_at"}},
 	{Schema: "bnpl", Table: "merchant_pos_terminals", Migration: PrivilegeMigration, Description: "Minimal UPDATE(id) compatibility exception for existing SELECT FOR UPDATE; no repository key mutation.", Operations: []Operation{SelectOperation}, UpdateColumns: []string{"id"}},
@@ -317,9 +322,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:38ffabc81f2fdef427bd519611425bc8e3aaba29aabdef969639c27ada14a88c"
+const PrivilegeMigrationSHA256 = "sha256:e798d7fef8be4aa33a898685590f931dfe946f3e24a1c4ced3fc1f1906212228"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:38ffabc81f2fdef427bd519611425bc8e3aaba29aabdef969639c27ada14a88c"
+const PermissionHistoryMigrationSHA256 = "sha256:e798d7fef8be4aa33a898685590f931dfe946f3e24a1c4ced3fc1f1906212228"

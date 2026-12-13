@@ -108,5 +108,15 @@ func (c *Config) NewExternalFinancialCoreFake(clk clock.Clock) (FinancialCoreFak
 		return nil, err
 	}
 
-	return newFinancialCoreFake(c.External.FinancialCore.Fake, clk)
+	settings, err := c.DevelopmentControlSettings()
+	if err != nil {
+		return nil, fmt.Errorf("%s: validate development control: %w", op, err)
+	}
+
+	fake := c.External.FinancialCore.Fake
+	if settings.Enabled {
+		fake.PaymentBaseURL = settings.PaymentBaseURL()
+	}
+
+	return newFinancialCoreFake(fake, clk)
 }

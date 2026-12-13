@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
@@ -32,16 +33,28 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 	}
 
 	var attempt model.PaymentAttempt
+	var contract model.Contract
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		var loadErr error
 		paymentAttemptQ := uc.paymentAttempt.Conn(conn)
-		// TODO(fc-early-payment-result): A Financial Core payment-result event
-		// may arrive before BNPL durably saves the PaymentIntentID returned by
-		// CreateCheckoutPayment. Cover with an E2E that proves temporary
-		// GetByFinancialPaymentIntentID failure does not permanently lose the
-		// event and that retry/ack semantics eventually apply the authoritative
-		// result. Do not change this consumer path merely to satisfy that test.
+		// Keep a missing intent retryable: Financial Core can emit the result
+		// before BNPL durably persists the CreateCheckoutPayment response.
+		// The Kafka consumer leaves the offset uncommitted in that case.
 		attempt, loadErr = paymentAttemptQ.GetByFinancialPaymentIntentID(ctx, paymentIntentID)
+		if loadErr != nil {
+			return loadErr
+		}
+
+		// First reject malformed ownership and source information. An unrelated
+		// inbound contract need not be queried.
+		if attempt.Purpose != model.CheckoutFirstInstallmentFinancialCorePaymentPurpose ||
+			attempt.ContractID.IsZero() || (!input.ContractID.IsZero() && input.ContractID != attempt.ContractID) {
+			return nil
+		}
+
+		contractQ := uc.contract.Conn(conn)
+		contract, loadErr = contractQ.GetByID(ctx, attempt.ContractID)
+
 		return loadErr
 	})
 	if err != nil {
@@ -100,10 +113,31 @@ func (uc *UseCase) resolveAuthoritativeCheckoutResult(
 	// Use the persisted relation for checkout payment-result serialization.
 	// Do not trust the optional contract_id supplied by a Kafka producer.
 	input.ContractID = attempt.ContractID
+	reported := input.reportedCheckoutIdentity()
+	input.checkoutReportedIdentity = &reported
+	identity, identityErr := resolveCheckoutPaymentIdentity(input, attempt, contract)
+	if identityErr == nil {
+		input.applyCheckoutIdentity(identity)
+	}
+
+	// Non-success event hints used to contribute to the v1 envelope hash.
+	// Retain them only there, not in the normalized authoritative result.
+	if status.Status != extcheckoutpayment.SucceededPaymentStatus {
+		input.checkoutReportedMoney = &checkoutReportedMoney{
+			amount:   input.PaidAmountMinor,
+			currency: input.Currency,
+			paidAt:   input.PaidAt,
+		}
+	}
+
+	// Take monetary values only from Financial Core, not the wake-up payload.
+	input.PaidAmountMinor = 0
+	input.Currency = ""
+	input.PaidAt = time.Time{}
 
 	switch status.Status {
 	case extcheckoutpayment.RequiresActionPaymentStatus, extcheckoutpayment.ProcessingPaymentStatus:
-		return ProcessInput{}, fmt.Errorf("%s: Financial Core checkout payment is still %s", op, status.Status)
+		return ProcessInput{}, fmt.Errorf("%s: %w (%s)", op, ErrPaymentStillInFlight, status.Status)
 
 	case extcheckoutpayment.SucceededPaymentStatus:
 		if status.AmountMinor <= 0 {

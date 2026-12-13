@@ -228,6 +228,48 @@ func (c *Client) TakeForRecipient(recipient, templateID string) (notification.Su
 	return message, true
 }
 
+// TakeOTP consumes exactly one matching, unexpired OTP without returning
+// any other notification payload. Ambiguity consumes nothing.
+func (c *Client) TakeOTP(recipient, templateID string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.prune(c.clock.Now())
+
+	var requestID string
+	for id, input := range c.inbox {
+		if input.Recipient != recipient || input.TemplateID != templateID {
+			continue
+		}
+
+		if requestID != "" {
+			return "", false
+		}
+
+		requestID = id
+	}
+
+	input, exists := c.inbox[requestID]
+	if !exists {
+		return "", false
+	}
+
+	code := input.Variables["code"]
+	if len(code) != 6 {
+		return "", false
+	}
+
+	for _, digit := range code {
+		if digit < '0' || digit > '9' {
+			return "", false
+		}
+	}
+
+	delete(c.inbox, requestID)
+
+	return code, true
+}
+
 // Close drops all retained data on local application shutdown.
 func (c *Client) Close() error {
 	c.mu.Lock()

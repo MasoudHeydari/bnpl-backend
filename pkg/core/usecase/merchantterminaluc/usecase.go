@@ -67,6 +67,7 @@ type UseCase struct {
 	pool             repo.Pool
 	merchantProfile  repo.MerchantProfile
 	merchantOutlet   repo.MerchantOutlet
+	channels         repo.MerchantPurchaseChannelEligibility
 	merchantTerminal repo.MerchantTerminal
 	reference        merchant.ReferenceClient
 	versions         repo.MerchantReferenceVersions
@@ -84,6 +85,7 @@ func New(
 	pool repo.Pool,
 	merchantProfile repo.MerchantProfile,
 	merchantOutlet repo.MerchantOutlet,
+	channels repo.MerchantPurchaseChannelEligibility,
 	merchantTerminal repo.MerchantTerminal,
 	reference merchant.ReferenceClient,
 	versions repo.MerchantReferenceVersions,
@@ -104,6 +106,10 @@ func New(
 
 	if merchantOutlet == nil {
 		return nil, fmt.Errorf("%s: merchant outlet repository is required", op)
+	}
+
+	if channels == nil {
+		return nil, fmt.Errorf("%s: merchant purchase channel eligibility repository is required", op)
 	}
 
 	if merchantTerminal == nil {
@@ -139,6 +145,7 @@ func New(
 		pool:             pool,
 		merchantProfile:  merchantProfile,
 		merchantOutlet:   merchantOutlet,
+		channels:         channels,
 		merchantTerminal: merchantTerminal,
 		reference:        reference,
 		versions:         versions,

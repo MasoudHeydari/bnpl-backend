@@ -67,18 +67,127 @@ func configureFakeProviderPayment(t *testing.T, root string, cfg *config.Config)
 	cfg.External.Notification.Fake.Outcome = "accepted"
 }
 
-func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
+type fakeProviderCheckoutFixture struct {
+	ctx             context.Context
+	app             *bootstrap.App
+	db              *pgxpool.Pool
+	fc              *financialcorefake.Client
+	engine          *gin.Engine
+	auth            map[string]string
+	path            string
+	attemptID       model.PaymentAttemptID
+	contractID      model.ContractID
+	paymentIntentID string
+	customerID      model.CustomerID
+}
+
+func confirmSeededFakeProviderCheckout(t *testing.T) fakeProviderCheckoutFixture {
+	t.Helper()
+
 	db := newSeededFakeCheckoutDatabase(t)
 	app := newFakeProviderApp(t, true)
 	onboarded := prepareSeededFakeCheckoutMerchant(t, app, db)
+	ctx := fakeProviderCheckoutContext(t)
+	customer := prepareFakeProviderCheckoutCredit(ctx, t, app, db, onboarded.profile)
+
+	link, err := app.UseCases.MerchantPaymentLink.Create(ctx, merchantpaymentlinkuc.CreateInput{
+		ExternalMerchantID: onboarded.merchant,
+		ExternalOutletID:   onboarded.outlet,
+		OutletScope:        onboarded.scope,
+		IdempotencyKey:     "fake-provider-checkout-link",
+	})
+	require.NoError(t, err)
+
+	engine := newFakeProviderEngine(t, app)
+
+	auth := authHeaders(
+		customer.subjectID,
+		permission.CheckoutSessionsReadSelf.Code,
+		permission.CheckoutSessionsStartSelf.Code,
+	)
+	auth[header.AuthMobileNumber] = fakeProviderCustomerMobile
+	auth["Idempotency-Key"] = "fake-provider-checkout-create"
+	base := "/api/v1/payment/links/"
+	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: base + link.PublicToken + "/checkout/sessions",
+		auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
+	})
+	require.NotEmpty(t, created.Token)
+	path := base + "checkout/sessions/" + created.Token
+	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK,
+		body: fmt.Sprintf(`{"credit_kind":"pay_in_installments","expected_evaluation_generation":%d}`, created.EvaluationGeneration),
+	})
+	require.NotNil(t, selected.Offer)
+	confirmed := confirmFakeProviderCheckout(
+		t,
+		engine,
+		db,
+		auth,
+		created.Token,
+		path,
+		selected.EvaluationGeneration,
+	)
+	require.True(t, confirmed.PaymentRequired)
+	require.NotEmpty(t, confirmed.RedirectURL)
+
+	var (
+		attemptID       model.PaymentAttemptID
+		contractID      model.ContractID
+		contractStatus  model.ContractStatus
+		paymentIntentID string
+		invoiceID       string
+	)
+	err = db.QueryRow(ctx, `
+		SELECT p.id, c.id, c.status, p.financial_payment_intent_id, c.financial_invoice_id
+		FROM bnpl.checkout_sessions AS s
+		JOIN bnpl.contracts AS c ON c.id = s.contract_id
+		JOIN bnpl.payment_attempts AS p ON p.contract_id = c.id
+        JOIN bnpl.customer_profiles AS cp ON cp.id = s.customer_id
+		WHERE s.public_token = $1 AND cp.external_customer_id = $2 AND c.customer_id = $3
+	`, created.Token, customer.externalID, customer.id).Scan(&attemptID, &contractID, &contractStatus, &paymentIntentID, &invoiceID)
+	require.NoError(t, err)
+	require.NotEmpty(t, invoiceID, "an actionable payment needs its own authoritative provider invoice")
+	require.NotEqual(t, model.ActiveContractStatus, contractStatus, "provider redirect is not financial evidence")
+
+	fc, ok := app.External.CheckoutPaymentClient.(*financialcorefake.Client)
+	require.True(t, ok, "expected the runtime fake client")
+	return fakeProviderCheckoutFixture{
+		ctx: ctx, app: app, db: db, fc: fc, engine: engine, auth: auth, path: path,
+		attemptID: attemptID, contractID: contractID, paymentIntentID: paymentIntentID, customerID: customer.id,
+	}
+}
+
+const fakeProviderCustomerMobile = "+989120000001"
+
+type fakeProviderCheckoutCustomer struct {
+	id         model.CustomerID
+	externalID model.ExternalCustomerID
+	subjectID  model.SubjectID
+}
+
+func fakeProviderCheckoutContext(t *testing.T) context.Context {
+	t.Helper()
+
+	return trace.WithTraceID(trace.WithCorrelationID(t.Context(), uuid.NewString()), uuid.NewString())
+}
+
+func prepareFakeProviderCheckoutCredit(
+	ctx context.Context,
+	t *testing.T,
+	app *bootstrap.App,
+	db *pgxpool.Pool,
+	merchantProfileID model.MerchantProfileID,
+) fakeProviderCheckoutCustomer {
+	t.Helper()
+
 	admin := localFakeProviderActor()
 	reviewer := localFakeProviderActor()
 	customerAuth := localFakeProviderActor()
-	const mobile = "+989120000001"
+	const mobile = fakeProviderCustomerMobile
 	const nationalCode = "1000000014"
 	externalCustomer, err := model.ParseExternalCustomerID("8a000001-0000-4000-8000-000000000001")
 	require.NoError(t, err)
-	ctx := trace.WithTraceID(trace.WithCorrelationID(t.Context(), uuid.NewString()), uuid.NewString())
 
 	// Reset removes all configured allocation rules. Establish an explicit
 	// closed public default through the administrative configuration command.
@@ -134,7 +243,7 @@ func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 		reviewer,
 		configuredcheckout.FamilyCode,
 		"merchant_profile",
-		onboarded.profile.String(),
+		merchantProfileID.String(),
 		`{"credit_kind":"pay_in_installments","financing_plan_codes":["pay_in_4_upfront"],"decision_ttl_seconds":1800,"initial_payment_window_seconds":600,"max_financed_amount_minor":90000000,"grace_period_days":3,"reminder_lead_days":3}`,
 	)
 	makeFakeProviderPolicy(
@@ -144,7 +253,7 @@ func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 		reviewer,
 		customerfinancingfee.FamilyCode,
 		"merchant_profile",
-		onboarded.profile.String(),
+		merchantProfileID.String(),
 		`{"first_installment_rate_bps":0,"subsequent_installment_rate_bps":0,"currency":"IRR"}`,
 	)
 	// Stamp every offered installment with an effective real Collections
@@ -201,65 +310,15 @@ func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, assigned.CreditLimit, "credit must come from the governed allocation, not from a fixture")
 
-	link, err := app.UseCases.MerchantPaymentLink.Create(ctx, merchantpaymentlinkuc.CreateInput{
-		ExternalMerchantID: onboarded.merchant,
-		ExternalOutletID:   onboarded.outlet,
-		OutletScope:        onboarded.scope,
-		IdempotencyKey:     "fake-provider-checkout-link",
-	})
-	require.NoError(t, err)
+	return fakeProviderCheckoutCustomer{id: customerID, externalID: externalCustomer, subjectID: customerAuth.SubjectID}
+}
 
-	engine := newFakeProviderEngine(t, app)
-
-	auth := authHeaders(
-		customerAuth.SubjectID,
-		permission.CheckoutSessionsReadSelf.Code,
-		permission.CheckoutSessionsStartSelf.Code,
-	)
-	auth[header.AuthMobileNumber] = mobile
-	auth["Idempotency-Key"] = "fake-provider-checkout-create"
-	base := "/api/v1/payment/links/"
-	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: base + link.PublicToken + "/checkout/sessions",
-		auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
-	})
-	require.NotEmpty(t, created.Token)
-	path := base + "checkout/sessions/" + created.Token
-	selected := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK,
-		body: fmt.Sprintf(`{"credit_kind":"pay_in_installments","expected_evaluation_generation":%d}`, created.EvaluationGeneration),
-	})
-	require.NotNil(t, selected.Offer)
-	confirmed := confirmFakeProviderCheckout(
-		t,
-		engine,
-		db,
-		auth,
-		created.Token,
-		path,
-		selected.EvaluationGeneration,
-	)
-	require.True(t, confirmed.PaymentRequired)
-	require.NotEmpty(t, confirmed.RedirectURL)
-
-	var (
-		attemptID       model.PaymentAttemptID
-		contractID      model.ContractID
-		contractStatus  model.ContractStatus
-		paymentIntentID string
-		invoiceID       string
-	)
-	err = db.QueryRow(ctx, `
-		SELECT p.id, c.id, c.status, p.financial_payment_intent_id, c.financial_invoice_id
-		FROM bnpl.checkout_sessions AS s
-		JOIN bnpl.contracts AS c ON c.id = s.contract_id
-		JOIN bnpl.payment_attempts AS p ON p.contract_id = c.id
-        JOIN bnpl.customer_profiles AS cp ON cp.id = s.customer_id
-		WHERE s.public_token = $1 AND cp.external_customer_id = $2 AND c.customer_id = $3
-	`, created.Token, externalCustomer, customerID).Scan(&attemptID, &contractID, &contractStatus, &paymentIntentID, &invoiceID)
-	require.NoError(t, err)
-	require.NotEmpty(t, invoiceID, "an actionable payment needs its own authoritative provider invoice")
-	require.NotEqual(t, model.ActiveContractStatus, contractStatus, "provider redirect is not financial evidence")
+func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
+	fixture := confirmSeededFakeProviderCheckout(t)
+	ctx, app, db := fixture.ctx, fixture.app, fixture.db
+	attemptID, contractID, paymentIntentID := fixture.attemptID, fixture.contractID, fixture.paymentIntentID
+	fc := fixture.fc
+	var contractStatus model.ContractStatus
 
 	observer := app.UseCases.FinancialCorePaymentResult
 	inFlight, err := observer.RecoverByGetPaymentStatus(
@@ -268,8 +327,6 @@ func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 	)
 	require.ErrorIs(t, err, financialcorepaymentresultuc.ErrPaymentStillInFlight)
 	require.True(t, inFlight.StillInFlight)
-	fc, ok := app.External.CheckoutPaymentClient.(*financialcorefake.Client)
-	require.True(t, ok, "expected the runtime fake client")
 	require.NoError(t, fc.SetCheckoutOutcome(paymentIntentID, checkoutpayment.SucceededPaymentStatus))
 
 	// Deliver the authoritative result through the same configured consumer
@@ -305,8 +362,8 @@ func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
 	require.Equal(t, model.ActiveContractStatus, contractStatus)
 	require.NotNil(t, entitlement)
 	require.NotEmpty(t, *entitlement)
-	finished := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodGet, path: path, auth: auth, status: http.StatusOK,
+	finished := callPaymentLinkAcceptance(t, fixture.engine, paymentLinkAcceptanceRequest{
+		method: http.MethodGet, path: fixture.path, auth: fixture.auth, status: http.StatusOK,
 	})
 	require.Equal(t, model.CompletedCheckoutSessionStatus, finished.Status)
 }
@@ -469,6 +526,12 @@ func newFakeProviderEngine(t *testing.T, app *bootstrap.App) *gin.Engine {
 	require.NoError(t, err)
 	engine := gin.New()
 	engine.Use(middleware.TraceID(tracenoop.New()), middleware.Language(language, resti18n.LocaleENUS))
+	engine.Use(func(c *gin.Context) {
+		c.Next()
+		if c.Writer.Status() >= http.StatusInternalServerError && c.Errors.Last() != nil {
+			t.Logf("%s %s: %v", c.Request.Method, c.FullPath(), c.Errors.Last().Err)
+		}
+	})
 	require.NoError(t, app.RegisterRoutes(engine))
 
 	return engine

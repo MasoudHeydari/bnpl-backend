@@ -228,6 +228,7 @@ func (c *Client) CreateCheckoutPayment(
 	}
 	c.checkouts[input.IdempotencyKey] = entry
 	c.checkoutsByIntent[result.PaymentIntentID] = entry
+	c.checkoutsBySession[result.PaymentSessionID] = entry
 
 	if c.config.CheckoutOutcome == lostResponse {
 		return checkoutpayment.CreateCheckoutPaymentResult{}, lostResponseFailure()

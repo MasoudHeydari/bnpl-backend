@@ -79,7 +79,7 @@ func TestPostgreSQLFinancingEligibilityPinsVersionAndPreservesCommercialHistory(
 	require.NoError(t, err)
 	merchant, profile, admin := model.ExternalMerchantID(uuid.New()), model.MerchantProfileID(uuid.New()), model.SubjectID(uuid.New())
 	_, err = pool.Exec(ctx, `INSERT INTO merchant_profiles(id,external_merchant_id,display_name,status,risk_tier,max_tenure_months,jurisdiction)
-VALUES ($1,$2,'Phase 3 Financing Fixture','pending_review','low',12,'IR')`, profile, merchant)
+VALUES ($1,$2,'Phase 3 Financing Fixture','pending_review','high',0,'IR')`, profile, merchant)
 	require.NoError(t, err)
 
 	code := "phase3_" + strings.ReplaceAll(uuid.NewString(), "-", "")

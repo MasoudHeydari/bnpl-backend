@@ -14,9 +14,18 @@ from . import cli_style
 
 
 class APIClient:
-    def __init__(self, base_url: str, ssl_context: ssl.SSLContext | None) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        ssl_context: ssl.SSLContext | None,
+        *,
+        verbose: bool = True,
+        opener: urllib.request.OpenerDirector | None = None,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.ssl_context = ssl_context
+        self.verbose = verbose
+        self.opener = opener
 
     def request(
         self,
@@ -28,7 +37,7 @@ class APIClient:
         expect_statuses: set[int] | None = None,
         accept_any_status: bool = False,
     ) -> tuple[int, dict[str, Any]]:
-        """Send an HTTP request and print REQUEST/RESPONSE blocks.
+        """Send an HTTP request. Verbose mode prints request and response data.
 
         expect_statuses: when set, status must be one of these (unless
         accept_any_status is true).
@@ -49,11 +58,17 @@ class APIClient:
         if headers:
             req_headers.update(headers)
 
-        cli_style.print_request(method, url, req_headers, body)
+        if self.verbose:
+            cli_style.print_request(method, url, req_headers, body)
 
         request = urllib.request.Request(url, data=payload, headers=req_headers, method=method)
         try:
-            with urllib.request.urlopen(request, context=self.ssl_context, timeout=60) as resp:
+            response = (
+                self.opener.open(request, timeout=60)
+                if self.opener is not None
+                else urllib.request.urlopen(request, context=self.ssl_context, timeout=60)
+            )
+            with response as resp:
                 raw = resp.read().decode("utf-8")
                 status = resp.status
         except urllib.error.HTTPError as err:
@@ -62,33 +77,38 @@ class APIClient:
             if not accept_any_status and (
                 expect_statuses is None or status not in expect_statuses
             ):
-                parsed_err = cli_style.try_parse_json(raw)
-                cli_style.print_response(
-                    method,
-                    url,
-                    status,
-                    parsed_err if parsed_err is not None else raw,
-                    file=sys.stderr,
-                )
+                if self.verbose:
+                    parsed_err = cli_style.try_parse_json(raw)
+                    cli_style.print_response(
+                        method,
+                        url,
+                        status,
+                        parsed_err if parsed_err is not None else raw,
+                        file=sys.stderr,
+                    )
                 print(cli_style.err(f"unexpected HTTP {status}"), file=sys.stderr)
                 raise SystemExit(1) from err
         except urllib.error.URLError as err:
-            print(cli_style.err(f"request failed: {method} {url}: {err}"), file=sys.stderr)
+            message = f"request failed: {method} {url}: {err}" if self.verbose else "gateway request failed"
+            print(cli_style.err(message), file=sys.stderr)
             raise SystemExit(1) from err
 
         try:
             parsed: Any = json.loads(raw) if raw else {}
         except json.JSONDecodeError:
-            cli_style.print_response(method, url, status, raw, file=sys.stderr)
+            if self.verbose:
+                cli_style.print_response(method, url, status, raw, file=sys.stderr)
             print(cli_style.err("response is not JSON"), file=sys.stderr)
             raise SystemExit(1)
 
         if not isinstance(parsed, dict):
-            cli_style.print_response(method, url, status, parsed, file=sys.stderr)
+            if self.verbose:
+                cli_style.print_response(method, url, status, parsed, file=sys.stderr)
             print(cli_style.err("response JSON root must be an object"), file=sys.stderr)
             raise SystemExit(1)
 
-        cli_style.print_response(method, url, status, parsed)
+        if self.verbose:
+            cli_style.print_response(method, url, status, parsed)
 
         if (
             not accept_any_status

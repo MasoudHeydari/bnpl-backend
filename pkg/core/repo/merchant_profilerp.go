@@ -92,3 +92,16 @@ type MerchantProfile interface {
 type MerchantParticipationStatusWriter interface {
 	ChangeParticipationStatus(context.Context, Tx, model.MerchantProfileID, model.MerchantStatus, time.Time) (model.MerchantProfile, error)
 }
+
+// MerchantCommercialTermsWriter issues an active merchant profile's initial terms.
+// The caller must lock the profile and record the checker Decision in the same transaction.
+type MerchantCommercialTermsWriter interface {
+	ProvisionInitialCommercialTerms(
+		ctx context.Context,
+		tx Tx,
+		profileID model.MerchantProfileID,
+		approvalID model.DecisionID,
+		terms model.MerchantCommercialTerms,
+		at time.Time,
+	) (model.MerchantProfile, error)
+}

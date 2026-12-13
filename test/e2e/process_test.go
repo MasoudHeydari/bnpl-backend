@@ -83,7 +83,8 @@ func runTestMain(m *testing.M) (code int) {
 		return 1
 	}
 
-	if err = loadEnv(filepath.Join(root, "test", "e2e", ".env")); err != nil {
+	envFile := envOrDefault("BNPL_E2E_ENV_FILE", filepath.Join(root, "test", "e2e", ".env"))
+	if err = loadEnv(envFile); err != nil {
 		log.Printf("load E2E environment: %v", err)
 		return 1
 	}

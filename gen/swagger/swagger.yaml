@@ -2630,6 +2630,78 @@ definitions:
     x-enum-varnames:
     - CreatePaymentAttemptResultQueued
     - CreatePaymentAttemptResultAlreadyExists
+  merchantcommercialtermsrs.SuccessSchema:
+    properties:
+      data:
+        $ref: '#/definitions/merchantcommercialtermsrs.commandResult'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantcommercialtermsrs.commandResult:
+    properties:
+      decision_id:
+        format: uuid
+        type: string
+      merchant_profile_id:
+        format: uuid
+        type: string
+      proposal_id:
+        format: uuid
+        type: string
+      replayed:
+        type: boolean
+      status:
+        enum:
+        - pending
+        - approved
+        - rejected
+        type: string
+    type: object
+  merchantcommercialtermsrs.proposeRequest:
+    properties:
+      agreement_id:
+        format: uuid
+        type: string
+      channel:
+        enum:
+        - online
+        - pos
+        - payment_link
+        type: string
+      command_id:
+        format: uuid
+        type: string
+      financing_plan_version_id:
+        format: uuid
+        type: string
+      reason:
+        maxLength: 512
+        type: string
+      terms:
+        $ref: '#/definitions/model.MerchantCommercialTerms'
+    required:
+    - agreement_id
+    - channel
+    - command_id
+    - financing_plan_version_id
+    - reason
+    - terms
+    type: object
+  merchantcommercialtermsrs.reviewRequest:
+    properties:
+      approve:
+        type: boolean
+      command_id:
+        format: uuid
+        type: string
+      reason:
+        maxLength: 512
+        type: string
+    required:
+    - approve
+    - command_id
+    - reason
+    type: object
   merchanteligibilityrs.CatalogSuccessSchema:
     properties:
       data:
@@ -4602,6 +4674,29 @@ definitions:
     type: string
     x-enum-varnames:
     - IRJurisdiction
+  model.MerchantCommercialTerms:
+    properties:
+      currencies:
+        items:
+          $ref: '#/definitions/model.Currency'
+        type: array
+      currency:
+        $ref: '#/definitions/model.Currency'
+      funding_models:
+        items:
+          $ref: '#/definitions/model.FundingModel'
+        type: array
+      max_amount_minor:
+        type: integer
+      max_tenure_months:
+        type: integer
+      risk_tier:
+        $ref: '#/definitions/model.RiskTier'
+      settlement_models:
+        items:
+          $ref: '#/definitions/model.SettlementModel'
+        type: array
+    type: object
   model.MerchantCommissionStatus:
     enum:
     - assessed
@@ -4760,6 +4855,16 @@ definitions:
     type: integer
     x-enum-varnames:
     - MaxRateBPS
+  model.RiskTier:
+    enum:
+    - low
+    - medium
+    - high
+    type: string
+    x-enum-varnames:
+    - LowRiskTier
+    - MediumRiskTier
+    - HighRiskTier
   model.SettlementModel:
     enum:
     - direct
@@ -19919,6 +20024,404 @@ paths:
       summary: Validate a hypothetical policy document
       tags:
       - Policy Maker
+  /api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:merchantcommercialterms:propose:any. A pending proposal
+        changes no effective terms.
+      parameters:
+      - description: Trusted administrator subject from Identity
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted authorization context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Gateway permissions
+        example: bnpl:merchantcommercialterms:propose:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Internal BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Optional request trace identifier
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional request identifier
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation identifier
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Commercial terms proposal
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchantcommercialtermsrs.proposeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Exact replay
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/merchantcommercialtermsrs.SuccessSchema'
+        "201":
+          description: Proposal recorded
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/merchantcommercialtermsrs.SuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Propose merchant commercial terms
+      tags:
+      - Merchant Commercial Terms
+  /api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals/{proposal_id}/review:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:merchantcommercialterms:review:any and a different
+        operator in the proposal's tenant and context.
+      parameters:
+      - description: Trusted reviewer subject from Identity
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted authorization context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Gateway permissions
+        example: bnpl:merchantcommercialterms:review:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Internal BNPL merchant profile UUID
+        format: uuid
+        in: path
+        name: merchant_profile_id
+        required: true
+        type: string
+      - description: Internal commercial terms proposal UUID
+        format: uuid
+        in: path
+        name: proposal_id
+        required: true
+        type: string
+      - description: Optional request trace identifier
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional request identifier
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation identifier
+        in: header
+        name: X-Correlation-Id
+        type: string
+      - description: Approval or rejection
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchantcommercialtermsrs.reviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Decision recorded or exact replay returned
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/merchantcommercialtermsrs.SuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Always returned
+              type: string
+            X-Request-Id:
+              description: Always returned
+              type: string
+            X-Trace-Id:
+              description: Always returned
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Review merchant commercial terms
+      tags:
+      - Merchant Commercial Terms
   /api/v1/admin/signingauthorities:
     get:
       description: |-

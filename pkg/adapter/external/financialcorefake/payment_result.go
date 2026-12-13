@@ -1,4 +1,4 @@
-//go:build development && (e2e || integration)
+//go:build development
 
 package financialcorefake
 
@@ -14,10 +14,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-// PublishPaymentResult is an explicit integration-test control. Supply only
-// the harness-owned publisher (an in-process bus or isolated test broker).
-// The test capability is absent from both ordinary development and production
-// builds. Re-publishing the same terminal result has the same event identity.
+// PublishPaymentResult publishes one existing terminal result to a configured
+// development bus. Re-publishing the same terminal result keeps its identity.
+// The HTTP controller only calls this through its session-bound operation.
 func (c *Client) PublishPaymentResult(
 	ctx context.Context,
 	publisher messaging.Publisher,
@@ -27,7 +26,7 @@ func (c *Client) PublishPaymentResult(
 	const op = "financialcorefake.Client.PublishPaymentResult"
 
 	if publisher == nil || strings.TrimSpace(topic) == "" {
-		return fmt.Errorf("%s: harness publisher and topic are required", op)
+		return fmt.Errorf("%s: publisher and topic are required", op)
 	}
 
 	value, err := c.paymentResult(intentID)

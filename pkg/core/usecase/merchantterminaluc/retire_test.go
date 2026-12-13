@@ -91,9 +91,15 @@ func TestRetireRejectsCredentialOfAnotherTerminal(t *testing.T) {
 		ExternalMerchantID: otherMerchant,
 		ExternalOutletID:   otherOutlet,
 		Status:             model.ActiveOutletStatus,
-		Presences:          []model.OutletPresence{model.OutletPresencePhysical},
+		Presences:          []model.OutletPresence{model.OutletPresenceVirtual},
 		Jurisdiction:       model.IRJurisdiction,
 	}
+
+	h.channels.set(model.MerchantPurchaseChannelEligibility{
+		MerchantProfileID: otherProfileID,
+		Channel:           model.OnlinePurchaseChannel,
+		Status:            model.ApprovedEligibilityStatus,
+	})
 
 	other, err := h.uc.Provision(h.ctx, ProvisionInput{
 		ExternalMerchantID: otherMerchant,

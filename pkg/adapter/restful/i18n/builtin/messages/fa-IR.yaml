@@ -403,6 +403,8 @@ success.merchant_participation_reviewed: "درخواست مشارکت به‌ر�
 success.merchant_eligibility_requested: "درخواست صلاحیت ثبت شد."
 success.merchant_eligibility_retrieved: "اطلاعات صلاحیت دریافت شد."
 success.merchant_eligibility_decided: "تصمیم صلاحیت ثبت شد."
+success.merchant_commercial_terms_proposed: "پیشنهاد شرایط تجاری پذیرنده ثبت شد."
+success.merchant_commercial_terms_reviewed: "نتیجهٔ بازبینی مستقل شرایط تجاری پذیرنده ثبت شد."
 success.agreement_retrieved: "اطلاعات قرارداد دریافت شد."
 success.agreement_configured: "اطلاعات قرارداد ثبت شد."
 success.agreement_accepted: "قرارداد پذیرفته شد."

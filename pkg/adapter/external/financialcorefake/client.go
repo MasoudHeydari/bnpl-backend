@@ -62,6 +62,7 @@ type Client struct {
 	entitlementsByID      map[string]*entitlement
 	checkouts             map[string]*checkout
 	checkoutsByIntent     map[string]*checkout
+	checkoutsBySession    map[string]*checkout
 	collections           map[uuid.UUID]*collection
 	collectionsByID       map[string]*collection
 	collectionPrepareKeys map[string]*collection
@@ -148,6 +149,7 @@ func New(config Config, clk clock.Clock) (*Client, error) {
 		entitlementsByID:      make(map[string]*entitlement),
 		checkouts:             make(map[string]*checkout),
 		checkoutsByIntent:     make(map[string]*checkout),
+		checkoutsBySession:    make(map[string]*checkout),
 		collections:           make(map[uuid.UUID]*collection),
 		collectionsByID:       make(map[string]*collection),
 		collectionPrepareKeys: make(map[string]*collection),

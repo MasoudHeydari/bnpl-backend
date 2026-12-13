@@ -59,8 +59,8 @@ onboarding, approval and credit commands separately.
 
 Use `make build-development` and the existing host entrypoint
 (`--config configs/runtime.yaml`) with isolated infrastructure. Do not
-reuse a broker or database reached by non-test consumers. The loopback payment
-base URL is a synthetic redirect address, not a hosted payment UI.
+reuse a broker or database reached by non-test consumers. Without the optional
+control listener, the fake payment base URL is only a synthetic redirect address.
 
 ## Scenarios and controls
 
@@ -86,7 +86,8 @@ base URL is a synthetic redirect address, not a hosted payment UI.
   broker automatically.
 - Notification tests can take one unexpired captured message through the
   process-local adapter only. Use its actual OTP with the normal verifier.
-  There is no debug endpoint, external dispatch, or OTP logging in the fake.
+  There is no external dispatch or OTP logging in the fake. The protected
+  loopback control described below can retrieve the same OTP once.
 - Bot tests inject an inbound message through the existing Manager and can
   drain sent messages from the process-local adapter. No external Telegram or
   Bale account is used when the fake is enabled.
@@ -123,3 +124,143 @@ GOMAXPROCS=2 go test -p 1 -tags 'go_json nomsgpack development e2e' \
   agreement, channel, credit, and checkout checks. The provider redirect
   is not evidence that the first installment was paid. Use the actual
   payment-result consumer and the authoritative query for the terminal outcome.
+
+## Enable the local checkout simulator
+
+The simulator is disabled by default. It requires a Development binary,
+`development` or `test` runtime, both Financial Core and Notification in
+Fake mode, and an isolated Kafka publisher and consumer configured with the
+same payment-results topic. Never point it at a shared development,
+Hamravesh, staging, or production broker. No new topic is necessary.
+
+For a separate sandbox, copy the runtime YAML to a private location and
+set the following under its existing `runtime` mapping. Do **not** change
+your operational `.env`. Use absolute fixture paths in the copied YAML's
+environment because relative paths are resolved beside that YAML.
+
+```yaml
+runtime:
+  environment: ${APP_ENVIRONMENT}
+  development_control:
+    enabled: true
+    listen_address: "${BNPL_DEV_CONTROL_LISTEN}"
+    token: "${BNPL_DEV_CONTROL_TOKEN}"
+```
+
+Generate a fresh 32-byte URL-safe secret for the simulator process, without
+printing it or adding it to a committed file. For example, in the shell
+running the isolated application:
+
+```sh
+set +x
+export BNPL_DEV_CONTROL_LISTEN=127.0.0.1:19081
+export BNPL_DEV_CONTROL_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export EXTERNAL_FINANCIAL_CORE_PROVIDER=fake EXTERNAL_NOTIFICATION_PROVIDER=fake
+export EXTERNAL_NOTIFICATION_FAKE_OUTCOME=accepted
+export EXTERNAL_FINANCIAL_CORE_FAKE_CHECKOUT_OUTCOME=pending
+export MESSAGING_PROVIDER=kafka
+# Set the normal KAFKA_* values to the sandbox broker and matching payment-results topic.
+# Build and start the Development binary with the private runtime configuration.
+make build-development
+CONFIG_FILE="$SANDBOX_RUNTIME_CONFIG" ./build/bin/bnpl-development
+```
+
+The control listener is separate from the business router, Envoy, and public
+Swagger. Its literal loopback address becomes the Fake payment redirect
+origin. Do not reverse-proxy the control listener, attach it to a non-loopback
+address, enable a wildcard CORS origin, or publish a container port from it
+onto another interface. On Linux, if the app and browser are not both on the
+host, use an isolated container with host networking and the same literal
+loopback bind for the control listener. Check that the **business** and
+metrics listeners are also explicitly configured for your isolated sandbox.
+A bridge port publication cannot reach a service bound only to the
+container's own loopback; do not solve that by broadening the bind address.
+
+## Run one Partner Checkout manually
+
+Prerequisites: approved merchant participation, a current signed agreement,
+a published plan, approved channel, commercial terms, eligible customer
+credit, and a terminal issued for the exact outlet and channel. Use the
+existing administration workflow and verified credentials; a reference
+fixture is not permission or approval.
+
+For a new merchant without terms, a BNPL operator submits a proposal for the
+exact internal merchant profile, signed agreement, published plan version,
+and approved channel. A second operator in the same authenticated scope
+reviews it with the separate review grant. See the [commercial terms operator
+API](../integration/merchant-commercial-terms-admin.md) for the routes and
+JSON. Pending or rejected proposals never grant checkout terms; do not seed
+the target merchant to avoid that decision. Register a local test return
+destination through the normal Partner endpoint before creating the session.
+
+1. From a backend client or Postman, call
+   `POST /api/v1/partner/checkout-sessions` with `X-Terminal-Id` and
+   `X-API-Key`. Use the required request fields and matching outlet from the
+   [Partner contract](../integration/partner-checkout.en.md).
+   Keep the same `merchant_order_id` and explicit `idempotency_key` for retries
+   with the same body. Do not give the terminal key to the browser.
+2. Open the returned opaque `checkout_url` from the Merchant frontend.
+   For manual API testing, read the issued public token and use the Hosted
+   `GET /api/v1/checkout-sessions/{token}`, then
+   `PUT /api/v1/checkout-sessions/{token}/selection` for the real credit
+   selection. Use the evaluation generation returned by BNPL. Request an OTP
+   with `POST /api/v1/checkout-sessions/{token}/otp` with
+   `{"evaluation_generation":N}`.
+3. Obtain the actual one-time code from the control process using the
+   fixture's canonical recipient and the configured
+   `CHECKOUT_SESSION_OTP_TEMPLATE_ID`. Submit it normally with
+   `POST /api/v1/checkout-sessions/{token}/confirm`, with
+   `{"evaluation_generation":N,"otp":"<received code>"}`. The control
+   endpoint never verifies an OTP for you or returns the entire notification.
+4. Open the exact payment redirect URL returned by Confirm. In the simulator
+   page enter the development bearer secret and choose success, failure,
+   cancellation, or expiry. The terminal credentials are not used in that
+   page. The fake transitions only the payment session from that URL and
+   publishes the existing wire event on the configured Kafka topic.
+5. Poll the usual Partner Inquiry endpoint. A browser redirect and the
+   simulator's HTTP 202 are not proof that BNPL applied payment. After
+   confirmed `verify_pending`, the Merchant backend calls
+   `POST /api/v1/partner/checkout-sessions/{checkout_session_id}/verify` with the original
+   `merchant_order_id`. Fulfill only once Inquiry shows `completed`.
+
+### Loopback control requests with curl or Postman
+
+Use the control origin only for these requests. Postman users should store
+the bearer in a local, non-shared secret variable and turn off request
+logging, history exports, and cloud sync for sensitive values. The shell
+example avoids putting the secret in curl's argument list. Do not run these
+commands with shell tracing enabled.
+
+```sh
+SIM="http://$BNPL_DEV_CONTROL_LISTEN"
+auth_header() { printf 'Authorization: Bearer %s\n' "$BNPL_DEV_CONTROL_TOKEN"; }
+
+# Call after the normal Hosted OTP request. Pipe to a local consumer rather
+# than writing the OTP to terminal logs or shell history.
+otp=$(
+  auth_header | curl -fsS --noproxy '*' -H @- -H 'Content-Type: application/json' \
+    --data "$(jq -nc --arg recipient "$SYNTHETIC_MOBILE" \
+      --arg template_id "$CHECKOUT_SESSION_OTP_TEMPLATE_ID" '{recipient:$recipient,template_id:$template_id}')" \
+    "$SIM/control/otp" | jq -er .otp
+)
+
+# Submit only to the ordinary Hosted Checkout verifier. The OTP is not a curl argument.
+printf '{"evaluation_generation":%d,"otp":"%s"}' "$GENERATION" "$otp" |
+  curl -fsS --noproxy '*' -H 'Content-Type: application/json' --data-binary @- \
+    "$BNPL_API_BASE/api/v1/checkout-sessions/$HOSTED_TOKEN/confirm"
+unset otp
+
+# Get the fake session UUID from the path of the redirect generated by Confirm.
+auth_header | curl -fsS --noproxy '*' -H @- "$SIM/control/payments/$PAYMENT_SESSION_ID"
+auth_header | curl -fsS --noproxy '*' -H @- -H 'Content-Type: application/json' \
+  --data '{"outcome":"success"}' "$SIM/control/payments/$PAYMENT_SESSION_ID"
+unset otp
+```
+
+The accepted outcome values are `success`, `failure`, `cancel`, and
+`expire`. Repeating exactly the same terminal outcome can retry publication
+with the same event identity. Changing a terminal outcome is rejected.
+Repeated, expired, missing, or ambiguous OTP deliveries return no code.
+Do not store OTPs, terminal credentials, or the control secret in browser
+storage, source control, or shared Postman environments. In-memory Fake
+sessions and messages are lost if the application restarts.

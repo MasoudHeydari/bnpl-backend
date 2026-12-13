@@ -20536,6 +20536,576 @@
                 }
             }
         },
+        "/api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:merchantcommercialterms:propose:any. A pending proposal changes no effective terms.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Commercial Terms"
+                ],
+                "summary": "Propose merchant commercial terms",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted administrator subject from Identity",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted authorization context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchantcommercialterms:propose:any",
+                        "description": "Gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Internal BNPL merchant profile UUID",
+                        "name": "merchant_profile_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional request trace identifier",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional request identifier",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation identifier",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Commercial terms proposal",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/merchantcommercialtermsrs.proposeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Exact replay",
+                        "schema": {
+                            "$ref": "#/definitions/merchantcommercialtermsrs.SuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "Proposal recorded",
+                        "schema": {
+                            "$ref": "#/definitions/merchantcommercialtermsrs.SuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals/{proposal_id}/review": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:merchantcommercialterms:review:any and a different operator in the proposal's tenant and context.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Commercial Terms"
+                ],
+                "summary": "Review merchant commercial terms",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted reviewer subject from Identity",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted authorization context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchantcommercialterms:review:any",
+                        "description": "Gateway permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Internal BNPL merchant profile UUID",
+                        "name": "merchant_profile_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Internal commercial terms proposal UUID",
+                        "name": "proposal_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional request trace identifier",
+                        "name": "X-Trace-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional request identifier",
+                        "name": "X-Request-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional correlation identifier",
+                        "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Approval or rejection",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/merchantcommercialtermsrs.reviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Decision recorded or exact replay returned",
+                        "schema": {
+                            "$ref": "#/definitions/merchantcommercialtermsrs.SuccessSchema"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Always returned"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/signingauthorities": {
             "get": {
                 "security": [
@@ -38337,6 +38907,106 @@
                 "CreatePaymentAttemptResultAlreadyExists"
             ]
         },
+        "merchantcommercialtermsrs.SuccessSchema": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/merchantcommercialtermsrs.commandResult"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "merchantcommercialtermsrs.commandResult": {
+            "type": "object",
+            "properties": {
+                "decision_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "merchant_profile_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "proposal_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "replayed": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "approved",
+                        "rejected"
+                    ]
+                }
+            }
+        },
+        "merchantcommercialtermsrs.proposeRequest": {
+            "type": "object",
+            "required": [
+                "agreement_id",
+                "channel",
+                "command_id",
+                "financing_plan_version_id",
+                "reason",
+                "terms"
+            ],
+            "properties": {
+                "agreement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "channel": {
+                    "type": "string",
+                    "enum": [
+                        "online",
+                        "pos",
+                        "payment_link"
+                    ]
+                },
+                "command_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "financing_plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 512
+                },
+                "terms": {
+                    "$ref": "#/definitions/model.MerchantCommercialTerms"
+                }
+            }
+        },
+        "merchantcommercialtermsrs.reviewRequest": {
+            "type": "object",
+            "required": [
+                "approve",
+                "command_id",
+                "reason"
+            ],
+            "properties": {
+                "approve": {
+                    "type": "boolean"
+                },
+                "command_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 512
+                }
+            }
+        },
         "merchanteligibilityrs.CatalogSuccessSchema": {
             "type": "object",
             "properties": {
@@ -41150,6 +41820,41 @@
                 "IRJurisdiction"
             ]
         },
+        "model.MerchantCommercialTerms": {
+            "type": "object",
+            "properties": {
+                "currencies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.Currency"
+                    }
+                },
+                "currency": {
+                    "$ref": "#/definitions/model.Currency"
+                },
+                "funding_models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.FundingModel"
+                    }
+                },
+                "max_amount_minor": {
+                    "type": "integer"
+                },
+                "max_tenure_months": {
+                    "type": "integer"
+                },
+                "risk_tier": {
+                    "$ref": "#/definitions/model.RiskTier"
+                },
+                "settlement_models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.SettlementModel"
+                    }
+                }
+            }
+        },
         "model.MerchantCommissionStatus": {
             "type": "string",
             "enum": [
@@ -41345,6 +42050,19 @@
             ],
             "x-enum-varnames": [
                 "MaxRateBPS"
+            ]
+        },
+        "model.RiskTier": {
+            "type": "string",
+            "enum": [
+                "low",
+                "medium",
+                "high"
+            ],
+            "x-enum-varnames": [
+                "LowRiskTier",
+                "MediumRiskTier",
+                "HighRiskTier"
             ]
         },
         "model.SettlementModel": {

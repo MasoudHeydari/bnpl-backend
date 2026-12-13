@@ -344,6 +344,20 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.CheckoutSessionsStartSelf,
 		},
 		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/policy/merchant-commercial-terms/merchants/" + uuid.NewString() + "/proposals",
+			SwaggerPath: "/api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals",
+			Permission:  permission.MerchantCommercialTermsProposeAny,
+		},
+		{
+			Method: http.MethodPost,
+			GinPath: "/api/v1/admin/policy/merchant-commercial-terms/merchants/" + uuid.NewString() +
+				"/proposals/" + uuid.NewString() + "/review",
+			SwaggerPath: "/api/v1/admin/policy/merchant-commercial-terms/merchants/" +
+				"{merchant_profile_id}/proposals/{proposal_id}/review",
+			Permission: permission.MerchantCommercialTermsReviewAny,
+		},
+		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/policy/families",
 			SwaggerPath: "/api/v1/admin/policy/families",
@@ -941,6 +955,8 @@ func allEndpointPermissions() []permission.Permission {
 		permission.MerchantFinancingEligibilitiesManageAny,
 		permission.MerchantFinancingEligibilitiesReadMerchant,
 		permission.MerchantFinancingEligibilitiesRequestMerchant,
+		permission.MerchantCommercialTermsProposeAny,
+		permission.MerchantCommercialTermsReviewAny,
 		permission.MerchantParticipationsManageAny,
 		permission.MerchantParticipationsReadAny,
 		permission.MerchantParticipationsReadMerchant,

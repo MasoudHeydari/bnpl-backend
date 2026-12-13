@@ -81,16 +81,21 @@ func AdmitNewCheckout(
 }
 
 // AdmitTerminalSetup fails closed unless Merchant Reference commercial facts
-// permit terminal provisioning for merchantID/outletID (ACTIVE outlet, not
-// order-preparation-only). Same transaction rules as
+// permit terminal provisioning for the requested online or POS channel at
+// an ACTIVE outlet that is not order-preparation-only. Same transaction rules as
 // AdmitNewCheckout: call it outside any database transaction.
 func AdmitTerminalSetup(
 	ctx context.Context,
 	client ReferenceClient,
 	merchantID model.ExternalMerchantID,
 	outletID model.ExternalOutletID,
+	channel model.PurchaseChannel,
 ) (AdmissionEvidence, error) {
 	const op = "merchant.AdmitTerminalSetup"
+
+	if err := model.ValidateMerchantTerminalChannel(channel); err != nil {
+		return AdmissionEvidence{}, fmt.Errorf("%s: invalid terminal channel: %w", op, ErrTerminalSetupNotAllowed)
+	}
 
 	outletRef, commercial, err := readCommercialAdmission(ctx, client, merchantID, outletID, ErrTerminalSetupNotAllowed)
 	if err != nil {
@@ -99,6 +104,10 @@ func AdmitTerminalSetup(
 
 	if outletRef.Status != OperationalStatusActive || outletRef.OrderPreparationOnly {
 		return AdmissionEvidence{}, fmt.Errorf("%s: terminal setup not allowed: %w", op, ErrTerminalSetupNotAllowed)
+	}
+
+	if !outletRef.SupportsChannel(channel) {
+		return AdmissionEvidence{}, fmt.Errorf("%s: terminal channel not supported: %w", op, ErrTerminalSetupNotAllowed)
 	}
 
 	evidence := outletRef.Evidence()

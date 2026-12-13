@@ -123,6 +123,9 @@ type Repos struct {
 	// MerchantProfile stores merchant identities.
 	MerchantProfile repo.MerchantProfile
 
+	// MerchantCommercialTerms issues initial BNPL terms after checker approval.
+	MerchantCommercialTerms repo.MerchantCommercialTermsWriter
+
 	// BusinessPartner stores legal-entity organizations that sponsor
 	// organizational credit.
 	BusinessPartner repo.BusinessPartner
@@ -198,6 +201,8 @@ type Repos struct {
 
 // NewRepos constructs the Postgres repository adapter set used by App.
 func NewRepos() Repos {
+	merchantProfile := merchantprofilerp.New()
+
 	return Repos{
 		Outbox:                             outboxrp.New(),
 		Health:                             healthrp.New(),
@@ -210,7 +215,8 @@ func NewRepos() Repos {
 		CreditAccount:                      creditaccountrp.New(),
 		CreditAllocation:                   creditallocationrp.New(),
 		CreditOwner:                        creditownerrp.New(),
-		MerchantProfile:                    merchantprofilerp.New(),
+		MerchantProfile:                    merchantProfile,
+		MerchantCommercialTerms:            merchantProfile,
 		MerchantFinancingEligibility:       merchantfinancingeligibilityrp.New(),
 		Agreement:                          agreementrp.New(),
 		MerchantCommission:                 merchantcommissionrp.New(),

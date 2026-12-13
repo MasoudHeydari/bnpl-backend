@@ -27,22 +27,39 @@ func (r *Repo) Tx(tx repo.Tx) repo.MerchantReferenceVersionTxQueryer {
 
 type txQueryer struct{ *postgres.Tx }
 
-// OfficialMerchantFloor uses only the official Merchant RPC counter.
-func (q txQueryer) OfficialMerchantFloor(ctx context.Context, merchantID model.ExternalMerchantID) (*int64, error) {
-	const op = "merchantreferenceversionrp.OfficialMerchantFloor"
-	const statement = `
+const officialMerchantFloorSQL = `
 SELECT NULLIF(reference_version, 0) AS reference_version
 FROM merchant_reference_versions
 WHERE aggregate_kind = 'merchant' AND aggregate_id = $1 AND merchant_id = $1`
+
+// OfficialMerchantFloor uses only the official Merchant RPC counter.
+func (q txQueryer) OfficialMerchantFloor(ctx context.Context, merchantID model.ExternalMerchantID) (*int64, error) {
+	return q.readOfficialMerchantFloor(ctx, merchantID, officialMerchantFloorSQL)
+}
+
+// LockOfficialMerchantFloor serializes a commercial write with new official
+// Merchant observations while leaving other shared readers unblocked.
+func (q txQueryer) LockOfficialMerchantFloor(ctx context.Context, merchantID model.ExternalMerchantID) (*int64, error) {
+	return q.readOfficialMerchantFloor(ctx, merchantID, officialMerchantFloorSQL+" FOR SHARE")
+}
+
+func (q txQueryer) readOfficialMerchantFloor(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	statement string,
+) (*int64, error) {
+	const op = "merchantreferenceversionrp.readOfficialMerchantFloor"
+
 	type floorRow struct {
 		Version *int64 `db:"reference_version"`
 	}
-	row, err := postgres.QueryOne[floorRow](ctx, q.Tx, op, statement, merchantID)
-	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return nil, nil
-	}
 
+	row, err := postgres.QueryOne[floorRow](ctx, q.Tx, op, statement, merchantID)
 	if err != nil {
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return nil, nil
+		}
+
 		return nil, fmt.Errorf("%s: read official merchant version: %w", op, err)
 	}
 

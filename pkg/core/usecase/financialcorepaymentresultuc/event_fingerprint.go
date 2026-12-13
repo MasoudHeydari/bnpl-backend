@@ -32,13 +32,28 @@ type canonicalPaymentResultFingerprint struct {
 	FailureCode               string `json:"failure_code,omitempty"`
 }
 
+type checkoutReportedMoney struct {
+	amount   uint64
+	currency model.Currency
+	paidAt   time.Time
+}
+
 func (uc *UseCase) paymentResultPayloadFingerprint(
 	input ProcessInput,
 	purpose model.FinancialCorePaymentPurpose,
 ) (string, error) {
-	const op = "financialcorepaymentresultuc.UseCase.paymentResultPayloadFingerprint"
+	return uc.paymentResultFingerprint(input, purpose, false)
+}
+
+func (uc *UseCase) paymentResultFingerprint(
+	input ProcessInput,
+	purpose model.FinancialCorePaymentPurpose,
+	legacyRecovery bool,
+) (string, error) {
+	const op = "financialcorepaymentresultuc.UseCase.paymentResultFingerprint"
 
 	status := canonicalPaymentStatus(input)
+	identity := input.reportedCheckoutIdentity()
 
 	canonical := canonicalPaymentResultFingerprint{
 		SourceService:             input.SourceService,
@@ -48,10 +63,10 @@ func (uc *UseCase) paymentResultPayloadFingerprint(
 		PaymentPurpose:            string(purpose),
 		SourceType:                input.SourceType,
 		SourceID:                  input.SourceID,
-		InvoiceID:                 input.InvoiceID,
+		InvoiceID:                 identity.invoice,
 		FinancialPaymentIntentID:  input.PaymentIntentID,
-		FinancialPaymentAttemptID: input.PaymentAttemptID,
-		PaymentSessionID:          input.PaymentSessionID,
+		FinancialPaymentAttemptID: identity.attempt,
+		PaymentSessionID:          identity.session,
 		Status:                    status,
 		AmountMinor:               input.PaidAmountMinor,
 		Currency:                  input.Currency.String(),
@@ -65,11 +80,20 @@ func (uc *UseCase) paymentResultPayloadFingerprint(
 		canonical.InstallmentID = input.InstallmentID.String()
 	}
 
-	if !input.PaidAt.IsZero() {
-		canonical.PaidAt = input.PaidAt.UTC().Format(time.RFC3339Nano)
+	paidAt := input.PaidAt
+	if reported := input.checkoutReportedMoney; reported != nil {
+		canonical.AmountMinor = reported.amount
+		canonical.Currency = reported.currency.String()
+		paidAt = reported.paidAt
 	}
 
-	if !input.EventOccurredAt.IsZero() {
+	if !paidAt.IsZero() {
+		canonical.PaidAt = paidAt.UTC().Format(time.RFC3339Nano)
+	}
+
+	// Recovery wake-ups use attempt + generation, not the invocation's clock.
+	// Keep the Financial Core outcome in the fingerprint, but not poll time.
+	if !input.EventOccurredAt.IsZero() && (legacyRecovery || input.EventType != PaymentStatusRecoveryEventType) {
 		canonical.EventOccurredAt = input.EventOccurredAt.UTC().Format(time.RFC3339Nano)
 	}
 
@@ -94,4 +118,69 @@ func (uc *UseCase) paymentResultPayloadFingerprint(
 	}
 
 	return value.String(), nil
+}
+
+// matchesLegacyRecoveryFingerprint recognizes only old BNPL recovery envelopes
+// with all the same command and authoritative result facts. Earlier binaries
+// included the first poll timestamp in the hash; the timestamp survives in
+// the locked inbox payload and is used only for this exact compatibility check.
+func (uc *UseCase) matchesLegacyRecoveryFingerprint(
+	row model.Inbox,
+	input ProcessInput,
+	purpose model.FinancialCorePaymentPurpose,
+) (bool, error) {
+	if input.EventType != PaymentStatusRecoveryEventType ||
+		input.EventVersion != paymentStatusRecoveryEventVersion ||
+		input.SourceService != PaymentStatusRecoverySourceService ||
+		row.EventID != input.EventID || row.EventType != input.EventType ||
+		row.EventVersion != input.EventVersion || row.SourceService != input.SourceService {
+		return false, nil
+	}
+
+	recoveredAt, valid := legacyRecoveryTimestamp(row.Payload, input, purpose)
+	if !valid {
+		return false, nil
+	}
+
+	input.EventOccurredAt = recoveredAt
+	legacy, err := uc.paymentResultFingerprint(input, purpose, true)
+	if err != nil {
+		return false, err
+	}
+
+	return legacy == row.PayloadFingerprint, nil
+}
+
+// legacyRecoveryTimestamp parses candidate legacy evidence. Malformed or
+// unrelated evidence is a non-match, not a transient hashing failure.
+func legacyRecoveryTimestamp(
+	payload []byte,
+	input ProcessInput,
+	purpose model.FinancialCorePaymentPurpose,
+) (time.Time, bool) {
+	var saved struct {
+		EventID          string    `json:"event_id"`
+		EventType        string    `json:"event_type"`
+		PaymentAttemptID string    `json:"payment_attempt_id"`
+		PaymentIntentID  string    `json:"payment_intent_id"`
+		Purpose          string    `json:"purpose"`
+		Generation       int       `json:"recovery_generation"`
+		RecoveredAt      time.Time `json:"recovered_at"`
+	}
+
+	err := json.Unmarshal(payload, &saved)
+	if err != nil {
+		return time.Time{}, false
+	}
+
+	attemptID, err := model.ParsePaymentAttemptID(saved.PaymentAttemptID)
+	if err != nil || attemptID.IsZero() || saved.Generation <= 0 ||
+		paymentStatusRecoveryEventID(attemptID, saved.Generation) != input.EventID ||
+		saved.EventID != input.EventID || saved.EventType != input.EventType ||
+		saved.PaymentIntentID != input.PaymentIntentID || saved.Purpose != string(purpose) ||
+		saved.RecoveredAt.IsZero() {
+		return time.Time{}, false
+	}
+
+	return saved.RecoveredAt, true
 }

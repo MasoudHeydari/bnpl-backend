@@ -65,6 +65,52 @@ func (f fakeMerchantProfileTx) LockByID(_ context.Context, id model.MerchantProf
 	return model.MerchantProfile{}, notFound()
 }
 
+func (f fakeMerchantProfileTx) LockByMerchantID(ctx context.Context, id model.ExternalMerchantID) (model.MerchantProfile, error) {
+	return f.GetByMerchantID(ctx, id)
+}
+
+type terminalChannelKey struct {
+	profile model.MerchantProfileID
+	channel model.PurchaseChannel
+}
+
+type fakeTerminalChannels struct {
+	repo.MerchantPurchaseChannelEligibilityTxQueryer
+	rows  map[terminalChannelKey]model.MerchantPurchaseChannelEligibility
+	err   error
+	reads int
+}
+
+func (f *fakeTerminalChannels) Conn(repo.Conn) repo.MerchantPurchaseChannelEligibilityConnQueryer {
+	panic("terminal channel eligibility is queried under the profile fence")
+}
+
+func (f *fakeTerminalChannels) Tx(repo.Tx) repo.MerchantPurchaseChannelEligibilityTxQueryer {
+	return f
+}
+
+func (f *fakeTerminalChannels) GetByMerchantAndChannel(
+	_ context.Context,
+	profileID model.MerchantProfileID,
+	channel model.PurchaseChannel,
+) (model.MerchantPurchaseChannelEligibility, error) {
+	f.reads++
+	if f.err != nil {
+		return model.MerchantPurchaseChannelEligibility{}, f.err
+	}
+
+	row, exists := f.rows[terminalChannelKey{profileID, channel}]
+	if !exists {
+		return model.MerchantPurchaseChannelEligibility{}, notFound()
+	}
+
+	return row, nil
+}
+
+func (f *fakeTerminalChannels) set(row model.MerchantPurchaseChannelEligibility) {
+	f.rows[terminalChannelKey{row.MerchantProfileID, row.Channel}] = row
+}
+
 // fakeTerminals is an in-memory repo.MerchantTerminal. Conn and Tx share state;
 // the fake does not roll back, which is acceptable because the use case never
 // writes before it can still fail on a path the tests inspect.
@@ -548,7 +594,7 @@ func (allowReference) GetOutlet(_ context.Context, merchantID model.ExternalMerc
 	return extmerchant.OutletRef{
 		OutletID: outletID, MerchantID: merchantID, DisplayName: "test",
 		Status: extmerchant.OperationalStatusActive, AggregateVersion: 1,
-		Presences: []model.OutletPresence{model.OutletPresencePhysical},
+		Presences: []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
 		Versions: extmerchant.ReferenceVersions{
 			MerchantAggregateVersion: 1,
 			OutletAggregateVersion:   1,
@@ -570,6 +616,7 @@ type harness struct {
 	terminals     *fakeTerminals
 	profiles      *fakeMerchantProfiles
 	outlets       *fakeOutlets
+	channels      *fakeTerminalChannels
 	uc            *UseCase
 	merchantID    model.ExternalMerchantID
 	outletID      model.ExternalOutletID
@@ -668,10 +715,20 @@ func newHarness(t *testing.T) *harness {
 	h.outletsRepo.EXPECT().Tx(testifymock.Anything).Return(h.outlets).Maybe()
 	h.outletsRepo.EXPECT().Conn(testifymock.Anything).Return(h.outlets).Maybe()
 
+	h.channels = &fakeTerminalChannels{
+		rows: make(map[terminalChannelKey]model.MerchantPurchaseChannelEligibility),
+	}
+	h.channels.set(model.MerchantPurchaseChannelEligibility{
+		MerchantProfileID: profile.ID,
+		Channel:           model.OnlinePurchaseChannel,
+		Status:            model.ApprovedEligibilityStatus,
+	})
+
 	h.uc, err = New(
 		h.pool,
 		h.profilesRepo,
 		h.outletsRepo,
+		h.channels,
 		h.terminalsRepo,
 		allowReference{},
 		merchantversions.New(),
@@ -687,6 +744,12 @@ func newHarness(t *testing.T) *harness {
 	require.NoError(t, err)
 
 	return h
+}
+
+func (h *harness) channel(channel model.PurchaseChannel) model.MerchantPurchaseChannelEligibility {
+	profile := h.profiles.profiles[h.merchantID]
+
+	return h.channels.rows[terminalChannelKey{profile.ID, channel}]
 }
 
 // advance moves the use case clock forward.

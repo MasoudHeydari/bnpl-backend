@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
-	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -123,9 +122,6 @@ func (uc *UseCase) RecoverByGetPaymentStatus(
 		ContractID:      attempt.ContractID,
 		InstallmentID:   attempt.InstallmentID,
 		PaymentIntentID: paymentIntentID,
-		// Placeholder only — resolveAuthoritative* overwrites from GetPaymentStatus
-		// before any money-state mutation.
-		PaymentStatus:   model.FailedFinancialPaymentResultStatus,
 		EventOccurredAt: now,
 	}
 
@@ -147,8 +143,8 @@ func (uc *UseCase) RecoverByGetPaymentStatus(
 
 	output, err := uc.Process(ctx, processInput)
 	if err != nil {
-		if isPaymentStillInFlightError(err) {
-			return RecoverByGetPaymentStatusOutput{StillInFlight: true}, fmt.Errorf("%w: %w", ErrPaymentStillInFlight, err)
+		if errors.Is(err, ErrPaymentStillInFlight) {
+			return RecoverByGetPaymentStatusOutput{StillInFlight: true}, err
 		}
 
 		return RecoverByGetPaymentStatusOutput{}, err
@@ -156,24 +152,10 @@ func (uc *UseCase) RecoverByGetPaymentStatus(
 
 	return RecoverByGetPaymentStatusOutput{
 		Result:        output.Result,
-		PaymentStatus: processInput.PaymentStatus,
+		PaymentStatus: output.paymentStatus,
 	}, nil
 }
 
 func paymentStatusRecoveryEventID(attemptID model.PaymentAttemptID, generation int) string {
 	return fmt.Sprintf("bnpl.payment_status_recovery:%s:%d", attemptID, generation)
-}
-
-func isPaymentStillInFlightError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	if errors.Is(err, ErrPaymentStillInFlight) {
-		return true
-	}
-
-	msg := err.Error()
-	return strings.Contains(msg, "still "+string(extcheckoutpayment.RequiresActionPaymentStatus)) ||
-		strings.Contains(msg, "still "+string(extcheckoutpayment.ProcessingPaymentStatus))
 }
