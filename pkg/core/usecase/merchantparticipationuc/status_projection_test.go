@@ -19,6 +19,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func TestParticipationStatus_NoProfileOrRequest(t *testing.T) {
@@ -230,6 +231,7 @@ func newStatusReaderTest(t *testing.T) (*UseCase, *mock.Tx) {
 		pool:            pool,
 		merchantProfile: mock.NewMerchantProfile(t),
 		clock:           adapterclock.NewFixed(time.Unix(0, 0), time.UTC),
+		versions:        merchantversions.New(),
 	}, tx
 }
 
@@ -269,9 +271,30 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 		agreementPermission bool
 		wantEffective       bool
 		wantAcceptance      bool
+		floor               int64
 		mutate              func(*model.MerchantProfile, *model.Agreement, *model.Agreement)
 		blocker             string
 	}{
+		{
+			name: "stale against independent official floor", digest: "current", agreementPermission: true, floor: 5,
+			blocker: "MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE",
+		},
+		{
+			name: "caught up same subject", digest: "current", agreementPermission: true, floor: 5,
+			wantEffective: true, wantAcceptance: true,
+			mutate: func(profile *model.MerchantProfile, _, _ *model.Agreement) {
+				profile.AggregateVersion = 5
+			},
+		},
+		{
+			name: "caught up different subject", digest: "current", agreementPermission: true, floor: 5,
+			blocker: "AGREEMENT_CONTRACTING_SUBJECT_MISMATCH",
+			mutate: func(profile *model.MerchantProfile, _, _ *model.Agreement) {
+				profile.AggregateVersion = 5
+				different := model.ExternalSubjectID(uuid.New())
+				profile.ExternalSubjectID = &different
+			},
+		},
 		{name: "acceptance for current document", digest: "current", agreementPermission: true, wantEffective: true, wantAcceptance: true},
 		{name: "old document is not a valid signature", digest: "old", wantAcceptance: true},
 		{
@@ -359,6 +382,16 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 				},
 			}}
 
+			versions := mock.NewMerchantReferenceVersions(t)
+			versionQ := mock.NewMerchantReferenceVersionTxQueryer(t)
+			versions.EXPECT().Tx(tx).Return(versionQ).Once()
+			var floor *int64
+			if tc.floor != 0 {
+				floor = &tc.floor
+			}
+
+			versionQ.EXPECT().OfficialMerchantFloor(testifymock.Anything, profile.ExternalMerchantID).Return(floor, nil).Once()
+			uc.versions = versions
 			uc.agreements = agreements
 			uc.clock = adapterclock.NewFixed(now, time.UTC)
 			uc.statusRead = otherwiseReadyStatusRepositories(t, tx, profile, now)

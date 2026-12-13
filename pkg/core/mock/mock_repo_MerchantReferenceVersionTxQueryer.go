@@ -179,3 +179,71 @@ func (_c *MerchantReferenceVersionTxQueryer_Observe_Call) RunAndReturn(run func(
 	_c.Call.Return(run)
 	return _c
 }
+
+// OfficialMerchantFloor provides a mock function for the type MerchantReferenceVersionTxQueryer
+func (_mock *MerchantReferenceVersionTxQueryer) OfficialMerchantFloor(ctx context.Context, merchantID model.ExternalMerchantID) (*int64, error) {
+	ret := _mock.Called(ctx, merchantID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for OfficialMerchantFloor")
+	}
+
+	var r0 *int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID) (*int64, error)); ok {
+		return returnFunc(ctx, merchantID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID) *int64); ok {
+		r0 = returnFunc(ctx, merchantID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*int64)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID) error); ok {
+		r1 = returnFunc(ctx, merchantID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OfficialMerchantFloor'
+type MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call struct {
+	*mock.Call
+}
+
+// OfficialMerchantFloor is a helper method to define mock.On call
+//   - ctx context.Context
+//   - merchantID model.ExternalMerchantID
+func (_e *MerchantReferenceVersionTxQueryer_Expecter) OfficialMerchantFloor(ctx any, merchantID any) *MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call {
+	return &MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call{Call: _e.mock.On("OfficialMerchantFloor", ctx, merchantID)}
+}
+
+func (_c *MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID)) *MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call) Return(n *int64, err error) *MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID) (*int64, error)) *MerchantReferenceVersionTxQueryer_OfficialMerchantFloor_Call {
+	_c.Call.Return(run)
+	return _c
+}

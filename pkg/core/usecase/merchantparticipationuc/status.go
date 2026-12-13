@@ -286,6 +286,16 @@ func (uc *UseCase) loadAgreementStatus(
 ) error {
 	const op = "merchantparticipationuc.UseCase.loadAgreementStatus"
 
+	versionsQ := uc.versions.Tx(tx)
+	floor, err := versionsQ.OfficialMerchantFloor(ctx, profile.ExternalMerchantID)
+	if err != nil {
+		return fmt.Errorf("%s: load official merchant reference floor: %w", op, err)
+	}
+
+	if floor != nil && profile.AggregateVersion < *floor {
+		out.addBlocker(merchantAttributionStaleBlocker)
+	}
+
 	q := uc.agreements.Tx(tx)
 	at := uc.clock.Now().UTC()
 	head, err := q.FindEffectiveForMerchant(ctx, profile.ID, model.MerchantCooperationAgreementType, at)
@@ -298,7 +308,7 @@ func (uc *UseCase) loadAgreementStatus(
 	}
 
 	if err == nil && head.IsEffectiveAt(at) && head.GoverningSince != nil && strings.TrimSpace(head.DocumentStorageKey) != "" {
-		if blocker := agreementAttributionBlocker(head, profile); blocker != "" {
+		if blocker := agreementAttributionBlocker(head, profile, floor); blocker != "" {
 			out.addBlocker(blocker)
 		} else {
 			acceptances, err := q.ListAcceptances(ctx, head.ID)
@@ -321,7 +331,7 @@ func (uc *UseCase) loadAgreementStatus(
 
 	if len(pending) > 0 {
 		candidate := pending[0]
-		if blocker := agreementAttributionBlocker(candidate, profile); blocker != "" {
+		if blocker := agreementAttributionBlocker(candidate, profile, floor); blocker != "" {
 			out.addBlocker(blocker)
 		} else {
 			out.Agreement.AcceptanceRequired = true
@@ -338,8 +348,10 @@ func (uc *UseCase) loadAgreementStatus(
 	return nil
 }
 
-func agreementAttributionBlocker(agreement model.Agreement, profile model.MerchantProfile) string {
-	err := model.CheckLocalMerchantAgreementAttribution(agreement.PartySnapshot, profile)
+const merchantAttributionStaleBlocker = "MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE"
+
+func agreementAttributionBlocker(agreement model.Agreement, profile model.MerchantProfile, floor *int64) string {
+	err := model.CheckLocalMerchantAgreementAttribution(agreement.PartySnapshot, profile, floor)
 	switch {
 	case err == nil:
 		return ""
@@ -351,7 +363,7 @@ func agreementAttributionBlocker(agreement model.Agreement, profile model.Mercha
 		return "MERCHANT_CONTRACTING_SUBJECT_UNCONFIRMED"
 
 	case errors.Is(err, model.ErrMerchantAgreementLocalReferenceStale):
-		return "MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE"
+		return merchantAttributionStaleBlocker
 
 	default:
 		return "AGREEMENT_LEGAL_ATTRIBUTION_UNCONFIRMED"

@@ -51,9 +51,16 @@ func TestOfficialReferenceVersionAndSubjectProjectionAsRuntimeRole(t *testing.T)
 			floor, err := q.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: id, Version: 99, EventFingerprint: "legacy"})
 			require.NoError(t, err)
 			require.Zero(t, floor)
+			official, err := q.OfficialMerchantFloor(ctx, id)
+			require.NoError(t, err)
+			require.Nil(t, official, "legacy events are not official RPC evidence")
 			floor, err = q.Observe(ctx, ref.VersionObservation())
 			require.NoError(t, err)
 			require.EqualValues(t, 4, floor)
+			official, err = q.OfficialMerchantFloor(ctx, id)
+			require.NoError(t, err)
+			require.NotNil(t, official)
+			require.EqualValues(t, 4, *official)
 			ref.ObservedAt = now.Add(time.Second)
 			_, err = q.Observe(ctx, ref.VersionObservation())
 			require.NoError(t, err)
@@ -91,6 +98,14 @@ func TestOfficialReferenceVersionAndSubjectProjectionAsRuntimeRole(t *testing.T)
 			ref.AggregateVersion = 5
 			_, err = q.Observe(ctx, ref.VersionObservation())
 			require.NoError(t, err)
+			official, err = q.OfficialMerchantFloor(ctx, id)
+			require.NoError(t, err)
+			require.NotNil(t, official)
+			require.EqualValues(t, 5, *official)
+			row, err = profileQ.GetByID(ctx, profile.ID)
+			require.NoError(t, err)
+			require.EqualValues(t, 4, row.AggregateVersion)
+			require.Equal(t, &subject, row.ExternalSubjectID)
 			require.ErrorIs(t, (merchant.AdmissionEvidence{MerchantID: id, OutletID: outletID,
 				Versions: merchant.ReferenceVersions{MerchantAggregateVersion: 4, OutletAggregateVersion: 12},
 			}).RequireCurrent(ctx, q), repo.ErrStaleMerchantReference)
@@ -100,4 +115,60 @@ func TestOfficialReferenceVersionAndSubjectProjectionAsRuntimeRole(t *testing.T)
 		})
 	})
 	require.ErrorIs(t, err, rollback)
+}
+
+func TestOfficialMerchantFloorUsesRepeatableReadSnapshot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	dsn := os.Getenv("COLLECTIONS_RUNTIME_TEST_URL")
+	require.NotEmpty(t, dsn, "run against the disposable PostgreSQL integration database")
+	cfg, err := pgxpool.ParseConfig(dsn)
+	require.NoError(t, err)
+	cfg.ConnConfig.RuntimeParams["search_path"] = "bnpl,pg_catalog"
+	pool, err := postgres.NewPool(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+
+	id := model.ExternalMerchantID(uuid.New())
+	anotherID := model.ExternalMerchantID(uuid.New())
+	versions := merchantreferenceversionrp.New()
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := versions.Tx(tx)
+			floor, err := q.OfficialMerchantFloor(ctx, id)
+			require.NoError(t, err)
+			require.Nil(t, floor)
+			err = pool.Conn(ctx, func(ctx context.Context, writer repo.Conn) error {
+				return writer.Tx(ctx, func(ctx context.Context, writeTx repo.Tx) error {
+					writerQ := versions.Tx(writeTx)
+					_, err := writerQ.Observe(ctx, repo.MerchantReferenceVersion{
+						MerchantID: id, Version: 5, ReferenceFingerprint: "committed after reader snapshot",
+					})
+					return err
+				})
+			})
+			require.NoError(t, err)
+			floor, err = q.OfficialMerchantFloor(ctx, id)
+			require.NoError(t, err)
+			require.Nil(t, floor, "the current snapshot cannot mix in the later commit")
+
+			return nil
+		})
+	})
+	require.NoError(t, err)
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.ReadSnapshot(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := versions.Tx(tx)
+			floor, err := q.OfficialMerchantFloor(ctx, id)
+			require.NoError(t, err)
+			require.NotNil(t, floor)
+			require.EqualValues(t, 5, *floor)
+			floor, err = q.OfficialMerchantFloor(ctx, anotherID)
+			require.NoError(t, err)
+			require.Nil(t, floor, "a different merchant must not inherit the floor")
+
+			return nil
+		})
+	})
+	require.NoError(t, err)
 }

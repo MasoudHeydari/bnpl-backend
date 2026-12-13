@@ -1154,6 +1154,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Repos.Agreement,
 		commandreceiptrp.New(),
 		a.Repos.ManagedPolicy,
+		a.Repos.MerchantReferenceVersions,
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct merchant eligibility use case: %w", op, err)

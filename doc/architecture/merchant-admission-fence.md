@@ -59,3 +59,7 @@ MerchantProfile. A known mismatch with the governing Agreement stops new
 origination; existing obligations and completed replays keep immutable historical
 attribution. See the [provider handoff](../coordination/merchant/reference-v1-contract-register.md)
 for the provisional version assumption and live acceptance boundary.
+
+## Local readiness reads (MO-R06-A)
+
+Catalog and Participation Status read the profile, Agreement and latest durable official Merchant floor in the same read-only PostgreSQL snapshot. Only `reference_version` for the scoped Merchant counts; an event, Outlet or Participation counter is not that floor. A missing official observation preserves local validation without implying live verification. A newer floor distinguishes stale local facts from a confirmed Subject mismatch; it does not revoke authority, change an Agreement or affect obligations. After reconciliation, local attribution may recover for the same Subject without requiring issuance-time and current Merchant versions to match.

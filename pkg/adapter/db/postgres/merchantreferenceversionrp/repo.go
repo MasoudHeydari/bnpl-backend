@@ -27,6 +27,28 @@ func (r *Repo) Tx(tx repo.Tx) repo.MerchantReferenceVersionTxQueryer {
 
 type txQueryer struct{ *postgres.Tx }
 
+// OfficialMerchantFloor uses only the official Merchant RPC counter.
+func (q txQueryer) OfficialMerchantFloor(ctx context.Context, merchantID model.ExternalMerchantID) (*int64, error) {
+	const op = "merchantreferenceversionrp.OfficialMerchantFloor"
+	const statement = `
+SELECT NULLIF(reference_version, 0) AS reference_version
+FROM merchant_reference_versions
+WHERE aggregate_kind = 'merchant' AND aggregate_id = $1 AND merchant_id = $1`
+	type floorRow struct {
+		Version *int64 `db:"reference_version"`
+	}
+	row, err := postgres.QueryOne[floorRow](ctx, q.Tx, op, statement, merchantID)
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("%s: read official merchant version: %w", op, err)
+	}
+
+	return row.Version, nil
+}
+
 // Observe locks one aggregate and preserves its newest reference and event evidence.
 func (q txQueryer) Observe(ctx context.Context, observation repo.MerchantReferenceVersion) (int64, error) {
 	const op = "merchantreferenceversionrp.Observe"

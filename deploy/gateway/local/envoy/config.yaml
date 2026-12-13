@@ -54,6 +54,15 @@ static_resources:
                 path_with_escaped_slashes_action: REJECT_REQUEST
                 access_log:
                   - name: envoy.access_loggers.stdout
+                    filter:
+                      metadata_filter:
+                        matcher:
+                          filter: bnpl.safe_access_log
+                          path:
+                            - key: general
+                          value:
+                            bool_match: true
+                        match_if_key_not_found: false
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
                       log_format:
@@ -64,28 +73,10 @@ static_resources:
                           method: "%REQ(:METHOD)%"
                           path: "%DYNAMIC_METADATA(bnpl.safe_access_log:path)%"
                           protocol: "%PROTOCOL%"
-                          authority: "%REQ(:AUTHORITY)%"
                           scheme: "%REQ(:SCHEME)%"
 
-                          origin: "%REQ(ORIGIN)%"
-                          access_control_request_method: "%REQ(ACCESS-CONTROL-REQUEST-METHOD)%"
-                          access_control_request_headers: "%REQ(ACCESS-CONTROL-REQUEST-HEADERS)%"
-
-                          # Request headers useful for debugging
-                          host: "%REQ(HOST)%"
-                          accept: "%REQ(ACCEPT)%"
-                          accept_language: "%REQ(ACCEPT-LANGUAGE)%"
-                          content_length: "%REQ(CONTENT-LENGTH)%"
-                          x_forwarded_proto: "%REQ(X-FORWARDED-PROTO)%"
-
-                          # CORS response
-                          access_control_allow_origin: "%RESP(ACCESS-CONTROL-ALLOW-ORIGIN)%"
-                          access_control_allow_methods: "%RESP(ACCESS-CONTROL-ALLOW-METHODS)%"
-                          access_control_allow_headers: "%RESP(ACCESS-CONTROL-ALLOW-HEADERS)%"
-                          access_control_allow_credentials: "%RESP(ACCESS-CONTROL-ALLOW-CREDENTIALS)%"
 
                           # TLS / connection
-                          requested_server_name: "%REQUESTED_SERVER_NAME%"
                           downstream_tls_version: "%DOWNSTREAM_TLS_VERSION%"
                           downstream_tls_cipher: "%DOWNSTREAM_TLS_CIPHER%"
 
@@ -94,13 +85,7 @@ static_resources:
                           trace_id: "%REQ(X-TRACE-ID)%"
                           correlation_id: "%REQ(X-CORRELATION-ID)%"
 
-                          # Authentication context
-                          auth_subject_id: "%REQ(X-AUTH-SUBJECT-ID)%"
-                          auth_tenant_id: "%REQ(X-AUTH-TENANT-ID)%"
-
                           # Client information
-                          user_agent: "%REQ(USER-AGENT)%"
-                          forwarded_for: "%REQ(X-FORWARDED-FOR)%"
                           downstream_remote_address: "%DOWNSTREAM_REMOTE_ADDRESS%"
                           downstream_direct_remote_address: "%DOWNSTREAM_DIRECT_REMOTE_ADDRESS%"
                           downstream_local_address: "%DOWNSTREAM_LOCAL_ADDRESS%"
@@ -140,11 +125,32 @@ static_resources:
 
                           # Useful response/request headers
                           upstream_service_time_ms: "%RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)%"
-                          content_type: "%RESP(CONTENT-TYPE)%"
 
                           # Connection / stream identifiers
                           connection_id: "%CONNECTION_ID%"
                           stream_id: "%STREAM_ID%"
+                  - name: envoy.access_loggers.stdout
+                    filter:
+                      metadata_filter:
+                        matcher:
+                          filter: bnpl.safe_access_log
+                          path:
+                            - key: general
+                          value:
+                            bool_match: false
+                        match_if_key_not_found: true
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          timestamp: "%START_TIME%"
+                          method: "%REQ(:METHOD)%"
+                          route_name: "%ROUTE_NAME%"
+                          upstream_cluster: "%UPSTREAM_CLUSTER%"
+                          response_code: "%RESPONSE_CODE%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          duration_ms: "%DURATION%"
+                          response_flags: "%RESPONSE_FLAGS%"
 
                 route_config:
                   name: platform_gateway_routes
@@ -911,25 +917,100 @@ static_resources:
                             return string.match(bare, "^/api/v%d+/customer%-credit") ~= nil
                           end
 
-                          -- Log a query-free path, never the raw request URI or Referer.
-                          -- If a preceding filter rejects the request, this field is absent.
+                          -- Access logs contain only fixed route labels, never request-derived suffixes.
+                          local access_log_exact_paths = {
+                            ["/healthz"] = true,
+                            ["/healthz/live"] = true,
+                            ["/healthz/ready"] = true,
+                            ["/swagger/auth-api.yaml"] = true,
+                            ["/identity/swagger/auth-api.yaml"] = true,
+                            ["/identity/swagger"] = true,
+                            ["/identity/openapi"] = true,
+                            ["/.well-known/jwks.json"] = true,
+                            ["/api/v1/admin/agreements/generate"] = true,
+                          }
+
+                          local access_log_route_families = {
+                            "/api/v1/admin/merchant/purchasechanneleligibilities",
+                            "/api/v1/admin/merchant/financingeligibilities",
+                            "/api/v1/admin/merchant/participations",
+                            "/api/v1/admin/signingauthorities",
+                            "/api/v1/admin/agreementtemplates",
+                            "/api/v1/admin/business/partners",
+                            "/api/v1/admin/agreements",
+                            "/api/v1/admin/policies",
+                            "/api/v1/admin/policy",
+                            "/api/v1/customer-credit",
+                            "/api/v1/repayment-batches",
+                            "/api/v1/payout-destinations",
+                            "/api/v1/installments",
+                            "/api/v1/contracts",
+                            "/api/v1/payments",
+                            "/api/v1/partner",
+                            "/api/v1/merchant",
+                            "/bnpl/swagger",
+                            "/merchant/swagger",
+                            "/geography/countries",
+                          }
+
+                          local function access_log_has_prefix(path, prefix)
+                            return path == prefix or string.sub(path, 1, #prefix + 1) == prefix .. "/"
+                          end
+
                           local function set_safe_access_log_path(request_handle, headers)
                             local path = string.match(headers:get(":path") or "", "^[^?]*")
-                            if path == nil then
-                              return
-                            end
-
                             path = string.gsub(path, "%%(%x%x)", function(byte)
                               return string.char(tonumber(byte, 16))
                             end)
-                            if string.find(path, "/payment/links", 1, true) ~= nil
-                                or string.find(path, "/mpl_", 1, true) ~= nil then
-                              path = "/payment/links/[REDACTED]"
-                            elseif string.find(path, "/cs_", 1, true) ~= nil then
-                              path = "/checkout-sessions/[REDACTED]"
+                            local host = string.lower(headers:get(":authority") or "")
+                            host = string.gsub(host, ":%d+$", "")
+
+                            local metadata = request_handle:streamInfo():dynamicMetadata()
+                            -- Unknown/ambiguous targets and pre-Lua rejections use the reduced logger.
+                            if string.sub(path, 1, 1) ~= "/" or string.find(path, "[%%?#%c\\]")
+                                or string.find(path, "//", 1, true) or string.find(path, "/./", 1, true)
+                                or string.find(path, "/../", 1, true) or string.match(path, "/%.%.?$") then
+                              return
                             end
 
-                            request_handle:streamInfo():dynamicMetadata():set("bnpl.safe_access_log", "path", path)
+                            local label = nil
+                            if host == "dpay.ir" then
+                              label = "/s/[REDACTED]"
+                            elseif access_log_has_prefix(path, "/oidc")
+                                or access_log_has_prefix(path, "/merchants/onboarding")
+                                or access_log_has_prefix(path, "/api/v1/payment-sessions")
+                                or access_log_has_prefix(path, "/api/v1/payment-callbacks") then
+                              return
+                            else
+                              local family = string.match(path, "^/api/v%d+/([^/]+)")
+                              if family == "merchant-onboarding" or family == "merchant-guest"
+                                  or family == "merchant-signup" or family == "auth"
+                                  or family == "subjects" or family == "sessions" or family == "memberships" then
+                                return
+                              end
+
+                              if string.find(path, "/payment/links", 1, true)
+                                  or string.find(path, "/mpl_", 1, true) then
+                                label = "/payment/links/[REDACTED]"
+                              elseif string.find(path, "/checkout-sessions", 1, true)
+                                  or string.find(path, "/cs_", 1, true) then
+                                label = "/checkout-sessions/[REDACTED]"
+                              elseif access_log_exact_paths[path] then
+                                label = path
+                              else
+                                for _, prefix in ipairs(access_log_route_families) do
+                                  if access_log_has_prefix(path, prefix) then
+                                    label = path == prefix and prefix or prefix .. "/[REDACTED]"
+                                    break
+                                  end
+                                end
+                              end
+                            end
+
+                            if label ~= nil then
+                              metadata:set("bnpl.safe_access_log", "path", label)
+                              metadata:set("bnpl.safe_access_log", "general", true)
+                            end
                           end
 
                           function envoy_on_request(request_handle)

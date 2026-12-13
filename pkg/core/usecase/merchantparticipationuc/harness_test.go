@@ -591,6 +591,10 @@ type fakeReferenceVersions struct {
 }
 
 func (f *fakeReferenceVersions) Tx(repo.Tx) repo.MerchantReferenceVersionTxQueryer { return f }
+func (*fakeReferenceVersions) OfficialMerchantFloor(context.Context, model.ExternalMerchantID) (*int64, error) {
+	return nil, nil
+}
+
 func (*fakeReferenceVersions) Observe(_ context.Context, row repo.MerchantReferenceVersion) (int64, error) {
 	return row.Version, nil
 }

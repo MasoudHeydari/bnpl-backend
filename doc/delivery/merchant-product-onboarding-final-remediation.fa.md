@@ -28,3 +28,43 @@
 - **فرمت، قرارداد و Lint:** کنترل فرمت و فاصله‌ها پاس شد. خروجی بازتولید Swagger با فایل‌ها برابر است و Proto و خروجی‌های تولیدشده تغییر نکردند. Lint با تنظیمات، تگ‌ها و مسیر یکسان: ۱٬۵۲۹ ایراد پایه ← ۱٬۵۲۹ ایراد در نسخهٔ نهایی؛ **صفر ایراد جدید یا بدون همتای پایه**. کد خروج خام Lint در هر دو ۱ است چون ایرادهای قدیمی باقی‌اند. نتیجهٔ اجرای ناقص نخست کنار گذاشته شد؛ هیچ Linter یا قاعده‌ای تغییر نکرد.
 - **نتایج اولیهٔ جایگزین‌شده:** اجرای اول دو مغایرت checksum رجیستر اسکیما و یک fixtureِ پاسخ ناقص به‌جای رد تجاری را پیدا کرد. علت‌ها برطرف شدند. در آزمون انتظار قفل نیز اتصال ناظر از اتصال قفل‌دار جدا شد. در یک اجرای میانی، آزمون تازهٔ نسخهٔ صفر Catalog با کد پیش از اصلاح اجرا شد و شکست خورد؛ آزمون روی کد فعلی در محیط جداگانه پاس شد. نتایج اولیه در آمار موفقیت نهایی شمرده نشده‌اند.
 - **ابزارها:** Go 1.26.2، gotestsum 1.13.0، golangci-lint 2.12.2 و Git 2.43.0. این تحویل شامل Stage، Commit، Push، استقرار یا پذیرش بیرونی نیست.
+
+## پیگیری MO-R06-A: اثر نسخهٔ رسمی ثبت‌شده بر آمادگی محلی
+
+- **HEAD آغاز:** `0929a20d1a061ee8e9579d705b70a786632d81e7`. ارقام بخش قبل تاریخی‌اند؛ شواهد زیر مربوط به این اصلاح‌اند.
+- **علت و اصلاح:** ممکن بود توافق‌نامه با پروفایل قدیمی هم‌خوان باشد، در حالی که نسخهٔ رسمیِ تازه‌تر قبلاً در BNPL ثبت شده بود. Catalog و Participation Status، `reference_version` همان پذیرنده را در snapshot ثابت و فقط‌خواندنیِ PostgreSQL کنار پروفایل و توافق‌نامه می‌خوانند. نبودِ مشاهده با برابر بودن نسخه یکی نیست و تأیید زنده محسوب نمی‌شود. نسخهٔ رویداد قدیمی، شعبه و مشارکت دخالت ندارند.
+- **رفتار:** برای پروفایل عقب‌مانده، آمادگی، مؤثر بودن توافق‌نامه و `enabled` خاموش‌اند و اقدام پذیرش سند در انتظار معرفی نمی‌شود. کد `MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE` به‌معنای عقب‌ماندن پروفایل است، نه تغییر قطعی طرف قرارداد. بعد از همگام‌سازی با Subject یکسان و برقرار بودن سایر شروط، آمادگی برمی‌گردد؛ Subject متفاوت همچنان مانع است. هیچ RPC یا نوشتنی در این مسیر انجام نمی‌شود. تأیید قبلی طرح، دسترسی‌ها، کشف اولیه، تعهدات و سابقه تغییر نمی‌کنند؛ تسویه `unknown` می‌ماند.
+- **فایل‌ها:** قاعدهٔ مدل، مخزن نسخه و خوانندهٔ PostgreSQL، دو مسیر خواندن، تزریق وابستگی Eligibility، آزمون‌ها و یک ماک بازتولیدشدهٔ Go. پرونده‌های هماهنگی Merchant، Identity و Frontend و راهنماهای معماری و فرانت هم به‌روز شدند. Proto رسمی و کلاینت‌های تولیدشده تغییر نکردند. خروجی بازتولید Swagger با فایل‌های مبنا یکسان بود.
+- **SHA-256 نسخهٔ دقیق آزمون:** `1c98c67939bac6d40293c69516219f7b0ba515af4fe23bbabf0fc317e571d5c3`؛ فهرست مرتب فایل‌های Go تغییرکرده مطابق شیوهٔ بخش قبل.
+- **آزمون:** `make test-all` کد خروج صفر: ۳٬۷۲۶ واحد و ۴٬۰۶۹ یکپارچه پاس، ۲ آزمون بار اختیاری اجرا نشد، بدون شکست. `make test-e2e` کد خروج صفر: ۱۳۴ سرتاسری پاس. Build توسعه و تولید، کنترل فرمت و فاصله‌ها و Race مرتبط در Go و PostgreSQL موفق‌اند. در PostgreSQL واقعی با نقش Runtime ثابت شد که مشاهدهٔ تازه می‌تواند جدا از پروفایل ثبت شود؛ هر دو نما بین حالت‌های قدیمی، همگام و مغایرت Subject درست تفکیک می‌کنند و مشاهدهٔ تازه‌تر وارد snapshot باز نمی‌شود.
+- **Lint:** اجرای کامل هم‌شرط، ۱٬۵۰۱ ایراد پایه در برابر ۱٬۵۰۱ ایراد نسخهٔ نهایی؛ صفر ایراد جدید یا بدون همتای پایه؛ Lint مستقلِ خطوط تغییرکرده هم با کد خروج صفر پاس شد. ایرادهای قدیمی باقی‌اند. پیکربندی، قواعد و استثناهای Lint تغییر نکردند.
+- **مرز تحویل:** آمادهٔ بازبینی مستقل نهایی در دامنهٔ داخلی؛ نه تأیید بازبینی و نه آمادگی انتشار. تأیید برداشت از نسخهٔ Merchant، تثبیت دوجانبه، پیاده‌سازی ارائه‌دهنده، اختیار امضای منتسب به Subject، تسویه، مقصد پرداخت و اتصال زنده بازند. مرحلهٔ ۴، Stage، Commit، Push، استقرار یا تماس با تیم‌ها انجام نشد.
+
+### فایل‌های تغییرکرده
+
+- `cmd/bnpl/bootstrap/usecase.go`
+- `doc/architecture/merchant-admission-fence.fa.md`
+- `doc/architecture/merchant-admission-fence.md`
+- `doc/coordination/frontend/README.md`
+- `doc/coordination/identity/README.md`
+- `doc/coordination/merchant/README.md`
+- `doc/delivery/merchant-product-onboarding-final-remediation.fa.md`
+- `doc/delivery/merchant-product-onboarding-final-remediation.md`
+- `doc/frontend/bnpl-frontend.en.md`
+- `doc/frontend/bnpl-frontend.fa.md`
+- `pkg/adapter/db/postgres/commandreceiptrp/phase3_merchant_integration_test.go`
+- `pkg/adapter/db/postgres/merchantreferenceversionrp/official_reference_integration_test.go`
+- `pkg/adapter/db/postgres/merchantreferenceversionrp/repo.go`
+- `pkg/core/mock/mock_repo_MerchantReferenceVersionTxQueryer.go`
+- `pkg/core/model/agreement_local_attribution.go`
+- `pkg/core/model/agreement_local_attribution_test.go`
+- `pkg/core/repo/merchant_reference_versions.go`
+- `pkg/core/usecase/merchanteligibilityuc/catalog.go`
+- `pkg/core/usecase/merchanteligibilityuc/financing_version_integration_test.go`
+- `pkg/core/usecase/merchanteligibilityuc/harness_test.go`
+- `pkg/core/usecase/merchanteligibilityuc/usecase.go`
+- `pkg/core/usecase/merchanteligibilityuc/usecase_test.go`
+- `pkg/core/usecase/merchantparticipationuc/harness_test.go`
+- `pkg/core/usecase/merchantparticipationuc/status.go`
+- `pkg/core/usecase/merchantparticipationuc/status_projection_test.go`
+- `test/support/merchantversions/merchantversions.go`

@@ -18,6 +18,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 func TestNewRequiresDependencies(t *testing.T) {
@@ -35,6 +36,7 @@ func TestNewRequiresDependencies(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		merchantversions.New(),
 	)
 	require.ErrorContains(t, err, "pool is required")
 }
@@ -87,6 +89,7 @@ func TestNewRequiresCommercialEvidenceRepositories(t *testing.T) {
 				tc.agreements,
 				tc.receipts,
 				tc.evidence,
+				merchantversions.New(),
 			)
 			if tc.want != "" {
 				require.ErrorContains(t, err, tc.want)
@@ -818,6 +821,14 @@ func TestFinancingCatalogRequiresAcceptedGoverningAgreementForEnabled(t *testing
 	list(false)
 	agreements.acceptances[0].DocumentSHA256 = agreements.agreement.DocumentSHA256
 	list(true)
+
+	_, err = h.versions.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: merchant, Version: 99, EventFingerprint: "legacy"})
+	require.NoError(t, err)
+	list(true)
+
+	_, err = h.versions.Observe(ctx, repo.MerchantReferenceVersion{MerchantID: merchant, Version: 5, ReferenceFingerprint: "official"})
+	require.NoError(t, err)
+	list(false)
 
 	profile.AggregateVersion = 0
 	list(false)

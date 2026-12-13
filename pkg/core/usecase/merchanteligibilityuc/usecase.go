@@ -19,6 +19,7 @@ type UseCase struct {
 	fingerprintHasher fingerprint.Hasher
 	clock             clock.Clock
 	agreements        repo.Agreement
+	versions          repo.MerchantReferenceVersions
 	commandReceipts   repo.CommandReceipts
 	evidence          repo.ManagedPolicy
 }
@@ -36,6 +37,7 @@ func New(
 	agreements repo.Agreement,
 	commandReceipts repo.CommandReceipts,
 	managed repo.ManagedPolicy,
+	versions repo.MerchantReferenceVersions,
 ) (*UseCase, error) {
 	const op = "merchanteligibilityuc.New"
 
@@ -83,7 +85,12 @@ func New(
 		return nil, fmt.Errorf("%s: managed policy repository is required", op)
 	}
 
+	if versions == nil {
+		return nil, fmt.Errorf("%s: merchant reference versions repository is required", op)
+	}
+
 	return &UseCase{
+		versions:          versions,
 		agreements:        agreements,
 		evidence:          managed,
 		commandReceipts:   commandReceipts,

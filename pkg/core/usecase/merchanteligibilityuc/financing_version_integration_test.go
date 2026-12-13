@@ -23,6 +23,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantfinancingeligibilityrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpurchasechanneleligibilityrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -73,6 +74,7 @@ func TestPostgreSQLFinancingEligibilityPinsVersionAndPreservesCommercialHistory(
 		agreementrp.New(),
 		commandreceiptrp.New(),
 		managedpolicyrp.New(),
+		merchantreferenceversionrp.New(),
 	)
 	require.NoError(t, err)
 	merchant, profile, admin := model.ExternalMerchantID(uuid.New()), model.MerchantProfileID(uuid.New()), model.SubjectID(uuid.New())

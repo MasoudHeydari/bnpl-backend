@@ -133,8 +133,18 @@ func (uc *UseCase) catalogLocalReady(ctx context.Context, tx repo.Tx, profile mo
 	}
 
 	if !agreement.IsEffectiveAt(at) || agreement.GoverningSince == nil ||
-		strings.TrimSpace(agreement.DocumentStorageKey) == "" ||
-		!model.HasLocalMerchantAgreementAttribution(agreement.PartySnapshot, profile) {
+		strings.TrimSpace(agreement.DocumentStorageKey) == "" {
+		return false, nil
+	}
+
+	versionsQ := uc.versions.Tx(tx)
+	floor, err := versionsQ.OfficialMerchantFloor(ctx, profile.ExternalMerchantID)
+	if err != nil {
+		return false, fmt.Errorf("%s: load official merchant reference floor: %w", op, err)
+	}
+
+	attributed := model.CheckLocalMerchantAgreementAttribution(agreement.PartySnapshot, profile, floor) == nil
+	if !attributed {
 		return false, nil
 	}
 

@@ -20,10 +20,12 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 type harness struct {
 	uc        *merchanteligibilityuc.UseCase
+	versions  *merchantversions.Store
 	profileTx *mock.MerchantProfileTxQueryer
 	profileCn *mock.MerchantProfileConnQueryer
 	plans     *fakePlans
@@ -110,6 +112,7 @@ func newHarnessWithAgreement(t *testing.T, agreements repo.Agreement) *harness {
 	financing := newFakeFinancing()
 	channels := newFakeChannels()
 
+	versions := merchantversions.New()
 	uc, err := merchanteligibilityuc.New(
 		pool,
 		profile,
@@ -122,11 +125,13 @@ func newHarnessWithAgreement(t *testing.T, agreements repo.Agreement) *harness {
 		agreements,
 		newTestCommandReceipts(),
 		noFinancingPolicy{},
+		versions,
 	)
 	require.NoError(t, err)
 
 	h := &harness{
 		uc:        uc,
+		versions:  versions,
 		profileTx: profileTx,
 		profileCn: profileConn,
 		plans:     plans,

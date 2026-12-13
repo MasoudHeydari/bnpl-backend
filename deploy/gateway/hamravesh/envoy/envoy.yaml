@@ -52,6 +52,15 @@ static_resources:
                 path_with_escaped_slashes_action: REJECT_REQUEST
                 access_log:
                   - name: envoy.access_loggers.stdout
+                    filter:
+                      metadata_filter:
+                        matcher:
+                          filter: bnpl.safe_access_log
+                          path:
+                            - key: general
+                          value:
+                            bool_match: true
+                        match_if_key_not_found: false
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
                       log_format:
@@ -62,28 +71,10 @@ static_resources:
                           method: "%REQ(:METHOD)%"
                           path: "%DYNAMIC_METADATA(bnpl.safe_access_log:path)%"
                           protocol: "%PROTOCOL%"
-                          authority: "%REQ(:AUTHORITY)%"
                           scheme: "%REQ(:SCHEME)%"
 
-                          origin: "%REQ(ORIGIN)%"
-                          access_control_request_method: "%REQ(ACCESS-CONTROL-REQUEST-METHOD)%"
-                          access_control_request_headers: "%REQ(ACCESS-CONTROL-REQUEST-HEADERS)%"
-
-                          # Request headers useful for debugging
-                          host: "%REQ(HOST)%"
-                          accept: "%REQ(ACCEPT)%"
-                          accept_language: "%REQ(ACCEPT-LANGUAGE)%"
-                          content_length: "%REQ(CONTENT-LENGTH)%"
-                          x_forwarded_proto: "%REQ(X-FORWARDED-PROTO)%"
-
-                          # CORS response
-                          access_control_allow_origin: "%RESP(ACCESS-CONTROL-ALLOW-ORIGIN)%"
-                          access_control_allow_methods: "%RESP(ACCESS-CONTROL-ALLOW-METHODS)%"
-                          access_control_allow_headers: "%RESP(ACCESS-CONTROL-ALLOW-HEADERS)%"
-                          access_control_allow_credentials: "%RESP(ACCESS-CONTROL-ALLOW-CREDENTIALS)%"
 
                           # TLS / connection
-                          requested_server_name: "%REQUESTED_SERVER_NAME%"
                           downstream_tls_version: "%DOWNSTREAM_TLS_VERSION%"
                           downstream_tls_cipher: "%DOWNSTREAM_TLS_CIPHER%"
 
@@ -92,13 +83,7 @@ static_resources:
                           trace_id: "%REQ(X-TRACE-ID)%"
                           correlation_id: "%REQ(X-CORRELATION-ID)%"
 
-                          # Authentication context
-                          auth_subject_id: "%REQ(X-AUTH-SUBJECT-ID)%"
-                          auth_tenant_id: "%REQ(X-AUTH-TENANT-ID)%"
-
                           # Client information
-                          user_agent: "%REQ(USER-AGENT)%"
-                          forwarded_for: "%REQ(X-FORWARDED-FOR)%"
                           downstream_remote_address: "%DOWNSTREAM_REMOTE_ADDRESS%"
                           downstream_direct_remote_address: "%DOWNSTREAM_DIRECT_REMOTE_ADDRESS%"
                           downstream_local_address: "%DOWNSTREAM_LOCAL_ADDRESS%"
@@ -138,11 +123,32 @@ static_resources:
 
                           # Useful response/request headers
                           upstream_service_time_ms: "%RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)%"
-                          content_type: "%RESP(CONTENT-TYPE)%"
 
                           # Connection / stream identifiers
                           connection_id: "%CONNECTION_ID%"
                           stream_id: "%STREAM_ID%"
+                  - name: envoy.access_loggers.stdout
+                    filter:
+                      metadata_filter:
+                        matcher:
+                          filter: bnpl.safe_access_log
+                          path:
+                            - key: general
+                          value:
+                            bool_match: false
+                        match_if_key_not_found: true
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          timestamp: "%START_TIME%"
+                          method: "%REQ(:METHOD)%"
+                          route_name: "%ROUTE_NAME%"
+                          upstream_cluster: "%UPSTREAM_CLUSTER%"
+                          response_code: "%RESPONSE_CODE%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          duration_ms: "%DURATION%"
+                          response_flags: "%RESPONSE_FLAGS%"
 
                 route_config:
                   name: platform_gateway_routes
@@ -567,7 +573,7 @@ static_resources:
 
                         - match:
                             safe_regex:
-                              regex: "^/api/v[0-9]+/(auth|subjects|sessions)(/.*)?$"
+                              regex: "^/api/v[0-9]+/(auth|subjects|sessions|memberships)(/.*)?$"
                           route:
                             cluster: "identity_service"
                             timeout: 15s
@@ -581,55 +587,42 @@ static_resources:
                             timeout: 10s
 
                         # ── Merchant: APIs ────────────────────────────────────────────────────────
-                        #
-                        # Public names stay under /api/v1. Onboarding and guest signup are mounted
-                        # elsewhere in Merchant, so onboarding, guest, and signup are rewritten. Merchant's
-                        # /internal/v1/business-lines is intentionally not routed.
-                        - match:
+                        # Retired guest/signup entry and local-only preview routes are never proxied.
+                        - name: merchant_retired_or_private
+                          match:
                             safe_regex:
-                              regex: "^/api/v[0-9]+/merchant-onboarding/internal(/.*)?$"
-                          direct_response:
-                            status: 404
+                              regex: '^/api/v[0-9]+/(?:merchant-guest|merchant-signup|merchant-onboarding/(?:internal|legal-signer-invitations/signing-preview))(?:/.*)?$'
+                          direct_response: { status: 404 }
 
-                        - match:
+                        # Self-declaration entry before an Identity session. Merchant checks its own
+                        # scoped cookies, exact Origin, idempotency and signed gateway proof.
+                        - name: registration_phone_and_case
+                          match:
                             safe_regex:
-                              regex: "^/api/v[0-9]+/merchant-onboarding(/.*)?$"
+                              regex: '^/api/v1/merchant-onboarding/(phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?|applications)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
                           route:
                             cluster: "merchant_service"
                             timeout: 30s
                             regex_rewrite:
                               pattern:
-                                regex: "^/api/v[0-9]+/merchant-onboarding(/.*)?$"
-                              substitution: "/merchants/onboarding\\1"
-
-                        # Guest applicants have no login token. Requirements are anonymous.
-                        # The case uses X-Applicant-Credential, which Merchant checks. No signup
-                        # proxy headers are added here.
-                        - match:
-                            safe_regex:
-                              regex: "^/api/v[0-9]+/merchant-guest(/.*)?$"
-                          route:
-                            cluster: "merchant_service"
-                            timeout: 30s
-                            regex_rewrite:
-                              pattern:
-                                regex: "^/api/v[0-9]+/merchant-guest(/.*)?$"
-                              substitution: "/merchants/guest\\1"
-
-                        # Guest signup rate-limits OTP per client address. The gateway is the
-                        # trusted proxy: it sends the address it resolved and the gateway proof.
-                        # Merchant accepts them only from MERCHANT_SIGNUP_TRUSTED_PROXY_PEERS.
-                        # Client-supplied copies are removed in the Lua filter.
-                        - match:
-                            safe_regex:
-                              regex: "^/api/v[0-9]+/merchant-signup(/.*)?$"
-                          route:
-                            cluster: "merchant_service"
-                            timeout: 30s
-                            regex_rewrite:
-                              pattern:
-                                regex: "^/api/v[0-9]+/merchant-signup(/.*)?$"
-                              substitution: "/merchants/signup\\1"
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
                           request_headers_to_add:
                             - header:
                                 key: "x-internal-signup-client-ip"
@@ -639,6 +632,667 @@ static_resources:
                                 key: "x-internal-signup-proxy-proof"
                                 value: "__DPAY_GATEWAY_TRUST_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_requirements
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/requirements$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_case_read
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+(?:/signer-selection)?$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_case_policy
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:public-registry|signatories|members|bank-inquiry)-policy$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_case_edit
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:owner|merchant-profile|company|settlement-account|signer-selection)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(PUT|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_case_action
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:consents|submit|owner-invitations|signer-selection/prepare)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_case_consent
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:public-registry|signatories|members|bank-inquiry)-consent$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_invite_signer
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/signers/[a-f0-9]+-[a-f0-9-]+/invitation$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_owner_read
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+(?:/(?:inquiry-policy|supplemental-inquiry-policy|tax-files))?$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_owner_phone
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/access-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_owner_inquiry
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/(?:(?:supplemental-)?inquiry-consent|registry-checks)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_owner_account
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/account-(?:preparation|challenges|acceptance)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_owner_contract
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/contract-(?:otp|acceptance)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_owner_tax_selection
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/tax-files/selection$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(PUT|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_manager_action
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-manager-invitations/(?:inspect|phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?|account-acceptance)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_signer_read
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/(?:civil-status|signing/(?:contract-acceptance|manager-nomination))$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(GET|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_signer_phone
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/(?:inspect|exchange|phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_signer_civil
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/civil-(?:precheck|verification)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_signer_sign
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/signing/(?:access|contract-acceptance|manager-nomination)/(?:challenge|acceptance)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex: { regex: "^(POST|OPTIONS)$" }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match: [{ exact: "https://dlend.ir" }]
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+
+                        # Historical/operational and legal-review routes keep their JWT rule.
+                        - name: merchant_onboarding_protected
+                          match:
+                            safe_regex:
+                              regex: "^/api/v[0-9]+/merchant-onboarding(/.*)?$"
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: "^/api/v[0-9]+/merchant-onboarding(/.*)?$"
+                              substitution: "/merchants/onboarding\\1"
 
                         - match:
                             safe_regex:
@@ -654,6 +1308,22 @@ static_resources:
                             cluster: "merchant_service"
                             timeout: 30s
 
+                        # Financial browser pages and provider callbacks. Financial owns the
+                        # session/callback token and verification. Do not retry callbacks here.
+                        - name: financial_payment_session
+                          match:
+                            safe_regex: { regex: '^/api/v1/payment-sessions/[^/]+(?:/(?:success|failed|cancelled))?$' }
+                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "^(GET|OPTIONS)$" } } }]
+                          route: { cluster: financial_service, timeout: 30s }
+                        - name: financial_payment_callback
+                          match:
+                            safe_regex: { regex: '^/api/v1/payment-callbacks/[^/]+$' }
+                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "^(GET|POST)$" } } }]
+                          route: { cluster: financial_service, timeout: 30s }
+                        - name: financial_payout_destinations
+                          match: { path_separated_prefix: "/api/v1/payout-destinations" }
+                          route: { cluster: financial_service, timeout: 30s }
+
                         # ── Customer: APIs ────────────────────────────────────────────────────────
                         # Keep the original path; existing /api/ JWT and Lua protections apply.
                         - match:
@@ -662,6 +1332,82 @@ static_resources:
                           route:
                             cluster: "customer_service"
                             timeout: 30s
+
+                        # Location: only the public, read-only geography contract. Keep address,
+                        # suggestion and postal lookup on the private Location gRPC listener.
+                        - name: location_geography_read
+                          match:
+                            safe_regex: { regex: '^/geography/countries(?:/[^/]+/regions)?$' }
+                            headers:
+                              - name: ":method"
+                                string_match: { exact: GET }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              allow_origin_string_match:
+                                - exact: "https://dev.dlend.ir"
+                                - exact: "https://api.dev.dlend.ir"
+                                - exact: "https://dlend.darkube.ir"
+                                - exact: "https://dlend.ir"
+                                - exact: "http://localhost:5173"
+                                - exact: "http://127.0.0.1:5173"
+                                - exact: "http://localhost:3000"
+                                - exact: "http://localhost:3333"
+                                - exact: "http://127.0.0.1:3000"
+                                - exact: "http://localhost:8080"
+                                - exact: "https://frontend.bnpl.test:5173"
+                              allow_methods: "GET, OPTIONS"
+                              allow_headers: "accept, accept-language, content-type, x-client-id, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: false
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route: { cluster: location_geography_http, timeout: 5s }
+                          request_headers_to_remove: [authorization, cookie, x-applicant-credential, x-signup-continuation]
+                          response_headers_to_add:
+                            - header: { key: "vary", value: "Origin" }
+                              append_action: APPEND_IF_EXISTS_OR_ADD
+                        - name: location_geography_preflight
+                          match:
+                            safe_regex: { regex: '^/geography/countries(?:/[^/]+/regions)?$' }
+                            headers:
+                              - name: ":method"
+                                string_match: { exact: OPTIONS }
+                              - name: "origin"
+                                present_match: true
+                              - name: "access-control-request-method"
+                                string_match: { exact: GET }
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              allow_origin_string_match:
+                                - exact: "https://dev.dlend.ir"
+                                - exact: "https://api.dev.dlend.ir"
+                                - exact: "https://dlend.darkube.ir"
+                                - exact: "https://dlend.ir"
+                                - exact: "http://localhost:5173"
+                                - exact: "http://127.0.0.1:5173"
+                                - exact: "http://localhost:3000"
+                                - exact: "http://localhost:3333"
+                                - exact: "http://127.0.0.1:3000"
+                                - exact: "http://localhost:8080"
+                                - exact: "https://frontend.bnpl.test:5173"
+                              allow_methods: "GET, OPTIONS"
+                              allow_headers: "accept, accept-language, content-type, x-client-id, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: false
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route: { cluster: location_geography_http, timeout: 5s }
+                          request_headers_to_remove: [authorization, cookie, x-applicant-credential, x-signup-continuation]
+                          response_headers_to_add:
+                            - header: { key: "vary", value: "Origin" }
+                              append_action: APPEND_IF_EXISTS_OR_ADD
+
+                        # OIDC stays on the loopback private listener below.
+                        - name: oidc_private_only
+                          match: { path_separated_prefix: "/oidc" }
+                          direct_response: { status: 404 }
 
                         # ── Fallback ──────────────────────────────────────────────────────────────
 
@@ -836,53 +1582,148 @@ static_resources:
                             prefix: /merchant/swagger/
                           requires:
                             allow_missing_or_failed: {}
-                        # Merchant guest signup is pre-session. Binding an existing account is not.
+                        # Exact self-declaration route/method matches; no Identity JWT here.
+                        # An omitted requires field skips JWT only on these matches.
+                        # Cookie authority is still validated in the Merchant handler.
                         - match:
                             safe_regex:
-                              regex: ^/api/v[0-9]+/merchant-signup/drafts/[^/]+/phone/(start|resend|verify)$
-                          requires:
-                            allow_missing_or_failed: {}
+                              regex: '^/api/v[0-9]+/(?:merchant-guest|merchant-signup|merchant-onboarding/(?:internal|legal-signer-invitations/signing-preview))(?:/.*)?$'
                         - match:
                             safe_regex:
-                              regex: ^/api/v[0-9]+/merchant-signup/drafts/[^/]+/account-enrollment(/consent)?$
-                          requires:
-                            allow_missing_or_failed: {}
+                              regex: '^/api/v1/merchant-onboarding/(phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?|applications)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
                         - match:
                             safe_regex:
-                              regex: ^/api/v[0-9]+/merchant-signup/drafts/[^/]+/account-binding/consent$
-                          requires:
-                            allow_missing_or_failed: {}
+                              regex: '^/api/v1/merchant-onboarding/requirements$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "GET"
                         - match:
                             safe_regex:
-                              regex: ^/api/v[0-9]+/merchant-signup/drafts/[^/]+$
-                          requires:
-                            allow_missing_or_failed: {}
-                        # Verified draft to application. Continuation plus proof, not a login Bearer.
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+(?:/signer-selection)?$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "GET"
                         - match:
                             safe_regex:
-                              regex: ^/api/v[0-9]+/merchant-signup/drafts/[^/]+/applicant$
-                          requires:
-                            allow_missing_or_failed: {}
-                        # Invitation acceptance authenticates with the draft OTP or the person's
-                        # password. It does not require a membership or login Bearer.
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:public-registry|signatories|members|bank-inquiry)-policy$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "GET"
                         - match:
                             safe_regex:
-                              regex: ^/api/v[0-9]+/merchant-signup/drafts/[^/]+/admin-invitation-acceptance$
-                          requires:
-                            allow_missing_or_failed: {}
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:owner|merchant-profile|company|settlement-account|signer-selection)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "PUT"
                         - match:
                             safe_regex:
-                              regex: ^/api/v[0-9]+/merchant-signup/admin-invitations/[^/]+/accept$
-                          requires:
-                            allow_missing_or_failed: {}
-                        # Requirements are public. Other guest paths carry X-Applicant-Credential.
-                        # Merchant ignores gateway identity headers on this prefix.
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:consents|submit|owner-invitations|signer-selection/prepare)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
                         - match:
                             safe_regex:
-                              regex: ^/api/v[0-9]+/merchant-guest(/.*)?$
-                          requires:
-                            allow_missing_or_failed: {}
-                        # Public Identity ceremonies: exact v1 paths and POST only.
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/(?:public-registry|signatories|members|bank-inquiry)-consent$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/signers/[a-f0-9]+-[a-f0-9-]+/invitation$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+(?:/(?:inquiry-policy|supplemental-inquiry-policy|tax-files))?$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "GET"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/access-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/(?:(?:supplemental-)?inquiry-consent|registry-checks)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/account-(?:preparation|challenges|acceptance)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/contract-(?:otp|acceptance)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/owner-invitations/[a-f0-9]+-[a-f0-9-]+/tax-files/selection$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "PUT"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-manager-invitations/(?:inspect|phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?|account-acceptance)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/(?:civil-status|signing/(?:contract-acceptance|manager-nomination))$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "GET"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/(?:inspect|exchange|phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/civil-(?:precheck|verification)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/legal-signer-invitations/signing/(?:access|contract-acceptance|manager-nomination)/(?:challenge|acceptance)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        # BNPL web Passkey rollout (keep this rule only while enabled in Identity).
+                        # No identity JWT required for the initial ceremony on the approved origin/client.
+                        # Passkey challenge and platform proof are still validated by Identity.
                         - match:
                             safe_regex:
                               regex: '^/api/v1/auth/passkeys/login/(options|verify)$'
@@ -890,6 +1731,15 @@ static_resources:
                               - name: ":method"
                                 string_match:
                                   exact: POST
+                              - name: origin
+                                string_match:
+                                  exact: https://dlend.ir
+                              - name: x-client-id
+                                string_match:
+                                  exact: bnpl-web
+                          requires:
+                            allow_missing: {}
+                        # Other public Identity ceremonies: exact v1 paths and POST only.
                         - match:
                             path: /api/v1/auth/phone-recoveries
                             headers:
@@ -913,6 +1763,14 @@ static_resources:
                               requirements:
                                 - provider_name: identity_access_token
                                 - provider_name: merchant_scoped_identity_access_token
+                        # Exact pre-session financial routes. Payouts and membership administration
+                        # still match the Identity JWT rule immediately below.
+                        - match:
+                            safe_regex: { regex: '^/api/v1/payment-sessions/[^/]+(?:/(?:success|failed|cancelled))?$' }
+                            headers: [{ name: ":method", string_match: { exact: GET } }]
+                        - match:
+                            safe_regex: { regex: '^/api/v1/payment-callbacks/[^/]+$' }
+                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "^(GET|POST)$" } } }]
                         - match:
                             prefix: /api/
                           requires:
@@ -1040,25 +1898,100 @@ static_resources:
                             return string.match(bare, "^/api/v%d+/customer%-credit") ~= nil
                           end
                           
-                          -- Log a query-free path, never the raw request URI or Referer.
-                          -- If a preceding filter rejects the request, this field is absent.
+                          -- Access logs contain only fixed route labels, never request-derived suffixes.
+                          local access_log_exact_paths = {
+                            ["/healthz"] = true,
+                            ["/healthz/live"] = true,
+                            ["/healthz/ready"] = true,
+                            ["/swagger/auth-api.yaml"] = true,
+                            ["/identity/swagger/auth-api.yaml"] = true,
+                            ["/identity/swagger"] = true,
+                            ["/identity/openapi"] = true,
+                            ["/.well-known/jwks.json"] = true,
+                            ["/api/v1/admin/agreements/generate"] = true,
+                          }
+
+                          local access_log_route_families = {
+                            "/api/v1/admin/merchant/purchasechanneleligibilities",
+                            "/api/v1/admin/merchant/financingeligibilities",
+                            "/api/v1/admin/merchant/participations",
+                            "/api/v1/admin/signingauthorities",
+                            "/api/v1/admin/agreementtemplates",
+                            "/api/v1/admin/business/partners",
+                            "/api/v1/admin/agreements",
+                            "/api/v1/admin/policies",
+                            "/api/v1/admin/policy",
+                            "/api/v1/customer-credit",
+                            "/api/v1/repayment-batches",
+                            "/api/v1/payout-destinations",
+                            "/api/v1/installments",
+                            "/api/v1/contracts",
+                            "/api/v1/payments",
+                            "/api/v1/partner",
+                            "/api/v1/merchant",
+                            "/bnpl/swagger",
+                            "/merchant/swagger",
+                            "/geography/countries",
+                          }
+
+                          local function access_log_has_prefix(path, prefix)
+                            return path == prefix or string.sub(path, 1, #prefix + 1) == prefix .. "/"
+                          end
+
                           local function set_safe_access_log_path(request_handle, headers)
                             local path = string.match(headers:get(":path") or "", "^[^?]*")
-                            if path == nil then
-                              return
-                            end
-
                             path = string.gsub(path, "%%(%x%x)", function(byte)
                               return string.char(tonumber(byte, 16))
                             end)
-                            if string.find(path, "/payment/links", 1, true) ~= nil
-                                or string.find(path, "/mpl_", 1, true) ~= nil then
-                              path = "/payment/links/[REDACTED]"
-                            elseif string.find(path, "/cs_", 1, true) ~= nil then
-                              path = "/checkout-sessions/[REDACTED]"
+                            local host = string.lower(headers:get(":authority") or "")
+                            host = string.gsub(host, ":%d+$", "")
+
+                            local metadata = request_handle:streamInfo():dynamicMetadata()
+                            -- Unknown/ambiguous targets and pre-Lua rejections use the reduced logger.
+                            if string.sub(path, 1, 1) ~= "/" or string.find(path, "[%%?#%c\\]")
+                                or string.find(path, "//", 1, true) or string.find(path, "/./", 1, true)
+                                or string.find(path, "/../", 1, true) or string.match(path, "/%.%.?$") then
+                              return
                             end
 
-                            request_handle:streamInfo():dynamicMetadata():set("bnpl.safe_access_log", "path", path)
+                            local label = nil
+                            if host == "s.dev.dlend.ir" then
+                              label = "/[REDACTED]"
+                            elseif access_log_has_prefix(path, "/oidc")
+                                or access_log_has_prefix(path, "/merchants/onboarding")
+                                or access_log_has_prefix(path, "/api/v1/payment-sessions")
+                                or access_log_has_prefix(path, "/api/v1/payment-callbacks") then
+                              return
+                            else
+                              local family = string.match(path, "^/api/v%d+/([^/]+)")
+                              if family == "merchant-onboarding" or family == "merchant-guest"
+                                  or family == "merchant-signup" or family == "auth"
+                                  or family == "subjects" or family == "sessions" or family == "memberships" then
+                                return
+                              end
+
+                              if string.find(path, "/payment/links", 1, true)
+                                  or string.find(path, "/mpl_", 1, true) then
+                                label = "/payment/links/[REDACTED]"
+                              elseif string.find(path, "/checkout-sessions", 1, true)
+                                  or string.find(path, "/cs_", 1, true) then
+                                label = "/checkout-sessions/[REDACTED]"
+                              elseif access_log_exact_paths[path] then
+                                label = path
+                              else
+                                for _, prefix in ipairs(access_log_route_families) do
+                                  if access_log_has_prefix(path, prefix) then
+                                    label = path == prefix and prefix or prefix .. "/[REDACTED]"
+                                    break
+                                  end
+                                end
+                              end
+                            end
+
+                            if label ~= nil then
+                              metadata:set("bnpl.safe_access_log", "path", label)
+                              metadata:set("bnpl.safe_access_log", "general", true)
+                            end
                           end
 
                           function envoy_on_request(request_handle)
@@ -1428,7 +2361,84 @@ static_resources:
                       filename: /etc/envoy/certs/tls.crt
                     private_key:
                       filename: /etc/envoy/certs/tls.key
+    # Private OIDC pilot only. Same file, isolated listener and upstream.
+    # Do not publish 8081 or forward to it from the public listener.
+    # A private TLS frontend in the same network namespace must preserve :authority.
+    # Replace the example hostname with the private pilot issuer host; point the
+    # dedicated cluster below at the private pilot Identity (not shared Identity).
+    - name: private_oidc_edge
+      address:
+        socket_address: { address: 127.0.0.1, port_value: 8081 }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: oidc_pilot
+                codec_type: AUTO
+                normalize_path: true
+                path_with_escaped_slashes_action: REJECT_REQUEST
+                request_timeout: 30s
+                stream_idle_timeout: 45s
+                # Intentionally no access_log or wire logging (query strings can contain codes).
+                route_config:
+                  name: oidc_pilot
+                  virtual_hosts:
+                    - name: provider
+                      domains: [oidc-login.example.test, 'oidc-login.example.test:443']
+                      routes:
+                        - match:
+                            path: /oidc/.well-known/openid-configuration
+                            headers: [{ name: ":method", string_match: { exact: GET } }]
+                          route: { cluster: identity_oidc_pilot }
+                        - match:
+                            path: /oidc/jwks
+                            headers: [{ name: ":method", string_match: { exact: GET } }]
+                          route: { cluster: identity_oidc_pilot }
+                        - match:
+                            path: /oidc/authorize
+                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "GET|POST" } } }]
+                          route: { cluster: identity_oidc_pilot }
+                        - match:
+                            path: /oidc/challenge
+                            headers: [{ name: ":method", string_match: { exact: POST } }]
+                          route: { cluster: identity_oidc_pilot }
+                        - match:
+                            path: /oidc/challenge/verify
+                            headers: [{ name: ":method", string_match: { exact: POST } }]
+                          route: { cluster: identity_oidc_pilot }
+                        - match:
+                            path: /oidc/confirm-account
+                            headers: [{ name: ":method", string_match: { exact: POST } }]
+                          route: { cluster: identity_oidc_pilot }
+                        - match:
+                            path: /oidc/complete-profile
+                            headers: [{ name: ":method", string_match: { exact: POST } }]
+                          route: { cluster: identity_oidc_pilot }
+                        - match:
+                            path: /oidc/token
+                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "POST|OPTIONS" } } }]
+                          route: { cluster: identity_oidc_pilot }
+                        - match:
+                            path: /oidc/userinfo
+                            headers: [{ name: ":method", string_match: { safe_regex: { regex: "GET|POST|OPTIONS" } } }]
+                          route: { cluster: identity_oidc_pilot }
+                        - match: { prefix: / }
+                          direct_response: { status: 404 }
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
   clusters:
+    - name: identity_oidc_pilot
+      type: STRICT_DNS
+      connect_timeout: 2s
+      load_assignment:
+        cluster_name: identity_oidc_pilot
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address: { socket_address: { address: identity-oidc-pilot, port_value: 8080 } }
     - name: bnpl_backend
       connect_timeout: 5s
       type: STRICT_DNS
@@ -1504,6 +2514,22 @@ static_resources:
                     socket_address:
                       address: customer.parstis-technology-dpay-dev.svc
                       port_value: 8081
+
+    - name: location_geography_http
+      connect_timeout: 2s
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: location_geography_http
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      # Private HTTP only. The platform Service must expose TCP 8087 internally.
+                      address: location.parstis-technology-dpay-dev.svc
+                      port_value: 8087
 
     - name: identity_jwks
       connect_timeout: 5s

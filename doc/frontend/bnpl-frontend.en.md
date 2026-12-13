@@ -521,7 +521,11 @@ never send workspace or actor headers from the browser as assertions of access.
    subject is not locally effective, and financing catalog `enabled` is false
    even when the exact-version approval remains recorded. The same applies
    when attribution is unconfirmed or the local Merchant projection is known
-   to predate the agreement. Published products remain discoverable.
+   to predate either the agreement's commercial snapshot or the latest
+   official Merchant Reference version already observed by BNPL. Published
+   products remain discoverable. A higher observed version means reconciliation
+   is pending, not that the contracting subject changed. After synchronization,
+   readiness can return if the subject and the other local gates still match.
    Local attribution blockers are:
    `AGREEMENT_CONTRACTING_SUBJECT_MISMATCH`,
    `AGREEMENT_LEGAL_ATTRIBUTION_UNCONFIRMED`,

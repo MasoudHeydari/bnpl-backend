@@ -42,6 +42,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/financingplanuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 	"github.com/parstis/bnpl-backend/test/support/agreementfixture"
@@ -49,15 +50,24 @@ import (
 
 type liveCommercialFixture struct {
 	merchant.ReferenceClient
-	ref    merchant.MerchantRef
-	outlet merchant.OutletRef
-	err    error
+	ref         merchant.MerchantRef
+	outlet      merchant.OutletRef
+	err         error
+	forbidReads bool
 }
 
 func (r *liveCommercialFixture) GetMerchant(_ context.Context, _ model.ExternalMerchantID) (merchant.MerchantRef, error) {
+	if r.forbidReads {
+		panic("local readiness must not call Merchant")
+	}
+
 	return r.ref, r.err
 }
 func (r *liveCommercialFixture) GetOutlet(_ context.Context, _ model.ExternalMerchantID, _ model.ExternalOutletID) (merchant.OutletRef, error) {
+	if r.forbidReads {
+		panic("local readiness must not call Merchant")
+	}
+
 	return r.outlet, r.err
 }
 
@@ -268,6 +278,7 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 		agreements,
 		receipts,
 		managed,
+		merchantreferenceversionrp.New(),
 	)
 	require.NoError(t, err)
 	requestChannel := merchanteligibilityuc.RequestChannelInput{Auth: scope, CommandID: uuid.New(), Channel: model.OnlinePurchaseChannel}
@@ -352,6 +363,184 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 	require.Equal(t, model.ActiveMerchantStatus, status.MerchantProfile.Status)
 	require.False(t, status.Readiness.LocalReady, "participation activation alone never grants plan/channel eligibility")
 	require.Equal(t, "unknown", status.Readiness.SettlementReadiness)
+	t.Run("official floor governs both local projections", func(t *testing.T) {
+		profile := *secondActivated.MerchantProfile
+		catalogAuth := scope
+		catalogAuth.Permissions = append(
+			catalogAuth.Permissions,
+			permission.MerchantFinancingEligibilitiesReadMerchant.Code,
+			permission.MerchantFinancingEligibilitiesRequestMerchant.Code,
+		)
+		plans, err := financingplanuc.New(pool, financingplanrp.New(), clock, receipts)
+		require.NoError(t, err)
+		plan, err := plans.CreatePlan(secondCtx, financingplanuc.CreatePlanInput{
+			CommandID: uuid.New(), Actor: admin.SubjectID, Code: "mo_r06a_" + suffix(), Name: "MO-R06-A",
+			CreditKind: model.PayInInstallmentsCreditKind, Catalog: model.FinancingPlanCatalogRule{Visible: true, Requestable: true},
+		})
+		require.NoError(t, err)
+		draft, err := plans.CreateVersion(secondCtx, financingplanuc.CreateVersionInput{
+			CommandID: uuid.New(), Actor: admin.SubjectID, PlanID: plan.ID, InstallmentCount: 4, InitialPaymentRequired: true,
+		})
+		require.NoError(t, err)
+		published, err := plans.PublishVersion(secondCtx, financingplanuc.PublishVersionInput{
+			CommandID: uuid.New(), Actor: admin.SubjectID, PlanID: plan.ID, VersionID: draft.ID,
+		})
+		require.NoError(t, err)
+		_, err = plans.ActivatePlan(secondCtx, financingplanuc.ActivatePlanInput{
+			CommandID: uuid.New(), Actor: admin.SubjectID, PlanID: plan.ID, VersionID: published.ID,
+		})
+		require.NoError(t, err)
+		_, err = channel.RequestFinancing(secondCtx, merchanteligibilityuc.RequestFinancingInput{
+			Auth: catalogAuth, PlanCode: plan.Code, VersionID: published.ID, CommandID: uuid.New(),
+		})
+		require.NoError(t, err)
+		_, err = channel.DecideFinancing(secondCtx, merchanteligibilityuc.DecideFinancingInput{
+			Auth: admin, MerchantProfileID: profile.ID, FinancingPlanID: plan.ID, VersionID: published.ID,
+			Action: merchanteligibilityuc.ApproveAction, CommandID: uuid.New(),
+		})
+		require.NoError(t, err)
+		_, err = channel.RequestChannel(secondCtx, merchanteligibilityuc.RequestChannelInput{
+			Auth: scope, Channel: model.OnlinePurchaseChannel, CommandID: uuid.New(),
+		})
+		require.NoError(t, err)
+		_, err = channel.DecideChannel(secondCtx, merchanteligibilityuc.DecideChannelInput{
+			Auth: admin, MerchantProfileID: profile.ID, Channel: model.OnlinePurchaseChannel,
+			Action: merchanteligibilityuc.ApproveAction, CommandID: uuid.New(),
+		})
+		require.NoError(t, err)
+
+		// Activation checks the remote outlet but intentionally does not populate
+		// the local outlet projection. Seed the separately reconciled outlet.
+		err = pool.Conn(secondCtx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				q := merchantoutletrp.New().Tx(tx)
+				applied, err := q.UpsertReferenceProjection(
+					ctx,
+					profile.ID,
+					secondMerchant,
+					secondActivation.OutletID,
+					"Fixture virtual outlet",
+					model.ActiveOutletStatus,
+					[]model.OutletPresence{model.OutletPresenceVirtual},
+					false,
+					model.IRJurisdiction,
+					reference.outlet.AggregateVersion,
+					clock.Now(),
+				)
+				require.NoError(t, err)
+				require.True(t, applied)
+
+				return nil
+			})
+		})
+		require.NoError(t, err)
+
+		reference.forbidReads = true
+		checkReadModels := func(ready bool, blocker string) {
+			t.Helper()
+
+			status := readParticipationStatusHTTP(t, participation, scope, secondMerchant)
+			require.Equal(t, ready, status.Agreement.Effective)
+			require.Equal(t, ready, status.Readiness.LocalReady, "blockers: %v", status.Blockers)
+			require.Equal(t, "unknown", status.Readiness.SettlementReadiness)
+			require.Equal(t, model.ActiveMerchantStatus, status.MerchantProfile.Status)
+			require.Equal(t, model.ApprovedMerchantParticipationRequestStatus, status.Participation.Status)
+			if blocker != "" {
+				require.Contains(t, status.Blockers, merchantparticipationuc.StatusBlocker{Code: blocker})
+			} else {
+				require.NotContains(t, status.Blockers, merchantparticipationuc.StatusBlocker{Code: "MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE"})
+			}
+
+			entries, err := channel.ListCatalog(secondCtx, merchanteligibilityuc.ListCatalogInput{Auth: catalogAuth})
+			require.NoError(t, err)
+			for _, entry := range entries {
+				if entry.Plan.ID == plan.ID {
+					require.True(t, entry.Rule.Visible)
+					require.True(t, entry.Rule.Requestable)
+					require.True(t, entry.SelectableForInitialParticipation)
+					require.True(t, entry.Approved)
+					require.Equal(t, ready, entry.Enabled)
+
+					return
+				}
+			}
+
+			t.Fatal("published plan disappeared from catalog")
+		}
+		checkReadModels(true, "")
+		official := reference.ref
+		official.AggregateVersion = profile.AggregateVersion
+		official.ObservedAt = clock.Now()
+		observe := func(row repo.MerchantReferenceVersion) {
+			t.Helper()
+
+			err := pool.Conn(secondCtx, func(ctx context.Context, conn repo.Conn) error {
+				return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+					q := versions.Tx(tx)
+					_, err := q.Observe(ctx, row)
+					return err
+				})
+			})
+			require.NoError(t, err)
+		}
+		observe(official.VersionObservation())
+		checkReadModels(true, "")
+		newer := official
+		newer.AggregateVersion++
+		newer.TradeName = "Updated trade name"
+		observe(repo.MerchantReferenceVersion{MerchantID: secondMerchant, Version: 99, EventFingerprint: "legacy"})
+		observe(repo.MerchantReferenceVersion{MerchantID: secondMerchant, OutletID: secondActivation.OutletID,
+			Version: 99, ReferenceFingerprint: "newer outlet only"})
+		observe(repo.MerchantReferenceVersion{MerchantID: secondMerchant, Participation: true,
+			Version: 99, ReferenceFingerprint: "newer participation only"})
+		checkReadModels(true, "")
+		observe(newer.VersionObservation())
+
+		var before string
+		require.NoError(t, pool.QueryRow(secondCtx,
+			"SELECT xmin::text FROM merchant_profiles WHERE id = $1", profile.ID,
+		).Scan(&before))
+		checkReadModels(false, "MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE")
+		var actualVersion int64
+		var after string
+		require.NoError(t, pool.QueryRow(secondCtx,
+			"SELECT aggregate_version, xmin::text FROM merchant_profiles WHERE id = $1", profile.ID,
+		).Scan(&actualVersion, &after))
+		require.Equal(t, profile.AggregateVersion, actualVersion, "the newer official floor must exist independently")
+		require.Equal(t, before, after, "read endpoints must not rewrite the profile")
+
+		project := func(ref merchant.MerchantRef) {
+			t.Helper()
+
+			err := pool.Conn(secondCtx, func(ctx context.Context, conn repo.Conn) error {
+				return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+					q := profiles.Tx(tx)
+					applied, err := q.ApplyReferenceProjection(
+						ctx,
+						ref.MerchantID,
+						&ref.ContractingSubjectID,
+						ref.TradeName,
+						model.ActiveMerchantCommercialStatus,
+						ref.AggregateVersion,
+						clock.Now(),
+					)
+					require.NoError(t, err)
+					require.True(t, applied)
+
+					return nil
+				})
+			})
+			require.NoError(t, err)
+		}
+		project(newer)
+		checkReadModels(true, "")
+		newer.AggregateVersion++
+		newer.ContractingSubjectID = model.ExternalSubjectID(uuid.New())
+		observe(newer.VersionObservation())
+		checkReadModels(false, "MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE")
+		project(newer)
+		checkReadModels(false, "AGREEMENT_CONTRACTING_SUBJECT_MISMATCH")
+	})
 }
 
 func readParticipationStatusHTTP(

@@ -38,6 +38,18 @@ func New() *Store { return &Store{rows: make(map[key]row)} }
 // Tx binds this in-memory fixture to the test transaction.
 func (s *Store) Tx(repo.Tx) repo.MerchantReferenceVersionTxQueryer { return s }
 
+// OfficialMerchantFloor returns only an observed official Merchant version.
+func (s *Store) OfficialMerchantFloor(_ context.Context, merchantID model.ExternalMerchantID) (*int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	version := s.rows[key{merchant: merchantID}].referenceVersion
+	if version == 0 {
+		return nil, nil
+	}
+
+	return &version, nil
+}
+
 // Observe returns the maximum version and detects contradictory events.
 func (s *Store) Observe(_ context.Context, observation repo.MerchantReferenceVersion) (int64, error) {
 	s.mu.Lock()

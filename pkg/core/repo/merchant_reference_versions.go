@@ -33,6 +33,9 @@ type MerchantReferenceVersion struct {
 // A lower observation never lowers the floor. Same-version conflicting events or
 // conflicting ownership are rejected.
 type MerchantReferenceVersionTxQueryer interface {
+	// OfficialMerchantFloor reads the official Merchant RPC floor in the caller's snapshot.
+	// Nil means no official Merchant observation exists; event and outlet counters do not apply.
+	OfficialMerchantFloor(ctx context.Context, merchantID model.ExternalMerchantID) (*int64, error)
 	Observe(ctx context.Context, observation MerchantReferenceVersion) (int64, error)
 	// ClaimDueSync leases one existing account for independent Reference reconciliation.
 	ClaimDueSync(ctx context.Context, now time.Time, leaseUntil time.Time) (model.ExternalMerchantID, error)

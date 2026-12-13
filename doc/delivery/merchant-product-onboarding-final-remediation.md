@@ -48,3 +48,43 @@ production readiness is asserted.
 - **Formatting, API and lint:** Go formatting/import grouping and whitespace checks passed. `make swagger` output matched all committed files byte-for-byte; official Proto and all checked-in generated files match the baseline. Both comparable full lint scans used the same project config/build tags and path: 1,529 original findings, 1,529 final, **0 unmatched, 0 new on changed lines**. Raw lint code 1 on each is inherited debt, not a clean global lint. The earlier timed-out lint output was discarded. No lint config/suppressions changed.
 - **Superseded attempts:** The first full run detected two schema-registry checksum mismatches and one malformed fixture presented as a business denial. Those causes were corrected. The initial lock-wait test also used the holder's connection as a monitor; the final test uses a separate PostgreSQL connection. An intermediate integration run mixed the new zero-version Catalog assertion with the earlier projection compiled before that change; its failed assertion was confirmed green in an isolated current-version run. Previous results were not counted as current passes.
 - **Tools:** Go 1.26.2, gotestsum 1.13.0, golangci-lint 2.12.2, Git 2.43.0. No stage, commit, push or live integration is part of this delivery.
+
+## MO-R06-A follow-up: durable official floor in local readiness
+
+- **Starting HEAD:** `0929a20d1a061ee8e9579d705b70a786632d81e7`. The MO-R01–MO-R06 results above are historical; the following evidence is for this follow-up.
+- **Correction:** A prior Agreement and its stale MerchantProfile could agree after a newer official Merchant observation had already committed. Catalog and Participation Status now read the scoped Merchant `reference_version` in the same PostgreSQL read-only repeatable snapshot as the profile and Agreement. Absence of an official observation is distinct from version equality and never implies live verification. Legacy events, Outlet and Participation counters do not affect this query.
+- **Behavior:** A stale profile cannot enable approved financing or show its Agreement effective or pending acceptance as signable; Participation Status reuses `MERCHANT_LEGAL_ATTRIBUTION_REFERENCE_STALE`. No RPC, lock for writing, update, reclassification of approvals, or settlement assertion occurs. Same-Subject reconciliation can restore readiness; a new Subject keeps the mismatch blocker. Existing legal evidence checks, authorization, initial catalog discovery, historical agreements and financial obligations are unchanged.
+- **Files:** Changes cover the model rule, Merchant version repository and PostgreSQL reader, both read use cases, eligibility constructor/wiring, focused tests and one Mockery-generated Go mock. Documentation updates are in the Merchant, Identity and Frontend coordination records, the Merchant admission architecture and both frontend guides. No official Proto, generated Proto client or Swagger contract changed; the regenerated Swagger matched byte-for-byte.
+- **Exact executable/test candidate:** SHA-256 `1c98c67939bac6d40293c69516219f7b0ba515af4fe23bbabf0fc317e571d5c3` over sorted changed Go files, one row per file as documented above.
+- **Verification:** `make test-all` exit 0: 3,726 unit passed (12.923s), 4,069 integration passed (630.202s), 2 optional load tests skipped; no failures. `make test-e2e` exit 0: 134 passed (99.186s). Development and production builds, formatting/whitespace, targeted Go Race and real PostgreSQL Race passed. PostgreSQL verified the Runtime role, a committed newer Merchant observation with unchanged profile, scoped repeatable reads, and stale/caught-up/mismatch behavior across both projections.
+- **Lint:** Equivalent full scans found 1,501 baseline findings and 1,501 candidate findings. No unmatched/new findings; the independent changed-line lint command exited 0. Inherited lint debt remains; no rule, config or suppression changed.
+- **Boundary:** Ready for final independent review of the internal scope only. Provider confirmation of the provisional version semantics, bilateral Contract Freeze, provider implementation/runtime checks, authoritative Signing Authority tied to the legal Subject, settlement, payout and live integration remain open. No Stage 4, staging, commit, push, deployment or provider/team contact.
+
+### Changed paths
+
+- `cmd/bnpl/bootstrap/usecase.go`
+- `doc/architecture/merchant-admission-fence.fa.md`
+- `doc/architecture/merchant-admission-fence.md`
+- `doc/coordination/frontend/README.md`
+- `doc/coordination/identity/README.md`
+- `doc/coordination/merchant/README.md`
+- `doc/delivery/merchant-product-onboarding-final-remediation.fa.md`
+- `doc/delivery/merchant-product-onboarding-final-remediation.md`
+- `doc/frontend/bnpl-frontend.en.md`
+- `doc/frontend/bnpl-frontend.fa.md`
+- `pkg/adapter/db/postgres/commandreceiptrp/phase3_merchant_integration_test.go`
+- `pkg/adapter/db/postgres/merchantreferenceversionrp/official_reference_integration_test.go`
+- `pkg/adapter/db/postgres/merchantreferenceversionrp/repo.go`
+- `pkg/core/mock/mock_repo_MerchantReferenceVersionTxQueryer.go`
+- `pkg/core/model/agreement_local_attribution.go`
+- `pkg/core/model/agreement_local_attribution_test.go`
+- `pkg/core/repo/merchant_reference_versions.go`
+- `pkg/core/usecase/merchanteligibilityuc/catalog.go`
+- `pkg/core/usecase/merchanteligibilityuc/financing_version_integration_test.go`
+- `pkg/core/usecase/merchanteligibilityuc/harness_test.go`
+- `pkg/core/usecase/merchanteligibilityuc/usecase.go`
+- `pkg/core/usecase/merchanteligibilityuc/usecase_test.go`
+- `pkg/core/usecase/merchantparticipationuc/harness_test.go`
+- `pkg/core/usecase/merchantparticipationuc/status.go`
+- `pkg/core/usecase/merchantparticipationuc/status_projection_test.go`
+- `test/support/merchantversions/merchantversions.go`
