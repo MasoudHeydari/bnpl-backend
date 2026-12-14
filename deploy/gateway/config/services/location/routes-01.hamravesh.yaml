@@ -2,10 +2,12 @@
 # suggestion and postal lookup on the private Location gRPC listener.
 - name: location_geography_read
   match:
-    safe_regex: {regex: '^/geography/countries(?:/[^/]+/regions)?$'}
+    safe_regex:
+      regex: '^/geography/countries(?:/[^/]+/regions)?$'
     headers:
       - name: ":method"
-        string_match: {exact: GET}
+        string_match:
+          exact: GET
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
@@ -27,21 +29,28 @@
       allow_credentials: false
       max_age: "600"
       forward_not_matching_preflights: false
-  route: {cluster: location_geography_http, timeout: 5s}
+  route:
+    cluster: location_geography_http
+    timeout: 5s
   request_headers_to_remove: [authorization, cookie, x-applicant-credential, x-signup-continuation]
   response_headers_to_add:
-    - header: {key: "vary", value: "Origin"}
+    - header:
+        key: "vary"
+        value: "Origin"
       append_action: APPEND_IF_EXISTS_OR_ADD
 - name: location_geography_preflight
   match:
-    safe_regex: {regex: '^/geography/countries(?:/[^/]+/regions)?$'}
+    safe_regex:
+      regex: '^/geography/countries(?:/[^/]+/regions)?$'
     headers:
       - name: ":method"
-        string_match: {exact: OPTIONS}
+        string_match:
+          exact: OPTIONS
       - name: "origin"
         present_match: true
       - name: "access-control-request-method"
-        string_match: {exact: GET}
+        string_match:
+          exact: GET
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
@@ -63,8 +72,12 @@
       allow_credentials: false
       max_age: "600"
       forward_not_matching_preflights: false
-  route: {cluster: location_geography_http, timeout: 5s}
+  route:
+    cluster: location_geography_http
+    timeout: 5s
   request_headers_to_remove: [authorization, cookie, x-applicant-credential, x-signup-continuation]
   response_headers_to_add:
-    - header: {key: "vary", value: "Origin"}
+    - header:
+        key: "vary"
+        value: "Origin"
       append_action: APPEND_IF_EXISTS_OR_ADD

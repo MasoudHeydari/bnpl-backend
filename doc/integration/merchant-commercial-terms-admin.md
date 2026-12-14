@@ -41,7 +41,12 @@ platform funding, direct settlement, and one matching supported currency
 Use the governing signed agreement and exact eligible published plan version,
 an approved channel (`online`, `pos`, or `payment_link`), and a finite positive
 amount and supported tenure consistent with the accepted terms and effective
-checkout, commission, and settlement policies. `risk_tier` is `low`, `medium`,
+checkout, commission, and settlement policies. Plans with or without payment at
+purchase follow the same admission checks. `max_tenure_months` measures the
+latest due date, not the installment count: four installments starting at
+purchase and three installments starting next month both span three months.
+A payment at the start of the next Jalali month occupies one calendar month.
+`risk_tier` is `low`, `medium`,
 or `high`. Reason is trimmed and limited to 512 UTF-8 bytes.
 
 A new proposal returns HTTP **201**, with `data.status=pending` and
@@ -69,6 +74,9 @@ Agreement UUID. The reviewer supplies no replacement terms:
 To reject, explicitly send `"approve": false`. Missing or null `approve` is
 invalid, not rejection. Approval rechecks governance evidence transactionally
 and atomically records the independent Decision and writes the initial terms.
+The exact effective checkout, commission and settlement policy revisions must
+still match the proposal. A change to a governing revision requires a fresh
+proposal, even when the new terms are still within the signed ranges.
 Rejection records a Decision without changing terms. A changed or no-longer
 qualifying proposal must not be approved. A second command cannot review a
 closed proposal; retry only the same review command to recover its receipt.
@@ -99,4 +107,9 @@ invalid required body fields are **422**.
 
 These operations do not enable a channel, grant merchant access, issue a
 terminal, or activate a Contract. Proceed through those responsibilities'
-existing, independently authenticated workflows.
+existing, independently authenticated workflows. Approved terms belong to the
+merchant profile; only plan/channel-specific eligibility, signed coverage and
+policy checks need to be satisfied for a different product. Merchant operators
+can read `readiness.commercial_terms_ready` (and the missing-terms blocker) on
+`GET /api/v1/merchant/participation/status`; this read does not modify the profile
+or confirm settlement.

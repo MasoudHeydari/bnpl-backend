@@ -30,8 +30,18 @@ func TestE2E_FakeProviderPartnerCheckoutFromUnseededMerchantToVerifiedPurchase(t
 	hosted := startFakePartnerCheckout(t, merchant, "synthetic-partner-approved-terms")
 	selected := selectFakePartnerCredit(t, merchant.engine, hosted)
 	require.EqualValues(t, "approved", selected.Offer.Outcome)
+	verifyFakePartnerPurchaseAfterSelection(t, merchant, hosted, selected.Generation)
+}
 
-	confirmation := confirmFakePartnerHostedOTP(t, merchant, hosted, selected.Generation)
+func verifyFakePartnerPurchaseAfterSelection(
+	t *testing.T,
+	merchant fakePartnerMerchantFixture,
+	hosted fakePartnerHostedFixture,
+	generation int,
+) {
+	t.Helper()
+
+	confirmation := confirmFakePartnerHostedOTP(t, merchant, hosted, generation)
 	require.True(t, confirmation.PaymentRequired)
 	require.NotEmpty(t, confirmation.RedirectURL)
 

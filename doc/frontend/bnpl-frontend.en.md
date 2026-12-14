@@ -517,6 +517,11 @@ never send workspace or actor headers from the browser as assertions of access.
    status. Activation requires a valid selling Outlet and governing agreement
    in addition to approval and other existing checks.
 
+   `readiness.commercial_terms_ready` reflects valid persisted merchant terms,
+   not a pending or rejected proposal. When false, `local_ready` remains false
+   and the API returns `MERCHANT_COMMERCIAL_TERMS_REQUIRED` (“Merchant commercial
+   terms have not been approved”). Settlement remains independent.
+
    A governing agreement attributed to a different merchant or contracting
    subject is not locally effective, and financing catalog `enabled` is false
    even when the exact-version approval remains recorded. The same applies

@@ -141,6 +141,24 @@ func insert(mapping *yaml.Node, key string, value *yaml.Node) error {
 	return nil
 }
 
+// expandFlowObjects makes objects readable without changing scalar styles or
+// compact scalar-only lists. A flow sequence containing an object must also
+// expand; otherwise YAML would force that object back to flow style.
+func expandFlowObjects(n *yaml.Node) bool {
+	hasObject := n.Kind == yaml.MappingNode && len(n.Content) > 0
+	for _, child := range n.Content {
+		if expandFlowObjects(child) {
+			hasObject = true
+		}
+	}
+
+	if hasObject && (n.Kind == yaml.MappingNode || n.Kind == yaml.SequenceNode) {
+		n.Style &^= yaml.FlowStyle
+	}
+
+	return hasObject
+}
+
 func fresh(kind yaml.Kind) *yaml.Node {
 	return &yaml.Node{Kind: kind}
 }
@@ -475,6 +493,8 @@ func render(root, name string) ([]byte, error) {
 	if err := insert(base, "static_resources", statically); err != nil {
 		return nil, err
 	}
+
+	expandFlowObjects(base)
 
 	var output bytes.Buffer
 	fmt.Fprintf(&output, "# Code generated for Envoy (%s); DO NOT EDIT.\n# Regenerate with make -C deploy/gateway render-%s.\n", name, name)

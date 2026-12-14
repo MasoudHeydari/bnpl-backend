@@ -11,6 +11,8 @@ The external platform-infra renderer remains authoritative for platform-owned sn
 - config/environments/hamravesh.yaml is the ordered manifest: listeners, virtual hosts, route sequences, JWT rules and filters are composed in manifest order without alphabetical sorting. Ordered header operations inside fragments are retained.
 - tools/render uses the existing Go module and YAML nodes. Mapping fragments may contribute only disjoint keys; route, filter and cluster fragments are concatenated in order. Embedded Lua is assembled into a single string in the generated file, with no external Lua files at runtime.
 
+Use block style for nonempty YAML mappings in source fragments. The renderer also expands inline objects and lists of objects; scalar-only lists and `{}` may stay compact.
+
 To change a route or JWT rule, edit its owner's fragment and keep specific matches, public exceptions and denials before applicable broad matches. If it must be noncontiguous, add another ordered fragment. Change upstream addresses only in the owning cluster fragment. For logging edits use common/access-logging.yaml and common/lua; preserve sanitized-only paths and restricted logging when metadata is not available. Never put deployment credentials into source files.
 
 ## Commands

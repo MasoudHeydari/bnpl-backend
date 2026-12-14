@@ -437,6 +437,24 @@ func (s FinancingSchedule) Validate(installmentCount int, initialPaymentRequired
 	return nil
 }
 
+// RepaymentTenureMonths reports the latest due time in calendar months for
+// an already validated schedule, not the number of installments. A due date
+// on the first of the next Jalali month occupies one calendar month.
+func (s FinancingSchedule) RepaymentTenureMonths() uint {
+	var latest int
+	for _, entry := range s.Installments {
+		switch entry.DueKind {
+		case NextJalaliMonthStartFinancingDue:
+			latest = max(latest, 1)
+
+		case MonthsAfterPurchaseFinancingDue:
+			latest = max(latest, entry.Months)
+		}
+	}
+
+	return uint(latest)
+}
+
 // ParseFinancingSchedule strictly decodes a JSON schedule. Unknown fields and
 // trailing data are rejected.
 func ParseFinancingSchedule(raw json.RawMessage) (FinancingSchedule, error) {

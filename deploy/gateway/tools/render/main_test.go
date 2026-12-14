@@ -126,3 +126,37 @@ func TestUnknownManifestAndStaleArtifact(t *testing.T) {
 	require.NoError(t, output(path, []byte("new\n"), false))
 	require.NoError(t, output(path, []byte("new\n"), true))
 }
+
+func TestExpandFlowObjectsKeepsValuesAndScalarStyles(t *testing.T) {
+	const original = `address: {socket_address: {address: identity-oidc-pilot, port_value: 8080}}
+headers: [{name: ":method", string_match: {exact: GET}}]
+scalar_list: [authorization, cookie]
+empty: {}
+inline: '{"status":"UP"}'
+`
+	var parsed yaml.Node
+	err := yaml.Unmarshal([]byte(original), &parsed)
+	require.NoError(t, err)
+	expandFlowObjects(&parsed)
+
+	var buffer bytes.Buffer
+	enc := yaml.NewEncoder(&buffer)
+	enc.SetIndent(2)
+	err = enc.Encode(&parsed)
+	require.NoError(t, err)
+	err = enc.Close()
+	require.NoError(t, err)
+
+	result := buffer.String()
+	require.Contains(t, result, "address:\n  socket_address:\n    address: identity-oidc-pilot\n    port_value: 8080")
+	require.Contains(t, result, "headers:\n  - name:")
+	require.Contains(t, result, "scalar_list: [authorization, cookie]")
+	require.Contains(t, result, "empty: {}")
+	require.Contains(t, result, `inline: '{"status":"UP"}'`)
+	var before, after any
+	err = yaml.Unmarshal([]byte(original), &before)
+	require.NoError(t, err)
+	err = yaml.Unmarshal(buffer.Bytes(), &after)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+}

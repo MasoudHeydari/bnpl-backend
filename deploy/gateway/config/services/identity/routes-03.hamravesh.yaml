@@ -1,4 +1,6 @@
 # OIDC stays on the loopback private listener below.
 - name: oidc_private_only
-  match: {path_separated_prefix: "/oidc"}
-  direct_response: {status: 404}
+  match:
+    path_separated_prefix: "/oidc"
+  direct_response:
+    status: 404

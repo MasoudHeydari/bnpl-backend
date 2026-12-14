@@ -7,6 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -29,13 +30,35 @@ func (r *Runtime) RequireMerchantAgreementTerms(
 	ctx context.Context, tx repo.Tx, agreement model.Agreement,
 	channel model.PurchaseChannel, currency model.Currency, version model.FinancingPlanVersion,
 ) error {
+	_, _, err := r.QualifiedMerchantAgreementPolicies(
+		ctx,
+		tx,
+		agreement,
+		channel,
+		currency,
+		version,
+	)
+
+	return err
+}
+
+// QualifiedMerchantAgreementPolicies verifies the live financial terms against
+// the signed limits and returns their exact fenced revisions for Maker/Checker.
+func (r *Runtime) QualifiedMerchantAgreementPolicies(
+	ctx context.Context,
+	tx repo.Tx,
+	agreement model.Agreement,
+	channel model.PurchaseChannel,
+	currency model.Currency,
+	version model.FinancingPlanVersion,
+) (policy.Ref, policy.Ref, error) {
 	row, err := agreement.RequireMerchantPlan(channel, currency, version)
 	if err != nil {
-		return cerr.Conflict(err)
+		return policy.Ref{}, policy.Ref{}, cerr.Conflict(err)
 	}
 
 	if agreement.MerchantProfileID == nil || agreement.MerchantProfileID.IsZero() {
-		return cerr.Conflict(errors.New("merchant agreement is not attributable to a merchant profile"))
+		return policy.Ref{}, policy.Ref{}, cerr.Conflict(errors.New("merchant agreement is not attributable to a merchant profile"))
 	}
 
 	return r.requireSignedFinancialTerms(
@@ -51,35 +74,35 @@ func (r *Runtime) RequireMerchantAgreementTerms(
 func (r *Runtime) requireSignedFinancialTerms(
 	ctx context.Context, tx repo.Tx, merchantID model.MerchantProfileID,
 	row model.MerchantAgreementCommercialRow, currency model.Currency, at time.Time,
-) error {
-	commission, _, err := r.CurrentMerchantCommission(ctx, tx, MerchantCommissionQuery{
+) (policy.Ref, policy.Ref, error) {
+	commission, commissionRef, err := r.CurrentMerchantCommission(ctx, tx, MerchantCommissionQuery{
 		MerchantProfileID: merchantID, PurchaseChannel: row.Channel, FinancingPlanCode: row.PlanCode,
 	})
 	if err != nil {
-		return err
+		return policy.Ref{}, policy.Ref{}, err
 	}
 
 	rate, err := commission.Evaluate(row.Channel)
 	if err != nil {
-		return err
+		return policy.Ref{}, policy.Ref{}, err
 	}
 
-	settlement, _, err := r.CurrentMerchantSettlement(ctx, tx, MerchantSettlementQuery{
+	settlement, settlementRef, err := r.CurrentMerchantSettlement(ctx, tx, MerchantSettlementQuery{
 		MerchantProfileID: merchantID, FinancingPlanCode: row.PlanCode,
 	})
 	if err != nil {
-		return err
+		return policy.Ref{}, policy.Ref{}, err
 	}
 
 	rules, err := settlement.Evaluate(at)
 	if err != nil {
-		return err
+		return policy.Ref{}, policy.Ref{}, err
 	}
 
 	if rate.Currency != currency || rate.Channel != row.Channel ||
 		!row.AllowsFinancialTerms(rate.RateBPS, SettlementAgreementTerms(rules)) {
-		return cerr.Conflict(errors.New("current merchant policy terms exceed the signed agreement"))
+		return policy.Ref{}, policy.Ref{}, cerr.Conflict(errors.New("current merchant policy terms exceed the signed agreement"))
 	}
 
-	return nil
+	return commissionRef, settlementRef, nil
 }

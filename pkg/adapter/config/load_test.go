@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/internal/buildprofile"
 )
 
 const validVersionsYAML = `
@@ -301,6 +303,14 @@ func TestLoadRetainsCompatibilityWithPreviousConfigVersion(t *testing.T) {
 
 	content := strings.Replace(validVersionsYAML, "config: 0.4.0", "config: 0.3.0", 1) + validMinimalValidationYAML
 	cfg, err := Load(writeConfigFile(t, content))
+	if buildprofile.IsProduction() {
+		// The previous schema passed version validation; the development-only
+		// noop fixture must still be rejected by the production binary.
+		require.ErrorContains(t, err, `logger provider "noop" is not allowed in production`)
+
+		return
+	}
+
 	require.NoError(t, err)
 	require.Equal(t, "0.3.0", cfg.Versions.Config.String())
 }

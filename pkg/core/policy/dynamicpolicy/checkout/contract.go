@@ -93,6 +93,11 @@ type Terms struct {
 	// finances new decisions into.
 	InstallmentCount int
 
+	// MerchantTenureMonths is the repayment duration of a configured, bound
+	// financing plan, expressed in calendar months. Zero preserves legacy
+	// compiled-policy eligibility for contracts without a configured plan.
+	MerchantTenureMonths uint
+
 	// DecisionTTL is how long a decision/allocation stays live before expiry.
 	DecisionTTL time.Duration
 
@@ -123,6 +128,16 @@ type Terms struct {
 	// values; reminder and collections eligibility read them from the policy
 	// (or from installment grace snapshots produced from these terms).
 	Repayment RepaymentTerms
+}
+
+// ExceedsMerchantTenure checks the configured plan's full repayment duration.
+// A legacy policy without a bound plan keeps its original count-based gate.
+func (t Terms) ExceedsMerchantTenure(maxMonths uint) bool {
+	if t.MerchantTenureMonths != 0 {
+		return t.MerchantTenureMonths > maxMonths
+	}
+
+	return uint(t.InstallmentCount) > maxMonths
 }
 
 // EligibilityInput carries customer/merchant/outlet/credit-limit context

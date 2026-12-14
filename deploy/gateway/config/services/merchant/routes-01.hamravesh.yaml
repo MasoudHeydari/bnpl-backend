@@ -11,7 +11,8 @@
   match:
     safe_regex:
       regex: '^/api/v[0-9]+/(?:merchant-guest|merchant-signup|merchant-onboarding/(?:internal|legal-signer-invitations/signing-preview))(?:/.*)?$'
-  direct_response: {status: 404}
+  direct_response:
+    status: 404
 # Self-declaration entry before an Identity session. Merchant checks its own
 # scoped cookies, exact Origin, idempotency and signed gateway proof.
 - name: registration_phone_and_case
@@ -21,12 +22,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -57,12 +60,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(GET|OPTIONS)$"}
+          safe_regex:
+            regex: "^(GET|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -93,12 +98,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(GET|OPTIONS)$"}
+          safe_regex:
+            regex: "^(GET|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -129,12 +136,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(GET|OPTIONS)$"}
+          safe_regex:
+            regex: "^(GET|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -165,12 +174,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(PUT|OPTIONS)$"}
+          safe_regex:
+            regex: "^(PUT|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -201,12 +212,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -237,12 +250,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -273,12 +288,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -309,12 +326,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(GET|OPTIONS)$"}
+          safe_regex:
+            regex: "^(GET|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -345,12 +364,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -381,12 +402,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -417,12 +440,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -453,12 +478,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -489,12 +516,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(PUT|OPTIONS)$"}
+          safe_regex:
+            regex: "^(PUT|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -525,12 +554,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -561,12 +592,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(GET|OPTIONS)$"}
+          safe_regex:
+            regex: "^(GET|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -597,12 +630,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -633,12 +668,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"
@@ -669,12 +706,14 @@
     headers:
       - name: ":method"
         string_match:
-          safe_regex: {regex: "^(POST|OPTIONS)$"}
+          safe_regex:
+            regex: "^(POST|OPTIONS)$"
   typed_per_filter_config:
     envoy.filters.http.cors:
       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
       # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
-      allow_origin_string_match: [{exact: "https://dlend.ir"}]
+      allow_origin_string_match:
+        - exact: "https://dlend.ir"
       allow_methods: "GET, POST, PUT, OPTIONS"
       allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
       expose_headers: "x-request-id, x-trace-id, x-correlation-id"

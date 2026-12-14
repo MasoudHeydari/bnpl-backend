@@ -27,14 +27,14 @@ type Policies interface {
 		model.CreditOwnerID,
 		model.MerchantProfileID,
 	) (configured.Configuration, policy.Ref, error)
-	RequireMerchantAgreementTerms(
+	QualifiedMerchantAgreementPolicies(
 		context.Context,
 		repo.Tx,
 		model.Agreement,
 		model.PurchaseChannel,
 		model.Currency,
 		model.FinancingPlanVersion,
-	) error
+	) (policy.Ref, policy.Ref, error)
 }
 
 // UseCase authorizes initial terms without altering participation or agreements.

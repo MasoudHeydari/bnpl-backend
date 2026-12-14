@@ -111,7 +111,7 @@ func TestE2E_FakeProviderMerchantOnboarding(t *testing.T) {
 	require.Equal(t, first.Data.TerminalID, found.Data[0].TerminalID)
 }
 
-func newFakeProviderApp(t *testing.T, payment bool) *bootstrap.App {
+func newFakeProviderApp(t *testing.T, payment bool, options ...func(*config.Config)) *bootstrap.App {
 	t.Helper()
 
 	// Legacy tests install these disposable seed helpers after TestMain has
@@ -158,6 +158,10 @@ func newFakeProviderApp(t *testing.T, payment bool) *bootstrap.App {
 		RegistrationID: "synthetic-registration",
 		Revision:       "1",
 	}
+	for _, option := range options {
+		option(cfg)
+	}
+
 	require.NoError(t, cfg.Validate())
 
 	app, err := bootstrap.NewApp(t.Context(), cfg)
@@ -167,7 +171,7 @@ func newFakeProviderApp(t *testing.T, payment bool) *bootstrap.App {
 	return app
 }
 
-func onboardFakeProviderMerchant(t *testing.T, app *bootstrap.App) fakeProviderMerchant {
+func onboardFakeProviderMerchant(t *testing.T, app *bootstrap.App, extraSignedPlans ...model.FinancingPlanID) fakeProviderMerchant {
 	t.Helper()
 
 	ctx := t.Context()
@@ -248,7 +252,7 @@ func onboardFakeProviderMerchant(t *testing.T, app *bootstrap.App) fakeProviderM
 			reviewer:  reviewer,
 		},
 		channels,
-		planID,
+		append([]model.FinancingPlanID{planID}, extraSignedPlans...)...,
 	)
 
 	activated, err := participation.Activate(ctx, activation)
@@ -354,12 +358,13 @@ func issueFakeProviderCommercialPolicies(
 }
 
 type fakeAgreementParties struct {
-	merchant  model.ExternalMerchantID
-	profile   model.MerchantProfileID
-	signer    permission.AuthContext
-	maker     permission.AuthContext
-	validator permission.AuthContext
-	reviewer  permission.AuthContext
+	merchant    model.ExternalMerchantID
+	profile     model.MerchantProfileID
+	predecessor *model.AgreementID
+	signer      permission.AuthContext
+	maker       permission.AuthContext
+	validator   permission.AuthContext
+	reviewer    permission.AuthContext
 }
 
 func signFakeProviderAgreement(
@@ -368,7 +373,7 @@ func signFakeProviderAgreement(
 	merchantCtx context.Context,
 	parties fakeAgreementParties,
 	channels []model.PurchaseChannel,
-	planID model.FinancingPlanID,
+	planIDs ...model.FinancingPlanID,
 ) model.AgreementID {
 	t.Helper()
 
@@ -393,11 +398,17 @@ func signFakeProviderAgreement(
 		CommandID: uuid.New(), Scope: parties.reviewer, Actor: parties.reviewer.SubjectID, TemplateID: template.ID, Version: version.Version,
 	})
 	require.NoError(t, err)
+	var change model.AgreementChangeKind
+	if parties.predecessor != nil {
+		change = model.ReplacementAgreementChange
+	}
+
 	issued, err := agreement.GenerateAgreement(ctx, agreementuc.GenerateInput{
 		CommandID: uuid.New(), Actor: parties.maker.SubjectID, TemplateCode: code,
 		AgreementType: model.MerchantCooperationAgreementType, MerchantProfileID: &parties.profile,
+		PredecessorID: parties.predecessor, ChangeKind: change,
 		GuaranteedLimitCurrency: model.IRRCurrency, RequiredAcceptanceCount: 1,
-		MerchantTerms: agreementuc.MerchantTermsProposal{PlanIDs: []model.FinancingPlanID{planID}, Channels: channels},
+		MerchantTerms: agreementuc.MerchantTermsProposal{PlanIDs: planIDs, Channels: channels},
 	})
 	require.NoError(t, err)
 	document, err := agreement.GetDocument(ctx, issued.Agreement.ID)

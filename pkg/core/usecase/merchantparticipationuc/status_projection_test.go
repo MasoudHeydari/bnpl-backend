@@ -53,12 +53,14 @@ func TestParticipationStatus_NoProfileOrRequest(t *testing.T) {
 	require.False(t, got.Participation.Exists)
 	require.False(t, got.MerchantProfile.Exists)
 	require.False(t, got.Readiness.LocalReady)
+	require.False(t, got.Readiness.CommercialTermsReady)
 	require.Equal(t, "unknown", got.Readiness.SettlementReadiness)
 	require.NotNil(t, got.NextActions)
 	require.NotNil(t, got.FinancingEligibility)
 	require.NotNil(t, got.PurchaseChannelEligibility)
 	require.Equal(t, []StatusBlocker{
 		{Code: "PARTICIPATION_NOT_SUBMITTED"},
+		{Code: "MERCHANT_COMMERCIAL_TERMS_REQUIRED"},
 		{Code: "SETTLEMENT_READINESS_UNCONFIRMED"},
 	}, got.Blockers)
 }
@@ -247,6 +249,14 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 		ExternalSubjectID:  &subject,
 		AggregateVersion:   4,
 		Status:             model.ActiveMerchantStatus,
+		Jurisdiction:       model.IRJurisdiction,
+		Currency:           model.IRRCurrency,
+		Currencies:         []model.Currency{model.IRRCurrency},
+		FundingModels:      []model.FundingModel{model.PlatformFundedFundingModel},
+		SettlementModels:   []model.SettlementModel{model.DirectSettlementModel},
+		RiskTier:           model.LowRiskTier,
+		MaxAmountMinor:     10_000_000,
+		MaxTenureMonths:    4,
 	}
 	snapshot, err := agreementfixture.MerchantPartySnapshot(profile.ExternalMerchantID, subject, 4, now)
 	require.NoError(t, err)
@@ -270,6 +280,7 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 		digest              string
 		agreementPermission bool
 		wantEffective       bool
+		wantTermsMissing    bool
 		wantAcceptance      bool
 		floor               int64
 		mutate              func(*model.MerchantProfile, *model.Agreement, *model.Agreement)
@@ -296,6 +307,16 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 			},
 		},
 		{name: "acceptance for current document", digest: "current", agreementPermission: true, wantEffective: true, wantAcceptance: true},
+		{
+			name: "otherwise ready but terms not issued", digest: "current", wantEffective: true, wantTermsMissing: true, wantAcceptance: true,
+			mutate:  func(profile *model.MerchantProfile, _, _ *model.Agreement) { profile.MaxTenureMonths = 0 },
+			blocker: "MERCHANT_COMMERCIAL_TERMS_REQUIRED",
+		},
+		{
+			name: "otherwise ready but terms currency inconsistent", digest: "current", wantEffective: true, wantTermsMissing: true, wantAcceptance: true,
+			mutate:  func(profile *model.MerchantProfile, _, _ *model.Agreement) { profile.Currencies = nil },
+			blocker: "MERCHANT_COMMERCIAL_TERMS_REQUIRED",
+		},
 		{name: "old document is not a valid signature", digest: "old", wantAcceptance: true},
 		{
 			name: "different current subject", digest: "current", agreementPermission: true,
@@ -404,7 +425,8 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 			got, err := uc.GetStatus(ctx, auth)
 			require.NoError(t, err)
 			require.Equal(t, tc.wantEffective, got.Agreement.Effective)
-			require.Equal(t, tc.wantEffective, got.Readiness.LocalReady)
+			require.Equal(t, !tc.wantTermsMissing, got.Readiness.CommercialTermsReady)
+			require.Equal(t, tc.wantEffective && !tc.wantTermsMissing, got.Readiness.LocalReady)
 			require.Equal(t, "unknown", got.Readiness.SettlementReadiness)
 			require.Equal(t, head.Status, got.Agreement.Status)
 			require.Equal(t, tc.wantAcceptance, got.Agreement.AcceptanceRequired)

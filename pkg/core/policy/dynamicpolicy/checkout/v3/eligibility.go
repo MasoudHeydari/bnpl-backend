@@ -53,7 +53,7 @@ func (p policyV3) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 	}
 
 	maxTenureMonths := input.MerchantProfile.MaxTenureMonths
-	if maxTenureMonths > 0 && uint(p.Terms().InstallmentCount) > maxTenureMonths {
+	if maxTenureMonths > 0 && p.Terms().ExceedsMerchantTenure(maxTenureMonths) {
 		return denyEligibility(result, model.InstallmentCountNotSupportedDecisionReason)
 	}
 

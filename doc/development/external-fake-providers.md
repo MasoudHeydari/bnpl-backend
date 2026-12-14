@@ -264,3 +264,15 @@ Repeated, expired, missing, or ambiguous OTP deliveries return no code.
 Do not store OTPs, terminal credentials, or the control secret in browser
 storage, source control, or shared Postman environments. In-memory Fake
 sessions and messages are lost if the application restarts.
+
+
+### Commercial readiness in local onboarding
+
+A new unseeded merchant needs a governed initial terms approval before
+participation reports `readiness.commercial_terms_ready=true`. Do not bypass
+it by inserting profile data, simulating a Financial Core success, or treating
+an accepted proposal as approved. The two official, pre-provisioned Development
+Seed profiles already contain commercial terms; that fixture behavior does not
+relax runtime grants or database checks. Deferred installment and next-month
+plans must use their own Financial Core merchant funding/recognition path rather
+than an upfront customer payment or a Development Control payment attempt.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -20,6 +21,10 @@ type qualification struct {
 	FinancingPlanID          model.FinancingPlanID     `json:"financing_plan_id"`
 	CheckoutPolicyID         string                    `json:"checkout_policy_id"`
 	CheckoutPolicyVersion    string                    `json:"checkout_policy_version"`
+	CommissionPolicyID       string                    `json:"commission_policy_id"`
+	CommissionPolicyVersion  string                    `json:"commission_policy_version"`
+	SettlementPolicyID       string                    `json:"settlement_policy_id"`
+	SettlementPolicyVersion  string                    `json:"settlement_policy_version"`
 }
 
 type officialMerchantFloorLocker interface {
@@ -36,7 +41,7 @@ func (p proposal) validate() error {
 	t := p.Terms
 	if t.Currency != model.IRRCurrency || !slices.Equal(t.Currencies, []model.Currency{t.Currency}) ||
 		t.MaxAmountMinor == 0 || t.MaxAmountMinor > math.MaxInt64 ||
-		t.MaxTenureMonths == 0 || t.MaxTenureMonths > model.MaxFinancingInstallmentCount {
+		t.MaxTenureMonths == 0 || t.MaxTenureMonths > model.MaxMerchantCommercialTenureMonths {
 		return cerr.InvalidArgument(fmt.Errorf("%s: exactly one matching supported currency and finite amount and tenure required", op))
 	}
 
@@ -132,12 +137,17 @@ func (uc *UseCase) qualify(
 		return qualification{}, err
 	}
 
+	_, err = configured.TermsFromPlan(checkout, version)
+	if err != nil {
+		return qualification{}, cerr.Conflict(fmt.Errorf("%s: effective checkout policy cannot execute the signed plan: %w", op, err))
+	}
+
 	err = uc.requireEligibility(ctx, tx, p, version)
 	if err != nil {
 		return qualification{}, err
 	}
 
-	err = uc.policies.RequireMerchantAgreementTerms(
+	commission, settlement, err := uc.policies.QualifiedMerchantAgreementPolicies(
 		ctx,
 		tx,
 		agreement,
@@ -149,6 +159,10 @@ func (uc *UseCase) qualify(
 		return qualification{}, fmt.Errorf("%s: verify effective commission and settlement against signed terms: %w", op, err)
 	}
 
+	if commission.ID == "" || commission.Version == "" || settlement.ID == "" || settlement.Version == "" {
+		return qualification{}, cerr.Conflict(fmt.Errorf("%s: effective financial policy evidence is incomplete", op))
+	}
+
 	return qualification{
 		AgreementTemplateID:      agreement.TemplateID,
 		AgreementTemplateVersion: agreement.TemplateVersion,
@@ -156,6 +170,10 @@ func (uc *UseCase) qualify(
 		FinancingPlanID:          lockedPlan.ID,
 		CheckoutPolicyID:         ref.ID,
 		CheckoutPolicyVersion:    ref.Version,
+		CommissionPolicyID:       commission.ID,
+		CommissionPolicyVersion:  commission.Version,
+		SettlementPolicyID:       settlement.ID,
+		SettlementPolicyVersion:  settlement.Version,
 	}, nil
 }
 
@@ -240,9 +258,10 @@ func checkSignedPlan(
 ) error {
 	const op = "merchantcommercialtermsuc.checkSignedPlan"
 
-	if version.ID != signed.PlanVersionID || version.PlanID != plan.ID ||
-		version.Version != signed.PlanVersion || !version.InitialPaymentRequired {
-		return cerr.Conflict(fmt.Errorf("%s: an exact published initial-payment plan is required for this provisioning path", op))
+	if version.ID != p.FinancingPlanVersionID || version.ID != signed.PlanVersionID ||
+		version.PlanID != plan.ID || signed.PlanID != plan.ID || version.Version != signed.PlanVersion ||
+		!version.IsPublished() || !plan.CreditKind.IsEnabled() {
+		return cerr.Conflict(fmt.Errorf("%s: an exact published plan for an enabled credit kind is required", op))
 	}
 
 	err := version.ValidateExecutableCheckoutSchedule(plan.CreditKind)
@@ -250,19 +269,17 @@ func checkSignedPlan(
 		return cerr.Conflict(fmt.Errorf("%s: financing schedule is not executable: %w", op, err))
 	}
 
-	_, err = agreement.RequireMerchantPlan(p.Channel, p.Terms.Currency, version)
+	row, err := agreement.RequireMerchantPlan(p.Channel, p.Terms.Currency, version)
 	if err != nil {
 		return cerr.Conflict(fmt.Errorf("%s: signed schedule and version differ: %w", op, err))
 	}
 
-	if uint(signed.InstallmentCount) > p.Terms.MaxTenureMonths {
-		return cerr.Conflict(fmt.Errorf("%s: approved installment count exceeds requested tenure", op))
+	if row.PlanVersionID != signed.PlanVersionID {
+		return cerr.Conflict(fmt.Errorf("%s: signed schedule does not match the exact proposed version", op))
 	}
 
-	for _, installment := range signed.Schedule.Installments {
-		if installment.Months > int(p.Terms.MaxTenureMonths) {
-			return cerr.Conflict(fmt.Errorf("%s: signed due date exceeds requested tenure", op))
-		}
+	if signed.Schedule.RepaymentTenureMonths() > p.Terms.MaxTenureMonths {
+		return cerr.Conflict(fmt.Errorf("%s: signed due date exceeds requested tenure", op))
 	}
 
 	return nil

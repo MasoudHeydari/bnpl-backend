@@ -71,6 +71,7 @@ type ChannelSummary struct {
 // ReadinessSummary reports local prerequisites, not external authorization or entitlement to sell.
 type ReadinessSummary struct {
 	LocalReady            bool   `json:"local_ready"`
+	CommercialTermsReady  bool   `json:"commercial_terms_ready"`
 	HasLocalSellingOutlet bool   `json:"has_local_selling_outlet"`
 	SettlementReadiness   string `json:"settlement_readiness" enums:"unknown"`
 }
@@ -130,6 +131,10 @@ func (uc *UseCase) GetStatus(ctx context.Context, auth permission.AuthContext) (
 	}
 
 	out.addParticipationBlockers()
+	if !out.Readiness.CommercialTermsReady {
+		out.addBlocker("MERCHANT_COMMERCIAL_TERMS_REQUIRED")
+	}
+
 	out.addBlocker("SETTLEMENT_READINESS_UNCONFIRMED")
 
 	return out, nil
@@ -226,8 +231,9 @@ func (uc *UseCase) loadProfileStatus(
 	commerciallyAvailable := profile.CommercialStatus == model.UnspecifiedMerchantCommercialStatus ||
 		profile.CommercialStatus == model.ActiveMerchantCommercialStatus
 	approved := out.Participation.Status == model.ApprovedMerchantParticipationRequestStatus
+	out.Readiness.CommercialTermsReady = profile.HasExecutableCommercialTerms()
 	out.Readiness.LocalReady = approved && active && commerciallyAvailable && out.Agreement.Effective &&
-		financingReady && channelReady
+		financingReady && channelReady && out.Readiness.CommercialTermsReady
 
 	switch profile.Status {
 	case model.ActiveMerchantStatus:

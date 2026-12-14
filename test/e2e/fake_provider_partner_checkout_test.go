@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
+	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -61,7 +62,7 @@ func TestE2E_FakeProviderPartnerCheckoutRequiresCommercialTerms(t *testing.T) {
 	require.Zero(t, paymentCount)
 }
 
-func prepareFakePartnerMerchant(t *testing.T) fakePartnerMerchantFixture {
+func prepareFakePartnerMerchant(t *testing.T, options ...func(*config.Config)) fakePartnerMerchantFixture {
 	t.Helper()
 
 	// Use a fresh database with the official generic Development Seed; verify
@@ -84,7 +85,7 @@ func prepareFakePartnerMerchant(t *testing.T) fakePartnerMerchantFixture {
 		filepath.Join(root, "test/e2e/testdata/fake_providers/organizations.yaml"),
 	)
 
-	app := newFakeProviderApp(t, true)
+	app := newFakeProviderApp(t, true, options...)
 	reference, err := app.External.MerchantReferenceClient.GetMerchant(ctx, target)
 	require.NoError(t, err)
 	legal, err := app.External.MerchantLegalReferenceClient.GetMerchantLegalReference(ctx, target, reference.ContractingSubjectID)

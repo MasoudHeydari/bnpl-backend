@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	cbnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker/noop"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	adapterpdf "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/pdf"
@@ -18,7 +19,14 @@ func TestRenderer_NewPDFRenderer_NoopDevelopment(t *testing.T) {
 	t.Parallel()
 
 	r := Renderer{Provider: adapterpdf.NoopProvider}
-	require.NoError(t, r.validate(model.DevelopmentRuntimeEnvironment))
+	validationErr := r.validate(model.DevelopmentRuntimeEnvironment)
+	if buildprofile.IsProduction() {
+		require.ErrorContains(t, validationErr, "not allowed in production")
+
+		return
+	}
+
+	require.NoError(t, validationErr)
 
 	renderer, err := r.newPDFRendererInfrastructure(cbnoop.New(), lognoop.New())
 	require.NoError(t, err)
@@ -32,7 +40,14 @@ func TestRenderer_NewPDFRenderer_NoopAllowsEmptyGotenberg(t *testing.T) {
 	t.Parallel()
 
 	r := Renderer{Provider: adapterpdf.NoopProvider}
-	require.NoError(t, r.validate(model.DevelopmentRuntimeEnvironment))
+	validationErr := r.validate(model.DevelopmentRuntimeEnvironment)
+	if buildprofile.IsProduction() {
+		require.ErrorContains(t, validationErr, "not allowed in production")
+
+		return
+	}
+
+	require.NoError(t, validationErr)
 
 	_, err := r.newPDFRendererInfrastructure(nil, nil)
 	require.NoError(t, err)

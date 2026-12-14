@@ -172,12 +172,36 @@ func fakeProviderCheckoutContext(t *testing.T) context.Context {
 	return trace.WithTraceID(trace.WithCorrelationID(t.Context(), uuid.NewString()), uuid.NewString())
 }
 
+const fakeProviderCheckoutPolicyJSON = `{"credit_kind":"pay_in_installments","financing_plan_codes":["pay_in_4_upfront"],` +
+	`"decision_ttl_seconds":1800,"initial_payment_window_seconds":600,"max_financed_amount_minor":90000000,` +
+	`"grace_period_days":3,"reminder_lead_days":3}`
+
 func prepareFakeProviderCheckoutCredit(
 	ctx context.Context,
 	t *testing.T,
 	app *bootstrap.App,
 	db *pgxpool.Pool,
 	merchantProfileID model.MerchantProfileID,
+) fakeProviderCheckoutCustomer {
+	t.Helper()
+
+	return prepareFakeProviderCheckoutCreditWithPolicy(
+		ctx,
+		t,
+		app,
+		db,
+		merchantProfileID,
+		true,
+	)
+}
+
+func prepareFakeProviderCheckoutCreditWithPolicy(
+	ctx context.Context,
+	t *testing.T,
+	app *bootstrap.App,
+	db *pgxpool.Pool,
+	merchantProfileID model.MerchantProfileID,
+	provisionCheckoutPolicy bool,
 ) fakeProviderCheckoutCustomer {
 	t.Helper()
 
@@ -236,16 +260,19 @@ func prepareFakeProviderCheckoutCredit(
 		ownerID.String(),
 		`{"default_amount_minor":90000000,"max_amount_minor":90000000,"valid_days":30}`,
 	)
-	makeFakeProviderPolicy(
-		t,
-		app,
-		admin,
-		reviewer,
-		configuredcheckout.FamilyCode,
-		"merchant_profile",
-		merchantProfileID.String(),
-		`{"credit_kind":"pay_in_installments","financing_plan_codes":["pay_in_4_upfront"],"decision_ttl_seconds":1800,"initial_payment_window_seconds":600,"max_financed_amount_minor":90000000,"grace_period_days":3,"reminder_lead_days":3}`,
-	)
+	if provisionCheckoutPolicy {
+		makeFakeProviderPolicy(
+			t,
+			app,
+			admin,
+			reviewer,
+			configuredcheckout.FamilyCode,
+			"merchant_profile",
+			merchantProfileID.String(),
+			fakeProviderCheckoutPolicyJSON,
+		)
+	}
+
 	makeFakeProviderPolicy(
 		t,
 		app,

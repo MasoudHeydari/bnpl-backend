@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant"
 	adaptermessaging "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -56,7 +57,12 @@ func TestActiveConsumerSubscriptionTopics_NoopIgnoresMerchantTopics(t *testing.T
 	}
 
 	require.Equal(t, []string{"financial.core.payment.results.v1"}, cfg.ActiveConsumerSubscriptionTopics())
-	require.NoError(t, cfg.validateMerchantParticipation())
+	err := cfg.validateMerchantParticipation()
+	if buildprofile.IsProduction() {
+		require.ErrorContains(t, err, `external merchant provider "noop" is not allowed in production`)
+	} else {
+		require.NoError(t, err)
+	}
 }
 
 func TestValidateMerchantParticipation_RejectsNoopInProduction(t *testing.T) {

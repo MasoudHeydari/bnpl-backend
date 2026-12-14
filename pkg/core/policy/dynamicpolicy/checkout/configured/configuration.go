@@ -140,8 +140,17 @@ func termsFromPlan(cfg Configuration, version model.FinancingPlanVersion, mode c
 		return checkout.Terms{}, fmt.Errorf("%s: unsupported credit kind", op)
 	}
 
+	// Configured checkout only executes the canonical schedule for the plan's
+	// kind and payment shape. Origination verifies the published schedule
+	// matches it before binding; historical reconstruction uses the freeze.
+	schedule, err := model.DefaultFinancingSchedule(cfg.CreditKind, version.InstallmentCount, version.InitialPaymentRequired)
+	if err != nil {
+		return checkout.Terms{}, fmt.Errorf("%s: resolve repayment tenure: %w", op, err)
+	}
+
 	t.CreditKind = cfg.CreditKind
 	t.InstallmentCount = version.InstallmentCount
+	t.MerchantTenureMonths = max(schedule.RepaymentTenureMonths(), 1)
 	t.DecisionTTL = time.Duration(cfg.DecisionTTLSeconds) * time.Second
 	t.FirstInstallmentPaymentWindow = time.Duration(cfg.InitialPaymentWindowSeconds) * time.Second
 	t.MaxFinancedAmountMinor = cfg.MaxFinancedAmountMinor

@@ -3,3 +3,15 @@ customers:
     external_customer_id: "8a000001-0000-4000-8000-000000000001"
     national_code: "1000000014"
     status: active
+  - mobile_number: "+989120000002"
+    external_customer_id: "8a000001-0000-4000-8000-000000000002"
+    national_code: "1000000028"
+    status: active
+  - mobile_number: "+989120000003"
+    external_customer_id: "8a000001-0000-4000-8000-000000000003"
+    national_code: "1000000036"
+    status: active
+  - mobile_number: "+989120000004"
+    external_customer_id: "8a000001-0000-4000-8000-000000000004"
+    national_code: "1000000044"
+    status: active

@@ -528,7 +528,12 @@ func TestConfig_validatePaymentLinkResolveRateLimit_RequiresEnabledRedisInProduc
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "resolve_rate_limit.enabled must be true")
 
-	require.NoError(t, cfg.validatePaymentLinkResolveRateLimit(model.DevelopmentRuntimeEnvironment))
+	err = cfg.validatePaymentLinkResolveRateLimit(model.DevelopmentRuntimeEnvironment)
+	if buildprofile.IsProduction() {
+		require.ErrorContains(t, err, "resolve_rate_limit.enabled must be true")
+	} else {
+		require.NoError(t, err)
+	}
 
 	cfg.Usecases.MerchantPaymentLink.ResolveRateLimit.Enabled = true
 	cfg.Infrastructure.Cache.Provider = adaptercache.NoopProvider
@@ -912,7 +917,13 @@ func TestRendererValidate(t *testing.T) {
 	dev := model.DevelopmentRuntimeEnvironment
 	prod := model.ProductionRuntimeEnvironment
 
-	require.NoError(t, (Renderer{Provider: adapterpdf.NoopProvider}).validate(dev))
+	devErr := (Renderer{Provider: adapterpdf.NoopProvider}).validate(dev)
+	if buildprofile.IsProduction() {
+		require.ErrorContains(t, devErr, "not allowed in production")
+	} else {
+		require.NoError(t, devErr)
+	}
+
 	require.Error(t, (Renderer{Provider: adapterpdf.NoopProvider}).validate(prod))
 	require.Error(t, (Renderer{}).validate(dev))
 	require.Error(t, (Renderer{Provider: "unknown"}).validate(dev))

@@ -441,7 +441,10 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 
 			status := readParticipationStatusHTTP(t, participation, scope, secondMerchant)
 			require.Equal(t, ready, status.Agreement.Effective)
-			require.Equal(t, ready, status.Readiness.LocalReady, "blockers: %v", status.Blockers)
+			// Participation activation alone does not provision commercial terms.
+			require.False(t, status.Readiness.CommercialTermsReady)
+			require.False(t, status.Readiness.LocalReady, "blockers: %v", status.Blockers)
+			require.Contains(t, status.Blockers, merchantparticipationuc.StatusBlocker{Code: "MERCHANT_COMMERCIAL_TERMS_REQUIRED"})
 			require.Equal(t, "unknown", status.Readiness.SettlementReadiness)
 			require.Equal(t, model.ActiveMerchantStatus, status.MerchantProfile.Status)
 			require.Equal(t, model.ApprovedMerchantParticipationRequestStatus, status.Participation.Status)

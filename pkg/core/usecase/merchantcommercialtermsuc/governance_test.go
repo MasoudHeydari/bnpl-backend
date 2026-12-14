@@ -192,8 +192,18 @@ func TestSignedInitialPaymentPlanMatchesExactVersionChannelAndTenure(t *testing.
 		version,
 	))
 
+	fits := p
+	fits.Terms.MaxTenureMonths = 3
+	require.NoError(t, checkSignedPlan(
+		agreement,
+		fits,
+		signed,
+		plan,
+		version,
+	))
+
 	tooShort := p
-	tooShort.Terms.MaxTenureMonths = 3
+	tooShort.Terms.MaxTenureMonths = 2
 	require.True(t, cerr.IsCode(checkSignedPlan(
 		agreement,
 		tooShort,

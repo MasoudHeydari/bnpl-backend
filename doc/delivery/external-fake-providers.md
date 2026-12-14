@@ -340,3 +340,73 @@ Changes are on `feat/person-shared-credit-v1-20261124`, based on
   and a real disposable Kafka broker.
 - After the Lint fixes on the final working tree, the real unseeded Partner
   Checkout E2E passed again (39.97 s; package exit 0).
+
+## Commercial terms and participation readiness (2026-12-14)
+
+The initial terms workflow no longer requires a payment at purchase. Proposal
+and approval require an enabled credit kind, the exact current published plan
+version, an executable signed schedule, the approved channel and financing
+eligibility, and the effective checkout, commission and settlement policies.
+Commercial tenure is measured using the latest due offset, not the number of
+installments. The configured purchase evaluator applies the identical tenure
+measure; historical compiled-policy behavior, payment calculation and due dates
+are unchanged. Replacing the governing contract or changing the active plan
+version or governing policy requires requalification. Approval writes the terms
+once at merchant-profile level and grants no additional product or channel.
+
+`GET /api/v1/merchant/participation/status` now returns
+`readiness.commercial_terms_ready` and, when needed,
+`MERCHANT_COMMERCIAL_TERMS_REQUIRED`. The GET remains read-only and does not
+confirm settlement or confer purchase authorization. Pending/rejected decisions
+do not supply ready terms. Official pre-provisioned Development Seed profiles
+retain their stored terms; production write guards and permissions are unchanged.
+
+Provisioning, HTTP merchant onboarding, purchase recognition for deferred plans,
+and the Development Control HTTP/Kafka path are separate acceptance gates.
+Deferred recognition uses the Financial Core port for merchant funding and must
+not create a simulated customer payment or checkout payment attempt. The
+Development Control fake is test-only and its HTTP response is not proof of
+Financial Core result processing. Router-level HTTP evidence does not establish
+positive workspace resolution through a deployed Envoy gateway.
+
+### Local verification, 14 December 2026
+
+- The three product paths have separate checks: `pay_in_4_upfront` completed the
+  preserved unseeded Partner Checkout; `pay_in_3` and `pay_next_month` passed
+  both initial commercial provisioning and their separate purchase tests. The
+  three-installment path stayed processing on Financial Core timeout; recovery
+  booked exposure once and kept all three scheduled installments unpaid until
+  actual collection. The monthly due date stayed the first of the next Jalali
+  month, with no initial payment attempt.
+- The PostgreSQL commercial matrix rejected reviews after policy, agreement or
+  plan-version changes and after revocation. Competing checker requests yielded
+  one approval and one conflict, with stable replay of the successful command.
+- The new HTTP onboarding test and original Partner success test passed together
+  using isolated PostgreSQL, Gotenberg and Kafka. The standalone Development
+  Control test passed the four outcomes (success, failure, cancellation, expiry)
+  using real loopback HTTP and actual Kafka consumer/publisher boundaries. HTTP
+  202 could not activate a contract without the valid consumed result. A replay
+  did not double-book exposure. The standalone test assembled the real listener
+  handler without exercising the complete server process supervisor.
+- Unit: 3,948 passed. Development and Production builds passed. Production
+  dependency listing contained no BNPL fake or DevControl package. Swagger
+  regeneration and its schema check passed.
+- Earlier full runs hit database-reset contention and fixture timeouts. The
+  isolated sequential rerun finished cleanly: all 151 E2E and all 3,948 unit
+  actions passed; PostgreSQL recorded 4,298 actions with no failures and two
+  opt-in workload skips. Changed-source lint reported zero issues.
+  Positive resolution through a deployed Envoy Workspace Resolver and live
+  services are outside this local verification.
+- Follow-up: the affected core race run passed (626 test actions), as did the
+  commercial review matrix with the race detector (3 test actions including
+  the parent). Broad Production-tagged validation originally failed on six
+  assertions that assumed Development-only allowances. The tests now assert
+  both the Development behavior and the strict Production rejection where
+  applicable. No runtime guard changed. Both profile runs now pass: 562
+  Development actions and 534 Production actions; Production retained its
+  11 existing build-specific skips. The same six test expectation failures
+  reproduced on archived HEAD `6a780f71` with the Production tag.
+- Both opt-in PostgreSQL workload tests then passed when explicitly enabled.
+  The credit-read test seeded one million members and completed 20,000
+  sampled requests across both phases with zero errors. This measures the
+  local repository read path, not deployed application capacity.
