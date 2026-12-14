@@ -32,26 +32,39 @@ func CatalogRuleForFinancingPlan(plan FinancingPlan, version FinancingPlanVersio
 // not change historical evaluator semantics. A future cadence or due-date
 // shape needs its own evaluator before the plan can be advertised as enabled.
 func (v FinancingPlanVersion) ValidateExecutableCheckoutSchedule(kind CreditKind) error {
+	_, err := v.ExecutableCheckoutSchedule(kind)
+	return err
+}
+
+// ExecutableCheckoutSchedule returns the validated schedule in one decode so
+// callers can inspect the material terms without duplicating execution rules.
+func (v FinancingPlanVersion) ExecutableCheckoutSchedule(kind CreditKind) (FinancingSchedule, error) {
+	const op = "model.FinancingPlanVersion.ExecutableCheckoutSchedule"
+
 	schedule, err := v.Schedule()
 	if err != nil {
-		return err
+		return FinancingSchedule{}, err
 	}
 
 	if err := schedule.Validate(v.InstallmentCount, v.InitialPaymentRequired); err != nil {
-		return err
+		return FinancingSchedule{}, err
 	}
 
 	switch kind {
 	case PayNextMonthCreditKind:
 		if v.InstallmentCount == 1 && !v.InitialPaymentRequired && schedule.Installments[0].DueKind == NextJalaliMonthStartFinancingDue {
-			return nil
+			return schedule, nil
 		}
 
 	case PayInInstallmentsCreditKind:
 		for i, entry := range schedule.Installments {
 			if v.InitialPaymentRequired && i == 0 {
 				if entry.DueKind != AtPurchaseFinancingDue {
-					return fmt.Errorf("%w: checkout requires the first installment at purchase", ErrFinancingPlanScheduleUnsupported)
+					return FinancingSchedule{}, fmt.Errorf(
+						"%s: %w: checkout requires the first installment at purchase",
+						op,
+						ErrFinancingPlanScheduleUnsupported,
+					)
 				}
 
 				continue
@@ -63,12 +76,20 @@ func (v FinancingPlanVersion) ValidateExecutableCheckoutSchedule(kind CreditKind
 			}
 
 			if entry.DueKind != MonthsAfterPurchaseFinancingDue || entry.Months != months {
-				return fmt.Errorf("%w: checkout requires sequential whole Jalali-month offsets", ErrFinancingPlanScheduleUnsupported)
+				return FinancingSchedule{}, fmt.Errorf(
+					"%s: %w: checkout requires sequential whole Jalali-month offsets",
+					op,
+					ErrFinancingPlanScheduleUnsupported,
+				)
 			}
 		}
 
-		return nil
+		return schedule, nil
 	}
 
-	return fmt.Errorf("%w: due-date shape does not match the credit-kind evaluator", ErrFinancingPlanScheduleUnsupported)
+	return FinancingSchedule{}, fmt.Errorf(
+		"%s: %w: due-date shape does not match the credit-kind evaluator",
+		op,
+		ErrFinancingPlanScheduleUnsupported,
+	)
 }

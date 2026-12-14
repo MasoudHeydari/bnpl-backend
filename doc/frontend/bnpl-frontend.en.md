@@ -521,6 +521,11 @@ never send workspace or actor headers from the browser as assertions of access.
    not a pending or rejected proposal. When false, `local_ready` remains false
    and the API returns `MERCHANT_COMMERCIAL_TERMS_REQUIRED` (“Merchant commercial
    terms have not been approved”). Settlement remains independent.
+   At least one current approved executable financing plan must also fit the
+   merchant’s repayment tenure. If none fits but an otherwise qualifying plan
+   exceeds the cap, render `FINANCING_TENURE_EXCEEDS_COMMERCIAL_TERMS` as
+   “The approved plans exceed the merchant’s repayment term limit.” Keep
+   displaying persisted eligibility separately; this blocker does not revoke it.
 
    A governing agreement attributed to a different merchant or contracting
    subject is not locally effective, and financing catalog `enabled` is false

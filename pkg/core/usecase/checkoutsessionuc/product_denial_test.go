@@ -10,6 +10,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 func TestSelectSelection_ProductDenialCanReplayAndSwitch(t *testing.T) {
@@ -292,6 +293,36 @@ func TestRecordEvaluation_StaleProductGenerationCannotLinkDecision(t *testing.T)
 	)
 	require.Error(t, err)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
+}
+
+func TestSelectSelection_UnavailablePlanDeniesOnlySelectedKind(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	h.expectPool(0, 0)
+	session := h.session(withoutDecision())
+	h.sessionTx.EXPECT().LockByPublicToken(h.ctx, h.publicToken).Return(session, nil).Once()
+	h.expectExternalBind(session, session)
+	h.decisions.err = policymanagementuc.ErrNoEligibleCheckoutFinancingPlan
+
+	input := SelectSelectionInput{
+		Token: h.publicToken, CreditKind: session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: session.EvaluationGeneration,
+	}
+	got, err := h.uc.SelectSelection(h.ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, model.OpenCheckoutSessionStatus, got.Session.Status)
+	require.Equal(t, session.EvaluationGeneration, got.EvaluationGeneration)
+	require.Nil(t, got.Session.DecisionID)
+	require.Nil(t, got.Session.ContractID)
+	require.Equal(t, DeniedOfferOutcome, got.Offer.Outcome)
+	require.NotNil(t, got.Offer.Reason)
+	require.Equal(t, "CREDIT_KIND_DISABLED", got.Offer.Reason.Code)
+	require.False(t, got.Offer.ExposeAvailableCredit)
+	require.Empty(t, h.notificationCalls)
+
+	h.decisions.err = nil
+	assertSwitchSelectedProduct(h, session, model.PayNextMonthCreditKind, true)
 }
 
 func TestEvaluateSession_TechnicalFailureDoesNotProduceDeniedOffer(t *testing.T) {

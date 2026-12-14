@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/agreementrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -41,6 +42,55 @@ func TestE2E_FakeProviderMerchantOnboardingThroughHTTP(t *testing.T) {
 
 	app := newFakeProviderApp(t, true)
 	engine := newFakeProviderEngine(t, app)
+	onboarded, _, checker := onboardMerchantViaHTTP(t, app, engine, merchant, outlet, nil)
+	profile, agreement := onboarded.profile, onboarded.agreement
+	merchantHeaders := onboardingWorkspaceHeaders(onboarded.manager, onboarded.merchant, onboarded.scope)
+	client := onboardingHTTP{t: t, router: engine}
+	client.eligibilities(profile, merchantHeaders, checker)
+
+	const statusPath = "/merchant/participation/status"
+	missingTerms := client.readStatus(statusPath, merchantHeaders)
+	require.True(t, missingTerms.Data.Agreement.Effective)
+	require.False(t, missingTerms.Data.Readiness.LocalReady)
+	require.False(t, missingTerms.Data.Readiness.CommercialTermsReady)
+	require.Contains(t, missingTerms.Data.Blockers, "MERCHANT_COMMERCIAL_TERMS_REQUIRED")
+	beforeApproval := client.readStatus(statusPath, merchantHeaders)
+	require.Equal(t, missingTerms.Data, beforeApproval.Data, "reading must not perturb readiness")
+	client.rejectTerms(profile, agreement, merchantHeaders)
+
+	customer := prepareFakeProviderCheckoutCreditWithPolicy(
+		ctx,
+		t,
+		app,
+		db,
+		profile,
+		false, // Checkout policy was already provisioned through HTTP.
+	)
+	checkout := fakePartnerMerchantFixture{ctx: ctx, db: db, app: app, engine: engine, onboarded: onboarded, customer: customer}
+	approveFakePartnerCommercialTerms(t, checkout)
+
+	ready := client.readStatus(statusPath, merchantHeaders)
+	require.True(t, ready.Data.Readiness.CommercialTermsReady)
+	require.True(t, ready.Data.Readiness.LocalReady)
+	require.Equal(t, "unknown", ready.Data.Readiness.SettlementReadiness)
+	require.NotContains(t, ready.Data.Blockers, "MERCHANT_COMMERCIAL_TERMS_REQUIRED")
+	hosted := startFakePartnerCheckout(t, checkout, "merchant-onboarded-through-http")
+	selection := selectFakePartnerCredit(t, engine, hosted)
+	require.EqualValues(t, "approved", selection.Offer.Outcome)
+	verifyFakePartnerPurchaseAfterSelection(t, checkout, hosted, selection.Generation)
+}
+
+func onboardMerchantViaHTTP(
+	t *testing.T,
+	app *bootstrap.App,
+	engine *gin.Engine,
+	merchant model.ExternalMerchantID,
+	outlet model.ExternalOutletID,
+	plans []uuid.UUID,
+) (fakeProviderMerchant, onboardingOperators, map[string]string) {
+	t.Helper()
+
+	ctx := fakeProviderCheckoutContext(t)
 	manager := localFakeProviderActor(
 		permission.MerchantParticipationsSubmitMerchant,
 		permission.MerchantParticipationsReadMerchant,
@@ -92,56 +142,26 @@ func TestE2E_FakeProviderMerchantOnboardingThroughHTTP(t *testing.T) {
 		signerID: signer.SubjectID,
 	}
 	now := app.Infrastructure.Clock.Now()
-	client.policies(profile, operators, now)
-	agreement := client.agreement(profile, operators, now)
+	operators.checkoutAssignment = client.policies(profile, operators, now)
+	agreement := client.agreement(profile, operators, now, plans)
 	activationResponse := client.post(path+"/activate", activationHeaders, activation, http.StatusOK)
 	var activated merchantparticipationrs.ReviewSuccessSchema
 	client.decode(activationResponse, &activated)
 	require.NotNil(t, activated.Data.MerchantProfileStatus)
 	require.Equal(t, model.ActiveMerchantStatus, *activated.Data.MerchantProfileStatus)
-	client.eligibilities(profile, merchantHeaders, onboardingHeaders(checker))
 
-	const statusPath = "/merchant/participation/status"
-	missingTerms := client.readStatus(statusPath, merchantHeaders)
-	require.True(t, missingTerms.Data.Agreement.Effective)
-	require.False(t, missingTerms.Data.Readiness.LocalReady)
-	require.False(t, missingTerms.Data.Readiness.CommercialTermsReady)
-	require.Contains(t, missingTerms.Data.Blockers, "MERCHANT_COMMERCIAL_TERMS_REQUIRED")
-	beforeApproval := client.readStatus(statusPath, merchantHeaders)
-	require.Equal(t, missingTerms.Data, beforeApproval.Data, "reading must not perturb readiness")
-	client.rejectTerms(profile, agreement, merchantHeaders)
-
-	onboarded := fakeProviderMerchant{
+	return fakeProviderMerchant{
 		merchant: merchant, outlet: outlet, profile: profile, agreement: agreement, scope: scope, manager: manager,
-	}
-	customer := prepareFakeProviderCheckoutCreditWithPolicy(
-		ctx,
-		t,
-		app,
-		db,
-		profile,
-		false, // Checkout policy was already provisioned through HTTP.
-	)
-	checkout := fakePartnerMerchantFixture{ctx: ctx, db: db, app: app, engine: engine, onboarded: onboarded, customer: customer}
-	approveFakePartnerCommercialTerms(t, checkout)
-
-	ready := client.readStatus(statusPath, merchantHeaders)
-	require.True(t, ready.Data.Readiness.CommercialTermsReady)
-	require.True(t, ready.Data.Readiness.LocalReady)
-	require.Equal(t, "unknown", ready.Data.Readiness.SettlementReadiness)
-	require.NotContains(t, ready.Data.Blockers, "MERCHANT_COMMERCIAL_TERMS_REQUIRED")
-	hosted := startFakePartnerCheckout(t, checkout, "merchant-onboarded-through-http")
-	selection := selectFakePartnerCredit(t, engine, hosted)
-	require.EqualValues(t, "approved", selection.Offer.Outcome)
-	verifyFakePartnerPurchaseAfterSelection(t, checkout, hosted, selection.Generation)
+	}, operators, onboardingHeaders(checker)
 }
 
 type onboardingOperators struct {
-	maker     map[string]string
-	checker   map[string]string
-	validator map[string]string
-	signer    map[string]string
-	signerID  model.SubjectID
+	checkoutAssignment uuid.UUID
+	maker              map[string]string
+	checker            map[string]string
+	validator          map[string]string
+	signer             map[string]string
+	signerID           model.SubjectID
 }
 
 type onboardingHTTP struct {
@@ -215,45 +235,72 @@ func (c onboardingHTTP) submit(outlet model.ExternalOutletID, headers map[string
 	return first.Data.Request.ID
 }
 
-func (c onboardingHTTP) policies(profile model.MerchantProfileID, op onboardingOperators, now time.Time) {
+func (c onboardingHTTP) policies(profile model.MerchantProfileID, op onboardingOperators, now time.Time) uuid.UUID {
 	c.t.Helper()
 
-	for _, policy := range []struct {
-		family string
-		config string
-	}{
-		{configuredcheckout.FamilyCode, fakeProviderCheckoutPolicyJSON},
-		{merchantcommission.FamilyCode, `{"default_rate_bps":0,"channel_rates":{},"currency":"IRR"}`},
-		{settlementpolicy.FamilyCode, `{"installments":[{"month_offset":1,"day_of_month":10,"share_bps":10000}],"business_day_adjustment":"none"}`},
-	} {
-		definitionID, versionID := uuid.New(), uuid.New()
-		path := "/admin/policies/" + definitionID.String()
-		c.post("/admin/policies", op.maker, map[string]any{
-			"id": definitionID, "family": policy.family, "code": "http_" + definitionID.String()[:8], "name": "HTTP onboarding fixture",
-		}, http.StatusOK)
-		version := c.post(path+"/versions", op.maker, map[string]any{
-			"id": versionID, "command_id": uuid.New(), "version": 1, "configuration": json.RawMessage(policy.config),
-			"conditions": json.RawMessage("null"),
-		}, http.StatusOK)
-		var draft struct {
-			Data struct {
-				Revision int `json:"revision"`
-			} `json:"data"`
-		}
-		c.decode(version, &draft)
-		require.Positive(c.t, draft.Data.Revision)
-		c.post(path+"/versions/"+versionID.String()+"/publish", op.checker, map[string]any{
-			"command_id": uuid.New(), "expected_revision": draft.Data.Revision, "reason": "HTTP onboarding fixture",
-		}, http.StatusOK)
-		c.post("/admin/policy/assignments", op.checker, map[string]any{
-			"id": uuid.New(), "version_id": versionID, "scope": "merchant_profile", "subject_id": profile.String(),
-			"priority": 99, "valid_from": now, "reason": "HTTP onboarding fixture",
-		}, http.StatusOK)
-	}
+	scope := onboardingPolicyScope{scope: "merchant_profile", subject: profile.String(), validFrom: now}
+	checkout := c.installPolicy(op, configuredcheckout.FamilyCode, fakeProviderCheckoutPolicyJSON, scope)
+	c.installPolicy(op, merchantcommission.FamilyCode, `{"default_rate_bps":0,"channel_rates":{},"currency":"IRR"}`, scope)
+	const settlement = `{"installments":[{"month_offset":1,"day_of_month":10,"share_bps":10000}],"business_day_adjustment":"none"}`
+	c.installPolicy(op, settlementpolicy.FamilyCode, settlement, scope)
+
+	return checkout
 }
 
-func (c onboardingHTTP) agreement(profile model.MerchantProfileID, op onboardingOperators, now time.Time) model.AgreementID {
+type onboardingPolicyScope struct {
+	scope     string
+	subject   string
+	validFrom time.Time
+	priority  int
+}
+
+func (c onboardingHTTP) installPolicy(op onboardingOperators, family, config string, scope onboardingPolicyScope) uuid.UUID {
 	c.t.Helper()
+
+	definitionID, versionID := uuid.New(), uuid.New()
+	path := "/admin/policies/" + definitionID.String()
+	c.post("/admin/policies", op.maker, map[string]any{
+		"id": definitionID, "family": family, "code": "http_" + definitionID.String()[:8], "name": "HTTP onboarding fixture",
+	}, http.StatusOK)
+	version := c.post(path+"/versions", op.maker, map[string]any{
+		"id": versionID, "command_id": uuid.New(), "version": 1, "configuration": json.RawMessage(config),
+		"conditions": json.RawMessage("null"),
+	}, http.StatusOK)
+	var draft struct {
+		Data struct {
+			Revision int `json:"revision"`
+		} `json:"data"`
+	}
+	c.decode(version, &draft)
+	require.Positive(c.t, draft.Data.Revision)
+	c.post(path+"/versions/"+versionID.String()+"/publish", op.checker, map[string]any{
+		"command_id": uuid.New(), "expected_revision": draft.Data.Revision, "reason": "HTTP onboarding fixture",
+	}, http.StatusOK)
+	priority := scope.priority
+	if priority == 0 {
+		priority = 99
+	}
+
+	assignmentID := uuid.New()
+	c.post("/admin/policy/assignments", op.checker, map[string]any{
+		"id": assignmentID, "version_id": versionID, "scope": scope.scope, "subject_id": scope.subject,
+		"priority": priority, "valid_from": scope.validFrom, "reason": "HTTP onboarding fixture",
+	}, http.StatusOK)
+
+	return assignmentID
+}
+
+func (c onboardingHTTP) agreement(
+	profile model.MerchantProfileID,
+	op onboardingOperators,
+	now time.Time,
+	plans []uuid.UUID,
+) model.AgreementID {
+	c.t.Helper()
+
+	if len(plans) == 0 {
+		plans = []uuid.UUID{financingplanfixture.PayIn4UpfrontPlanID}
+	}
 
 	code := "http_" + uuid.NewString()[:8]
 	created := c.post("/admin/agreementtemplates", withNewCommand(op.maker), map[string]any{
@@ -271,7 +318,7 @@ func (c onboardingHTTP) agreement(profile model.MerchantProfileID, op onboarding
 		"command_id": uuid.New(), "template_code": code, "agreement_type": model.MerchantCooperationAgreementType,
 		"merchant_profile_id": profile, "guaranteed_limit_currency": model.IRRCurrency, "required_acceptance_count": 1,
 		"merchant_terms": map[string]any{
-			"plan_ids": []uuid.UUID{financingplanfixture.PayIn4UpfrontPlanID}, "purchase_channels": []string{"online"},
+			"plan_ids": plans, "purchase_channels": []string{"online"},
 		},
 	}, http.StatusCreated)
 	var issued agreementrs.OutputSuccessSchema

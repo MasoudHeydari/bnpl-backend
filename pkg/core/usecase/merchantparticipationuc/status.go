@@ -206,7 +206,8 @@ func (uc *UseCase) loadProfileStatus(
 		return err
 	}
 
-	financingReady, err := uc.loadFinancingStatus(ctx, tx, profile.ID, out)
+	out.Readiness.CommercialTermsReady = profile.HasExecutableCommercialTerms()
+	financingReady, err := uc.loadFinancingStatus(ctx, tx, profile, out)
 	if err != nil {
 		return err
 	}
@@ -231,7 +232,6 @@ func (uc *UseCase) loadProfileStatus(
 	commerciallyAvailable := profile.CommercialStatus == model.UnspecifiedMerchantCommercialStatus ||
 		profile.CommercialStatus == model.ActiveMerchantCommercialStatus
 	approved := out.Participation.Status == model.ApprovedMerchantParticipationRequestStatus
-	out.Readiness.CommercialTermsReady = profile.HasExecutableCommercialTerms()
 	out.Readiness.LocalReady = approved && active && commerciallyAvailable && out.Agreement.Effective &&
 		financingReady && channelReady && out.Readiness.CommercialTermsReady
 
@@ -268,10 +268,6 @@ func (uc *UseCase) loadProfileStatus(
 
 	if !out.Readiness.HasLocalSellingOutlet {
 		out.addBlocker("SELLING_OUTLET_REQUIRED")
-	}
-
-	if !financingReady {
-		out.addBlocker("FINANCING_ELIGIBILITY_REQUIRED")
 	}
 
 	if !channelApproved {
@@ -379,20 +375,20 @@ func agreementAttributionBlocker(agreement model.Agreement, profile model.Mercha
 func (uc *UseCase) loadFinancingStatus(
 	ctx context.Context,
 	tx repo.Tx,
-	profile model.MerchantProfileID,
+	profile model.MerchantProfile,
 	out *StatusOutput,
 ) (bool, error) {
 	const op = "merchantparticipationuc.UseCase.loadFinancingStatus"
 
 	financingQ := uc.statusRead.Financing.Tx(tx)
-	rows, err := financingQ.ListByMerchantProfileID(ctx, profile, "")
+	rows, err := financingQ.ListByMerchantProfileID(ctx, profile.ID, "")
 	if err != nil {
 		return false, fmt.Errorf("%s: load financing eligibility: %w", op, err)
 	}
 
 	planQ := uc.statusRead.Plans.Tx(tx)
 	currentPlans := make(map[model.FinancingPlanID]model.FinancingPlan)
-	ready := false
+	ready, tenureBlocked := false, false
 	for _, row := range rows {
 		plan, ok := currentPlans[row.FinancingPlanID]
 		if !ok {
@@ -414,13 +410,31 @@ func (uc *UseCase) loadFinancingStatus(
 			FinancingPlanID: plan.ID, FinancingPlanVersionID: version.ID, Status: row.Status, Current: current,
 		})
 		if current && plan.Status == model.ActiveFinancingPlanStatus && plan.CreditKind.IsEnabled() &&
-			row.AllowsVersion(profile, plan.ID, version.ID) {
-			scheduleErr := version.ValidateExecutableCheckoutSchedule(plan.CreditKind)
-			if scheduleErr != nil && !errors.Is(scheduleErr, model.ErrFinancingPlanScheduleUnsupported) {
-				return false, fmt.Errorf("%s: invalid current published plan schedule: %w", op, scheduleErr)
+			row.AllowsVersion(profile.ID, plan.ID, version.ID) {
+			schedule, err := version.ExecutableCheckoutSchedule(plan.CreditKind)
+			if err != nil {
+				if errors.Is(err, model.ErrFinancingPlanScheduleUnsupported) {
+					continue
+				}
+
+				return false, fmt.Errorf("%s: invalid current published plan schedule: %w", op, err)
 			}
 
-			ready = ready || scheduleErr == nil
+			if out.Readiness.CommercialTermsReady && schedule.RepaymentTenureMonths() > profile.MaxTenureMonths {
+				tenureBlocked = true
+
+				continue
+			}
+
+			ready = true
+		}
+	}
+
+	if !ready {
+		if tenureBlocked {
+			out.addBlocker("FINANCING_TENURE_EXCEEDS_COMMERCIAL_TERMS")
+		} else {
+			out.addBlocker("FINANCING_ELIGIBILITY_REQUIRED")
 		}
 	}
 

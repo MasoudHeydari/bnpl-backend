@@ -20,6 +20,8 @@ type StatusSuccessSchema struct {
 //	@Summary		Get merchant participation status
 //	@Description	Returns local enrollment, agreement, eligibility and readiness in one read-only projection. An unenrolled merchant receives HTTP 200.
 //	@Description	readiness.commercial_terms_ready requires complete persisted commercial terms; pending and denied proposals cannot satisfy it.
+//	@Description	Local readiness needs a current approved executable plan within the merchant repayment tenure.
+//	@Description	FINANCING_TENURE_EXCEEDS_COMMERCIAL_TERMS identifies an approved plan over the cap when none qualifies; eligibility is not changed.
 //	@Description	External settlement readiness may be unknown and local readiness is not sales authorization.
 //	@Description	Requires bnpl:merchant:participations:read:merchant and a trusted merchant-wide workspace.
 //	@Tags			Merchant Participations

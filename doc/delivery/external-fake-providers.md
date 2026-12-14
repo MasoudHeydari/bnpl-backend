@@ -410,3 +410,76 @@ positive workspace resolution through a deployed Envoy gateway.
   The credit-read test seeded one million members and completed 20,000
   sampled requests across both phases with zero errors. This measures the
   local repository read path, not deployed application capacity.
+
+## Dual credit checkout and merchant readiness verification
+
+This pass started on local HEAD `ea8fab63` and kept the existing branch,
+working tree and index. It does not change the Merchant/Financial Core boundary.
+
+The status regression reproduced a false positive: an otherwise ready
+merchant with a one-month commercial limit and only an approved
+`pay_in_4_upfront` plan was reported as locally ready even though the last
+payment was due three calendar months after purchase. The same plan correctly
+fits a three-month limit; four installments do not mean four months.
+
+The projection now requires an approved, executable current plan whose
+repayment tenure is within the existing merchant limit. One qualifying plan
+is enough. If the only otherwise qualifying plans exceed the limit, the
+projection returns `FINANCING_TENURE_EXCEEDS_COMMERCIAL_TERMS`, without
+revoking or amending the recorded eligibility. Missing commercial terms and
+unknown settlement readiness remain separate. This is a read-only
+repeatable-read projection, not a checkout guarantee. A PostgreSQL/Race test
+repeated the actual HTTP GET and verified that stored merchant, participation
+and eligibility records and the number of decisions did not change.
+
+The integrated checkout exposed a separate runtime bug: selecting a
+configured credit kind without a currently eligible plan returned HTTP 500.
+The hosted evaluator now turns only the typed no-eligible-plan result into
+a denial of that selection. It leaves the session open for another product
+and does not record a Decision, Contract, or payment when no policy could be
+bound. Storage and technical failures still propagate. The unit regression
+failed before the fix and the checkout package passed with the race detector
+after it.
+
+The targeted HTTP scenario passed for one new, previously unseeded merchant
+and one customer with independently provisioned credit accounts. The
+three contracts changed exposure only on their own accounts:
+
+| After purchase | Installments exposure (IRR) | Next-month exposure (IRR) |
+| --- | ---: | ---: |
+| `pay_in_4_upfront` | 7,500,000 | 0 |
+| `pay_in_3` | 17,500,000 | 0 |
+| `pay_next_month` | 17,500,000 | 10,000,000 |
+
+The scenario checked exact schedules and one exposure ledger entry per
+contract. It exercised the authorized development Financial Core simulator
+and actual isolated Kafka for the up-front payment; the deferred contracts
+used the issued Financial Core entitlement with no first-payment attempt.
+An over-cap purchase and a monthly purchase over its own available credit
+were denied. The still-approved monthly product worked after the installment
+approval was revoked. Concurrent confirmation retries did not add a second
+financial effect; an overlapping new order was rejected by the existing
+one-active-checkout-per-credit-owner guard.
+
+### Final local verification
+
+- `make test-all` passed: 3,955 unit and 4,303 PostgreSQL integration tests.
+  The two opt-in load tests skipped by that command both passed separately.
+- The first full E2E run had two PDF rendering failures, and the initial
+  30,000 RPM credit read workload had 232 transaction timeouts. A sequential
+  rerun passed all 152 E2E cases, including Get-only Payment Recovery,
+  Development Controls via Kafka, and the new-merchant Partner Checkout.
+  The three-plan case also passed with the race detector.
+- The credit read rerun used one million members and completed 5,000 and
+  15,000 reads in the two phases, with zero errors and p99 of 16.10 ms and
+  21.18 ms. The 30,000 RPM target phase achieved about 29,993 RPM.
+  These are local read workloads, not hosted capacity measurements.
+- Development and Production builds passed. The Production dependency graph
+  excluded development controls and fake adapters. Repository lint still
+  reports 1,499 Development and 63 E2E-tagged findings, identical to the
+  starting baseline, with no new findings.
+- The separate development seed preserves both external Merchant Service
+  identifiers, uses distinct internal IDs and leaves the merchant and outlet
+  pending review. The seed was verified on disposable PostgreSQL and was not
+  used by the new-merchant E2E. No stage, commit, push, or deployment was
+  performed by this verification.

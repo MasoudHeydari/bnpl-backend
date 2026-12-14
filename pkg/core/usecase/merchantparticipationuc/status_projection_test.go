@@ -276,15 +276,17 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 		PartySnapshot: snapshot,
 	}
 	for _, tc := range []struct {
-		name                string
-		digest              string
-		agreementPermission bool
-		wantEffective       bool
-		wantTermsMissing    bool
-		wantAcceptance      bool
-		floor               int64
-		mutate              func(*model.MerchantProfile, *model.Agreement, *model.Agreement)
-		blocker             string
+		name                 string
+		digest               string
+		agreementPermission  bool
+		wantEffective        bool
+		wantTermsMissing     bool
+		wantFinancingBlocked bool
+		financing            []statusFinancingFixture
+		wantAcceptance       bool
+		floor                int64
+		mutate               func(*model.MerchantProfile, *model.Agreement, *model.Agreement)
+		blocker              string
 	}{
 		{
 			name: "stale against independent official floor", digest: "current", agreementPermission: true, floor: 5,
@@ -316,6 +318,45 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 			name: "otherwise ready but terms currency inconsistent", digest: "current", wantEffective: true, wantTermsMissing: true, wantAcceptance: true,
 			mutate:  func(profile *model.MerchantProfile, _, _ *model.Agreement) { profile.Currencies = nil },
 			blocker: "MERCHANT_COMMERCIAL_TERMS_REQUIRED",
+		},
+		{
+			name: "one month cap rejects four installments over three months", digest: "current", wantEffective: true, wantAcceptance: true,
+			wantFinancingBlocked: true, blocker: "FINANCING_TENURE_EXCEEDS_COMMERCIAL_TERMS",
+			mutate: func(profile *model.MerchantProfile, _, _ *model.Agreement) { profile.MaxTenureMonths = 1 },
+		},
+		{
+			name: "three month cap accepts four installments over three months", digest: "current", wantEffective: true, wantAcceptance: true,
+			mutate: func(profile *model.MerchantProfile, _, _ *model.Agreement) { profile.MaxTenureMonths = 3 },
+		},
+		{
+			name: "compatible next month remains ready alongside incompatible installments", digest: "current", wantEffective: true, wantAcceptance: true,
+			mutate:    func(profile *model.MerchantProfile, _, _ *model.Agreement) { profile.MaxTenureMonths = 1 },
+			financing: []statusFinancingFixture{statusUpfrontFixture(), statusMonthlyFixture()},
+		},
+		{
+			name: "deferred installments at the cap remain ready", digest: "current", wantEffective: true, wantAcceptance: true,
+			mutate: func(profile *model.MerchantProfile, _, _ *model.Agreement) { profile.MaxTenureMonths = 3 },
+			financing: []statusFinancingFixture{{
+				kind: model.PayInInstallmentsCreditKind, count: 3, status: model.ApprovedEligibilityStatus,
+				currentVersion: 1,
+			}},
+		},
+		{
+			name: "revocation of last compatible plan leaves incompatible approval visible", digest: "current", wantEffective: true, wantAcceptance: true,
+			wantFinancingBlocked: true, blocker: "FINANCING_TENURE_EXCEEDS_COMMERCIAL_TERMS",
+			mutate: func(profile *model.MerchantProfile, _, _ *model.Agreement) { profile.MaxTenureMonths = 1 },
+			financing: []statusFinancingFixture{statusUpfrontFixture(), {
+				kind: model.PayNextMonthCreditKind, count: 1, status: model.RevokedEligibilityStatus,
+				currentVersion: 1,
+			}},
+		},
+		{
+			name: "approval for previous version is not ready", digest: "current", wantEffective: true, wantAcceptance: true,
+			wantFinancingBlocked: true, blocker: "FINANCING_ELIGIBILITY_REQUIRED",
+			financing: []statusFinancingFixture{{
+				kind: model.PayInInstallmentsCreditKind, count: 4, upfront: true, status: model.ApprovedEligibilityStatus,
+				currentVersion: 2,
+			}},
 		},
 		{name: "old document is not a valid signature", digest: "old", wantAcceptance: true},
 		{
@@ -415,7 +456,18 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 			uc.versions = versions
 			uc.agreements = agreements
 			uc.clock = adapterclock.NewFixed(now, time.UTC)
-			uc.statusRead = otherwiseReadyStatusRepositories(t, tx, profile, now)
+			fixtures := tc.financing
+			if len(fixtures) == 0 {
+				fixtures = []statusFinancingFixture{statusUpfrontFixture()}
+			}
+
+			uc.statusRead = otherwiseReadyStatusRepositories(
+				t,
+				tx,
+				profile,
+				now,
+				fixtures,
+			)
 			auth := statusAuth()
 			if tc.agreementPermission {
 				auth.Permissions = append(auth.Permissions, permission.AgreementsReadMerchant.Code, permission.AgreementsAcceptMerchant.Code)
@@ -426,7 +478,17 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 			require.NoError(t, err)
 			require.Equal(t, tc.wantEffective, got.Agreement.Effective)
 			require.Equal(t, !tc.wantTermsMissing, got.Readiness.CommercialTermsReady)
-			require.Equal(t, tc.wantEffective && !tc.wantTermsMissing, got.Readiness.LocalReady)
+			require.Equal(t, tc.wantEffective && !tc.wantTermsMissing && !tc.wantFinancingBlocked, got.Readiness.LocalReady)
+			require.Len(t, got.FinancingEligibility, len(fixtures))
+			for i, fixture := range fixtures {
+				require.Equal(t, fixture.status, got.FinancingEligibility[i].Status)
+				require.Equal(t, fixture.currentVersion == 1, got.FinancingEligibility[i].Current)
+			}
+
+			if !tc.wantFinancingBlocked {
+				require.NotContains(t, got.Blockers, StatusBlocker{Code: "FINANCING_TENURE_EXCEEDS_COMMERCIAL_TERMS"})
+			}
+
 			require.Equal(t, "unknown", got.Readiness.SettlementReadiness)
 			require.Equal(t, head.Status, got.Agreement.Status)
 			require.Equal(t, tc.wantAcceptance, got.Agreement.AcceptanceRequired)
@@ -445,7 +507,34 @@ func TestParticipationStatus_AgreementUsesDocumentBoundAcceptance(t *testing.T) 
 	}
 }
 
-func otherwiseReadyStatusRepositories(t *testing.T, tx *mock.Tx, profile model.MerchantProfile, now time.Time) StatusRepositories {
+type statusFinancingFixture struct {
+	kind           model.CreditKind
+	count          int
+	upfront        bool
+	status         model.EligibilityStatus
+	currentVersion int
+}
+
+func statusUpfrontFixture() statusFinancingFixture {
+	return statusFinancingFixture{
+		kind: model.PayInInstallmentsCreditKind, count: 4, upfront: true,
+		status: model.ApprovedEligibilityStatus, currentVersion: 1,
+	}
+}
+
+func statusMonthlyFixture() statusFinancingFixture {
+	return statusFinancingFixture{
+		kind: model.PayNextMonthCreditKind, count: 1, status: model.ApprovedEligibilityStatus, currentVersion: 1,
+	}
+}
+
+func otherwiseReadyStatusRepositories(
+	t *testing.T,
+	tx *mock.Tx,
+	profile model.MerchantProfile,
+	now time.Time,
+	fixtures []statusFinancingFixture,
+) StatusRepositories {
 	t.Helper()
 
 	outlets := mock.NewMerchantOutlet(t)
@@ -459,24 +548,37 @@ func otherwiseReadyStatusRepositories(t *testing.T, tx *mock.Tx, profile model.M
 			Presences:         []model.OutletPresence{model.OutletPresencePhysical},
 		}}, nil).Once()
 
-	plan := model.FinancingPlan{
-		ID:             model.FinancingPlanID(uuid.New()),
-		CreditKind:     model.PayInInstallmentsCreditKind,
-		Status:         model.ActiveFinancingPlanStatus,
-		CurrentVersion: 1,
-	}
-	schedule, err := model.DefaultFinancingSchedule(plan.CreditKind, 4, true)
-	require.NoError(t, err)
-	raw, err := json.Marshal(schedule)
-	require.NoError(t, err)
-	version := model.FinancingPlanVersion{
-		ID:                     model.FinancingPlanVersionID(uuid.New()),
-		PlanID:                 plan.ID,
-		Version:                plan.CurrentVersion,
-		InstallmentCount:       4,
-		InitialPaymentRequired: true,
-		ScheduleJSON:           raw,
-		PublishedAt:            &now,
+	rows := make([]model.MerchantFinancingEligibility, 0, len(fixtures))
+	plans := make(map[model.FinancingPlanID]model.FinancingPlan, len(fixtures))
+	versions := make(map[model.FinancingPlanVersionID]model.FinancingPlanVersion, len(fixtures))
+	for _, fixture := range fixtures {
+		plan := model.FinancingPlan{
+			ID:             model.FinancingPlanID(uuid.New()),
+			CreditKind:     fixture.kind,
+			Status:         model.ActiveFinancingPlanStatus,
+			CurrentVersion: fixture.currentVersion,
+		}
+		schedule, err := model.DefaultFinancingSchedule(plan.CreditKind, fixture.count, fixture.upfront)
+		require.NoError(t, err)
+		raw, err := json.Marshal(schedule)
+		require.NoError(t, err)
+		version := model.FinancingPlanVersion{
+			ID:                     model.FinancingPlanVersionID(uuid.New()),
+			PlanID:                 plan.ID,
+			Version:                1,
+			InstallmentCount:       fixture.count,
+			InitialPaymentRequired: fixture.upfront,
+			ScheduleJSON:           raw,
+			PublishedAt:            &now,
+		}
+		plans[plan.ID] = plan
+		versions[version.ID] = version
+		rows = append(rows, model.MerchantFinancingEligibility{
+			MerchantProfileID:      profile.ID,
+			FinancingPlanID:        plan.ID,
+			FinancingPlanVersionID: version.ID,
+			Status:                 fixture.status,
+		})
 	}
 
 	return StatusRepositories{
@@ -485,22 +587,19 @@ func otherwiseReadyStatusRepositories(t *testing.T, tx *mock.Tx, profile model.M
 			rows: func(id model.MerchantProfileID, filter model.EligibilityStatus) []model.MerchantFinancingEligibility {
 				require.Equal(t, profile.ID, id)
 				require.Empty(t, filter)
-				return []model.MerchantFinancingEligibility{{
-					MerchantProfileID:      id,
-					FinancingPlanID:        plan.ID,
-					FinancingPlanVersionID: version.ID,
-					Status:                 model.ApprovedEligibilityStatus,
-				}}
+				return rows
 			},
 		}},
 		Plans: statusPlanRepo{query: statusPlanQuery{
 			plan: func(id model.FinancingPlanID) model.FinancingPlan {
-				require.Equal(t, plan.ID, id)
+				plan, ok := plans[id]
+				require.True(t, ok)
 				return plan
 			},
 			version: func(id model.FinancingPlanID, versionID model.FinancingPlanVersionID) model.FinancingPlanVersion {
-				require.Equal(t, plan.ID, id)
-				require.Equal(t, version.ID, versionID)
+				version, ok := versions[versionID]
+				require.True(t, ok)
+				require.Equal(t, id, version.PlanID)
 				return version
 			},
 		}},
@@ -590,7 +689,7 @@ func TestParticipationStatus_FinancingRequiresExactCurrentPublishedVersion(t *te
 
 			uc := &UseCase{statusRead: StatusRepositories{Financing: financing, Plans: plans}}
 			got := StatusOutput{}
-			ready, err := uc.loadFinancingStatus(t.Context(), tx, profile, &got)
+			ready, err := uc.loadFinancingStatus(t.Context(), tx, model.MerchantProfile{ID: profile}, &got)
 			require.NoError(t, err)
 			require.Equal(t, tc.wantReady, ready)
 			require.Equal(t, []FinancingSummary{{

@@ -28503,7 +28503,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Returns local enrollment, agreement, eligibility and readiness in one read-only projection. An unenrolled merchant receives HTTP 200.\nreadiness.commercial_terms_ready requires complete persisted commercial terms; pending and denied proposals cannot satisfy it.\nExternal settlement readiness may be unknown and local readiness is not sales authorization.\nRequires bnpl:merchant:participations:read:merchant and a trusted merchant-wide workspace.",
+                "description": "Returns local enrollment, agreement, eligibility and readiness in one read-only projection. An unenrolled merchant receives HTTP 200.\nreadiness.commercial_terms_ready requires complete persisted commercial terms; pending and denied proposals cannot satisfy it.\nLocal readiness needs a current approved executable plan within the merchant repayment tenure.\nFINANCING_TENURE_EXCEEDS_COMMERCIAL_TERMS identifies an approved plan over the cap when none qualifies; eligibility is not changed.\nExternal settlement readiness may be unknown and local readiness is not sales authorization.\nRequires bnpl:merchant:participations:read:merchant and a trusted merchant-wide workspace.",
                 "produces": [
                     "application/json"
                 ],

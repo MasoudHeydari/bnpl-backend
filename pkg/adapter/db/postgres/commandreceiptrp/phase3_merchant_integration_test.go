@@ -470,6 +470,27 @@ func TestPhase3ParticipationReferenceReceiptsAndChannelReplays(t *testing.T) {
 
 			t.Fatal("published plan disappeared from catalog")
 		}
+		readPersistedState := func() string {
+			t.Helper()
+
+			const query = `SELECT jsonb_build_object(
+				'profile', (SELECT to_jsonb(p) FROM merchant_profiles p WHERE p.id=$1),
+				'requests', (SELECT jsonb_agg(r ORDER BY r.id) FROM merchant_participation_requests r WHERE r.merchant_profile_id=$1),
+				'financing', (SELECT jsonb_agg(e ORDER BY e.id) FROM merchant_financing_eligibilities e WHERE e.merchant_profile_id=$1),
+				'channels', (SELECT jsonb_agg(c ORDER BY c.id) FROM merchant_purchase_channel_eligibilities c WHERE c.merchant_profile_id=$1),
+				'decisions', (SELECT count(*) FROM decisions)
+			)::text`
+
+			var state string
+			require.NoError(t, pool.QueryRow(secondCtx, query, profile.ID).Scan(&state))
+			return state
+		}
+		statusBefore := readPersistedState()
+		readBefore := readParticipationStatusHTTP(t, participation, scope, secondMerchant)
+		readAfter := readParticipationStatusHTTP(t, participation, scope, secondMerchant)
+		require.Equal(t, readBefore, readAfter)
+		require.Equal(t, statusBefore, readPersistedState(), "status GET must not change state or create decisions")
+
 		checkReadModels(true, "")
 		official := reference.ref
 		official.AggregateVersion = profile.AggregateVersion

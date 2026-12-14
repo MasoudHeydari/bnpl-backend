@@ -2,6 +2,7 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // checkoutSessionDecisionKeyPrefix namespaces the Decision idempotency key
@@ -159,6 +161,12 @@ func (uc *UseCase) evaluateSession(
 		CreditKind:           session.SelectedCreditKind,
 	})
 	if err != nil {
+		if errors.Is(err, policymanagementuc.ErrNoEligibleCheckoutFinancingPlan) {
+			// No plan was bound, so there is no governed Decision to link.
+			// Leave the checkout open for an explicit selection of another kind.
+			return session, deniedOffer([]string{model.MerchantCreditKindNotEnabledDecisionReason}), nil
+		}
+
 		return model.CheckoutSession{}, Offer{}, err
 	}
 

@@ -18,6 +18,18 @@ VALUES
     ('99ad39be-deb9-47fb-a105-dc1e1a99f302', '2813b97e-086f-47d2-b9c0-48d74e32a9c7', '27afba8d-9fa8-400d-853a-fdf35619ad3a', 'ededbdfd-8da6-4990-a6ce-f0ba821485e8', 'active', '["VIRTUAL"]', 'IR', '2026-07-04 12:35:28.031501+00', '2026-07-04 12:35:28.031501+00');
 
 -- ============================================================
+-- Additional Merchant Service development references
+-- ============================================================
+-- Keep these records pending: external IDs are known, but this seed does not
+-- assert Merchant lifecycle, grant commercial terms, or authorize sales.
+INSERT INTO bnpl.merchant_profiles (id, external_merchant_id, display_name, status, risk_tier, max_tenure_months, jurisdiction)
+VALUES ('af3f5651-efcf-4f37-a16b-c5aa5dd14eff', 'dd85dc23-6a33-588e-b44b-ffe5d8cbab54', 'Merchant Service development merchant', 'pending_review', 'high', 0, 'IR');
+
+-- VIRTUAL supplies the mandatory development presence shape; not an approval.
+INSERT INTO bnpl.merchant_outlets (id, merchant_profile_id, external_merchant_id, external_outlet_id, status, presences, jurisdiction)
+VALUES ('fc454a3f-5f2e-487f-8c08-cc4ef6b6d9ae', 'af3f5651-efcf-4f37-a16b-c5aa5dd14eff', 'dd85dc23-6a33-588e-b44b-ffe5d8cbab54', '00a23363-a7fc-59d6-9dac-9b5f956f32ac', 'pending_review', '["VIRTUAL"]', 'IR');
+
+-- ============================================================
 -- 3. merchant_pos_terminals (2 records)
 -- ============================================================
 -- POS/GPS identifiers are mapped independently so one physical outlet may own multiple devices.
