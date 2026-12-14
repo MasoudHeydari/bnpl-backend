@@ -64,6 +64,9 @@ listeners:
   - base: services/identity/private-oidc-host.yaml
     routes:
     - services/identity/private-oidc-routes.yaml
+  - base: services/dvers/private-oidc-host.yaml
+    routes:
+    - services/dvers/private-oidc-routes.yaml
 
 # Operational constraints retained from the original Hamravesh snapshot:
 # - The public listener is TLS-only on 443; do not add a plaintext listener.
@@ -71,8 +74,9 @@ listeners:
 # - Identity's JWT issuer and audiences must agree with the workload environment.
 # - Merchant is internal upstream infrastructure. Document gRPC, ClamAV and
 #   RustFS management must not be added as public routes.
-# - Private pilot OIDC uses a dedicated Identity cluster. Never publish 8081
-#   or forward public requests to it. Its private TLS edge stays in the same
-#   network namespace, preserves :authority, and uses the private issuer host.
+# - Private OIDC stays on loopback with two exact issuer hosts. The pilot alone
+#   uses its dedicated Identity cluster; the development issuer uses Identity.
+#   Never publish 8081 or forward public requests to it. Keep the private TLS
+#   edge in the same network namespace and preserve :authority.
 # - Coordinate upstream platform-infra snapshots; this manifest is authoritative
 #   only for the artifact generated inside this BNPL checkout.

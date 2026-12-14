@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -223,7 +224,7 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 					require.Equal(t, 1, len(private.HTTPFilters))
 					require.Equal(t, "envoy.filters.http.router", private.HTTPFilters[0].Name)
 
-					require.Equal(t, 1, len(private.RouteConfig.VirtualHosts))
+					require.Len(t, private.RouteConfig.VirtualHosts, 2)
 					host := private.RouteConfig.VirtualHosts[0]
 					require.Equal(t, "provider", host.Name)
 					require.Equal(t, []string{"oidc-login.example.test", "oidc-login.example.test:443"}, host.Domains)
@@ -237,6 +238,53 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 					require.Equal(t, "/", fallback.Match.Prefix)
 					require.Equal(t, http.StatusNotFound, fallback.DirectResponse.Status)
 					require.Empty(t, fallback.Route.Cluster)
+
+					devHost := private.RouteConfig.VirtualHosts[1]
+					require.Equal(t, "oidc_issuer", devHost.Name)
+					require.Equal(t, []string{"dvers.ir", "dvers.ir:443"}, devHost.Domains)
+
+					devRoutes := []struct {
+						path    string
+						methods string
+					}{
+						{"/oidc/.well-known/openid-configuration", "GET"},
+						{"/oidc/jwks", "GET"},
+						{"/oidc/interaction", "GET"},
+						{"/oidc/authorize", "POST"},
+						{"/oidc/challenge", "POST"},
+						{"/oidc/challenge/verify", "POST"},
+						{"/oidc/confirm-account", "POST"},
+						{"/oidc/complete-profile", "POST"},
+						{"/oidc/select-context", "POST"},
+						{"/oidc/complete", "POST"},
+						{"/oidc/token", "POST OPTIONS"},
+						{"/oidc/userinfo", "GET POST OPTIONS"},
+					}
+					require.Len(t, devHost.Routes, len(devRoutes)+1)
+					for i, contract := range devRoutes {
+						route := devHost.Routes[i]
+						require.Equal(t, contract.path, route.Match.Path)
+						require.Equal(t, "identity_service", route.Route.Cluster)
+						for _, method := range []string{
+							http.MethodGet,
+							http.MethodPost,
+							http.MethodOptions,
+							http.MethodPut,
+							http.MethodDelete,
+							http.MethodHead,
+						} {
+							require.Equal(
+								t,
+								slices.Contains(strings.Fields(contract.methods), method),
+								route.Match.matches(t, contract.path, method),
+							)
+						}
+					}
+
+					devFallback := devHost.Routes[len(devRoutes)]
+					require.Equal(t, "/", devFallback.Match.Prefix)
+					require.Equal(t, http.StatusNotFound, devFallback.DirectResponse.Status)
+					require.Empty(t, devFallback.Route.Cluster)
 				}
 			}
 
@@ -247,6 +295,10 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 			require.Equal(t, 1, len(chains[0].Filters))
 			manager := chains[0].Filters[0]
 			require.Equal(t, hcmFilter, manager.Name)
+			for _, publicHost := range manager.TypedConfig.RouteConfig.VirtualHosts {
+				require.NotContains(t, publicHost.Domains, "dvers.ir")
+				require.NotContains(t, publicHost.Domains, "dvers.ir:443")
+			}
 
 			jwtIndex, luaIndex, routerIndex := -1, -1, -1
 			for i, filter := range manager.TypedConfig.HTTPFilters {
