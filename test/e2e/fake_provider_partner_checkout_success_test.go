@@ -180,6 +180,12 @@ func verifyFakePartnerPurchaseAfterSelection(
 func approveFakePartnerCommercialTerms(t *testing.T, merchant fakePartnerMerchantFixture) {
 	t.Helper()
 
+	approveFakeCommercialTermsForChannel(t, merchant, model.OnlinePurchaseChannel)
+}
+
+func approveFakeCommercialTermsForChannel(t *testing.T, merchant fakePartnerMerchantFixture, channel model.PurchaseChannel) {
+	t.Helper()
+
 	const proposePermission = "bnpl:merchantcommercialterms:propose:any"
 	const reviewPermission = "bnpl:merchantcommercialterms:review:any"
 	const maximum = 70_000_000
@@ -197,7 +203,7 @@ func approveFakePartnerCommercialTerms(t *testing.T, merchant fakePartnerMerchan
 	path := "/api/v1/admin/policy/merchant-commercial-terms/merchants/" + merchant.onboarded.profile.String() + "/proposals"
 	proposalBody := fmt.Sprintf(
 		`{
-		"command_id":%q,"agreement_id":%q,"financing_plan_version_id":%q,"channel":"online",
+		"command_id":%q,"agreement_id":%q,"financing_plan_version_id":%q,"channel":%q,
 		"terms":{"funding_models":["platform_funded"],"settlement_models":["direct"],"currencies":["IRR"],
 		"risk_tier":"high","max_amount_minor":%d,"currency":"IRR","max_tenure_months":4},
 		"reason":"Approve explicit synthetic pilot terms through the normal workflow"
@@ -205,6 +211,7 @@ func approveFakePartnerCommercialTerms(t *testing.T, merchant fakePartnerMerchan
 		uuid.NewString(),
 		merchant.onboarded.agreement.String(),
 		model.FinancingPlanVersionID(financingplanfixture.PayIn4UpfrontVersionID).String(),
+		channel,
 		maximum,
 	)
 	proposal := fakePartnerRequest{

@@ -4,6 +4,8 @@ import contextlib
 import io
 import json
 import os
+import tempfile
+from pathlib import Path
 import unittest
 import urllib.error
 from unittest.mock import MagicMock, Mock, patch
@@ -94,7 +96,7 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
             patch.object(flow, "pause"),
             contextlib.redirect_stdout(output),
         ):
-            flow.main()
+            flow.run_lifecycle(non_interactive=True, confirmed=True)
 
         calls = transport.request.call_args_list
         self.assertEqual(calls[0].args, ("GET", TERMINAL_PATH))
@@ -109,18 +111,58 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
         for value in (JWT, KEY_ONE, KEY_TWO, retiring["credential_id"]):
             self.assertNotIn(value, output.getvalue())
 
+    def test_lifecycle_denies_rotation_without_explicit_confirmation(self):
+        transport = Mock()
+        transport.request.return_value = (200, {"data": [{"terminal_id": "42"}]})
+        with (
+            patch.dict(os.environ, TEST_ENV, clear=True),
+            patch.object(flow, "build_gateway_client", return_value=transport),
+            patch.object(flow, "pause"),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaisesRegex(SystemExit, "explicit --confirm-write"),
+        ):
+            flow.run_lifecycle(non_interactive=True)
+        transport.request.assert_called_once()
+        self.assertEqual(transport.request.call_args.args, ("GET", TERMINAL_PATH))
+
+    def test_independent_provision_secret_delivery_is_explicit_and_private(self):
+        session = Mock()
+        session.state = {}
+        session.perform.return_value = {"data": {"api_key": KEY_ONE, "terminal_id": "731400"}}
+        output = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(flow.FlowSession, "from_args", return_value=session),
+            contextlib.redirect_stdout(output),
+        ):
+            path = Path(directory) / "terminal.key"
+            args = [
+                "provision", "--non-interactive", "--confirm-write", "--external-outlet-id", OUTLET,
+                "--channel", "pos", "--credential-output", str(path),
+            ]
+            self.assertEqual(flow.main(args), 0)
+            self.assertEqual(path.read_text(), KEY_ONE + "\n")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertTrue(session.perform.call_args.args[0].sensitive_response)
+            self.assertEqual(session.perform.call_args.kwargs["body"], {"channel": "pos"})
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(flow.main(args), 1)
+            session.perform.assert_called_once()
+        self.assertNotIn(KEY_ONE, output.getvalue())
+
     def test_nonverbose_transport_never_logs_sensitive_payloads(self):
         opener = MagicMock()
-        response = opener.open.return_value.__enter__.return_value
+        response = opener.open.return_value
         response.read.return_value = json.dumps({"data": {"api_key": KEY_ONE}}).encode()
-        response.status = 201
+        response.code = 201
+        response.headers.get_content_type.return_value = "application/json"
         out = io.StringIO()
         err = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             client = flow.APIClient(TEST_ENV["BNPL_API_BASE"], None, verbose=False, opener=opener)
             code, payload = client.request("POST", TERMINAL_PATH, headers={"Authorization": f"Bearer {JWT}"})
             status = urllib.error.HTTPError(
-                TEST_ENV["BNPL_API_BASE"], 403, JWT, {}, io.BytesIO(KEY_TWO.encode()),
+                TEST_ENV["BNPL_API_BASE"], 403, JWT, response.headers, io.BytesIO(KEY_TWO.encode()),
             )
             opener.open.side_effect = status
             with self.assertRaises(SystemExit):

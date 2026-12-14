@@ -34,31 +34,3 @@ merchants:
         given_name: Test Given
         family_name: Test Family
         national_code: "0100000005"
-  # Exact reference keys for the independently provisioned DMart checkout
-  # commercial defaults from the tracked development seed; names, subject
-  # and legal facts below are synthetic and used only in the E2E process.
-  - external_merchant_id: "27afba8d-9fa8-400d-853a-fdf35619ad3a"
-    contracting_subject_id: "88000000-0000-4000-8000-000000000001"
-    trade_name: Synthetic Checkout Merchant
-    commercial_status: ACTIVE
-    aggregate_version: 12
-    observed_at: 2020-12-01T10:00:00Z
-    outlets:
-      - external_outlet_id: "ededbdfd-8da6-4990-a6ce-f0ba821485e8"
-        display_name: Synthetic Checkout Outlet
-        status: ACTIVE
-        aggregate_version: 8
-        presences: [VIRTUAL]
-        order_preparation_only: false
-        virtual_presence_attestation: ATTESTED
-        observed_at: 2020-12-01T09:00:00Z
-    legal_reference:
-      legal_data_version: checkout-individual-rev-1
-      evidence_reference: synthetic-checkout-legal-evidence
-      verified_at: 2020-12-01T08:00:00Z
-      observed_at: 2020-12-01T10:00:00Z
-      valid_until: 2099-12-01T10:00:00Z
-      individual:
-        given_name: Test
-        family_name: Checkout Merchant
-        national_code: "0100000005"

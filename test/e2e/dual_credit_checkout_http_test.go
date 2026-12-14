@@ -49,7 +49,7 @@ var dualCreditDeferred = dualCreditPlan{"pay_in_3", model.PayInInstallmentsCredi
 var dualCreditMonthly = dualCreditPlan{"pay_next_month", model.PayNextMonthCreditKind, financingplanfixture.PayNextMonthPlanID, financingplanfixture.PayNextMonthVersionID}
 
 func TestE2E_DualCreditCheckoutForOneNewMerchantThroughHTTP(t *testing.T) {
-	db := newSeededFakeCheckoutDatabase(t)
+	db := newMerchantFreeDevelopmentDatabase(t)
 	ctx := fakeProviderCheckoutContext(t)
 	merchantID, err := model.ParseExternalMerchantID("11111111-1111-4111-8111-111111111111")
 	require.NoError(t, err)

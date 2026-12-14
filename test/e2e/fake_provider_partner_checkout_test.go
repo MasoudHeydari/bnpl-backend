@@ -65,9 +65,9 @@ func TestE2E_FakeProviderPartnerCheckoutRequiresCommercialTerms(t *testing.T) {
 func prepareFakePartnerMerchant(t *testing.T, options ...func(*config.Config)) fakePartnerMerchantFixture {
 	t.Helper()
 
-	// Use a fresh database with the official generic Development Seed; verify
-	// the target merchant was not among its pre-provisioned profiles.
-	db := newSeededFakeCheckoutDatabase(t)
+	// Start from the official merchant-free Development catalog, then make
+	// the target's absence explicit before provisioning it.
+	db := newMerchantFreeDevelopmentDatabase(t)
 	ctx := fakeProviderCheckoutContext(t)
 	target, err := model.ParseExternalMerchantID("11111111-1111-4111-8111-111111111111")
 	require.NoError(t, err)

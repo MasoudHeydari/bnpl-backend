@@ -16,7 +16,7 @@ import (
 )
 
 func TestE2E_FakeProviderCheckoutGetOnlyRecovery(t *testing.T) {
-	fixture := confirmSeededFakeProviderCheckout(t)
+	fixture := confirmOnboardedFakeProviderCheckout(t)
 	before := readFakeCheckoutRecoveryState(t, fixture)
 	require.Equal(t, model.PaymentPendingContractStatus, before.contractStatus)
 	require.NotEqual(t, model.PaidInstallmentStatus, before.installmentStatus)

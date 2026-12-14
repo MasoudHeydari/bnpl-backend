@@ -53,9 +53,10 @@ fixture and an independent synthetic merchant, outlet and legal reference.
 Organization fixtures are independent. Do not copy real PII or guess a
 commercial merchant's contracting Identity subject. Use the same synthetic
 identifier only where actual contracts denote the same external entity.
-The development SQL seeds BNPL merchant and offer data, not a CRS dataset,
-and does not automatically enroll the synthetic cohort: exercise the
-onboarding, approval and credit commands separately.
+The Development SQL seeds only the financing catalog, not a Merchant,
+Outlet, terminal, commercial approval, or CRS dataset. Exercise the
+onboarding, approval and credit commands separately. See [Development seed
+inventory](development-seed-catalog.md).
 
 Use `make build-development` and the existing host entrypoint
 (`--config configs/runtime.yaml`) with isolated infrastructure. Do not
@@ -119,9 +120,10 @@ GOMAXPROCS=2 go test -p 1 -tags 'go_json nomsgpack development e2e' \
 - Hosted OTP: request through the real checkout HTTP handler, read the
   generated test code once from the adapter, verify rejection of a wrong
   code, verify the real code, and reject replay.
-- Checkout: use a separate DB with the official development seed to supply
-  merchant commercial terms. The fixture still has to pass authority,
-  agreement, channel, credit, and checkout checks. The provider redirect
+- Checkout: use a separate disposable DB with the official Development
+  catalog. Onboard the merchant and obtain the commercial terms approval;
+  the fixture must pass authority, agreement, channel, credit, and checkout
+  checks. The provider redirect
   is not evidence that the first installment was paid. Use the actual
   payment-result consumer and the authoritative query for the terminal outcome.
 

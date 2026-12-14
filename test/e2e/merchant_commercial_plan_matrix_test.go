@@ -35,7 +35,7 @@ func TestE2E_CommercialTermsForDeferredFinancingPlans(t *testing.T) {
 		{"pay_next_month", model.PayNextMonthCreditKind, financingplanfixture.PayNextMonthPlanID, financingplanfixture.PayNextMonthVersionID, 1},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
-			db := newSeededFakeCheckoutDatabase(t)
+			db := newMerchantFreeDevelopmentDatabase(t)
 			app := newFakeProviderApp(t, true)
 			ctx := t.Context()
 			plan := model.FinancingPlanID(tc.plan)

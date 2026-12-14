@@ -20,11 +20,13 @@ class APIClient:
         ssl_context: ssl.SSLContext | None,
         *,
         verbose: bool = True,
+        timeout: float = 60,
         opener: urllib.request.OpenerDirector | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.ssl_context = ssl_context
         self.verbose = verbose
+        self.timeout = timeout
         self.opener = opener
 
     def request(
@@ -63,32 +65,9 @@ class APIClient:
 
         request = urllib.request.Request(url, data=payload, headers=req_headers, method=method)
         try:
-            response = (
-                self.opener.open(request, timeout=60)
-                if self.opener is not None
-                else urllib.request.urlopen(request, context=self.ssl_context, timeout=60)
-            )
-            with response as resp:
-                raw = resp.read().decode("utf-8")
-                status = resp.status
-        except urllib.error.HTTPError as err:
-            raw = err.read().decode("utf-8", errors="replace")
-            status = err.code
-            if not accept_any_status and (
-                expect_statuses is None or status not in expect_statuses
-            ):
-                if self.verbose:
-                    parsed_err = cli_style.try_parse_json(raw)
-                    cli_style.print_response(
-                        method,
-                        url,
-                        status,
-                        parsed_err if parsed_err is not None else raw,
-                        file=sys.stderr,
-                    )
-                print(cli_style.err(f"unexpected HTTP {status}"), file=sys.stderr)
-                raise SystemExit(1) from err
-        except urllib.error.URLError as err:
+            status, _, data = self.exchange(request)
+            raw = data.decode("utf-8", errors="replace")
+        except (OSError, ValueError) as err:
             message = f"request failed: {method} {url}: {err}" if self.verbose else "gateway request failed"
             print(cli_style.err(message), file=sys.stderr)
             raise SystemExit(1) from err
@@ -112,9 +91,27 @@ class APIClient:
 
         if (
             not accept_any_status
-            and expect_statuses is not None
-            and status not in expect_statuses
+            and (status >= 400 if expect_statuses is None else status not in expect_statuses)
         ):
-            raise SystemExit(f"expected HTTP {sorted(expect_statuses)}, got {status}")
+            expected = "a success response" if expect_statuses is None else str(sorted(expect_statuses))
+            raise SystemExit(f"expected HTTP {expected}, got {status}")
 
         return status, parsed
+
+    def exchange(
+        self, request: urllib.request.Request, *, max_bytes: int | None = None
+    ) -> tuple[int, str, bytes]:
+        """Return status, MIME type, and bounded bytes without logging the wire data."""
+        try:
+            response = (
+                self.opener.open(request, timeout=self.timeout)
+                if self.opener is not None
+                else urllib.request.urlopen(request, context=self.ssl_context, timeout=self.timeout)
+            )
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            data = response.read() if max_bytes is None else response.read(max_bytes + 1)
+            if max_bytes is not None and len(data) > max_bytes:
+                raise ValueError("response exceeds size limit")
+            return response.code, response.headers.get_content_type(), data

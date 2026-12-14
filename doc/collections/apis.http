@@ -3,8 +3,10 @@
 # Requires JetBrains HTTP Client / VS Code REST Client and
 # doc/collections/http-client.env.json (create with: make http-client-env).
 #
-# Env keys are snake_case. UUID placeholders are random — align seed IDs or
-# paste values from prior responses into runtime.* before expecting 2xx.
+# Env keys are snake_case. Development seeds no Merchant or terminal. Use
+# IDs returned by onboarding and supply the issued terminal credentials in a
+# private HTTP environment. Copy opaque response tokens into runtime.* only
+# in that private environment.
 #
 # Select environment: local | dev. Health routes need HEALTH_ENABLED=true.
 #
@@ -50,7 +52,7 @@ X-Correlation-Id: {{healthz.correlation_id}}
 ### Merchant — Get profile
 # Returns BNPL merchant profile for the authenticated merchant subject.
 # Why: confirm merchant_id / status / limits before checkout integration.
-# Prerequisite: merchant row must exist (seed or onboarding).
+# Prerequisite: the merchant profile must exist through official onboarding.
 # Auth: x-auth-subject-id = merchant_profiles.merchant_id
 GET {{base_url}}/api/v1/merchant
 Accept: application/json
@@ -62,7 +64,7 @@ x-auth-permissions: bnpl:merchantprofile:read:merchant
 ### Merchant — List branches (keyset)
 # Lists merchant_outlets with keyset pagination (default mode).
 # Why: discover branch / selling-point IDs after onboarding.
-# Prerequisite: merchant profile exists; preferably at least one branch seeded.
+# Prerequisite: an onboarded merchant profile and authorized outlet.
 GET {{base_url}}/api/v1/merchant/branches?pagination=keyset&limit=20
 Accept: application/json
 x-auth-subject-id: {{merchant.subject_id}}
@@ -124,9 +126,9 @@ Authorization: Bearer {{merchant.access_token}}
 # Registers/updates a symbolic return_destination → return_url mapping.
 # Why: partner create accepts only a name, never a free-form redirect URL.
 # Auth: X-Terminal-Id + X-API-Key. Requires server-side terminal permission
-# bnpl:checkoutreturndestinations:manage:merchant (seeded at Provision).
+# bnpl:checkoutreturndestinations:manage:merchant (granted at Provision).
 # Prerequisite: terminal provisioned; call before Partner checkout create
-# if the destination name is not already seeded.
+# if the destination name has not already been registered.
 PUT {{base_url}}/api/v1/partner/return-destinations/{{merchant.return_destination}}
 Accept: application/json
 Content-Type: application/json

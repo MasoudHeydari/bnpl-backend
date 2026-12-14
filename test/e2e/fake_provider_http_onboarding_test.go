@@ -29,7 +29,7 @@ import (
 )
 
 func TestE2E_FakeProviderMerchantOnboardingThroughHTTP(t *testing.T) {
-	db := newSeededFakeCheckoutDatabase(t)
+	db := newMerchantFreeDevelopmentDatabase(t)
 	ctx := fakeProviderCheckoutContext(t)
 	merchant, err := model.ParseExternalMerchantID("11111111-1111-4111-8111-111111111111")
 	require.NoError(t, err)
@@ -87,10 +87,17 @@ func onboardMerchantViaHTTP(
 	merchant model.ExternalMerchantID,
 	outlet model.ExternalOutletID,
 	plans []uuid.UUID,
+	requestedChannel ...model.PurchaseChannel,
 ) (fakeProviderMerchant, onboardingOperators, map[string]string) {
 	t.Helper()
 
 	ctx := fakeProviderCheckoutContext(t)
+	channel := model.OnlinePurchaseChannel
+	if len(requestedChannel) > 0 {
+		require.Len(t, requestedChannel, 1)
+		channel = requestedChannel[0]
+	}
+
 	manager := localFakeProviderActor(
 		permission.MerchantParticipationsSubmitMerchant,
 		permission.MerchantParticipationsReadMerchant,
@@ -99,6 +106,10 @@ func onboardMerchantViaHTTP(
 		permission.MerchantTerminalsManageMerchant,
 		permission.MerchantTerminalsReadMerchant,
 	)
+	if channel == model.PaymentLinkPurchaseChannel {
+		manager.Permissions = append(manager.Permissions, permission.MerchantPaymentLinksManageMerchant.Code)
+	}
+
 	maker := localFakeProviderActor(
 		permission.PoliciesManageAny,
 		permission.AgreementsManageAny,
@@ -119,7 +130,7 @@ func onboardMerchantViaHTTP(
 	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
 	merchantHeaders := onboardingWorkspaceHeaders(manager, merchant, scope)
 	client := onboardingHTTP{t: t, router: engine}
-	requestID := client.submit(outlet, merchantHeaders)
+	requestID := client.submit(outlet, merchantHeaders, channel)
 	path := "/admin/merchant/participations/" + requestID.String()
 	client.post(path+"/review", onboardingCommand(checker), nil, http.StatusOK)
 	approval := client.post(path+"/approve", onboardingHeaders(checker), onboardingCommandBody(), http.StatusOK)
@@ -143,7 +154,13 @@ func onboardMerchantViaHTTP(
 	}
 	now := app.Infrastructure.Clock.Now()
 	operators.checkoutAssignment = client.policies(profile, operators, now)
-	agreement := client.agreement(profile, operators, now, plans)
+	agreement := client.agreement(
+		profile,
+		operators,
+		now,
+		plans,
+		channel,
+	)
 	activationResponse := client.post(path+"/activate", activationHeaders, activation, http.StatusOK)
 	var activated merchantparticipationrs.ReviewSuccessSchema
 	client.decode(activationResponse, &activated)
@@ -185,13 +202,13 @@ func (c onboardingHTTP) decode(response *httptest.ResponseRecorder, into any) {
 	require.NoError(c.t, json.Unmarshal(response.Body.Bytes(), into))
 }
 
-func (c onboardingHTTP) submit(outlet model.ExternalOutletID, headers map[string]string) model.MerchantParticipationRequestID {
+func (c onboardingHTTP) submit(outlet model.ExternalOutletID, headers map[string]string, channel model.PurchaseChannel) model.MerchantParticipationRequestID {
 	c.t.Helper()
 
 	const path = "/api/v1/merchant/participations"
 	body, err := json.Marshal(map[string]any{
 		"command_id": uuid.New(), "requested_financing_plan_codes": []string{initialPaymentPlanCode},
-		"requested_purchase_channels": []string{"online"}, "requested_external_outlet_ids": []model.ExternalOutletID{outlet},
+		"requested_purchase_channels": []model.PurchaseChannel{channel}, "requested_external_outlet_ids": []model.ExternalOutletID{outlet},
 	})
 	require.NoError(c.t, err)
 	callFakePartnerCheckout(c.t, c.router, fakePartnerRequest{
@@ -295,6 +312,7 @@ func (c onboardingHTTP) agreement(
 	op onboardingOperators,
 	now time.Time,
 	plans []uuid.UUID,
+	channel model.PurchaseChannel,
 ) model.AgreementID {
 	c.t.Helper()
 
@@ -318,7 +336,7 @@ func (c onboardingHTTP) agreement(
 		"command_id": uuid.New(), "template_code": code, "agreement_type": model.MerchantCooperationAgreementType,
 		"merchant_profile_id": profile, "guaranteed_limit_currency": model.IRRCurrency, "required_acceptance_count": 1,
 		"merchant_terms": map[string]any{
-			"plan_ids": plans, "purchase_channels": []string{"online"},
+			"plan_ids": plans, "purchase_channels": []model.PurchaseChannel{channel},
 		},
 	}, http.StatusCreated)
 	var issued agreementrs.OutputSuccessSchema
@@ -354,7 +372,11 @@ func (c onboardingHTTP) agreement(
 	return signed.Data.Agreement.ID
 }
 
-func (c onboardingHTTP) eligibilities(profile model.MerchantProfileID, merchant, checker map[string]string) {
+func (c onboardingHTTP) eligibilities(
+	profile model.MerchantProfileID,
+	merchant, checker map[string]string,
+	requestedChannel ...model.PurchaseChannel,
+) {
 	c.t.Helper()
 
 	plan := model.FinancingPlanID(financingplanfixture.PayIn4UpfrontPlanID)
@@ -365,8 +387,14 @@ func (c onboardingHTTP) eligibilities(profile model.MerchantProfileID, merchant,
 	c.post("/admin/merchant/financingeligibilities/"+profile.String()+"/plans/"+plan.String()+"/approve", checker, map[string]any{
 		"command_id": uuid.New(), "financing_plan_version_id": version,
 	}, http.StatusOK)
-	c.post("/merchant/purchasechanneleligibilities", withNewCommand(merchant), map[string]any{"channel": "online"}, http.StatusCreated)
-	c.post("/admin/merchant/purchasechanneleligibilities/"+profile.String()+"/channels/online/approve", checker, onboardingCommandBody(), http.StatusOK)
+	channel := model.OnlinePurchaseChannel
+	if len(requestedChannel) > 0 {
+		require.Len(c.t, requestedChannel, 1)
+		channel = requestedChannel[0]
+	}
+
+	c.post("/merchant/purchasechanneleligibilities", withNewCommand(merchant), map[string]any{"channel": channel}, http.StatusCreated)
+	c.post("/admin/merchant/purchasechanneleligibilities/"+profile.String()+"/channels/"+string(channel)+"/approve", checker, onboardingCommandBody(), http.StatusOK)
 }
 
 func (c onboardingHTTP) rejectTerms(profile model.MerchantProfileID, agreement model.AgreementID, merchantHeaders map[string]string) {

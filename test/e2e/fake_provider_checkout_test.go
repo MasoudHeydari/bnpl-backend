@@ -23,6 +23,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/external/financialcorefake"
 	tracenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/noop"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
@@ -39,10 +40,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/creditallocationuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/customercredituc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchanteligibilityuc"
-	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
-	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 )
 
 func configureFakeProviderPayment(t *testing.T, root string, cfg *config.Config) {
@@ -81,24 +79,50 @@ type fakeProviderCheckoutFixture struct {
 	customerID      model.CustomerID
 }
 
-func confirmSeededFakeProviderCheckout(t *testing.T) fakeProviderCheckoutFixture {
+func confirmOnboardedFakeProviderCheckout(t *testing.T) fakeProviderCheckoutFixture {
 	t.Helper()
 
-	db := newSeededFakeCheckoutDatabase(t)
+	db := newMerchantFreeDevelopmentDatabase(t)
 	app := newFakeProviderApp(t, true)
-	onboarded := prepareSeededFakeCheckoutMerchant(t, app, db)
-	ctx := fakeProviderCheckoutContext(t)
-	customer := prepareFakeProviderCheckoutCredit(ctx, t, app, db, onboarded.profile)
-
-	link, err := app.UseCases.MerchantPaymentLink.Create(ctx, merchantpaymentlinkuc.CreateInput{
-		ExternalMerchantID: onboarded.merchant,
-		ExternalOutletID:   onboarded.outlet,
-		OutletScope:        onboarded.scope,
-		IdempotencyKey:     "fake-provider-checkout-link",
-	})
-	require.NoError(t, err)
-
 	engine := newFakeProviderEngine(t, app)
+	ctx := fakeProviderCheckoutContext(t)
+	merchantID, err := model.ParseExternalMerchantID("11111111-1111-4111-8111-111111111111")
+	require.NoError(t, err)
+	outlet, err := model.ParseExternalOutletID("33333333-3333-4333-8333-333333333333")
+	require.NoError(t, err)
+	channel := model.PaymentLinkPurchaseChannel
+	onboarded, _, checker := onboardMerchantViaHTTP(
+		t,
+		app,
+		engine,
+		merchantID,
+		outlet,
+		nil,
+		channel,
+	)
+	merchantHeaders := onboardingWorkspaceHeaders(onboarded.manager, onboarded.merchant, onboarded.scope)
+	client := onboardingHTTP{t: t, router: engine}
+	client.eligibilities(onboarded.profile, merchantHeaders, checker, channel)
+	merchant := fakePartnerMerchantFixture{ctx: ctx, db: db, app: app, engine: engine, onboarded: onboarded}
+	approveFakeCommercialTermsForChannel(t, merchant, channel)
+	customer := prepareFakeProviderCheckoutCreditWithPolicy(
+		ctx,
+		t,
+		app,
+		db,
+		onboarded.profile,
+		false,
+	)
+	linkResponse := client.post(
+		"/merchant/payment/links",
+		withNewCommand(merchantHeaders),
+		map[string]any{"external_outlet_id": onboarded.outlet},
+		http.StatusCreated,
+	)
+	var link merchantpaymentlinkrs.CreateSuccessSchema
+	client.decode(linkResponse, &link)
+	require.NotEmpty(t, link.Data.PublicToken)
+	require.Equal(t, channel, link.Data.PurchaseChannel)
 
 	auth := authHeaders(
 		customer.subjectID,
@@ -109,7 +133,7 @@ func confirmSeededFakeProviderCheckout(t *testing.T) fakeProviderCheckoutFixture
 	auth["Idempotency-Key"] = "fake-provider-checkout-create"
 	base := "/api/v1/payment/links/"
 	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
-		method: http.MethodPost, path: base + link.PublicToken + "/checkout/sessions",
+		method: http.MethodPost, path: base + link.Data.PublicToken + "/checkout/sessions",
 		auth: auth, status: http.StatusCreated, body: `{"requested_amount_minor":10000000,"currency":"IRR"}`,
 	})
 	require.NotEmpty(t, created.Token)
@@ -341,7 +365,7 @@ func prepareFakeProviderCheckoutCreditWithPolicy(
 }
 
 func TestE2E_FakeProviderCheckoutAndAuthoritativeActivation(t *testing.T) {
-	fixture := confirmSeededFakeProviderCheckout(t)
+	fixture := confirmOnboardedFakeProviderCheckout(t)
 	ctx, app, db := fixture.ctx, fixture.app, fixture.db
 	attemptID, contractID, paymentIntentID := fixture.attemptID, fixture.contractID, fixture.paymentIntentID
 	fc := fixture.fc
@@ -450,11 +474,10 @@ func confirmFakeProviderCheckout(
 	return out.Data
 }
 
-// newSeededFakeCheckoutDatabase runs the unmodified official init-dev (full
-// 000_dev.sql) and migration CLI in a second disposable PostgreSQL container.
-// This covers checkout using explicitly provisioned commercial terms without
-// injecting or updating business rows in Go.
-func newSeededFakeCheckoutDatabase(t *testing.T) *pgxpool.Pool {
+// newMerchantFreeDevelopmentDatabase runs the official init-dev and migration
+// CLI in a disposable PostgreSQL container. A checkout fixture must never
+// inherit a merchant, its identities, terms, credentials, or permissions.
+func newMerchantFreeDevelopmentDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
 	for _, key := range []string{
@@ -479,71 +502,24 @@ func newSeededFakeCheckoutDatabase(t *testing.T) *pgxpool.Pool {
 	require.NoError(t, err)
 	t.Cleanup(db.Close)
 
+	var merchantSeedRows int64
+	err = db.QueryRow(t.Context(), `
+		SELECT
+			(SELECT count(*) FROM bnpl.merchant_profiles)
+			+ (SELECT count(*) FROM bnpl.merchant_outlets)
+			+ (SELECT count(*) FROM bnpl.merchant_pos_terminals)
+			+ (SELECT count(*) FROM bnpl.merchant_return_destinations)
+			+ (SELECT count(*) FROM bnpl.merchant_financing_eligibilities)
+			+ (SELECT count(*) FROM bnpl.merchant_purchase_channel_eligibilities)
+			+ (SELECT count(*) FROM bnpl.merchant_terminals)
+			+ (SELECT count(*) FROM bnpl.merchant_terminal_credentials)
+			+ (SELECT count(*) FROM bnpl.merchant_terminal_permissions)
+			+ (SELECT count(*) FROM bnpl.merchant_payment_links)
+	`).Scan(&merchantSeedRows)
+	require.NoError(t, err)
+	require.Zero(t, merchantSeedRows, "official init-dev must not provision any merchant business state")
+
 	return db
-}
-
-func prepareSeededFakeCheckoutMerchant(
-	t *testing.T, app *bootstrap.App, db *pgxpool.Pool,
-) fakeProviderMerchant {
-	t.Helper()
-
-	ctx := t.Context()
-	merchant, err := model.ParseExternalMerchantID("27afba8d-9fa8-400d-853a-fdf35619ad3a")
-	require.NoError(t, err)
-	outlet, err := model.ParseExternalOutletID("ededbdfd-8da6-4990-a6ce-f0ba821485e8")
-	require.NoError(t, err)
-
-	var profile model.MerchantProfileID
-	err = db.QueryRow(ctx, `
-		SELECT m.id
-		FROM bnpl.merchant_profiles AS m
-		JOIN bnpl.merchant_outlets AS o ON o.merchant_profile_id = m.id
-		WHERE m.external_merchant_id = $1 AND o.external_outlet_id = $2
-			AND m.status = 'active' AND m.currencies ? 'IRR' AND m.funding_models ? 'platform_funded'
-			AND m.max_amount_minor >= 10000000 AND m.max_tenure_months >= 4
-	`, merchant, outlet).Scan(&profile)
-	require.NoError(t, err, "checkout requires the tracked development merchant terms")
-
-	ref, err := app.External.MerchantReferenceClient.GetMerchant(ctx, merchant)
-	require.NoError(t, err)
-	refreshFakeProviderMerchant(t, app, merchant, ref.AggregateVersion)
-
-	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
-	merchantCtx := permission.WithMerchantWorkspace(ctx, permission.MerchantWorkspace{MerchantID: merchant, Scope: scope})
-	manager := localFakeProviderActor(permission.MerchantPurchaseChannelEligibilitiesRequestMerchant)
-	maker := localFakeProviderActor(permission.SigningAuthoritiesManageAny)
-	validator := localFakeProviderActor(permission.SigningAuthoritiesReviewAny)
-	reviewer := localFakeProviderActor(permission.SigningAuthoritiesReviewAny)
-	signer := localFakeProviderActor(permission.AgreementsAcceptMerchant)
-	channels := []model.PurchaseChannel{model.PaymentLinkPurchaseChannel}
-	issueFakeProviderCommercialPolicies(t, app, maker, reviewer, profile)
-	signFakeProviderAgreement(
-		t,
-		app,
-		merchantCtx,
-		fakeAgreementParties{
-			merchant:  merchant,
-			profile:   profile,
-			signer:    signer,
-			maker:     maker,
-			validator: validator,
-			reviewer:  reviewer,
-		},
-		channels,
-		model.FinancingPlanID(financingplanfixture.PayIn4UpfrontPlanID),
-	)
-	eligibility := app.UseCases.MerchantEligibility
-	_, err = eligibility.RequestChannel(merchantCtx, merchanteligibilityuc.RequestChannelInput{
-		Auth: manager, CommandID: uuid.New(), Channel: model.PaymentLinkPurchaseChannel,
-	})
-	require.NoError(t, err)
-	_, err = eligibility.DecideChannel(ctx, merchanteligibilityuc.DecideChannelInput{
-		Auth: reviewer, CommandID: uuid.New(), MerchantProfileID: profile,
-		Channel: model.PaymentLinkPurchaseChannel, Action: merchanteligibilityuc.ApproveAction,
-	})
-	require.NoError(t, err)
-
-	return fakeProviderMerchant{merchant: merchant, outlet: outlet, profile: profile, scope: scope, manager: manager}
 }
 
 func newFakeProviderEngine(t *testing.T, app *bootstrap.App) *gin.Engine {

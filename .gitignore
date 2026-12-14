@@ -115,3 +115,6 @@ deploy/infrastructure/local/alloy/logs/**/*.json
 
 # Local Alloy logs
 /deploy/infrastructure/local/alloy/logs/
+
+# Private artifacts from interactive BNPL flows.
+/scripts/test/.local/

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HTTP load for POST /api/v1/admin/credits/eligibility/import (batch ≤ 1000).
 
-Requires a live BNPL base URL and admin gateway auth headers. Generates unique
+Requires a disposable loopback BNPL gateway and a valid admin JWT. Generates unique
 national_code / mobile pairs per request so collisions do not dominate results.
 
 Modes:
@@ -16,8 +16,8 @@ call = up to 1000 rows). Do not conflate batch-rpm with per-row rpm.
 from __future__ import annotations
 
 import json
-import ssl
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -28,9 +28,10 @@ if str(_SCRIPTS_TEST) not in sys.path:
 
 from lib import cli_style  # noqa: E402
 from lib import http_load  # noqa: E402
+from lib.merchant_flow import FlowError, FlowSession, local_origin  # noqa: E402
 
 
-def _batch_body(batch_size: int, group_code: str | None, seq: int) -> bytes:
+def _batch_body(batch_size: int, group_code: str | None, seq: int) -> list[dict[str, str]]:
     rows = []
     # Keep national codes 10 digits; use a high prefix + seq to avoid collisions.
     base = 9000000000 + (seq * batch_size)
@@ -44,31 +45,22 @@ def _batch_body(batch_size: int, group_code: str | None, seq: int) -> bytes:
             row["group_code"] = group_code
         rows.append(row)
 
-    return json.dumps(rows).encode("utf-8")
+    return rows
 
 
 def main() -> int:
     http_load.load_dotenv()
 
-    base = _env("BNPL_BASE_URL").rstrip("/")
-    if not base:
-        print(cli_style.err("BNPL_BASE_URL is required"), file=sys.stderr)
+    try:
+        base = local_origin(_env("BNPL_BASE_URL"))
+    except FlowError as err:
+        print(cli_style.err(str(err)), file=sys.stderr)
         return 2
-
-    subject = _env("BNPL_AUTH_SUBJECT_ID")
-    tenant = _env("BNPL_AUTH_TENANT_ID")
-    context = _env("BNPL_AUTH_CONTEXT_ID")
-    perms = _env(
-        "BNPL_AUTH_PERMISSIONS",
-        "bnpl:credit:allocations:manage:any",
-    )
-    if not subject or not tenant or not context:
-        print(
-            cli_style.err(
-                "BNPL_AUTH_SUBJECT_ID, BNPL_AUTH_TENANT_ID, BNPL_AUTH_CONTEXT_ID are required"
-            ),
-            file=sys.stderr,
-        )
+    if not http_load.env_truthy("BNPL_CONFIRM_ISOLATED_IMPORT"):
+        print(cli_style.err("Set BNPL_CONFIRM_ISOLATED_IMPORT=1 only for a disposable gateway/database."), file=sys.stderr)
+        return 2
+    if not _env("BNPL_ADMIN_JWT").strip():
+        print(cli_style.err("BNPL_ADMIN_JWT is required (actual Gateway JWT)."), file=sys.stderr)
         return 2
 
     batch_size = max(1, min(1000, http_load.env_int("BNPL_IMPORT_BATCH_SIZE", 1000)))
@@ -76,30 +68,31 @@ def main() -> int:
     concurrency = max(1, http_load.env_int("BNPL_LOAD_CONCURRENCY", 4))
     timeout = http_load.env_float("BNPL_LOAD_TIMEOUT_SEC", 60.0)
     mode = _env("BNPL_LOAD_MODE", "fixed").strip().lower() or "fixed"
-    expect_ok = http_load.env_truthy("BNPL_LOAD_EXPECT_OK")
-    url = f"{base}/api/v1/admin/credits/eligibility/import"
-    ssl_context = ssl.create_default_context()
-    counter = {"n": 0}
+    expect_ok = _env("BNPL_LOAD_EXPECT_OK", "1").strip().lower() in {"1", "true", "yes", "on"}
+    counter = 0
+    counter_lock = threading.Lock()
+    workers = threading.local()
+    path = "/api/v1/admin/credits/eligibility/import"
+    expected_statuses = (200, 400, 401, 403, 404, 409, 413, 415, 422, 429, 500, 503)
 
     def do_one() -> http_load.RequestResult:
-        counter["n"] += 1
-        body = _batch_body(batch_size, group_code, counter["n"])
-        return http_load.http_request(
-            "POST",
-            url,
-            headers={
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-                "X-Request-Id": f"elig-import-{uuid.uuid4()}",
-                "x-auth-subject-id": subject,
-                "x-auth-tenant-id": tenant,
-                "x-auth-context-id": context,
-                "x-auth-permissions": perms,
-            },
-            body=body,
-            ssl_context=ssl_context,
-            timeout=timeout,
-        )
+        nonlocal counter
+        with counter_lock:
+            counter += 1
+            sequence = counter
+        started = time.perf_counter()
+        try:
+            if not hasattr(workers, "session"):
+                workers.session = FlowSession(base, non_interactive=True, verbose=False, timeout=timeout)
+            code, _ = workers.session.request(
+                "POST", path, actor="admin",
+                headers={"Idempotency-Key": str(uuid.uuid4())},
+                body=_batch_body(batch_size, group_code, sequence),
+                statuses=expected_statuses, sensitive_response=True,
+            )
+        except FlowError:
+            return http_load.RequestResult(0, time.perf_counter() - started, "no usable response")
+        return http_load.RequestResult(code, time.perf_counter() - started)
 
     if mode == "paced":
         target_rpm = http_load.env_float("BNPL_LOAD_TARGET_RPM", 60.0)

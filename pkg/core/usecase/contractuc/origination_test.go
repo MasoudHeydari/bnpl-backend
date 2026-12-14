@@ -536,7 +536,7 @@ func TestPrepareCheckoutContract_PaymentBased_RaceLoserReplaysWithoutRequiringOr
 		TenantID:          tenantID,
 		ContextID:         contextID,
 	}
-	planVersionID := model.FinancingPlanVersionID(uuid.MustParse("b2222222-2222-4222-8222-222222222102"))
+	planVersionID := model.FinancingPlanVersionID(uuid.MustParse("bb33d4a5-4f62-44b5-b206-427bab9fb5b7"))
 	allocation := model.CheckoutDecisionAllocation{
 		DecisionID:                  decisionID,
 		CheckoutKey:                 "checkout-key",

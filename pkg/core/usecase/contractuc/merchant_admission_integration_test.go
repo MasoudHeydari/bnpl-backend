@@ -167,7 +167,7 @@ func assertPrepareCheckoutContractMerchantFence(
                 financing_plan_code,initial_payment_required,agreement_id,agreement_template_id,agreement_template_version,
                 business_rule_id,business_rule_version,expires_at)
                 VALUES($1,$2,$3,$4,$5,$11,$6,100,100,0,1000,'IRR',3,'pay_in_installments',
-	                'b2222222-2222-4222-8222-222222222201','b2222222-2222-4222-8222-222222222202','pay_in_3',false,
+	                '9541afe7-57ba-4ef0-96f7-3839f05c8441','07cbd6bd-3c49-4b1f-bb3e-d421860e900e','pay_in_3',false,
 	                $7,$8,$9,'checkout_full_financing_only','v1',$10)`,
 		decisionID,
 		checkoutKey,
@@ -294,7 +294,7 @@ func assertPrepareCheckoutContractMerchantFence(
 	if historicalAgreement {
 		f.exec(t, `INSERT INTO merchant_financing_eligibilities(
 		    merchant_profile_id,financing_plan_id,financing_plan_version_id,status,decided_at)
-		  VALUES($1,'b2222222-2222-4222-8222-222222222201','b2222222-2222-4222-8222-222222222202','approved',now())`, merchantID)
+		  VALUES($1,'9541afe7-57ba-4ef0-96f7-3839f05c8441','07cbd6bd-3c49-4b1f-bb3e-d421860e900e','approved',now())`, merchantID)
 
 		f.exec(t, `INSERT INTO merchant_purchase_channel_eligibilities(
 		    merchant_profile_id,channel,status,decided_at)

@@ -2,8 +2,8 @@
 
 Run only against an isolated **local HTTPS gateway** configured to validate the
 signed Merchant JWT and provide the authorized Merchant Workspace. Do not use
-the BNPL application port directly, Hamravesh, or a shared database: if the
-outlet already has a terminal, this script rotates and retires its test keys.
+the BNPL application port directly, Hamravesh, or a shared database: the
+full lifecycle command rotates and retires test keys only after confirmation.
 The script does not add or fabricate gateway identity headers.
 
 The Merchant token needs both `bnpl:merchantterminals:read:merchant` and
@@ -26,7 +26,7 @@ export BNPL_TERMINAL_CHANNEL=online
 read -r -s -p 'Authorized test Merchant JWT (without Bearer): ' BNPL_MERCHANT_JWT
 printf '\n'
 export BNPL_MERCHANT_JWT
-./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh
+./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh lifecycle
 unset BNPL_MERCHANT_JWT
 ```
 
@@ -62,3 +62,47 @@ unset BNPL_MERCHANT_JWT
 [HTTP client example](../../../doc/collections/apis.http)
 
 Offline checks: `python3 -B -m unittest discover -s scripts/test/merchant-terminal -p 'test_*.py'`.
+
+## Independent commands and safe lifecycle confirmation
+
+Run `./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh --help`.
+The isolated gateway uses `BNPL_BASE_URL` (legacy `lifecycle` mode uses
+`BNPL_API_BASE`), a verified gateway CA bundle when required, and
+`BNPL_MERCHANT_JWT` for Merchant panel calls. Use an external outlet ID
+from the Merchant Profile flow, not the internal BNPL outlet ID.
+
+| Action | Requirements | Request |
+|---|---|---|
+| get | read terminal permission | GET /api/v1/merchant/outlets/{external_outlet_id}/terminal |
+| provision | manage terminal permission; approved `online` or `pos` | POST same route |
+| rotate | manage permission; explicit confirmation; optional `--grace-seconds` | POST same route + /credentials/rotate |
+| retire | manage permission; retiring `--credential-id`; explicit confirmation | POST same route + /credentials/{credential_id}/retire |
+| probe | public terminal ID and secret API key | GET unused Partner checkout UUID; authenticated lookup returns 404 |
+| lifecycle | full smoke flow, using legacy environment examples above | GET, provision/replay or rotate, grace probes, retire, GET |
+
+Read/manage permissions are `bnpl:merchantterminals:read:merchant` and
+`bnpl:merchantterminals:manage:merchant`; the outlet must be in the gateway's
+workspace. Neither fake nor real mode invents workspace headers or bypasses
+TLS. Use the **same** `--idempotency-key` for a timed-out provision or
+rotation, with the same body, not a fresh key. A normal response log never
+prints the key. To receive it explicitly use `--credential-output` with a
+new private file outside the repository or under the ignored local directory.
+Disable shell tracing; pass secrets via masked input or a private process
+environment (`BNPL_TERMINAL_API_KEY`), never as CLI arguments. Ordinary state
+stores only the public terminal ID.
+
+## Return destination
+
+```sh
+./scripts/test/merchant-terminal/run_return_destination_flow.sh --name checkout-return --terminal-id 12345
+```
+
+Use `BNPL_BASE_URL` and the issued Terminal key, with
+`bnpl:checkoutreturndestinations:manage:merchant`. Supply the browser return
+URL with `BNPL_RETURN_URL` or masked input. The command uses only
+`PUT /api/v1/partner/return-destinations/{name}` and requires confirmation
+(`--confirm-write` for non-interactive use). Add `--enable` or `--disable`
+only to change the existing flag; omitting both lets the server preserve it
+(default enabled for a new registration). Missing inputs in non-interactive
+mode fail before any request. Reuse the same symbolic name and input to
+repeat an upsert. No checkout is created and the URL is not visited.

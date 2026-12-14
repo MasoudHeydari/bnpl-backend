@@ -4,7 +4,7 @@ Concurrent GET harness against `GET /api/v1/payment/links/{token}`.
 
 Supports **fixed** request counts and **paced** open-loop arrivals aimed at
 documentation targets (10k rpm sustained / 30k rpm stress). Meeting those rates
-requires a live BNPL process, a usable public token, and a host that can
+requires an authorized disposable local BNPL process, a usable public token, and a host that can
 actually sustain the open-loop schedule — document honest results only.
 
 ## Inventory context
@@ -18,8 +18,11 @@ actually sustain the open-loop schedule — document honest results only.
 
 ## Run
 
+Create an eligible merchant and issue its link first; Development init does not
+seed a merchant, outlet, terminal, or link. Do not print the issued token.
+
 ```bash
-export BNPL_BASE_URL=https://bnpl.example
+export BNPL_BASE_URL=http://127.0.0.1:7080
 export BNPL_PAYMENT_LINK_TOKEN=mpl_...
 # fixed (default):
 export BNPL_LOAD_CONCURRENCY=8

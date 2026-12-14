@@ -206,7 +206,7 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		PolicyVersion: v2.Ref().Version,
 		ExpiresAt:     &h.expires,
 	}
-	planID := model.FinancingPlanID(uuid.MustParse("b2222222-2222-4222-8222-222222222201"))
+	planID := model.FinancingPlanID(uuid.MustParse("9541afe7-57ba-4ef0-96f7-3839f05c8441"))
 	allocation := model.CheckoutDecisionAllocation{
 		DecisionID:                  h.decisionID,
 		CustomerID:                  h.customerID,
@@ -214,7 +214,7 @@ func (h *revalidateHarness) wireProfilesAndCredit(limitMinor uint64) {
 		MerchantOutletID:            &h.branchPID,
 		PurchaseChannel:             model.OnlinePurchaseChannel,
 		FinancingPlanID:             planID,
-		FinancingPlanVersionID:      model.FinancingPlanVersionID(uuid.MustParse("b2222222-2222-4222-8222-222222222202")),
+		FinancingPlanVersionID:      model.FinancingPlanVersionID(uuid.MustParse("07cbd6bd-3c49-4b1f-bb3e-d421860e900e")),
 		CreditKind:                  model.PayInInstallmentsCreditKind,
 		FinancingPlanCode:           "pay_in_3",
 		AgreementID:                 decisionuc.StubMerchantCooperationAgreementID(),

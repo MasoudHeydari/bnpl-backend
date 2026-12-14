@@ -126,7 +126,7 @@ func seedRuntimePayoutContract(t *testing.T, f *securityFixture) runtimePayoutSo
             requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,remaining_principal_amount_minor,
             status,expires_at,activated_at
          ) VALUES(
-            $1,$2,$3,$4,$5,$6,'online','pay_in_installments','b2222222-2222-4222-8222-222222222202','pay_in_3',
+            $1,$2,$3,$4,$5,$6,'online','pay_in_installments','07cbd6bd-3c49-4b1f-bb3e-d421860e900e','pay_in_3',
             $7,$8,$9,'IRR',100,100,2,0,100,'active',now(),now()
          )`,
 		source.contract,

@@ -172,7 +172,7 @@ func (f *pgSettlementFixture) contractWithGross(t *testing.T, gross uint64) mode
 			financial_merchant_entitlement_id,financial_receivable_id
 		) VALUES(
 			$1,$2,$3,$4,$5,$6,
-			'pos','pay_in_installments','b2222222-2222-4222-8222-222222222102','pay_in_4_upfront',
+			'pos','pay_in_installments','bb33d4a5-4f62-44b5-b206-427bab9fb5b7','pay_in_4_upfront',
 			$9,$10,$11,
 			'IRR',$7,$7,4,0,$7,'active',now(),$8,NULL,NULL
 		)`,
@@ -199,7 +199,7 @@ func (f *pgSettlementFixture) contractWithGross(t *testing.T, gross uint64) mode
 		) SELECT
 			decision_id,checkout_key,customer_id,merchant_profile_id,'pos',$2,
 			requested_amount_minor,approved_financed_amount_minor,0,requested_amount_minor,
-			'IRR',4,'pay_in_installments','b2222222-2222-4222-8222-222222222101','b2222222-2222-4222-8222-222222222102','pay_in_4_upfront',
+			'IRR',4,'pay_in_installments','501f9ef2-e133-4a73-aba6-f1fe6d4eb793','bb33d4a5-4f62-44b5-b206-427bab9fb5b7','pay_in_4_upfront',
 			TRUE,agreement_id,agreement_template_id,agreement_template_version,
 			'checkout_full_financing_only','v1',now()+interval '1 hour'
 		FROM contracts WHERE id=$1`,

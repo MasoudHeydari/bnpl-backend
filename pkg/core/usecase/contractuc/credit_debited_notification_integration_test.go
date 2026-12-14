@@ -114,7 +114,7 @@ purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,
 agreement_id,agreement_template_id,agreement_template_version,currency,
 requested_amount_minor,approved_financed_amount_minor,installment_count,payable_now_amount_minor,
 remaining_principal_amount_minor,status,expires_at,activated_at
-) VALUES($1,$2,$3,$4,$5,$6,'online','pay_next_month','b2222222-2222-4222-8222-222222222302','pay_next_month',$7,'a1111111-1111-4111-8111-111111111101',1,'IRR',100,100,1,0,100,'active',$8,$9)`,
+) VALUES($1,$2,$3,$4,$5,$6,'online','pay_next_month','3a3ec0f3-2ca1-4261-9151-98e56ec29480','pay_next_month',$7,'a1111111-1111-4111-8111-111111111101',1,'IRR',100,100,1,0,100,'active',$8,$9)`,
 		contractID, decisionID, uuid.NewString(), customerID, accountID, merchantID, agreementID, now.Add(time.Hour), now,
 	)
 	publicToken := "cs_" + strings.Repeat("a", 64)

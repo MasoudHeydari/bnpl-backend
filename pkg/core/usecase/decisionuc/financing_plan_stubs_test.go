@@ -11,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/financingplanfixture"
 	"github.com/parstis/bnpl-backend/test/support/merchanttermsfixture"
 )
 
@@ -24,16 +25,16 @@ type stubFinancingPlanCatalog struct {
 
 func newStubFinancingPlanCatalog() *stubFinancingPlanCatalog {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	actor := model.SubjectID(uuid.MustParse("b2222222-2222-4222-8222-222222222001"))
+	actor := model.SubjectID(financingplanfixture.SeedActorSubjectID)
 
 	catalog := &stubFinancingPlanCatalog{
 		plans:    map[string]model.FinancingPlan{},
 		versions: map[model.FinancingPlanID]model.FinancingPlanVersion{},
 	}
 
-	seed := func(id, versionID, code string, kind model.CreditKind, count int, initial bool) {
-		planID := model.FinancingPlanID(uuid.MustParse(id))
-		verID := model.FinancingPlanVersionID(uuid.MustParse(versionID))
+	seed := func(id, versionID uuid.UUID, code string, kind model.CreditKind, count int, initial bool) {
+		planID := model.FinancingPlanID(id)
+		verID := model.FinancingPlanVersionID(versionID)
 		catalog.plans[code] = model.FinancingPlan{
 			ID:             planID,
 			Code:           code,
@@ -54,9 +55,30 @@ func newStubFinancingPlanCatalog() *stubFinancingPlanCatalog {
 		}
 	}
 
-	seed("b2222222-2222-4222-8222-222222222101", "b2222222-2222-4222-8222-222222222102", "pay_in_4_upfront", model.PayInInstallmentsCreditKind, 4, true)
-	seed("b2222222-2222-4222-8222-222222222201", "b2222222-2222-4222-8222-222222222202", "pay_in_3", model.PayInInstallmentsCreditKind, 3, false)
-	seed("b2222222-2222-4222-8222-222222222301", "b2222222-2222-4222-8222-222222222302", "pay_next_month", model.PayNextMonthCreditKind, 1, false)
+	seed(
+		financingplanfixture.PayIn4UpfrontPlanID,
+		financingplanfixture.PayIn4UpfrontVersionID,
+		"pay_in_4_upfront",
+		model.PayInInstallmentsCreditKind,
+		4,
+		true,
+	)
+	seed(
+		financingplanfixture.PayIn3PlanID,
+		financingplanfixture.PayIn3VersionID,
+		"pay_in_3",
+		model.PayInInstallmentsCreditKind,
+		3,
+		false,
+	)
+	seed(
+		financingplanfixture.PayNextMonthPlanID,
+		financingplanfixture.PayNextMonthVersionID,
+		"pay_next_month",
+		model.PayNextMonthCreditKind,
+		1,
+		false,
+	)
 
 	return catalog
 }

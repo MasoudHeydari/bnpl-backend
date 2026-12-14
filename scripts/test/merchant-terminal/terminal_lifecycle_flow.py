@@ -8,6 +8,7 @@ channel. The script never creates Identity or Workspace headers.
 
 from __future__ import annotations
 
+import argparse
 import ipaddress
 import os
 import re
@@ -25,8 +26,28 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from lib import cli_style  # noqa: E402
+from lib import cli_style, interactive  # noqa: E402
 from lib.api_client import APIClient  # noqa: E402
+from lib.merchant_flow import (  # noqa: E402
+    FlowError, FlowSession, Operation, add_common_options, secure_output,
+)
+
+TERMINAL_PATH = "/api/v1/merchant/outlets/{external_outlet_id}/terminal"
+OPERATIONS = {
+    "get": Operation("GET", TERMINAL_PATH, "merchant"),
+    "provision": Operation(
+        "POST", TERMINAL_PATH, "merchant", (200, 201),
+        required=("channel",), save={"terminal_id": "data.terminal_id"},
+        idempotent=True, sensitive_response=True,
+    ),
+    "rotate": Operation(
+        "POST", TERMINAL_PATH + "/credentials/rotate", "merchant", (200, 201),
+        save={"terminal_id": "data.terminal_id"}, idempotent=True, sensitive_response=True,
+    ),
+    "retire": Operation(
+        "POST", TERMINAL_PATH + "/credentials/{credential_id}/retire", "merchant",
+    ),
+}
 
 REQUEST_DELAY_SECONDS = 0.5
 LOCAL_GATEWAY_NAMES = {"localhost", "api.bnpl.test"}
@@ -211,7 +232,16 @@ def require_str(data: dict[str, Any], key: str) -> str:
     return value.strip()
 
 
-def main() -> None:
+def require_terminal_write(action: str, non_interactive: bool, confirmed: bool) -> None:
+    if confirmed:
+        return
+    if non_interactive or not sys.stdin.isatty():
+        raise SystemExit("Terminal mutations require explicit --confirm-write")
+    if input(f"{action}? Type yes to continue: ").strip() != "yes":
+        raise SystemExit("Terminal change cancelled")
+
+
+def run_lifecycle(*, non_interactive: bool = False, confirmed: bool = False) -> None:
     outlet = outlet_uuid()
     channel = required_channel()
     auth = panel_headers()
@@ -253,6 +283,7 @@ def main() -> None:
     pause()
     if len(terminals) == 0:
         print(cli_style.step("2) Provision the outlet terminal"))
+        require_terminal_write("Provision a terminal and issue a key", non_interactive, confirmed)
         issuance_path = terminal_path
         issuance_idem = provision_idem
         issuance_body = {"channel": channel}
@@ -283,6 +314,7 @@ def main() -> None:
                 "Rotate with grace_period_seconds=0 to obtain a known api_key"
             )
         )
+        require_terminal_write("Rotate the existing terminal key immediately", non_interactive, confirmed)
         issuance_path = f"{terminal_path}/credentials/rotate"
         issuance_idem = rotate_zero_idem
         issuance_body = {"grace_period_seconds": 0}
@@ -339,6 +371,7 @@ def main() -> None:
 
     pause()
     print(cli_style.step(f"5) Rotate with grace_period_seconds={grace_seconds}"))
+    require_terminal_write("Rotate the current key with a grace period", non_interactive, confirmed)
     previous_api_key = api_key
     grace_status, grace_resp = client.request(
         "POST",
@@ -396,6 +429,7 @@ def main() -> None:
 
     pause()
     print(cli_style.step("7) Retire the retiring credential"))
+    require_terminal_write("Retire the previous terminal key before its grace ends", non_interactive, confirmed)
     _, retire_resp = client.request(
         "POST",
         f"{terminal_path}/credentials/{retiring_credential_id}/retire",
@@ -451,5 +485,81 @@ def main() -> None:
     print(cli_style.ok("merchant terminal lifecycle smoke OK"))
 
 
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Manage a terminal through a verified local gateway")
+    parser.add_argument("action", nargs="?", choices=(*OPERATIONS, "lifecycle", "probe"))
+    add_common_options(parser)
+    parser.add_argument("--external-outlet-id", default=os.getenv("BNPL_EXTERNAL_OUTLET_ID"))
+    parser.add_argument("--channel", choices=("online", "pos"), default=os.getenv("BNPL_TERMINAL_CHANNEL"))
+    parser.add_argument("--credential-id")
+    parser.add_argument("--terminal-id")
+    parser.add_argument("--grace-seconds", type=int)
+    parser.add_argument("--idempotency-key")
+    parser.add_argument("--credential-output", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        if not args.action:
+            if args.non_interactive:
+                raise FlowError("Choose a terminal action; see --help")
+            args.action = interactive.select("Terminal action", [(item, item) for item in (*OPERATIONS, "lifecycle", "probe")])
+        if args.action == "lifecycle":
+            # Compatibility with the existing stricter local smoke runner.
+            # Its environment variables still describe the authorized gateway.
+            run_lifecycle(non_interactive=args.non_interactive, confirmed=args.confirm_write)
+            return 0
+        session = FlowSession.from_args(args)
+        if args.action == "probe":
+            terminal_id = require_str({"terminal_id": args.terminal_id}, "terminal_id")
+            key = session.secret("BNPL_TERMINAL_API_KEY", "Terminal API key")
+            _, payload = session.request(
+                "GET", f"/api/v1/partner/checkout-sessions/{uuid.uuid4()}",
+                headers=partner_headers(terminal_id, key), statuses=(404,),
+            )
+            if payload.get("code") != "RESOURCE_NOT_FOUND":
+                raise FlowError("A valid credential must reach the unknown checkout lookup")
+        else:
+            outlet = args.external_outlet_id or session.state.get("external_outlet_id")
+            if not outlet and not args.non_interactive:
+                outlet = input("External outlet UUID: ").strip()
+            identifier = uuid.UUID(outlet or "")
+            if not identifier.int:
+                raise ValueError("nonzero outlet UUID required")
+            params = {"external_outlet_id": str(identifier)}
+            body = None
+            if args.action == "provision":
+                if not args.channel and not args.non_interactive:
+                    args.channel = interactive.select("Approved terminal channel", [("online", "online"), ("pos", "pos")])
+                if args.channel not in {"online", "pos"}:
+                    raise FlowError("Provision requires --channel online or pos")
+                body = {"channel": args.channel}
+            if args.action == "rotate":
+                if args.grace_seconds is not None and args.grace_seconds < 0:
+                    raise FlowError("Grace must be nonnegative")
+                body = {} if args.grace_seconds is None else {"grace_period_seconds": args.grace_seconds}
+            if args.action == "retire":
+                params["credential_id"] = require_str({"credential_id": args.credential_id}, "credential_id")
+                body = {}
+            if args.credential_output and args.action not in {"provision", "rotate"}:
+                raise FlowError("Credential output is available only on provision or rotate")
+            if args.credential_output and args.credential_output.exists():
+                raise FlowError("Credential output must not already exist")
+            payload = session.perform(
+                OPERATIONS[args.action], params=params, body=body, label=f"Terminal: {args.action}",
+                replay_key=args.idempotency_key,
+            )
+            if args.credential_output:
+                key = require_str(data_of(payload), "api_key")
+                secure_output(args.credential_output, (key + "\n").encode())
+                print("New terminal API key saved to the explicitly requested private output file.")
+        session.summary()
+    except (FlowError, OSError, ValueError, EOFError, KeyboardInterrupt) as exc:
+        if isinstance(exc, FlowError):
+            print(str(exc), file=sys.stderr)
+        else:
+            print("Invalid terminal input or private output failed.", file=sys.stderr)
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
