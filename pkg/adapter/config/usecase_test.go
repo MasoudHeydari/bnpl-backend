@@ -135,6 +135,7 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 		}).newUseCase(
 			pool,
 			mock.NewCustomerProfile(t),
+			mock.NewCustomerSubjectResolver(t),
 			mock.NewMerchantProfile(t),
 			mock.NewCreditAccount(t),
 			mock.NewDecision(t),
@@ -197,6 +198,7 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 		}).newUseCase(
 			pool,
 			mock.NewCustomerProfile(t),
+			mock.NewCustomerSubjectResolver(t),
 			mock.NewMerchantProfile(t),
 			creditAccount,
 			mock.NewDecision(t),

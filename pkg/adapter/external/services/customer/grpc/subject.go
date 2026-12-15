@@ -52,7 +52,7 @@ func toSubjectReference(response *customerv1.ResolveCustomerBySubjectResponse) (
 	const op = "grpc.toSubjectReference"
 
 	if response == nil {
-		return extcustomer.ResolveBySubjectOutput{}, cerr.InternalError(fmt.Errorf("%s: nil response", op))
+		return extcustomer.ResolveBySubjectOutput{}, cerr.InternalError(fmt.Errorf("%s: nil response: %w", op, extcustomer.ErrInvalidSubjectReference))
 	}
 
 	ref, err := toCustomerReference(&customerv1.ResolveCustomerByMobileResponse{
@@ -61,7 +61,7 @@ func toSubjectReference(response *customerv1.ResolveCustomerBySubjectResponse) (
 	})
 	if err != nil {
 		// Do not return parsing errors containing external data.
-		return extcustomer.ResolveBySubjectOutput{}, cerr.InternalError(fmt.Errorf("%s: invalid customer id or status", op))
+		return extcustomer.ResolveBySubjectOutput{}, cerr.InternalError(fmt.Errorf("%s: invalid customer id or status: %w", op, extcustomer.ErrInvalidSubjectReference))
 	}
 
 	out := extcustomer.ResolveBySubjectOutput{ExternalCustomerID: ref.ExternalCustomerID, Status: ref.Status}
@@ -71,12 +71,12 @@ func toSubjectReference(response *customerv1.ResolveCustomerBySubjectResponse) (
 
 	code := *response.NationalCode
 	if ref.Status != extcustomer.ActiveStatus || len(code) != 10 {
-		return extcustomer.ResolveBySubjectOutput{}, cerr.InternalError(fmt.Errorf("%s: invalid verified evidence", op))
+		return extcustomer.ResolveBySubjectOutput{}, cerr.InternalError(fmt.Errorf("%s: invalid verified evidence: %w", op, extcustomer.ErrInvalidSubjectReference))
 	}
 
 	for i := range len(code) {
 		if code[i] < '0' || code[i] > '9' {
-			return extcustomer.ResolveBySubjectOutput{}, cerr.InternalError(fmt.Errorf("%s: invalid verified evidence", op))
+			return extcustomer.ResolveBySubjectOutput{}, cerr.InternalError(fmt.Errorf("%s: invalid verified evidence: %w", op, extcustomer.ErrInvalidSubjectReference))
 		}
 	}
 

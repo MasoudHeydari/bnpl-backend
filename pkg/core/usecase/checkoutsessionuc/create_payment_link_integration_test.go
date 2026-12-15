@@ -56,11 +56,10 @@ func TestPostgreSQLPaymentLinkCheckoutConcurrentReplay(t *testing.T) {
 	input := CreateFromPaymentLinkInput{
 		Link: link, RequestedAmountMinor: 50000000, Currency: model.IRRCurrency,
 		IdempotencyKey: "checkout-retry-1", ExternalSubjectID: model.ExternalSubjectID(uuid.New()),
-		MobileE164: "+989121234567",
 	}
-	crs := paymentLinkIntegrationCustomer{output: extcustomer.ResolveByMobileOutput{
+	crs := paymentLinkIntegrationCustomer{output: extcustomer.ResolveBySubjectOutput{
 		ExternalCustomerID: model.ExternalCustomerID(uuid.New()), Status: extcustomer.ActiveStatus,
-		NationalCode: fmt.Sprintf("%010d", uuid.New().ID()),
+		NationalCode: new(fmt.Sprintf("%010d", uuid.New().ID())),
 	}}
 
 	created := runPaymentLinkCheckoutReplayRace(
@@ -91,7 +90,7 @@ func TestPostgreSQLPaymentLinkCheckoutConcurrentReplay(t *testing.T) {
 
 	secondCustomer := input
 	secondCustomer.ExternalSubjectID = model.ExternalSubjectID(uuid.New())
-	otherCRS := paymentLinkIntegrationCustomer{output: extcustomer.ResolveByMobileOutput{
+	otherCRS := paymentLinkIntegrationCustomer{output: extcustomer.ResolveBySubjectOutput{
 		ExternalCustomerID: model.ExternalCustomerID(uuid.New()),
 		Status:             extcustomer.ActiveStatus,
 		// Independent profiles under one legal person still have separate keys.
@@ -188,9 +187,9 @@ func TestPostgreSQLPaymentLinkCheckoutWaitsForRootRevocation(t *testing.T) {
 	_, err = blocker.Exec(ctx, "UPDATE bnpl.merchant_payment_links SET status='revoked' WHERE id=$1", link.ID)
 	require.NoError(t, err)
 
-	crs := paymentLinkIntegrationCustomer{output: extcustomer.ResolveByMobileOutput{
+	crs := paymentLinkIntegrationCustomer{output: extcustomer.ResolveBySubjectOutput{
 		ExternalCustomerID: model.ExternalCustomerID(uuid.New()), Status: extcustomer.ActiveStatus,
-		NationalCode: fmt.Sprintf("%010d", uuid.New().ID()),
+		NationalCode: new(fmt.Sprintf("%010d", uuid.New().ID())),
 	}}
 	uc := newPaymentLinkCheckoutIntegrationUseCase(
 		t,
@@ -204,7 +203,6 @@ func TestPostgreSQLPaymentLinkCheckoutWaitsForRootRevocation(t *testing.T) {
 		_, err := uc.CreateFromPaymentLink(ctx, CreateFromPaymentLinkInput{
 			Link: link, RequestedAmountMinor: 100, Currency: model.IRRCurrency,
 			IdempotencyKey: "will-recheck-root", ExternalSubjectID: model.ExternalSubjectID(uuid.New()),
-			MobileE164: "+989121234567",
 		})
 		done <- err
 	}()
@@ -350,13 +348,13 @@ func runPaymentLinkCheckoutReplayRace(
 }
 
 type paymentLinkIntegrationCustomer struct {
-	output extcustomer.ResolveByMobileOutput
+	output extcustomer.ResolveBySubjectOutput
 }
 
-func (c paymentLinkIntegrationCustomer) ResolveByMobile(
+func (c paymentLinkIntegrationCustomer) ResolveBySubject(
 	context.Context,
-	extcustomer.ResolveByMobileInput,
-) (extcustomer.ResolveByMobileOutput, error) {
+	extcustomer.ResolveBySubjectInput,
+) (extcustomer.ResolveBySubjectOutput, error) {
 	return c.output, nil
 }
 
@@ -450,7 +448,7 @@ func newPaymentLinkCheckoutIntegrationUseCase(
 
 	return &UseCase{
 		pool: pool, checkoutSession: checkoutsessionrp.New(), merchantProfile: merchantprofilerp.New(),
-		merchantOutlet: outlets, customerProfile: customerprofilerp.New(), customerResolver: crs,
+		merchantOutlet: outlets, customerProfile: customerprofilerp.New(), customerSubjectResolver: crs,
 		paymentLinkAdmission: guard, clock: clock, jurisdictions: jurisdictions, random: rand.Reader,
 		checkoutURLs: mustHarnessCheckoutURLs(t), ttl: 30 * time.Minute,
 	}

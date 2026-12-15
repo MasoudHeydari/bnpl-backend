@@ -3,6 +3,7 @@
 package e2e_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -25,6 +26,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n/builtin"
+	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -50,6 +52,7 @@ type paymentLinkAcceptanceData struct {
 	Status               model.CheckoutSessionStatus          `json:"status"`
 	Channel              model.PurchaseChannel                `json:"purchase_channel"`
 	EvaluationGeneration int                                  `json:"evaluation_generation"`
+	ReconfirmRequired    bool                                 `json:"reconfirm_required"`
 	PaymentRequired      bool                                 `json:"payment_required"`
 	RedirectURL          string                               `json:"redirect_url"`
 	Offer                *checkoutsessionrs.HostedOfferSchema `json:"offer"`
@@ -95,8 +98,25 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	merchant := model.ExternalMerchantID(uuid.New())
 	outlet := model.ExternalOutletID(uuid.New())
 	customer := newExternalCustomer(t)
-	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: customer})
+	var revoked bool
+	var subjectLookups int
+	var subject model.ExternalSubjectID
+	resolve := testSubjectResolver(func(_ context.Context, in extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error) {
+		require.Equal(t, subject, in.SubjectID)
+		subjectLookups++
+		out := extcustomer.ResolveBySubjectOutput{ExternalCustomerID: customer, Status: extcustomer.ActiveStatus}
+		if !revoked {
+			out.NationalCode = new(fixtureNationalCode(customer))
+		}
+
+		return out, nil
+	})
+	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{
+		externalCustomerID:      customer,
+		customerSubjectResolver: resolve,
+	})
 	customerID := insertCustomerProfile(t, customer, model.ActiveCustomerStatus)
+	subject = externalSubjectIDForCustomer(t, customerID)
 	merchantProfile, _ := insertMerchantOutletStack(t, merchant, outlet, confirmSagaReturnDest)
 	// The staged provider fixture and these local projections both carry version 1.
 	// An unversioned projection must not pass the public freshness check.
@@ -173,7 +193,6 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 		permission.CheckoutSessionsReadSelf.Code,
 		permission.CheckoutSessionsStartSelf.Code,
 	)
-	auth[header.AuthMobileNumber] = "+989121111111"
 	auth["Idempotency-Key"] = "synthetic-payment-link-checkout"
 	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: base + issued.PublicToken + "/checkout/sessions",
@@ -222,6 +241,33 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	require.NoError(t, err)
 	require.EqualValues(t, 2, next.Version)
 
+	// Gateway principal still authenticates, but Customer no longer gives
+	// verified identity after the link was revoked. Neither product may
+	// create a contract or invoke Financial Core.
+	revoked = true
+	denied := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK,
+		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration),
+	})
+	require.True(t, denied.ReconfirmRequired)
+	require.Equal(t, model.OpenCheckoutSessionStatus, denied.Status)
+	require.GreaterOrEqual(t, subjectLookups, 2)
+	var contracts int
+	require.NoError(t, testDB.QueryRow(h.ctx, "SELECT count(*) FROM bnpl.contracts WHERE customer_id=$1", customerID).Scan(&contracts))
+	require.Zero(t, contracts)
+	require.Zero(t, h.fc.committedPaymentCount())
+	require.Zero(t, h.fc.committedEntitlementCount())
+
+	// Evidence can be restored. Claim compensation preserved a safe retry,
+	// which must explicitly select and accept the current offer.
+	revoked = false
+	selected = callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPut, path: path + "/selection", auth: auth, status: http.StatusOK,
+		body: fmt.Sprintf(`{"credit_kind":%q,"expected_evaluation_generation":%d}`, terms.CreditKind, denied.EvaluationGeneration),
+	})
+	require.NotNil(t, selected.Offer)
+	require.Equal(t, checkoutsessionuc.ApprovedOfferOutcome, selected.Offer.Outcome)
+
 	confirmed := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
 		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK,
 		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration),
@@ -250,6 +296,8 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	session := h.querySession(sessionID)
 	contract := h.queryContractBySession(session)
 	require.Equal(t, creditAccount, contract.CreditAccountID)
+	revoked = true
+	beforeRecovery := subjectLookups
 	if upfront {
 		attempt := h.queryCheckoutPaymentAttempt(contract.ID)
 		result := h.processPaymentResult(h.buildCheckoutPaymentProcessInput(attempt, contract, "payment-link-fc-success"))
@@ -264,6 +312,13 @@ func testPaymentLinkContinuation(t *testing.T, planCode string, terms checkout.T
 	require.NotNil(t, completed.CompletionMethod)
 	require.Equal(t, model.AutomaticCheckoutCompletionMethod, *completed.CompletionMethod)
 	require.Equal(t, model.ActiveContractStatus, h.queryContractBySession(completed).Status)
+	require.Equal(t, 1, h.fc.committedEntitlementCount())
+	replay := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
+		method: http.MethodPost, path: path + "/confirm", auth: auth, status: http.StatusOK,
+		body: fmt.Sprintf(`{"evaluation_generation":%d}`, selected.EvaluationGeneration),
+	})
+	require.Equal(t, model.CompletedCheckoutSessionStatus, replay.Status)
+	require.Equal(t, beforeRecovery, subjectLookups, "existing financial commitment must not call Customer again")
 	require.Equal(t, 1, h.fc.committedEntitlementCount())
 
 	sales := merchantuc.New(h.pool, h.repos.MerchantProfile, nil, h.repos.Contract)

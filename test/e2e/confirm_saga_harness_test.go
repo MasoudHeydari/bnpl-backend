@@ -111,6 +111,23 @@ func (f fixedCustomerResolver) ResolveByMobile(
 	}, nil
 }
 
+type testSubjectResolver func(context.Context, extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error)
+
+func (f testSubjectResolver) ResolveBySubject(ctx context.Context, input extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error) {
+	return f(ctx, input)
+}
+
+func (f fixedCustomerResolver) ResolveBySubject(
+	_ context.Context,
+	_ extcustomer.ResolveBySubjectInput,
+) (extcustomer.ResolveBySubjectOutput, error) {
+	return extcustomer.ResolveBySubjectOutput{
+		ExternalCustomerID: f.externalCustomerID,
+		Status:             extcustomer.ActiveStatus,
+		NationalCode:       new(fixtureNationalCode(f.externalCustomerID)),
+	}, nil
+}
+
 // confirmSagaHarness wires real Postgres repositories and checkout confirmation
 // saga execution with a controllable Financial Core client and optional barriers.
 type confirmSagaHarness struct {
@@ -136,6 +153,7 @@ type confirmSagaHarness struct {
 }
 
 type confirmSagaHarnessOptions struct {
+	customerSubjectResolver                  extcustomer.SubjectResolver
 	organizationalCredit                     bool
 	hooks                                    checkoutsessionuc.ConfirmationSagaHooks
 	externalCustomerID                       model.ExternalCustomerID
@@ -350,10 +368,17 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	)
 	require.NoError(t, err)
 
+	customerResolver := fixedCustomerResolver{externalCustomerID: opts.externalCustomerID}
+	customerSubjectResolver := opts.customerSubjectResolver
+	if customerSubjectResolver == nil {
+		customerSubjectResolver = customerResolver
+	}
+
 	hostedExpiry := contractuc.NewHostedCheckoutExpiryLink()
 	contractUC, err := cfg.NewContractUseCase(
 		pool,
 		repos.CustomerProfile,
+		customerSubjectResolver,
 		repos.MerchantProfile,
 		repos.CreditAccount,
 		repos.Decision,
@@ -429,7 +454,6 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 	customerPhoneBox, err := cfg.Usecases.CheckoutSession.NewCustomerPhoneBox()
 	require.NoError(t, err)
 
-	customerResolver := fixedCustomerResolver{externalCustomerID: opts.externalCustomerID}
 	notificationSubmitter := opts.notificationSubmitter
 	if notificationSubmitter == nil {
 		notificationSubmitter, err = notificationfake.New(fixedClock, notificationfake.Accepted)
@@ -473,6 +497,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		customerPhoneBox,
 		fixedClock,
 		customerResolver,
+		customerSubjectResolver,
 		jurisdictions,
 		otpUC,
 		allowNewCheckoutReference{},

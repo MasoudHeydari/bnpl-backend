@@ -34,12 +34,19 @@ services:
               customer_id: 8a000001-0000-4000-8000-000000000004
               status: CUSTOMER_STATUS_ACTIVE
               national_code: "1000000044"
+          # A second Customer account for the person represented by Subject 001.
           - match:
               subject_id: 8b000001-0000-4000-8000-000000000005
             response:
               customer_id: 8a000001-0000-4000-8000-000000000005
               status: CUSTOMER_STATUS_ACTIVE
               national_code: "1000000014"
+          # An active account without verified evidence; no positive Mobile fixture.
+          - match:
+              subject_id: 8b000001-0000-4000-8000-000000000006
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000006
+              status: CUSTOMER_STATUS_ACTIVE
         otherwise:
           error:
             code: NOT_FOUND
@@ -95,6 +102,16 @@ services:
               customer_id: 8a000001-0000-4000-8000-000000000004
             response:
               customer_id: 8a000001-0000-4000-8000-000000000004
+              status: CUSTOMER_STATUS_ACTIVE
+          - match:
+              customer_id: 8a000001-0000-4000-8000-000000000005
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000005
+              status: CUSTOMER_STATUS_ACTIVE
+          - match:
+              customer_id: 8a000001-0000-4000-8000-000000000006
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000006
               status: CUSTOMER_STATUS_ACTIVE
         otherwise:
           error:

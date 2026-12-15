@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -24,10 +23,8 @@ const (
 
 var errPaymentLinkCreateAdmissionRequired = errors.New("new payment link checkout requires current presence admission")
 
-var paymentLinkCRSNationalCodePattern = regexp.MustCompile(`^[0-9]{10}$`)
-
 // CreateFromPaymentLinkInput creates an internal checkout from a usable payment
-// link for an authenticated BNPL customer (JWT subject + mobile).
+// link for an authenticated BNPL customer (verified JWT subject).
 type CreateFromPaymentLinkInput struct {
 	// Link is the already-resolved usable payment-link version. PurchaseChannel
 	// must be payment_link; the use case freezes it onto the session.
@@ -45,9 +42,6 @@ type CreateFromPaymentLinkInput struct {
 
 	// ExternalSubjectID is the Identity subject from x-auth-subject-id.
 	ExternalSubjectID model.ExternalSubjectID
-
-	// MobileE164 is the gateway-injected auth mobile (x-auth-mobile-number).
-	MobileE164 string
 }
 
 // CreateFromPaymentLinkOutput returns the bound internal checkout session.
@@ -86,10 +80,6 @@ func (i CreateFromPaymentLinkInput) validate() error {
 		return validationError("REQUIRED", "identity_subject_id", "error.identity_subject_id_required")
 	}
 
-	if strings.TrimSpace(i.MobileE164) == "" {
-		return validationError("REQUIRED", "mobile", "error.auth_mobile_number_required")
-	}
-
 	return nil
 }
 
@@ -114,7 +104,7 @@ func (uc *UseCase) CreateFromPaymentLink(
 		)
 	}
 
-	resolved, err := uc.resolvePaymentLinkCustomer(ctx, input.MobileE164)
+	resolved, err := uc.resolvePaymentLinkCustomer(ctx, input.ExternalSubjectID)
 	if err != nil {
 		return CreateFromPaymentLinkOutput{}, err
 	}
@@ -344,52 +334,18 @@ type paymentLinkResolvedCustomer struct {
 
 func (uc *UseCase) resolvePaymentLinkCustomer(
 	ctx context.Context,
-	mobileE164 string,
+	subject model.ExternalSubjectID,
 ) (paymentLinkResolvedCustomer, error) {
 	const op = "checkoutsessionuc.UseCase.resolvePaymentLinkCustomer"
 
-	mobile := strings.TrimSpace(mobileE164)
-	if mobile == "" || !strings.HasPrefix(mobile, "+") {
-		return paymentLinkResolvedCustomer{}, validationError(
-			"INVALID",
-			"mobile",
-			"error.auth_mobile_number_invalid",
-		)
-	}
-
-	resolved, err := uc.customerResolver.ResolveByMobile(
-		ctx,
-		extcustomer.ResolveByMobileInput{MobileE164: mobile},
-	)
+	resolved, err := extcustomer.ResolveVerifiedSubject(ctx, uc.customerSubjectResolver, subject)
 	if err != nil {
-		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			return paymentLinkResolvedCustomer{}, checkoutCreditPurchaseUnavailableForPhoneError(err)
-		}
-
-		return paymentLinkResolvedCustomer{}, fmt.Errorf("%s: resolve customer by mobile: %w", op, err)
-	}
-
-	if resolved.ExternalCustomerID.IsZero() {
-		return paymentLinkResolvedCustomer{}, cerr.InternalError(
-			fmt.Errorf("%s: customer reference returned empty customer id", op),
-		)
-	}
-
-	if resolved.Status != extcustomer.ActiveStatus {
-		return paymentLinkResolvedCustomer{}, checkoutCreditPurchaseUnavailableForPhoneError(
-			fmt.Errorf("%s: customer reference status is %q", op, resolved.Status),
-		)
-	}
-
-	if !paymentLinkCRSNationalCodePattern.MatchString(resolved.NationalCode) {
-		return paymentLinkResolvedCustomer{}, cerr.InternalError(
-			fmt.Errorf("%s: customer reference returned invalid national code", op),
-		)
+		return paymentLinkResolvedCustomer{}, fmt.Errorf("%s: %w", op, err)
 	}
 
 	return paymentLinkResolvedCustomer{
 		ExternalCustomerID: resolved.ExternalCustomerID,
-		NationalCode:       resolved.NationalCode,
+		NationalCode:       *resolved.NationalCode,
 	}, nil
 }
 

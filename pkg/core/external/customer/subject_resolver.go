@@ -2,11 +2,15 @@ package customer
 
 import (
 	"context"
+	"errors"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-// SubjectResolver is the Customer Reference Service boundary for the credit flow.
+// ErrInvalidSubjectReference identifies a malformed successful provider reply.
+var ErrInvalidSubjectReference = errors.New("invalid customer subject reference response")
+
+// SubjectResolver is the Customer Reference Service boundary for authenticated credit and Payment Link origination.
 // Implementations perform network I/O and must be called outside database transactions.
 type SubjectResolver interface {
 	// ResolveBySubject reads the existing Customer for the authenticated Identity

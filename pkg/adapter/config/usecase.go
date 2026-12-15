@@ -368,6 +368,7 @@ func (c CheckoutSession) newUseCase(
 	returnURLPolicy returndestination.Policy,
 	clk clock.Clock,
 	customerResolver extcustomer.Resolver,
+	customerSubjectResolver extcustomer.SubjectResolver,
 	jurisdictions domaincapability.OriginationJurisdictions,
 	phoneCanonicalizer corephonenumber.Canonicalizer,
 	env model.RuntimeEnvironment,
@@ -421,6 +422,7 @@ func (c CheckoutSession) newUseCase(
 		c.ExpiryBatchSize,
 		otpHasher,
 		customerResolver,
+		customerSubjectResolver,
 		jurisdictions,
 		phoneCanonicalizer,
 		otpUC,
@@ -577,6 +579,7 @@ type CreditDebitedNotification struct {
 func (c Contract) newUseCase(
 	pool repo.Pool,
 	customerProfile repo.CustomerProfile,
+	customerSubjectResolver extcustomer.SubjectResolver,
 	merchantProfile repo.MerchantProfile,
 	creditAccount repo.CreditAccount,
 	decision repo.Decision,
@@ -615,6 +618,7 @@ func (c Contract) newUseCase(
 	return contractuc.New(
 		pool,
 		customerProfile,
+		customerSubjectResolver,
 		merchantProfile,
 		creditAccount,
 		decision,

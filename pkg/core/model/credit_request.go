@@ -76,9 +76,10 @@ const (
 
 // Stable result reasons for the credit-request state machine.
 const (
-	CreditRequestIdentityMismatchReason = "CREDIT_REQUEST_IDENTITY_MISMATCH"
-	CreditRequestSupersededReason       = "CREDIT_REQUEST_SUPERSEDED"
-	CreditRequestAllocationDeniedReason = "CREDIT_ALLOCATION_DENIED"
+	CreditRequestIdentityEvidenceMissingReason = "CREDIT_REQUEST_IDENTITY_EVIDENCE_MISSING"
+	CreditRequestIdentityMismatchReason        = "CREDIT_REQUEST_IDENTITY_MISMATCH"
+	CreditRequestSupersededReason              = "CREDIT_REQUEST_SUPERSEDED"
+	CreditRequestAllocationDeniedReason        = "CREDIT_ALLOCATION_DENIED"
 	//nolint:gosec // Stable business reason code, not a credential.
 	CreditRequestGuaranteeMissingReason     = "GUARANTEE_REQUIRED"
 	CreditRequestCapacityUnavailableReason  = "GUARANTEE_CAPACITY_EXCEEDED"
@@ -144,7 +145,8 @@ type CreditRequestSummary struct {
 func (r CreditRequest) Summary() CreditRequestSummary {
 	// Internal eligibility and dependency reasons are never shown as denial.
 	reason := ""
-	if r.Status == RejectedCreditRequestStatus || r.Status == CanceledCreditRequestStatus && r.ReasonCode == CreditRequestSupersededReason {
+	if r.Status == RejectedCreditRequestStatus || r.Status == CanceledCreditRequestStatus &&
+		(r.ReasonCode == CreditRequestSupersededReason || r.ReasonCode == CreditRequestIdentityEvidenceMissingReason) {
 		reason = r.ReasonCode
 	}
 	return CreditRequestSummary{ID: r.ID, Status: r.Status, ReasonCode: reason, RequestedAt: r.RequestedAt}

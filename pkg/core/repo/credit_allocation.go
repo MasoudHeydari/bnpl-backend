@@ -31,6 +31,9 @@ type CreditAllocationTxQueryer interface {
 	GetRequest(context.Context, model.CreditRequestID, bool) (model.CreditRequest, error)
 	InsertRequest(context.Context, model.CreditRequest) (model.CreditRequest, error)
 	ClaimRequest(context.Context, model.CreditRequestID, time.Time, time.Time) (model.CreditRequest, error)
+	// ClaimDormantRequest leases only a dormant request for evidence revalidation,
+	// without waking allocation or incrementing its processing attempts.
+	ClaimDormantRequest(context.Context, model.CreditRequestID, time.Time, time.Time) (model.CreditRequest, error)
 	QueuePublicRequests(context.Context, time.Time, int) error
 	ListDueRequests(context.Context, time.Time, int) ([]model.CreditRequest, error)
 	// FinishRequest compares the lease token and releases it atomically. A nil

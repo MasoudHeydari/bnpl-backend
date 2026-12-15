@@ -445,6 +445,9 @@ func assertAcceptablePaymentRetryConfirm(t *testing.T, err error) {
 	var appErr *cerr.Error
 	require.ErrorAs(t, err, &appErr)
 	switch appErr.MessageKey {
+	case "error.payment_session_create_in_progress":
+		// The competing Confirm already holds the create lease for this attempt.
+		require.Equal(t, cerr.CodeConflict, appErr.Code)
 	case "error.checkout_payment_is_in_progress_and_must_be_resolved_first",
 		"error.checkout_payment_attempt_superseded_by_newer_retry":
 		return

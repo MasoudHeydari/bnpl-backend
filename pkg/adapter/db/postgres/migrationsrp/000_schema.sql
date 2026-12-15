@@ -1131,7 +1131,6 @@ CREATE TABLE credit_requests (
     FOREIGN KEY (customer_id, external_customer_id) REFERENCES customer_profiles (id, external_customer_id),
     CHECK ((status = 'processing') = (lease_token IS NOT NULL AND lease_until IS NOT NULL)),
     CHECK ((queue_source IS NULL) = (next_attempt_at IS NULL)),
-    CHECK (status <> 'processing' OR queue_source IS NOT NULL),
     CHECK ((status IN ('approved', 'rejected', 'canceled')) = (completed_at IS NOT NULL)),
     CHECK (completed_at IS NULL OR queue_source IS NULL),
     CHECK (status <> 'approved' OR decision_id IS NOT NULL)
@@ -1139,6 +1138,8 @@ CREATE TABLE credit_requests (
 CREATE UNIQUE INDEX uq_credit_requests_open ON credit_requests (credit_owner_id, currency, credit_kind) WHERE status IN ('pending', 'processing');
 CREATE INDEX idx_credit_requests_customer ON credit_requests (customer_id, credit_kind, requested_at DESC, id DESC);
 CREATE INDEX idx_credit_requests_due ON credit_requests (next_attempt_at, id) WHERE queue_source IS NOT NULL;
+-- Recover interrupted identity-only checks without scanning ordinary dormant requests.
+CREATE INDEX idx_credit_requests_processing_lease ON credit_requests (lease_until, id) WHERE status = 'processing';
 CREATE INDEX idx_credit_requests_pending ON credit_requests (credit_kind, requested_at, id) WHERE status = 'pending';
 
 

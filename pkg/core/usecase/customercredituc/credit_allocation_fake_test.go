@@ -3,6 +3,7 @@ package customercredituc_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -146,4 +147,8 @@ func (disabledCreditAllocationTx) QueueEligibility(context.Context, *uuid.UUID, 
 
 func (disabledCreditAllocationTx) ListPendingRequests(context.Context, model.CreditKind, time.Time, int) ([]model.CreditRequest, error) {
 	return nil, nil
+}
+
+func (disabledCreditAllocationTx) ClaimDormantRequest(context.Context, model.CreditRequestID, time.Time, time.Time) (model.CreditRequest, error) {
+	return model.CreditRequest{}, cerr.ResourceNotFound(fmt.Errorf("no dormant credit request"))
 }

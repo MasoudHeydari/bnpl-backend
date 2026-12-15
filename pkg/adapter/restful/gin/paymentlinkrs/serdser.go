@@ -138,11 +138,6 @@ func toCreateCheckoutSessionInput(c *gin.Context) (checkoutsessionuc.CreateFromP
 		return checkoutsessionuc.CreateFromPaymentLinkInput{}, false
 	}
 
-	mobile, ok := authMobileNumber(c, op)
-	if !ok {
-		return checkoutsessionuc.CreateFromPaymentLinkInput{}, false
-	}
-
 	idempotencyKey := strings.TrimSpace(c.GetHeader(header.IdempotencyKey))
 	if idempotencyKey == "" {
 		serdser.SerValidationErr(c, header.IdempotencyKey, "validation.idempotency_key_header_required")
@@ -159,7 +154,6 @@ func toCreateCheckoutSessionInput(c *gin.Context) (checkoutsessionuc.CreateFromP
 		Currency:             req.Currency,
 		IdempotencyKey:       idempotencyKey,
 		ExternalSubjectID:    authCtx.SubjectID.AsExternalSubjectID(),
-		MobileE164:           mobile,
 	}, true
 }
 
@@ -370,46 +364,4 @@ func resolveOwnedSessionParams(
 	}
 
 	return link, externalCustomerID, sessionToken, true
-}
-
-func authMobileNumber(c *gin.Context, op string) (string, bool) {
-	values := c.Request.Header.Values(header.AuthMobileNumber)
-	if len(values) != 1 {
-		serdser.SerErr(c, cerr.NewPublic(
-			cerr.CodeInvalidArgument,
-			"error.auth_mobile_number_required",
-			fmt.Errorf("%s: %s is required", op, header.AuthMobileNumber),
-			cerr.Details{
-				Fields: []string{header.AuthMobileNumber},
-				Violations: []cerr.Violation{{
-					Code:       "REQUIRED",
-					MessageKey: "error.auth_mobile_number_required",
-					Fields:     []string{header.AuthMobileNumber},
-				}},
-			},
-		))
-
-		return "", false
-	}
-
-	mobile := strings.TrimSpace(values[0])
-	if mobile == "" {
-		serdser.SerErr(c, cerr.NewPublic(
-			cerr.CodeInvalidArgument,
-			"error.auth_mobile_number_required",
-			fmt.Errorf("%s: %s is empty", op, header.AuthMobileNumber),
-			cerr.Details{
-				Fields: []string{header.AuthMobileNumber},
-				Violations: []cerr.Violation{{
-					Code:       "REQUIRED",
-					MessageKey: "error.auth_mobile_number_required",
-					Fields:     []string{header.AuthMobileNumber},
-				}},
-			},
-		))
-
-		return "", false
-	}
-
-	return mobile, true
 }

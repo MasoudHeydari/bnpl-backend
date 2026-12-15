@@ -303,6 +303,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 	customerPhoneBox secretbox.Box,
 	clk clock.Clock,
 	customerResolver extcustomer.Resolver,
+	customerSubjectResolver extcustomer.SubjectResolver,
 	jurisdictions *domaincapability.Jurisdictions,
 	otpUC *otpusecase.UseCase,
 	reference merchant.ReferenceClient,
@@ -347,6 +348,7 @@ func (c *Config) NewCheckoutSessionUseCase(
 		returnURLPolicyForEnvironment(env),
 		clk,
 		customerResolver,
+		customerSubjectResolver,
 		jurisdictions,
 		phoneCanonicalizer,
 		env,
@@ -643,6 +645,7 @@ func (c *Config) NewContractCancellationSagaDefinition(
 func (c *Config) NewContractUseCase(
 	pool repo.Pool,
 	customerProfile repo.CustomerProfile,
+	customerSubjectResolver extcustomer.SubjectResolver,
 	merchantProfile repo.MerchantProfile,
 	creditAccount repo.CreditAccount,
 	decision repo.Decision,
@@ -680,6 +683,7 @@ func (c *Config) NewContractUseCase(
 	return c.Usecases.Contract.newUseCase(
 		pool,
 		customerProfile,
+		customerSubjectResolver,
 		merchantProfile,
 		creditAccount,
 		decision,

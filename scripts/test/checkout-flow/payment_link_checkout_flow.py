@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Buy from a Payment Link as its logged-in customer (no terminal or SMS OTP)."""
+"""Buy from a Payment Link using the customer JWT (no mobile claim, terminal or SMS OTP)."""
 
 from __future__ import annotations
 

@@ -308,7 +308,7 @@ POST /api/v1/customer-credit/initiate
 Authorization: Bearer <access-token>
 ~~~
 
-No request body. The access token must include Identity claim `auth_mobile_number` (canonical E.164); Envoy injects `x-auth-mobile-number`. **Browser clients must not forge** trusted gateway headers. BNPL resolves the mobile through Customer Reference Service (`ACTIVE` only) and may create the local profile idempotently without assigning credit until assessment runs.
+No request body. Send only the customer's Bearer JWT. BNPL uses the verified Subject from the gateway and requires current verified identity evidence from Customer Reference for an `ACTIVE` Customer. The browser does not send a mobile number or any trusted gateway header, and the JWT does not need a mobile claim.
 
 **Without `credit_kind`:** submits requests for both independent products. Only eligible, verified customers receive a grant. The default is disabled for both kinds. Example of an eligible customer:
 
@@ -690,6 +690,8 @@ The receiving merchant webpage must treat the return as UX only and ask its own 
 `open → confirming → processing → verify_pending → verified_by_merchant` (and related completed UX) is a common path. Terminal statuses include `canceled`, `expired` and `unavailable`. Successful merchant-funded checkouts may complete without a PSP redirect; failed payment initiation may return to `open`. Cancellation/expiration is **not** permitted in every in-progress state. Always use the server state and current generation instead of assuming all transitions are legal.
 
 ### Payment Link: authenticated customer Checkout and browser return
+
+Use the customer's normal Bearer JWT; no mobile claim, mobile header, or checkout OTP is required. Before the first contract is committed, BNPL must see fresh, matching Customer identity evidence. This check is not a payment result and does not invalidate already-started financial operations.
 
 | Step | Method and path | UI behavior |
 | --- | --- | --- |

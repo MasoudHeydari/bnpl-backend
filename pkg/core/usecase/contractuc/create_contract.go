@@ -220,7 +220,11 @@ func (uc *UseCase) createContract(ctx context.Context, input CreateContractInput
 
 	if admission.required {
 		input.admissionEvidence, input.admissionErr = uc.merchantAdmission.Preflight(ctx, admission.outlet, admission.channel)
-
+		if input.admissionErr == nil && admission.channel == model.PaymentLinkPurchaseChannel {
+			// Check current identity after Merchant I/O and as close as possible
+			// to the first commitment. A concurrent committed replay still wins.
+			input.admissionErr = uc.verifyPaymentLinkCustomer(ctx, admission.profile)
+		}
 	}
 
 	result, err := uc.prepareContractByActivationMode(ctx, input, selected, submitPayment)

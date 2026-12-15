@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -27,6 +28,7 @@ type candidateAdmission struct {
 	outlet   model.MerchantOutlet
 	channel  model.PurchaseChannel
 	required bool
+	profile  model.CustomerProfile
 }
 
 // admissionCandidate knows only how to classify and resolve identifiers for a
@@ -90,9 +92,41 @@ func (uc *UseCase) admissionCandidate(
 			return candidateAdmission{}, err
 		}
 
+		candidate.profile = profile
+
 	}
 
 	return candidate, nil
+}
+
+// verifyPaymentLinkCustomer proves the current account and its original
+// legal-person binding before a new contract. Neither this read nor Customer
+// I/O is needed once a contract for this Decision exists.
+func (uc *UseCase) verifyPaymentLinkCustomer(ctx context.Context, profile model.CustomerProfile) error {
+	const op = "contractuc.UseCase.verifyPaymentLinkCustomer"
+
+	resolved, err := extcustomer.ResolveVerifiedSubject(ctx, uc.customerSubjectResolver, profile.ExternalSubjectID)
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+
+	if resolved.ExternalCustomerID != profile.ExternalCustomerID {
+		return extcustomer.VerifiedEvidenceRequired()
+	}
+
+	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		profiles := uc.customerProfile.Conn(conn)
+		matched, matchErr := profiles.MatchesNationalCode(ctx, profile.ID, *resolved.NationalCode)
+		if matchErr != nil {
+			return fmt.Errorf("%s: check immutable person binding: %w", op, matchErr)
+		}
+
+		if !matched {
+			return extcustomer.VerifiedEvidenceRequired()
+		}
+
+		return nil
+	})
 }
 
 // requireMerchantAdmission is called only after existing-contract replay is

@@ -537,6 +537,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 	contractUseCase, err := a.Config.NewContractUseCase(
 		a.Pool,
 		a.Repos.CustomerProfile,
+		a.External.CustomerResolver,
 		a.Repos.MerchantProfile,
 		a.Repos.CreditAccount,
 		a.Repos.Decision,
@@ -645,6 +646,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		a.Infrastructure.IdentifierGenerator,
 		customerPhoneBox,
 		a.Infrastructure.Clock,
+		a.External.CustomerResolver,
 		a.External.CustomerResolver,
 		jurisdictions,
 		otpUseCase,

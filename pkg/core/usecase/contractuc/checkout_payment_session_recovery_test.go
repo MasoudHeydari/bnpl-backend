@@ -79,6 +79,7 @@ func (d checkoutSessionDeps) newUseCase(t *testing.T) *UseCase {
 	uc, err := New(
 		d.pool,
 		d.customerProfile,
+		mock.NewCustomerSubjectResolver(t),
 		d.merchantProfile,
 		mock.NewCreditAccount(t),
 		mock.NewDecision(t),

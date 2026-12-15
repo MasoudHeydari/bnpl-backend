@@ -137,6 +137,10 @@ class CheckoutFlowTests(unittest.TestCase):
         self.assertIsNone(calls[0][2].get("Authorization"))
         self.assertEqual(calls[1][2]["Authorization"], "Bearer " + JWT)
         self.assertEqual(calls[1][2]["Idempotency-Key"], "stable")
+        for _, _, headers, payload in calls:
+            self.assertFalse(any(name.lower().startswith("x-auth-") for name in headers))
+            if isinstance(payload, dict):
+                self.assertNotIn("customer_phone", payload)
         self.assertEqual(calls[3][3], {"credit_kind": "pay_next_month", "expected_evaluation_generation": 1})
         self.assertEqual(calls[4][3], {"evaluation_generation": 2})
         for value in (TOKEN, LINK, JWT):

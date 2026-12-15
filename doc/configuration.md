@@ -474,7 +474,7 @@ There is no `external.webhook_dispatcher` configuration. Merchant fulfillment us
 | `EXTERNAL_CUSTOMER_GRPC_TLS_SERVER_NAME` | env | When grpc TLS | `customer-service` | TLS hostname override when dialing by IP |
 | `EXTERNAL_CUSTOMER_GRPC_INSECURE` | env | When grpc | `true` | Local development only; must be `false` in production |
 
-Identity owns `ResolveSubjectByMobile` only (merchant-asserted phone → subject). It does not submit notifications or SMS.
+Authenticated credit and Payment Link use Customer Reference `ResolveCustomerBySubject` with the verified gateway Subject. Hosted checkout still uses Customer Reference `ResolveCustomerByMobile` for the merchant-asserted phone; the existing OTP boundary is unchanged.
 
 ### External Notification Service
 

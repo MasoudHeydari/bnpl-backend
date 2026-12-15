@@ -93,6 +93,9 @@ scripts/test/checkout-flow/run_payment_link_checkout_flow.sh \
 
 Public `GET /api/v1/payment/links/{link}` resolves the link. Authenticated
 `POST .../{link}/checkout/sessions` sets the stable `Idempotency-Key` header.
+The buyer sends only a Bearer JWT for identity; it needs no mobile claim. The
+Customer Reference provider must supply current verified evidence for the Subject.
+Do not supply `BNPL_CUSTOMER_PHONE` or inject trusted gateway headers for this flow.
 Authenticated continuation uses `GET /api/v1/payment/links/checkout/sessions/{token}`,
 `PUT .../selection` and `POST .../confirm`. Unlike Hosted, it does not use a
 terminal, issue OTP, or require Merchant Verify: BNPL must report automatic

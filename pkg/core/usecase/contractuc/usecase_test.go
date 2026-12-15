@@ -82,6 +82,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 		return New(
 			pool,
 			mock.NewCustomerProfile(t),
+			mock.NewCustomerSubjectResolver(t),
 			mock.NewMerchantProfile(t),
 			mock.NewCreditAccount(t),
 			mock.NewDecision(t),
@@ -212,6 +213,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 		uc, err := New(
 			pool,
 			mock.NewCustomerProfile(t),
+			mock.NewCustomerSubjectResolver(t),
 			mock.NewMerchantProfile(t),
 			mock.NewCreditAccount(t),
 			mock.NewDecision(t),
@@ -262,6 +264,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 		_, err := New(
 			pool,
 			mock.NewCustomerProfile(t),
+			mock.NewCustomerSubjectResolver(t),
 			mock.NewMerchantProfile(t),
 			mock.NewCreditAccount(t),
 			mock.NewDecision(t),
@@ -316,6 +319,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 		_, err := New(
 			pool,
 			mock.NewCustomerProfile(t),
+			mock.NewCustomerSubjectResolver(t),
 			mock.NewMerchantProfile(t),
 			mock.NewCreditAccount(t),
 			mock.NewDecision(t),
@@ -362,6 +366,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 		_, err := New(
 			pool,
 			mock.NewCustomerProfile(t),
+			mock.NewCustomerSubjectResolver(t),
 			mock.NewMerchantProfile(t),
 			mock.NewCreditAccount(t),
 			mock.NewDecision(t),

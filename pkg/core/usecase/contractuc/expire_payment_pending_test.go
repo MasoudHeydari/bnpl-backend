@@ -92,6 +92,7 @@ func (d expirePaymentPendingDeps) newUseCase(t *testing.T, grace time.Duration, 
 	uc, err := New(
 		d.pool,
 		d.customerProfile,
+		mock.NewCustomerSubjectResolver(t),
 		mock.NewMerchantProfile(t),
 		d.creditAccount,
 		d.decision,

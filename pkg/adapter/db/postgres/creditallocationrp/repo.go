@@ -132,6 +132,19 @@ func (q txQueryer) ClaimRequest(ctx context.Context, id model.CreditRequestID, n
 	)
 }
 
+func (q txQueryer) ClaimDormantRequest(ctx context.Context, id model.CreditRequestID, now, until time.Time) (model.CreditRequest, error) {
+	return postgres.QueryOne[model.CreditRequest](
+		ctx,
+		q.Tx,
+		"lease dormant credit request",
+		`UPDATE credit_requests SET status='processing', lease_token=gen_random_uuid(), lease_until=$3, updated_at=$2
+ WHERE id=$1 AND queue_source IS NULL AND (status='pending' OR (status='processing' AND lease_until<=$2)) RETURNING *`,
+		id,
+		now,
+		until,
+	)
+}
+
 // QueuePublicRequests wakes a bounded batch of dormant requests after public
 // risk assessment becomes available. Current rules are rechecked before grant.
 // A disabled named rule must not repeatedly wake through the public default.
@@ -144,7 +157,7 @@ func (q txQueryer) QueuePublicRequests(ctx context.Context, now time.Time, limit
  LEFT JOIN LATERAL (SELECT strategy FROM credit_allocation_rules WHERE scope='individual' AND eligibility_id=e.id AND credit_kind=r.credit_kind AND currency=r.currency ORDER BY version DESC LIMIT 1) i ON true
  LEFT JOIN LATERAL (SELECT strategy FROM credit_allocation_rules WHERE scope='group' AND group_code=m.group_code AND credit_kind=r.credit_kind AND currency=r.currency ORDER BY version DESC LIMIT 1) gr ON true
  JOIN LATERAL (SELECT id,strategy FROM credit_allocation_rules WHERE scope='default' AND credit_kind=r.credit_kind AND currency=r.currency ORDER BY version DESC LIMIT 1) d ON true
- WHERE r.status='pending' AND r.queue_source IS NULL AND d.strategy='risk_based'
+ WHERE r.status IN ('pending','processing') AND r.queue_source IS NULL AND d.strategy='risk_based'
  AND (i.strategy IS NULL OR i.strategy='inherit')
  AND (m.group_code IS NULL OR (g.enabled AND (gr.strategy IS NULL OR gr.strategy='inherit')))
  AND r.allocation_rule_id IS DISTINCT FROM d.id
@@ -154,7 +167,10 @@ func (q txQueryer) QueuePublicRequests(ctx context.Context, now time.Time, limit
 }
 
 func (q txQueryer) ListDueRequests(ctx context.Context, now time.Time, limit int) ([]model.CreditRequest, error) {
-	return postgres.QueryAll[model.CreditRequest](ctx, q.Tx, "list due credit requests", `SELECT * FROM credit_requests WHERE queue_source IS NOT NULL AND next_attempt_at<=$1 AND (status='pending' OR (status='processing' AND lease_until<=$1)) ORDER BY next_attempt_at,id LIMIT $2`, now, limit)
+	return postgres.QueryAll[model.CreditRequest](ctx, q.Tx, "list due credit requests", `SELECT * FROM credit_requests
+ WHERE (status='pending' AND next_attempt_at<=$1)
+ OR (status='processing' AND lease_until<=$1 AND (next_attempt_at IS NULL OR next_attempt_at<=$1))
+ ORDER BY COALESCE(next_attempt_at,lease_until),id LIMIT $2`, now, limit)
 }
 func (q txQueryer) FinishRequest(ctx context.Context, r model.CreditRequest, status model.CreditRequestStatus, reason string, decision *model.DecisionID, rule *model.CreditAllocationRuleID, next *time.Time, now time.Time) (model.CreditRequest, error) {
 	return postgres.QueryOne[model.CreditRequest](ctx, q.Tx, "finish credit request", `UPDATE credit_requests SET status=$3,reason_code=$4,decision_id=$5,allocation_rule_id=$6,next_attempt_at=$7,queue_source=CASE WHEN $7::timestamptz IS NULL THEN NULL ELSE queue_source END,lease_token=NULL,lease_until=NULL,updated_at=$8,completed_at=CASE WHEN $3 IN ('approved','rejected','canceled') THEN $8 ELSE NULL END WHERE id=$1 AND lease_token=$2 AND status='processing' AND lease_until>$8 RETURNING *`, r.ID, r.LeaseToken, status, reason, decision, rule, next, now)
@@ -163,7 +179,11 @@ func (q txQueryer) FinishRequest(ctx context.Context, r model.CreditRequest, sta
 // QueueEligibility authorizes only matching named persons/groups. An already
 // queued request is not replaced, and active leases are never stolen.
 func (q txQueryer) QueueEligibility(ctx context.Context, entry *uuid.UUID, group *string, kind *model.CreditKind, currency *model.Currency, now time.Time) error {
-	_, err := q.Exec(ctx, `UPDATE credit_requests r SET queue_source='eligibility',next_attempt_at=$4,updated_at=$4 FROM credit_eligibility_entries e WHERE r.status='pending' AND r.queue_source IS NULL AND r.national_code=e.national_code AND ($1::uuid IS NULL OR e.id=$1) AND ($3::text IS NULL OR r.credit_kind=$3) AND ($5::text IS NULL OR r.currency=$5) AND ($2::text IS NULL OR $2=(SELECT m.group_code FROM credit_group_memberships m WHERE m.eligibility_id=e.id ORDER BY m.version DESC LIMIT 1))`, entry, group, kind, now, currency)
+	_, err := q.Exec(ctx, `UPDATE credit_requests r SET queue_source='eligibility',next_attempt_at=$4,updated_at=$4
+ FROM credit_eligibility_entries e
+ WHERE r.status IN ('pending','processing') AND r.queue_source IS NULL AND r.national_code=e.national_code
+ AND ($1::uuid IS NULL OR e.id=$1) AND ($3::text IS NULL OR r.credit_kind=$3) AND ($5::text IS NULL OR r.currency=$5)
+ AND ($2::text IS NULL OR $2=(SELECT m.group_code FROM credit_group_memberships m WHERE m.eligibility_id=e.id ORDER BY m.version DESC LIMIT 1))`, entry, group, kind, now, currency)
 	return postgres.MapError(err)
 }
 func (q txQueryer) ListPendingRequests(ctx context.Context, kind model.CreditKind, before time.Time, limit int) ([]model.CreditRequest, error) {

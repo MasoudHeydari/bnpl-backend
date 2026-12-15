@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	testifymock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
@@ -35,6 +36,7 @@ import (
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"
+	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantpaymentlink"
@@ -209,6 +211,7 @@ func assertPrepareCheckoutContractMerchantFence(
 	require.NoError(t, err)
 	var linkSessionID model.CheckoutSessionID
 	var linkAttemptID model.ConfirmationAttemptID
+	customerSubjects := mock.NewCustomerSubjectResolver(t)
 	if channel == model.PaymentLinkPurchaseChannel {
 		_, sessionID := seedPaymentLinkAdmissionSource(
 			t,
@@ -221,6 +224,18 @@ func assertPrepareCheckoutContractMerchantFence(
 			now,
 		)
 		linkSessionID = sessionID
+		var externalCustomerID model.ExternalCustomerID
+		var nationalCode string
+		require.NoError(t, f.pool.QueryRow(f.ctx, `SELECT p.external_customer_id,o.national_code
+			FROM customer_profiles p JOIN credit_owners o ON o.id=p.credit_owner_id
+			WHERE p.id=$1`, f.customer).Scan(&externalCustomerID, &nationalCode))
+		customerSubjects.EXPECT().ResolveBySubject(testifymock.Anything, extcustomer.ResolveBySubjectInput{
+			SubjectID: model.ExternalSubjectID(subjectID),
+		}).Return(extcustomer.ResolveBySubjectOutput{
+			ExternalCustomerID: externalCustomerID,
+			Status:             extcustomer.ActiveStatus,
+			NationalCode:       &nationalCode,
+		}, nil).Once()
 		require.NoError(t, f.pool.QueryRow(f.ctx, "SELECT confirmation_attempt_id FROM checkout_sessions WHERE id=$1", linkSessionID).Scan(&linkAttemptID))
 	}
 
@@ -247,6 +262,7 @@ func assertPrepareCheckoutContractMerchantFence(
 	uc, err := New(
 		f.pool,
 		customerprofilerp.New(),
+		customerSubjects,
 		profiles,
 		accounts,
 		decisionrp.New(),

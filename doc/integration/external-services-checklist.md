@@ -25,7 +25,7 @@ intentionally selected for non-prod).
 | Identity (JWT path) | Subject + claims | Gateway `x-auth-*` | Live | Real issuer + Gateway | Missing/malformed → 401/403 |
 | Identity Organization | Org ref for BusinessPartner | `organization.proto` (proposed) | **noop** client | Switch to `grpc` when Identity ships | Noop/non-OK → no partner create |
 | Merchant Reference | Merchant/outlet/presence | Merchant Reference proto + lifecycle Kafka | Projection + Phase 3–6 | `EXTERNAL_MERCHANT_PROVIDER=grpc` + mTLS + topics | Unknown outlet/presence → deny admission / PL create |
-| Customer Reference (CRS) | Resolve customer by mobile | CRS gRPC | Wired; noop banned in prod | `EXTERNAL_CUSTOMER_PROVIDER=grpc` | Non-ACTIVE / error → no credit ensure |
+| Customer Reference (CRS) | Resolve trusted Subject for credit and Payment Link; resolve merchant-asserted phone for Hosted checkout | CRS gRPC | Wired; noop banned in prod | `EXTERNAL_CUSTOMER_PROVIDER=grpc` | No valid current evidence → no new credit or Payment Link commitment |
 | Financial Core payments | Payment create/result/activation | FC payment contracts | Wired | `EXTERNAL_FINANCIAL_CORE_PROVIDER=grpc` | No durable success → no activation / auto-complete |
 | Financial Core settlement | Merchant commission payout | Proposed MerchantSettlement RPC | Adapter + **noop** default | `merchant_settlement.provider=grpc` when FC ships | Noop reports unsupported (no fake payout) |
 | Credit assessment | External risk / limit hints | Assessment gRPC | Wired; noop banned in prod | Real provider | Errors fail closed per UC |
@@ -45,7 +45,7 @@ injects:
 - `x-auth-subject-id`
 - `x-auth-tenant-id` / `x-auth-context-id`
 - `x-auth-permissions`
-- `x-auth-mobile-number` (customer mobile claim)
+The gateway strips the legacy mobile header and does not project a JWT mobile claim.
 
 **Sample Gateway-to-private-BNPL headers (merchant management):**
 
@@ -164,17 +164,23 @@ timeouts, mTLS, Kafka topic subscription, gobreaker. **Production rejects
 
 ## 4) Customer Reference Service (CRS)
 
-**Capability:** Resolve ACTIVE customer by mobile for credit APIs; supply
-`external_customer_id` distinct from Identity subject.
+**Capability:** Resolve a Customer from the verified Subject for credit APIs and
+Payment Link checkout. `ResolveBySubject` supplies `external_customer_id`,
+Customer status, and optional current verified national-code evidence. The
+separate `ResolveByMobile` remains for the merchant-asserted Hosted phone flow.
 
 **Proto / API:** CRS gRPC (`EXTERNAL_CUSTOMER_PROVIDER=grpc`).
 
-**Sample (conceptual):** ResolveByMobile → `{ customer_id, status: ACTIVE }`.
+**Contract:** [Customer Reference Proto](../../proto/customer/reference/v1/customer.proto)
+and [Customer Identity Trust Contract](../credit-allocation.md#customer-identity-trust-contract).
+BNPL does not call Identity directly for this evidence.
 
 **Permission:** Private service credentials.
 
-**Error semantics:** Non-ACTIVE / not found / unavailable → no credit profile
-ensure / fail closed per UC.
+**Error semantics:** Inactive Customer or missing evidence cannot authorize a
+new commitment; provider failures are not proof of missing evidence. Do not
+log national codes or expose them to frontend callers. Existing Payment Link
+financial operations and reconciliation keep their durable state.
 
 **BNPL status:** Wired; identity boundaries documented in `AGENTS.md`.
 

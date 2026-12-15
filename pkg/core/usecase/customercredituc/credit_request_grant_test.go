@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -452,4 +453,8 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	require.Contains(t, string(rows[0].Evidence), `"allocation_rule_version":1`)
 	require.Contains(t, string(rows[0].Evidence), `"policy_configuration_version":"42"`)
 	require.NotContains(t, string(rows[0].Evidence), assignTestMobileE164)
+}
+
+func (*grantingCreditAllocation) ClaimDormantRequest(context.Context, model.CreditRequestID, time.Time, time.Time) (model.CreditRequest, error) {
+	return model.CreditRequest{}, cerr.ResourceNotFound(fmt.Errorf("no dormant credit request"))
 }

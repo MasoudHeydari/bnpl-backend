@@ -33034,7 +33034,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Authenticated customer creates a Checkout Session bound to themselves.\npurchase_channel is frozen as payment_link from the resolved link. No checkout OTP.",
+                "description": "Authenticated customer creates a Checkout Session bound to themselves.\npurchase_channel is frozen as payment_link. Customer identity is resolved from the verified subject; no mobile claim or checkout OTP.",
                 "consumes": [
                     "application/json"
                 ],
@@ -33058,13 +33058,6 @@ const docTemplate = `{
                         "format": "uuid",
                         "description": "Authenticated Identity Service subject UUID",
                         "name": "x-auth-subject-id",
-                        "in": "header",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Canonical E.164 mobile from JWT auth_mobile_number (gateway-injected)",
-                        "name": "x-auth-mobile-number",
                         "in": "header",
                         "required": true
                     },

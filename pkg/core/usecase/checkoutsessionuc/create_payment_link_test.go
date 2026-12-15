@@ -10,6 +10,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -39,7 +40,6 @@ func TestPaymentLinkCheckoutClientKeyValidation(t *testing.T) {
 		RequestedAmountMinor: 100,
 		Currency:             model.IRRCurrency,
 		ExternalSubjectID:    model.ExternalSubjectID(uuid.New()),
-		MobileE164:           "+989121234567",
 	}
 
 	for _, tc := range []struct {
@@ -65,16 +65,38 @@ func TestPaymentLinkCheckoutClientKeyValidation(t *testing.T) {
 	}
 }
 
+func TestPaymentLinkCheckoutRequiresCurrentSubjectEvidence(t *testing.T) {
+	t.Parallel()
+
+	h, input, customer, _ := paymentLinkReplayFixture(t)
+	resolver := mock.NewCustomerSubjectResolver(t)
+	h.uc.customerSubjectResolver = resolver
+	resolver.EXPECT().ResolveBySubject(
+		h.ctx,
+		extcustomer.ResolveBySubjectInput{SubjectID: customer.ExternalSubjectID},
+	).Return(extcustomer.ResolveBySubjectOutput{
+		ExternalCustomerID: customer.ExternalCustomerID,
+		Status:             extcustomer.ActiveStatus,
+	}, nil).Once()
+
+	_, err := h.uc.CreateFromPaymentLink(h.ctx, input)
+	require.ErrorIs(t, err, extcustomer.ErrVerifiedEvidenceRequired)
+}
+
 func TestPaymentLinkCheckoutExactReplayAndConflict(t *testing.T) {
 	t.Parallel()
 
 	h, input, customer, session := paymentLinkReplayFixture(t)
 	h.expectPool(0, 3)
-	h.identityOutput = extcustomer.ResolveByMobileOutput{
-		ExternalCustomerID: customer.ExternalCustomerID,
-		Status:             extcustomer.ActiveStatus,
-		NationalCode:       "1234509876",
-	}
+	const person = "1234509876"
+	resolver := mock.NewCustomerSubjectResolver(t)
+	resolver.EXPECT().ResolveBySubject(h.ctx, extcustomer.ResolveBySubjectInput{SubjectID: customer.ExternalSubjectID}).
+		Return(extcustomer.ResolveBySubjectOutput{
+			ExternalCustomerID: customer.ExternalCustomerID,
+			Status:             extcustomer.ActiveStatus,
+			NationalCode:       new(person),
+		}, nil).Times(3)
+	h.uc.customerSubjectResolver = resolver
 	h.merchantTx.EXPECT().GetByID(h.ctx, h.merchantPID).
 		Return(model.MerchantProfile{ID: h.merchantPID, Jurisdiction: customer.Jurisdiction}, nil).Times(3)
 	h.customerTx.EXPECT().EnsureExists(
@@ -85,7 +107,7 @@ func TestPaymentLinkCheckoutExactReplayAndConflict(t *testing.T) {
 		model.ActiveCustomerStatus,
 		h.now,
 		h.now,
-		h.identityOutput.NationalCode,
+		person,
 	).Return(customer, false, nil).Times(3)
 	h.sessionTx.EXPECT().GetByMerchantIdempotencyKey(h.ctx, h.merchantPID, session.IdempotencyKey).
 		Return(session, nil).Times(3)
@@ -177,7 +199,6 @@ func paymentLinkReplayFixture(t *testing.T) (*harness, CreateFromPaymentLinkInpu
 		Currency:             model.IRRCurrency,
 		IdempotencyKey:       "checkout-1",
 		ExternalSubjectID:    customer.ExternalSubjectID,
-		MobileE164:           "+989121234567",
 	}
 	session := h.session(func(s *model.CheckoutSession) {
 		s.PurchaseChannel = model.PaymentLinkPurchaseChannel

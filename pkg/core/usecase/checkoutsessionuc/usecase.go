@@ -92,6 +92,7 @@ type UseCase struct {
 	expiryBatchSize            int
 	otpHasher                  fingerprint.Hasher
 	customerResolver           customer.Resolver
+	customerSubjectResolver    customer.SubjectResolver
 	// jurisdictions gates NEW checkout origination only. Idempotent replay of
 	// an existing CheckoutSession must not consult this capability.
 	jurisdictions      domaincapability.OriginationJurisdictions
@@ -161,6 +162,7 @@ func New(
 	expiryBatchSize int,
 	otpHasher fingerprint.Hasher,
 	customerResolver customer.Resolver,
+	customerSubjectResolver customer.SubjectResolver,
 	jurisdictions domaincapability.OriginationJurisdictions,
 	phoneCanonicalizer phonenumber.Canonicalizer,
 	otpUC *otp.UseCase,
@@ -291,6 +293,10 @@ func New(
 		return nil, fmt.Errorf("%s: customer resolver is required", op)
 	}
 
+	if customerSubjectResolver == nil {
+		return nil, fmt.Errorf("%s: customer subject resolver is required", op)
+	}
+
 	if jurisdictions == nil {
 		return nil, fmt.Errorf("%s: jurisdiction capability is required", op)
 	}
@@ -362,6 +368,7 @@ func New(
 		expiryBatchSize:            expiryBatchSize,
 		otpHasher:                  otpHasher,
 		customerResolver:           customerResolver,
+		customerSubjectResolver:    customerSubjectResolver,
 		jurisdictions:              jurisdictions,
 		phoneCanonicalizer:         phoneCanonicalizer,
 		otp:                        otpUC,

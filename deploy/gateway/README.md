@@ -23,6 +23,7 @@ To change a route or JWT rule, edit its owner's fragment and keep specific match
 | make -C deploy/gateway render-local | Render Local with the deployment overlay. |
 | make -C deploy/gateway check | Fail without writing if either checked-in artifact has drifted. |
 | make -C deploy/gateway test | Run renderer tests. |
+| make -C deploy/gateway test-subject-jwt | Run [the synthetic Payment Link JWT regression](../../scripts/test/gateway-subject/README.md) through Local and Hamravesh Envoy. |
 | make -C deploy/gateway validate | Check drift, then run isolated Envoy 1.40.2 validation with disposable TLS and test-only substitution. |
 | make -C deploy/gateway validate-local | Validate the Local template in the same no-network fixture. |
 | make -C deploy/gateway validate CONFIG=/absolute/path/to/old/envoy.yaml | Validate the prior Hamravesh template as well, using the same isolation. |

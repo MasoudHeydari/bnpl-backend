@@ -98,6 +98,7 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 	uc, err := New(
 		d.pool,
 		d.customerProfile,
+		mock.NewCustomerSubjectResolver(t),
 		mock.NewMerchantProfile(t),
 		mock.NewCreditAccount(t),
 		mock.NewDecision(t),

@@ -226,7 +226,7 @@ POST /api/v1/customer-credit/initiate
 Authorization: Bearer <access-token>
 ~~~
 
-بدون body. موبایل از claim هویت (`auth_mobile_number`) و header گیت‌وی `x-auth-mobile-number` می‌آید؛ **کلاینت مرورگر نباید headerهای اعتماد را جعل کند**. CRS فقط `ACTIVE` را می‌پذیرد.
+بدون body. فقط Bearer JWT مشتری را بفرستید. BNPL با Subject تأییدشدهٔ گیت‌وی از Customer Reference شواهد هویتی فعلی را می‌گیرد؛ Customer باید `ACTIVE` باشد. ارسال شمارهٔ موبایل، claim موبایل یا هدر داخلی از مرورگر لازم نیست.
 
 **بدون `credit_kind`:** درخواست هر دو محصول را ثبت می‌کند. `result`: `created` | `already_assigned` | `pending` | `denied`. در وضعیت Pending به‌جای تصمیم و حساب اعتباری، `credit_request` بازگردانده می‌شود. پیش‌فرض هر دو محصول غیرفعال است؛ درخواست کاربران عمومی ثبت و نگهداری می‌شود. HTTP `201` برای تخصیص جدید، `202` برای درخواست Pending جدید و `200` برای تکرار یا رد درخواست. حساب دوم شخص ممکن است Pending بدون شناسه درخواست حساب اول دریافت کند.
 
@@ -473,7 +473,7 @@ Content-Type: application/json
 | گام | مسیر | رفتار رابط |
 | --- | --- | --- |
 | صفحهٔ عمومی | `GET /api/v1/payment/links/{token}` | مشخصات پذیرنده و نام شعبه در `outlet_display_name`؛ پاسخ معتبر نشانهٔ موفقیت پرداخت نیست. |
-| ایجاد | `POST /api/v1/payment/links/{token}/checkout/sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. |
+| ایجاد | `POST /api/v1/payment/links/{token}/checkout/sessions` | پس از ورود، مبلغ `requested_amount_minor` و `currency` را با `Idempotency-Key` بفرستید. توکن Session در مسیر صفحهٔ میزبانی‌شده قابل بازیابی باشد. JWT به claim موبایل نیاز ندارد. |
 | خواندن و ادامه | `GET /api/v1/payment/links/checkout/sessions/{session_token}` | مالک واردشده وضعیت، گزینه‌ها، نسل ارزیابی و Offer موجود را می‌خواند. |
 | انتخاب | `PUT /api/v1/payment/links/checkout/sessions/{session_token}/selection` | `credit_kind` و `expected_evaluation_generation`؛ Offer را از سرور نمایش دهید. |
 | تأیید | `POST /api/v1/payment/links/checkout/sessions/{session_token}/confirm` | فقط `evaluation_generation` پذیرفته‌شده را بفرستید؛ بدون OTP خرید و بدون ترمینال. |
@@ -482,7 +482,7 @@ Content-Type: application/json
 
 کد و نسخهٔ واقعی طرح، تعداد و سررسید اقساط، نیاز به پرداخت اولیه، اصل و هزینهٔ هر قسط، مبلغ امروز، مبلغ کل و انقضا را از پاسخ سرور بگیرید. مقدار غایب تخمین زده نشود. رد یک محصول الزاماً رد دیگری نیست. در `reconfirm_required=true` نسخهٔ تازهٔ Offer را نشان دهید و برای نسل تازه تأیید صریح بگیرید. نمونهٔ درخواست انتخاب: `{"credit_kind":"pay_in_installments","expected_evaluation_generation":2}`. [نمونهٔ پاسخ در نسخهٔ انگلیسی](bnpl-frontend.en.md#payment-link-authenticated-customer-checkout-and-browser-return) است.
 
-اگر `payment_required` برقرار بود و Confirm نشانی `redirect_url` داد، مشتری را به آن هدایت کنید. مرورگر از Financial Core به `/checkout/{session_token}` برمی‌گردد. در صورت نیاز ورود عادی دوباره برقرار شود و پس از refresh وضعیت از مسیر احرازشده خوانده شود؛ توکن عمومی لینک یا حافظهٔ موقت تب لازم نیست. مسیرهای nested به همان نسخهٔ منبع اولیه وابسته‌اند. توکن‌ها به log یا analytics نروند. در `processing` نتیجهٔ GET ملاک است؛ بازگشت مرورگر نتیجهٔ مالی نیست. تکمیل Payment Link بعد از نتیجهٔ مرجع خودکار است و صفحهٔ Verify پذیرنده ندارد. ابطال یا انقضای لینک تعهد تازه را می‌بندد، نه مشاهدهٔ خرید، تطبیق دریافت وجه قبلاً مجاز یا بازپرداخت را. Offer تاریخی مجوز تأیید تازه نیست. پذیرش مرورگر و اتصال مشترک طبق [FRONTEND-001](../coordination/frontend/README.md#frontend-001) باز است.
+اگر `payment_required` برقرار بود و Confirm نشانی `redirect_url` داد، مشتری را به آن هدایت کنید. مرورگر از Financial Core به `/checkout/{session_token}` برمی‌گردد. در صورت نیاز ورود عادی دوباره برقرار شود و پس از refresh وضعیت از مسیر احرازشده خوانده شود؛ توکن عمومی لینک یا حافظهٔ موقت تب لازم نیست. مسیرهای nested به همان نسخهٔ منبع اولیه وابسته‌اند. توکن‌ها به log یا analytics نروند. در `processing` نتیجهٔ GET ملاک است؛ بازگشت مرورگر نتیجهٔ مالی نیست. تکمیل Payment Link بعد از نتیجهٔ مرجع خودکار است و صفحهٔ Verify پذیرنده ندارد. ابطال یا انقضای لینک تعهد تازه را می‌بندد، نه مشاهدهٔ خرید، تطبیق دریافت وجه قبلاً مجاز یا بازپرداخت را. Offer تاریخی مجوز تأیید تازه نیست. پیش از ثبت نخستین قرارداد، نبود شواهد معتبر فعلی برای Subject جلو تعهد تازه را می‌گیرد؛ رابط نباید آن را شکست پرداختی تفسیر کند که قبلاً آغاز شده است. پذیرش مرورگر و اتصال مشترک طبق [FRONTEND-001](../coordination/frontend/README.md#frontend-001) باز است.
 
 ## ۱۱. جدول مدیریت خطا و State در Frontend
 

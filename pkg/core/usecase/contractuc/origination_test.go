@@ -117,6 +117,7 @@ func (d originationDeps) newUseCase(t *testing.T) *UseCase {
 	uc, err := New(
 		d.pool,
 		d.customerProfile,
+		mock.NewCustomerSubjectResolver(t),
 		d.merchantProfile,
 		d.creditAccount,
 		d.decision,

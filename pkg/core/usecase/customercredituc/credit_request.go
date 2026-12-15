@@ -114,10 +114,22 @@ func (uc *UseCase) submitResolvedCreditRequest(
 	kind model.CreditKind,
 	identity resolvedCustomerIdentity,
 ) (AssignInitialLimitOutput, error) {
+	return uc.submitResolvedCreditRequestOnce(ctx, input, kind, identity, true)
+}
+
+func (uc *UseCase) submitResolvedCreditRequestOnce(
+	ctx context.Context,
+	input AssignInitialLimitInput,
+	kind model.CreditKind,
+	identity resolvedCustomerIdentity,
+	recheckDormant bool,
+) (AssignInitialLimitOutput, error) {
+	const op = "customercredituc.UseCase.submitResolvedCreditRequestOnce"
+
 	now := uc.clock.Now().UTC()
 	uc.observer.LimitAssignmentAttempted(ctx, input.SubjectID.AsExternalSubjectID())
 	var output AssignInitialLimitOutput
-	var processID model.CreditRequestID
+	var processID, dormantID model.CreditRequestID
 	var profileID model.CustomerID
 	err := uc.allocationTx(ctx, func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) error {
 		if err := q.LockConfiguration(ctx, false); err != nil {
@@ -179,6 +191,12 @@ func (uc *UseCase) submitResolvedCreditRequest(
 			}
 
 			if open.CustomerID != profile.ID {
+				// An unrelated customer's request can only be revalidated for
+				// cleanup. Never use this caller's evidence to process it.
+				if recheckDormant && open.QueueSource == nil {
+					dormantID = open.ID
+				}
+
 				output = AssignInitialLimitOutput{Result: AssignInitialLimitResultPending}
 				return nil
 			}
@@ -262,6 +280,19 @@ func (uc *UseCase) submitResolvedCreditRequest(
 		return AssignInitialLimitOutput{}, err
 	}
 
+	if !dormantID.IsZero() {
+		checked, checkErr := uc.processCreditRequestWithDormantCheck(ctx, dormantID, true)
+		if checkErr != nil {
+			return AssignInitialLimitOutput{}, fmt.Errorf("%s: revalidate blocking dormant request: %w", op, checkErr)
+		}
+
+		if checked.Result == AssignInitialLimitResultCanceled || checked.Result == AssignInitialLimitResultDenied {
+			return uc.submitResolvedCreditRequestOnce(ctx, input, kind, identity, false)
+		}
+
+		return output, nil
+	}
+
 	if !processID.IsZero() {
 		processed, err := uc.processCreditRequest(ctx, processID)
 		if err != nil {
@@ -332,6 +363,15 @@ func (uc *UseCase) ProcessDueCreditRequests(ctx context.Context, limit int) erro
 }
 
 func (uc *UseCase) processCreditRequest(ctx context.Context, id model.CreditRequestID) (AssignInitialLimitOutput, error) {
+	return uc.processCreditRequestWithDormantCheck(ctx, id, false)
+}
+
+func (uc *UseCase) processCreditRequestWithDormantCheck(
+	ctx context.Context,
+	id model.CreditRequestID,
+	dormantOnly bool,
+) (AssignInitialLimitOutput, error) {
+	var identityOnly bool
 	var claimed model.CreditRequest
 	var stopped model.CreditRequest
 	var subject model.ExternalSubjectID
@@ -364,13 +404,28 @@ func (uc *UseCase) processCreditRequest(ctx context.Context, id model.CreditRequ
 			return cerr.InternalError(fmt.Errorf("superseded credit request still open"))
 		}
 
+		identityOnly = candidate.QueueSource == nil
+		if dormantOnly && !identityOnly {
+			// A policy wake raced the caller; leave allocation to the worker.
+			return nil
+		}
+
 		now := uc.clock.Now().UTC()
-		claimed, err = q.ClaimRequest(ctx, id, now, now.Add(creditRequestLease))
+		if identityOnly {
+			if !dormantOnly && candidate.Status != model.ProcessingCreditRequestStatus {
+				return nil
+			}
+
+			claimed, err = q.ClaimDormantRequest(ctx, id, now, now.Add(creditRequestLease))
+		} else {
+			claimed, err = q.ClaimRequest(ctx, id, now, now.Add(creditRequestLease))
+		}
+
 		if err != nil {
 			return err
 		}
 
-		if allowed, _ := purchasegate.Evaluate(state); !allowed {
+		if allowed, _ := purchasegate.Evaluate(state); !identityOnly && !allowed {
 			next := creditRequestRetryAt(claimed, now, 5*time.Minute)
 			stopped, err = q.FinishRequest(
 				ctx,
@@ -418,17 +473,59 @@ func (uc *UseCase) processCreditRequest(ctx context.Context, id model.CreditRequ
 
 	// Revalidate the original account's Subject outside the claim transaction.
 	resolved, resolveErr := uc.customerResolver.ResolveBySubject(ctx, extcustomer.ResolveBySubjectInput{SubjectID: subject})
-	validEvidence := resolveErr == nil && resolved.Status == extcustomer.ActiveStatus && resolved.NationalCode != nil &&
-		crsNationalCodePattern.MatchString(*resolved.NationalCode) && !resolved.ExternalCustomerID.IsZero()
-	validChangedIdentity := validEvidence && (*resolved.NationalCode != claimed.NationalCode ||
-		resolved.ExternalCustomerID != claimed.ExternalCustomerID)
-	if cerr.IsCode(resolveErr, cerr.CodeResourceNotFound) || validChangedIdentity {
-		return uc.finishRequestWithoutGrant(ctx, claimed, model.RejectedCreditRequestStatus, model.CreditRequestIdentityMismatchReason, nil)
+	level, identityErr := classifyCreditRequestIdentity(claimed, resolved, resolveErr)
+	switch level {
+	case creditRequestIdentityMismatch:
+		return uc.finishRequestWithoutGrant(
+			ctx,
+			claimed,
+			model.RejectedCreditRequestStatus,
+			model.CreditRequestIdentityMismatchReason,
+			nil,
+		)
+
+	case creditRequestIdentityEvidenceMissing:
+		return uc.finishRequestWithoutGrant(
+			ctx,
+			claimed,
+			model.CanceledCreditRequestStatus,
+			model.CreditRequestIdentityEvidenceMissingReason,
+			nil,
+		)
+
+	case creditRequestIdentityRetry, creditRequestIdentityInvalidReply:
+		reason := "IDENTITY_REVALIDATION_DEFERRED"
+		if level == creditRequestIdentityInvalidReply {
+			reason = "CUSTOMER_REFERENCE_CONTRACT_ERROR"
+		}
+
+		retry := creditRequestRetryAt(claimed, uc.clock.Now().UTC(), creditRequestRetry)
+		result, retryErr := uc.finishCreditRequestWithoutGrant(
+			ctx,
+			claimed,
+			model.PendingCreditRequestStatus,
+			reason,
+			&retry,
+			identityOnly,
+		)
+		if level == creditRequestIdentityInvalidReply {
+			return result, errors.Join(identityErr, retryErr)
+		}
+
+		return result, retryErr
 	}
 
-	if !validEvidence {
-		retry := creditRequestRetryAt(claimed, uc.clock.Now().UTC(), creditRequestRetry)
-		return uc.finishRequestWithoutGrant(ctx, claimed, model.PendingCreditRequestStatus, "IDENTITY_REVALIDATION_DEFERRED", &retry)
+	if identityOnly {
+		// Current evidence is still valid. Keep waiting for the allocation
+		// policy, unless an independent policy wake queued the request.
+		return uc.finishCreditRequestWithoutGrant(
+			ctx,
+			claimed,
+			model.PendingCreditRequestStatus,
+			claimed.ReasonCode,
+			nil,
+			true,
+		)
 	}
 
 	output, err := uc.finalizeCreditRequest(ctx, claimed)
@@ -451,6 +548,17 @@ func (uc *UseCase) processCreditRequest(ctx context.Context, id model.CreditRequ
 }
 
 func (uc *UseCase) finishRequestWithoutGrant(ctx context.Context, r model.CreditRequest, status model.CreditRequestStatus, reason string, next *time.Time) (AssignInitialLimitOutput, error) {
+	return uc.finishCreditRequestWithoutGrant(ctx, r, status, reason, next, false)
+}
+
+func (uc *UseCase) finishCreditRequestWithoutGrant(
+	ctx context.Context,
+	r model.CreditRequest,
+	status model.CreditRequestStatus,
+	reason string,
+	next *time.Time,
+	restoreDormant bool,
+) (AssignInitialLimitOutput, error) {
 	var output AssignInitialLimitOutput
 	err := uc.allocationTx(ctx, func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) error {
 		state, err := uc.lockRequestScope(ctx, tx, r.CreditOwnerID)
@@ -467,7 +575,31 @@ func (uc *UseCase) finishRequestWithoutGrant(ctx context.Context, r model.Credit
 			return err
 		}
 
-		current, err := q.FinishRequest(ctx, r, status, reason, nil, nil, next, uc.clock.Now().UTC())
+		var rule *model.CreditAllocationRuleID
+		if restoreDormant {
+			// Preserve the policy-wait marker and any wake committed while
+			// Customer was in flight. Never manufacture a queue source.
+			current, err := q.GetRequest(ctx, r.ID, true)
+			if err != nil {
+				return err
+			}
+
+			rule = current.AllocationRuleID
+			if current.NextAttemptAt == nil || next == nil {
+				next = current.NextAttemptAt
+			}
+		}
+
+		current, err := q.FinishRequest(
+			ctx,
+			r,
+			status,
+			reason,
+			nil,
+			rule,
+			next,
+			uc.clock.Now().UTC(),
+		)
 		if err != nil {
 			return err
 		}

@@ -441,7 +441,7 @@ Non-blocking recommendations (sensible defaults):
 
 4. **Q4 = A** — Customer payment-link APIs live under
    `/api/v1/payment/links/{token}/...` with normal BNPL JWT auth
-   (`x-auth-subject-id` / mobile per AGENTS.md). No checkout OTP, no merchant phone,
+   (`x-auth-subject-id`; see the current [identity flow](payment-link.md#new-commitment-versus-historical-continuation)). No JWT mobile claim, checkout OTP, merchant phone,
    no terminal. Nested JWT session steps reuse Checkout Session + Phase 5 UCs
    (Start / SelectSelection / Confirm internal paths) with
    `purchase_channel` frozen as `payment_link` from the resolved link.

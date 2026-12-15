@@ -11,6 +11,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/domaincapability"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	extcontractcancellation "github.com/parstis/bnpl-backend/pkg/core/external/contractcancellation"
+	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/identifier"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
@@ -40,6 +41,7 @@ type UseCase struct {
 	managedRuntime             *policymanagementuc.Runtime
 	pool                       repo.Pool
 	customerProfile            repo.CustomerProfile
+	customerSubjectResolver    extcustomer.SubjectResolver
 	merchantProfile            repo.MerchantProfile
 	creditAccount              repo.CreditAccount
 	decision                   repo.Decision
@@ -119,6 +121,7 @@ type UseCase struct {
 func New(
 	pool repo.Pool,
 	customerProfile repo.CustomerProfile,
+	customerSubjectResolver extcustomer.SubjectResolver,
 	merchantProfile repo.MerchantProfile,
 	creditAccount repo.CreditAccount,
 	decision repo.Decision,
@@ -167,6 +170,10 @@ func New(
 
 	if customerProfile == nil {
 		return nil, fmt.Errorf("%s: customer profile repository is required", op)
+	}
+
+	if customerSubjectResolver == nil {
+		return nil, fmt.Errorf("%s: customer subject resolver is required", op)
 	}
 
 	if merchantProfile == nil {
@@ -335,6 +342,7 @@ func New(
 		managedRuntime:                     managedRuntime,
 		pool:                               pool,
 		customerProfile:                    customerProfile,
+		customerSubjectResolver:            customerSubjectResolver,
 		merchantProfile:                    merchantProfile,
 		creditAccount:                      creditAccount,
 		decision:                           decision,

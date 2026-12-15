@@ -28617,7 +28617,7 @@ paths:
       - application/json
       description: |-
         Authenticated customer creates a Checkout Session bound to themselves.
-        purchase_channel is frozen as payment_link from the resolved link. No checkout OTP.
+        purchase_channel is frozen as payment_link. Customer identity is resolved from the verified subject; no mobile claim or checkout OTP.
       parameters:
       - description: Public payment-link token
         in: path
@@ -28628,11 +28628,6 @@ paths:
         format: uuid
         in: header
         name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Canonical E.164 mobile from JWT auth_mobile_number (gateway-injected)
-        in: header
-        name: x-auth-mobile-number
         required: true
         type: string
       - description: Authenticated tenant UUID

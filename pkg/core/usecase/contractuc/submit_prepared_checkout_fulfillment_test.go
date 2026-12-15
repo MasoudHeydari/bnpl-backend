@@ -71,6 +71,7 @@ func (d submitPreparedFulfillmentDeps) useCase(t *testing.T) *UseCase {
 	uc, err := New(
 		d.pool,
 		d.customerProfile,
+		mock.NewCustomerSubjectResolver(t),
 		mock.NewMerchantProfile(t),
 		mock.NewCreditAccount(t),
 		d.decision,

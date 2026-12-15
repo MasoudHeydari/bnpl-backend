@@ -226,7 +226,7 @@ func (d newDeps) newUseCase(t *testing.T) (*UseCase, error) {
 		d.ttl,
 		d.expiryBatchSize,
 		d.otpHasher,
-		d.customerResolver,
+		d.customerResolver, mock.NewCustomerSubjectResolver(t),
 		d.jurisdictions,
 		d.phoneCanonicalizer,
 		d.otpUC,

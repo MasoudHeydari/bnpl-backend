@@ -3,7 +3,7 @@ RENDER := cd $(ROOT) && go run ./deploy/gateway/tools/render
 HAMRAVESH_OUTPUT := deploy/gateway/hamravesh/envoy/envoy.yaml
 LOCAL_OUTPUT := deploy/gateway/local/envoy/config.yaml
 
-.PHONY: render render-hamravesh render-local check check-local test validate validate-local
+.PHONY: render render-hamravesh render-local check check-local test test-subject-jwt validate validate-local
 render: render-hamravesh
 
 render-hamravesh:
@@ -21,6 +21,9 @@ check-local:
 
 test:
 	cd $(ROOT) && go test ./deploy/gateway/tools/render
+
+test-subject-jwt: check
+	bash $(ROOT)/scripts/test/gateway-subject/run_payment_link_jwt.sh
 
 validate: check
 	bash tools/validate.sh "$(if $(CONFIG),$(CONFIG),hamravesh/envoy/envoy.yaml)"

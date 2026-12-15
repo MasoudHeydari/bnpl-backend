@@ -71,13 +71,12 @@ func (rs *resource) ResolvePublic(c *gin.Context) {
 //
 //	@Summary		Create payment-link checkout session
 //	@Description	Authenticated customer creates a Checkout Session bound to themselves.
-//	@Description	purchase_channel is frozen as payment_link from the resolved link. No checkout OTP.
+//	@Description	purchase_channel is frozen as payment_link. Customer identity is resolved from the verified subject; no mobile claim or checkout OTP.
 //	@Tags			Payment Links
 //	@Accept			json
 //	@Produce		json
 //	@Param			token					path		string								true	"Public payment-link token"
 //	@Param			x-auth-subject-id		header		string								true	"Authenticated Identity Service subject UUID"	format(uuid)
-//	@Param			x-auth-mobile-number	header		string								true	"Canonical E.164 mobile from JWT auth_mobile_number (gateway-injected)"
 //	@Param			x-auth-tenant-id		header		string								true	"Authenticated tenant UUID"					format(uuid)
 //	@Param			x-auth-context-id		header		string								true	"Authenticated business-context UUID"		format(uuid)
 //	@Param			x-auth-permissions		header		string								true	"Comma-separated gateway permissions"		example(bnpl:checkoutsessions:start:self)

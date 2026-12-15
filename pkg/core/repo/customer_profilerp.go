@@ -41,6 +41,10 @@ type CustomerProfileQueryer interface {
 
 // CustomerProfileConnQueryer exposes customer profile operations on a connection.
 type CustomerProfileConnQueryer interface {
+	// MatchesNationalCode checks the immutable legal-person binding without
+	// returning or exposing the stored code.
+	MatchesNationalCode(ctx context.Context, customerID model.CustomerID, nationalCode string) (bool, error)
+
 	// CustomerProfileQueryer provides shared customer profile query operations.
 	CustomerProfileQueryer
 }

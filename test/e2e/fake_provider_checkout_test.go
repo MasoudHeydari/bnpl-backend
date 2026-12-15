@@ -25,7 +25,6 @@ import (
 	tracenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	resti18n "github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/i18n/builtin"
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
@@ -42,6 +41,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/financialcorepaymentresultuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
+
+// Used by the Merchant/Hosted OTP test fixtures, not Payment Link auth.
+const fakeProviderCustomerMobile = "+989120000001"
 
 func configureFakeProviderPayment(t *testing.T, root string, cfg *config.Config) {
 	t.Helper()
@@ -129,7 +131,6 @@ func confirmOnboardedFakeProviderCheckout(t *testing.T) fakeProviderCheckoutFixt
 		permission.CheckoutSessionsReadSelf.Code,
 		permission.CheckoutSessionsStartSelf.Code,
 	)
-	auth[header.AuthMobileNumber] = fakeProviderCustomerMobile
 	auth["Idempotency-Key"] = "fake-provider-checkout-create"
 	base := "/api/v1/payment/links/"
 	created := callPaymentLinkAcceptance(t, engine, paymentLinkAcceptanceRequest{
@@ -181,8 +182,6 @@ func confirmOnboardedFakeProviderCheckout(t *testing.T) fakeProviderCheckoutFixt
 		attemptID: attemptID, contractID: contractID, paymentIntentID: paymentIntentID, customerID: customer.id,
 	}
 }
-
-const fakeProviderCustomerMobile = "+989120000001"
 
 type fakeProviderCheckoutCustomer struct {
 	id         model.CustomerID
