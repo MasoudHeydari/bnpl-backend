@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant"
-	merchantgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/grpc"
-	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
+	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/merchant"
+	merchantgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/merchant/grpc"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/merchant/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	adaptermessaging "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"

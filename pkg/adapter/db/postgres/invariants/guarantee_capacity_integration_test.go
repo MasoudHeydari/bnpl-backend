@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantreferenceversionrp"
-	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/merchant/noop"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

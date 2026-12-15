@@ -1,44 +1,50 @@
 # Local Envoy configuration
 
-`config.yaml` is the **development-only snapshot** of the full platform Envoy
-configuration (BNPL, Identity and Merchant routing). It is stored here for
-developers running BNPL with `docker-compose.local.yml`.
+Local is generated from the same route, JWT, security-filter and access-log
+sources as Hamravesh. Edit the reviewed deployment-only settings in
+[`../../config/environments/local.yaml`](../../config/environments/local.yaml)
+and run `make -C deploy/gateway render-local` from the repository root.
+Do not hand-edit `config.yaml`. The Local image target renders it first.
 
-Before starting the Envoy container:
+1. Check the LAN listener and private service addresses against your isolated
+   development network. The original LAN listener remains available while
+   `127.0.0.1:8443` serves local tools with the same HTTPS filters. Port
+   `8081` is a separate loopback-only private OIDC edge, not a published
+   browser or Developer Control port. The Envoy host must have both local
+   listener ports available.
+2. Place the certificate and key in `certs/` as described there. The Python
+   flows can use `BNPL_BASE_URL=https://api.bnpl.test:8443` and
+   `BNPL_CA_CERT` pointing to the local public CA. They connect to loopback
+   with the correct TLS hostname; do not disable certificate validation.
+   Browser clients on the LAN still need local DNS or hosts entries.
+3. Set matching proofs in the ignored Local `.env`: `GATEWAY_TRUST_PROOF`
+   for authorized gateway-to-service traffic and
+   `PAYMENT_LINK_RESOLVE_PROXY_PROOF` for BNPL's trusted payment-link proxy
+   setting. Use Local-only token-safe credentials. Keep the default JWT
+   issuer/audience only if they match Local Identity. Merchant-scoped JWT
+   audiences come from the common gateway contract.
+4. Align `SHORT_LINK_PUBLIC_HOST`, Local DNS and the certificate SAN for
+   the short-link virtual host (the snapshot uses `dpay.ir`, including
+   ports 443 and 8443 when in the authority).
+5. Run `make -C deploy/gateway validate-local` to validate with Envoy 1.40.2,
+   a disposable certificate and no network; then build the local image from
+   this directory with `make image`. Compose continues to use host networking.
+   Its admin health probe is loopback-only.
 
-1. Set the listener and upstream IP addresses to match your host/network.
-2. Ensure the TLS certificate paths under `/etc/envoy/certs` match the actual
-   certificate volume mounted in the Compose service.
-3. Verify the virtual host for short-link resolution matches the configured
-   `SHORT_LINK_PUBLIC_HOST`. The snapshot uses `dpay.ir` and its
-   `443`/`8443` authority variants.
-4. Validate the private configuration using the container's Envoy binary:
-   `envoy --mode validate -c /etc/envoy/envoy.yaml`.
+Local adds no application-level permissions. In particular neither gateway
+builds an authoritative Merchant Workspace; positive Merchant Workspace
+operations require that independent platform capability. Local does not add
+trusted workspace headers or route around middleware. The isolated OIDC
+pilot and Location retain their routes but have no confirmed Local
+endpoints, so their unconfigured clusters fail unavailable and do not send
+traffic to Hamravesh. Configure those Local endpoints only after confirming
+them with their owners.
 
-This is an **entire-platform gateway snapshot**, not a BNPL-only route
-fragment. The authoritative renderer remains in the external
-`platform-infra` repository. Do not merge changes to unrelated upstreams
-into this snapshot without coordinating with their owners.
+Local keeps its Development browser origins; Merchant registration still
+has one exact allowed origin, mapped to the configured Local frontend. The
+private OIDC edge has no access logger. Public logs use safe route labels or
+a reduced format, not request/response bodies, raw paths, credentials, or
+full URLs. Do not retain diagnostic raw-body capture in a Local gateway.
 
-Lua body diagnostics are for **isolated local development only**:
-
-- Both request and response JSON use Envoy's \`body()\` API and are recorded
-  under \`request_body\`/\`response_body\` when the actual payload is at most
-  **4096 bytes**. If \`Content-Length\` declares a larger body, it is skipped
-  before buffering; chunked JSON without Content-Length is supported but may
-  need to buffer the full payload before the size check.
-- Known sensitive API families (Identity/auth, hosted checkout, payment,
-  partner, merchant signup/onboarding) are recorded as \`[REDACTED]\` without
-  reading the body. This path list is not a complete privacy boundary:
-  **other JSON responses can still contain sensitive data**.
-- Inspect \`request_body_capture_state\` and \`response_body_capture_state\`
-  for \`captured\`, \`redacted_sensitive_path\`, \`skipped_non_json\`,
-  \`skipped_large\`, \`skipped_compressed\`, \`read_failed\`, and other
-  diagnostic outcomes. \`BYTES_RECEIVED\` and \`BYTES_SENT\` measure traffic,
-  not successful body capture.
-
-Do not ship this raw-body logging configuration to Production. Production
-logs must use trusted metadata or an explicit, audited field allowlist.
-
-For certificate generation and `/etc/hosts` setup, see
-[`doc/local-development/mkcert/README.md`](../../../../doc/local-development/mkcert/README.md).
+See the [local CA guide](../../../../doc/local-development/mkcert/README.md)
+for certificate generation and browser hosts setup.

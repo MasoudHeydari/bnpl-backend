@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
-	"github.com/parstis/bnpl-backend/pkg/adapter/external/financialcorefake"
+	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"

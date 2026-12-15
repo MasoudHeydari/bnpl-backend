@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/customer"
-	customergrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/customer/grpc"
-	customernoop "github.com/parstis/bnpl-backend/pkg/adapter/external/customer/noop"
+	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/customer"
+	customergrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/customer/grpc"
+	customernoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/customer/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"

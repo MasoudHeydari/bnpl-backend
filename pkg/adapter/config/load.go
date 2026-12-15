@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc"
 	"gopkg.in/yaml.v3"
 
-	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
+	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage"
 	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
 	fingerprinthmac "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/hmac"
 	secretboxadapter "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/secretbox"
@@ -1119,20 +1119,6 @@ func (c *Config) NewExternalBotMessagingManager(
 	httpClient corehttpclient.Client,
 	logger corelog.Logger,
 ) (*adapterbotmessage.Manager, error) {
-	if c.External.BotMessaging.Fake.Enabled {
-		env, err := c.Runtime.ParsedEnvironment()
-		if err != nil {
-			return nil, err
-		}
-
-		err = c.External.BotMessaging.validate(c.Infrastructure.HTTPClient, env)
-		if err != nil {
-			return nil, err
-		}
-
-		return newBotMessagingFake()
-	}
-
 	return c.External.BotMessaging.newManager(httpClient, logger)
 }
 

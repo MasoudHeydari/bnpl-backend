@@ -420,7 +420,7 @@ func (s sources) listener(spec listenerSpec) (*yaml.Node, error) {
 func render(root, name string) ([]byte, error) {
 	const op = "render.render"
 
-	if name != "hamravesh" {
+	if name != "hamravesh" && name != "local" {
 		return nil, fmt.Errorf("%s: unsupported environment %q", op, name)
 	}
 
@@ -432,7 +432,7 @@ func render(root, name string) ([]byte, error) {
 	defer fs.Close()
 
 	src := sources{root: fs}
-	path := "environments/" + name + ".yaml"
+	path := "environments/hamravesh.yaml"
 	if _, err := src.load(path, yaml.MappingNode); err != nil {
 		return nil, err
 	}
@@ -479,6 +479,12 @@ func render(root, name string) ([]byte, error) {
 
 	if err := names(clusters); err != nil {
 		return nil, err
+	}
+
+	if name == "local" {
+		if err := src.applyLocal(listeners, clusters); err != nil {
+			return nil, err
+		}
 	}
 
 	statically := fresh(yaml.MappingNode)
@@ -556,7 +562,7 @@ func output(path string, value []byte, check bool) error {
 
 func main() {
 	root := flag.String("root", "deploy/gateway/config", "configuration source directory")
-	name := flag.String("env", "", "environment: hamravesh")
+	name := flag.String("env", "", "environment: hamravesh or local")
 	path := flag.String("out", "", "standalone Envoy YAML output")
 	check := flag.Bool("check", false, "compare without writing")
 	flag.Parse()

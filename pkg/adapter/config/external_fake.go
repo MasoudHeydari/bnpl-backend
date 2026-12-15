@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
-	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
+	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
@@ -103,7 +103,7 @@ func (c *Config) NewExternalFinancialCoreFake(clk clock.Clock) (FinancialCoreFak
 		return nil, fmt.Errorf("%s: fake financial core provider is not selected", op)
 	}
 
-	err := c.requireFakeRuntime()
+	path, err := c.externalFakePath(ExternalFake{FixturesFile: c.External.FinancialCore.Fake.FixturesFile})
 	if err != nil {
 		return nil, err
 	}
@@ -118,5 +118,5 @@ func (c *Config) NewExternalFinancialCoreFake(clk clock.Clock) (FinancialCoreFak
 		fake.PaymentBaseURL = settings.PaymentBaseURL()
 	}
 
-	return newFinancialCoreFake(fake, clk)
+	return newFinancialCoreFake(fake, clk, path, c.External.FinancialCore.CheckoutPaymentProviderCode)
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/external/identityorg"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
 
 func TestFakeFactoryRejectsUnapprovedRuntime(t *testing.T) {
@@ -48,7 +49,7 @@ func TestFakeFactoriesRespectBuildProfileAndReturnExactReferences(t *testing.T) 
 
 			require.NoError(t, err)
 			require.Nil(t, crsCloser)
-			ctx := context.Background()
+			ctx := trace.WithCorrelationID(context.Background(), "customer-reference-fixture-test")
 			active, err := crs.ResolveByMobile(ctx, customer.ResolveByMobileInput{MobileE164: "+12025550101"})
 			require.NoError(t, err)
 			require.Equal(t, "11111111-1111-4111-8111-111111111111", active.ExternalCustomerID.String())
@@ -103,9 +104,9 @@ func TestExternalCustomerFakeRejectsInvalidFixturesWithoutLeakingValues(t *testi
 		{"duplicate mobile", strings.Replace(fixture, "50102", "50101", 1)},
 		{"duplicate id", strings.ReplaceAll(fixture, "22222222-2222-4222-8222-222222222222", "11111111-1111-4111-8111-111111111111")},
 		{"invalid UUID", strings.Replace(fixture, "22222222-2222-4222-8222-222222222222", "private-value", 1)},
-		{"invalid status", strings.Replace(fixture, "suspended", "private-value", 1)},
-		{"missing status", strings.Replace(fixture, "    status: suspended\n", "", 1)},
-		{"unknown key", strings.Replace(fixture, "status: suspended", "private-value: suspended", 1)},
+		{"invalid status", strings.Replace(fixture, "CUSTOMER_STATUS_SUSPENDED", "private-value", 1)},
+		{"missing status", strings.Replace(fixture, "              status: CUSTOMER_STATUS_SUSPENDED\n", "", 1)},
+		{"unknown key", strings.Replace(fixture, "status: CUSTOMER_STATUS_SUSPENDED", "private-value: CUSTOMER_STATUS_SUSPENDED", 1)},
 		{"extra document", fixture + "\n---\n{}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -160,7 +161,6 @@ func TestEveryFakeFactoryRejectsDisallowedRuntimeDirectly(t *testing.T) {
 			cfg.External.Notification.Provider = "fake"
 			cfg.External.FinancialCore.Provider = "fake"
 			cfg.External.FinancialCore.MerchantSettlement.Provider = "fake"
-			cfg.External.BotMessaging.Fake.Enabled = true
 
 			_, _, err := cfg.NewExternalMerchantClients(nil, nil)
 			requireFakeRejection(t, err, env)
@@ -171,8 +171,6 @@ func TestEveryFakeFactoryRejectsDisallowedRuntimeDirectly(t *testing.T) {
 			_, err = cfg.NewExternalFinancialCoreFake(nil)
 			requireFakeRejection(t, err, env)
 			_, _, err = cfg.NewExternalMerchantSettlementClient(nil, nil, nil)
-			requireFakeRejection(t, err, env)
-			_, err = cfg.NewExternalBotMessagingManager(nil, nil)
 			requireFakeRejection(t, err, env)
 		})
 	}

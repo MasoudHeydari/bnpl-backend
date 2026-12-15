@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
-	notificationfake "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/fake"
+	notificationfake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification/fake"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	tracenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
@@ -32,12 +33,14 @@ func TestE2E_FakeProviderHostedCheckoutOTP(t *testing.T) {
 	// Build the actual fake through the configuration factory, then bind it to
 	// the existing checkout harness and PostgreSQL challenge store.
 	clk := &adapterclock.Fixed{Location: time.UTC}
+	fixtures, err := filepath.Abs("../../configs/fakes/notification.yaml")
+	require.NoError(t, err)
 	cfg := config.Config{
 		Runtime: config.Runtime{Environment: "test"},
 		External: config.External{
 			Notification: config.ExternalNotification{
 				Provider: "fake",
-				Fake:     config.ExternalNotificationFake{Outcome: "accepted"},
+				Fake:     config.ExternalFake{FixturesFile: fixtures},
 			},
 		},
 	}

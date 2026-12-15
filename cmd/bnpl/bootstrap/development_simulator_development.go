@@ -9,8 +9,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/parstis/bnpl-backend/pkg/adapter/external/financialcorefake"
-	notificationfake "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/fake"
+	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
+	notificationfake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification/fake"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/devcontrol"
 )
 

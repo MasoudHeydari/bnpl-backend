@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/merchant/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"

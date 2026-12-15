@@ -169,6 +169,7 @@ proto: mkdir-gen
 .PHONY: mock
 mock:
 	@mockery
+	@mockery --config .mockery.production.yaml
 
 .PHONY: swagger
 swagger:

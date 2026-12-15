@@ -1,7 +1,20 @@
-organizations:
-  - external_organization_id: "9750022e-c104-4d85-8fd1-9e693ae2d035"
-    legal_name: Synthetic Reference Organization
-    display_name: Synthetic Reference Organization
-    registration_id: TEST-INDEPENDENT-ORG
-    status: ACTIVE
-    aggregate_version: 2
+# Synthetic Development/Test replies; never evidence of a real identity or legal authority.
+version: 1
+services:
+  parstis.identity.organization.v1.OrganizationService:
+    methods:
+      GetOrganization:
+        rules:
+          - match:
+              organization_id: 9750022e-c104-4d85-8fd1-9e693ae2d035
+            response:
+              organization_id: 9750022e-c104-4d85-8fd1-9e693ae2d035
+              legal_name: Synthetic Reference Organization
+              display_name: Synthetic Reference Organization
+              registration_id: TEST-INDEPENDENT-ORG
+              status: ORGANIZATION_STATUS_ACTIVE
+              aggregate_version: 2
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome

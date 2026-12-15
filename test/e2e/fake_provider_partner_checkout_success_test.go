@@ -14,8 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/parstis/bnpl-backend/pkg/adapter/external/financialcorefake"
-	notificationfake "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/fake"
+	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
+	notificationfake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification/fake"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/event/checkoutlifecycle"

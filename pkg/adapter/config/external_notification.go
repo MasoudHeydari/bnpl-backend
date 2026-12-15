@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	notificationext "github.com/parstis/bnpl-backend/pkg/adapter/external/notification"
-	notificationgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/grpc"
-	notificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/noop"
+	notificationext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification"
+	notificationgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification/grpc"
+	notificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -24,8 +24,8 @@ import (
 // ExternalNotification configures the Notification Service integration used by
 // hosted external checkout OTP submission.
 type ExternalNotification struct {
-	// Fake configures the local submission outcome when provider is fake.
-	Fake ExternalNotificationFake `yaml:"fake"`
+	// Fake selects the descriptor-validated development reply configuration.
+	Fake ExternalFake `yaml:"fake"`
 
 	// Provider selects the Notification Service client implementation.
 	Provider string `yaml:"provider"`
@@ -35,11 +35,6 @@ type ExternalNotification struct {
 
 	// GRPC configures the Notification Service gRPC client.
 	GRPC ExternalNotificationGRPC `yaml:"grpc"`
-}
-
-// ExternalNotificationFake holds the local submission outcome.
-type ExternalNotificationFake struct {
-	Outcome string `yaml:"outcome"`
 }
 
 // ExternalNotificationNoop holds noop provider settings.
@@ -90,12 +85,12 @@ func (c *Config) NewExternalNotificationClient(
 	options ...grpc.DialOption,
 ) (extnotification.Submitter, io.Closer, error) {
 	if c.External.Notification.Provider == string(notificationext.FakeProvider) {
-		err := c.requireFakeRuntime()
+		path, err := c.externalFakePath(c.External.Notification.Fake)
 		if err != nil {
 			return nil, nil, err
 		}
 
-		return newNotificationFake(clk, c.External.Notification.Fake.Outcome)
+		return newNotificationFake(path, clk)
 	}
 
 	return c.External.Notification.newClient(breaker, logger, options...)
@@ -173,7 +168,7 @@ func (e ExternalNotification) validate(env model.RuntimeEnvironment) error {
 
 	switch provider {
 	case notificationext.FakeProvider:
-		return validateFakeRuntime(env)
+		return e.Fake.validate(env)
 
 	case notificationext.NoopProvider:
 		if isProductionMode(env) {

@@ -6,13 +6,18 @@ binary alone does not grant permission to use a fake. The factories reject
 fake in staging or production even if a caller bypasses the YAML loader.
 Production builds do not link the configurable fake adapters.
 
-- `grpc`: the configured external service and its existing contract.
-- `noop`: integration disabled. Customer, Notification and Checkout no longer
-  fabricate a resolved customer, accepted delivery, or financial reference.
-- `fake`: adapter-level, test-only reference fixtures and simulated external
-  state. Existing application logic still authorizes, validates, and persists
-  the resulting operations. No workspace header, terminal credential, OTP,
-  credit approval, or agreement is synthesized by a reference provider.
+- Organization-owned adapters live at `pkg/adapter/external/services`.
+  `grpc` calls the actual contract, `noop` fails closed when disabled, and
+  `fake` is available only in the Development composition. Financial Core's
+  focused ports remain separate under `services/financialcore`.
+- Third-party integrations live under `pkg/adapter/external/thirdparty`.
+  Bot Messaging retains its Manager, Telegram, Bale and Noop. Its former
+  runtime fake is now only an isolated test double.
+- Infrastructure keeps named real adapters and meaningful Noop implementations.
+  Core interfaces do not depend on these runtime choices. Mockery doubles live
+  in `pkg/core/mock` and are tested independently.
+- No reference provider bypasses authorization or synthesizes workspace
+  headers, terminal credentials, credit approvals or acceptance of agreements.
 
 ## Configure an isolated run
 
@@ -21,28 +26,27 @@ simulation. Load your normal local infrastructure settings and supply the
 following overrides in the isolated process. Fixture paths supplied to the
 runtime YAML are relative to that YAML's location unless absolute.
 Programmatic factories require absolute paths if no YAML was loaded.
+For an isolated container, explicitly mount the selected synthetic fixtures
+read-only. The Production runtime image does not include `configs/fakes`.
 
 ```dotenv
 APP_ENVIRONMENT=development
 EXTERNAL_CUSTOMER_PROVIDER=fake
-EXTERNAL_CUSTOMER_FAKE_FIXTURES_FILE=../test/e2e/testdata/fake_providers/customers.yaml
+EXTERNAL_CUSTOMER_FAKE_FIXTURES_FILE=fakes/customer.yaml
 EXTERNAL_MERCHANT_PROVIDER=fake
-EXTERNAL_MERCHANT_FAKE_FIXTURES_FILE=../test/e2e/testdata/fake_providers/merchants.yaml
+EXTERNAL_MERCHANT_FAKE_FIXTURES_FILE=fakes/merchant.yaml
 EXTERNAL_IDENTITY_ORGANIZATION_PROVIDER=fake
-EXTERNAL_IDENTITY_ORGANIZATION_FAKE_FIXTURES_FILE=../pkg/adapter/config/testdata/externalfake/organizations.yaml
+EXTERNAL_IDENTITY_ORGANIZATION_FAKE_FIXTURES_FILE=fakes/identityorg.yaml
 EXTERNAL_CREDIT_ASSESSMENT_PROVIDER=fake
-EXTERNAL_CREDIT_ASSESSMENT_FAKE_FIXTURES_FILE=../test/e2e/testdata/fake_providers/credit_assessment.yaml
+EXTERNAL_CREDIT_ASSESSMENT_FAKE_FIXTURES_FILE=fakes/credit-assessment.yaml
 EXTERNAL_FINANCIAL_CORE_PROVIDER=fake
 EXTERNAL_FINANCIAL_CORE_FAKE_PAYMENT_BASE_URL=http://127.0.0.1:8080/fake-payment
-EXTERNAL_FINANCIAL_CORE_FAKE_CHECKOUT_OUTCOME=pending
-EXTERNAL_FINANCIAL_CORE_FAKE_COLLECTION_OUTCOME=requires_customer_action
+EXTERNAL_FINANCIAL_CORE_FAKE_FIXTURES_FILE=fakes/financial-core.yaml
 EXTERNAL_FINANCIAL_CORE_FAKE_CANCELLATION_OUTCOME=rejected
 EXTERNAL_FINANCIAL_CORE_MERCHANT_SETTLEMENT_PROVIDER=fake
-EXTERNAL_FINANCIAL_CORE_MERCHANT_SETTLEMENT_FAKE_OUTCOME=accepted
 EXTERNAL_NOTIFICATION_PROVIDER=fake
-EXTERNAL_NOTIFICATION_FAKE_OUTCOME=accepted
-EXTERNAL_BOT_MESSAGING_FAKE_ENABLED=true
-EXTERNAL_BOT_MESSAGING_NOOP_ENABLED=false
+EXTERNAL_NOTIFICATION_FAKE_FIXTURES_FILE=fakes/notification.yaml
+EXTERNAL_BOT_MESSAGING_NOOP_ENABLED=true
 EXTERNAL_BOT_MESSAGING_TELEGRAM_ENABLED=false
 EXTERNAL_BOT_MESSAGING_BALE_ENABLED=false
 ```
@@ -63,23 +67,58 @@ Use `make build-development` and the existing host entrypoint
 reuse a broker or database reached by non-test consumers. Without the optional
 control listener, the fake payment base URL is only a synthetic redirect address.
 
+## Contract-driven replies
+
+The existing Customer sample illustrates the supported shape. A rule matches
+only the supplied fields, all of which must agree. Each RPC needs an
+`otherwise` reply, overlapping rules are rejected, and gRPC errors may carry
+valid protobuf details. Startup verifies field names, types and descriptors.
+Read the complete examples in `configs/fakes`. A condensed rule from the
+Customer configuration looks like this:
+
+```yaml
+version: 1
+services:
+  parstis.customer.reference.v1.CustomerReferenceService:
+    methods:
+      ResolveCustomerByMobile:
+        rules:
+          - match: {mobile_number: "+989120000003"}
+            error: {code: UNAVAILABLE, message: Synthetic availability failure}
+        otherwise:
+          error: {code: NOT_FOUND, message: Synthetic customer not found}
+      GetCustomer:
+        otherwise:
+          error: {code: NOT_FOUND, message: Synthetic customer not found}
+```
+
+Add each new owned RPC to its sample with an explicit fallback. The
+descriptor coverage test checks source/descriptor drift, sample coverage,
+and explicitly classifies Gateway Workspace and unconsumed Merchant
+Participation contracts. Credit Assessment retains strict typed fixtures
+because no actual gRPC contract is available. Installment repayment retains
+its event path; the separate, unconsumed session port and Contract
+Cancellation fail closed under the gRPC provider rather than inventing a
+session or result. No placeholder protobuf was added.
+
 ## Scenarios and controls
 
 - Customer fixtures explicitly bind E.164 mobile, typed CRS ID, national code,
-  and active/suspended state. Set `outcome: unavailable` for a sanitized
-  dependency-failure scenario. For mobile reassignment use a second startup
+  and active/suspended state. Use a matching RPC rule with
+  `error.code: UNAVAILABLE` for an explicit failure. For mobile reassignment use a second startup
   snapshot. Two customer IDs can share one national code without becoming the
   same CRS account.
-- Merchant fixture entries group Merchant, Outlet and legal evidence; legal
-  subject, versions, event times and ownership must agree. Fixture data stops at
+- Merchant fixtures are keyed by actual RPC and exact request fields. Related
+  Merchant/Outlet/legal entries must agree on ownership and versions. Fixture data stops at
   the Merchant boundary. Request, approve and provision through existing BNPL
   workflows with the appropriate independently authenticated actors.
 - Credit Assessment supports fresh, empty and stale signals, dependency errors
   and timeouts. Core credit policies remain responsible for decisions; the
   current assessment preview does not use this fake to grant credit.
 - Financial Core keeps idempotency receipts and authoritative snapshots in
-  memory; use explicit outcomes for success or failure. Default outcome does
-  not mark any payment paid. The process-local test harness may transition
+  memory. The covered RPCs choose bounded simulations or typed errors from
+  `fakes/financial-core.yaml`; references never come from fixed YAML success
+  payloads for stateful operations. Default checkout is pending. The process-local test harness may transition
   checkout and collection using the adapter's outcome controls. Collection
   provider success does not imply ledger posting. The checkout return link is
   not proof of settlement. Verify using the real BNPL payment observer or
@@ -89,12 +128,11 @@ control listener, the fake payment base URL is only a synthetic redirect address
   process-local adapter only. Use its actual OTP with the normal verifier.
   There is no external dispatch or OTP logging in the fake. The protected
   loopback control described below can retrieve the same OTP once.
-- Bot tests inject an inbound message through the existing Manager and can
-  drain sent messages from the process-local adapter. No external Telegram or
-  Bale account is used when the fake is enabled.
+- Bot tests inject an inbound message through the Manager using an isolated
+  test double. There is no runtime switch for this double.
 
-Stopping the process discards fake financial state, notification messages and
-bot queues. Do not restart between a committed fake payment and reconciliation
+Stopping the process discards fake financial state and captured test
+notification messages. Do not restart between a committed fake payment and reconciliation
 unless the scenario is testing lost fake state. Restore existing provider and
 bot enable settings to switch back to real services; never carry test receipts
 to production.
@@ -158,8 +196,8 @@ set +x
 export BNPL_DEV_CONTROL_LISTEN=127.0.0.1:19081
 export BNPL_DEV_CONTROL_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 export EXTERNAL_FINANCIAL_CORE_PROVIDER=fake EXTERNAL_NOTIFICATION_PROVIDER=fake
-export EXTERNAL_NOTIFICATION_FAKE_OUTCOME=accepted
-export EXTERNAL_FINANCIAL_CORE_FAKE_CHECKOUT_OUTCOME=pending
+export EXTERNAL_NOTIFICATION_FAKE_FIXTURES_FILE="$PWD/configs/fakes/notification.yaml"
+export EXTERNAL_FINANCIAL_CORE_FAKE_FIXTURES_FILE="$PWD/configs/fakes/financial-core.yaml"
 export MESSAGING_PROVIDER=kafka
 # Set the normal KAFKA_* values to the sandbox broker and matching payment-results topic.
 # Build and start the Development binary with the private runtime configuration.

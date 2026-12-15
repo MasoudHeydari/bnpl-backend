@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	identityorgext "github.com/parstis/bnpl-backend/pkg/adapter/external/identityorg"
-	identityorggrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/identityorg/grpc"
-	identityorgnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/identityorg/noop"
+	identityorgext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/identityorg"
+	identityorggrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/identityorg/grpc"
+	identityorgnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/identityorg/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	"github.com/parstis/bnpl-backend/pkg/core/external/identityorg"

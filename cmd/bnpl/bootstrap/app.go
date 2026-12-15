@@ -8,7 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/invariants"
-	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
+	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs"
 	corebotmessage "github.com/parstis/bnpl-backend/pkg/core/external/botmessage"

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
-	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
-	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment"
+	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/creditassessment"
+	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment"
 	adaptercache "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/cache"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/circuitbreaker"
 	adaptererrorreporting "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/errorreporting"
@@ -1035,23 +1035,15 @@ func (e External) validate(environment string, httpClient HTTPClient) error {
 		return err
 	}
 
-	if err := e.BotMessaging.validate(httpClient, env); err != nil {
+	if err := e.BotMessaging.validate(httpClient); err != nil {
 		return err
 	}
 
 	return nil
 }
 
-func (e ExternalBotMessaging) validate(httpClient HTTPClient, env model.RuntimeEnvironment) error {
+func (e ExternalBotMessaging) validate(httpClient HTTPClient) error {
 	const op = "config.ExternalBotMessaging.validate"
-
-	if e.Fake.Enabled {
-		if e.Noop.Enabled || e.Bale.Enabled || e.Telegram.Enabled {
-			return fmt.Errorf("%s: fake bot cannot be mixed with other bot integrations", op)
-		}
-
-		return validateFakeRuntime(env)
-	}
 
 	realProviders := 0
 	if e.Telegram.Enabled {
@@ -1177,7 +1169,7 @@ func (e ExternalFinancialCore) validate(env model.RuntimeEnvironment) error {
 
 	switch provider {
 	case checkoutpaymentext.FakeProvider:
-		if err := validateFakeRuntime(env); err != nil {
+		if err := (ExternalFake{FixturesFile: e.Fake.FixturesFile}).validate(env); err != nil {
 			return err
 		}
 

@@ -21,6 +21,8 @@ mkdir "$tmp/certs"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=fixture.invalid \
   -keyout "$tmp/certs/tls.key" -out "$tmp/certs/tls.crt" >/dev/null 2>&1
 chmod 644 "$tmp/certs/tls.key" "$tmp/certs/tls.crt"
+cp "$tmp/certs/tls.crt" "$tmp/certs/api.bnpl.test.pem"
+cp "$tmp/certs/tls.key" "$tmp/certs/api.bnpl.test-key.pem"
 docker run --rm --pull never --network none --entrypoint envoy \
   -v "$tmp/envoy.yaml:/fixture.yaml:ro" \
   -v "$tmp/certs:/etc/envoy/certs:ro" \

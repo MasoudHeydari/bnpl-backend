@@ -1,0 +1,61 @@
+# Synthetic Development/Test replies; never evidence of a real identity or legal authority.
+version: 1
+services:
+  parstis.customer.reference.v1.CustomerReferenceService:
+    methods:
+      ResolveCustomerByMobile:
+        rules:
+          - match:
+              mobile_number: "+989120000001"
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000001
+              status: CUSTOMER_STATUS_ACTIVE
+              national_code: "1000000014"
+          - match:
+              mobile_number: "+989120000002"
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000002
+              status: CUSTOMER_STATUS_ACTIVE
+              national_code: "1000000028"
+          - match:
+              mobile_number: "+989120000003"
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000003
+              status: CUSTOMER_STATUS_ACTIVE
+              national_code: "1000000036"
+          - match:
+              mobile_number: "+989120000004"
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000004
+              status: CUSTOMER_STATUS_ACTIVE
+              national_code: "1000000044"
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+      GetCustomer:
+        rules:
+          - match:
+              customer_id: 8a000001-0000-4000-8000-000000000001
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000001
+              status: CUSTOMER_STATUS_ACTIVE
+          - match:
+              customer_id: 8a000001-0000-4000-8000-000000000002
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000002
+              status: CUSTOMER_STATUS_ACTIVE
+          - match:
+              customer_id: 8a000001-0000-4000-8000-000000000003
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000003
+              status: CUSTOMER_STATUS_ACTIVE
+          - match:
+              customer_id: 8a000001-0000-4000-8000-000000000004
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000004
+              status: CUSTOMER_STATUS_ACTIVE
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome

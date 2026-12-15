@@ -8,9 +8,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	checkoutpaymentgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment/grpc"
-	merchantsettlementgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/merchantsettlement/grpc"
-	merchantsettlementnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchantsettlement/noop"
+	checkoutpaymentgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment/grpc"
+	merchantsettlementgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/merchantsettlement/grpc"
+	merchantsettlementnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/merchantsettlement/noop"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
@@ -38,8 +38,6 @@ const (
 type ExternalFinancialCoreMerchantSettlement struct {
 	// Provider is noop (default), grpc, or development-only fake.
 	Provider string `yaml:"provider"`
-	// FakeOutcome controls the development-only settlement result.
-	FakeOutcome string `yaml:"fake_outcome"`
 }
 
 func (m ExternalFinancialCoreMerchantSettlement) provider() string {
@@ -99,12 +97,12 @@ func (c *Config) NewExternalMerchantSettlementClient(
 	}
 
 	if financialCore.MerchantSettlement.provider() == MerchantSettlementFakeProvider {
-		err := c.requireFakeRuntime()
+		path, err := c.externalFakePath(ExternalFake{FixturesFile: financialCore.Fake.FixturesFile})
 		if err != nil {
 			return nil, nil, err
 		}
 
-		client, err := newMerchantSettlementFake(clk, financialCore.MerchantSettlement.FakeOutcome, entitlements)
+		client, err := newMerchantSettlementFake(clk, entitlements, path)
 
 		return client, nil, err
 	}

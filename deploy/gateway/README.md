@@ -1,6 +1,6 @@
 # BNPL Envoy configuration
 
-BNPL renders the Hamravesh configuration in this repository. Local Envoy is a separate, manually maintained development configuration. The generator does not read or write Local's YAML, certificates, settings or credentials.
+BNPL renders Hamravesh and Local from one canonical behavior manifest. Local uses a narrow deployment overlay for listener addresses, TLS paths, private upstream endpoints, browser origins and short-link authority. It does not import environment secrets or synthesize workspace authorization.
 
 The external platform-infra renderer remains authoritative for platform-owned snapshots. This repository owns only the Hamravesh artifact it generates here; changing which repository supplies shared environments requires Gateway/Infrastructure coordination.
 
@@ -20,12 +20,14 @@ To change a route or JWT rule, edit its owner's fragment and keep specific match
 | Command | Effect |
 | --- | --- |
 | make -C deploy/gateway render | Render Hamravesh only; render-hamravesh is explicit alias. |
-| make -C deploy/gateway check | Fail without writing if the checked-in artifact has drifted. |
+| make -C deploy/gateway render-local | Render Local with the deployment overlay. |
+| make -C deploy/gateway check | Fail without writing if either checked-in artifact has drifted. |
 | make -C deploy/gateway test | Run renderer tests. |
 | make -C deploy/gateway validate | Check drift, then run isolated Envoy 1.40.2 validation with disposable TLS and test-only substitution. |
+| make -C deploy/gateway validate-local | Validate the Local template in the same no-network fixture. |
 | make -C deploy/gateway validate CONFIG=/absolute/path/to/old/envoy.yaml | Validate the prior Hamravesh template as well, using the same isolation. |
 | make -C deploy/gateway/hamravesh image | Render first, then build using the original image, certificate requirements and tags. |
 
-The only generated artifact is hamravesh/envoy/envoy.yaml. Do not edit it manually. An explicit docker build consumes the checked-in generated artifact; run check or use the Make target. Push targets do not render, build or deploy. The runtime image does not include Go or rendering dependencies. Local Compose and image workflows continue using local/envoy/config.yaml exactly as before.
+Both hamravesh/envoy/envoy.yaml and local/envoy/config.yaml are generated. Do not edit either manually. An explicit docker build consumes the checked-in generated artifact; run check or use the Make target. Push targets do not render, build or deploy. The runtime image does not include Go or rendering dependencies. Local Compose uses the generated Local template in its image and substitutes only deployment proof and JWT values supplied at runtime.
 
 To compare a refactor, capture the original from the intended Git revision and resolve its file hash. Parse both complete YAML documents, recursively require identical keys and typed scalars, and compare every sequence in order. No fields are excluded, including inline Lua, regexes, header values, CORS, retry rules and TLS paths. Mapping order and comments do not affect equality; separately preserve useful source comments. Then validate both artifacts with the same Envoy image and run the same synthetic gateway/upstream fixtures against both. Keep logs free of credentials when recording comparison evidence.

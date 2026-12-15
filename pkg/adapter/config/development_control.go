@@ -6,8 +6,8 @@ import (
 	"net/netip"
 	"strings"
 
-	checkoutpayment "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
-	notification "github.com/parstis/bnpl-backend/pkg/adapter/external/notification"
+	checkoutpayment "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment"
+	notification "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification"
 	adaptermessaging "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )

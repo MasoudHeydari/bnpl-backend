@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/merchant/noop"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"

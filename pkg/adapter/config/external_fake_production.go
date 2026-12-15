@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 
-	botmessageadapter "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/external/creditassessment"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
@@ -34,18 +33,14 @@ func newCreditAssessmentFake(_ string, _ clock.Clock) (creditassessment.Client, 
 	return nil, errFakeProviderNotCompiled
 }
 
-func newBotMessagingFake() (*botmessageadapter.Manager, error) {
-	return nil, errFakeProviderNotCompiled
-}
-
-func newNotificationFake(_ clock.Clock, _ string) (notification.Submitter, io.Closer, error) {
+func newNotificationFake(_ string, _ clock.Clock) (notification.Submitter, io.Closer, error) {
 	return nil, nil, errFakeProviderNotCompiled
 }
 
-func newFinancialCoreFake(_ ExternalFinancialCoreFake, _ clock.Clock) (FinancialCoreFakeClient, error) {
+func newFinancialCoreFake(_ ExternalFinancialCoreFake, _ clock.Clock, _, _ string) (FinancialCoreFakeClient, error) {
 	return nil, errFakeProviderNotCompiled
 }
 
-func newMerchantSettlementFake(clk clock.Clock, outcome string, entitlements FakeSettlementEntitlements) (merchantsettlement.Client, error) {
+func newMerchantSettlementFake(_ clock.Clock, _ FakeSettlementEntitlements, _ string) (merchantsettlement.Client, error) {
 	return nil, errFakeProviderNotCompiled
 }

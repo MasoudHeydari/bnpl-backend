@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
-	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/customer"
+	customerext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/customer"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 

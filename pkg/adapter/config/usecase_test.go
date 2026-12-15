@@ -10,7 +10,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditallocationrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditownerrp"
-	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant/noop"
+	merchantnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/merchant/noop"
 	sha256fingerprint "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/sha256"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	metricsnoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/metrics/noop"

@@ -9,19 +9,18 @@ import (
 
 	"google.golang.org/grpc"
 
-	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
-	botmessagebale "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage/bale"
-	botmessagenoop "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage/noop"
-	botmessagetelegram "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage/telegram"
-	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment"
-	checkoutpaymentgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment/grpc"
-	checkoutpaymentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/checkoutpayment/noop"
-	contractcancellationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/contractcancellation/noop"
-	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment"
-	"github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment/creditbureau"
-	creditassessmentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/creditassessment/noop"
-	installmentpaymentgrpccompat "github.com/parstis/bnpl-backend/pkg/adapter/external/installmentpayment/grpccompat"
-	installmentpaymentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/installmentpayment/noop"
+	creditassessmentext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/creditassessment"
+	"github.com/parstis/bnpl-backend/pkg/adapter/external/services/creditassessment/creditbureau"
+	creditassessmentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/creditassessment/noop"
+	checkoutpaymentext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment"
+	checkoutpaymentgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment/grpc"
+	checkoutpaymentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/checkoutpayment/noop"
+	contractcancellationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/contractcancellation/noop"
+	installmentpaymentnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/installmentpayment/noop"
+	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage"
+	botmessagebale "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage/bale"
+	botmessagenoop "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage/noop"
+	botmessagetelegram "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage/telegram"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
 	coreclock "github.com/parstis/bnpl-backend/pkg/core/clock"
@@ -67,9 +66,6 @@ type External struct {
 // be enabled at the same time; the resulting manager listens to both and routes
 // outbound messages by Destination.IntegrationID.
 type ExternalBotMessaging struct {
-	// Fake enables the development-only in-memory bot integration.
-	Fake ExternalBotMessagingFake `yaml:"fake"`
-
 	// Noop configures the disabled/local bot messaging provider.
 	Noop ExternalBotMessagingNoop `yaml:"noop"`
 
@@ -78,11 +74,6 @@ type ExternalBotMessaging struct {
 
 	// Bale configures Bale Bot API integration.
 	Bale ExternalBotMessagingBale `yaml:"bale"`
-}
-
-// ExternalBotMessagingFake holds the development bot toggle.
-type ExternalBotMessagingFake struct {
-	Enabled bool `yaml:"enabled"`
 }
 
 // ExternalBotMessagingNoop holds noop provider settings.
@@ -260,11 +251,10 @@ type ExternalFinancialCore struct {
 	MerchantSettlement ExternalFinancialCoreMerchantSettlement `yaml:"merchant_settlement"`
 }
 
-// ExternalFinancialCoreFake controls outcomes for a development simulation.
+// ExternalFinancialCoreFake selects Development rules and local session settings.
 type ExternalFinancialCoreFake struct {
 	PaymentBaseURL      string        `yaml:"payment_base_url"`
-	CheckoutOutcome     string        `yaml:"checkout_outcome"`
-	CollectionOutcome   string        `yaml:"collection_outcome"`
+	FixturesFile        string        `yaml:"fixtures_file"`
 	CancellationOutcome string        `yaml:"cancellation_outcome"`
 	InstallmentTTL      time.Duration `yaml:"installment_ttl"`
 }
@@ -383,20 +373,17 @@ func (e ExternalFinancialCore) newGRPCExternalCheckoutPaymentClient(
 
 func (e ExternalFinancialCore) newExternalInstallmentPaymentClient(
 	_ circuitbreaker.CircuitBreaker,
-	clk coreclock.Clock,
+	_ coreclock.Clock,
 ) (extinstallmentpayment.Client, error) {
 	const op = "config.ExternalFinancialCore.newExternalInstallmentPaymentClient"
 
 	provider := checkoutpaymentext.Provider(e.Provider)
 
 	switch provider {
-	case checkoutpaymentext.NoopProvider:
+	case checkoutpaymentext.NoopProvider, checkoutpaymentext.GRPCProvider:
+		// Repayment uses the existing event flow. There is no dedicated
+		// installment session RPC, so this unused port must not invent one.
 		return installmentpaymentnoop.New(), nil
-
-	case checkoutpaymentext.GRPCProvider:
-		// The production repayment path is event-driven. Keep the existing
-		// gRPC-configured compatibility behavior until the upstream RPC is available.
-		return installmentpaymentgrpccompat.New(clk)
 
 	default:
 		return nil, fmt.Errorf("%s: unsupported external financial core provider: %q", op, e.Provider)

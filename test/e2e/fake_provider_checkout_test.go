@@ -21,7 +21,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
-	"github.com/parstis/bnpl-backend/pkg/adapter/external/financialcorefake"
+	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
 	tracenoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
@@ -57,12 +57,12 @@ func configureFakeProviderPayment(t *testing.T, root string, cfg *config.Config)
 	)
 	cfg.External.FinancialCore.Provider = "fake"
 	cfg.External.FinancialCore.Fake = config.ExternalFinancialCoreFake{
-		CheckoutOutcome: "pending",
-		PaymentBaseURL:  "http://127.0.0.1:19081",
-		InstallmentTTL:  15 * time.Minute,
+		FixturesFile:   filepath.Join(root, "configs", "fakes", "financial-core.yaml"),
+		PaymentBaseURL: "http://127.0.0.1:19081",
+		InstallmentTTL: 15 * time.Minute,
 	}
 	cfg.External.Notification.Provider = "fake"
-	cfg.External.Notification.Fake.Outcome = "accepted"
+	cfg.External.Notification.Fake.FixturesFile = filepath.Join(root, "configs", "fakes", "notification.yaml")
 }
 
 type fakeProviderCheckoutFixture struct {

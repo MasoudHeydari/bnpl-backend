@@ -1,14 +1,49 @@
-customers:
-  - mobile_number: "+12025550101"
-    external_customer_id: "11111111-1111-4111-8111-111111111111"
-    national_code: "1000000014"
-    status: active
-  - mobile_number: "+12025550102"
-    external_customer_id: "22222222-2222-4222-8222-222222222222"
-    national_code: "1000000014"
-    status: suspended
-  - mobile_number: "+12025550104"
-    external_customer_id: "44444444-4444-4444-8444-444444444444"
-    national_code: "1000000030"
-    status: active
-    outcome: unavailable
+# Synthetic Development/Test replies; never evidence of a real identity or legal authority.
+version: 1
+services:
+  parstis.customer.reference.v1.CustomerReferenceService:
+    methods:
+      ResolveCustomerByMobile:
+        rules:
+          - match:
+              mobile_number: "+12025550101"
+            response:
+              customer_id: 11111111-1111-4111-8111-111111111111
+              status: CUSTOMER_STATUS_ACTIVE
+              national_code: "1000000014"
+          - match:
+              mobile_number: "+12025550102"
+            response:
+              customer_id: 22222222-2222-4222-8222-222222222222
+              status: CUSTOMER_STATUS_SUSPENDED
+              national_code: "1000000014"
+          - match:
+              mobile_number: "+12025550104"
+            error:
+              code: UNAVAILABLE
+              message: Synthetic reference outcome
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+      GetCustomer:
+        rules:
+          - match:
+              customer_id: 11111111-1111-4111-8111-111111111111
+            response:
+              customer_id: 11111111-1111-4111-8111-111111111111
+              status: CUSTOMER_STATUS_ACTIVE
+          - match:
+              customer_id: 22222222-2222-4222-8222-222222222222
+            response:
+              customer_id: 22222222-2222-4222-8222-222222222222
+              status: CUSTOMER_STATUS_SUSPENDED
+          - match:
+              customer_id: 44444444-4444-4444-8444-444444444444
+            error:
+              code: UNAVAILABLE
+              message: Synthetic reference outcome
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome

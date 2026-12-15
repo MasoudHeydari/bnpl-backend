@@ -1,7 +1,20 @@
-organizations:
-  - external_organization_id: "33333333-3333-4333-8333-333333333333"
-    legal_name: "Synthetic Organization One"
-    display_name: "Test Organization"
-    registration_id: "TEST-ORGANIZATION-1"
-    status: ACTIVE
-    aggregate_version: 2
+# Synthetic Development/Test replies; never evidence of a real identity or legal authority.
+version: 1
+services:
+  parstis.identity.organization.v1.OrganizationService:
+    methods:
+      GetOrganization:
+        rules:
+          - match:
+              organization_id: 33333333-3333-4333-8333-333333333333
+            response:
+              organization_id: 33333333-3333-4333-8333-333333333333
+              legal_name: Synthetic Organization One
+              display_name: Test Organization
+              registration_id: TEST-ORGANIZATION-1
+              status: ORGANIZATION_STATUS_ACTIVE
+              aggregate_version: 2
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome

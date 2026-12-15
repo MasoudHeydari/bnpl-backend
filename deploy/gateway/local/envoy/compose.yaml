@@ -11,12 +11,12 @@ services:
     volumes:
       - ./certs:/etc/envoy/certs:ro
 
-    command:
-      - envoy
-      - -c
-      - /etc/envoy/envoy.yaml
-      - --log-level
-      - ${ENVOY_LOG_LEVEL:-info}
+    environment:
+      ENVOY_LOG_LEVEL: ${ENVOY_LOG_LEVEL:-info}
+      GATEWAY_TRUST_PROOF: ${GATEWAY_TRUST_PROOF:?set the Local Gateway proof}
+      PAYMENT_LINK_RESOLVE_PROXY_PROOF: ${PAYMENT_LINK_RESOLVE_PROXY_PROOF:?set the Local BNPL Payment Link resolve proof}
+      IDENTITY_ACCESS_JWT_ISSUER: ${IDENTITY_ACCESS_JWT_ISSUER:-parstis-identity-local}
+      IDENTITY_ACCESS_JWT_AUDIENCE: ${IDENTITY_ACCESS_JWT_AUDIENCE:-parstis-services-local}
 
     # Envoy image has no wget; TCP to admin port is the portable ready signal.
     healthcheck:

@@ -1,18 +1,29 @@
 ROOT := ../..
 RENDER := cd $(ROOT) && go run ./deploy/gateway/tools/render
 HAMRAVESH_OUTPUT := deploy/gateway/hamravesh/envoy/envoy.yaml
+LOCAL_OUTPUT := deploy/gateway/local/envoy/config.yaml
 
-.PHONY: render render-hamravesh check test validate
+.PHONY: render render-hamravesh render-local check check-local test validate validate-local
 render: render-hamravesh
 
 render-hamravesh:
 	$(RENDER) -env hamravesh -out $(HAMRAVESH_OUTPUT)
 
+render-local:
+	$(RENDER) -env local -out $(LOCAL_OUTPUT)
+
 check:
 	$(RENDER) -check -env hamravesh -out $(HAMRAVESH_OUTPUT)
+	$(RENDER) -check -env local -out $(LOCAL_OUTPUT)
+
+check-local:
+	$(RENDER) -check -env local -out $(LOCAL_OUTPUT)
 
 test:
 	cd $(ROOT) && go test ./deploy/gateway/tools/render
 
 validate: check
 	bash tools/validate.sh "$(if $(CONFIG),$(CONFIG),hamravesh/envoy/envoy.yaml)"
+
+validate-local: check-local
+	bash tools/validate.sh "$(if $(CONFIG),$(CONFIG),local/envoy/config.yaml)"

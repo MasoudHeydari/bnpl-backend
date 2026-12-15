@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
-	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/merchant"
+	merchantext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/merchant"
 	adaptermessaging "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
