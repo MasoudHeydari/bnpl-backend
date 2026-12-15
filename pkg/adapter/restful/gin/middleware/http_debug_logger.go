@@ -17,7 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/spancontext"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -283,7 +283,7 @@ func HTTPDebugLogger(
 			ginErrors(c.Errors),
 		)
 
-		if id := adaptertrace.SpanID(request.Context()); id != "" {
+		if id := spancontext.SpanID(request.Context()); id != "" {
 			entry = entry.With("span_id", id)
 		}
 

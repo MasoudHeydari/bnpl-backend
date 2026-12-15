@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/spancontext"
 	coreclock "github.com/parstis/bnpl-backend/pkg/core/clock"
 	corehttpclient "github.com/parstis/bnpl-backend/pkg/core/httpclient"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
@@ -335,7 +335,7 @@ func (c *Client) requestLogger(ctx context.Context, req *http.Request) corelog.L
 		args = append(args, "trace_id", value)
 	}
 
-	if value := adaptertrace.SpanID(ctx); value != "" {
+	if value := spancontext.SpanID(ctx); value != "" {
 		args = append(args, "span_id", value)
 	}
 

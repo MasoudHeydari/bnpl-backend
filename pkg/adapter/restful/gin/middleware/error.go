@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/spancontext"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	coreerrorreporting "github.com/parstis/bnpl-backend/pkg/core/errorreporting"
@@ -179,7 +179,7 @@ func logServerError(
 		"error",
 		err,
 	)
-	if id := adaptertrace.SpanID(ctx); id != "" {
+	if id := spancontext.SpanID(ctx); id != "" {
 		entry = entry.With("span_id", id)
 	}
 	entry.Error(corelog.Msg("http request failed with server error"))

@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	oteltrace "go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 
 	coretrace "github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -50,16 +49,4 @@ func GRPCDialOptions(provider coretrace.Provider) []grpc.DialOption {
 		return p.GRPCDialOptions()
 	}
 	return nil
-}
-
-// SpanID returns the current real span ID, never a separately generated ID.
-func SpanID(ctx context.Context) string {
-	if ctx == nil {
-		return ""
-	}
-	sc := oteltrace.SpanContextFromContext(ctx)
-	if !sc.IsValid() {
-		return ""
-	}
-	return sc.SpanID().String()
 }

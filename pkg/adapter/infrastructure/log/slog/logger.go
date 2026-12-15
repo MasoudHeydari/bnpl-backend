@@ -7,7 +7,7 @@ import (
 	"os"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/field"
-	adaptertrace "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace"
+	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/spancontext"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 )
@@ -171,7 +171,7 @@ func (l *Slog) WithContext(ctx context.Context) corelog.Logger {
 
 	spanID := l.spanID
 	if bits&corrSpanBit == 0 {
-		if id := adaptertrace.SpanID(ctx); id != "" {
+		if id := spancontext.SpanID(ctx); id != "" {
 			spanID = id
 		}
 	}
