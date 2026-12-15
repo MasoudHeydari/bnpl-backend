@@ -138,32 +138,6 @@ function envoy_on_request(request_handle)
     end
   end
 
-  -- auth_mobile_number is Identity's canonical E.164 mobile claim.
-  -- Forwarded as x-auth-mobile-number for BNPL customer-credit routes
-  -- (ResolveCustomerByMobile → CRS customer_id). Required on
-  -- /api/vN/customer-credit/**; optional on other authenticated paths.
-  local mobile_number = non_empty_string(claims["auth_mobile_number"])
-  local require_mobile = customer_credit_path(headers:get(":path"))
-  if require_mobile and mobile_number == nil then
-    reject_invalid_principal(
-      request_handle,
-      "auth_mobile_number is required for customer credit"
-    )
-    return
-  end
-
-  if mobile_number ~= nil then
-    if string.match(mobile_number, "^%+[0-9]+$") == nil
-      or string.len(mobile_number) < 9
-      or string.len(mobile_number) > 16 then
-      reject_invalid_principal(
-        request_handle,
-        "auth_mobile_number must be canonical E.164"
-      )
-      return
-    end
-  end
-
   -- Gateway proof is added only after the verified JWT
   -- satisfies the canonical Identity principal contract.
   headers:replace(
@@ -232,12 +206,6 @@ function envoy_on_request(request_handle)
     headers,
     "x-auth-permissions",
     permissions
-  )
-
-  put_optional_string(
-    headers,
-    "x-auth-mobile-number",
-    mobile_number
   )
 end
 

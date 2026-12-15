@@ -1,11 +1,3 @@
-local function customer_credit_path(path)
-  local bare = string.match(path or "", "^[^?]*")
-  if bare == nil then
-    return false
-  end
-  return string.match(bare, "^/api/v%d+/customer%-credit") ~= nil
-end
-
 -- Access logs contain only fixed route labels, never request-derived suffixes.
 local access_log_exact_paths = {
   ["/healthz"] = true,

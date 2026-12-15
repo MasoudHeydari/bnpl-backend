@@ -1769,14 +1769,6 @@ static_resources:
                           -- Customer Reference Service using the authenticated mobile.
                           -- Header name stays in the x-auth-* family (gateway-injected
                           -- principal claim), not a client-supplied customer_* field.
-                          local function customer_credit_path(path)
-                            local bare = string.match(path or "", "^[^?]*")
-                            if bare == nil then
-                              return false
-                            end
-                            return string.match(bare, "^/api/v%d+/customer%-credit") ~= nil
-                          end
-
                           -- Access logs contain only fixed route labels, never request-derived suffixes.
                           local access_log_exact_paths = {
                             ["/healthz"] = true,
@@ -1957,32 +1949,6 @@ static_resources:
                               end
                             end
 
-                            -- auth_mobile_number is Identity's canonical E.164 mobile claim.
-                            -- Forwarded as x-auth-mobile-number for BNPL customer-credit routes
-                            -- (ResolveCustomerByMobile → CRS customer_id). Required on
-                            -- /api/vN/customer-credit/**; optional on other authenticated paths.
-                            local mobile_number = non_empty_string(claims["auth_mobile_number"])
-                            local require_mobile = customer_credit_path(headers:get(":path"))
-                            if require_mobile and mobile_number == nil then
-                              reject_invalid_principal(
-                                request_handle,
-                                "auth_mobile_number is required for customer credit"
-                              )
-                              return
-                            end
-
-                            if mobile_number ~= nil then
-                              if string.match(mobile_number, "^%+[0-9]+$") == nil
-                                or string.len(mobile_number) < 9
-                                or string.len(mobile_number) > 16 then
-                                reject_invalid_principal(
-                                  request_handle,
-                                  "auth_mobile_number must be canonical E.164"
-                                )
-                                return
-                              end
-                            end
-
                             -- Gateway proof is added only after the verified JWT
                             -- satisfies the canonical Identity principal contract.
                             headers:replace(
@@ -2051,12 +2017,6 @@ static_resources:
                               headers,
                               "x-auth-permissions",
                               permissions
-                            )
-
-                            put_optional_string(
-                              headers,
-                              "x-auth-mobile-number",
-                              mobile_number
                             )
                           end
 

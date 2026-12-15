@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -87,5 +88,19 @@ func TestLocalOverlayKeepsCanonicalSecurityAndRouteOrder(t *testing.T) {
 		cluster := byName(clusters, name)
 		require.Equal(t, "STATIC", field(cluster, "type").Value)
 		require.Empty(t, pick(cluster, "load_assignment", "endpoints").Content)
+	}
+}
+
+func TestRenderedGatewaysOnlyStripAuthMobileNumber(t *testing.T) {
+	for _, env := range []string{"local", "hamravesh"} {
+		t.Run(env, func(t *testing.T) {
+			cfg, err := render("../../config", env)
+			require.NoError(t, err)
+
+			text := strings.ToLower(string(cfg))
+			require.NotContains(t, text, "auth_mobile_number")
+			require.Equal(t, 1, strings.Count(text, "x-auth-mobile-number"))
+			require.Contains(t, text, `headers:remove("x-auth-mobile-number")`)
+		})
 	}
 }
