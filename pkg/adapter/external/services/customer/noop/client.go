@@ -9,6 +9,7 @@ import (
 )
 
 var _ extcustomer.Resolver = (*Client)(nil)
+var _ extcustomer.SubjectResolver = (*Client)(nil)
 
 // Client does not simulate or claim to perform Customer Reference operations.
 type Client struct{}
@@ -24,4 +25,12 @@ func (c *Client) ResolveByMobile(
 	_ extcustomer.ResolveByMobileInput,
 ) (extcustomer.ResolveByMobileOutput, error) {
 	return extcustomer.ResolveByMobileOutput{}, cerr.ExternalServiceUnavailable(errors.New("Customer Reference integration is disabled"))
+}
+
+// ResolveBySubject fails closed while the integration is disabled.
+func (c *Client) ResolveBySubject(
+	_ context.Context,
+	_ extcustomer.ResolveBySubjectInput,
+) (extcustomer.ResolveBySubjectOutput, error) {
+	return extcustomer.ResolveBySubjectOutput{}, cerr.ExternalServiceUnavailable(errors.New("customer reference integration is disabled"))
 }

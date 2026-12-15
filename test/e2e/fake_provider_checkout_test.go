@@ -232,7 +232,7 @@ func prepareFakeProviderCheckoutCreditWithPolicy(
 	admin := localFakeProviderActor()
 	reviewer := localFakeProviderActor()
 	customerAuth := localFakeProviderActor()
-	const mobile = fakeProviderCustomerMobile
+	customerAuth.SubjectID = model.SubjectID(uuid.MustParse("8b000001-0000-4000-8000-000000000001"))
 	const nationalCode = "1000000014"
 	externalCustomer, err := model.ParseExternalCustomerID("8a000001-0000-4000-8000-000000000001")
 	require.NoError(t, err)
@@ -253,7 +253,6 @@ func prepareFakeProviderCheckoutCreditWithPolicy(
 	// pre-activated credit or direct database write masks a wrong CRS binding.
 	input := customercredituc.AssignInitialLimitInput{
 		SubjectID:  customerAuth.SubjectID,
-		MobileE164: mobile,
 		CreditKind: model.PayInInstallmentsCreditKind,
 	}
 	first, err := app.UseCases.CustomerCredit.AssignInitialLimit(ctx, input)
@@ -342,7 +341,7 @@ func prepareFakeProviderCheckoutCreditWithPolicy(
 	eligibilities, err := app.UseCases.CreditAllocation.PutEligibility(
 		ctx,
 		uuid.New(),
-		creditallocationuc.EligibilityInput{NationalCode: nationalCode, MobileE164: mobile},
+		creditallocationuc.EligibilityInput{NationalCode: nationalCode},
 		admin.SubjectID.String(),
 	)
 	require.NoError(t, err)

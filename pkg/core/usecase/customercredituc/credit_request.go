@@ -100,22 +100,26 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 		return AssignInitialLimitOutput{}, cerr.InvalidArgument(fmt.Errorf("invalid credit kind"))
 	}
 
-	mobile, err := normalizeAuthMobileE164(input.MobileE164)
+	identity, err := uc.resolveActiveExternalCustomerIdentity(ctx, input.SubjectID.AsExternalSubjectID())
 	if err != nil {
 		return AssignInitialLimitOutput{}, err
 	}
 
-	identity, err := uc.resolveActiveExternalCustomerIdentity(ctx, mobile)
-	if err != nil {
-		return AssignInitialLimitOutput{}, err
-	}
+	return uc.submitResolvedCreditRequest(ctx, input, kind, identity)
+}
 
+func (uc *UseCase) submitResolvedCreditRequest(
+	ctx context.Context,
+	input AssignInitialLimitInput,
+	kind model.CreditKind,
+	identity resolvedCustomerIdentity,
+) (AssignInitialLimitOutput, error) {
 	now := uc.clock.Now().UTC()
 	uc.observer.LimitAssignmentAttempted(ctx, input.SubjectID.AsExternalSubjectID())
 	var output AssignInitialLimitOutput
 	var processID model.CreditRequestID
 	var profileID model.CustomerID
-	err = uc.allocationTx(ctx, func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) error {
+	err := uc.allocationTx(ctx, func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) error {
 		if err := q.LockConfiguration(ctx, false); err != nil {
 			return err
 		}
@@ -143,8 +147,8 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 			return cerr.Conflict(fmt.Errorf("customer profile is not active"))
 		}
 
-		// Imported phone/national-code conflicts fail closed before enrollment.
-		rule, err := uc.resolveAllocation(ctx, q, profile, mobile, identity.NationalCode, kind, model.IRRCurrency)
+		// Bind imported eligibility to the verified owner before enrollment.
+		rule, err := uc.resolveAllocation(ctx, q, profile, identity.NationalCode, kind, model.IRRCurrency)
 		if err != nil {
 			return err
 		}
@@ -180,15 +184,6 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 			}
 
 			output = requestOutput(open)
-			// Revalidate a changed mobile against the original request.
-			if open.MobileE164 != mobile && open.QueueSource == nil {
-				if err := q.QueueIdentityRecheck(ctx, open.ID, now); err != nil {
-					return err
-				}
-
-				processID = open.ID
-			}
-
 			// Only a queued request is ready for processing.
 			if open.QueueSource != nil && open.NextAttemptAt != nil && !open.NextAttemptAt.After(now) {
 				processID = open.ID
@@ -205,7 +200,9 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 		// mismatch may be followed by a new request with current verified identity.
 		latest, err := q.GetLatestRequest(ctx, profile.ID, kind, model.IRRCurrency)
 		if err == nil && latest.Status == model.RejectedCreditRequestStatus && latest.IsInScope(state) &&
-			latest.ReasonCode == model.CreditRequestAllocationDeniedReason && latest.AllocationRuleID != nil && *latest.AllocationRuleID == rule.ID && latest.MobileE164 == mobile {
+			latest.ReasonCode == model.CreditRequestAllocationDeniedReason &&
+			latest.AllocationRuleID != nil && *latest.AllocationRuleID == rule.ID &&
+			latest.ExternalCustomerID == identity.ExternalCustomerID && latest.NationalCode == identity.NationalCode {
 			if latest.DecisionID == nil {
 				return cerr.InternalError(fmt.Errorf("terminal allocation denial is missing its decision"))
 			}
@@ -230,7 +227,7 @@ func (uc *UseCase) submitCreditRequest(ctx context.Context, input AssignInitialL
 
 		scope, generation, membership := state.CreditRequestScope()
 		r := model.CreditRequest{CreditOwnerID: profile.CreditOwnerID, Scope: scope, ScopeGeneration: generation, MembershipID: membership,
-			CustomerID: profile.ID, ExternalCustomerID: profile.ExternalCustomerID, MobileE164: mobile, NationalCode: identity.NationalCode,
+			CustomerID: profile.ID, ExternalCustomerID: profile.ExternalCustomerID, NationalCode: identity.NationalCode,
 			CreditKind: kind, Currency: model.IRRCurrency, RequestedAt: now}
 		if rule.Strategy != model.DisabledCreditAllocationStrategy {
 			source := model.NewCreditRequestQueueSource
@@ -337,6 +334,7 @@ func (uc *UseCase) ProcessDueCreditRequests(ctx context.Context, limit int) erro
 func (uc *UseCase) processCreditRequest(ctx context.Context, id model.CreditRequestID) (AssignInitialLimitOutput, error) {
 	var claimed model.CreditRequest
 	var stopped model.CreditRequest
+	var subject model.ExternalSubjectID
 	err := uc.allocationTx(ctx, func(ctx context.Context, tx repo.Tx, q repo.CreditAllocationTxQueryer) error {
 		candidate, err := q.GetRequest(ctx, id, false)
 		if err != nil {
@@ -387,6 +385,19 @@ func (uc *UseCase) processCreditRequest(ctx context.Context, id model.CreditRequ
 			return err
 		}
 
+		profileQ := uc.customerProfile.Tx(tx)
+		profile, err := profileQ.LockByID(ctx, claimed.CustomerID)
+		if err != nil {
+			return err
+		}
+
+		if profile.ExternalCustomerID != claimed.ExternalCustomerID ||
+			profile.CreditOwnerID != claimed.CreditOwnerID || profile.ExternalSubjectID.IsZero() {
+			return creditRequestIdentityMismatchError()
+		}
+
+		subject = profile.ExternalSubjectID
+
 		return nil
 	})
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -405,17 +416,17 @@ func (uc *UseCase) processCreditRequest(ctx context.Context, id model.CreditRequ
 		return AssignInitialLimitOutput{}, nil
 	}
 
-	// Always resolve the ORIGINAL phone; a new gateway mobile must not replace
-	// the request's identity evidence. Network I/O never runs inside a TX.
-	resolved, resolveErr := uc.customerResolver.ResolveByMobile(ctx, extcustomer.ResolveByMobileInput{MobileE164: claimed.MobileE164})
-	validChangedIdentity := resolveErr == nil && crsNationalCodePattern.MatchString(resolved.NationalCode) &&
-		!resolved.ExternalCustomerID.IsZero() && (resolved.NationalCode != claimed.NationalCode ||
+	// Revalidate the original account's Subject outside the claim transaction.
+	resolved, resolveErr := uc.customerResolver.ResolveBySubject(ctx, extcustomer.ResolveBySubjectInput{SubjectID: subject})
+	validEvidence := resolveErr == nil && resolved.Status == extcustomer.ActiveStatus && resolved.NationalCode != nil &&
+		crsNationalCodePattern.MatchString(*resolved.NationalCode) && !resolved.ExternalCustomerID.IsZero()
+	validChangedIdentity := validEvidence && (*resolved.NationalCode != claimed.NationalCode ||
 		resolved.ExternalCustomerID != claimed.ExternalCustomerID)
 	if cerr.IsCode(resolveErr, cerr.CodeResourceNotFound) || validChangedIdentity {
 		return uc.finishRequestWithoutGrant(ctx, claimed, model.RejectedCreditRequestStatus, model.CreditRequestIdentityMismatchReason, nil)
 	}
 
-	if resolveErr != nil || resolved.Status != extcustomer.ActiveStatus || resolved.ExternalCustomerID.IsZero() || !crsNationalCodePattern.MatchString(resolved.NationalCode) {
+	if !validEvidence {
 		retry := creditRequestRetryAt(claimed, uc.clock.Now().UTC(), creditRequestRetry)
 		return uc.finishRequestWithoutGrant(ctx, claimed, model.PendingCreditRequestStatus, "IDENTITY_REVALIDATION_DEFERRED", &retry)
 	}
@@ -551,7 +562,7 @@ func (uc *UseCase) finalizeCreditRequest(ctx context.Context, claimed model.Cred
 			)
 		}
 
-		rule, err := uc.resolveAllocation(ctx, q, profile, r.MobileE164, r.NationalCode, r.CreditKind, r.Currency)
+		rule, err := uc.resolveAllocation(ctx, q, profile, r.NationalCode, r.CreditKind, r.Currency)
 		if cerr.IsCode(err, cerr.CodeConflict) {
 			return finish(model.RejectedCreditRequestStatus, model.CreditRequestIdentityMismatchReason, nil, nil, nil)
 		}

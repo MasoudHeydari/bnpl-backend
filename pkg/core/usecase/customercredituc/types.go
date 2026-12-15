@@ -27,10 +27,6 @@ type Input struct {
 	// (customer_profiles.external_subject_id).
 	SubjectID model.SubjectID
 
-	// MobileE164 is the gateway-injected authenticated mobile
-	// (x-auth-mobile-number ← JWT auth_mobile_number), canonical E.164.
-	MobileE164 string
-
 	// CreditKind requests one product only; empty keeps legacy pay-in-four.
 	CreditKind model.CreditKind
 }

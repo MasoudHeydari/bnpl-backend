@@ -25,6 +25,7 @@ func withTestCorrelation(ctx context.Context) context.Context {
 }
 
 type fakeCustomerService struct {
+	customerv1.CustomerReferenceServiceClient
 	resolveResp *customerv1.ResolveCustomerByMobileResponse
 	resolveErr  error
 	resolveReq  *customerv1.ResolveCustomerByMobileRequest

@@ -143,11 +143,6 @@ func toGetInput(c *gin.Context) (customercredituc.Input, bool) {
 		return customercredituc.Input{}, false
 	}
 
-	mobile, ok := authMobileNumber(c, op)
-	if !ok {
-		return customercredituc.Input{}, false
-	}
-
 	// A customer can query each product explicitly, never a combined limit.
 	// Unknown products fail at the authenticated HTTP boundary.
 	kind := model.CreditKind(c.Query("credit_kind"))
@@ -158,7 +153,6 @@ func toGetInput(c *gin.Context) (customercredituc.Input, bool) {
 
 	return customercredituc.Input{
 		SubjectID:  authCtx.SubjectID,
-		MobileE164: mobile,
 		CreditKind: kind,
 	}, true
 }

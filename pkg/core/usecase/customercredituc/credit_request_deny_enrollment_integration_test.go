@@ -86,16 +86,15 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 		id       model.CustomerID
 		subject  model.SubjectID
 		external model.ExternalCustomerID
-		mobile   string
 	}
 	profiles := make([]fixtureProfile, 4)
-	byMobile := make(map[string]model.ExternalCustomerID)
+	bySubject := make(map[model.ExternalSubjectID]model.ExternalCustomerID)
 	for i := range profiles {
 		p := fixtureProfile{
 			id: model.CustomerID(uuid.New()), subject: model.SubjectID(uuid.New()),
-			external: model.ExternalCustomerID(uuid.New()), mobile: fmt.Sprintf("+9891212345%02d", i),
+			external: model.ExternalCustomerID(uuid.New()),
 		}
-		profiles[i], byMobile[p.mobile] = p, p.external
+		profiles[i], bySubject[p.subject.AsExternalSubjectID()] = p, p.external
 		_, err = pool.Exec(
 			ctx,
 			"INSERT INTO customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status) VALUES($1,$2,$3,$4,'IR','active')",
@@ -208,8 +207,8 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 		managedRuntime: runtime, fingerprintHasher: sha256fingerprint.New(), observer: enrollmentDecisionObserver{},
 		purchaseGate: gate, orgGuarantee: purchasegate.AllowOrganizationalGuarantee{},
 	}
-	resolve := func(_ context.Context, in extcustomer.ResolveByMobileInput) (extcustomer.ResolveByMobileOutput, error) {
-		return extcustomer.ResolveByMobileOutput{ExternalCustomerID: byMobile[in.MobileE164], NationalCode: nationalCode, Status: extcustomer.ActiveStatus}, nil
+	resolve := func(_ context.Context, in extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error) {
+		return extcustomer.ResolveBySubjectOutput{ExternalCustomerID: bySubject[in.SubjectID], NationalCode: new(nationalCode), Status: extcustomer.ActiveStatus}, nil
 	}
 
 	// This member submitted while v1 was effective. Publish explicit Deny on
@@ -227,7 +226,7 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 		p := profiles[2]
 		queued, err = requests.Tx(tx).InsertRequest(ctx, model.CreditRequest{
 			CreditOwnerID: owner, Scope: scope, ScopeGeneration: generation, MembershipID: membership,
-			CustomerID: p.id, ExternalCustomerID: p.external, MobileE164: p.mobile, NationalCode: nationalCode,
+			CustomerID: p.id, ExternalCustomerID: p.external, NationalCode: nationalCode,
 			CreditKind: kind, Currency: currency, RequestedAt: now, QueueSource: &source, NextAttemptAt: &now,
 		})
 		return err
@@ -249,14 +248,14 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 	release := func() { released.Do(func() { close(writerRelease) }) }
 	defer release()
 
-	uc.customerResolver = requestTestResolver(func(ctx context.Context, in extcustomer.ResolveByMobileInput) (extcustomer.ResolveByMobileOutput, error) {
+	uc.customerResolver = requestTestResolver(func(ctx context.Context, in extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error) {
 		var status string
 		if err := pool.QueryRow(ctx, "SELECT status FROM credit_requests WHERE id=$1", queued.ID.UUID()).Scan(&status); err != nil {
-			return extcustomer.ResolveByMobileOutput{}, err
+			return extcustomer.ResolveBySubjectOutput{}, err
 		}
 
 		if status != string(model.ProcessingCreditRequestStatus) {
-			return extcustomer.ResolveByMobileOutput{}, fmt.Errorf("expected a committed credit lease before identity recheck")
+			return extcustomer.ResolveBySubjectOutput{}, fmt.Errorf("expected a committed credit lease before identity recheck")
 		}
 
 		go func() {
@@ -301,7 +300,7 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 			return resolve(ctx, in)
 
 		case <-ctx.Done():
-			return extcustomer.ResolveByMobileOutput{}, ctx.Err()
+			return extcustomer.ResolveBySubjectOutput{}, ctx.Err()
 		}
 	})
 	go func() {
@@ -350,7 +349,7 @@ func TestPostgreSQLCreditRequest_ExplicitDenyBlocksNewEnrollmentButPreservesExis
 	// submit flow; a retry returns the exact same request and Decision.
 	uc.customerResolver = requestTestResolver(resolve)
 	submit := func(p fixtureProfile) AssignInitialLimitOutput {
-		out, err := uc.AssignInitialLimit(ctx, AssignInitialLimitInput{SubjectID: p.subject, MobileE164: p.mobile, CreditKind: kind})
+		out, err := uc.AssignInitialLimit(ctx, AssignInitialLimitInput{SubjectID: p.subject, CreditKind: kind})
 		require.NoError(t, err)
 		return out
 	}

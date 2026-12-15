@@ -352,4 +352,4 @@ Used for bootstrap phases, per-migration execution, and outbox publish transacti
 
 ## Credit allocation
 
-The pre-release baseline schema includes `credit_groups`, `credit_eligibility_entries`, `credit_eligibility_mobiles`, `credit_group_memberships`, `credit_allocation_rules`, `credit_requests` and `credit_allocation_control`. See [Credit allocation](credit-allocation.md) for invariants and reset requirements.
+The pre-release baseline schema includes `credit_groups`, `credit_eligibility_entries`, `credit_group_memberships`, `credit_allocation_rules`, `credit_requests` and `credit_allocation_control`. See [Credit allocation](credit-allocation.md) for invariants and reset requirements.

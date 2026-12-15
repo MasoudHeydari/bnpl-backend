@@ -14,13 +14,13 @@ class CustomerCreditTest(unittest.TestCase):
     def test_upsert_preserves_replay_and_filters_identity_data(self):
         self.session.perform.return_value = {"data": [{"id": ELIGIBILITY, "national_code": "0123456789"}]}
         result = flow.execute(self.session, "register-eligibility",
-                              national_code="0123456789", mobile="+989123456789", replay_key=ELIGIBILITY)
+                              national_code="0123456789", replay_key=ELIGIBILITY)
         args, kwargs = self.session.perform.call_args
         self.assertEqual((args[0].actor, args[0].method, args[0].path),
                          ("admin", "PUT", "/api/v1/admin/credits/eligibility"))
         self.assertTrue(args[0].idempotent and args[0].sensitive_response)
         self.assertEqual(kwargs["replay_key"], ELIGIBILITY)
-        self.assertEqual(kwargs["body"], {"national_code": "0123456789", "mobile_e164": "+989123456789"})
+        self.assertEqual(kwargs["body"], {"national_code": "0123456789"})
         self.assertEqual(result, {"data": {"id": ELIGIBILITY}})
         self.session.remember.assert_called_once_with("credit_eligibility_id", ELIGIBILITY)
 
@@ -49,7 +49,7 @@ class CustomerCreditTest(unittest.TestCase):
         for action, kwargs in (
             ("allocate", {"kind": "unsupported", "limit_minor": 100}),
             ("allocate", {"kind": flow.KINDS[0], "limit_minor": 0}),
-            ("register-eligibility", {"mobile": "not-a-number"}),
+            ("register-eligibility", {"national_code": "not-a-number"}),
             ("initiate", {"kind": flow.KINDS[0], "replay_key": ELIGIBILITY}),
         ):
             with self.assertRaises(flow.FlowError):

@@ -349,8 +349,16 @@ func prepareDevelopmentControlCustomer(
 
 	admin := localFakeProviderActor()
 	actor := localFakeProviderActor()
+	fixtureID := map[string]string{
+		"+989120000001": "8b000001-0000-4000-8000-000000000001",
+		"+989120000002": "8b000001-0000-4000-8000-000000000002",
+		"+989120000003": "8b000001-0000-4000-8000-000000000003",
+		"+989120000004": "8b000001-0000-4000-8000-000000000004",
+	}[mobile]
+	require.NotEmpty(t, fixtureID)
+	actor.SubjectID = model.SubjectID(uuid.MustParse(fixtureID))
 	assignment := customercredituc.AssignInitialLimitInput{
-		SubjectID: actor.SubjectID, MobileE164: mobile, CreditKind: model.PayInInstallmentsCreditKind,
+		SubjectID: actor.SubjectID, CreditKind: model.PayInInstallmentsCreditKind,
 	}
 	initial, err := merchant.app.UseCases.CustomerCredit.AssignInitialLimit(merchant.ctx, assignment)
 	require.NoError(t, err)
@@ -376,7 +384,7 @@ func prepareDevelopmentControlCustomer(
 	eligibilities, err := credit.PutEligibility(
 		merchant.ctx,
 		uuid.New(),
-		creditallocationuc.EligibilityInput{NationalCode: nationalCode, MobileE164: mobile},
+		creditallocationuc.EligibilityInput{NationalCode: nationalCode},
 		admin.SubjectID.String(),
 	)
 	require.NoError(t, err)

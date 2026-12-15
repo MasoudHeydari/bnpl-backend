@@ -33,15 +33,9 @@ func authHeaders(subjectID model.SubjectID, permissions ...string) map[string]st
 	}
 }
 
-// creditCreateAuthHeaders returns auth headers for the initial credit-limit
-// endpoint (permission bnpl:creditlimits:create:self).
-//
-// subjectID authenticates the caller; mobileE164 is resolved through Customer
-// Reference Service to customer_profiles.external_customer_id.
-func creditCreateAuthHeaders(subjectID model.SubjectID, mobileE164 string) map[string]string {
-	headers := authHeaders(subjectID, permission.CreditLimitsCreateSelf.Code)
-	headers[header.AuthMobileNumber] = mobileE164
-	return headers
+// creditCreateAuthHeaders supplies a verified subject without a mobile header.
+func creditCreateAuthHeaders(subjectID model.SubjectID) map[string]string {
+	return authHeaders(subjectID, permission.CreditLimitsCreateSelf.Code)
 }
 
 // withoutHeader returns a copy of headers with name removed.

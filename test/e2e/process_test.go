@@ -682,7 +682,6 @@ var mutableE2ETables = []string{
 	"credit_accounts",
 	"credit_allocation_rules",
 	"credit_eligibility_entries",
-	"credit_eligibility_mobiles",
 	"credit_group_memberships",
 	"credit_groups",
 	"credit_owner_checkout_claims",

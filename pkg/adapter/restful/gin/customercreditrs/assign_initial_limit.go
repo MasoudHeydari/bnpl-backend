@@ -13,16 +13,15 @@ import (
 // AssignInitialLimit handles POST /api/v1/customer-credit/initiate.
 //
 //	@Summary		Assign all available customer credit products
-//	@Description	Assigns the configured initial credit limit after resolving x-auth-mobile-number through Customer Reference Service (ACTIVE only).
+//	@Description	Assigns the configured initial credit limit after resolving the authenticated Subject through Customer Reference Service (ACTIVE with verified identity evidence).
 //	@Description	CRS customer_id becomes customer_profiles.external_customer_id. The immutable national code links multiple accounts to one credit owner; each account must initiate credit to enroll.
 //	@Description	The customer profile is created automatically when it does not exist; the profile primary key is assigned by the database.
-//	@Description	Requires an authenticated customer subject plus gateway-injected mobile. No request body.
+//	@Description	Requires an authenticated customer subject from the trusted gateway. No request body.
 //	@Description	Returns 201 when a new limit is created, 202 for a newly pending request, and 200 for replay or rejected outcomes.
 //	@Param			credit_kind	query	string	false	"Optional: select one legacy credit kind; omitted assigns both independent products"	Enums(pay_in_installments,pay_next_month)
 //	@Tags			Credit Limits
 //	@Produce		json
 //	@Param			x-auth-subject-id		header		string					true	"Authenticated Identity Service subject UUID"							format(uuid)
-//	@Param			x-auth-mobile-number	header		string					true	"Canonical E.164 mobile from JWT auth_mobile_number (gateway-injected)"	example(+989121234567)
 //	@Param			x-auth-tenant-id		header		string					true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id		header		string					true	"Authenticated business-context UUID"									format(uuid)
 //	@Param			x-auth-permissions		header		string					true	"Comma-separated gateway permissions"									example(bnpl:creditlimits:create:self)

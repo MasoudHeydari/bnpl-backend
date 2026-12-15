@@ -17,7 +17,7 @@ import (
 
 var errFakeProviderNotCompiled = errors.New("fake provider is not compiled into the production binary")
 
-func newCustomerFake(_ string) (customer.Resolver, error) {
+func newCustomerFake(_ string) (customer.ReferenceResolver, error) {
 	return nil, errFakeProviderNotCompiled
 }
 

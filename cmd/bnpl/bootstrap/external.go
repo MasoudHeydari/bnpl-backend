@@ -46,7 +46,7 @@ type External struct {
 
 	// CustomerResolver maps a merchant-asserted mobile to a Customer Reference
 	// Service customer_id (stored as customer_profiles.external_customer_id).
-	CustomerResolver extcustomer.Resolver
+	CustomerResolver extcustomer.ReferenceResolver
 
 	// IdentityOrganizationClient reads Identity Service organization
 	// references for business partner validation. Its noop mode knows no

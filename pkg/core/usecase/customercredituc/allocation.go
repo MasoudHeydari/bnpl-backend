@@ -14,19 +14,19 @@ import (
 // resolveAllocation selects the first explicit rule: individual, group,
 // default. A disabled or denied rule is decisive, not a fallback. The caller
 // has verified CRS and holds the configuration and legal-person locks.
-func (uc *UseCase) resolveAllocation(ctx context.Context, q repo.CreditAllocationTxQueryer, profile model.CustomerProfile, mobile, nationalCode string, kind model.CreditKind, currency model.Currency) (model.CreditAllocationRule, error) {
-	byMobile, err := q.GetEligibilityByMobile(ctx, mobile)
-	if err == nil && byMobile.NationalCode != nationalCode {
-		return model.CreditAllocationRule{}, creditRequestIdentityMismatchError()
-	}
-	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return model.CreditAllocationRule{}, err
-	}
+func (uc *UseCase) resolveAllocation(
+	ctx context.Context,
+	q repo.CreditAllocationTxQueryer,
+	profile model.CustomerProfile,
+	nationalCode string,
+	kind model.CreditKind,
+	currency model.Currency,
+) (model.CreditAllocationRule, error) {
 	entry, err := q.GetEligibilityByNationalCode(ctx, nationalCode)
 	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return model.CreditAllocationRule{}, err
 	}
-	if err == nil && (byMobile.ID == entry.ID || (entry.CreditOwnerID != nil && *entry.CreditOwnerID == profile.CreditOwnerID)) {
+	if err == nil {
 		if entry.CreditOwnerID == nil {
 			if err := q.BindEligibility(ctx, entry.ID, profile.CreditOwnerID); err != nil {
 				return model.CreditAllocationRule{}, err

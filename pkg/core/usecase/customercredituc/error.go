@@ -4,65 +4,20 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 )
 
-// Public field name for the gateway-injected authenticated mobile. Kept as a
-// wire-oriented string so core does not import the REST header package.
-const authMobileNumberField = "x-auth-mobile-number"
-
-// authMobileNumberRequiredError returns a public validation error when the
-// gateway-injected x-auth-mobile-number header is missing. Clients must not
-// invent this header; Envoy injects it from JWT claim auth_mobile_number.
-func authMobileNumberRequiredError() error {
-	return cerr.NewPublic(
-		cerr.CodeInvalidArgument,
-		"error.auth_mobile_number_required",
-		nil,
-		cerr.Details{
-			Fields: []string{authMobileNumberField},
-			Violations: []cerr.Violation{
-				{
-					Code:       "REQUIRED",
-					MessageKey: "error.auth_mobile_number_required",
-					Fields:     []string{authMobileNumberField},
-				},
-			},
-		},
-	)
-}
-
-// authMobileNumberInvalidError returns a public validation error when the
-// gateway mobile is not canonical E.164.
-func authMobileNumberInvalidError() error {
-	return cerr.NewPublic(
-		cerr.CodeInvalidArgument,
-		"error.auth_mobile_number_invalid",
-		nil,
-		cerr.Details{
-			Fields: []string{authMobileNumberField},
-			Violations: []cerr.Violation{
-				{
-					Code:       "INVALID",
-					MessageKey: "error.auth_mobile_number_invalid",
-					Fields:     []string{authMobileNumberField},
-				},
-			},
-		},
-	)
-}
-
 // customerReferenceNotFoundError returns a public not-found when Customer
-// Reference Service has no customer for the authenticated mobile.
+// Reference Service has no customer for the authenticated subject.
 func customerReferenceNotFoundError(cause error) error {
 	return cerr.NewPublic(
 		cerr.CodeResourceNotFound,
 		"error.customer_reference_not_found",
 		cause,
 		cerr.Details{
-			Fields: []string{authMobileNumberField},
+			Fields: []string{},
 			Violations: []cerr.Violation{
 				{
 					Code:       "NOT_FOUND",
 					MessageKey: "error.customer_reference_not_found",
-					Fields:     []string{authMobileNumberField},
+					Fields:     []string{},
 				},
 			},
 		},
@@ -77,12 +32,12 @@ func customerReferenceNotActiveError(cause error) error {
 		"error.customer_reference_not_active",
 		cause,
 		cerr.Details{
-			Fields: []string{authMobileNumberField},
+			Fields: []string{},
 			Violations: []cerr.Violation{
 				{
 					Code:       "FORBIDDEN",
 					MessageKey: "error.customer_reference_not_active",
-					Fields:     []string{authMobileNumberField},
+					Fields:     []string{},
 				},
 			},
 		},
@@ -184,4 +139,13 @@ func initialLimitAssignmentConflictError(cause error) error {
 // creditRequestIdentityMismatchError rejects a conflicting imported identity pair.
 func creditRequestIdentityMismatchError() error {
 	return cerr.NewPublic(cerr.CodeConflict, "error.credit_request_identity_mismatch", nil, cerr.Details{Violations: []cerr.Violation{{Code: "CREDIT_REQUEST_IDENTITY_MISMATCH", MessageKey: "error.credit_request_identity_mismatch"}}})
+}
+
+func customerIdentityEvidenceRequiredError() error {
+	return cerr.NewPublic(
+		cerr.CodeForbidden,
+		"error.customer_reference_not_active",
+		nil,
+		cerr.Details{},
+	)
 }

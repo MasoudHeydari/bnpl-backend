@@ -3,6 +3,34 @@ version: 1
 services:
   parstis.customer.reference.v1.CustomerReferenceService:
     methods:
+      GetNotificationContact:
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+      ResolveCustomerBySubject:
+        rules:
+          - match:
+              subject_id: 8b000001-0000-4000-8000-000000000001
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000001
+              status: CUSTOMER_STATUS_ACTIVE
+              national_code: "1000000014"
+          - match:
+              subject_id: 8b000001-0000-4000-8000-000000000002
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000002
+              status: CUSTOMER_STATUS_ACTIVE
+              national_code: "1000000014"
+          - match:
+              subject_id: 8b000001-0000-4000-8000-000000000003
+            response:
+              customer_id: 8a000001-0000-4000-8000-000000000003
+              status: CUSTOMER_STATUS_ACTIVE
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
       ResolveCustomerByMobile:
         rules:
           - match:

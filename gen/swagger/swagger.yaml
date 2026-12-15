@@ -1745,8 +1745,6 @@ definitions:
     properties:
       group_code:
         type: string
-      mobile_e164:
-        type: string
       national_code:
         type: string
     type: object
@@ -1756,10 +1754,6 @@ definitions:
         $ref: '#/definitions/model.CreditEligibilityEntry'
       membership:
         $ref: '#/definitions/model.CreditGroupMembership'
-      mobiles:
-        items:
-          $ref: '#/definitions/model.CreditEligibilityMobile'
-        type: array
     type: object
   creditallocationuc.PendingRequest:
     properties:
@@ -4507,17 +4501,6 @@ definitions:
       id:
         type: string
       national_code:
-        type: string
-    type: object
-  model.CreditEligibilityMobile:
-    properties:
-      created_at:
-        type: string
-      created_by:
-        type: string
-      eligibility_id:
-        type: string
-      mobile_e164:
         type: string
     type: object
   model.CreditGroup:
@@ -12147,7 +12130,7 @@ paths:
             $ref: '#/definitions/serdser.ErrorResponse'
       security:
       - PermissionAuth: []
-      summary: Read eligibility, mobile aliases and current membership
+      summary: Read eligibility and current membership
       tags:
       - Credit Allocation Admin
   /api/v1/admin/credits/eligibility/import:
@@ -23030,9 +23013,9 @@ paths:
       description: |-
         Without credit_kind returns pay_in_installments and pay_next_month in one response, even when not assigned.
         With credit_kind returns the legacy single-product response for backward compatibility.
-        Resolves x-auth-mobile-number through Customer Reference Service (ACTIVE only); CRS customer_id is customer_profiles.external_customer_id.
+        Resolves the authenticated Subject through Customer Reference Service (ACTIVE with verified identity evidence); CRS customer_id is customer_profiles.external_customer_id.
         BNPL resolves or provisions the local customer profile automatically when missing. Profile provisioning is idempotent and does not assign initial credit.
-        Requires an authenticated customer subject plus gateway-injected mobile; no BNPL profile eligibility or credit limit precondition applies.
+        Requires an authenticated customer subject from the trusted gateway; no BNPL profile eligibility or credit limit precondition applies.
         No request body.
         Available credit = effective current credit limit minus active committed financed exposure.
         Active financed exposure is persisted on the customer CreditAccount as outstanding principal from activated contracts.
@@ -23053,12 +23036,6 @@ paths:
         format: uuid
         in: header
         name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Canonical E.164 mobile from JWT auth_mobile_number (gateway-injected)
-        example: "+989121234567"
-        in: header
-        name: x-auth-mobile-number
         required: true
         type: string
       - description: Authenticated tenant UUID
@@ -23172,10 +23149,10 @@ paths:
   /api/v1/customer-credit/initiate:
     post:
       description: |-
-        Assigns the configured initial credit limit after resolving x-auth-mobile-number through Customer Reference Service (ACTIVE only).
+        Assigns the configured initial credit limit after resolving the authenticated Subject through Customer Reference Service (ACTIVE with verified identity evidence).
         CRS customer_id becomes customer_profiles.external_customer_id. The immutable national code links multiple accounts to one credit owner; each account must initiate credit to enroll.
         The customer profile is created automatically when it does not exist; the profile primary key is assigned by the database.
-        Requires an authenticated customer subject plus gateway-injected mobile. No request body.
+        Requires an authenticated customer subject from the trusted gateway. No request body.
         Returns 201 when a new limit is created, 202 for a newly pending request, and 200 for replay or rejected outcomes.
       parameters:
       - description: 'Optional: select one legacy credit kind; omitted assigns both
@@ -23190,12 +23167,6 @@ paths:
         format: uuid
         in: header
         name: x-auth-subject-id
-        required: true
-        type: string
-      - description: Canonical E.164 mobile from JWT auth_mobile_number (gateway-injected)
-        example: "+989121234567"
-        in: header
-        name: x-auth-mobile-number
         required: true
         type: string
       - description: Authenticated tenant UUID

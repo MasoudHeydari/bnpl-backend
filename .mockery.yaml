@@ -453,6 +453,12 @@ packages:
       Resolver:
         config:
           structname: CustomerResolver
+      SubjectResolver:
+        config:
+          structname: CustomerSubjectResolver
+      ReferenceResolver:
+        config:
+          structname: CustomerReferenceResolver
 
   github.com/parstis/bnpl-backend/pkg/core/external/notification:
     interfaces:

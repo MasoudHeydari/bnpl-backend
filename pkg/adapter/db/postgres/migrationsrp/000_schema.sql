@@ -1061,15 +1061,6 @@ CREATE TABLE credit_eligibility_entries (
     created_at timestamptz NOT NULL,
     FOREIGN KEY (credit_owner_id, national_code) REFERENCES credit_owners (id, national_code)
 );
--- A legal person may have more than one pre-registered mobile. The
--- group and individual overrides still belong to a single registry entry.
-CREATE TABLE credit_eligibility_mobiles (
-    mobile_e164 text PRIMARY KEY CHECK (mobile_e164 ~ '^\+989[0-9]{9}$'),
-    eligibility_id uuid NOT NULL REFERENCES credit_eligibility_entries (id),
-    created_by text NOT NULL,
-    created_at timestamptz NOT NULL
-);
-
 -- Append-only membership history. The latest revision is the single current
 -- membership; a NULL group ends membership without deleting history.
 CREATE TABLE credit_group_memberships (
@@ -1117,7 +1108,6 @@ CREATE TABLE credit_requests (
     membership_id uuid,
     customer_id uuid NOT NULL,
     external_customer_id uuid NOT NULL,
-    mobile_e164 text NOT NULL CHECK (mobile_e164 ~ '^\+[1-9][0-9]{7,14}$'),
     national_code text NOT NULL CHECK (national_code ~ '^[0-9]{10}$'),
     credit_kind text NOT NULL REFERENCES credit_kinds (code),
     currency text NOT NULL CHECK (currency = 'IRR'),
@@ -1126,7 +1116,7 @@ CREATE TABLE credit_requests (
     decision_id uuid REFERENCES decisions (id),
     allocation_rule_id uuid REFERENCES credit_allocation_rules (id),
     -- NULL means dormant until eligibility or public assessment becomes available.
-    queue_source text CHECK (queue_source IN ('new_request', 'eligibility', 'public', 'identity_recheck')),
+    queue_source text CHECK (queue_source IN ('new_request', 'eligibility', 'public')),
     next_attempt_at timestamptz,
     attempt_count integer NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 1000000),
     lease_token uuid,
@@ -5763,7 +5753,6 @@ GRANT SELECT, INSERT ON bnpl.credit_groups TO bnpl;
 GRANT UPDATE (name, enabled, updated_by, updated_at) ON bnpl.credit_groups TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_eligibility_entries TO bnpl;
 GRANT UPDATE (credit_owner_id) ON bnpl.credit_eligibility_entries TO bnpl;
-GRANT SELECT, INSERT ON bnpl.credit_eligibility_mobiles TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_group_memberships TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_allocation_rules TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_requests TO bnpl;

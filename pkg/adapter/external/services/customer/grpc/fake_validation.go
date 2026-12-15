@@ -26,6 +26,27 @@ func ValidateFakeResponse(method string, response proto.Message) error {
 			return fmt.Errorf("%s: invalid reference", op)
 		}
 
+	case pb.CustomerReferenceService_ResolveCustomerBySubject_FullMethodName:
+		var subject pb.ResolveCustomerBySubjectResponse
+		err := proto.Unmarshal(wire, &subject)
+		if err != nil {
+			return fmt.Errorf("%s: invalid subject reply", op)
+		}
+
+		_, err = toSubjectReference(&subject)
+
+		return err
+
+	case pb.CustomerReferenceService_GetNotificationContact_FullMethodName:
+		var contact pb.GetNotificationContactResponse
+		err := proto.Unmarshal(wire, &contact)
+		if err != nil {
+			return fmt.Errorf("%s: invalid notification contact reply", op)
+		}
+
+		reference.CustomerId = contact.GetCustomerId()
+		reference.Status = pb.CustomerStatus_CUSTOMER_STATUS_ACTIVE
+
 	case pb.CustomerReferenceService_GetCustomer_FullMethodName:
 		var lookup pb.GetCustomerResponse
 		if err := proto.Unmarshal(wire, &lookup); err != nil {

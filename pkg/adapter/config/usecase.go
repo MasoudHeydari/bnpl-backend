@@ -735,7 +735,7 @@ func (CustomerCredit) newUseCase(
 	clk clock.Clock,
 	fingerprintHasher fingerprint.Hasher,
 	creditAssessmentClient extcreditassessment.Client,
-	customerResolver extcustomer.Resolver,
+	customerResolver extcustomer.SubjectResolver,
 	auditDestination string,
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,

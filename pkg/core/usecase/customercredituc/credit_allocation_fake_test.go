@@ -42,10 +42,6 @@ func (disabledCreditAllocationTx) GetEligibilityByNationalCode(context.Context, 
 	return model.CreditEligibilityEntry{}, cerr.ResourceNotFound(errors.New("missing eligibility"))
 }
 
-func (disabledCreditAllocationTx) GetEligibilityByMobile(context.Context, string) (model.CreditEligibilityEntry, error) {
-	return model.CreditEligibilityEntry{}, cerr.ResourceNotFound(errors.New("missing eligibility"))
-}
-
 func (disabledCreditAllocationTx) GetEligibility(context.Context, uuid.UUID) (model.CreditEligibilityEntry, error) {
 	return model.CreditEligibilityEntry{}, cerr.ResourceNotFound(errors.New("missing eligibility"))
 }
@@ -54,15 +50,7 @@ func (disabledCreditAllocationTx) InsertEligibility(context.Context, model.Credi
 	return model.CreditEligibilityEntry{}, cerr.InternalError(errors.New("unused"))
 }
 
-func (disabledCreditAllocationTx) InsertEligibilityMobile(context.Context, model.CreditEligibilityMobile) error {
-	return cerr.InternalError(errors.New("unused"))
-}
-
 func (disabledCreditAllocationTx) ListEligibility(context.Context, *string, *uuid.UUID, int) ([]model.CreditEligibilityEntry, error) {
-	return nil, nil
-}
-
-func (disabledCreditAllocationTx) ListEligibilityMobiles(context.Context, uuid.UUID) ([]model.CreditEligibilityMobile, error) {
 	return nil, nil
 }
 
@@ -125,10 +113,6 @@ func (disabledCreditAllocationTx) InsertRequest(_ context.Context, r model.Credi
 	r.Status = model.PendingCreditRequestStatus
 	r.UpdatedAt = r.RequestedAt
 	return r, nil
-}
-
-func (disabledCreditAllocationTx) QueueIdentityRecheck(context.Context, model.CreditRequestID, time.Time) error {
-	return nil
 }
 
 func (disabledCreditAllocationTx) ClaimRequest(context.Context, model.CreditRequestID, time.Time, time.Time) (model.CreditRequest, error) {

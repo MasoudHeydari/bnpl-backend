@@ -12,33 +12,27 @@ import (
 )
 
 var nationalCodePattern = regexp.MustCompile(`^[0-9]{10}$`)
-var mobilePattern = regexp.MustCompile(`^\+989[0-9]{9}$`)
 
-// EligibilityInput is an unverified, canonical Iranian identity pair. A nil
+// EligibilityInput is an unverified Iranian national code. A nil
 // GroupCode explicitly removes group membership while preserving the person
 // entry and individual rules. No CustomerProfile/CreditOwner is created.
 type EligibilityInput struct {
 	NationalCode string  `json:"national_code"`
-	MobileE164   string  `json:"mobile_e164"`
 	GroupCode    *string `json:"group_code"`
 }
 
-// EligibilityOutput is an administrative view, including all imported aliases.
+// EligibilityOutput is an administrative view, of the entry and its current membership.
 type EligibilityOutput struct {
-	Entry      model.CreditEligibilityEntry    `json:"entry"`
-	Membership *model.CreditGroupMembership    `json:"membership"`
-	Mobiles    []model.CreditEligibilityMobile `json:"mobiles"`
+	Entry      model.CreditEligibilityEntry `json:"entry"`
+	Membership *model.CreditGroupMembership `json:"membership"`
 }
 
-// RegisterEligibilityInTx adds an immutable identity alias and optionally
+// RegisterEligibilityInTx registers an identity by national code and optionally
 // changes the one effective membership. The importer calls this operation
 // under the exclusive configuration lock.
 func RegisterEligibilityInTx(ctx context.Context, q repo.CreditAllocationTxQueryer, input EligibilityInput, actor string, now time.Time) (model.CreditEligibilityEntry, error) {
 	if !nationalCodePattern.MatchString(input.NationalCode) {
 		return model.CreditEligibilityEntry{}, invalidInput("national_code")
-	}
-	if !mobilePattern.MatchString(input.MobileE164) {
-		return model.CreditEligibilityEntry{}, invalidInput("mobile_e164")
 	}
 	if !validActor(actor) {
 		return model.CreditEligibilityEntry{}, invalidInput("actor")
@@ -51,14 +45,6 @@ func RegisterEligibilityInTx(ctx context.Context, q repo.CreditAllocationTxQuery
 			return model.CreditEligibilityEntry{}, err
 		}
 	}
-	byMobile, err := q.GetEligibilityByMobile(ctx, input.MobileE164)
-	if err == nil && byMobile.NationalCode != input.NationalCode {
-		return model.CreditEligibilityEntry{}, identityConflict()
-	}
-	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return model.CreditEligibilityEntry{}, err
-	}
-	mobileExists := err == nil
 	entry, err := q.GetEligibilityByNationalCode(ctx, input.NationalCode)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		entry, err = q.InsertEligibility(ctx, model.CreditEligibilityEntry{NationalCode: input.NationalCode, CreatedBy: actor, CreatedAt: now})
@@ -66,20 +52,11 @@ func RegisterEligibilityInTx(ctx context.Context, q repo.CreditAllocationTxQuery
 	if err != nil {
 		return model.CreditEligibilityEntry{}, err
 	}
-	if !mobileExists {
-		if err := q.InsertEligibilityMobile(ctx, model.CreditEligibilityMobile{MobileE164: input.MobileE164, EligibilityID: entry.ID, CreatedBy: actor, CreatedAt: now}); err != nil {
-			return model.CreditEligibilityEntry{}, err
-		}
-	}
 	membership, err := q.GetMembership(ctx, entry.ID)
 	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return model.CreditEligibilityEntry{}, err
 	}
 	if err == nil && sameGroup(membership.GroupCode, input.GroupCode) {
-		// A newly imported alias may authorize a previously pending request.
-		if !mobileExists {
-			err = q.QueueEligibility(ctx, &entry.ID, nil, nil, nil, now)
-		}
 		return entry, err
 	}
 	version := int64(1)
@@ -112,7 +89,7 @@ func (uc *UseCase) ImportEligibility(ctx context.Context, commandID uuid.UUID, r
 	)
 }
 
-// PutEligibility adds an alias or changes/removes a person's group. It has a
+// PutEligibility registers a person or changes/removes their group. It has a
 // separate operation identity from a one-row batch import.
 func (uc *UseCase) PutEligibility(ctx context.Context, commandID uuid.UUID, row EligibilityInput, actor string) ([]model.CreditEligibilityEntry, error) {
 	return uc.importEligibility(
@@ -199,8 +176,7 @@ func (uc *UseCase) GetEligibility(ctx context.Context, id uuid.UUID) (Eligibilit
 		} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return err
 		}
-		out.Mobiles, err = q.ListEligibilityMobiles(ctx, id)
-		return err
+		return nil
 	})
 	return out, err
 }
@@ -226,14 +202,9 @@ func prevalidateImportBatch(rows []EligibilityInput, importMaxItems int) error {
 	}
 
 	groups := make(map[string]*string, len(rows))
-	mobiles := make(map[string]string, len(rows))
 	for _, row := range rows {
 		if !nationalCodePattern.MatchString(row.NationalCode) {
 			return invalidInput("national_code")
-		}
-
-		if !mobilePattern.MatchString(row.MobileE164) {
-			return invalidInput("mobile_e164")
 		}
 
 		if g, ok := groups[row.NationalCode]; ok && !sameGroup(g, row.GroupCode) {
@@ -241,11 +212,7 @@ func prevalidateImportBatch(rows []EligibilityInput, importMaxItems int) error {
 		}
 
 		groups[row.NationalCode] = row.GroupCode
-		if n, ok := mobiles[row.MobileE164]; ok && n != row.NationalCode {
-			return identityConflict()
-		}
 
-		mobiles[row.MobileE164] = row.NationalCode
 	}
 
 	return nil

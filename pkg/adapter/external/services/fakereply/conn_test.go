@@ -25,6 +25,16 @@ version: 1
 services:
   parstis.customer.reference.v1.CustomerReferenceService:
     methods:
+      GetNotificationContact:
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+      ResolveCustomerBySubject:
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
       ResolveCustomerByMobile:
         rules:
           - match: {mobileNumber: "+989120000001"}

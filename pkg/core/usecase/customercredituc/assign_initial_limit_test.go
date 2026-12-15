@@ -53,7 +53,7 @@ type assignInitialLimitDeps struct {
 	outboxTx          *mock.OutboxTxQueryer
 	idGenerator       *mock.IdentifierGenerator
 	creditAssessment  *mock.CreditAssessmentClient
-	customerResolver  *mock.CustomerResolver
+	customerResolver  *mock.CustomerSubjectResolver
 	clock             adapterclock.Fixed
 }
 
@@ -75,7 +75,7 @@ func newAssignInitialLimitDeps(t *testing.T, now time.Time) assignInitialLimitDe
 		outboxTx:          mock.NewOutboxTxQueryer(t),
 		idGenerator:       mock.NewIdentifierGenerator(t),
 		creditAssessment:  mock.NewCreditAssessmentClient(t),
-		customerResolver:  mock.NewCustomerResolver(t),
+		customerResolver:  mock.NewCustomerSubjectResolver(t),
 		clock:             adapterclock.NewFixed(now, time.UTC),
 	}
 }
@@ -86,13 +86,13 @@ func (d assignInitialLimitDeps) expectResolveActive(
 ) {
 	d.t.Helper()
 
-	d.customerResolver.EXPECT().ResolveByMobile(
+	d.customerResolver.EXPECT().ResolveBySubject(
 		ctx,
-		extcustomer.ResolveByMobileInput{MobileE164: assignTestMobileE164},
-	).Return(extcustomer.ResolveByMobileOutput{
+		testifymock.MatchedBy(func(in extcustomer.ResolveBySubjectInput) bool { return !in.SubjectID.IsZero() }),
+	).Return(extcustomer.ResolveBySubjectOutput{
 		ExternalCustomerID: externalCustomerID,
 		Status:             extcustomer.ActiveStatus,
-		NationalCode:       "0012345678",
+		NationalCode:       new("0012345678"),
 	}, nil).Once()
 }
 
@@ -236,8 +236,7 @@ func TestAssignInitialLimit_MissingProfile_CreatesPendingDurableRequest(t *testi
 
 	uc := deps.newUseCase()
 	output, err := uc.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{
-		SubjectID:  model.SubjectID(uuid.New()),
-		MobileE164: assignTestMobileE164,
+		SubjectID: model.SubjectID(uuid.New()),
 	})
 	require.NoError(t, err)
 	require.Equal(t, customercredituc.AssignInitialLimitResultPending, output.Result)
@@ -275,8 +274,7 @@ func TestAssignInitialLimit_ExistingNonActiveProfile_IsConflictWithoutRequest(t 
 
 	uc := deps.newUseCase()
 	_, err := uc.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{
-		SubjectID:  model.SubjectID(uuid.New()),
-		MobileE164: assignTestMobileE164,
+		SubjectID: model.SubjectID(uuid.New()),
 	})
 	require.Error(t, err)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict))
@@ -308,8 +306,7 @@ func TestAssignInitialLimit_EnsureExistsFailure_ReturnsError(t *testing.T) {
 
 	uc := deps.newUseCase()
 	_, err := uc.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{
-		SubjectID:  model.SubjectID(uuid.New()),
-		MobileE164: assignTestMobileE164,
+		SubjectID: model.SubjectID(uuid.New()),
 	})
 	require.Error(t, err)
 	require.True(t, cerr.IsCode(err, cerr.CodeInternalError))

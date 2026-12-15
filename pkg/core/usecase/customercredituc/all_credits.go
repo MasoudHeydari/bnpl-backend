@@ -97,11 +97,22 @@ type CreditAssignment struct {
 func (uc *UseCase) InitiateAll(ctx context.Context, input AssignInitialLimitInput) (AllAssignmentsOutput, error) {
 	kinds := offeredCreditKinds()
 	output := AllAssignmentsOutput{Credits: make([]CreditAssignment, 0, len(kinds))}
+	if len(kinds) == 0 {
+		output.Status = AllCreditNotAssigned
+
+		return output, nil
+	}
+
+	identity, err := uc.resolveActiveExternalCustomerIdentity(ctx, input.SubjectID.AsExternalSubjectID())
+	if err != nil {
+		return AllAssignmentsOutput{}, err
+	}
+
 	var active, assigned int
 	for _, kind := range kinds {
 		productInput := input
 		productInput.CreditKind = kind
-		assignment, err := uc.AssignInitialLimit(ctx, productInput)
+		assignment, err := uc.submitResolvedCreditRequest(ctx, productInput, kind, identity)
 		if err != nil {
 			return AllAssignmentsOutput{}, err
 		}

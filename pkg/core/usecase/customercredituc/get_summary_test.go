@@ -36,7 +36,7 @@ func newSummaryUseCase(
 	customerRestriction *mock.CustomerRestriction,
 	installment *mock.Installment,
 	defaultEpisode *mock.DefaultEpisode,
-	customerResolver *mock.CustomerResolver,
+	customerResolver *mock.CustomerSubjectResolver,
 	guaranteeOptions ...purchasegate.OrganizationalGuarantee,
 ) *customercredituc.UseCase {
 	t.Helper()
@@ -58,7 +58,7 @@ func newSummaryUseCase(
 	}
 
 	if customerResolver == nil {
-		customerResolver = mock.NewCustomerResolver(t)
+		customerResolver = mock.NewCustomerSubjectResolver(t)
 	}
 
 	var guarantee purchasegate.OrganizationalGuarantee = purchasegate.AllowOrganizationalGuarantee{}
@@ -98,18 +98,18 @@ func newSummaryUseCase(
 
 func expectSummaryResolveActive(
 	t *testing.T,
-	resolver *mock.CustomerResolver,
+	resolver *mock.CustomerSubjectResolver,
 	externalCustomerID model.ExternalCustomerID,
 ) {
 	t.Helper()
 
-	resolver.EXPECT().ResolveByMobile(
+	resolver.EXPECT().ResolveBySubject(
 		testifymock.Anything,
-		extcustomer.ResolveByMobileInput{MobileE164: summaryTestMobileE164},
-	).Return(extcustomer.ResolveByMobileOutput{
+		testifymock.MatchedBy(func(in extcustomer.ResolveBySubjectInput) bool { return !in.SubjectID.IsZero() }),
+	).Return(extcustomer.ResolveBySubjectOutput{
 		ExternalCustomerID: externalCustomerID,
 		Status:             extcustomer.ActiveStatus,
-		NationalCode:       "0012345678",
+		NationalCode:       new("0012345678"),
 	}, nil).Once()
 }
 
@@ -228,7 +228,7 @@ func TestGetSummary_ExpiredLimit_ReturnsExpiredNotZeroAssigned(t *testing.T) {
 		Return(nil, nil).
 		Once()
 
-	customerResolver := mock.NewCustomerResolver(t)
+	customerResolver := mock.NewCustomerSubjectResolver(t)
 	expectSummaryResolveActive(t, customerResolver, externalCustomerID)
 
 	uc := newSummaryUseCase(
@@ -245,8 +245,7 @@ func TestGetSummary_ExpiredLimit_ReturnsExpiredNotZeroAssigned(t *testing.T) {
 	)
 
 	out, err := uc.GetSummary(context.Background(), customercredituc.Input{
-		SubjectID:  model.SubjectID(uuid.New()),
-		MobileE164: summaryTestMobileE164,
+		SubjectID: model.SubjectID(uuid.New()),
 	})
 	require.NoError(t, err)
 	require.Equal(t, customercredituc.SummaryStatusExpired, out.Status)
@@ -397,7 +396,7 @@ func assertGetActiveSummary(t *testing.T, guaranteeErr error, all, technical boo
 			Return(model.CreditAccount{}, cerr.ResourceNotFound(errors.New("monthly credit not assigned"))).Once()
 	}
 
-	customerResolver := mock.NewCustomerResolver(t)
+	customerResolver := mock.NewCustomerSubjectResolver(t)
 	expectSummaryResolveActive(t, customerResolver, externalCustomerID)
 
 	guaranteeReads := 0
@@ -421,7 +420,7 @@ func assertGetActiveSummary(t *testing.T, guaranteeErr error, all, technical boo
 		customerResolver,
 		guarantee,
 	)
-	input := customercredituc.Input{SubjectID: model.SubjectID(uuid.New()), MobileE164: summaryTestMobileE164}
+	input := customercredituc.Input{SubjectID: model.SubjectID(uuid.New())}
 	var out customercredituc.Output
 	var err error
 	if all {
@@ -532,7 +531,7 @@ func TestGetSummary_NoLimit_ReturnsNotAssigned(t *testing.T) {
 		Return(model.CreditAccount{}, cerr.ResourceNotFound(errors.New("none"))).
 		Once()
 
-	customerResolver := mock.NewCustomerResolver(t)
+	customerResolver := mock.NewCustomerSubjectResolver(t)
 	expectSummaryResolveActive(t, customerResolver, externalCustomerID)
 
 	uc := newSummaryUseCase(
@@ -549,8 +548,7 @@ func TestGetSummary_NoLimit_ReturnsNotAssigned(t *testing.T) {
 	)
 
 	out, err := uc.GetSummary(context.Background(), customercredituc.Input{
-		SubjectID:  model.SubjectID(uuid.New()),
-		MobileE164: summaryTestMobileE164,
+		SubjectID: model.SubjectID(uuid.New()),
 	})
 	require.NoError(t, err)
 	require.Equal(t, customercredituc.SummaryStatusNotAssigned, out.Status)

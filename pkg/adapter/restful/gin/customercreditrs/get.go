@@ -27,9 +27,9 @@ type GetSingleSuccessSchema struct {
 //	@Summary		Get all independently assigned credit products
 //	@Description	Without credit_kind returns pay_in_installments and pay_next_month in one response, even when not assigned.
 //	@Description	With credit_kind returns the legacy single-product response for backward compatibility.
-//	@Description	Resolves x-auth-mobile-number through Customer Reference Service (ACTIVE only); CRS customer_id is customer_profiles.external_customer_id.
+//	@Description	Resolves the authenticated Subject through Customer Reference Service (ACTIVE with verified identity evidence); CRS customer_id is customer_profiles.external_customer_id.
 //	@Description	BNPL resolves or provisions the local customer profile automatically when missing. Profile provisioning is idempotent and does not assign initial credit.
-//	@Description	Requires an authenticated customer subject plus gateway-injected mobile; no BNPL profile eligibility or credit limit precondition applies.
+//	@Description	Requires an authenticated customer subject from the trusted gateway; no BNPL profile eligibility or credit limit precondition applies.
 //	@Description	No request body.
 //	@Description	Available credit = effective current credit limit minus active committed financed exposure.
 //	@Description	Active financed exposure is persisted on the customer CreditAccount as outstanding principal from activated contracts.
@@ -44,7 +44,6 @@ type GetSingleSuccessSchema struct {
 //	@Tags			Credit Limits
 //	@Produce		json
 //	@Param			x-auth-subject-id		header		string				true	"Authenticated Identity Service subject UUID"							format(uuid)
-//	@Param			x-auth-mobile-number	header		string				true	"Canonical E.164 mobile from JWT auth_mobile_number (gateway-injected)"	example(+989121234567)
 //	@Param			x-auth-tenant-id		header		string				true	"Authenticated tenant UUID"												format(uuid)
 //	@Param			x-auth-context-id		header		string				true	"Authenticated business-context UUID"									format(uuid)
 //	@Param			x-auth-permissions		header		string				true	"Comma-separated gateway permissions"									example(bnpl:creditlimits:read:self)

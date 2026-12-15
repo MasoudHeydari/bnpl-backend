@@ -212,9 +212,8 @@ func TestEligibilityBatchReplayPreservesGroupHistoryAndAppendOnlyAudit(t *testin
 	rows := make([]creditallocationuc.EligibilityInput, 1000)
 	for i := range rows {
 		rows[i] = creditallocationuc.EligibilityInput{
-			// Two distinct aliases per person exercise the documented import.
+			// Repeated codes must resolve to one entry and preserve replay semantics.
 			NationalCode: fmt.Sprintf("%010d", 3000000000+i/2),
-			MobileE164:   fmt.Sprintf("+98918%07d", 1000000+i),
 			GroupCode:    &g1,
 		}
 	}
@@ -241,7 +240,8 @@ func TestEligibilityBatchReplayPreservesGroupHistoryAndAppendOnlyAudit(t *testin
 	require.NoError(t, err)
 	require.Nil(t, view.Membership.GroupCode)
 	require.Equal(t, int64(3), view.Membership.Version)
-	require.Len(t, view.Mobiles, 2)
+	require.Equal(t, rows[0].NationalCode, view.Entry.NationalCode)
+	require.Nil(t, view.Entry.CreditOwnerID, "administrative import does not materialize a CreditOwner")
 
 	changed := append([]creditallocationuc.EligibilityInput(nil), rows...)
 	changed[0].GroupCode = &g2
@@ -296,8 +296,8 @@ func TestEligibilityBatchRollbackHasNeitherFirstRowNorReceipt(t *testing.T) {
 	actor, missingGroup := uuid.NewString(), "receipt_missing_"+suffix()
 	command := uuid.New()
 	rows := []creditallocationuc.EligibilityInput{
-		{NationalCode: "7520000001", MobileE164: "+989180000001"},
-		{NationalCode: "7520000002", MobileE164: "+989180000002", GroupCode: &missingGroup},
+		{NationalCode: "7520000001"},
+		{NationalCode: "7520000002", GroupCode: &missingGroup},
 	}
 
 	_, err = uc.ImportEligibility(ctx, command, rows, actor)

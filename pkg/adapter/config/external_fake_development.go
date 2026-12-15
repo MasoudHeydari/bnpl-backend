@@ -21,7 +21,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/external/notification"
 )
 
-func newCustomerFake(path string) (customer.Resolver, error) {
+func newCustomerFake(path string) (customer.ReferenceResolver, error) {
 	client, err := customerfake.New(path)
 	if err != nil {
 		return nil, err

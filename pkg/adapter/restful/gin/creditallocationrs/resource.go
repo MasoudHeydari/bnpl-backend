@@ -318,7 +318,7 @@ func (rs *resource) ListEligibility(c *gin.Context) {
 
 // GetEligibility handles GET /api/v1/admin/credits/eligibility/{eligibility_id}.
 //
-//	@Summary		Read eligibility, mobile aliases and current membership
+//	@Summary		Read eligibility and current membership
 //	@Description	Requires bnpl:credit:allocations:read:any.
 //	@Tags			Credit Allocation Admin
 //	@Produce		json

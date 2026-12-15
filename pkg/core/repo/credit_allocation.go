@@ -17,12 +17,9 @@ type CreditAllocationTxQueryer interface {
 	ListGroups(context.Context) ([]model.CreditGroup, error)
 	PutGroup(context.Context, model.CreditGroup) (model.CreditGroup, error)
 	GetEligibilityByNationalCode(context.Context, string) (model.CreditEligibilityEntry, error)
-	GetEligibilityByMobile(context.Context, string) (model.CreditEligibilityEntry, error)
 	GetEligibility(context.Context, uuid.UUID) (model.CreditEligibilityEntry, error)
 	InsertEligibility(context.Context, model.CreditEligibilityEntry) (model.CreditEligibilityEntry, error)
-	InsertEligibilityMobile(context.Context, model.CreditEligibilityMobile) error
 	ListEligibility(context.Context, *string, *uuid.UUID, int) ([]model.CreditEligibilityEntry, error)
-	ListEligibilityMobiles(context.Context, uuid.UUID) ([]model.CreditEligibilityMobile, error)
 	BindEligibility(context.Context, uuid.UUID, model.CreditOwnerID) error
 	GetMembership(context.Context, uuid.UUID) (model.CreditGroupMembership, error)
 	PutMembership(context.Context, model.CreditGroupMembership) (model.CreditGroupMembership, error)
@@ -33,7 +30,6 @@ type CreditAllocationTxQueryer interface {
 	GetLatestRequest(context.Context, model.CustomerID, model.CreditKind, model.Currency) (model.CreditRequest, error)
 	GetRequest(context.Context, model.CreditRequestID, bool) (model.CreditRequest, error)
 	InsertRequest(context.Context, model.CreditRequest) (model.CreditRequest, error)
-	QueueIdentityRecheck(context.Context, model.CreditRequestID, time.Time) error
 	ClaimRequest(context.Context, model.CreditRequestID, time.Time, time.Time) (model.CreditRequest, error)
 	QueuePublicRequests(context.Context, time.Time, int) error
 	ListDueRequests(context.Context, time.Time, int) ([]model.CreditRequest, error)

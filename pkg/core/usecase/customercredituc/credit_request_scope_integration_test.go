@@ -37,9 +37,9 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
-type requestTestResolver func(context.Context, extcustomer.ResolveByMobileInput) (extcustomer.ResolveByMobileOutput, error)
+type requestTestResolver func(context.Context, extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error)
 
-func (f requestTestResolver) ResolveByMobile(ctx context.Context, in extcustomer.ResolveByMobileInput) (extcustomer.ResolveByMobileOutput, error) {
+func (f requestTestResolver) ResolveBySubject(ctx context.Context, in extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error) {
 	return f(ctx, in)
 }
 
@@ -126,7 +126,6 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 	partner := uuid.New()
 	membership := model.BusinessPartnerMembershipID(uuid.New())
 	const identity = "0012345678"
-	const phone = "+989121234567"
 	ownerStore := creditownerrp.New()
 	requestStore := creditallocationrp.New()
 	identityRepo := customerprofilerp.New()
@@ -182,7 +181,7 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 			queue := model.NewCreditRequestQueueSource
 			r, err = requestStore.Tx(tx).InsertRequest(ctx, model.CreditRequest{
 				CreditOwnerID: owner, Scope: scope, ScopeGeneration: generation, MembershipID: membershipID,
-				CustomerID: customer, ExternalCustomerID: external, NationalCode: identity, MobileE164: phone,
+				CustomerID: customer, ExternalCustomerID: external, NationalCode: identity,
 				CreditKind: model.PayInInstallmentsCreditKind, Currency: model.IRRCurrency,
 				RequestedAt: now, QueueSource: &queue, NextAttemptAt: &now,
 			})
@@ -221,10 +220,10 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 
 	var activation model.Decision
 	identityCalls := 0
-	uc.customerResolver = requestTestResolver(func(ctx context.Context, input extcustomer.ResolveByMobileInput) (extcustomer.ResolveByMobileOutput, error) {
+	uc.customerResolver = requestTestResolver(func(ctx context.Context, input extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error) {
 		identityCalls++
 		if got := read(orig.ID); got.Status != model.ProcessingCreditRequestStatus || got.LeaseToken == nil {
-			return extcustomer.ResolveByMobileOutput{}, fmt.Errorf("worker called identity without a committed claim")
+			return extcustomer.ResolveBySubjectOutput{}, fmt.Errorf("worker called identity without a committed claim")
 		}
 
 		if err := run(func(ctx context.Context, tx repo.Tx) error {
@@ -286,10 +285,10 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 			scope := model.OrganizationalCreditScope
 			return q.SetCreditScope(ctx, owner, &scope, &membership)
 		}); err != nil {
-			return extcustomer.ResolveByMobileOutput{}, err
+			return extcustomer.ResolveBySubjectOutput{}, err
 		}
 
-		return extcustomer.ResolveByMobileOutput{ExternalCustomerID: external, NationalCode: identity, Status: extcustomer.ActiveStatus}, nil
+		return extcustomer.ResolveBySubjectOutput{ExternalCustomerID: external, NationalCode: new(identity), Status: extcustomer.ActiveStatus}, nil
 	})
 	out, err := uc.processCreditRequest(ctx, orig.ID)
 	require.NoError(t, err)
@@ -322,8 +321,8 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 	require.Equal(t, 1, firstClaim.AttemptCount)
 	now = now.Add(3 * time.Minute)
 	uc.clock = adapterclock.NewFixed(now, time.UTC)
-	uc.customerResolver = requestTestResolver(func(context.Context, extcustomer.ResolveByMobileInput) (extcustomer.ResolveByMobileOutput, error) {
-		return extcustomer.ResolveByMobileOutput{}, cerr.ExternalServiceUnavailable(fmt.Errorf("fixture dependency temporarily unavailable"))
+	uc.customerResolver = requestTestResolver(func(context.Context, extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error) {
+		return extcustomer.ResolveBySubjectOutput{}, cerr.ExternalServiceUnavailable(fmt.Errorf("fixture dependency temporarily unavailable"))
 	})
 	out, err = uc.processCreditRequest(ctx, org.ID)
 	require.NoError(t, err)
@@ -368,9 +367,9 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 	now = retry.NextAttemptAt.Add(time.Second)
 	uc.clock = adapterclock.NewFixed(now, time.UTC)
 	suspendedIdentityCalls := 0
-	uc.customerResolver = requestTestResolver(func(context.Context, extcustomer.ResolveByMobileInput) (extcustomer.ResolveByMobileOutput, error) {
+	uc.customerResolver = requestTestResolver(func(context.Context, extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error) {
 		suspendedIdentityCalls++
-		return extcustomer.ResolveByMobileOutput{}, fmt.Errorf("suspended request must not call identity")
+		return extcustomer.ResolveBySubjectOutput{}, fmt.Errorf("suspended request must not call identity")
 	})
 	out, err = uc.processCreditRequest(ctx, org.ID)
 	require.NoError(t, err)
@@ -450,8 +449,8 @@ func TestPostgreSQLCreditRequest_ClaimScopeTransitionLeaseAndTermination(t *test
 	uc.creditAccount = creditaccountrp.New()
 	uc.purchaseGate, err = purchasegate.New(ownerStore)
 	require.NoError(t, err)
-	uc.customerResolver = requestTestResolver(func(context.Context, extcustomer.ResolveByMobileInput) (extcustomer.ResolveByMobileOutput, error) {
-		return extcustomer.ResolveByMobileOutput{ExternalCustomerID: external, NationalCode: identity, Status: extcustomer.ActiveStatus}, nil
+	uc.customerResolver = requestTestResolver(func(context.Context, extcustomer.ResolveBySubjectInput) (extcustomer.ResolveBySubjectOutput, error) {
+		return extcustomer.ResolveBySubjectOutput{ExternalCustomerID: external, NationalCode: new(identity), Status: extcustomer.ActiveStatus}, nil
 	})
 	tests := []struct {
 		name, reason     string

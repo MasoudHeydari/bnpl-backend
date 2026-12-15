@@ -81,7 +81,7 @@ func (c *Config) NewExternalCustomerClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
 	options ...grpc.DialOption,
-) (extcustomer.Resolver, io.Closer, error) {
+) (extcustomer.ReferenceResolver, io.Closer, error) {
 	if c.External.Customer.Provider == string(customerext.FakeProvider) {
 		path, err := c.externalFakePath(c.External.Customer.Fake)
 		if err != nil {
@@ -100,7 +100,7 @@ func (e ExternalCustomer) newClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
 	options ...grpc.DialOption,
-) (extcustomer.Resolver, io.Closer, error) {
+) (extcustomer.ReferenceResolver, io.Closer, error) {
 	const op = "config.ExternalCustomer.newClient"
 
 	provider := customerext.Provider(e.Provider)
@@ -121,7 +121,7 @@ func (e ExternalCustomer) newGRPCClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
 	options ...grpc.DialOption,
-) (extcustomer.Resolver, io.Closer, error) {
+) (extcustomer.ReferenceResolver, io.Closer, error) {
 	const op = "config.ExternalCustomer.newGRPCClient"
 
 	if strings.TrimSpace(e.GRPC.Address) == "" {

@@ -75,8 +75,11 @@ deploy/gateway/hamravesh/envoy/certs/*
 !deploy/gateway/hamravesh/envoy/certs/README.md
 
 ### AI / editor local state ###
-# Ignore Cursor local state, but keep the always-on test-verification rule.
-.cursor/
+# Ignore Cursor local state, except for the shared Customer trust rule.
+/.cursor/*
+!/.cursor/rules/
+/.cursor/rules/*
+!/.cursor/rules/customer-identity-trust.mdc
 .codex/
 .claude/
 graphify-out/

@@ -69,10 +69,6 @@ func (g *grantingCreditAllocation) GetEligibilityByNationalCode(context.Context,
 	return g.eligibility(), nil
 }
 
-func (g *grantingCreditAllocation) GetEligibilityByMobile(context.Context, string) (model.CreditEligibilityEntry, error) {
-	return g.eligibility(), nil
-}
-
 func (g *grantingCreditAllocation) GetEligibility(context.Context, uuid.UUID) (model.CreditEligibilityEntry, error) {
 	return g.eligibility(), nil
 }
@@ -81,15 +77,7 @@ func (g *grantingCreditAllocation) InsertEligibility(context.Context, model.Cred
 	return model.CreditEligibilityEntry{}, cerr.InternalError(errors.New("unused"))
 }
 
-func (g *grantingCreditAllocation) InsertEligibilityMobile(context.Context, model.CreditEligibilityMobile) error {
-	return cerr.InternalError(errors.New("unused"))
-}
-
 func (g *grantingCreditAllocation) ListEligibility(context.Context, *string, *uuid.UUID, int) ([]model.CreditEligibilityEntry, error) {
-	return nil, nil
-}
-
-func (g *grantingCreditAllocation) ListEligibilityMobiles(context.Context, uuid.UUID) ([]model.CreditEligibilityMobile, error) {
 	return nil, nil
 }
 
@@ -179,10 +167,6 @@ func (g *grantingCreditAllocation) InsertRequest(_ context.Context, r model.Cred
 	return r, nil
 }
 
-func (g *grantingCreditAllocation) QueueIdentityRecheck(context.Context, model.CreditRequestID, time.Time) error {
-	return nil
-}
-
 func (g *grantingCreditAllocation) ClaimRequest(_ context.Context, id model.CreditRequestID, now, until time.Time) (model.CreditRequest, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -256,6 +240,7 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	externalCustomerID := model.ExternalCustomerID(uuid.New())
 	customerID := model.CustomerID(uuid.New())
 	profile := sampleActiveProfile(customerID, externalCustomerID, now)
+	profile.ExternalSubjectID = model.ExternalSubjectID(uuid.New())
 	decisionID := model.DecisionID(uuid.MustParse("cccccccc-cccc-cccc-cccc-cccccccccccc"))
 	accountID := model.CreditAccountID(uuid.MustParse("dddddddd-dddd-dddd-dddd-dddddddddddd"))
 	amount := uint64(30_000_000)
@@ -279,7 +264,7 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	outbox := mock.NewOutbox(t)
 	outboxTx := mock.NewOutboxTxQueryer(t)
 	idGenerator := mock.NewIdentifierGenerator(t)
-	customerResolver := mock.NewCustomerResolver(t)
+	customerResolver := mock.NewCustomerSubjectResolver(t)
 	clk := adapterclock.NewFixed(now, time.UTC)
 	managedID := uuid.NewString()
 	const managedVersion = "42"
@@ -305,16 +290,16 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	expectTx()
 	expectTx()
 
-	customerResolver.EXPECT().ResolveByMobile(
+	customerResolver.EXPECT().ResolveBySubject(
 		ctx,
-		extcustomer.ResolveByMobileInput{MobileE164: assignTestMobileE164},
-	).Return(extcustomer.ResolveByMobileOutput{
+		testifymock.MatchedBy(func(in extcustomer.ResolveBySubjectInput) bool { return !in.SubjectID.IsZero() }),
+	).Return(extcustomer.ResolveBySubjectOutput{
 		ExternalCustomerID: externalCustomerID,
 		Status:             extcustomer.ActiveStatus,
-		NationalCode:       "0012345678",
+		NationalCode:       new("0012345678"),
 	}, nil).Times(2)
 
-	customerProfile.EXPECT().Tx(tx).Return(customerProfileTx).Times(2)
+	customerProfile.EXPECT().Tx(tx).Return(customerProfileTx).Times(3)
 	customerProfileTx.EXPECT().EnsureExists(
 		ctx,
 		testifymock.Anything,
@@ -325,7 +310,7 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 		now,
 		"0012345678",
 	).Return(profile, true, nil).Once()
-	customerProfileTx.EXPECT().LockByID(ctx, customerID).Return(profile, nil).Once()
+	customerProfileTx.EXPECT().LockByID(ctx, customerID).Return(profile, nil).Times(2)
 
 	creditAccount.EXPECT().Tx(tx).Return(creditAccountTx).Once()
 	creditAccountTx.EXPECT().ExpireDueByCustomerIDCurrencyAndKind(
@@ -437,8 +422,8 @@ func TestAssignInitialLimit_FixedIndividualRule_GrantsMonthlyLimit(t *testing.T)
 	require.NoError(t, err)
 
 	output, err := uc.AssignInitialLimit(ctx, customercredituc.AssignInitialLimitInput{
-		SubjectID:  model.SubjectID(uuid.New()),
-		MobileE164: assignTestMobileE164,
+		SubjectID: model.SubjectID(uuid.New()),
+
 		CreditKind: model.PayNextMonthCreditKind,
 	})
 	require.NoError(t, err)

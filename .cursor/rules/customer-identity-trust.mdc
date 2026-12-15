@@ -1,0 +1,25 @@
+---
+description: Customer-owned national-code evidence for authenticated credit
+alwaysApply: true
+---
+
+# Customer Identity Trust Contract
+
+- In the subject-based BNPL credit flow, obtain the Subject from trusted
+  authentication and use Customer `ResolveBySubject`. Do not bypass Customer
+  by calling Identity directly to verify a national code. This rule does not
+  change unrelated Identity integrations or mobile-based checkout.
+- Customer Service owns this evidence. On every request it fetches it from
+  Identity, never from stale identity data or a phone number. It returns a
+  national code only when Identity verified it for exactly the requested
+  Subject and the person link is active. It must not return the previous code
+  after revocation. Independently verified Subjects linked to the same person
+  receive the same code, even when their Customer IDs differ.
+- Missing evidence is not a verified mismatch or a reason to grant credit or
+  use a default rule. Never log the national code or expose it to clients.
+  Customer does not own BNPL eligibility, allocation, or denial.
+- Use only the owning team's official, versioned Proto. BNPL Fake tests prove
+  consumer behavior only; verify freshness, revocation, and same-person
+  behavior with the real services before claiming provider conformance.
+- See `doc/credit-allocation.md#customer-identity-trust-contract` and the Core
+  `customer.SubjectResolver` GoDoc for the documented contract.

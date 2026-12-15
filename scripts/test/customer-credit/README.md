@@ -2,8 +2,7 @@
 
 This is separate from Merchant onboarding. Use an isolated loopback gateway
 with a valid `BNPL_ADMIN_JWT` for allocation setup and a different
-`BNPL_CUSTOMER_JWT` containing the customer's authorized mobile claim. The
-Customer Reference provider must resolve the customer and mobile correctly.
+`BNPL_CUSTOMER_JWT` for an authenticated customer. The Customer Reference provider must resolve the verified Subject and current national-code evidence; no mobile claim is required.
 The script does not create customers in that provider, invent identity, or
 modify account records directly. Use synthetic customer data only in a fake
 fixture that the isolated provider actually resolves.
@@ -11,7 +10,7 @@ fixture that the isolated provider actually resolves.
 ```bash
 p=scripts/test/customer-credit/run_customer_credit_flow.sh
 "$p" --help
-"$p" register-eligibility # prompts for test national code and mobile without echo
+"$p" register-eligibility # prompts for test national code without echo
 "$p" allocate --eligibility-id "$ELIGIBILITY_ID" --kind pay_in_installments --limit-minor 90000000
 "$p" allocate --eligibility-id "$ELIGIBILITY_ID" --kind pay_next_month --limit-minor 25000000
 "$p" initiate --kind pay_in_installments
@@ -25,8 +24,7 @@ then `export BNPL_FLOW_STATE_FILE=scripts/test/.local/customer.json`) or provide
 a deliberate stable `--replay-key` UUID for each operation. Non-interactive
 mutations require `--confirm-write`.
 
-Non-interactive eligibility registration expects `BNPL_TEST_NATIONAL_CODE` and
-`BNPL_TEST_MOBILE_E164` via a private environment. A group is optional;
+Non-interactive eligibility registration expects `BNPL_TEST_NATIONAL_CODE` via a private environment. A group is optional;
 `groups` lists known groups and `put-group --group … --group-name … --enable`
 explicitly configures an existing isolated test grouping. For group-level
 allocation use `allocate --scope group --group …`; that rule affects the

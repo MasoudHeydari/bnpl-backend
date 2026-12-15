@@ -52,9 +52,6 @@ func (q txQueryer) PutGroup(ctx context.Context, g model.CreditGroup) (model.Cre
 func (q txQueryer) GetEligibilityByNationalCode(ctx context.Context, code string) (model.CreditEligibilityEntry, error) {
 	return postgres.QueryOne[model.CreditEligibilityEntry](ctx, q.Tx, "get credit eligibility by national code", `SELECT * FROM credit_eligibility_entries WHERE national_code=$1`, code)
 }
-func (q txQueryer) GetEligibilityByMobile(ctx context.Context, mobile string) (model.CreditEligibilityEntry, error) {
-	return postgres.QueryOne[model.CreditEligibilityEntry](ctx, q.Tx, "get credit eligibility by mobile", `SELECT e.* FROM credit_eligibility_entries e JOIN credit_eligibility_mobiles m ON m.eligibility_id=e.id WHERE m.mobile_e164=$1`, mobile)
-}
 func (q txQueryer) GetEligibility(ctx context.Context, id uuid.UUID) (model.CreditEligibilityEntry, error) {
 	return postgres.QueryOne[model.CreditEligibilityEntry](ctx, q.Tx, "get credit eligibility", `SELECT * FROM credit_eligibility_entries WHERE id=$1`, id)
 }
@@ -105,15 +102,14 @@ func (q txQueryer) InsertRequest(ctx context.Context, r model.CreditRequest) (mo
 		q.Tx,
 		"insert credit request",
 		`INSERT INTO credit_requests(credit_owner_id,credit_scope,scope_generation,membership_id,
- customer_id,external_customer_id,mobile_e164,national_code,credit_kind,currency,status,queue_source,next_attempt_at,requested_at,updated_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending',$11,$12,$13,$13) RETURNING *`,
+ customer_id,external_customer_id,national_code,credit_kind,currency,status,queue_source,next_attempt_at,requested_at,updated_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,$11,$12,$12) RETURNING *`,
 		r.CreditOwnerID,
 		r.Scope,
 		r.ScopeGeneration,
 		r.MembershipID,
 		r.CustomerID,
 		r.ExternalCustomerID,
-		r.MobileE164,
 		r.NationalCode,
 		r.CreditKind,
 		r.Currency,
@@ -142,7 +138,7 @@ func (q txQueryer) ClaimRequest(ctx context.Context, id model.CreditRequestID, n
 func (q txQueryer) QueuePublicRequests(ctx context.Context, now time.Time, limit int) error {
 	_, err := q.Exec(ctx, `WITH selected AS (
  SELECT r.id FROM credit_requests r
- LEFT JOIN credit_eligibility_entries e ON e.national_code=r.national_code AND (e.credit_owner_id=r.credit_owner_id OR EXISTS (SELECT 1 FROM credit_eligibility_mobiles em WHERE em.eligibility_id=e.id AND em.mobile_e164=r.mobile_e164))
+ LEFT JOIN credit_eligibility_entries e ON e.national_code=r.national_code
  LEFT JOIN LATERAL (SELECT group_code FROM credit_group_memberships WHERE eligibility_id=e.id ORDER BY version DESC LIMIT 1) m ON true
  LEFT JOIN credit_groups g ON g.code=m.group_code
  LEFT JOIN LATERAL (SELECT strategy FROM credit_allocation_rules WHERE scope='individual' AND eligibility_id=e.id AND credit_kind=r.credit_kind AND currency=r.currency ORDER BY version DESC LIMIT 1) i ON true
@@ -174,17 +170,6 @@ func (q txQueryer) ListPendingRequests(ctx context.Context, kind model.CreditKin
 	return postgres.QueryAll[model.CreditRequest](ctx, q.Tx, "list pending credit requests", `SELECT * FROM credit_requests WHERE credit_kind=$1 AND status IN ('pending','processing') AND requested_at<=$2 ORDER BY requested_at DESC,id DESC LIMIT $3`, kind, before, limit)
 }
 
-func (q txQueryer) InsertEligibilityMobile(ctx context.Context, m model.CreditEligibilityMobile) error {
-	_, err := q.Exec(ctx, `INSERT INTO credit_eligibility_mobiles(mobile_e164,eligibility_id,created_by,created_at) VALUES($1,$2,$3,$4)`, m.MobileE164, m.EligibilityID, m.CreatedBy, m.CreatedAt)
-	return postgres.MapError(err)
-}
 func (q txQueryer) ListEligibility(ctx context.Context, group *string, after *uuid.UUID, limit int) ([]model.CreditEligibilityEntry, error) {
 	return postgres.QueryAll[model.CreditEligibilityEntry](ctx, q.Tx, "list eligibility entries", `SELECT e.* FROM credit_eligibility_entries e WHERE ($1::text IS NULL OR $1=(SELECT m.group_code FROM credit_group_memberships m WHERE m.eligibility_id=e.id ORDER BY m.version DESC LIMIT 1)) AND ($2::uuid IS NULL OR e.id>$2) ORDER BY e.id LIMIT $3`, group, after, limit)
-}
-func (q txQueryer) ListEligibilityMobiles(ctx context.Context, id uuid.UUID) ([]model.CreditEligibilityMobile, error) {
-	return postgres.QueryAll[model.CreditEligibilityMobile](ctx, q.Tx, "list eligibility mobiles", `SELECT * FROM credit_eligibility_mobiles WHERE eligibility_id=$1 ORDER BY mobile_e164`, id)
-}
-func (q txQueryer) QueueIdentityRecheck(ctx context.Context, id model.CreditRequestID, now time.Time) error {
-	_, err := q.Exec(ctx, `UPDATE credit_requests SET queue_source='identity_recheck',next_attempt_at=$2,updated_at=$2 WHERE id=$1 AND status='pending' AND queue_source IS NULL`, id, now)
-	return postgres.MapError(err)
 }

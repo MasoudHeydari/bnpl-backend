@@ -67,11 +67,11 @@ const (
 
 type CreditRequestQueueSource string
 
+// Sources identify why a durable credit request became eligible for processing.
 const (
-	NewCreditRequestQueueSource             CreditRequestQueueSource = "new_request"
-	EligibilityCreditRequestQueueSource     CreditRequestQueueSource = "eligibility"
-	PublicCreditRequestQueueSource          CreditRequestQueueSource = "public"
-	IdentityRecheckCreditRequestQueueSource CreditRequestQueueSource = "identity_recheck"
+	NewCreditRequestQueueSource         CreditRequestQueueSource = "new_request"
+	EligibilityCreditRequestQueueSource CreditRequestQueueSource = "eligibility"
+	PublicCreditRequestQueueSource      CreditRequestQueueSource = "public"
 )
 
 // Stable result reasons for the credit-request state machine.
@@ -99,7 +99,6 @@ type CreditRequest struct {
 	MembershipID       *BusinessPartnerMembershipID `db:"membership_id" json:"-"`
 	CustomerID         CustomerID                   `db:"customer_id"`
 	ExternalCustomerID ExternalCustomerID           `db:"external_customer_id"`
-	MobileE164         string                       `db:"mobile_e164"`
 	NationalCode       string                       `db:"national_code"`
 	CreditKind         CreditKind                   `db:"credit_kind"`
 	Currency           Currency                     `db:"currency"`

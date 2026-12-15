@@ -94,15 +94,6 @@ type CreditEligibilityEntry struct {
 	CreatedAt     time.Time      `db:"created_at" json:"created_at"`
 }
 
-// CreditEligibilityMobile is an immutable imported alias of a registry entry.
-// Its existence is not evidence of identity ownership.
-type CreditEligibilityMobile struct {
-	MobileE164    string    `db:"mobile_e164" json:"mobile_e164"`
-	EligibilityID uuid.UUID `db:"eligibility_id" json:"eligibility_id"`
-	CreatedBy     string    `db:"created_by" json:"created_by"`
-	CreatedAt     time.Time `db:"created_at" json:"created_at"`
-}
-
 // CreditGroupMembership is an append-only revision; a nil group terminates
 // membership. There is at most one effective group per eligibility entry.
 type CreditGroupMembership struct {

@@ -15,8 +15,8 @@ func BenchmarkImportEligibilityPrevalidation(b *testing.B) {
 	for i := 0; i < batch; i++ {
 		rows[i] = EligibilityInput{
 			NationalCode: fmt.Sprintf("%010d", i+1),
-			MobileE164:   fmt.Sprintf("+98912%07d", i),
-			GroupCode:    &group,
+
+			GroupCode: &group,
 		}
 	}
 

@@ -22,7 +22,7 @@ OPERATIONS = {
     "eligibility": Operation("GET", ADMIN + "/eligibility/{eligibility_id}", "admin",
                              sensitive_response=True),
     "register-eligibility": Operation("PUT", ADMIN + "/eligibility", "admin",
-                                      required=("national_code", "mobile_e164"),
+                                      required=("national_code",),
                                       idempotent=True, sensitive_response=True),
     "rules": Operation("GET", ADMIN + "/allocation/rules", "admin"),
     "defaults": Operation("GET", ADMIN + "/allocation/defaults", "admin"),
@@ -56,7 +56,7 @@ def execute(
     eligibility_id: str | None = None, scope: str = "individual",
     limit_minor: int | None = None, group: str | None = None,
     group_name: str | None = None, enabled: bool | None = None,
-    national_code: str | None = None, mobile: str | None = None,
+    national_code: str | None = None,
     replay_key: str | None = None,
 ) -> dict:
     op = OPERATIONS[action]
@@ -77,9 +77,7 @@ def execute(
     elif action == "register-eligibility":
         if not national_code or not re.fullmatch(r"[0-9]{10}", national_code):
             raise FlowError("A ten-digit national code is required.")
-        if not mobile or not re.fullmatch(r"\+[1-9][0-9]{7,14}", mobile):
-            raise FlowError("An E.164 mobile number is required.")
-        body = {"national_code": national_code, "mobile_e164": mobile}
+        body = {"national_code": national_code}
         if group is not None:
             body["group_code"] = group_code(group)
     elif action == "allocate":
@@ -103,7 +101,7 @@ def execute(
         session.remember("credit_eligibility_id", entry_id)
         return {"data": {"id": entry_id}}
     if action == "eligibility":
-        # Do not expose mobile aliases or national codes outside the API layer.
+        # Do not expose national codes outside the API layer.
         return {"data": {"id": valid_uuid(eligibility_id)}}
     return result
 
@@ -134,16 +132,14 @@ def main(argv: list[str] | None = None) -> int:
         kind = args.kind
         if not kind and action in ("allocate", "initiate", "status") and not session.non_interactive:
             kind = interactive.select("Credit product", [(x, x) for x in KINDS])
-        national, mobile = None, None
+        national = None
         if action == "register-eligibility":
             national = session.secret("BNPL_TEST_NATIONAL_CODE", "Test national code")
-            mobile = session.secret("BNPL_TEST_MOBILE_E164", "Test mobile (E.164)")
         result = execute(
             session, action, kind=kind,
             eligibility_id=args.eligibility_id or session.state.get("credit_eligibility_id"),
             scope=args.scope, limit_minor=args.limit_minor, group=args.group,
-            group_name=args.group_name, enabled=args.enabled, national_code=national,
-            mobile=mobile, replay_key=args.replay_key,
+            group_name=args.group_name, enabled=args.enabled, national_code=national, replay_key=args.replay_key,
         )
         if action == "register-eligibility":
             print(cli_style.ok(f"Eligibility ID: {result['data']['id']}"))

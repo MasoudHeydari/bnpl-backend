@@ -24,10 +24,8 @@ const (
 	// AuthOutletIDs carries the compact JSON array of authorized outlet UUIDs.
 	AuthOutletIDs = "x-auth-outlet-ids"
 
-	// AuthMobileNumber carries the authenticated subject's canonical E.164
-	// mobile from the Identity JWT claim auth_mobile_number
-	// (x-auth-mobile-number). Gateway-injected only. Customer credit APIs use
-	// it to ResolveCustomerByMobile against Customer Reference Service; the CRS
-	// customer_id becomes customer_profiles.external_customer_id.
+	// AuthMobileNumber is reserved for trusted ingress only. Envoy currently
+	// strips it without projecting the JWT mobile claim. Credit APIs resolve
+	// the authenticated Subject directly and must not consume this header.
 	AuthMobileNumber = "x-auth-mobile-number"
 )

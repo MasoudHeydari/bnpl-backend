@@ -67,7 +67,7 @@ type assignInitialLimitDataDTO struct {
 // -----------------------------------------------------------------------------
 
 // assignInitialLimit POSTs with no body. The customer is resolved from
-// x-auth-mobile-number via the local CRS fixture.
+// the trusted subject via the local CRS fixture.
 func assignInitialLimit(t *testing.T, headers map[string]string) *http.Response {
 	t.Helper()
 	return doRequest(
@@ -87,7 +87,6 @@ func assignInitialLimit(t *testing.T, headers map[string]string) *http.Response 
 // for initial credit assignment. MobileE164, the legal person's national code,
 // and ExternalCustomerID match the loopback CRS fixture.
 type activeCustomerProfile struct {
-	MobileE164         string
 	SubjectID          model.SubjectID
 	ExternalCustomerID model.ExternalCustomerID
 	CustomerID         model.CustomerID
@@ -104,18 +103,21 @@ func createActiveCustomerProfile(t *testing.T) activeCustomerProfile {
 	require.NoError(t, err)
 
 	customerID := insertCustomerProfile(t, externalCustomerID, model.ActiveCustomerStatus)
-	seedCreditLimitForCustomer(t, mobile, externalCustomerID)
+	seedCreditLimitForCustomer(t, externalCustomerID)
+
+	subject := model.SubjectID(externalSubjectIDForCustomer(t, customerID))
+	storeCreditFixtureSubject(subject, externalCustomerID, fixtureNationalCode(externalCustomerID))
+	t.Cleanup(func() { creditFixtureSubjects.Delete(subject.String()) })
 
 	return activeCustomerProfile{
-		MobileE164:         mobile,
-		SubjectID:          model.SubjectID(externalSubjectIDForCustomer(t, customerID)),
+		SubjectID:          subject,
 		ExternalCustomerID: externalCustomerID,
 		CustomerID:         customerID,
 	}
 }
 
 func creditHeadersFor(bp activeCustomerProfile) map[string]string {
-	return creditCreateAuthHeaders(bp.SubjectID, bp.MobileE164)
+	return creditCreateAuthHeaders(bp.SubjectID)
 }
 
 // newMissingProfileAuth returns headers for a mobile that has no local profile yet.
@@ -129,16 +131,20 @@ func newMissingProfileAuth(t *testing.T) (map[string]string, model.ExternalCusto
 	)
 	require.NoError(t, err)
 
-	seedCreditLimitForCustomer(t, mobile, externalCustomerID)
+	seedCreditLimitForCustomer(t, externalCustomerID)
 
-	headers := creditCreateAuthHeaders(model.SubjectID(uuid.New()), mobile)
+	subject := model.SubjectID(uuid.New())
+	storeCreditFixtureSubject(subject, externalCustomerID, fixtureNationalCode(externalCustomerID))
+	t.Cleanup(func() { creditFixtureSubjects.Delete(subject.String()) })
+
+	headers := creditCreateAuthHeaders(subject)
 	return headers, externalCustomerID
 }
 
 // seedCreditLimitForCustomer uses a real published evaluator and explicit
 // individual allocation for this synthetic profile. The public rule remains
 // disabled. BNPL still decides, verifies the CRS identity and records evidence.
-func seedCreditLimitForCustomer(t *testing.T, mobile string, id model.ExternalCustomerID) {
+func seedCreditLimitForCustomer(t *testing.T, id model.ExternalCustomerID) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -194,14 +200,10 @@ ON CONFLICT DO NOTHING`,
 WITH e AS (
   INSERT INTO bnpl.credit_eligibility_entries(national_code,created_by,created_at)
   VALUES($1,'e2e',now()) RETURNING id
-), m AS (
-  INSERT INTO bnpl.credit_eligibility_mobiles(mobile_e164,eligibility_id,created_by,created_at)
-  SELECT $2,id,'e2e',now() FROM e
 )
 INSERT INTO bnpl.credit_allocation_rules(scope,eligibility_id,credit_kind,currency,strategy,fixed_amount_minor,version,created_by,created_at)
-SELECT 'individual',id,'pay_in_installments','IRR','fixed_limit',$3,1,'e2e',now() FROM e`,
+SELECT 'individual',id,'pay_in_installments','IRR','fixed_limit',$2,1,'e2e',now() FROM e`,
 		fixtureNationalCode(id),
-		mobile,
 		staticInitialLimitAmountMinor,
 	)
 	require.NoError(t, err)
@@ -577,6 +579,63 @@ func TestE2E_CustomerCreditLimit_MissingProfile_ConcurrentRequests_CreateOneProf
 	)
 }
 
+func TestE2E_CustomerCreditLimit_DistinctSubjectsShareOneCreditOwner(t *testing.T) {
+	resetDatabase(t)
+
+	first, firstCustomer := newMissingProfileAuth(t)
+	secondSubject := model.SubjectID(uuid.New())
+	secondCustomer := model.ExternalCustomerID(uuid.New())
+	storeCreditFixtureSubject(secondSubject, secondCustomer, fixtureNationalCode(firstCustomer))
+	t.Cleanup(func() { creditFixtureSubjects.Delete(secondSubject.String()) })
+
+	second := creditCreateAuthHeaders(secondSubject)
+	type result struct {
+		status int
+		err    error
+	}
+
+	pending := make(chan result, 2)
+	for _, headers := range []map[string]string{first, second} {
+		go func(headers map[string]string) {
+			req, err := http.NewRequest(http.MethodPost, e2eBaseURL+customerCreditLimitsPath, nil)
+			if err != nil {
+				pending <- result{err: err}
+				return
+			}
+
+			for name, value := range headers {
+				req.Header.Set(name, value)
+			}
+
+			resp, err := e2eClient.Do(req)
+			if err != nil {
+				pending <- result{err: err}
+				return
+			}
+
+			_, err = readAndClose(resp)
+			pending <- result{status: resp.StatusCode, err: err}
+		}(headers)
+	}
+
+	for range 2 {
+		res := <-pending
+		require.NoError(t, res.err)
+		require.Contains(t, []int{http.StatusOK, http.StatusCreated, http.StatusAccepted}, res.status)
+	}
+
+	ctx := t.Context()
+	var customers, owners int
+	err := testDB.QueryRow(ctx, `
+		SELECT count(*), count(DISTINCT credit_owner_id)
+		FROM bnpl.customer_profiles WHERE external_customer_id IN ($1, $2)
+	`, firstCustomer, secondCustomer).Scan(&customers, &owners)
+	require.NoError(t, err)
+	require.Equal(t, 2, customers)
+	require.Equal(t, 1, owners)
+	require.Equal(t, 1, countAllCreditAccounts(t))
+}
+
 func TestE2E_CustomerCreditLimit_MissingProfile_IdempotentRetry(t *testing.T) {
 	resetDatabase(t)
 
@@ -799,7 +858,6 @@ func TestE2E_CustomerCreditLimit_RequiresCreditCreatePermission(t *testing.T) {
 			permission.DecisionsReadSelf.Code,
 			permission.CreditLimitsCreateSelf.Code,
 		)
-		headers[header.AuthMobileNumber] = bp.MobileE164
 
 		response := assignInitialLimit(t, headers)
 		require.Equal(t, http.StatusCreated, response.StatusCode)
@@ -883,10 +941,12 @@ func TestE2E_CustomerCreditLimit_MissingOrInvalidHeaders(t *testing.T) {
 			wantCode:   "FORBIDDEN",
 		},
 		{
-			name:       "missing auth mobile number",
-			mutate:     func(h map[string]string) map[string]string { return withoutHeader(h, header.AuthMobileNumber) },
-			wantStatus: http.StatusBadRequest,
-			wantCode:   "INVALID_ARGUMENT",
+			name: "unregistered subject has no Customer",
+			mutate: func(h map[string]string) map[string]string {
+				return withHeader(h, header.AuthSubjectID, uuid.NewString())
+			},
+			wantStatus: http.StatusNotFound,
+			wantCode:   "RESOURCE_NOT_FOUND",
 		},
 	}
 

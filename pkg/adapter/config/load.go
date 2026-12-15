@@ -856,7 +856,7 @@ func (c *Config) NewCustomerCreditUseCase(
 	clk clock.Clock,
 	fingerprintHasher fingerprint.Hasher,
 	creditAssessmentClient extcreditassessment.Client,
-	customerResolver extcustomer.Resolver,
+	customerResolver extcustomer.SubjectResolver,
 	idGenerator identifier.Generator,
 	collectionsPolicy collections.Policy,
 	observer customercredituc.Observer,

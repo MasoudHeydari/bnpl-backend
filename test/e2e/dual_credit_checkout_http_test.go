@@ -208,8 +208,8 @@ func (c onboardingHTTP) prepareDualCreditCustomer(merchant fakePartnerMerchantFi
 	t := c.t
 	admin := onboardingHeaders(localFakeProviderActor(permission.CreditAllocationsManageAny))
 	customer := localFakeProviderActor(permission.CreditLimitsCreateSelf)
+	customer.SubjectID = model.SubjectID(uuid.MustParse("8b000001-0000-4000-8000-000000000001"))
 	customerHeaders := onboardingHeaders(customer)
-	customerHeaders[header.AuthMobileNumber] = fakeProviderCustomerMobile
 	put := func(path string, body any, headers map[string]string) *httptest.ResponseRecorder {
 		raw, err := json.Marshal(body)
 		require.NoError(t, err)
@@ -249,7 +249,7 @@ func (c onboardingHTTP) prepareDualCreditCustomer(merchant fakePartnerMerchantFi
 	c.installPolicy(op, collectionsv3.FamilyCode, string(collections), onboardingPolicyScope{scope: "global", subject: "*", validFrom: now})
 
 	eligible := put("/admin/credits/eligibility", creditallocationuc.EligibilityInput{
-		NationalCode: nationalCode, MobileE164: fakeProviderCustomerMobile,
+		NationalCode: nationalCode,
 	}, withNewCommand(admin))
 	var result creditallocationrs.PutEligibilitySuccessSchema
 	c.decode(eligible, &result)

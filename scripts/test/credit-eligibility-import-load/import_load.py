@@ -39,7 +39,6 @@ def _batch_body(batch_size: int, group_code: str | None, seq: int) -> list[dict[
         n = base + i
         row = {
             "national_code": f"{n:010d}"[-10:],
-            "mobile_e164": f"+9891{(n % 100000000):08d}",
         }
         if group_code is not None:
             row["group_code"] = group_code

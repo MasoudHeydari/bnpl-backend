@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sync"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
@@ -41,6 +42,40 @@ func (e2eCreditCRS) ResolveCustomerByMobile(
 		CustomerId:   id.String(),
 		Status:       customerv1.CustomerStatus_CUSTOMER_STATUS_ACTIVE,
 		NationalCode: fixtureNationalCode(id),
+	}, nil
+}
+
+// Only tests register subjects in this loopback fixture. Browser requests do
+// not define the account or national-code mapping.
+type creditFixtureReference struct {
+	customer model.ExternalCustomerID
+	code     string
+}
+
+var creditFixtureSubjects sync.Map
+
+func storeCreditFixtureSubject(subject model.SubjectID, customer model.ExternalCustomerID, code string) {
+	creditFixtureSubjects.Store(subject.String(), creditFixtureReference{customer: customer, code: code})
+}
+
+func (e2eCreditCRS) ResolveCustomerBySubject(
+	ctx context.Context,
+	request *customerv1.ResolveCustomerBySubjectRequest,
+) (*customerv1.ResolveCustomerBySubjectResponse, error) {
+	correlation := metadata.ValueFromIncomingContext(ctx, "x-correlation-id")
+	if len(correlation) != 1 || correlation[0] == "" || request.GetSubjectId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "correlation and subject are required")
+	}
+
+	customer, ok := creditFixtureSubjects.Load(request.GetSubjectId())
+	if !ok {
+		return nil, status.Error(codes.NotFound, "unknown synthetic subject")
+	}
+
+	ref := customer.(creditFixtureReference)
+
+	return &customerv1.ResolveCustomerBySubjectResponse{
+		CustomerId: ref.customer.String(), Status: customerv1.CustomerStatus_CUSTOMER_STATUS_ACTIVE, NationalCode: &ref.code,
 	}, nil
 }
 

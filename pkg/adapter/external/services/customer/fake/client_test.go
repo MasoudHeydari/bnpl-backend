@@ -36,6 +36,16 @@ func TestSampleCustomerCoversUnconsumedGetCustomer(t *testing.T) {
 services:
   parstis.customer.reference.v1.CustomerReferenceService:
     methods:
+      GetNotificationContact:
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
+      ResolveCustomerBySubject:
+        otherwise:
+          error:
+            code: NOT_FOUND
+            message: Synthetic reference outcome
       ResolveCustomerByMobile:
         otherwise:
           error: {code: NOT_FOUND, message: Synthetic reference outcome}

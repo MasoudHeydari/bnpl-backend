@@ -36,7 +36,7 @@ func (uc *UseCase) GetSummary(ctx context.Context, input Input) (Output, error) 
 // profile must be established, that happens before reading every credit kind
 // from one repeatable, read-only snapshot on the same connection.
 func (uc *UseCase) readSummaries(ctx context.Context, input Input, kinds []model.CreditKind) (AllSummariesOutput, error) {
-	identity, err := uc.resolveActiveExternalCustomerIdentity(ctx, input.MobileE164)
+	identity, err := uc.resolveActiveExternalCustomerIdentity(ctx, input.SubjectID.AsExternalSubjectID())
 	if err != nil {
 		return AllSummariesOutput{}, err
 	}

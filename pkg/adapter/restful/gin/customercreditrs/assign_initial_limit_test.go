@@ -44,13 +44,12 @@ func (s *stubCreditLimitUseCase) AssignInitialLimit(
 	}, nil
 }
 
-func TestAssignInitialLimit_UsesAuthMobileFromHeader_EmptyBody(t *testing.T) {
+func TestAssignInitialLimit_UsesAuthSubjectWithoutMobile_EmptyBody(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	subjectID := model.SubjectID(uuid.New())
 	tenantID := model.TenantID(uuid.New())
 	contextID := model.ContextID(uuid.New())
-	mobile := "+989121234567"
 	stub := &stubCreditLimitUseCase{}
 
 	engine := gin.New()
@@ -61,9 +60,8 @@ func TestAssignInitialLimit_UsesAuthMobileFromHeader_EmptyBody(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, subjectID, authCtx.SubjectID)
 
-		mobileHeader := c.GetHeader(header.AuthMobileNumber)
 		_, err := stub.AssignInitialLimit(c.Request.Context(), customercredituc.AssignInitialLimitInput{
-			MobileE164: mobileHeader,
+			SubjectID: authCtx.SubjectID,
 		})
 		require.NoError(t, err)
 		c.Status(http.StatusCreated)
@@ -74,12 +72,11 @@ func TestAssignInitialLimit_UsesAuthMobileFromHeader_EmptyBody(t *testing.T) {
 	req.Header.Set(header.AuthTenantID, tenantID.String())
 	req.Header.Set(header.AuthContextID, contextID.String())
 	req.Header.Set(header.AuthPermissions, permission.CreditLimitsCreateSelf.Code)
-	req.Header.Set(header.AuthMobileNumber, mobile)
 
 	recorder := httptest.NewRecorder()
 	engine.ServeHTTP(recorder, req)
 	require.Equal(t, http.StatusCreated, recorder.Code)
-	require.Equal(t, mobile, stub.lastInput.MobileE164)
+	require.Equal(t, subjectID, stub.lastInput.SubjectID)
 
 	authCtx, ok := permission.FromContext(stub.lastCtx)
 	require.True(t, ok)

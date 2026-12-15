@@ -257,7 +257,7 @@ func TestCustomerCredit_newUseCase(t *testing.T) {
 		clock,
 		sha256fingerprint.New(),
 		client,
-		mock.NewCustomerResolver(t),
+		mock.NewCustomerSubjectResolver(t),
 		"bnpl.audit.events.v1",
 		mock.NewIdentifierGenerator(t),
 		collectionsv2.New(time.UTC),
