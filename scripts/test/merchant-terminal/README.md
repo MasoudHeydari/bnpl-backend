@@ -12,7 +12,68 @@ selected external outlet. A fresh terminal also requires an active merchant and
 approved terminal setup for the selected channel. A local gateway configured for
 JWT verification but not for Merchant Workspace resolution is not sufficient.
 
-## Run
+## Get a Development terminal key in one command
+
+From the repository root:
+
+```bash
+./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh issue
+```
+
+The command defaults to `https://api.bnpl.test:8443`, Merchant
+`dd85dc23-6a33-588e-b44b-ffe5d8cbab54`, outlet
+`00a23363-a7fc-59d6-9dac-9b5f956f32ac`, and `online`. Override the two
+Merchant Service IDs with `--external-merchant-id` / `--external-outlet-id`
+or `BNPL_EXTERNAL_MERCHANT_ID` / `BNPL_EXTERNAL_OUTLET_ID`. Override the
+channel for a new terminal with `--channel pos` or `BNPL_TERMINAL_CHANNEL`.
+Use `--base-url` or `BNPL_BASE_URL` for another local HTTPS origin.
+If necessary, set `BNPL_CA_CERT` to the local public CA. Supply an authorized
+`BNPL_MERCHANT_JWT` or enter it at the masked prompt.
+
+`issue` verifies the active BNPL profile matches the configured Merchant,
+then reads the terminal for the authorized outlet. After confirmation,
+it provisions if the list is empty or rotates the existing terminal's key.
+Rotation keeps the existing channel and uses server-default grace unless
+`--grace-seconds` is set (0 invalidates the previous key immediately).
+For deliberately non-interactive use, set the JWT in the environment and
+pass `--non-interactive --confirm-write`.
+
+The CLI prints Merchant ID, Outlet ID, Terminal ID and the API Key **only**
+after the key reaches the authenticated Partner checkout lookup (an unused
+checkout ID returns BNPL's structured `RESOURCE_NOT_FOUND`). No checkout is
+created. The CLI logs neither the issuing response nor the JWT. BNPL's
+Development raw HTTP logger skips Terminal routes and requests carrying a
+Partner API key, even when enabled; normal access logging remains. Keep raw
+logging off when running with real Merchant JWTs. This command does
+not accept a state or credential file. Treat stdout as secret: don't pipe it
+to a log or record the terminal session.
+
+### Prerequisites and diagnosis
+
+- **Gateway:** The signed JWT needs `bnpl:merchantprofile:read:merchant` and
+  `bnpl:merchantterminals:{read,manage}:merchant`. The real Workspace Resolver
+  must authorize this Merchant and outlet. The checked-in Local Envoy strips
+  client-supplied workspace headers but does not implement that resolver.
+  Valid JWT alone is not sufficient. Do not send trusted headers yourself.
+- **BNPL data:** The Merchant must have an active BNPL profile and the outlet
+  must be registered and active in BNPL. Existence in the upstream Merchant
+  database is not registration in BNPL. A fresh provision requires approved
+  BNPL purchase-channel eligibility for the requested channel, plus current
+  Merchant Reference commercial admission (including supported outlet
+  channel and not preparation-only). A successful empty Terminal GET does
+  not prove these prerequisites; Provision is authoritative.
+- **Merchant provider:** To use the actual Merchant Development data,
+  configure `EXTERNAL_MERCHANT_PROVIDER=grpc`, its Development address
+  and approved TLS credentials. The example uses `noop`, which cannot
+  supply live admission; a fake is not proof of provider access.
+- **Failed issuance:** The command does not switch from Provision to Rotate
+  on a conflict. For a lost response, verify current state and replay the
+  same explicit `provision` or `rotate` action, body and Idempotency-Key
+  within the server's replay window; don't blindly run `issue` again.
+  The generated Idempotency-Key (not the API key) is printed to stderr.
+  An already-retiring key can block another rotation.
+
+## Run the full lifecycle smoke
 
 Set the gateway origin according to your isolated setup. If its CA is not in
 the OS trust store, set `BNPL_CA_CERT` to the local CA bundle. TLS verification
@@ -39,9 +100,8 @@ unset BNPL_MERCHANT_JWT
   per run if unset.
 - This script does not load `.env` and does not print the token, API keys, or HTTP
   bodies. It stores keys only in memory to check the lifecycle. To obtain a key
-  for a manual Partner checkout, provision or rotate through your own trusted
-  client and handle the show-once key securely; only an eligible exact replay
-  within the window returns it again.
+  for a manual Partner checkout, use `issue` above. Only an eligible exact
+  replay within the window returns an earlier key again.
 
 ## What it verifies
 
@@ -73,6 +133,7 @@ from the Merchant Profile flow, not the internal BNPL outlet ID.
 
 | Action | Requirements | Request |
 |---|---|---|
+| issue | verified local HTTPS, profile/terminal read and terminal manage permissions | GET profile and terminal, Provision/Rotate, Partner probe |
 | get | read terminal permission | GET /api/v1/merchant/outlets/{external_outlet_id}/terminal |
 | provision | manage terminal permission; approved `online` or `pos` | POST same route |
 | rotate | manage permission; explicit confirmation; optional `--grace-seconds` | POST same route + /credentials/rotate |

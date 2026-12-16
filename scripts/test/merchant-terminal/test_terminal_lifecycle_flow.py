@@ -26,6 +26,121 @@ TEST_ENV = {
 TERMINAL_PATH = f"/api/v1/merchant/outlets/{OUTLET}/terminal"
 
 
+class IssueTerminalTest(unittest.TestCase):
+    def run_issue(self, responses, args=(), environment=None):
+        output = io.StringIO()
+        errors = io.StringIO()
+        with (
+            patch.dict(os.environ, {"BNPL_MERCHANT_JWT": JWT, **(environment or {})}, clear=True),
+            patch.object(flow.APIClient, "exchange", side_effect=[
+                (status, "application/json", json.dumps(data).encode()) for status, data in responses
+            ]) as exchange,
+            contextlib.redirect_stdout(output),
+            contextlib.redirect_stderr(errors),
+        ):
+            status = flow.main(["issue", "--non-interactive", *args])
+
+        return status, output.getvalue(), errors.getvalue(), [
+            call.args[0] for call in exchange.call_args_list
+        ]
+
+    def profile(self, merchant=flow.DEFAULT_MERCHANT_ID, status="active"):
+        return (200, {"data": {"external_merchant_id": merchant, "status": status}})
+
+    def test_provisions_default_online_and_prints_only_api_values_after_partner_probe(self):
+        issued = {"external_merchant_id": flow.DEFAULT_MERCHANT_ID, "terminal_id": "731400", "api_key": KEY_ONE}
+        status, out, err, calls = self.run_issue([
+            self.profile(), (200, {"data": []}), (201, {"data": issued}),
+            (404, {"code": "RESOURCE_NOT_FOUND"}),
+        ], args=("--confirm-write",))
+
+        self.assertEqual(status, 0)
+        self.assertEqual([call.get_method() for call in calls], ["GET", "GET", "POST", "GET"])
+        base = "https://api.bnpl.test:8443"
+        self.assertEqual(calls[0].full_url, base + "/api/v1/merchant")
+        self.assertEqual(calls[2].full_url, base + flow.TERMINAL_PATH.format(external_outlet_id=flow.DEFAULT_OUTLET_ID))
+        self.assertEqual(json.loads(calls[2].data), {"channel": "online"})
+        self.assertTrue(calls[2].get_header("Idempotency-key"))
+        for request in calls[:3]:
+            self.assertEqual(request.get_header("Authorization"), f"Bearer {JWT}")
+            self.assertFalse(any(key.lower().startswith("x-auth-") for key, _ in request.header_items()))
+        self.assertIsNone(calls[3].get_header("Authorization"))
+        self.assertEqual(calls[3].get_header("X-terminal-id"), "731400")
+        self.assertEqual(calls[3].get_header("X-api-key"), KEY_ONE)
+        self.assertEqual(out.splitlines(), [
+            f"Merchant ID: {flow.DEFAULT_MERCHANT_ID}",
+            f"Outlet ID:   {flow.DEFAULT_OUTLET_ID}",
+            "Terminal ID: 731400",
+            f"API Key:     {KEY_ONE}",
+        ])
+        self.assertNotIn(KEY_ONE, err)
+        self.assertNotIn(JWT, out + err)
+
+    def test_existing_terminal_requires_confirmation_and_rotates_exactly_once(self):
+        merchant = "22222222-2222-4222-8222-222222222222"
+        terminal = {"external_merchant_id": merchant, "terminal_id": "42", "status": "active"}
+        metadata = [self.profile(merchant), (200, {"data": [terminal]})]
+        args = ("--external-merchant-id", merchant, "--external-outlet-id", OUTLET)
+        status, out, err, calls = self.run_issue(metadata, args)
+        self.assertEqual(status, 1)
+        self.assertIn("--confirm-write", err)
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("API Key:", out)
+
+        status, out, err, calls = self.run_issue(metadata + [
+            (201, {"data": {**terminal, "api_key": KEY_TWO}}), (404, {"code": "RESOURCE_NOT_FOUND"}),
+        ], args + ("--confirm-write", "--grace-seconds", "42", "--idempotency-key", "rotate-uuid"))
+        self.assertEqual(status, 0)
+        self.assertTrue(calls[2].full_url.endswith(TERMINAL_PATH + "/credentials/rotate"))
+        self.assertEqual(json.loads(calls[2].data), {"grace_period_seconds": 42})
+        self.assertEqual(calls[2].get_header("Idempotency-key"), "rotate-uuid")
+        self.assertIn(f"Outlet ID:   {OUTLET}", out)
+        self.assertIn(KEY_TWO, out)
+        self.assertNotIn(KEY_TWO, err)
+
+    def test_refuses_wrong_workspace_or_inactive_profile_before_terminal_request(self):
+        for profile in (self.profile(OUTLET), self.profile(status="suspended")):
+            with self.subTest(profile=profile):
+                status, out, err, calls = self.run_issue([profile], ("--confirm-write",))
+                self.assertEqual(status, 1)
+                self.assertEqual(len(calls), 1)
+                self.assertNotIn("API Key:", out)
+                self.assertTrue("workspace" in err or "not active" in err)
+
+    def test_failed_probe_and_conflicting_provision_do_not_disclose_or_rotate(self):
+        reads = [self.profile(), (200, {"data": []})]
+        issued = {"external_merchant_id": flow.DEFAULT_MERCHANT_ID, "terminal_id": "42", "api_key": KEY_ONE}
+        for probe in ((401, {"message": KEY_ONE}), (404, {"code": "ENVOY_NOT_FOUND", "message": KEY_ONE})):
+            with self.subTest(probe=probe[0]):
+                status, out, err, calls = self.run_issue(
+                    reads + [(201, {"data": issued}), probe], ("--confirm-write",)
+                )
+                self.assertEqual(status, 1)
+                self.assertEqual(len(calls), 4)
+                self.assertNotIn(KEY_ONE, out + err)
+
+        status, out, err, calls = self.run_issue(
+            reads + [(409, {"message": KEY_TWO})], ("--confirm-write",)
+        )
+        self.assertEqual(status, 1)
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn(KEY_TWO, out + err)
+        self.assertIn("does not switch operations", err)
+
+    def test_rejects_non_https_nonlocal_and_state_before_http(self):
+        for args in (
+            ("--base-url", "http://127.0.0.1:8080"),
+            ("--base-url", "https://192.0.2.1"),
+            ("--state-file", "/tmp/terminal-state-test"),
+            ("--credential-output", "/tmp/terminal-key-test"),
+        ):
+            with self.subTest(args=args):
+                status, out, err, calls = self.run_issue([], args)
+                self.assertEqual(status, 1)
+                self.assertEqual(calls, [])
+                self.assertNotIn("API Key:", out)
+
+
 class TerminalLifecycleFlowTest(unittest.TestCase):
     def test_explicit_channel_is_mandatory_and_exact(self):
         for invalid in ("", "POS", "payment_link", "online "):

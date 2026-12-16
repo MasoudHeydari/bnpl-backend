@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise an isolated Merchant Workspace through its trusted local gateway.
+"""Manage Development terminals through an authorized local gateway.
 
-Inputs are read only from the process environment. The caller supplies an
-authorized Merchant JWT, an external outlet UUID and an explicit terminal
-channel. The script never creates Identity or Workspace headers.
+Merchant and outlet IDs are external. The gateway, never this script,
+resolves the caller's Merchant Workspace from trusted authentication.
 """
 
 from __future__ import annotations
@@ -32,6 +31,9 @@ from lib.merchant_flow import (  # noqa: E402
     FlowError, FlowSession, Operation, add_common_options, secure_output,
 )
 
+DEFAULT_MERCHANT_ID = "dd85dc23-6a33-588e-b44b-ffe5d8cbab54"
+DEFAULT_OUTLET_ID = "00a23363-a7fc-59d6-9dac-9b5f956f32ac"
+DEFAULT_GATEWAY = "https://api.bnpl.test:8443"
 TERMINAL_PATH = "/api/v1/merchant/outlets/{external_outlet_id}/terminal"
 OPERATIONS = {
     "get": Operation("GET", TERMINAL_PATH, "merchant"),
@@ -485,10 +487,131 @@ def run_lifecycle(*, non_interactive: bool = False, confirmed: bool = False) -> 
     print(cli_style.ok("merchant terminal lifecycle smoke OK"))
 
 
+def external_uuid(value: Any, label: str) -> str:
+    try:
+        identifier = uuid.UUID(value) if isinstance(value, str) else uuid.UUID(int=0)
+    except ValueError:
+        raise FlowError(f"{label} must be a nonzero UUID") from None
+    if not identifier.int:
+        raise FlowError(f"{label} must be a nonzero UUID")
+    return str(identifier)
+
+
+def issue_terminal(args: argparse.Namespace) -> None:
+    """Issue a single server-generated credential and show it after Partner auth."""
+    if args.state_file or args.credential_output:
+        raise FlowError("issue prints the verified key to the terminal only; no state or credential file")
+    merchant = external_uuid(args.external_merchant_id, "External merchant ID")
+    outlet = external_uuid(
+        DEFAULT_OUTLET_ID if args.external_outlet_id is None else args.external_outlet_id,
+        "External outlet ID",
+    )
+    channel = "online" if args.channel is None else args.channel
+    if channel not in {"online", "pos"}:
+        raise FlowError("Terminal channel must be online or pos")
+    if args.grace_seconds is not None and args.grace_seconds < 0:
+        raise FlowError("Grace must be nonnegative")
+    if args.idempotency_key is not None and not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", args.idempotency_key):
+        raise FlowError("Invalid idempotency key")
+    origin = args.base_url or os.getenv("BNPL_API_BASE") or DEFAULT_GATEWAY
+    if not origin.startswith("https://"):
+        raise FlowError("issue requires a verified local HTTPS gateway")
+
+    session = FlowSession(
+        origin, non_interactive=args.non_interactive, confirm_write=args.confirm_write,
+        verbose=False, timeout=args.timeout,
+    )
+    jwt = session.secret("BNPL_MERCHANT_JWT", "Authorized Development Merchant JWT")
+    if re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}", jwt) is None:
+        raise FlowError("BNPL_MERCHANT_JWT must be a compact signed token, without the Bearer prefix")
+    auth = {"Authorization": f"Bearer {jwt}"}
+    path = TERMINAL_PATH.format(external_outlet_id=outlet)
+
+    def checked_data(payload: dict[str, Any]) -> dict[str, Any]:
+        data = payload.get("data")
+        if not isinstance(data, dict):
+            raise FlowError("Expected a Merchant response object")
+        if external_uuid(data.get("external_merchant_id"), "Merchant in response") != merchant:
+            raise FlowError("Authorized workspace or response does not match the requested merchant")
+        return data
+
+    try:
+        _, profile_payload = session.request("GET", "/api/v1/merchant", headers=auth, sensitive_response=True)
+    except FlowError:
+        raise FlowError(
+            "Merchant profile lookup failed: check the gateway JWT, trusted Workspace Resolver, "
+            "profile read permission, and the registered BNPL merchant"
+        ) from None
+    if checked_data(profile_payload).get("status") != "active":
+        raise FlowError("The BNPL Merchant profile is not active")
+
+    try:
+        _, payload = session.request("GET", path, headers=auth, sensitive_response=True)
+    except FlowError:
+        raise FlowError("Terminal lookup failed: check terminal read permission and workspace outlet scope") from None
+    terminals = payload.get("data")
+    if not isinstance(terminals, list) or len(terminals) > 1:
+        raise FlowError("Expected an empty or single-item terminal list")
+
+    terminal_id = None
+    if terminals:
+        current = checked_data({"data": terminals[0]})
+        terminal_id = require_str(current, "terminal_id")
+        if current.get("status") != "active":
+            raise FlowError("The existing terminal is not active")
+        operation = "rotate"
+        request_path = path + "/credentials/rotate"
+        body = {} if args.grace_seconds is None else {"grace_period_seconds": args.grace_seconds}
+        grace = "server default grace" if args.grace_seconds is None else f"grace={args.grace_seconds}s"
+        session.confirm(f"Rotate the key for terminal {terminal_id}, outlet {outlet} ({grace})?")
+    else:
+        operation = "provision"
+        request_path = path
+        body = {"channel": channel}
+        session.confirm(f"Provision the {channel} terminal for outlet {outlet}?")
+
+    replay_key = args.idempotency_key or str(uuid.uuid4())
+    if args.idempotency_key is None:
+        # Non-secret command identifier for exact replay if the response is lost.
+        print(f"{operation} Idempotency-Key: {replay_key}", file=sys.stderr)
+    try:
+        _, issued = session.request(
+            "POST", request_path, body=body, statuses=(200, 201),
+            headers={**auth, "Idempotency-Key": replay_key}, sensitive_response=True,
+        )
+    except FlowError:
+        hint = (
+            "check the active BNPL outlet, approved channel, and live Merchant Reference provider"
+            if operation == "provision" else "check terminal manage permission and any retiring key"
+        )
+        raise FlowError(
+            f"{operation} failed: {hint}. For a lost response use the same explicit operation, "
+            "body and Idempotency-Key; this command does not switch operations after a failed POST"
+        ) from None
+
+    credential = checked_data(issued)
+    issued_terminal = require_str(credential, "terminal_id")
+    if terminal_id is not None and terminal_id != issued_terminal:
+        raise FlowError("Rotate response returned an unexpected terminal ID")
+    key = require_str(credential, "api_key")
+
+    # An authenticated lookup of an unused ID reaches BNPL and returns its
+    # structured 404. Gateway route misses or authentication errors do not pass.
+    _, probe = session.request(
+        "GET", f"/api/v1/partner/checkout-sessions/{uuid.uuid4()}",
+        headers=partner_headers(issued_terminal, key), statuses=(404,), sensitive_response=True,
+    )
+    if probe.get("code") != "RESOURCE_NOT_FOUND":
+        raise FlowError("The issued key did not reach the authenticated Partner checkout lookup")
+    print(f"Merchant ID: {merchant}\nOutlet ID:   {outlet}\nTerminal ID: {issued_terminal}\nAPI Key:     {key}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Manage a terminal through a verified local gateway")
-    parser.add_argument("action", nargs="?", choices=(*OPERATIONS, "lifecycle", "probe"))
+    parser.add_argument("action", nargs="?", choices=("issue", *OPERATIONS, "lifecycle", "probe"))
     add_common_options(parser)
+    parser.set_defaults(base_url=os.getenv("BNPL_BASE_URL"))
+    parser.add_argument("--external-merchant-id", default=os.getenv("BNPL_EXTERNAL_MERCHANT_ID", DEFAULT_MERCHANT_ID))
     parser.add_argument("--external-outlet-id", default=os.getenv("BNPL_EXTERNAL_OUTLET_ID"))
     parser.add_argument("--channel", choices=("online", "pos"), default=os.getenv("BNPL_TERMINAL_CHANNEL"))
     parser.add_argument("--credential-id")
@@ -501,12 +624,16 @@ def main(argv: list[str] | None = None) -> int:
         if not args.action:
             if args.non_interactive:
                 raise FlowError("Choose a terminal action; see --help")
-            args.action = interactive.select("Terminal action", [(item, item) for item in (*OPERATIONS, "lifecycle", "probe")])
+            args.action = interactive.select("Terminal action", [(item, item) for item in ("issue", *OPERATIONS, "lifecycle", "probe")])
+        if args.action == "issue":
+            issue_terminal(args)
+            return 0
         if args.action == "lifecycle":
             # Compatibility with the existing stricter local smoke runner.
             # Its environment variables still describe the authorized gateway.
             run_lifecycle(non_interactive=args.non_interactive, confirmed=args.confirm_write)
             return 0
+        args.base_url = args.base_url or "http://127.0.0.1:8080"
         session = FlowSession.from_args(args)
         if args.action == "probe":
             terminal_id = require_str({"terminal_id": args.terminal_id}, "terminal_id")

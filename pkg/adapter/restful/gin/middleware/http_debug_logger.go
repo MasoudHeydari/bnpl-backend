@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/trace/spancontext"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
@@ -81,7 +82,9 @@ type HTTPDebugLoggerOptions struct {
 // redaction or sanitization, subject to (a) explicit capture size limits and
 // (b) HTTP transport constraints (e.g. hijacked connections, unread request
 // bodies). Payment Link exchanges are excluded entirely because they carry
-// reusable link credentials and the Gateway proof. For other routes this
+// reusable link credentials and the Gateway proof. Merchant Terminal exchanges
+// and requests carrying a Partner API key also bypass raw debug capture.
+// For other routes this
 // middleware does not apply SanitizeHTTPPathForLog or SanitizeHTTPRefererForLog.
 // Those helpers remain for operational and error-reporting paths.
 //
@@ -136,7 +139,8 @@ func HTTPDebugLogger(
 	}
 
 	return func(c *gin.Context) {
-		if isPaymentLinkHTTPExchange(c.Request.URL.Path) {
+		if isPaymentLinkHTTPExchange(c.Request.URL.Path) || isMerchantTerminalHTTPExchange(c.Request.URL.Path) ||
+			c.GetHeader(header.APIKey) != "" {
 			c.Next()
 			return
 		}
@@ -472,6 +476,19 @@ func cloneHeaders(headers http.Header) map[string]any {
 	}
 
 	return result
+}
+
+// isMerchantTerminalHTTPExchange protects the show-once key returned by
+// Provision and Rotate, including idempotent replays.
+func isMerchantTerminalHTTPExchange(path string) bool {
+	remainder, ok := strings.CutPrefix(path, "/api/v1/merchant/outlets/")
+	if !ok {
+		return false
+	}
+
+	_, operation, ok := strings.Cut(remainder, "/")
+
+	return ok && (operation == "terminal" || strings.HasPrefix(operation, "terminal/"))
 }
 
 func requestScheme(request *http.Request) string {
