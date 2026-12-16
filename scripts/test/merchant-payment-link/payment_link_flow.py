@@ -28,7 +28,6 @@ OPERATIONS = {
     "history": Operation("GET", ROOT + "/{link_id}/history", "merchant"),
 }
 
-
 def valid_uuid(value: str) -> str:
     try:
         parsed = UUID(value)
@@ -37,7 +36,6 @@ def valid_uuid(value: str) -> str:
     except (TypeError, ValueError, AttributeError):
         pass
     raise FlowError("Supply a nonzero UUID for the selected resource.")
-
 
 def execute(
     session: FlowSession, action: str, *, outlet: str | None = None,
@@ -73,7 +71,6 @@ def execute(
         return {"data": {"id": issued, "version": data.get("version"),
                          "replayed": data.get("replayed", False)}}
     return payload
-
 
 def main(argv: list[str] | None = None) -> int:
     try:
@@ -118,7 +115,6 @@ def main(argv: list[str] | None = None) -> int:
         exc = sys.exc_info()[1]
         print(cli_style.err(str(exc) if isinstance(exc, FlowError) else "Canceled."), file=sys.stderr)
         return 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

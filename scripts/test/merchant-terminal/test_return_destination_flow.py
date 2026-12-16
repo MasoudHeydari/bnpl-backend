@@ -5,7 +5,6 @@ from unittest.mock import Mock
 
 from return_destination_flow import FlowError, upsert_destination
 
-
 class ReturnDestinationFlowTests(unittest.TestCase):
     def test_optional_enabled_preserves_server_value(self):
         session = Mock()

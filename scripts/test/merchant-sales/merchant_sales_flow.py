@@ -17,7 +17,6 @@ from lib.merchant_flow import FlowError, FlowSession, Operation, add_common_opti
 
 OPERATIONS = {"list": Operation("GET", "/api/v1/merchant/sales", "merchant")}
 
-
 def sales_path(
     *,
     pagination: str = "keyset",
@@ -59,13 +58,11 @@ def sales_path(
             query.update(after_id=str(identifier), after_created_at=after_created_at)
     return f"{OPERATIONS['list'].path}?{urlencode(query)}"
 
-
 def list_sales(session: FlowSession, **filters) -> dict:
     _, payload = session.request("GET", sales_path(**filters), actor="merchant")
     if not isinstance(payload.get("data"), list):
         raise FlowError("Sales response data must be an array")
     return payload
-
 
 def main(argv=None) -> int:
     try:
@@ -93,7 +90,6 @@ def main(argv=None) -> int:
         print(str(exc), file=sys.stderr)
         return 1
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

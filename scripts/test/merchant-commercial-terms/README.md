@@ -24,14 +24,13 @@ reason,terms`. The review takes a separate stable `command_id` and `reason`.
 Proposal success is 201, or 200 on replay; review success is 200.
 After the decision verify readiness using the dedicated readiness script.
 
-These wrappers only accept isolated loopback BNPL environments.
-Use the [isolated direct-BNPL setup](../README.md#local-test-target) and this suite's `.env.example`.
+Use the [local BNPL setup](../README.md#local-test-target) and this suite's `.env.example`.
 The client constructs only the fixture actor's route-specific headers. It does not modify provider fixtures.
 
 In an interactive terminal omit the operation to pick from the menu. For scripted
 operations inspect `--help`, use `--non-interactive` with all required
 parameters, and explicitly `--confirm-write` for changes. Supply body fields via
 `--body-file` (a local JSON file) and path values through `--param KEY=VALUE`.
-Use a separate local `--state-file` file per isolated test case if you want to reuse
+Use a separate local `--state-file` per case if you want to reuse
 returned IDs; the API remains the source of truth. Keep each write's original
 body/command ID and header idempotency key unchanged on replay.

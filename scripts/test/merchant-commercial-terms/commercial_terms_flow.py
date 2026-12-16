@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.merchant_flow import Operation, run_cli
 
-
 _PROPOSALS = "/api/v1/admin/policy/merchant-commercial-terms/merchants/{merchant_profile_id}/proposals"
 _REVIEW = _PROPOSALS + "/{commercial_terms_proposal_id}/review"
 
@@ -25,7 +24,6 @@ OPERATIONS = {
         "POST", _REVIEW, "checker", required=("command_id", "reason"), defaults={"approve": False},
     ),
 }
-
 
 if __name__ == "__main__":
     raise SystemExit(run_cli('Merchant commercial terms independent maker/checker lifecycle', OPERATIONS))

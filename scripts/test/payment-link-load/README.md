@@ -25,21 +25,16 @@ environment, suite file, then defaults. A missing file is harmless unless its
 path was explicit. Never commit actual actor IDs or credentials.
 
 The direct BNPL origin defaults to `http://127.0.0.1:7080`.
-Use a dedicated local BNPL process with `APP_ENVIRONMENT=test`, a disposable
-database and `BNPL_TEST_ISOLATED=1`. The client discovers the listener PID
-on Linux; set `BNPL_TEST_PID` only to select it explicitly.
 Requests do not use proxies or redirects. Latency percentiles measure only
 the HTTP exchange for usable responses. A rejected target or failed request
 counts as an error, not a latency sample. Wall time and throughput still
 include per-request target checks and client work.
-
 
 Create an eligible merchant and issue its link first; Development init does not
 seed a merchant, outlet, terminal, or link. Do not print the issued token.
 
 ```bash
 export BNPL_BASE_URL=http://127.0.0.1:7080
-export BNPL_TEST_ISOLATED=1
 export BNPL_PAYMENT_LINK_TOKEN=mpl_...
 # fixed (default):
 export BNPL_LOAD_CONCURRENCY=8
@@ -59,7 +54,7 @@ export BNPL_LOAD_OUTPUT=results/latest.json
 ./scripts/test/payment-link-load/run_resolve_load.sh
 ```
 
-The public route does not need actor credentials. Use the existing isolated
+The public route does not need actor credentials. Use the existing local
 Development rate-limit settings; this runner neither fabricates trusted
 client proof nor weakens configured rate limits. A server requiring gateway
 client context will fail closed.

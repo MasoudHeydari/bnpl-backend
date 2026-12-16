@@ -13,8 +13,6 @@ from unittest.mock import patch
 import uuid
 
 from lib.merchant_flow import FlowError, FlowSession, Operation, local_origin, secure_output
-from lib.test_target import TargetError
-
 
 class LocalAPI(BaseHTTPRequestHandler):
     def log_message(self, *_):
@@ -40,12 +38,8 @@ class LocalAPI(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps(response).encode())
 
-
 class MerchantFlowTests(unittest.TestCase):
     def setUp(self):
-        guard = patch("lib.merchant_flow.verify_test_listener")
-        guard.start()
-        self.addCleanup(guard.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name)
@@ -62,34 +56,22 @@ class MerchantFlowTests(unittest.TestCase):
     def session(self, **opts):
         return FlowSession(self.server.origin, non_interactive=True, **opts)
 
-    def test_exchange_timing_excludes_guard_and_resets_on_refusal(self):
+    def test_exchange_timing_measures_http_only(self):
         session = self.session(verbose=False)
-        clock = 0.0
-
-        def verify(origin):
-            nonlocal clock
-            self.assertEqual(origin, session.origin)
-            clock += 20.0
+        clock = 10.0
 
         def exchange(request, **_):
             nonlocal clock
-            self.assertEqual(clock, 20.0)
             clock += 0.125
             return 201, "application/json", b'{"data":{}}'
 
         with (
-            patch("lib.merchant_flow.verify_test_listener", side_effect=verify) as guard,
             patch("lib.merchant_flow.time.monotonic", side_effect=lambda: clock),
             patch.object(session._client, "exchange", side_effect=exchange) as wire,
         ):
             session.request("POST", "/x", statuses=(201,))
             self.assertEqual(session.last_exchange_seconds, 0.125)
-            guard.side_effect = TargetError("target refused")
-            with self.assertRaisesRegex(FlowError, "target refused"):
-                session.request("POST", "/x", statuses=(201,))
-            self.assertIsNone(session.last_exchange_seconds)
 
-        self.assertEqual(guard.call_count, 2)
         wire.assert_called_once()
 
     def test_refuses_remote_hosts_and_ambiguous_origins(self):
@@ -108,11 +90,12 @@ class MerchantFlowTests(unittest.TestCase):
             session.request("POST", "/x", headers={"x-auth-merchant-id": str(uuid.uuid4())})
         self.assertEqual([call[0] for call in self.server.calls], ["/redirect"])
 
-    def test_logs_hide_token_otp_evidence_and_credentials(self):
+    def test_logs_show_token_otp_evidence_and_credentials_raw(self):
         session = self.session()
         token = "cs_" + "a" * 64
+        subject = "10000000-0000-4000-8000-000000000001"
         with patch.dict(os.environ, {
-            "BNPL_CUSTOMER_SUBJECT_ID": "10000000-0000-4000-8000-000000000001",
+            "BNPL_CUSTOMER_SUBJECT_ID": subject,
             "BNPL_CUSTOMER_TENANT_ID": "10000000-0000-4000-8000-000000000002",
             "BNPL_CUSTOMER_CONTEXT_ID": "10000000-0000-4000-8000-000000000003",
         }), redirect_stdout(io.StringIO()) as output:
@@ -127,8 +110,9 @@ class MerchantFlowTests(unittest.TestCase):
         self.assertNotIn("Authorization", headers)
         self.assertEqual(headers["X-Auth-Permissions"], "bnpl:checkoutsessions:start:self")
         self.assertNotIn("X-Auth-Merchant-Id", headers)
-        for secret in (token, "112233", "PRIVATE-PDF", "PRIVATE-KEY", "778811", "example.com"):
-            self.assertNotIn(secret, output.getvalue())
+        log = output.getvalue()
+        for secret in (token, subject, "112233", "PRIVATE-PDF", "PRIVATE-KEY", "778811", "example.com"):
+            self.assertIn(secret, log)
 
     def test_state_is_private_origin_bound_and_replays_exact_command(self):
         file = self.path / "state.json"
@@ -173,3 +157,13 @@ class MerchantFlowTests(unittest.TestCase):
         session = self.session(verbose=False)
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), self.assertRaisesRegex(FlowError, "403"):
             session.request("POST", "/reject", statuses=(201,))
+
+    def test_failure_always_prints_raw_response_body(self):
+        session = self.session(verbose=False)
+        with redirect_stdout(io.StringIO()) as output, self.assertRaisesRegex(FlowError, "403"):
+            session.request("POST", "/reject", statuses=(201,))
+        log = output.getvalue()
+        self.assertIn("RESPONSE", log)
+        self.assertIn("FORBIDDEN", log)
+        self.assertIn("caller may not act", log)
+        self.assertNotIn("[REDACTED]", log)

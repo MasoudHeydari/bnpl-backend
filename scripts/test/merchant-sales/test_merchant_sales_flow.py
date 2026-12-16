@@ -5,7 +5,6 @@ from unittest.mock import Mock
 
 from merchant_sales_flow import list_sales, sales_path
 
-
 class MerchantSalesFlowTests(unittest.TestCase):
     def test_page_is_scoped_and_empty_array_is_success(self):
         session = Mock()

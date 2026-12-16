@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Buy from a Payment Link using the isolated local customer actor (no mobile claim, terminal or SMS OTP)."""
+"""Buy from a Payment Link using the local customer actor (no mobile claim, terminal or SMS OTP)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from checkout_cli import (add_control, amount, connect, credit_kind,
 from lib.env_config import load_suite_env
 from checkout_steps import (LINKS, CheckoutError, approved, choose, confirm, data,
                             gen, poll, publish_payment, segment, session)
-
 
 def main(argv: list[str] | None = None) -> None:
     argv = load_suite_env(__file__, argv)
@@ -80,7 +79,6 @@ def main(argv: list[str] | None = None) -> None:
         client.summary()
         if control is not None:
             control.summary()
-
 
 if __name__ == "__main__":
     finish(main)

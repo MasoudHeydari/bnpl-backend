@@ -22,7 +22,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
 
-
 GATEWAY = Path(__file__).resolve().parents[3] / "deploy/gateway"
 CONFIGS = ("local/envoy/config.yaml", "hamravesh/envoy/envoy.yaml")
 IMAGE = "docker.arvancloud.ir/envoyproxy/envoy:v1.40.2"
@@ -33,7 +32,6 @@ SUBJECT = "8b000001-0000-4000-8000-000000000001"
 PERMISSION = "bnpl:checkoutsessions:start:self"
 PATH = "/api/v1/payment/links/mpl_synthetic/checkout/sessions"
 
-
 class Capture(BaseHTTPRequestHandler):
     def do_POST(self):
         self.server.requests.append((self.path, dict(self.headers.items())))
@@ -43,14 +41,11 @@ class Capture(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
-
 def output(*args, data=None):
     return subprocess.check_output(args, input=data, stderr=subprocess.PIPE)
 
-
 def b64(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
 
 def token_fixture(key):
     output("openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
@@ -64,7 +59,6 @@ def token_fixture(key):
     chunks = [b64(json.dumps(part).encode()) for part in [{"alg": "RS256", "kid": "smoke"}, claims]]
     signature = output("openssl", "dgst", "-sha256", "-sign", str(key), data=".".join(chunks).encode())
     return keyset, ".".join(chunks + [b64(signature)])
-
 
 def local_config(source, keyset, port, upstream):
     rendered = source.read_text(encoding="utf-8")
@@ -110,7 +104,6 @@ def local_config(source, keyset, port, upstream):
         clusters.append(fixture)
     return {"static_resources": {"listeners": listeners, "clusters": clusters}}
 
-
 def request(port, token=None, *, spoof=False):
     headers = {"Host": "api.bnpl.test", "Content-Type": "application/json",
                "Idempotency-Key": "synthetic-smoke"}
@@ -128,7 +121,6 @@ def request(port, token=None, *, spoof=False):
     finally:
         conn.close()
 
-
 def registration_preflight(port, origin):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
     try:
@@ -144,7 +136,6 @@ def registration_preflight(port, origin):
     finally:
         conn.close()
 
-
 def check_registration_cors(port, source):
     is_hamravesh_dev = source.name == "envoy.yaml"
     allowed = ("https://dlend.ir", "http://localhost:3000") if is_hamravesh_dev else (
@@ -157,8 +148,6 @@ def check_registration_cors(port, source):
         assert registration_preflight(port, origin) == (200, origin), origin
     for origin in denied:
         assert registration_preflight(port, origin)[1] is None, origin
-
-
 
 def smoke(source, keyset, jwt, directory, upstream):
     with socket.socket() as reserve:
@@ -210,8 +199,6 @@ def smoke(source, keyset, jwt, directory, upstream):
         subprocess.run(["docker", "rm", "-f", name], check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
 
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env-file", help="load an alternate Gateway suite configuration file")
@@ -241,7 +228,6 @@ def main(argv=None):
         finally:
             server.shutdown()
             thread.join()
-
 
 if __name__ == "__main__":
     main()

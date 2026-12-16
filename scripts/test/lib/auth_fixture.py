@@ -10,10 +10,8 @@ from urllib.parse import urlsplit
 
 from .auth_routes import ROUTES
 
-
 class AuthFixtureError(ValueError):
-    """The isolated actor or authorized test operation is not configured."""
-
+    """The fixture actor or authorized test operation is not configured."""
 
 _ACTORS = frozenset({"merchant", "customer", "admin", "maker", "checker", "validator", "signer"})
 _SEPARATE = frozenset({"maker", "checker", "validator", "signer"})
@@ -28,7 +26,6 @@ _COMPILED = tuple(
     for method, path, actors, permissions, workspace in ROUTES
 )
 
-
 def _uuid(value: str, name: str) -> str:
     try:
         result = uuid.UUID(value)
@@ -38,10 +35,8 @@ def _uuid(value: str, name: str) -> str:
         pass
     raise AuthFixtureError(f"{name} must be a nonzero UUID") from None
 
-
 def _identifier(name: str, fallback: str = "") -> str:
     return _uuid(os.getenv(name) or (os.getenv(fallback) if fallback else ""), name)
-
 
 def actor_headers(actor: str, method: str, path: str) -> dict[str, str]:
     if actor not in _ACTORS:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HTTP load for POST /api/v1/admin/credits/eligibility/import (batch ≤ 1000).
 
-Requires disposable loopback BNPL and the isolated admin test context. Generates unique
+Requires a local BNPL listener and the admin test context. Generates unique
 national codes per request so collisions do not dominate results.
 
 Modes:
@@ -28,11 +28,10 @@ if str(_SCRIPTS_TEST) not in sys.path:
 
 from lib import cli_style  # noqa: E402
 from lib import http_load  # noqa: E402
-from lib.test_target import TargetError, verify_test_listener  # noqa: E402
+from lib.test_target import TargetError  # noqa: E402
 from lib.auth_fixture import AuthFixtureError, actor_headers  # noqa: E402
 from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
 from lib.merchant_flow import DEFAULT_BASE_URL, FlowError, FlowSession, local_origin  # noqa: E402
-
 
 def _batch_body(batch_size: int, group_code: str | None, seq: int) -> list[dict[str, str]]:
     rows = []
@@ -49,7 +48,6 @@ def _batch_body(batch_size: int, group_code: str | None, seq: int) -> list[dict[
 
     return rows
 
-
 def main(argv: list[str] | None = None) -> int:
     try:
         argv = load_suite_env(__file__, argv)
@@ -58,9 +56,6 @@ def main(argv: list[str] | None = None) -> int:
         args = cli.parse_args(argv)
         base = local_origin(args.base_url)
         path = "/api/v1/admin/credits/eligibility/import"
-        if not http_load.env_truthy("BNPL_CONFIRM_ISOLATED_IMPORT"):
-            raise FlowError("Set BNPL_CONFIRM_ISOLATED_IMPORT=1 only for disposable BNPL and its database.")
-        verify_test_listener(base)
         actor_headers("admin", "POST", path)
     except (EnvConfigError, FlowError, TargetError, AuthFixtureError) as err:
         print(cli_style.err(str(err)), file=sys.stderr)
@@ -128,7 +123,8 @@ def main(argv: list[str] | None = None) -> int:
         "path": "/api/v1/admin/credits/eligibility/import",
         "result": result,
     }
-    print(cli_style.ok(json.dumps(result, sort_keys=True)))
+    print(cli_style.ok("load complete"))
+    print(json.dumps(result, sort_keys=True))
 
     out = _env("BNPL_LOAD_OUTPUT", "").strip()
     if out:
@@ -147,12 +143,10 @@ def main(argv: list[str] | None = None) -> int:
 
     return 0
 
-
 def _env(name: str, default: str = "") -> str:
     import os
 
     return os.environ.get(name, default)
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.merchant_flow import Operation, run_cli
 
-
 _MERCHANT = "/api/v1/merchant/participations"
 _ADMIN = "/api/v1/admin/merchant/participations"
 _ITEM = _ADMIN + "/{participation_request_id}"
@@ -34,7 +33,6 @@ OPERATIONS = {
     "activate": Operation("POST", _ITEM + "/activate", "checker", required=("outlet_id",), idempotent=True),
     "suspend": Operation("POST", _ITEM + "/suspend", "checker", idempotent=True),
 }
-
 
 if __name__ == "__main__":
     raise SystemExit(run_cli('Merchant participation and activation', OPERATIONS))

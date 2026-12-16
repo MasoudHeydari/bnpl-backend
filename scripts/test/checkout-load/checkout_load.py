@@ -11,7 +11,7 @@ What this script can do against a live BNPL:
 
 Confirm POST is **opt-in** (`BNPL_CHECKOUT_CONFIRM=1`) and still requires a
 valid session generation + OTP for online/POS; payment-link confirm needs a
-the isolated customer test context. Default is read-only so accidental paid traffic is avoided.
+the customer test context. Default is read-only so accidental paid traffic is avoided.
 """
 
 from __future__ import annotations
@@ -29,11 +29,10 @@ if str(_SCRIPTS_TEST) not in sys.path:
 
 from lib import cli_style  # noqa: E402
 from lib import http_load  # noqa: E402
-from lib.test_target import TargetError, verify_test_listener  # noqa: E402
 from lib.auth_fixture import AuthFixtureError, actor_headers  # noqa: E402
 from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
 from lib.merchant_flow import DEFAULT_BASE_URL, FlowError, FlowSession, local_origin  # noqa: E402
-
+from lib.test_target import TargetError  # noqa: E402
 
 def main(argv: list[str] | None = None) -> int:
     try:
@@ -60,7 +59,6 @@ def main(argv: list[str] | None = None) -> int:
         if confirm and not isinstance(body, dict):
             raise FlowError("BNPL_CHECKOUT_CONFIRM_BODY must be a JSON object")
         client_options = dict(non_interactive=True, verbose=False, timeout=timeout)
-        verify_test_listener(base)
         prefix = (
             "/api/v1/payment/links/checkout/sessions" if channel == "payment_link"
             else "/api/v1/checkout-sessions"
@@ -124,7 +122,8 @@ def main(argv: list[str] | None = None) -> int:
             "default mode is Hosted GET only."
         ),
     }
-    print(cli_style.ok(json.dumps(payload["result"], sort_keys=True)))
+    print(cli_style.ok("load complete"))
+    print(json.dumps(payload["result"], sort_keys=True))
 
     out = _env("BNPL_LOAD_OUTPUT", "").strip()
     if out:
@@ -139,12 +138,10 @@ def main(argv: list[str] | None = None) -> int:
 
     return 0
 
-
 def _env(name: str, default: str = "") -> str:
     import os
 
     return os.environ.get(name, default)
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

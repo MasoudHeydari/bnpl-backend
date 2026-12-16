@@ -1,4 +1,6 @@
-"""Check Gateway request construction without contacting a shared service."""
+"""Offline checks for the optional HTTPS Gateway session helper."""
+
+from __future__ import annotations
 
 import json
 import ssl
@@ -6,12 +8,11 @@ import unittest
 from unittest.mock import patch
 import urllib.request
 
-from terminal_lifecycle_flow import GatewayTerminalSession
 from lib.merchant_flow import FlowError
+from lib.terminal_gateway import GatewayTerminalSession
 
 TERMINAL = "/api/v1/merchant/outlets/06a2ad8d-3ac9-49bd-acab-5bb5d39a8ec2/terminal"
 PROBE = "/api/v1/partner/checkout-sessions/082720da-c840-4ee5-b9b1-a70faeb39f33"
-
 
 class GatewayTerminalSessionTest(unittest.TestCase):
     def session(self):
@@ -22,8 +23,10 @@ class GatewayTerminalSessionTest(unittest.TestCase):
         with patch.dict("os.environ", {"BNPL_MERCHANT_ACCESS_TOKEN": "header.claim.signature"}):
             with patch.object(session._client, "exchange", return_value=(200, "application/json", b"{}")) as exchange:
                 session.request("GET", "/api/v1/merchant", actor="merchant")
-                session.request("POST", TERMINAL, actor="merchant", body={"channel": "online"},
-                                headers={"Idempotency-Key": "synthetic"})
+                session.request(
+                    "POST", TERMINAL, actor="merchant", body={"channel": "online"},
+                    headers={"Idempotency-Key": "synthetic"},
+                )
                 for call in exchange.call_args_list:
                     request = call.args[0]
                     headers = {key.lower(): value for key, value in request.header_items()}
@@ -36,7 +39,10 @@ class GatewayTerminalSessionTest(unittest.TestCase):
         session = self.session()
         with patch.object(session, "secret", side_effect=AssertionError("probe must not request JWT")):
             with patch.object(session._client, "exchange", return_value=(404, "application/json", b"{}")) as exchange:
-                session.request("GET", PROBE, statuses=(404,), headers={"X-Terminal-Id": "123", "X-API-Key": "bnpl_test"})
+                session.request(
+                    "GET", PROBE, statuses=(404,),
+                    headers={"X-Terminal-Id": "123", "X-API-Key": "bnpl_test"},
+                )
         headers = {key.lower(): val for key, val in exchange.call_args.args[0].header_items()}
         self.assertNotIn("authorization", headers)
         self.assertEqual(headers["x-terminal-id"], "123")
@@ -65,3 +71,6 @@ class GatewayTerminalSessionTest(unittest.TestCase):
         self.assertEqual(tls._context.verify_mode, ssl.CERT_REQUIRED)
         handler = next(h for h in session._client.opener.handlers if isinstance(h, urllib.request.HTTPRedirectHandler))
         self.assertIsNone(handler.redirect_request(None, None, 302, "", {}, "https://other.example/"))
+
+if __name__ == "__main__":
+    unittest.main()

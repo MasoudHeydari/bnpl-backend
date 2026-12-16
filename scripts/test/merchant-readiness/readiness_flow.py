@@ -15,6 +15,5 @@ OPERATIONS = {
     "status": Operation("GET", "/api/v1/merchant/participation/status", "merchant"),
 }
 
-
 if __name__ == "__main__":
     raise SystemExit(run_cli(TITLE, OPERATIONS))

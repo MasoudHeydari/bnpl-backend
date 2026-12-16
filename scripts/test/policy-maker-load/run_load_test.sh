@@ -48,11 +48,7 @@ cmd=(
 	./pkg/core/usecase/policymanagementuc/
 )
 if [[ -z "${COLLECTIONS_TEST_DATABASE_URL:-}" ]]; then
-	# Reuse the repository's isolated PostgreSQL provisioning and cleanup.
+	# Reuse the repository's PostgreSQL provisioning and cleanup.
 	INTEGRATION_POSTGRES_MODE=auto exec bash scripts/test/testing/run-integration-tests.sh "${cmd[@]}"
-fi
-if [[ "${POLICY_LOAD_CONFIRM_ISOLATED:-0}" != 1 ]]; then
-	echo "Set POLICY_LOAD_CONFIRM_ISOLATED=1 only for a disposable PostgreSQL database" >&2
-	exit 2
 fi
 exec "${cmd[@]}"

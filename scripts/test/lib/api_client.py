@@ -5,7 +5,6 @@ from __future__ import annotations
 import urllib.error
 import urllib.request
 
-
 class APIClient:
     def __init__(self, opener: urllib.request.OpenerDirector, *, timeout: float) -> None:
         self.opener = opener

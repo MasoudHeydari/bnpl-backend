@@ -33,17 +33,14 @@ MODULES = (
     "merchant-commercial-terms/commercial_terms_flow.py",
 )
 
-
 def load(name):
     spec = importlib.util.spec_from_file_location(Path(name).stem, FLOWS / name)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 def route_shape(path):
     return re.sub(r"\{[^/{}]+\}", "{}", path)
-
 
 def swagger_entry(path, method):
     path = path.split("?", 1)[0]
@@ -57,13 +54,7 @@ def swagger_entry(path, method):
             return entry.get(method.lower())
     return None
 
-
 class MerchantCoreOperations(unittest.TestCase):
-    def setUp(self):
-        guard = patch("lib.merchant_flow.verify_test_listener")
-        guard.start()
-        self.addCleanup(guard.stop)
-
     def test_all_operations_match_documented_routes_and_success_codes(self):
         for name in MODULES:
             for operation, item in load(name).OPERATIONS.items():
@@ -97,7 +88,6 @@ class MerchantCoreOperations(unittest.TestCase):
             module.select_plan(response, "admin", requestable=True)
         with self.assertRaises(ValueError):
             module.select_plan(response, "missing")
-
 
     def test_catalog_entry_point_uses_exact_response_version(self):
         module = load(MODULES[4])
@@ -142,7 +132,6 @@ class MerchantCoreOperations(unittest.TestCase):
         self.assertEqual(ops["approve"].actor, "checker")
         self.assertEqual(ops["approve"].defaults, {"approve": True})
         self.assertEqual(ops["reject"].defaults, {"approve": False})
-
 
     def test_reviews_use_checker_and_exact_operation_body(self):
         ops = load(MODULES[6]).OPERATIONS
@@ -200,7 +189,6 @@ class MerchantCoreOperations(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("usage:", result.stdout)
-
 
 if __name__ == "__main__":
     unittest.main()

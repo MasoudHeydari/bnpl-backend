@@ -1,7 +1,7 @@
 # Manual BNPL flows and test harnesses
 
-Run the manual flows on isolated local BNPL only. Start with a fresh
-`make init-dev CONFIG=<isolated-local-config>`. Development creates the
+Run the manual flows against a local BNPL listener. Start with a fresh
+`make init-dev CONFIG=<local-config>`. Development creates the
 published financing catalog, not a merchant, outlet, terminal, credential,
 commercial terms or eligibility. Production Seed remains empty.
 [Seed inventory and UUID mapping](../../doc/development/development-seed-catalog.md).
@@ -37,18 +37,11 @@ The Python entry points run directly; use `--help` to see supported operations.
 
 ## Local test target
 
-1. Start a newly initialized **disposable** PostgreSQL database and the BNPL
-   Development build, with its normal test dependencies. Initialize the
-   disposable database in Development mode; start the HTTP runtime itself
-   with `APP_ENVIRONMENT=test`, `GIN_HOST=127.0.0.1` and the desired
-   `GIN_PORT` (default 7080). Disable the raw HTTP debug logger. A local
-   server or database shared with other users is not a test target.
-2. Copy the suite's `.env.example` to `.env` and fill in the isolated
-   fixture IDs and credentials needed by that flow. Leave `BNPL_TEST_PID`
-   empty by default: the client discovers the process holding the configured
-   loopback port and rediscovers it after a restart. An explicit PID pins the
-   target and fails if it no longer matches. Set `BNPL_TEST_ISOLATED=1` only
-   after confirming that database and dependencies are the intended test copies.
+1. Start a local BNPL HTTP listener on loopback (default `127.0.0.1:7080`).
+   The smoke scripts do **not** check `APP_ENVIRONMENT`, process PID, or
+   whether the database is disposable.
+2. Copy the suite's `.env.example` to `.env` and fill in the fixture IDs and
+   credentials needed by that flow.
 3. Run the wrapper from any working directory. The default `.env` is read
    beside the entrypoint. To choose another file, use `--env-file PATH`
    (relative to the caller's working directory). CLI values take precedence
@@ -58,13 +51,15 @@ The Python entry points run directly; use `--help` to see supported operations.
 
 The shared HTTP client accepts only direct HTTP to IPv4 loopback; the default
 is `http://127.0.0.1:7080`, overridable via `--base-url` or `BNPL_BASE_URL`.
-It never uses proxies or follows redirects. Before sending, it checks that the
-declared same-user Linux process is a BNPL Development build, in test mode,
-and owns the exact loopback listening socket. A port forward or ordinary
-development server does not satisfy this check. Linux `/proc` and Go are
-required. Discovery remembers a PID only as a hint; the process and active
-listener are verified again before each request. Do not copy production IDs
-or credentials into fixture settings.
+It never uses proxies, never follows redirects, and never targets Envoy.
+Gateway JWT / Envoy smoke lives only under `gateway-subject/` and
+`gateway-alloy/`. Do not copy production IDs or credentials into fixture
+settings.
+
+REQUEST / RESPONSE logs are always colorful and raw (method, URL, headers,
+bodies, tokens, and credentials). On unexpected HTTP status the RESPONSE body
+is always printed so the operator can see what the API returned. Use `--quiet`
+to suppress successful exchange logging only.
 
 ### Authentication and state
 
@@ -103,7 +98,7 @@ or credentials into fixture settings.
 | `checkout-load/` | Public Hosted reads using a newly issued local checkout token |
 | `payment-link-load/` | Public resolve using a newly issued local Payment Link token |
 | `credit-eligibility-import-load/` | Authenticated admin batch import, up to 1,000 rows per request |
-| `policy-maker-load/` | Policy resolution throughput and EXPLAIN on an isolated dataset |
+| `policy-maker-load/` | Policy resolution throughput and EXPLAIN on a local dataset |
 | `testing/` | PostgreSQL harness used by `make test-integration` |
 
 To run all offline Python tests and parse every suite's `.env.example`

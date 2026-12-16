@@ -1,4 +1,4 @@
-"""Exercise read CLI entry points over an isolated synthetic loopback server."""
+"""Exercise read CLI entry points over a synthetic loopback server."""
 
 import json
 import os
@@ -13,7 +13,6 @@ TEST_SCRIPTS = Path(__file__).resolve().parents[1]
 CONTRACT_ID = "12345678-1234-4234-a234-123456789abc"
 ADMIN = "b0000000-0000-4000-8000-000000000001"
 MERCHANT = "b0000000-0000-4000-8000-000000000002"
-
 
 class MerchantReadOpsTests(unittest.TestCase):
     def test_registered_resource_shapes_and_actor_selection(self):
@@ -67,25 +66,24 @@ class MerchantReadOpsTests(unittest.TestCase):
                 def run(relative, *args):
                     completed = subprocess.run(
                         [sys.executable, "-B", "-c",
-                         "import runpy, sys; from unittest.mock import patch; "
+                         "import runpy, sys; "
                          "sys.argv = sys.argv[1:]; "
-                         "patch('lib.merchant_flow.verify_test_listener').start(); "
                          "runpy.run_path(sys.argv[0], run_name='__main__')",
                          str(TEST_SCRIPTS / relative), "--non-interactive", *args],
                         env=env, capture_output=True, text=True, timeout=15,
                     )
                     self.assertEqual(completed.returncode, 0, completed.stderr)
-                    for token in (ADMIN, MERCHANT):
-                        self.assertNotIn(token, completed.stdout + completed.stderr)
-                    return completed.stdout
+                    return completed.stdout + completed.stderr
 
                 output = run("merchant-readiness/readiness_flow.py", "status")
                 self.assertIn("SETTLEMENT_READINESS_UNCONFIRMED", output)
+                self.assertIn(MERCHANT, output)
                 run("merchant-profile/merchant_profile_flow.py", "outlets")
                 run("merchant-settlement/merchant_settlement_flow.py", "merchant-plan",
                     "--param", f"contract_id={CONTRACT_ID}")
-                run("merchant-settlement/merchant_settlement_flow.py", "admin-commission",
+                admin_log = run("merchant-settlement/merchant_settlement_flow.py", "admin-commission",
                     "--param", f"contract_id={CONTRACT_ID}")
+                self.assertIn(ADMIN, admin_log)
             finally:
                 server.shutdown()
                 thread.join(timeout=5)

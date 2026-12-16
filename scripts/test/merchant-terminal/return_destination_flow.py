@@ -16,7 +16,6 @@ from lib.merchant_flow import FlowError, FlowSession, add_common_options
 
 BASE_PATH = "/api/v1/partner/return-destinations"
 
-
 def upsert_destination(
     session: FlowSession, *, name: str, return_url: str,
     terminal_id: str, api_key: str, enabled: bool | None = None,
@@ -39,7 +38,6 @@ def upsert_destination(
     if not isinstance(payload.get("data"), dict):
         raise FlowError("Return destination response data must be an object")
     return payload
-
 
 def main(argv: list[str] | None = None) -> int:
     try:
@@ -75,7 +73,6 @@ def main(argv: list[str] | None = None) -> int:
         print(str(exc) or "Stopped without completing the flow", file=sys.stderr)
         return 1
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

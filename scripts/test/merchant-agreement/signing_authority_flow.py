@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.merchant_flow import Operation, run_cli
 
-
 _AUTH = "/api/v1/admin/signingauthorities"
 _ITEM = _AUTH + "/{signing_authority_id}"
 _REVIEW = ("command_id",)
@@ -29,7 +28,6 @@ OPERATIONS = {
         for action in ("approve", "reject", "revoke", "expire")
     },
 }
-
 
 if __name__ == "__main__":
     raise SystemExit(run_cli('Evidence-backed merchant signing authority lifecycle', OPERATIONS))

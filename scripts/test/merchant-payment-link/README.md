@@ -5,7 +5,7 @@ Configure the [local test target](../README.md#local-test-target) and copy this 
 working directory. Use `--env-file PATH` to override it. Configuration precedence
 is CLI, process environment, suite file, then safe defaults.
 
-Use an isolated local BNPL instance with a configured Merchant fixture workspace that owns the chosen outlet.
+Use an local BNPL instance with a configured Merchant fixture workspace that owns the chosen outlet.
 `bnpl:merchantpaymentlinks:read:merchant` covers list/get/history;
 `bnpl:merchantpaymentlinks:manage:merchant` covers create/rotate/revoke.
 Use a real external outlet ID from the Merchant workspace, not a seeded BNPL
@@ -41,5 +41,5 @@ new filename for each output. Use that token privately in
 The ordinary result contains the safe link ID and version, not the public token.
 
 There is no direct-provider fallback: fake/real dependencies must be configured
-on the isolated server. These commands test management; buying through the link
+on the local server. These commands test management; buying through the link
 is a separate flow.

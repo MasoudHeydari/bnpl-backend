@@ -9,10 +9,8 @@ import uuid
 
 from merchant_onboarding_flow import Onboarding, load_flows, FlowError
 
-
 def uid():
     return str(uuid.uuid4())
-
 
 class MemorySession:
     """A test double for the shared client; other tests use real loopback HTTP."""
@@ -74,7 +72,6 @@ class MemorySession:
             self.ready = True
         return {"data": {}}
 
-
 class OnboardingTests(unittest.TestCase):
     def setUp(self):
         self.flows = load_flows()
@@ -120,7 +117,6 @@ class OnboardingTests(unittest.TestCase):
                 until="readiness", credential_output=None,
             )
         self.assertNotIn(("participation", "approve"), [item[:2] for item in self.client.calls])
-
 
 if __name__ == "__main__":
     unittest.main()

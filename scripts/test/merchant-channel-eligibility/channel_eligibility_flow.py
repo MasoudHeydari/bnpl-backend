@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.merchant_flow import Operation, run_cli
 
-
 _MERCHANT = "/api/v1/merchant/purchasechanneleligibilities"
 _CHANNEL = "/api/v1/admin/merchant/purchasechanneleligibilities/{merchant_profile_id}/channels/{channel}"
 
@@ -20,7 +19,6 @@ OPERATIONS = {
         for action in ("approve", "reject", "suspend", "revoke")
     },
 }
-
 
 if __name__ == "__main__":
     raise SystemExit(run_cli('Merchant purchase channel eligibility', OPERATIONS))

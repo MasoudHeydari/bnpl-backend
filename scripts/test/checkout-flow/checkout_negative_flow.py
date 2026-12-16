@@ -17,7 +17,6 @@ SCENARIOS = ("invalid-credential", "wrong-otp", "denied-plan", "insufficient-cre
              "cancel-order", "expired-session", "idempotent-replay", "early-verify",
              "stale-generation")
 
-
 def main(argv: list[str] | None = None) -> None:
     argv = load_suite_env(__file__, argv)
     p = parser(__doc__)
@@ -128,7 +127,6 @@ def main(argv: list[str] | None = None) -> None:
         print("PASS: observed expected " + name + " behavior.")
     finally:
         client.summary()
-
 
 if __name__ == "__main__":
     finish(main)

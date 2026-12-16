@@ -8,7 +8,7 @@ is CLI, process environment, suite file, then safe defaults.
 Run `./scripts/test/merchant-settlement/run_merchant_settlement_flow.sh --help`.
 Use the BNPL `contract_id` obtained after the checkout flow. Select the route
 matching the authorized actor and supply the contract ID as a path parameter.
-Use `BNPL_BASE_URL` plus the isolated Merchant or Admin fixture actor.
+Use `BNPL_BASE_URL` plus the local Merchant or Admin fixture actor.
 
 | Operation | GET endpoint | Required permission |
 |---|---|---|

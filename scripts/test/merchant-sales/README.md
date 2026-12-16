@@ -5,7 +5,7 @@ Configure the [local test target](../README.md#local-test-target) and copy this 
 working directory. Use `--env-file PATH` to override it. Configuration precedence
 is CLI, process environment, suite file, then safe defaults.
 
-Set the isolated Merchant fixture actor. The client sends only `bnpl:contracts:read:merchant`.
+Set the local Merchant fixture actor. The client sends only `bnpl:contracts:read:merchant`.
 
 ```sh
 ./scripts/test/merchant-sales/run_merchant_sales_flow.sh --pagination page --page 1 --limit 20

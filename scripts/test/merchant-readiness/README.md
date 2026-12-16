@@ -6,7 +6,7 @@ working directory. Use `--env-file PATH` to override it. Configuration precedenc
 is CLI, process environment, suite file, then safe defaults.
 
 Run `./scripts/test/merchant-readiness/run_readiness_flow.sh --help`, then select
-`status` using the CLI. Set `BNPL_BASE_URL` to a verified isolated local
+`status` using the CLI. Set `BNPL_BASE_URL` to a local
 BNPL instance and configure the Merchant fixture actor.
 
 The script uses `GET /api/v1/merchant/participation/status`. The caller needs

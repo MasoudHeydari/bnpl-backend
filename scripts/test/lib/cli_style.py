@@ -1,13 +1,11 @@
 """ANSI styling helpers for BNPL smoke scripts (stdlib only).
 
-Respects NO_COLOR / BNPL_NO_COLOR and FORCE_COLOR / BNPL_FORCE_COLOR.
-When stdout is not a TTY, colors are off unless FORCE_COLOR is set.
+Colors are always on for REQUEST / RESPONSE and status output.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import sys
 from typing import Any, TextIO
 
@@ -20,9 +18,7 @@ _CYAN = "\033[36m"
 _BRIGHT_CYAN = "\033[96m"
 _GREEN = "\033[32m"
 _BRIGHT_GREEN = "\033[92m"
-_YELLOW = "\033[33m"
 _BRIGHT_YELLOW = "\033[93m"
-_RED = "\033[31m"
 _BRIGHT_RED = "\033[91m"
 _MAGENTA = "\033[35m"
 _BRIGHT_BLUE = "\033[94m"
@@ -30,23 +26,9 @@ _WHITE = "\033[97m"
 _GRAY = "\033[90m"
 
 
-def _truthy(name: str) -> bool:
-    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def colors_enabled(stream: TextIO | None = None) -> bool:
-    if _truthy("BNPL_NO_COLOR") or _truthy("NO_COLOR"):
-        return False
-
-    if _truthy("BNPL_FORCE_COLOR") or _truthy("FORCE_COLOR"):
-        return True
-
-    target = stream if stream is not None else sys.stdout
-    return hasattr(target, "isatty") and target.isatty()
-
-
 def paint(text: str, *codes: str, stream: TextIO | None = None) -> str:
-    if not codes or not colors_enabled(stream):
+    # stream kept for call-site compatibility; colors are always on
+    if not codes:
         return text
 
     return f"{''.join(codes)}{text}{_RESET}"
@@ -72,30 +54,8 @@ def muted(message: str) -> str:
     return paint(message, _DIM, _GRAY)
 
 
-def status_color(status: int) -> str:
-    code = str(status)
-    if 200 <= status < 300:
-        return paint(code, _BOLD, _BRIGHT_GREEN)
-
-    if status == 401 or status == 403:
-        return paint(code, _BOLD, _BRIGHT_YELLOW)
-
-    if 400 <= status < 500:
-        return paint(code, _BOLD, _YELLOW)
-
-    if status >= 500:
-        return paint(code, _BOLD, _BRIGHT_RED)
-
-    return paint(code, _BOLD, _WHITE)
-
-
 def method_color(method: str) -> str:
     return paint(method, _BOLD, _MAGENTA)
-
-
-def format_http_line(method: str, url: str, status: int) -> str:
-    arrow = paint("==>", _DIM, _CYAN)
-    return f"{arrow} {method_color(method)} {url} -> {status_color(status)}"
 
 
 def _rule(label: str, *, stream: TextIO | None = None) -> str:
@@ -140,7 +100,6 @@ def print_request(
     if body is None:
         print(muted("  (no body)"), file=target)
     else:
-        # Indent JSON under the Body label for scanability.
         rendered = dumps_colored(body, stream=target)
         for line in rendered.splitlines():
             print(f"  {line}", file=target)
@@ -156,10 +115,10 @@ def print_response(
     *,
     file: TextIO | None = None,
 ) -> None:
-    """Print a readable RESPONSE block after a blank line from the request."""
+    """Print a RESPONSE body only; method/URL/status already appear on REQUEST/FAIL."""
+    _ = (method, url, status)
     target = file if file is not None else sys.stdout
     print(_rule("RESPONSE", stream=target), file=target)
-    print(format_http_line(method, url, status), file=target)
     print(_field_label("Body", stream=target), file=target)
     if isinstance(body, str):
         for line in body.splitlines() or [body]:
@@ -206,11 +165,8 @@ def dumps_colored(
     indent: int = 2,
     stream: TextIO | None = None,
 ) -> str:
-    """Pretty-print JSON with syntax highlighting when colors are enabled."""
+    """Pretty-print JSON with syntax highlighting."""
     target = stream if stream is not None else sys.stdout
-    if not colors_enabled(target):
-        return json.dumps(value, ensure_ascii=False, indent=indent)
-
     return _render(value, indent=indent, level=0, stream=target)
 
 

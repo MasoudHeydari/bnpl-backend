@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 import checkout_load
 
-
 class CheckoutLoadTest(unittest.TestCase):
     def test_only_payment_link_continuation_has_customer_actor(self):
         token = "cs_" + "a" * 64
@@ -19,7 +18,6 @@ class CheckoutLoadTest(unittest.TestCase):
             with (
                 self.subTest(channel=channel),
                 patch.object(checkout_load, "load_suite_env", return_value=[]),
-                patch.object(checkout_load, "verify_test_listener"),
                 patch.object(checkout_load, "actor_headers") as build_actor,
                 patch.object(checkout_load, "FlowSession") as session,
                 patch.dict(os.environ, {

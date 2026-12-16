@@ -25,10 +25,9 @@ if str(_SCRIPTS_TEST) not in sys.path:
 
 from lib import cli_style  # noqa: E402
 from lib import http_load  # noqa: E402
-from lib.test_target import TargetError, verify_test_listener  # noqa: E402
 from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
 from lib.merchant_flow import DEFAULT_BASE_URL, FlowError, FlowSession, local_origin  # noqa: E402
-
+from lib.test_target import TargetError  # noqa: E402
 
 def main(argv: list[str] | None = None) -> int:
     try:
@@ -45,7 +44,6 @@ def main(argv: list[str] | None = None) -> int:
         mode = os_environ("BNPL_LOAD_MODE", "fixed").strip().lower() or "fixed"
         expect_ok = http_load.env_truthy("BNPL_LOAD_EXPECT_OK")
         client_options = dict(non_interactive=True, verbose=False, timeout=timeout)
-        verify_test_listener(base)
         FlowSession(base, **client_options)
     except (EnvConfigError, FlowError, ValueError) as err:
         print(cli_style.err(str(err) if isinstance(err, (EnvConfigError, FlowError, TargetError)) else "invalid resolve load settings"), file=sys.stderr)
@@ -92,7 +90,8 @@ def main(argv: list[str] | None = None) -> int:
         "url_path": "/api/v1/payment/links/{token}",
         "result": summary.as_dict(),
     }
-    print(cli_style.ok(json.dumps(payload["result"], sort_keys=True)))
+    print(cli_style.ok("load complete"))
+    print(json.dumps(payload["result"], sort_keys=True))
 
     out = os_environ("BNPL_LOAD_OUTPUT", "").strip()
     if out:
@@ -120,12 +119,10 @@ def main(argv: list[str] | None = None) -> int:
 
     return 0
 
-
 def os_environ(name: str, default: str = "") -> str:
     import os
 
     return os.environ.get(name, default)
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

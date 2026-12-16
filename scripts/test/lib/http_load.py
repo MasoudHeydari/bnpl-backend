@@ -11,14 +11,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-
 def env_int(name: str, default: int) -> int:
     raw = os.environ.get(name, "").strip()
     if not raw:
         return default
 
     return int(raw)
-
 
 def env_float(name: str, default: float) -> float:
     raw = os.environ.get(name, "").strip()
@@ -27,10 +25,8 @@ def env_float(name: str, default: float) -> float:
 
     return float(raw)
 
-
 def env_truthy(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
-
 
 def percentile_ms(latencies_s: list[float], p: float) -> float:
     if not latencies_s:
@@ -53,13 +49,11 @@ def percentile_ms(latencies_s: list[float], p: float) -> float:
     rank = max(0, min(len(ms) - 1, int(round((p / 100.0) * (len(ms) - 1)))))
     return ms[rank]
 
-
 @dataclass
 class RequestResult:
     status: int
     latency_s: float | None
     error: str | None = None
-
 
 @dataclass
 class LoadSummary:
@@ -96,7 +90,6 @@ class LoadSummary:
             ),
         }
 
-
 def run_fixed_total(
     do_one: Callable[[], RequestResult],
     *,
@@ -128,7 +121,6 @@ def run_fixed_total(
         statuses=statuses,
         latencies_s=latencies,
     )
-
 
 def run_paced_rpm(
     do_one: Callable[[], RequestResult],
@@ -177,7 +169,6 @@ def run_paced_rpm(
         latencies_s=latencies,
         target_rpm=target_rpm,
     )
-
 
 def write_json_result(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -12,14 +12,11 @@ from collections.abc import Sequence
 _KEY = re.compile(r"[A-Z][A-Z0-9_]*")
 _PREFIXES = ("BNPL_", "COLLECTIONS_", "DATABASE_SECURITY_", "INTEGRATION_", "POLICY_LOAD_", "POSTGRES_")
 
-
 class EnvConfigError(ValueError):
     """Sanitized settings error; never contains a file value."""
 
-
 def _allowed(key: str) -> bool:
     return bool(_KEY.fullmatch(key)) and key.startswith(_PREFIXES)
-
 
 def _read(path: Path, *, optional: bool) -> dict[str, str]:
     try:
@@ -61,7 +58,6 @@ def _read(path: Path, *, optional: bool) -> dict[str, str]:
             raise EnvConfigError(f"invalid control character in test environment value on line {number}")
         values[key] = value
     return values
-
 
 def load_suite_env(entry_file: str | os.PathLike[str], argv: Sequence[str] | None = None) -> list[str]:
     """Load .env alongside an entry point and return its remaining CLI arguments.
@@ -105,7 +101,6 @@ def load_suite_env(entry_file: str | os.PathLike[str], argv: Sequence[str] | Non
         os.environ.setdefault(key, value)
     return remaining
 
-
 def _main() -> int:
     if len(sys.argv) < 3:
         print("Usage: env_config.py ENTRY COMMAND [ARGS...]", file=sys.stderr)
@@ -119,7 +114,6 @@ def _main() -> int:
     except OSError:
         print("unable to start the configured test command", file=sys.stderr)
     return 2
-
 
 if __name__ == "__main__":
     raise SystemExit(_main())

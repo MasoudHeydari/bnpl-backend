@@ -9,7 +9,6 @@ from urllib.parse import urlsplit
 
 from .merchant_flow import FlowError, FlowSession
 
-
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _TERMINAL = rf"/api/v1/merchant/outlets/{_UUID}/terminal"
 _PARTNER_PROBE = re.compile(rf"/api/v1/partner/checkout-sessions/{_UUID}")
@@ -18,7 +17,6 @@ _MERCHANT_ROUTES = {
     "POST": re.compile(rf"{_TERMINAL}(?:/credentials/(?:rotate|{_UUID}/retire))?"),
 }
 _BEARER = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
-
 
 class GatewayTerminalSession(FlowSession):
     """Never sends fixture identity, and never mixes JWT and Partner credentials."""

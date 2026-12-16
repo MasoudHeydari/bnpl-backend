@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.merchant_flow import Operation, run_cli
 
-
 _TEMPLATE = "/api/v1/admin/agreementtemplates"
 _ITEM = _TEMPLATE + "/{agreement_template_id}"
 _ADMIN = "/api/v1/admin/agreements"
@@ -48,7 +47,6 @@ OPERATIONS = {
     "expire": Operation("POST", _ADMIN + "/{agreement_id}/expire", "checker", required=("command_id",)),
     "terminate": Operation("POST", _ADMIN + "/{agreement_id}/terminate", "checker", required=("command_id",)),
 }
-
 
 if __name__ == "__main__":
     raise SystemExit(run_cli('Merchant cooperation agreement and template workflow', OPERATIONS))

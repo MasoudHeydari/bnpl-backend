@@ -36,7 +36,6 @@ _MODULES = {
 _POLICY_FAMILIES = {"checkout", "merchant_commission", "merchant_settlement"}
 _AGREEMENT_TYPE = "merchant_cooperation"
 
-
 def load_flows():
     flows = {}
     for key, (directory, file) in _MODULES.items():
@@ -49,13 +48,11 @@ def load_flows():
         flows[key] = module
     return flows
 
-
 def object_at(data: dict, key: str) -> dict:
     found = data.get(key)
     if not isinstance(found, dict):
         raise FlowError(f"missing or invalid {key}")
     return found
-
 
 def uuid_at(data: dict, key: str) -> str:
     try:
@@ -65,7 +62,6 @@ def uuid_at(data: dict, key: str) -> str:
     if not value.int:
         raise FlowError(f"{key} must not be nil")
     return str(value)
-
 
 def validate(config: dict) -> None:
     for key in ("run_id", "external_merchant_id", "external_outlet_id"):
@@ -106,7 +102,6 @@ def validate(config: dict) -> None:
     object_at(config, "commercial_terms")
     if not isinstance(config.get("commercial_reason"), str) or not config["commercial_reason"].strip():
         raise FlowError("commercial_reason is required")
-
 
 class Onboarding:
     def __init__(self, session: FlowSession, flows: dict, config: dict, *, reviewed_sha: str | None = None):
@@ -318,7 +313,6 @@ class Onboarding:
         secure_output(credential_output, (credential + "\n").encode())
         self.session.record_checkpoint("terminal.provision", {"terminal_id": self.session.state["terminal_id"]})
 
-
 def main(argv=None) -> int:
     try:
         argv = load_suite_env(__file__, argv)
@@ -348,7 +342,6 @@ def main(argv=None) -> int:
     finally:
         if session is not None:
             session.summary()
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -5,7 +5,6 @@ from unittest.mock import patch
 
 from lib.http_load import RequestResult, run_fixed_total, run_paced_rpm
 
-
 class HTTPLoadTests(unittest.TestCase):
     def test_rejection_with_no_exchange_is_not_a_latency_sample(self):
         for run in (

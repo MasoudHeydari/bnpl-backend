@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish one outcome to the isolated Fake Provider and optionally read BNPL."""
+"""Publish one outcome to the local Fake Provider and optionally read BNPL."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from lib.env_config import load_suite_env
 from checkout_steps import (HOSTED, SAFE_OUTCOMES, CheckoutError, data, poll,
                             publish_payment, session)
 from lib.interactive import select
-
 
 def main(argv: list[str] | None = None) -> None:
     argv = load_suite_env(__file__, argv)
@@ -25,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
     key = control.secret("BNPL_DEV_CONTROL_TOKEN", "Development Control token")
     hosted_token = session(client.secret("BNPL_CHECKOUT_TOKEN", "Hosted checkout token")) if client else None
     try:
-        control.confirm("Publish only to the isolated Fake Provider; this is not a real payment")
+        control.confirm("Publish only to the local Fake Provider; this is not a real payment")
         publish_payment(control, args.fake_control_base, key, redirect, outcome)
         print("Event acknowledged (HTTP 202); this is not confirmation of payment or purchase.")
         if client:
@@ -40,7 +39,6 @@ def main(argv: list[str] | None = None) -> None:
         control.summary()
         if client:
             client.summary()
-
 
 if __name__ == "__main__":
     finish(main)

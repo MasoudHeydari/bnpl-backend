@@ -18,6 +18,5 @@ OPERATIONS = {
     "admin-plan": Operation("GET", "/api/v1/admin/contracts/{contract_id}/merchant-settlement-plan", "admin"),
 }
 
-
 if __name__ == "__main__":
     raise SystemExit(run_cli(TITLE, OPERATIONS))

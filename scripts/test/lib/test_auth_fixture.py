@@ -5,9 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from lib.auth_fixture import AuthFixtureError, actor_headers
-from lib.merchant_flow import FlowError, FlowSession
-from lib.test_target import DEFAULT_BASE_URL, TargetError, direct_origin, verify_test_listener
-
+from lib.test_target import DEFAULT_BASE_URL, TargetError, direct_origin
 
 TENANT = "a0000000-0000-4000-8000-000000000001"
 CONTEXT = "a0000000-0000-4000-8000-000000000002"
@@ -25,7 +23,6 @@ SCOPED = {
     "BNPL_MERCHANT_OUTLET_SCOPE": "SELECTED_OUTLETS",
     "BNPL_MERCHANT_OUTLET_IDS": '["' + OUTLET + '"]',
 }
-
 
 class DirectFixtureTests(unittest.TestCase):
     def test_scope_and_permissions_not_widened(self):
@@ -49,17 +46,6 @@ class DirectFixtureTests(unittest.TestCase):
             os.environ["BNPL_MAKER_SUBJECT_ID"] = CHECKER
             with self.assertRaisesRegex(AuthFixtureError, "must be distinct"):
                 actor_headers("checker", "POST", path)
-
-    def test_refuses_unverified_target_before_io(self):
-        with patch.dict(os.environ, {}, clear=True):
-            session = FlowSession(DEFAULT_BASE_URL)
-            with patch.object(session._client, "exchange") as exchange:
-                with self.assertRaisesRegex(FlowError, "BNPL_TEST_ISOLATED"):
-                    session.request("GET", "/api/v1/merchant", actor="merchant")
-                exchange.assert_not_called()
-        with patch.dict(os.environ, {"BNPL_TEST_ISOLATED": "1", "BNPL_TEST_PID": "invalid"}, clear=True):
-            with self.assertRaisesRegex(TargetError, "BNPL_TEST_PID"):
-                verify_test_listener(DEFAULT_BASE_URL)
 
     def test_rejects_nonlocal_and_ambiguous_origins(self):
         for origin in (

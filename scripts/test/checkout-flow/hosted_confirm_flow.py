@@ -10,7 +10,6 @@ from checkout_steps import (HOSTED, PARTNER, CheckoutError, approved, choose, co
                             create, data, gen, issue_otp, poll, publish_payment,
                             read_dev_otp, session)
 
-
 def prepare(args, client, headers):
     order = field(args.order_id, "unique merchant order ID", args)
     idempotency = field(args.idempotency_key, "stable checkout idempotency key", args)
@@ -22,7 +21,6 @@ def prepare(args, client, headers):
     client.confirm("Create or replay an order on the local Merchant terminal")
     result = create(client, headers, body)
     return result, body
-
 
 def main(argv: list[str] | None = None) -> None:
     argv = load_suite_env(__file__, argv)
@@ -126,7 +124,6 @@ def main(argv: list[str] | None = None) -> None:
         if control is not None:
             control.summary()
 
-
 def complete(client, headers, token, status) -> None:
     current = status.get("status")
     if current == "verify_pending":
@@ -141,7 +138,6 @@ def complete(client, headers, token, status) -> None:
         print("PASS: BNPL reports checkout completed.")
     else:
         raise CheckoutError("BNPL has not reported a financially recognized checkout; no Verify sent")
-
 
 if __name__ == "__main__":
     finish(main)

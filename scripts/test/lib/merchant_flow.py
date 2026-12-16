@@ -26,12 +26,10 @@ from . import cli_style, interactive
 from .api_client import APIClient
 from .auth_fixture import AuthFixtureError, actor_headers
 from .env_config import EnvConfigError, load_suite_env
-from .test_target import DEFAULT_BASE_URL, TargetError, direct_origin, verify_test_listener
-
+from .test_target import DEFAULT_BASE_URL, TargetError, direct_origin
 
 class FlowError(RuntimeError):
     """An actionable error safe to print without a traceback."""
-
 
 @dataclass(frozen=True)
 class Operation:
@@ -46,7 +44,6 @@ class Operation:
     defaults: dict[str, Any] | None = None
     document: bool = False
     query: tuple[str, ...] = ()
-
 
 _STATE_KEYS = frozenset({
     "external_merchant_id", "external_outlet_id", "merchant_profile_id",
@@ -74,20 +71,17 @@ _OUTPUT_DIR = Path(__file__).resolve().parents[1] / ".local"
 _REPO_DIR = Path(__file__).resolve().parents[3]
 _WRITES = {"POST", "PUT", "PATCH", "DELETE"}
 
-
 def local_origin(value: str) -> str:
     try:
         return direct_origin(value)
     except (TargetError, ValueError) as error:
         raise FlowError(str(error)) from None
 
-
 class _BlockRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-
-def _safe_path(path: str, masking: bool = True) -> str:
+def _safe_path(path: str) -> str:
     if (
         not path.startswith("/") or path.startswith("//")
         or "#" in path or any(ord(ch) <= 32 or ord(ch) == 127 or ch == "\\" for ch in path)
@@ -99,47 +93,23 @@ def _safe_path(path: str, masking: bool = True) -> str:
         segment in {".", ".."} for segment in decoded.split("/")
     ):
         raise FlowError("invalid API path")
-    if not masking:
-        return path
-    # Hosted checkout and payment links expose opaque credentials as path segments.
-    u_path = re.sub(r"(/checkout-sessions/)[^/]+", r"\1[REDACTED]", u.path)
-    u_path = re.sub(r"(?<!/merchant)(/payment-links/)[^/]+", r"\1[REDACTED]", u_path)
-    u_path = re.sub(r"(/payment/links/|/control/payments/)[^/]+", r"\1[REDACTED]", u_path)
-    return u_path + ("?[REDACTED]" if u.query else "")
-
+    return path
 
 def _compact_key(key: str) -> str:
     return re.sub(r"[^a-z0-9]", "", key.lower())
 
-
-def _scrub(value: Any, secrets: tuple[str, ...]) -> Any:
-    if isinstance(value, dict):
-        out = {}
-        for k, v in value.items():
-            clean_key = _scrub(k, secrets)
-            key = _compact_key(k)
-            if _SENSITIVE.search(key) or key in {"jwt", "code", "pin", "authorization", "url", "location"}:
-                # Keep useful machine-readable business error codes and plan codes.
-                if key == "code" and isinstance(v, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{2,80}", v):
-                    out[clean_key] = _scrub(v, secrets)
-                else:
-                    out[clean_key] = "[REDACTED]"
-            else:
-                out[clean_key] = _scrub(v, secrets)
-        return out
-    if isinstance(value, list):
-        return [_scrub(item, secrets) for item in value]
-    if isinstance(value, str):
-        for secret in secrets:
-            if secret:
-                value = value.replace(secret, "[REDACTED]").replace(quote(secret, safe=""), "[REDACTED]")
-        value = re.sub(r"https?://[^\s<>\"']+", "[REDACTED URL]", value)
-        value = re.sub(r"(?i)\bbearer\s+[^\s,;]+", "[REDACTED]", value)
-        value = re.sub(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b", "[REDACTED]", value)
-        value = re.sub(r"\b(?:cs|pl|mpl)_[A-Za-z0-9_-]{8,}\b", "[REDACTED]", value)
-        return re.sub(r"[\x00-\x1f\x7f]", " ", value)
-    return value
-
+def _body_for_log(raw: bytes, content_type: str) -> Any:
+    """Decode a response for console logging (JSON when possible, otherwise raw text)."""
+    if not raw:
+        return "(empty body)"
+    text = raw.decode("utf-8", errors="replace")
+    mime = (content_type or "").lower()
+    if "json" in mime or text.lstrip()[:1] in {"{", "["}:
+        try:
+            return json.loads(text)
+        except ValueError:
+            pass
+    return text
 
 def _id_value(key: str, value: Any) -> str:
     if key == "terminal_id" and isinstance(value, (str, int)) and not isinstance(value, bool):
@@ -152,7 +122,6 @@ def _id_value(key: str, value: Any) -> str:
         pass
     raise FlowError(f"the API did not return a valid non-sensitive identifier for {key}")
 
-
 def _out_path(path: str | Path) -> Path:
     target = Path(path).expanduser().absolute()
     final = target.parent.resolve() / target.name
@@ -160,13 +129,11 @@ def _out_path(path: str | Path) -> Path:
         raise FlowError("write flow artifacts outside the repo or in scripts/test/.local/")
     return final
 
-
 def validate_output(path: str | Path) -> Path:
     target = _out_path(path)
     if target.exists() or target.is_symlink() or not target.parent.is_dir() or not os.access(target.parent, os.W_OK):
         raise FlowError("secure output needs a new file in an existing writable directory")
     return target
-
 
 def secure_output(path: str | Path, data: bytes) -> None:
     target = validate_output(path)
@@ -181,7 +148,6 @@ def secure_output(path: str | Path, data: bytes) -> None:
         target.unlink(missing_ok=True)
         raise FlowError("could not write secure output") from None
 
-
 def _object(raw: bytes | str, label: str) -> dict[str, Any]:
     try:
         value = json.loads(raw)
@@ -190,7 +156,6 @@ def _object(raw: bytes | str, label: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise FlowError(f"{label} must be a JSON object")
     return value
-
 
 def read_json_file(file: str | Path, label: str) -> dict[str, Any]:
     try:
@@ -202,10 +167,8 @@ def read_json_file(file: str | Path, label: str) -> dict[str, Any]:
         raise FlowError(f"{label} is too large")
     return _object(data, label)
 
-
 def _form_keys(path: str) -> tuple[str, ...]:
     return tuple(name for _, name, _, _ in string.Formatter().parse(path) if name)
-
 
 def _nested(data: dict[str, Any], key: str) -> Any:
     value: Any = data
@@ -214,7 +177,6 @@ def _nested(data: dict[str, Any], key: str) -> Any:
             raise FlowError(f"API response did not contain {key}; inspect current API state before retrying")
         value = value[component]
     return value
-
 
 class FlowSession:
     _request_origin = staticmethod(local_origin)
@@ -243,7 +205,6 @@ class FlowSession:
         self._completed: dict[str, dict[str, str]] = {}
         self._workflow: str | None = None
         self._stats = {"PASS": 0, "FAIL": 0, "WARN": 0, "SKIP": 0}
-        self._secrets: set[str] = set()
         if self._state_path and (self._state_path.exists() or self._state_path.is_symlink()):
             info = self._state_path.lstat()
             if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
@@ -339,7 +300,6 @@ class FlowSession:
             value = getpass.getpass(f"{label or env_name}: ").strip()
         if not value or any(ord(c) < 32 or ord(c) == 127 for c in value):
             raise FlowError(f"supply {env_name} securely before continuing")
-        self._secrets.add(value)
         return value
 
     def confirm(self, label: str) -> None:
@@ -354,14 +314,13 @@ class FlowSession:
 
     def _authorize(self, method: str, path: str, actor: str | None, req_headers: dict[str, str]) -> None:
         try:
-            verify_test_listener(self.origin)
             if actor:
                 if any(k.lower() in {"authorization", "x-terminal-id", "x-api-key"} for k in req_headers):
                     raise FlowError("choose a fixture actor or a contract credential, not both")
                 req_headers.update(actor_headers(actor, method, path))
             if any(k.lower() == "authorization" for k in req_headers) and not path.startswith("/control/"):
                 raise FlowError("Authorization is reserved for the Development Control credential")
-        except (AuthFixtureError, TargetError) as error:
+        except AuthFixtureError as error:
             raise FlowError(str(error)) from None
 
     def _send(
@@ -369,15 +328,14 @@ class FlowSession:
         statuses: tuple[int, ...], headers: dict[str, str] | None, sensitive_response: bool,
         document: bool = False,
     ) -> tuple[int, Any]:
+        # sensitive_response is retained for call-site compatibility; logs stay raw.
+        _ = sensitive_response
         # Reset even when validation refuses the target before any HTTP request.
         self.last_exchange_seconds = None
         method = method.upper()
         if method not in _WRITES | {"GET"}:
             raise FlowError("unsupported HTTP verb")
-        path = _safe_path(path, False)
-        safe_path = _safe_path(path)
-        # Mask known path credentials and values passed by earlier responses.
-        safe_path = _scrub(safe_path, tuple(self._secrets))
+        path = _safe_path(path)
         req_headers = {"Accept": "application/pdf" if document else "application/json",
                        "X-Correlation-Id": str(uuid.uuid4()), "X-Request-Id": str(uuid.uuid4())}
         for key, val in (headers or {}).items():
@@ -385,57 +343,59 @@ class FlowSession:
                 ord(ch) < 32 or ord(ch) == 127 for ch in val
             ):
                 raise FlowError("unsupported or invalid request header")
-            if _SENSITIVE.search(_compact_key(key)):
-                self._secrets.add(val.removeprefix("Bearer "))
             req_headers[key] = val
         self._authorize(method, path, actor, req_headers)
         payload = None
         if body is not None:
             req_headers["Content-Type"] = "application/json"
             payload = json.dumps(body, allow_nan=False).encode()
-        idx = sum(self._stats.values()) + 1
+        url = self.origin + path
         if self.verbose:
-            print(cli_style.step(f"{idx}. {method} {safe_path}"))
-            if body is not None:
-                cli_style.print_json(_scrub(body, tuple(self._secrets)))
-        req = urllib.request.Request(self.origin + path, data=payload, headers=req_headers, method=method)
+            print(cli_style.step(f"{sum(self._stats.values()) + 1}. {method} {path}"))
+            cli_style.print_request(method, url, req_headers, body)
+        req = urllib.request.Request(url, data=payload, headers=req_headers, method=method)
         began = time.monotonic()
         try:
             status, content_type, raw = self._client.exchange(req, max_bytes=16_000_000 if document else 4_000_000)
         except (ValueError, OSError, http.client.HTTPException):
             self._stats["FAIL"] += 1
-            print(cli_style.err(f"FAIL {method} {safe_path}: local request failed"))
+            print(cli_style.err(f"FAIL {method} {path}: local request failed"), file=sys.stderr)
             raise FlowError("no confirmed response; verify API state and reuse the original command on retry") from None
         self.last_exchange_seconds = time.monotonic() - began
         elapsed = self.last_exchange_seconds * 1000
         passed = status in statuses and not 300 <= status < 400
         if not passed:
             self._stats["FAIL"] += 1
-            print(cli_style.err(f"FAIL {method} {safe_path} -> HTTP {status} ({elapsed:.0f} ms)"))
-            if raw and content_type == "application/json" and self.verbose and not sensitive_response:
-                try:
-                    cli_style.print_json(_scrub(_object(raw, "response"), tuple(self._secrets)))
-                except FlowError:
-                    pass
-            raise FlowError(f"unexpected HTTP {status}; expected {', '.join(map(str, statuses))}")
+            # Always print the failure body on stdout with the REQUEST block so the
+            # operator can see what the API returned (not only the expected status).
+            print(cli_style.err(f"FAIL {method} {path} -> HTTP {status} ({elapsed:.0f} ms)"))
+            cli_style.print_response(method, url, status, _body_for_log(raw, content_type))
+            raise FlowError(
+                f"unexpected HTTP {status}; expected {', '.join(map(str, statuses))}"
+            )
         if document:
             if content_type != "application/pdf" or not raw.startswith(b"%PDF-"):
                 self._stats["FAIL"] += 1
+                print(cli_style.err(f"FAIL {method} {path} -> HTTP {status} (non-PDF body)"))
+                cli_style.print_response(method, url, status, _body_for_log(raw, content_type))
                 raise FlowError("the document endpoint did not return a PDF")
-            result = raw
+            result: Any = raw
         else:
             try:
                 result = _object(raw, "response") if raw else {}
             except FlowError:
                 self._stats["FAIL"] += 1
+                print(cli_style.err(f"FAIL {method} {path} -> HTTP {status} (invalid JSON)"))
+                cli_style.print_response(method, url, status, _body_for_log(raw, content_type))
                 raise
         self._stats["PASS"] += 1
         if self.verbose:
             print(cli_style.ok(f"PASS HTTP {status} ({elapsed:.0f} ms)"))
-            if not sensitive_response and not document:
-                cli_style.print_json(_scrub(result, tuple(self._secrets)))
+            if document:
+                cli_style.print_response(method, url, status, f"[PDF {len(result)} bytes]")
+            else:
+                cli_style.print_response(method, url, status, result)
         return status, result
-
     def request(self, method: str, path: str, *, actor: str | None = None,
                 body: dict[str, Any] | None = None, statuses: tuple[int, ...] = (200,),
                 headers: dict[str, str] | None = None, sensitive_response: bool = False
@@ -536,7 +496,6 @@ class FlowSession:
         if self._state:
             cli_style.print_json(self._state)
 
-
 def add_common_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--env-file", help="override the suite-local .env file")
     parser.add_argument("--base-url", default=os.environ.get("BNPL_BASE_URL", DEFAULT_BASE_URL))
@@ -546,7 +505,6 @@ def add_common_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--timeout", type=float, default=30)
     parser.add_argument("--quiet", action="store_true")
 
-
 def parse_params(items: list[str]) -> dict[str, str]:
     values = {}
     for item in items:
@@ -555,7 +513,6 @@ def parse_params(items: list[str]) -> dict[str, str]:
             raise FlowError("--param expects one unique NAME=VALUE per argument")
         values[name] = value
     return values
-
 
 def run_cli(
     title: str, operations: dict[str, Operation], argv: list[str] | None = None,

@@ -7,7 +7,6 @@ import payment_link_flow as flow
 OUTLET = "11111111-1111-4111-8111-111111111111"
 LINK = "22222222-2222-4222-8222-222222222222"
 
-
 class PaymentLinkTest(unittest.TestCase):
     def setUp(self):
         self.session = Mock()

@@ -10,7 +10,6 @@ from unittest.mock import Mock, patch
 
 import terminal_lifecycle_flow as flow
 
-
 OUTLET = "11111111-1111-4111-8111-111111111111"
 MERCHANT = "33333333-3333-4333-8333-333333333333"
 SECRET_VALUE = "unrelated-secret-value"
@@ -21,7 +20,6 @@ TEST_ENV = {
     "BNPL_TERMINAL_CHANNEL": "pos",
 }
 TERMINAL_PATH = f"/api/v1/merchant/outlets/{OUTLET}/terminal"
-
 
 class IssueTerminalTest(unittest.TestCase):
     def run_issue(self, responses, args=(), environment=None):
@@ -150,7 +148,6 @@ class IssueTerminalTest(unittest.TestCase):
                 self.assertEqual(status, 1)
                 self.assertEqual(calls, [])
                 self.assertNotIn("API Key:", out)
-
 
 class TerminalLifecycleFlowTest(unittest.TestCase):
     def test_explicit_channel_is_mandatory_and_exact(self):

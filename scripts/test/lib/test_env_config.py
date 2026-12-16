@@ -1,4 +1,4 @@
-"""Regression tests for isolated, literal per-suite test configuration."""
+"""Regression tests for literal per-suite test configuration."""
 
 import argparse
 import ast
@@ -12,7 +12,6 @@ import unittest
 from unittest.mock import patch
 
 from lib.env_config import EnvConfigError, load_suite_env
-
 
 class EnvConfigTests(unittest.TestCase):
     def setUp(self):
@@ -34,7 +33,6 @@ class EnvConfigTests(unittest.TestCase):
         for example in examples:
             with self.subTest(suite=str(example.parent.relative_to(suites))), patch.dict(os.environ, {}, clear=True):
                 load_suite_env(example, ["--env-file", str(example)])
-                self.assertNotEqual(os.environ.get("BNPL_TEST_ISOLATED"), "1")
                 self.assertNotEqual(os.environ.get("INTEGRATION_CONFIRM_DISPOSABLE"), "1")
                 for key, value in os.environ.items():
                     if key.endswith(("_TOKEN", "_API_KEY", "_PASSWORD", "_OTP")):
@@ -43,7 +41,8 @@ class EnvConfigTests(unittest.TestCase):
     def test_runtime_env_keys_are_declared_in_suite_examples(self):
         suites = Path(__file__).resolve().parents[1]
         key = r"(?:BNPL|INTEGRATION|COLLECTIONS|DATABASE_SECURITY|POLICY_LOAD|POSTGRES)_[A-Z0-9_]+"
-        gateway_keys = {
+        # Direct BNPL suites must not carry Envoy/Gateway targeting knobs.
+        envoy_keys = {
             "BNPL_TERMINAL_GATEWAY_URL", "BNPL_TERMINAL_GATEWAY_CA_CERT", "BNPL_MERCHANT_ACCESS_TOKEN",
         }
         for example in sorted(suites.glob("*/.env.example")):
@@ -63,11 +62,12 @@ class EnvConfigTests(unittest.TestCase):
                             and re.fullmatch(key, node.value)
                         )
                 if "BNPL_BASE_URL" in os.environ:
-                    required.update(("BNPL_NO_COLOR", "BNPL_FORCE_COLOR"))
-                if example.parent.name == "merchant-terminal":
-                    required.update(gateway_keys)
-                else:
-                    self.assertFalse(gateway_keys & os.environ.keys(), "Gateway is Terminal-only")
+                    self.assertEqual(os.environ.get("BNPL_BASE_URL"), "http://127.0.0.1:7080")
+                self.assertFalse(
+                    {"BNPL_NO_COLOR", "BNPL_FORCE_COLOR"} & os.environ.keys(),
+                    "CLI colors are always on; do not declare color toggles",
+                )
+                self.assertFalse(envoy_keys & os.environ.keys(), "direct BNPL suites must not target Envoy")
                 self.assertEqual(required - os.environ.keys(), set())
 
     def test_import_reads_suite_only_and_keeps_process_then_cli_precedence(self):
@@ -145,7 +145,6 @@ class EnvConfigTests(unittest.TestCase):
         )
         self.assertEqual(result.stdout, "sample\n['passthrough']\n")
         self.assertEqual(result.stderr, "")
-
 
 if __name__ == "__main__":
     unittest.main()

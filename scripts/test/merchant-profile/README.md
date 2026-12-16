@@ -6,7 +6,7 @@ working directory. Use `--env-file PATH` to override it. Configuration precedenc
 is CLI, process environment, suite file, then safe defaults.
 
 Run `./scripts/test/merchant-profile/run_merchant_profile_flow.sh --help`.
-The `profile` and `outlets` operations use the same isolated Merchant fixture actor and `BNPL_BASE_URL`.
+The `profile` and `outlets` operations use the same local Merchant fixture actor and `BNPL_BASE_URL`.
 
 | Operation | Request | Permission |
 |---|---|---|

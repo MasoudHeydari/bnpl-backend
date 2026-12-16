@@ -20,7 +20,6 @@ from lib.interactive import select  # noqa: E402
 from lib.merchant_flow import DEFAULT_BASE_URL, FlowError, FlowSession  # noqa: E402
 from checkout_steps import CheckoutError, KINDS, SAFE_OUTCOMES  # noqa: E402
 
-
 def parser(description: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=description)
     p.add_argument("--base-url", default=os.getenv("BNPL_BASE_URL", DEFAULT_BASE_URL))
@@ -38,7 +37,6 @@ def parser(description: str) -> argparse.ArgumentParser:
     p.add_argument("--kind", choices=KINDS, default=os.getenv("BNPL_CREDIT_KIND") or None)
     return p
 
-
 def add_order(p: argparse.ArgumentParser) -> None:
     p.add_argument("--outlet-id", default=os.getenv("BNPL_EXTERNAL_OUTLET_ID"))
     p.add_argument("--order-id", default=os.getenv("BNPL_MERCHANT_ORDER_ID"))
@@ -48,12 +46,10 @@ def add_order(p: argparse.ArgumentParser) -> None:
     p.add_argument("--destination", default=os.getenv("BNPL_RETURN_DESTINATION"))
     p.add_argument("--prefer-kind", choices=KINDS, help="merchant advisory preference, not customer selection")
 
-
 def add_control(p: argparse.ArgumentParser) -> None:
     p.add_argument("--fake-control-base", default=os.getenv("BNPL_FAKE_CONTROL_BASE"))
     p.add_argument("--fake-otp-template", default=os.getenv("BNPL_FAKE_OTP_TEMPLATE"))
     p.add_argument("--fake-outcome", choices=SAFE_OUTCOMES, default=os.getenv("BNPL_FAKE_OUTCOME") or None)
-
 
 def connect(args: argparse.Namespace, *, control: bool = False) -> FlowSession:
     address = args.fake_control_base if control else args.base_url
@@ -69,7 +65,6 @@ def connect(args: argparse.Namespace, *, control: bool = False) -> FlowSession:
     return FlowSession(address, non_interactive=args.non_interactive,
                        confirm_write=args.confirm_write, state_file=None if control else args.state_file)
 
-
 def field(value: str | None, label: str, args: argparse.Namespace) -> str:
     if value:
         return value
@@ -79,7 +74,6 @@ def field(value: str | None, label: str, args: argparse.Namespace) -> str:
     if not result:
         raise CheckoutError("missing required " + label)
     return result
-
 
 def amount(args: argparse.Namespace) -> int:
     value = args.amount_minor
@@ -93,7 +87,6 @@ def amount(args: argparse.Namespace) -> int:
         raise CheckoutError("amount must be positive")
     return value
 
-
 def credit_kind(args: argparse.Namespace) -> str:
     if args.kind is not None:
         if args.kind not in KINDS:
@@ -103,12 +96,10 @@ def credit_kind(args: argparse.Namespace) -> str:
         raise CheckoutError("missing --kind (or BNPL_CREDIT_KIND)")
     return select("Choose the customer's credit kind", [(item, item) for item in KINDS])
 
-
 def terminal(client: FlowSession) -> dict[str, str]:
     terminal_id = os.getenv("BNPL_TERMINAL_ID") or client.state.get("terminal_id")
     return {"X-Terminal-Id": terminal_id or client.secret("BNPL_TERMINAL_ID", "Terminal ID"),
             "X-API-Key": client.secret("BNPL_API_KEY", "Issued terminal API key")}
-
 
 def handoff(args: argparse.Namespace, redirect: str) -> None:
     try:
@@ -117,15 +108,16 @@ def handoff(args: argparse.Namespace, redirect: str) -> None:
         raise CheckoutError("server returned an invalid payment redirect") from None
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
         raise CheckoutError("server returned an invalid payment redirect")
-    if not args.save_payment_url:
-        print(cli_style.warn("Payment required; use --save-payment-url to receive the sensitive URL privately."))
-        return
     private_handoff("payment-url", redirect)
-
+    if args.save_payment_url:
+        _write_handoff_file("payment-url", redirect)
 
 def private_handoff(kind: str, value: str) -> None:
     if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
-        raise CheckoutError("invalid credential to write")
+        raise CheckoutError("invalid credential to print")
+    print(cli_style.ok(f"{kind}: {value}"))
+
+def _write_handoff_file(kind: str, value: str) -> None:
     try:
         fd, path = tempfile.mkstemp(prefix=f"bnpl-{kind}-", suffix=".txt", dir="/tmp", text=True)
         with os.fdopen(fd, "w", encoding="utf-8") as output:
@@ -134,8 +126,7 @@ def private_handoff(kind: str, value: str) -> None:
         if "path" in locals():
             Path(path).unlink(missing_ok=True)
         raise CheckoutError("could not write private credential file") from None
-    print(cli_style.warn(f"Sensitive {kind} saved in {path}; use privately, then delete the file."))
-
+    print(cli_style.muted(f"{kind} also saved in {path}"))
 
 def finish(main: Callable[[], None]) -> None:
     try:

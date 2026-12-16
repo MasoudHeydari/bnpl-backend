@@ -19,9 +19,8 @@ Nothing here is a capacity claim until that document records a measurement.
 - By default a disposable PostgreSQL container starts and is cleaned up by
   the integration harness. Docker or Podman and access to the configured
   image are required.
-- To use an already isolated database, supply `COLLECTIONS_TEST_DATABASE_URL`
-  and explicitly set `POLICY_LOAD_CONFIRM_ISOLATED=1`. Never use a shared or
-  production database.
+- To use an existing database, supply `COLLECTIONS_TEST_DATABASE_URL`. Prefer a
+  disposable instance; the harness still creates and drops a unique schema.
 
 Copy `.env.example` to `.env` for suite-local overrides, or pass
 `--env-file PATH` from any working directory. The explicit `smoke` or `full`
@@ -51,7 +50,6 @@ git-ignored because they are machine specific.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `POLICY_LOAD_CONFIRM_ISOLATED` | 0 | Required only when supplying a disposable database URL. |
 | `POLICY_LOAD_FULL` | unset | `1` selects the full preset (1000 policies, 30s, `max` phase, 64 workers). |
 | `POLICY_LOAD_POLICIES` | 50 (full: 1000) | Published policies per family (global scope). Hard maximum 1000, the per-scope runtime candidate cap. |
 | `POLICY_LOAD_MEMBERS` | 0 | Credit owners placed in the `load_test_group` group. Requests then call `FenceMembership` + `OwnerScopes`. Seeded with set-based SQL in batches of 50k. |

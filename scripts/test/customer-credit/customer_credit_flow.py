@@ -35,7 +35,6 @@ OPERATIONS = {
     "status": Operation("GET", CUSTOMER + "?credit_kind={credit_kind}", "customer"),
 }
 
-
 def valid_uuid(value: str | None) -> str:
     try:
         result = UUID(value)
@@ -45,12 +44,10 @@ def valid_uuid(value: str | None) -> str:
         pass
     raise FlowError("An eligibility UUID is required; register eligibility first.")
 
-
 def group_code(value: str | None) -> str:
     if not value or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", value):
         raise FlowError("Provide a valid credit group code.")
     return value
-
 
 def execute(
     session: FlowSession, action: str, *, kind: str | None = None,
@@ -105,7 +102,6 @@ def execute(
         # Do not expose national codes outside the API layer.
         return {"data": {"id": valid_uuid(eligibility_id)}}
     return result
-
 
 def main(argv: list[str] | None = None) -> int:
     try:
@@ -162,7 +158,6 @@ def main(argv: list[str] | None = None) -> int:
         exc = sys.exc_info()[1]
         print(cli_style.err(str(exc) if isinstance(exc, FlowError) else "Canceled."), file=sys.stderr)
         return 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -6,7 +6,6 @@ import customer_credit_flow as flow
 
 ELIGIBILITY = "22222222-2222-4222-8222-222222222222"
 
-
 class CustomerCreditTest(unittest.TestCase):
     def setUp(self):
         self.session = Mock()

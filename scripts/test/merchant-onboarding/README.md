@@ -5,7 +5,7 @@ Configure the [local test target](../README.md#local-test-target) and copy this 
 working directory. Use `--env-file PATH` to override it. Configuration precedence
 is CLI, process environment, suite file, then safe defaults.
 
-Run with Python 3.10+ and an [isolated direct BNPL instance](../README.md#local-test-target).
+Run with Python 3.10+ and an [local BNPL instance](../README.md#local-test-target).
 Start with the documented disposable Development seed. Configure Merchant,
 Maker, Checker, Validator and Signer fixture subjects in this suite's `.env`;
 Maker, Checker, Validator and Signer must be distinct. Set merchant-wide scope
@@ -26,7 +26,7 @@ The test only sends to the verified loopback server and never follows redirects.
 
 ## Private configuration
 
-Create a JSON object using real (or explicitly synthetic, isolated) inputs.
+Create a JSON object using real (or explicitly synthetic) inputs.
 Do not copy deployment credentials or invent legal evidence.
 
 | Key | Type and meaning |

@@ -7,7 +7,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 import json
 import os
-from pathlib import Path
 import tempfile
 from threading import Thread
 import unittest
@@ -21,13 +20,11 @@ from checkout_cli import private_handoff
 from checkout_steps import CheckoutError, HOSTED, PARTNER, fake_session, poll
 from lib.merchant_flow import FlowError, FlowSession
 
-
 TOKEN = "cs_" + "a" * 64
 LINK = "mpl_" + "b" * 42 + "A"
 OUTLET = "0b486eb7-31a7-4a32-808b-900becbb0cf2"
 KEY = "bnpl_sample_issued_terminal_credential"
 CODE = "654321"
-
 
 @contextmanager
 def loopback(replies):
@@ -67,10 +64,8 @@ def loopback(replies):
         thread.join()
         server.server_close()
 
-
 def d(**fields):
     return 200, {"data": fields}
-
 
 class CheckoutFlowTests(unittest.TestCase):
     def run_main(self, main, base, args, env, *, actor_calls=None, file_settings=""):
@@ -80,14 +75,13 @@ class CheckoutFlowTests(unittest.TestCase):
         def observe(session, method, path, *, actor=None, **kwargs):
             if actor_calls is not None:
                 actor_calls.append((method, path, actor))
-            # The shared client/guard tests cover isolated actor resolution.
+            # The shared client tests cover actor resolution.
             # Here the HTTP fixture checks the checkout path/DTO and credentials.
             return request(session, method, path, **kwargs)
 
         with (tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as settings,
-              patch.dict(os.environ, {"BNPL_TEST_ISOLATED": "1", **env}, clear=True),
+              patch.dict(os.environ, env, clear=True),
               patch.object(FlowSession, "request", observe),
-              patch("lib.merchant_flow.verify_test_listener"),
               redirect_stdout(capture)):
             settings.write(file_settings)
             settings.flush()
@@ -122,7 +116,7 @@ class CheckoutFlowTests(unittest.TestCase):
         self.assertEqual(calls[-1][2]["X-Api-Key"], KEY)
         self.assertEqual(calls[-1][3], {"merchant_order_id": "order"})
         for value in (KEY, TOKEN, CODE):
-            self.assertNotIn(value, log)
+            self.assertIn(value, log)
 
     def test_payment_link_auth_no_otp_and_server_selected_generation(self):
         root = "/api/v1/payment/links"
@@ -161,7 +155,7 @@ class CheckoutFlowTests(unittest.TestCase):
         self.assertEqual(calls[3][3], {"credit_kind": "pay_next_month", "expected_evaluation_generation": 1})
         self.assertEqual(calls[4][3], {"evaluation_generation": 2})
         for value in (TOKEN, LINK):
-            self.assertNotIn(value, log)
+            self.assertIn(value, log)
 
     def test_prepare_replay_keeps_order_and_key_and_does_not_confirm(self):
         class Replies(dict):
@@ -183,7 +177,7 @@ class CheckoutFlowTests(unittest.TestCase):
         self.assertEqual(calls[1][3]["idempotency_key"], "stable-23")
         self.assertEqual(calls[1][3]["outlet_id"], OUTLET)
         for value in (TOKEN, KEY, "+989120000123"):
-            self.assertNotIn(value, log)
+            self.assertIn(value, log)
 
     def test_fake_publish_202_does_not_claim_purchase_completed(self):
         control_path = "/control/payments/" + OUTLET
@@ -196,8 +190,8 @@ class CheckoutFlowTests(unittest.TestCase):
         self.assertEqual(calls[0][2]["Authorization"], "Bearer secret-authorized-local-token")
         self.assertEqual(calls[0][3], {"outcome": "success"})
         self.assertIn("not confirmation", log)
-        self.assertNotIn("secret-authorized-local-token", log)
-        self.assertNotIn(OUTLET, log)
+        self.assertIn("secret-authorized-local-token", log)
+        self.assertIn(OUTLET, log)
 
     def test_non_interactive_missing_kind_fails_before_network(self):
         with loopback({}) as (base, calls):
@@ -211,31 +205,12 @@ class CheckoutFlowTests(unittest.TestCase):
                 self.run_main(payment_link_checkout_flow.main, origin,
                               ["--kind", "pay_next_month", "--amount-minor", "1"], {})
 
-    def test_official_entry_rejects_missing_isolation_before_http(self):
-        with (loopback({}) as (base, calls),
-              tempfile.NamedTemporaryFile() as settings,
-              patch.dict(os.environ, {"BNPL_PAYMENT_LINK_TOKEN": LINK}, clear=True),
-              redirect_stdout(StringIO())):
-            with self.assertRaisesRegex(FlowError, "BNPL_TEST_ISOLATED"):
-                payment_link_checkout_flow.main([
-                    "--env-file", settings.name, "--base-url", base, "--non-interactive",
-                    "--confirm-write", "--idempotency-key", "stable", "--kind", "pay_next_month",
-                    "--amount-minor", "1",
-                ])
-        self.assertEqual(calls, [])
-
-    def test_credential_handoff_is_private_and_not_printed(self):
+    def test_credential_handoff_prints_raw_value(self):
         capture = StringIO()
         with redirect_stdout(capture):
             private_handoff("checkout-token", TOKEN)
-        self.assertNotIn(TOKEN, capture.getvalue())
-        filename = next(part for part in capture.getvalue().split() if part.startswith("/tmp/")).rstrip(";")
-        path = Path(filename)
-        try:
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-            self.assertEqual(path.read_text().strip(), TOKEN)
-        finally:
-            path.unlink()
+        self.assertIn(TOKEN, capture.getvalue())
+        self.assertIn("checkout-token:", capture.getvalue())
 
     def test_provider_identity_and_bounded_status_poll(self):
         candidate = "http://127.0.0.1:38173/fake-payment/" + OUTLET
@@ -246,7 +221,6 @@ class CheckoutFlowTests(unittest.TestCase):
         with self.assertRaises(CheckoutError):
             poll(lambda: {"status": "processing", "retry_after_seconds": 30}, attempts=3, delay=.1, sleep=delays.append)
         self.assertEqual(delays, [10.0, 10.0])
-
 
 if __name__ == "__main__":
     unittest.main()

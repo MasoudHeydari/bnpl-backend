@@ -5,10 +5,10 @@ Configure the [local test target](../README.md#local-test-target) and copy this 
 working directory. Use `--env-file PATH` to override it. Configuration precedence
 is CLI, process environment, suite file, then safe defaults.
 
-This is separate from Merchant onboarding. Use a direct isolated BNPL instance, with an Admin fixture actor for allocation setup and a different Customer fixture actor. The Customer Reference provider must resolve the verified Subject and current national-code evidence; no mobile claim is required.
+This is separate from Merchant onboarding. Use a direct local BNPL instance, with an Admin fixture actor for allocation setup and a different Customer fixture actor. The Customer Reference provider must resolve the verified Subject and current national-code evidence; no mobile claim is required.
 The script does not create customers in that provider, invent identity, or
 modify account records directly. Use synthetic customer data only in a fake
-fixture that the isolated provider actually resolves.
+fixture that the local provider actually resolves.
 
 ```bash
 p=scripts/test/customer-credit/run_customer_credit_flow.sh
@@ -29,7 +29,7 @@ mutations require `--confirm-write`.
 
 Non-interactive eligibility registration expects `BNPL_TEST_NATIONAL_CODE` via a private environment. A group is optional;
 `groups` lists known groups and `put-group --group … --group-name … --enable`
-explicitly configures an existing isolated test grouping. For group-level
+explicitly configures an existing test grouping. For group-level
 allocation use `allocate --scope group --group …`; that rule affects the
 entire group. `rules`, `defaults` and `eligibility --eligibility-id …` inspect
 configurations. Initial-credit policy and other prerequisites still apply;

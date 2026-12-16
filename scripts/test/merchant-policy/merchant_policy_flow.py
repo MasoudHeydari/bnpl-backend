@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.merchant_flow import Operation, run_cli
 
-
 _DEFINITIONS = "/api/v1/admin/policies"
 _POLICY = _DEFINITIONS + "/{policy_definition_id}"
 _VERSION = _POLICY + "/versions/{policy_version_id}"
@@ -44,7 +43,6 @@ OPERATIONS = {
         required=("command_id", "valid_until", "reason"),
     ),
 }
-
 
 if __name__ == "__main__":
     raise SystemExit(run_cli('Checkout, commission and settlement policy lifecycles', OPERATIONS))
