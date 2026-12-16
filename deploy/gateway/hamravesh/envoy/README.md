@@ -56,6 +56,14 @@ Compose validation alone does not establish platform behavior. Keep the existing
 Envoy admin health probe; Supervisor's presence does not prove Envoy or log
 delivery is healthy.
 
+## Envoy runtime log level
+
+Hamravesh Development sets `ENVOY_LOG_LEVEL=trace` to emit trace, debug and
+higher-severity runtime logs. The existing Edge Alloy pipeline forwards those
+logs to Loki. If the variable is missing or empty, Envoy uses `info`.
+Keep trace logging limited to Development with synthetic inputs: it can
+produce substantial output and expose diagnostic details.
+
 ## Grafana Explore
 
 ```logql

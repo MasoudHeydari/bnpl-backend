@@ -11,4 +11,4 @@ sed \
   -e "s|__DPAY_JWT_ISSUER__|$(escape_sed "$IDENTITY_ACCESS_JWT_ISSUER")|g" \
   -e "s|__DPAY_JWT_AUDIENCE__|$(escape_sed "$IDENTITY_ACCESS_JWT_AUDIENCE")|g" \
   /etc/envoy/envoy.template.yaml > "$runtime_config"
-exec envoy -c "$runtime_config" --log-level info "$@"
+exec envoy -c "$runtime_config" --log-level "${ENVOY_LOG_LEVEL:-info}" "$@"

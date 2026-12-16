@@ -9,6 +9,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 45s
     environment:
+      ENVOY_LOG_LEVEL: "trace"
       GATEWAY_TRUST_PROOF:
       IDENTITY_ACCESS_JWT_ISSUER:
       IDENTITY_ACCESS_JWT_AUDIENCE:
