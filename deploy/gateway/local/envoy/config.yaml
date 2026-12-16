@@ -2523,7 +2523,7 @@ static_resources:
               - endpoint:
                   address:
                     socket_address:
-                      address: 192.168.1.104
+                      address: 192.168.1.106
                       port_value: 7080
     - name: identity_service
       connect_timeout: 5s

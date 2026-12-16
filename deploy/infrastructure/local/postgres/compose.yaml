@@ -15,7 +15,7 @@ services:
       - postgres_data_bnpl:/var/lib/postgresql
 
     ports:
-      - "${COMPOSE_PUBLISH_HOST}:${POSTGRES_PORT}:5432"
+      - "${POSTGRES_HOST}:${POSTGRES_PORT}:5432"
 
     healthcheck:
       test: [

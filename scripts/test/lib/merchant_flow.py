@@ -217,18 +217,23 @@ def _nested(data: dict[str, Any], key: str) -> Any:
 
 
 class FlowSession:
+    _request_origin = staticmethod(local_origin)
+
+    def _transport_handlers(self) -> tuple[urllib.request.BaseHandler, ...]:
+        return ()
+
     def __init__(
         self, base_url: str, *, non_interactive: bool = False, confirm_write: bool = False,
         state_file: str | Path | None = None, verbose: bool = True, timeout: float = 30,
     ) -> None:
-        self.origin = local_origin(base_url)
+        self.origin = self._request_origin(base_url)
         self.non_interactive = non_interactive or not sys.stdin.isatty()
         self.confirm_write = confirm_write
         self.verbose = verbose
         if not math.isfinite(timeout) or not 0 < timeout <= 120:
             raise FlowError("timeout must be greater than zero and at most 120 seconds")
         opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), _BlockRedirect(),
+            urllib.request.ProxyHandler({}), _BlockRedirect(), *self._transport_handlers(),
         )
         self._client = APIClient(opener, timeout=timeout)
         self.last_exchange_seconds: float | None = None
@@ -347,6 +352,18 @@ class FlowSession:
             self._stats["SKIP"] += 1
             raise FlowError("mutation not confirmed; no request sent")
 
+    def _authorize(self, method: str, path: str, actor: str | None, req_headers: dict[str, str]) -> None:
+        try:
+            verify_test_listener(self.origin)
+            if actor:
+                if any(k.lower() in {"authorization", "x-terminal-id", "x-api-key"} for k in req_headers):
+                    raise FlowError("choose a fixture actor or a contract credential, not both")
+                req_headers.update(actor_headers(actor, method, path))
+            if any(k.lower() == "authorization" for k in req_headers) and not path.startswith("/control/"):
+                raise FlowError("Authorization is reserved for the Development Control credential")
+        except (AuthFixtureError, TargetError) as error:
+            raise FlowError(str(error)) from None
+
     def _send(
         self, method: str, path: str, *, actor: str | None, body: dict[str, Any] | None,
         statuses: tuple[int, ...], headers: dict[str, str] | None, sensitive_response: bool,
@@ -371,16 +388,7 @@ class FlowSession:
             if _SENSITIVE.search(_compact_key(key)):
                 self._secrets.add(val.removeprefix("Bearer "))
             req_headers[key] = val
-        try:
-            verify_test_listener(self.origin)
-            if actor:
-                if any(k.lower() in {"authorization", "x-terminal-id", "x-api-key"} for k in req_headers):
-                    raise FlowError("choose a fixture actor or a contract credential, not both")
-                req_headers.update(actor_headers(actor, method, path))
-            if any(k.lower() == "authorization" for k in req_headers) and not path.startswith("/control/"):
-                raise FlowError("Authorization is reserved for the Development Control credential")
-        except (AuthFixtureError, TargetError) as error:
-            raise FlowError(str(error)) from None
+        self._authorize(method, path, actor, req_headers)
         payload = None
         if body is not None:
             req_headers["Content-Type"] = "application/json"

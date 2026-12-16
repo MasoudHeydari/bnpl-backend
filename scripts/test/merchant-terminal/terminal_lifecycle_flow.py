@@ -22,6 +22,8 @@ from lib.merchant_flow import (  # noqa: E402
     FlowError, FlowSession, Operation, add_common_options, secure_output, validate_output,
 )
 
+from lib.terminal_gateway import GatewayTerminalSession  # noqa: E402
+
 TERMINAL_PATH = "/api/v1/merchant/outlets/{external_outlet_id}/terminal"
 OPERATIONS = {
     "get": Operation("GET", TERMINAL_PATH, "merchant"),
@@ -417,6 +419,19 @@ def external_uuid(value: Any, label: str) -> str:
     return str(identifier)
 
 
+def terminal_session(args: argparse.Namespace, *, verbose: bool) -> FlowSession:
+    if getattr(args, "gateway_url", None):
+        return GatewayTerminalSession(
+            args.gateway_url, ca_cert=args.gateway_ca_cert,
+            non_interactive=args.non_interactive, confirm_write=args.confirm_write,
+            state_file=args.state_file, verbose=verbose, timeout=args.timeout,
+        )
+    return FlowSession(
+        args.base_url, non_interactive=args.non_interactive, confirm_write=args.confirm_write,
+        state_file=args.state_file, verbose=verbose, timeout=args.timeout,
+    )
+
+
 def issue_terminal(args: argparse.Namespace) -> None:
     """Issue a single server-generated credential and show it after Partner auth."""
     if args.state_file or args.credential_output:
@@ -435,8 +450,7 @@ def issue_terminal(args: argparse.Namespace) -> None:
         raise FlowError("Grace must be nonnegative")
     if args.idempotency_key is not None and not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", args.idempotency_key):
         raise FlowError("Invalid idempotency key")
-    session = FlowSession(args.base_url, non_interactive=args.non_interactive,
-                          confirm_write=args.confirm_write, verbose=False, timeout=args.timeout)
+    session = terminal_session(args, verbose=False)
     path = TERMINAL_PATH.format(external_outlet_id=outlet)
 
     def checked_data(payload: dict[str, Any]) -> dict[str, Any]:
@@ -449,18 +463,15 @@ def issue_terminal(args: argparse.Namespace) -> None:
 
     try:
         _, profile_payload = session.request("GET", "/api/v1/merchant", actor="merchant", sensitive_response=True)
-    except FlowError:
-        raise FlowError(
-            "Merchant profile lookup failed: check the configured local merchant actor, "
-            "profile read permission, and the registered BNPL merchant"
-        ) from None
+    except FlowError as exc:
+        raise FlowError(f"Merchant profile lookup failed: {exc}") from None
     if checked_data(profile_payload).get("status") != "active":
         raise FlowError("The BNPL Merchant profile is not active")
 
     try:
         _, payload = session.request("GET", path, actor="merchant", sensitive_response=True)
-    except FlowError:
-        raise FlowError("Terminal lookup failed: check terminal read permission and workspace outlet scope") from None
+    except FlowError as exc:
+        raise FlowError(f"Terminal lookup failed: {exc}") from None
     terminals = payload.get("data")
     if not isinstance(terminals, list) or len(terminals) > 1:
         raise FlowError("Expected an empty or single-item terminal list")
@@ -525,9 +536,13 @@ def main(argv: list[str] | None = None) -> int:
     except EnvConfigError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    parser = argparse.ArgumentParser(description="Manage a terminal through guarded local BNPL Development")
+    parser = argparse.ArgumentParser(description="Manage a terminal through an authenticated Gateway or an isolated local BNPL test instance")
     parser.add_argument("action", nargs="?", choices=("issue", *OPERATIONS, "lifecycle", "probe"))
     add_common_options(parser)
+    parser.add_argument("--gateway-url", default=os.getenv("BNPL_TERMINAL_GATEWAY_URL"),
+                        help="HTTPS Gateway origin; uses a real Merchant JWT, not test identity headers")
+    parser.add_argument("--gateway-ca-cert", default=os.getenv("BNPL_TERMINAL_GATEWAY_CA_CERT"),
+                        help="Optional private CA PEM for the Gateway; TLS verification remains mandatory")
     parser.add_argument("--external-merchant-id", default=os.getenv("BNPL_EXTERNAL_MERCHANT_ID"))
     parser.add_argument("--external-outlet-id", default=os.getenv("BNPL_EXTERNAL_OUTLET_ID"))
     parser.add_argument("--channel", choices=("online", "pos"), default=os.getenv("BNPL_TERMINAL_CHANNEL"))
@@ -546,6 +561,8 @@ def main(argv: list[str] | None = None) -> int:
             issue_terminal(args)
             return 0
         if args.action == "lifecycle":
+            if args.gateway_url:
+                raise FlowError("The multi-rotation lifecycle scenario requires an isolated test instance; use issue for a single operation")
             session = FlowSession.from_args(args)
             run_lifecycle(
                 session, non_interactive=session.non_interactive, confirmed=args.confirm_write,
@@ -553,7 +570,10 @@ def main(argv: list[str] | None = None) -> int:
             )
             session.summary()
             return 0
-        session = FlowSession.from_args(args)
+        session = (
+            terminal_session(args, verbose=not args.quiet)
+            if args.gateway_url else FlowSession.from_args(args)
+        )
         if args.action == "probe":
             terminal_id = require_str({"terminal_id": args.terminal_id or session.state.get("terminal_id")}, "terminal_id")
             key = session.secret("BNPL_TERMINAL_API_KEY", "Terminal API key")

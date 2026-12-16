@@ -246,6 +246,20 @@ func testAppWithInfrastructure(t *testing.T, cfg *config.Config) *App {
 	return app
 }
 
+func TestNewInfrastructures_KafkaProducerErrorSurvivesCleanup(t *testing.T) {
+	t.Parallel()
+
+	cfg := noopTestConfig()
+	cfg.Infrastructure.Messaging.Provider = messaging.KafkaProvider
+	cfg.Infrastructure.Messaging.Kafka.Topics.PaymentResults = "financial-core.payment-results"
+	cfg.Infrastructure.Messaging.Kafka.Topics.InstallmentPaymentRequests = "bnpl.installment_payment_requests"
+	app := &App{Config: cfg}
+
+	_, err := app.NewInfrastructures(context.Background())
+	require.ErrorContains(t, err, "initialize messaging publisher")
+	require.ErrorContains(t, err, "kafka producer brokers: empty")
+}
+
 func TestNewInfrastructures_NoopConfig(t *testing.T) {
 	t.Parallel()
 

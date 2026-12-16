@@ -1005,13 +1005,18 @@ func (m Messaging) newPublisherInfrastructure() (coremessaging.Publisher, error)
 			return nil, err
 		}
 
-		return saramamessaging.NewProducer(
+		publisher, err := saramamessaging.NewProducer(
 			m.Kafka.Brokers,
 			m.Kafka.Producer.ReturnSuccesses,
 			sarama.RequiredAcks(m.Kafka.Producer.RequiredAcks),
 			m.Kafka.Producer.MaxRetries,
 			m.Kafka.ClientID,
 		)
+		if err != nil {
+			return nil, err
+		}
+
+		return publisher, nil
 
 	default:
 		return nil, fmt.Errorf("%s: unsupported messaging provider: %q", op, m.Provider)
@@ -1096,7 +1101,7 @@ func (m Messaging) newSubscriberInfrastructureWithConsumer(
 			return nil, fmt.Errorf("%s: kafka consumer retry_max_backoff must be greater than or equal to retry_initial_backoff", op)
 		}
 
-		return saramamessaging.NewConsumer(
+		subscriber, err := saramamessaging.NewConsumer(
 			m.Kafka.Brokers,
 			m.Kafka.GroupID,
 			subscriptionTopics,
@@ -1111,6 +1116,11 @@ func (m Messaging) newSubscriberInfrastructureWithConsumer(
 				QuarantinePublisher: publisher,
 			},
 		)
+		if err != nil {
+			return nil, err
+		}
+
+		return subscriber, nil
 
 	default:
 		return nil, fmt.Errorf("%s: unsupported messaging provider: %q", op, m.Provider)

@@ -1,13 +1,29 @@
 # Merchant terminal and browser return destination
 
-Use these commands only against the isolated, direct, local BNPL Development
-listener. The shared suite defaults to `http://127.0.0.1:7080`; it verifies
-an isolated test listener before sending requests. See the suite setup for
-the runtime guard and optional `BNPL_TEST_PID` override. Follow
-[the suite setup](../README.md) for shared and per-flow environment files,
-`--env-file`, and the local merchant actor. Do not target Envoy, a shared
-service or Production. This smoke suite does not prove gateway authentication
-or real provider readiness.
+The default mode uses an isolated BNPL listener at `http://127.0.0.1:7080`
+with fixture identity and process verification. See [suite setup](../README.md).
+
+### Real Gateway
+
+For an authorized local, development or other environment, use a real HTTPS
+Gateway and Merchant access JWT:
+
+```sh
+./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh issue --gateway-url https://api.bnpl.test:8443 --gateway-ca-cert deploy/gateway/local/envoy/certs/api.bnpl.test.pem
+```
+
+Supply the JWT at the concealed prompt or through the private process variable
+`BNPL_MERCHANT_ACCESS_TOKEN`, without `Bearer `. The CA option is for an internal
+certificate; hostname verification remains enabled. The ignored suite environment
+can set `BNPL_TERMINAL_GATEWAY_URL` and `BNPL_TERMINAL_GATEWAY_CA_CERT`.
+The Gateway must provide the authorized Merchant workspace. The repository's
+Envoy snapshot does not include that resolver; a valid JWT alone is insufficient
+there. No trusted fixture headers are sent in HTTPS mode. Partner probes use only
+the Terminal ID and its API key, not the JWT. Use disposable terminals for tests.
+The multi-rotation `lifecycle` scenario remains isolated-only, and Gateway writes
+still require explicit confirmation.
+
+### Isolated local test
 
 ```sh
 ./scripts/test/merchant-terminal/run_terminal_lifecycle_flow.sh --help
@@ -36,7 +52,7 @@ The `issue` default channel is `online`; explicitly select the approved
 | probe | With a real issued Partner API key, authenticates to an unused checkout UUID. Only BNPL's structured `RESOURCE_NOT_FOUND` response passes. |
 | lifecycle | Reads, provisions or rotates, validates exact replay, tests retiring and active keys during grace, retires the old key, checks it is rejected and verifies that the active key still works. |
 
-Merchant calls use the configured local merchant actor. Partner calls use
+Merchant calls use the fixture actor in isolated mode or a real JWT in Gateway mode. Partner calls use
 only the terminal ID and real server-issued Partner API key, never the
 merchant actor. For `probe` and the return flow, use a private process
 environment `BNPL_TERMINAL_API_KEY` or the concealed prompt. Do not put keys

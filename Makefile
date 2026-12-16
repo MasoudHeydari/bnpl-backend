@@ -182,6 +182,7 @@ mock:
 	@mockery
 	@mockery --config .mockery.production.yaml
 
+# Keep Swaggo's renderer delimiters distinct from literal agreement templates in examples.
 .PHONY: swagger
 swagger:
 	@mkdir -p $(SWAG_OUTPUT_DIR)
@@ -190,6 +191,7 @@ swagger:
 		--dir $(SWAG_SEARCH_DIRS) \
 		--output $(SWAG_OUTPUT_DIR) \
 		--outputTypes go,json,yaml \
+		--templateDelims '@SWAG{,}SWAG@' \
 		--parseInternal \
 		--packageName swagger
 

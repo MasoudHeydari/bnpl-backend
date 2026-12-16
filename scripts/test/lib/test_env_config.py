@@ -1,8 +1,10 @@
 """Regression tests for isolated, literal per-suite test configuration."""
 
 import argparse
+import ast
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -37,6 +39,36 @@ class EnvConfigTests(unittest.TestCase):
                 for key, value in os.environ.items():
                     if key.endswith(("_TOKEN", "_API_KEY", "_PASSWORD", "_OTP")):
                         self.assertFalse(value != "", f"{key} must remain blank in the tracked example")
+
+    def test_runtime_env_keys_are_declared_in_suite_examples(self):
+        suites = Path(__file__).resolve().parents[1]
+        key = r"(?:BNPL|INTEGRATION|COLLECTIONS|DATABASE_SECURITY|POLICY_LOAD|POSTGRES)_[A-Z0-9_]+"
+        gateway_keys = {
+            "BNPL_TERMINAL_GATEWAY_URL", "BNPL_TERMINAL_GATEWAY_CA_CERT", "BNPL_MERCHANT_ACCESS_TOKEN",
+        }
+        for example in sorted(suites.glob("*/.env.example")):
+            with self.subTest(suite=example.parent.name), patch.dict(os.environ, {}, clear=True):
+                load_suite_env(example, ["--env-file", str(example)])
+                required = set()
+                for script in example.parent.iterdir():
+                    if script.name.startswith("test_") or script.suffix not in {".py", ".sh"}:
+                        continue
+                    source = script.read_text(encoding="utf-8")
+                    if script.suffix == ".sh":
+                        required.update(re.findall(r"\$\{?(" + key + r")", source))
+                    else:
+                        required.update(
+                            node.value for node in ast.walk(ast.parse(source))
+                            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                            and re.fullmatch(key, node.value)
+                        )
+                if "BNPL_BASE_URL" in os.environ:
+                    required.update(("BNPL_NO_COLOR", "BNPL_FORCE_COLOR"))
+                if example.parent.name == "merchant-terminal":
+                    required.update(gateway_keys)
+                else:
+                    self.assertFalse(gateway_keys & os.environ.keys(), "Gateway is Terminal-only")
+                self.assertEqual(required - os.environ.keys(), set())
 
     def test_import_reads_suite_only_and_keeps_process_then_cli_precedence(self):
         self.env.write_text(

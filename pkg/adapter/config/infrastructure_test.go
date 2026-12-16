@@ -154,20 +154,33 @@ func TestMessaging_newPublisherInfrastructure_Noop(t *testing.T) {
 	require.NoError(t, publisher.Close())
 }
 
+func kafkaMessagingWithoutBrokers() Messaging {
+	return Messaging{
+		Provider: messaging.KafkaProvider,
+		Kafka: Kafka{
+			Topics: Topics{
+				PaymentResults:                                   "financial-core.payment-results",
+				PaymentApplicationResults:                        "financial-core.payment-application-results",
+				InstallmentPaymentRequests:                       "bnpl.installment-payment-requests",
+				InstallmentPaymentReconciliationRequests:         "bnpl.installment-payment-reconciliation-requests",
+				InstallmentPaymentReconciliationResults:          "financial-core.installment-payment-reconciliation-results",
+				InstallmentPaymentReconciliationAcknowledgements: "bnpl.installment-payment-reconciliation-acknowledgements",
+				NotificationCommands:                             "notification.commands",
+			},
+			Consumer: Consumer{
+				RetryInitialBackoff: time.Second,
+				RetryMaxBackoff:     time.Second,
+			},
+		},
+	}
+}
+
 func TestMessaging_newPublisherInfrastructure_KafkaEmptyBrokers(t *testing.T) {
 	t.Parallel()
 
-	_, err := (Messaging{
-		Provider: messaging.KafkaProvider,
-		Kafka: Kafka{
-			Brokers: []string{},
-			Topics: Topics{
-				PaymentResults:            "financial-core.payment-results",
-				PaymentApplicationResults: "financial_core.payment_application_results",
-			},
-		},
-	}).newPublisherInfrastructure()
-	require.Error(t, err)
+	publisher, err := kafkaMessagingWithoutBrokers().newPublisherInfrastructure()
+	require.ErrorContains(t, err, "kafka producer brokers: empty")
+	require.True(t, publisher == nil, "failed constructor must return a nil interface, not a typed nil")
 }
 
 func TestMessaging_validateKafkaTopics_MissingPaymentApplicationResults(t *testing.T) {
@@ -228,12 +241,12 @@ func TestMessaging_newSubscriberInfrastructure_KafkaEmptyBrokers(t *testing.T) {
 	t.Parallel()
 
 	logger := mock.NewLogger(t)
-
-	_, err := (Messaging{
-		Provider: messaging.KafkaProvider,
-		Kafka:    Kafka{Brokers: nil},
-	}).newSubscriberInfrastructure(logger, nil)
-	require.Error(t, err)
+	subscriber, err := kafkaMessagingWithoutBrokers().newSubscriberInfrastructure(
+		logger,
+		nil,
+	)
+	require.ErrorContains(t, err, "kafka consumer brokers: empty")
+	require.True(t, subscriber == nil, "failed constructor must return a nil interface, not a typed nil")
 }
 
 func TestMessaging_newHealthInfrastructure_UnknownProvider(t *testing.T) {

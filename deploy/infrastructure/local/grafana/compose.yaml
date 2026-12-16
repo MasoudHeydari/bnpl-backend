@@ -18,6 +18,8 @@ services:
       GF_SERVER_ROOT_URL: http://${COMPOSE_PUBLISH_HOST}:${GRAFANA_PORT:-3001}
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # The image already bundles Loki and Tempo; do not fetch optional updates at boot.
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
 
     volumes:
       - grafana_data:/var/lib/grafana
