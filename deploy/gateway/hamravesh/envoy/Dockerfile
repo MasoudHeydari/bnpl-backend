@@ -25,8 +25,8 @@ RUN sed -Ei '/^deb [^ ]+ [^ ]+ (restricted|multiverse)$/d; /^deb /s/ (restricted
     && install -d -m 0750 -o envoy -g envoy /var/log/services
 COPY --from=alloy-binary --chmod=755 /bin/alloy /usr/local/bin/alloy
 COPY logging/config.alloy logging/logrotate.conf logging/supervisord.conf /etc/envoy/logging/
-COPY logging/collect-logs.py logging/exit-on-envoy.py logging/run-supervisor.py logging/prepare-log-files.py /etc/envoy/logging/
-COPY --chmod=755 logging/entrypoint-alloy.sh logging/run-alloy.sh logging/rotate-logs.sh /etc/envoy/logging/
+COPY logging/exit-on-envoy.py logging/run-supervisor.py logging/prepare-log-files.py /etc/envoy/logging/
+COPY --chmod=755 logging/entrypoint-alloy.sh logging/run-alloy.sh logging/run-envoy.sh logging/rotate-logs.sh /etc/envoy/logging/
 ENV TZ=UTC
 STOPSIGNAL SIGTERM
 # Root prepares the per-App mount and owns the Supervisor console plumbing.

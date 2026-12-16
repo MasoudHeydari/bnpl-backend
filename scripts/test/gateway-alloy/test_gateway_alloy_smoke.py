@@ -3,24 +3,20 @@ import json
 from types import SimpleNamespace
 import unittest
 
-from gateway_alloy_smoke import CheckFailed, Smoke, health_console_identity, health_success, parse_records
+from gateway_alloy_smoke import CheckFailed, Smoke, health_success, log_lines
 
 
 class GatewayAlloySmokeTests(unittest.TestCase):
-    def test_strict_file_and_loki_json_reject_non_objects_or_unstructured_text(self):
-        for line in ('["array"]', "runtime raw line"):
-            with self.subTest(line=line), self.assertRaises(CheckFailed):
-                parse_records(line)
-        self.assertEqual(parse_records('runtime raw line\n{"timestamp":"stamp"}', skip_other=True),
-                         [{"timestamp": "stamp"}])
+    def test_line_framing_keeps_whitespace_text_and_non_object_records(self):
+        raw = '  runtime\tمتن  \n\n["array"]\n{"timestamp":"stamp"}\n'
+        self.assertEqual(log_lines(raw),
+                         ["  runtime\tمتن  ", "", '["array"]', '{"timestamp":"stamp"}'])
 
-    def test_health_console_uses_common_fields_but_counts_duplicates(self):
-        record = {"timestamp": "stamp", "response_code": 200, "method": "GET", "path": "/healthz"}
-        console = record | {"response_code": "200", "local_extra_field": "example"}
-        other = record | {"path": "/unknown"}
-        self.assertEqual(health_console_identity([console, other]), health_console_identity([record]))
-        self.assertNotEqual(health_console_identity([console, console]), health_console_identity([record]))
-        self.assertEqual(sum(health_success([record, other]).values()), 1)
+    def test_access_comparison_preserves_original_json_and_counts_duplicates(self):
+        record = '{"response_code":200,"method":"GET","path":"/healthz"}'
+        expanded = record[:-1] + ', "local_extra_field":"example"}'
+        self.assertNotEqual(health_success([record]), health_success([expanded]))
+        self.assertEqual(health_success(["runtime message", record, record]), {record: 2})
 
     def test_secret_diagnostics_exclude_marker_values(self):
         smoke = Smoke(SimpleNamespace())

@@ -10,7 +10,7 @@ def prepare(root: Path) -> None:
         if not (root / folder).is_dir() or not os.access(root / folder, os.W_OK):
             raise OSError("the dedicated log disk is not writable")
 
-    for name in ("access.jsonl", "runtime.jsonl"):
+    for name in ("access.log", "runtime.log"):
         fd = os.open(
             root / "envoy" / name,
             os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK,

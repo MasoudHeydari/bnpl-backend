@@ -11,13 +11,13 @@ loki.source.file "envoy" {
 	// Exact active paths only: never ingest copies or rotated archives.
 	targets = [
 		{
-			__path__        = "/var/log/services/envoy/access.jsonl",
+			__path__        = "/var/log/services/envoy/access.log",
 			service         = "envoy",
 			application_env = "development",
 			log_type        = "access",
 		},
 		{
-			__path__        = "/var/log/services/envoy/runtime.jsonl",
+			__path__        = "/var/log/services/envoy/runtime.log",
 			service         = "envoy",
 			application_env = "development",
 			log_type        = "runtime",

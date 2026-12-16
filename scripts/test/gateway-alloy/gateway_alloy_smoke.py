@@ -51,43 +51,23 @@ def wait_until(label: str, operation, *, timeout: float = 65) -> object:
     raise CheckFailed(f"Timed out: {label}.")
 
 
-def canonical(record: dict) -> str:
-    return json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
-def parse_records(raw: str, *, skip_other: bool = False) -> list[dict]:
-    records = []
-    for line in raw.splitlines():
+def health_success(lines) -> Counter:
+    found = Counter()
+    for line in lines:
         try:
-            item = json.loads(line)
+            record = json.loads(line)
         except ValueError:
-            if skip_other:
-                continue
-            raise CheckFailed("A forwarded/file log entry is not JSON.") from None
-        if not isinstance(item, dict):
-            if skip_other:
-                continue
-            raise CheckFailed("A forwarded/file log entry is not a JSON object.")
-        records.append(item)
-    return records
+            continue
+        if (isinstance(record, dict) and record.get("method") == "GET"
+                and record.get("path") == "/healthz" and str(record.get("response_code")) == "200"):
+            # Compare the original line, including order, spacing and every field.
+            found[line] += 1
+    return found
 
 
-def health_success(records: list[dict]) -> Counter:
-    return Counter(
-        canonical(record) for record in records
-        if record.get("method") == "GET" and record.get("path") == "/healthz"
-        and str(record.get("response_code")) == "200"
-    )
-
-
-def health_console_identity(records: list[dict]) -> Counter:
-    # Docker's existing JSON schema intentionally retains fields excluded by
-    # the Loki projection; compare the common request identity, not both schemas.
-    return Counter(
-        (record.get("timestamp"), record.get("method"), record.get("path"))
-        for raw in health_success(records).elements()
-        for record in [json.loads(raw)]
-    )
+def log_lines(raw: str) -> list[str]:
+    # The LF delimiter is not part of a Loki entry. Preserve all other text.
+    return raw.removesuffix("\n").split("\n") if raw else []
 
 
 class Smoke:
@@ -100,6 +80,7 @@ class Smoke:
         }
         self.containers: list[str] = []
         self.network_up = False
+        self.volume_up = False
         self.start_ns = time.time_ns() - 2_000_000_000
 
     def name(self, key: str) -> str:
@@ -140,8 +121,11 @@ class Smoke:
         )
         self.run("probe", self.args.probe, command=("sleep", "600"))
         wait_until("isolated Loki readiness", lambda: self.fetch("http://loki:3100/ready").returncode == 0)
+        docker("volume", "create", self.name("gateway-logs"))
+        self.volume_up = True
         self.run(
-            "gateway", self.args.gateway,
+            "gateway", self.args.gateway, "--stop-timeout", "45",
+            "--mount", f"type=volume,source={self.name('gateway-logs')},target=/var/log/services",
             "-e", "ALLOY_PUSH_URL=http://central:3500/loki/api/v1/push",
             "-e", "APP_ENVIRONMENT=development",
             "-e", "IDENTITY_ACCESS_JWT_ISSUER=isolated-envoy-alloy-test",
@@ -177,28 +161,18 @@ class Smoke:
         require(not any(marker in raw for marker in self.markers.values()),
                 f"Synthetic sensitive input leaked in {where}.")
 
-    def file(self, kind: str) -> list[dict]:
+    def file(self, kind: str) -> list[str]:
         result = docker(
-            "exec", self.name("gateway"), "cat", f"{LOG_ROOT}/{kind}.jsonl", required=False,
+            "exec", self.name("gateway"), "cat", f"{LOG_ROOT}/{kind}.log", required=False,
         )
-        self.no_markers(result.stdout, f"{kind} JSONL")
-        return parse_records(result.stdout) if result.returncode == 0 else []
+        self.no_markers(result.stdout, f"{kind} log file")
+        return log_lines(result.stdout) if result.returncode == 0 else []
 
-    def console(self) -> list[dict]:
+    def console(self, kind: str) -> list[str]:
         result = docker("logs", self.name("gateway"))
-        raw = result.stdout + "\n" + result.stderr
-        self.no_markers(raw, "gateway console logs")
-        records = parse_records(raw, skip_other=True)
-        for row in health_success(records).elements():
-            entry = json.loads(row)
-            require(
-                entry.get("scheme") == "https"
-                and entry.get("route_name") == "gateway_health"
-                and isinstance(entry.get("protocol"), str)
-                and isinstance(entry.get("request_id"), str),
-                "Existing gateway console JSON fields changed.",
-            )
-        return records
+        raw = result.stdout if kind == "access" else result.stderr
+        self.no_markers(raw, f"{kind} console")
+        return log_lines(raw)
 
     def shipped(self, kind: str, request_id: str | None = None) -> Counter:
         selector = "{" + LABELS + f',log_type="{kind}"' + "}"
@@ -225,9 +199,7 @@ class Smoke:
             ]
         except (ValueError, TypeError, KeyError):
             raise CheckFailed("Unexpected response from the disposable Loki instance.") from None
-        return Counter(
-            canonical(record) for line in lines for record in parse_records(line)
-        )
+        return Counter(lines)
 
     def indexed_labels(self, kind: str) -> list:
         selector = "{" + LABELS + f',log_type="{kind}"' + "}"
@@ -248,58 +220,85 @@ class Smoke:
     def exercise(self) -> None:
         wait_until("Gateway TLS health", lambda: self.health(sensitive=False))
         require(self.health(sensitive=True), "Synthetic headers/query broke local Gateway health.")
-        wait_until("two sanitized health access rows", lambda: sum(health_success(self.file("access")).values()) >= 2,
+        wait_until("two health access records", lambda: sum(health_success(self.file("access")).values()) >= 2,
                    timeout=15)
         access_before = health_success(self.file("access"))
-        require(sum(access_before.values()) == 2, "Expected exactly two sanitized health access rows.")
-        runtime = wait_until("Envoy runtime JSONL projection", lambda: self.file("runtime"), timeout=15)
+        require(sum(access_before.values()) == 2, "Expected exactly two health access records.")
+        for line in access_before:
+            entry = json.loads(line)
+            require(
+                entry.get("scheme") == "https"
+                and entry.get("route_name") == "gateway_health"
+                and isinstance(entry.get("protocol"), str)
+                and isinstance(entry.get("request_id"), str),
+                "Existing gateway console JSON fields changed.",
+            )
+        runtime = Counter(wait_until("Envoy runtime file", lambda: self.file("runtime"), timeout=15))
         require(
-            all(entry.keys() == {"timestamp", "level", "component"} for entry in runtime),
-            "Runtime projection contains fields beyond timestamp/level/component or lost one.",
+            any("[info]" in line and len(line.split("] ", 2)) == 3 for line in runtime),
+            "No complete native Envoy runtime message was captured.",
         )
-        projected = Counter(canonical(record) for record in runtime)
+        require(runtime <= Counter(self.console("runtime")), "Runtime file differs from the original console.")
         wait_until("both labeled streams in Loki",
-                   lambda: access_before <= self.shipped("access") and projected <= self.shipped("runtime"))
+                   lambda: access_before <= self.shipped("access") and runtime <= self.shipped("runtime"))
         for kind in KINDS:
             indexed = wait_until(f"indexed Loki {kind} series", lambda: self.indexed_labels(kind), timeout=15)
             require(all(not (IDS & series.keys()) for series in indexed),
                     "A high-cardinality request identifier was indexed as a Loki stream label.")
-        metadata = {record.get("request_id") for record in parse_records("\n".join(access_before.elements()))}
+        metadata = {json.loads(line).get("request_id") for line in access_before}
         require(None not in metadata and len(metadata) == 2, "Safe unique request IDs were not retained.")
         for request_id in metadata:
             require(sum(self.shipped("access", request_id).values()) == 1,
                     "Request ID is not independently queryable as structured metadata.")
-        require(health_console_identity(self.console()) ==
-                health_console_identity(parse_records("\n".join(access_before.elements()))),
-                "Console does not mirror the two safe access JSON objects.")
+        require(health_success(self.console("access")) == access_before,
+                "The full console access records differ from the file.")
 
         docker("stop", "--time", "4", self.name("central"))
         require(self.health(sensitive=True), "Gateway health failed with Central Alloy offline.")
-        wait_until("access JSONL during Central Alloy outage",
+        wait_until("access file during Central Alloy outage",
                    lambda: sum(health_success(self.file("access")).values()) >= 3, timeout=15)
         access_after = health_success(self.file("access"))
         require(sum(access_after.values()) == 3 and access_before <= access_after,
                 "Gateway did not preserve the access log during the collector outage.")
-        require(health_console_identity(self.console()) ==
-                health_console_identity(parse_records("\n".join(access_after.elements()))),
-                "Console lost or duplicated safe access JSON during the collector outage.")
-        require(access_after != health_success(parse_records("\n".join(self.shipped("access").elements()))),
+        require(health_success(self.console("access")) == access_after,
+                "Console lost, changed or duplicated an access line during the outage.")
+        require(access_after != health_success(self.shipped("access").elements()),
                 "The isolated receiver unexpectedly ingested the outage request before its restart.")
 
         docker("start", self.name("central"))
         wait_until("outage row delivery after Central Alloy restart",
                    lambda: access_after <= self.shipped("access"))
         time.sleep(3)
-        final_access = health_success(parse_records("\n".join(self.shipped("access").elements())))
-        require(final_access == access_after, "Loki has duplicated or lost a health access row.")
-        final_runtime = self.shipped("runtime")
-        require(projected <= final_runtime, "Loki lost a runtime row.")
-        recorded_runtime = Counter(canonical(record) for record in self.file("runtime"))
-        require(final_runtime <= recorded_runtime, "Loki contains extra or duplicate runtime rows.")
+        final_access = health_success(self.shipped("access").elements())
+        require(final_access == access_after, "Loki has duplicated, changed or lost an access line.")
+        recorded_runtime = Counter(self.file("runtime"))
+        wait_until("full native runtime stream", lambda: recorded_runtime <= self.shipped("runtime"))
+        require(self.shipped("runtime") == recorded_runtime == Counter(self.file("runtime")),
+                "Loki has duplicated, changed or lost a runtime line.")
+        require(recorded_runtime <= Counter(self.console("runtime")),
+                "Native runtime lines differ from the console.")
+
+        # Stop the gateway cleanly, then make a new request on the same disk.
+        # Old lines must not be sent again when Alloy reloads its file offset.
+        docker("stop", "--time", "25", self.name("gateway"))
+        result = docker("inspect", "--format", "{{.State.ExitCode}}", self.name("gateway"))
+        require(result.stdout.strip() == "0", "Gateway did not shut down cleanly with raw capture active.")
+        docker("start", self.name("gateway"))
+        wait_until("Gateway TLS health after restart", lambda: self.health(sensitive=False))
+        wait_until("new access line after persistent position reload",
+                   lambda: sum(health_success(self.file("access")).values()) >= 4, timeout=15)
+        access_restarted = health_success(self.file("access"))
+        require(sum(access_restarted.values()) == 4 and access_after <= access_restarted,
+                "The active file did not persist across Gateway restart.")
+        wait_until("access delivered after Gateway restart", lambda: access_restarted <= self.shipped("access"))
+        require(health_success(self.shipped("access").elements()) == access_restarted,
+                "Persistent position reload lost or replayed an access line.")
 
     def cleanup(self) -> None:
         for container in reversed(self.containers):
             docker("rm", "-f", "-v", container, required=False)
+        if self.volume_up:
+            docker("volume", "rm", self.name("gateway-logs"), required=False)
         if self.network_up:
             docker("network", "rm", self.prefix, required=False)
 
@@ -319,7 +318,7 @@ def main() -> int:
     try:
         smoke.start()
         smoke.exercise()
-        print("PASS: safe Envoy console and JSONL, both Loki streams, collector outage/recovery, no duplicate rows.")
+        print("PASS: exact native console/file/Loki log text, both streams, outage/recovery and persistent positions without duplicate rows.")
         return 0
     except (CheckFailed, KeyboardInterrupt) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)

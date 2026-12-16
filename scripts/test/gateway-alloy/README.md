@@ -25,16 +25,17 @@ The probe accepts the image's test TLS certificate on that network only.
 
 Expected: exit 0 and a PASS for both `service=envoy` streams
 (`log_type=access` and `log_type=runtime`). A unique synthetic query value,
-Authorization, cookie and proofs must be absent from files, console and Loki.
-The health access events must match across console, file and Loki, with no
-duplicate rows. The retained console format is richer than the file projection;
-the test compares their shared timestamp, method, status and path. The disposable
-Central Alloy mirrors the structured-metadata stages: two request IDs must
-remain independently queryable and identifier fields must not become stream
-labels. Runtime streaming is verified against the restricted
-projection file. The harness stops and restarts **only its own** Central Alloy,
-verifies Envoy stayed healthy, then checks the outage row was delivered once.
-It removes the containers, anonymous volumes and network it created on exit.
+Authorization, cookie and proofs must stay absent because the existing
+Envoy access logger does not emit them at the source. The smoke compares the
+original access JSON lines and complete native runtime text across the
+console, active files and Loki without reserializing the entries, so a dropped
+field, removed whitespace or shortened runtime message fails the check.
+Two request IDs must remain independently queryable as structured metadata,
+not stream labels. The harness stops and restarts **only its own** Central
+Alloy, verifies Envoy stayed healthy, then checks the outage row was delivered
+once. It also restarts the Gateway with a dedicated disposable volume and
+checks that the new access line arrives without replaying the old ones.
+It removes the containers, volumes and network it created on exit.
 No result from this test is evidence of deployed transport reachability.
 
 The smoke run checks the visible Loki entries for duplicates. It does not claim

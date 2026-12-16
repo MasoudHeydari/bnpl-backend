@@ -23,8 +23,8 @@ class PrepareLogFilesTests(unittest.TestCase):
 
     def test_creates_inputs_before_alloy_and_preserves_history_on_restart(self):
         prepare_log_files.prepare(self.root)
-        access = self.root / "envoy/access.jsonl"
-        runtime = self.root / "envoy/runtime.jsonl"
+        access = self.root / "envoy/access.log"
+        runtime = self.root / "envoy/runtime.log"
         self.assertEqual(access.stat().st_size, 0)
         self.assertEqual(runtime.stat().st_size, 0)
         access.write_text('{"method":"GET"}\n', encoding="utf-8")
@@ -36,7 +36,7 @@ class PrepareLogFilesTests(unittest.TestCase):
     def test_rejects_symlink_without_modifying_destination(self):
         target = self.root / "untouched"
         target.write_text("test", encoding="utf-8")
-        (self.root / "envoy/access.jsonl").symlink_to(target)
+        (self.root / "envoy/access.log").symlink_to(target)
         with self.assertRaises(OSError):
             prepare_log_files.prepare(self.root)
         self.assertEqual(target.read_text(encoding="utf-8"), "test")
