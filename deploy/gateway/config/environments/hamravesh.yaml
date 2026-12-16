@@ -1,3 +1,7 @@
+# This manifest targets the Hamravesh development namespace only.
+# Merchant Dev must also accept the same browser origin.
+merchant_registration_dev_origin: http://localhost:3000
+
 bootstrap:
 - common/bootstrap.yaml
 clusters:

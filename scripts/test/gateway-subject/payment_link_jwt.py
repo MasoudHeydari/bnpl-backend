@@ -129,6 +129,37 @@ def request(port, token=None, *, spoof=False):
         conn.close()
 
 
+def registration_preflight(port, origin):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+    try:
+        conn.request("OPTIONS", "/api/v1/merchant-onboarding/phone-challenges", headers={
+            "Host": "api.bnpl.test",
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,idempotency-key",
+        })
+        response = conn.getresponse()
+        response.read()
+        return response.status, response.getheader("Access-Control-Allow-Origin")
+    finally:
+        conn.close()
+
+
+def check_registration_cors(port, source):
+    is_hamravesh_dev = source.name == "envoy.yaml"
+    allowed = ("https://dlend.ir", "http://localhost:3000") if is_hamravesh_dev else (
+        "https://frontend.bnpl.test:5173",
+    )
+    denied = ("http://localhost:3001", "https://unrelated.invalid")
+    if not is_hamravesh_dev:
+        denied += ("http://localhost:3000",)
+    for origin in allowed:
+        assert registration_preflight(port, origin) == (200, origin), origin
+    for origin in denied:
+        assert registration_preflight(port, origin)[1] is None, origin
+
+
+
 def smoke(source, keyset, jwt, directory, upstream):
     with socket.socket() as reserve:
         reserve.bind(("127.0.0.1", 0))
@@ -160,6 +191,7 @@ def smoke(source, keyset, jwt, directory, upstream):
             raise RuntimeError(f"Envoy did not become ready for {source.name}: {logs.stderr}")
         assert denied == 401, denied
         assert request(port, "invalid.jwt.signature") == 401
+        check_registration_cors(port, source)
         assert not upstream.requests
         for spoof in (False, True):
             assert request(port, jwt, spoof=spoof) == 204
@@ -173,7 +205,7 @@ def smoke(source, keyset, jwt, directory, upstream):
             assert "x-auth-mobile-number" not in headers
             assert "authorization" not in headers
             assert headers.get("idempotency-key") == "synthetic-smoke"
-        print(f"PASS {source.relative_to(GATEWAY)}: JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied")
+        print(f"PASS {source.relative_to(GATEWAY)}: JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied; Merchant registration CORS verified")
     finally:
         subprocess.run(["docker", "rm", "-f", name], check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)

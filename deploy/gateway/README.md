@@ -32,3 +32,18 @@ To change a route or JWT rule, edit its owner's fragment and keep specific match
 Both hamravesh/envoy/envoy.yaml and local/envoy/config.yaml are generated. Do not edit either manually. An explicit docker build consumes the checked-in generated artifact; run check or use the Make target. Push targets do not render, build or deploy. The runtime image does not include Go or rendering dependencies. Local Compose uses the generated Local template in its image and substitutes only deployment proof and JWT values supplied at runtime.
 
 To compare a refactor, capture the original from the intended Git revision and resolve its file hash. Parse both complete YAML documents, recursively require identical keys and typed scalars, and compare every sequence in order. No fields are excluded, including inline Lua, regexes, header values, CORS, retry rules and TLS paths. Mapping order and comments do not affect equality; separately preserve useful source comments. Then validate both artifacts with the same Envoy image and run the same synthetic gateway/upstream fixtures against both. Keep logs free of credentials when recording comparison evidence.
+
+
+### Merchant onboarding from a local browser to Hamravesh Dev
+
+The Hamravesh manifest targets the Dev service namespace. Its renderer adds
+the exact `http://localhost:3000` origin only to route-specific Merchant
+registration CORS policies, alongside their existing origin. The Local
+artifact keeps its own registration origin. No wildcard, JWT, or trusted
+header changes are involved.
+
+Before testing POST, set the Merchant **Dev** registration origin to the
+same value (`MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN`), as the service
+independently checks the request Origin. Coordinate this single-origin setting
+if other Dev frontends must remain usable. This setting is not managed by the
+Envoy renderer. The read-only smoke is part of `make test-subject-jwt`.

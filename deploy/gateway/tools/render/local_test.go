@@ -104,3 +104,33 @@ func TestRenderedGatewaysOnlyStripAuthMobileNumber(t *testing.T) {
 		})
 	}
 }
+
+func TestHamraveshDevRegistrationOriginIsScoped(t *testing.T) {
+	for _, tc := range []struct {
+		env     string
+		origins []map[string]string
+	}{
+		{env: "hamravesh", origins: []map[string]string{{"exact": "https://dlend.ir"}, {"exact": "http://localhost:3000"}}},
+		{env: "local", origins: []map[string]string{{"exact": "https://frontend.bnpl.test:5173"}}},
+	} {
+		t.Run(tc.env, func(t *testing.T) {
+			statics := renderedStatic(t, tc.env)
+			listener := byName(field(statics, "listeners"), "https_listener")
+			hosts := pick(httpManager(listener), "route_config", "virtual_hosts")
+			routes := field(byName(hosts, "platform_services"), "routes")
+			require.NotNil(t, byName(routes, "registration_phone_and_case"))
+			for _, route := range routes.Content {
+				name := field(route, "name")
+				if name == nil || !strings.HasPrefix(name.Value, "registration_") {
+					continue
+				}
+
+				cors := pick(route, "typed_per_filter_config", "envoy.filters.http.cors", "allow_origin_string_match")
+				require.NotNil(t, cors)
+				var origins []map[string]string
+				require.NoError(t, cors.Decode(&origins))
+				require.Equal(t, tc.origins, origins, name.Value)
+			}
+		})
+	}
+}

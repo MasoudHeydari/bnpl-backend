@@ -13,9 +13,10 @@ import (
 )
 
 type environment struct {
-	Bootstrap []string       `yaml:"bootstrap"`
-	Listeners []listenerSpec `yaml:"listeners"`
-	Clusters  []string       `yaml:"clusters"`
+	MerchantRegistrationDevOrigin string         `yaml:"merchant_registration_dev_origin"`
+	Bootstrap                     []string       `yaml:"bootstrap"`
+	Listeners                     []listenerSpec `yaml:"listeners"`
+	Clusters                      []string       `yaml:"clusters"`
 }
 
 type listenerSpec struct {
@@ -483,6 +484,10 @@ func render(root, name string) ([]byte, error) {
 
 	if name == "local" {
 		if err := src.applyLocal(listeners, clusters); err != nil {
+			return nil, err
+		}
+	} else if spec.MerchantRegistrationDevOrigin != "" {
+		if err := addHamraveshDevRegistrationOrigin(listeners, spec.MerchantRegistrationDevOrigin); err != nil {
 			return nil, err
 		}
 	}
