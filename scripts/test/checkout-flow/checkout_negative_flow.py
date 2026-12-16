@@ -7,6 +7,7 @@ import os
 import re
 
 from checkout_cli import add_control, add_order, connect, credit_kind, finish, parser, terminal
+from lib.env_config import load_suite_env
 from checkout_steps import (HOSTED, KINDS, PARTNER, CheckoutError, approved, call, choose,
                             data, gen, poll, publish_payment, session)
 from hosted_confirm_flow import prepare
@@ -17,14 +18,15 @@ SCENARIOS = ("invalid-credential", "wrong-otp", "denied-plan", "insufficient-cre
              "stale-generation")
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    argv = load_suite_env(__file__, argv)
     p = parser(__doc__)
     add_order(p)
     add_control(p)
     p.add_argument("scenario", choices=SCENARIOS)
     p.add_argument("--expect-reason", default=os.getenv("BNPL_EXPECT_DENIAL_REASON"),
                    help="require the exact denial reason if exposed by this API")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     client = connect(args)
     name = args.scenario
     no_terminal = name in {"wrong-otp", "stale-generation", "expired-session", "failure", "cancel-payment", "expire-payment"}

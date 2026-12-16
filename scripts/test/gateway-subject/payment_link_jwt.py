@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Exercise rendered BNPL JWT/Lua filters with Envoy and a disposable loopback upstream."""
 
+import argparse
 import base64
 import http.client
 import json
 import os
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -15,6 +17,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
 
 
 GATEWAY = Path(__file__).resolve().parents[3] / "deploy/gateway"
@@ -174,14 +180,22 @@ def smoke(source, keyset, jwt, directory, upstream):
 
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--env-file", help="load an alternate Gateway suite configuration file")
+    try:
+        parser.parse_args(load_suite_env(__file__, argv))
+    except EnvConfigError as error:
+        parser.error(str(error))
+
     if not __debug__:
         raise RuntimeError("The gateway smoke test needs Python assertions enabled")
-    endpoint = os.environ.get("DOCKER_HOST") or output(
+    endpoint = os.environ.get("DOCKER_HOST") or os.environ.get("INTEGRATION_GATEWAY_DOCKER_SOCKET") or output(
         "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}",
     ).decode().strip()
     if not endpoint.startswith("unix://"):
         raise RuntimeError("The test requires a local Docker socket")
+    os.environ["DOCKER_HOST"] = endpoint
     with tempfile.TemporaryDirectory(prefix="bnpl-envoy-subject-") as tmp, \
             ThreadingHTTPServer(("127.0.0.1", 0), Capture) as server:
         directory = Path(tmp)

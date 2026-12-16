@@ -10,6 +10,7 @@ from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import cli_style, interactive
+from lib.env_config import EnvConfigError, load_suite_env
 from lib.merchant_flow import FlowError, FlowSession, Operation, add_common_options
 
 ADMIN = "/api/v1/admin/credits"
@@ -107,6 +108,11 @@ def execute(
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        argv = load_suite_env(__file__, argv)
+    except EnvConfigError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     parser = argparse.ArgumentParser(description=__doc__)
     add_common_options(parser)
     parser.add_argument("action", nargs="?", choices=tuple(OPERATIONS))

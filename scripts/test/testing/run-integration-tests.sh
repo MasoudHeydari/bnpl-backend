@@ -24,14 +24,42 @@ require_external_environment() {
 	done
 }
 
-if [[ "$#" -eq 0 ]]; then
-	die "test command is required"
+script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/run-integration-tests.sh"
+root="$(cd -- "$(dirname -- "$script")/../../.." && pwd)"
+if [[ "${1:-}" == -- && "${2:-}" == --suite-env-loaded ]]; then
+	shift 2
+else
+	if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+		printf '%s\n' 'Usage: run-integration-tests.sh [--env-file PATH] [--] TEST_COMMAND [ARGS...]'
+		exit 0
+	fi
+
+	env_args=()
+	case "${1:-}" in
+	--env-file)
+		[[ "$#" -ge 2 && -n "$2" && "$2" != --* ]] || die "--env-file requires a path"
+		env_args=("$1" "$2")
+		shift 2
+		;;
+	--env-file=*)
+		env_args=("$1")
+		shift
+		;;
+	esac
+	[[ "${1:-}" != --env-file && "${1:-}" != --env-file=* ]] || die "--env-file may appear only once"
+	[[ "${1:-}" != -- ]] || shift
+	exec python3 -B "$root/scripts/test/lib/env_config.py" "$script" bash "$script" "${env_args[@]}" -- --suite-env-loaded "$@"
 fi
+
+[[ "$#" -gt 0 ]] || die "test command is required"
+cd "$root"
 
 mode="${INTEGRATION_POSTGRES_MODE:-auto}"
 case "$mode" in
 external)
 	require_external_environment
+	[[ "${INTEGRATION_CONFIRM_DISPOSABLE:-}" == 1 ]] || die "set INTEGRATION_CONFIRM_DISPOSABLE=1 only for a disposable database"
+	python3 -B "$(dirname -- "$script")/check_external_db.py" || exit 1
 	printf '%s\n' 'Using the explicitly configured disposable PostgreSQL test cluster.'
 	exec "$@"
 	;;

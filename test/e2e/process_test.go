@@ -40,6 +40,7 @@ var (
 	// e2eAdminBinaryPath lets scenarios initialize a second disposable DB
 	// with the same verified official schema/seed entry point as TestMain.
 	e2eAdminBinaryPath string
+	e2eApplicationPID  int
 )
 
 // applicationProcess owns the E2E application subprocess and its captured logs.
@@ -171,6 +172,7 @@ func runTestMain(m *testing.M) (code int) {
 	}
 
 	e2eAdminBinaryPath = app.adminPath
+	e2eApplicationPID = app.cmd.Process.Pid
 	code = m.Run()
 
 	if err = app.stop(); err != nil {
@@ -297,6 +299,12 @@ func (a *applicationProcess) start(root, crsAddress string) error {
 		"EXTERNAL_CUSTOMER_GRPC_CONNECTION_TIMEOUT=5s",
 		"EXTERNAL_CUSTOMER_GRPC_INSECURE=true",
 	)
+	// The DB admin still initializes Development seeds on the disposable
+	// database. Only the application subprocess is switched for this smoke.
+	if os.Getenv("BNPL_RUN_DIRECT_SCRIPT_SMOKE") == "1" {
+		a.cmd.Env = append(a.cmd.Env, "APP_ENVIRONMENT=test", "GIN_HTTP_DEBUG_LOGGER_ENABLED=false")
+	}
+
 	a.cmd.Stdout = &a.stdout
 	a.cmd.Stderr = &a.stderr
 

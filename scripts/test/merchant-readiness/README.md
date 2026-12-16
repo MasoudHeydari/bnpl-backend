@@ -1,8 +1,13 @@
 # Merchant readiness
 
+Configure the [local test target](../README.md#local-test-target) and copy this suite's
+`.env.example` to `.env`. The file is resolved beside the script, regardless of
+working directory. Use `--env-file PATH` to override it. Configuration precedence
+is CLI, process environment, suite file, then safe defaults.
+
 Run `./scripts/test/merchant-readiness/run_readiness_flow.sh --help`, then select
 `status` using the CLI. Set `BNPL_BASE_URL` to a verified isolated local
-gateway and provide a Merchant JWT (`BNPL_MERCHANT_JWT` for non-interactive use).
+BNPL instance and configure the Merchant fixture actor.
 
 The script uses `GET /api/v1/merchant/participation/status`. The caller needs
 `bnpl:merchant:participations:read:merchant` and an ALL_OUTLETS workspace.

@@ -1,8 +1,11 @@
 # Customer credit preparation
 
-This is separate from Merchant onboarding. Use an isolated loopback gateway
-with a valid `BNPL_ADMIN_JWT` for allocation setup and a different
-`BNPL_CUSTOMER_JWT` for an authenticated customer. The Customer Reference provider must resolve the verified Subject and current national-code evidence; no mobile claim is required.
+Configure the [local test target](../README.md#local-test-target) and copy this suite's
+`.env.example` to `.env`. The file is resolved beside the script, regardless of
+working directory. Use `--env-file PATH` to override it. Configuration precedence
+is CLI, process environment, suite file, then safe defaults.
+
+This is separate from Merchant onboarding. Use a direct isolated BNPL instance, with an Admin fixture actor for allocation setup and a different Customer fixture actor. The Customer Reference provider must resolve the verified Subject and current national-code evidence; no mobile claim is required.
 The script does not create customers in that provider, invent identity, or
 modify account records directly. Use synthetic customer data only in a fake
 fixture that the isolated provider actually resolves.

@@ -18,11 +18,25 @@ actually sustain the open-loop schedule — document honest results only.
 
 ## Run
 
+Copy the suite's `.env.example` to an ignored `.env` and supply its settings.
+The file is resolved beside the script independent of working directory. To
+choose a different file use `--env-file PATH`. Precedence is CLI, process
+environment, suite file, then defaults. A missing file is harmless unless its
+path was explicit. Never commit actual actor IDs or credentials.
+
+The direct BNPL origin defaults to `http://127.0.0.1:7080`.
+Use a dedicated local BNPL process with `APP_ENVIRONMENT=test`, a disposable
+database, `BNPL_TEST_ISOLATED=1`, and `BNPL_TEST_PID` set to that process's PID.
+Requests do not use proxies or redirects.
+
+
 Create an eligible merchant and issue its link first; Development init does not
 seed a merchant, outlet, terminal, or link. Do not print the issued token.
 
 ```bash
 export BNPL_BASE_URL=http://127.0.0.1:7080
+export BNPL_TEST_ISOLATED=1
+export BNPL_TEST_PID='12345' # Replace with the isolated BNPL process ID.
 export BNPL_PAYMENT_LINK_TOKEN=mpl_...
 # fixed (default):
 export BNPL_LOAD_CONCURRENCY=8
@@ -42,7 +56,10 @@ export BNPL_LOAD_OUTPUT=results/latest.json
 ./scripts/test/payment-link-load/run_resolve_load.sh
 ```
 
-Also loads unset keys from the repo `.env` via `setdefault`.
+The public route does not need actor credentials. Use the existing isolated
+Development rate-limit settings; this runner neither fabricates trusted
+client proof nor weakens configured rate limits. A server requiring gateway
+client context will fail closed. Load includes the local test-target guard.
 
 Exit non-zero on transport errors or unexpected statuses (default allows
 `200`/`404`; set `BNPL_LOAD_EXPECT_OK=1` to require all `200`).

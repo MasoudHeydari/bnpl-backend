@@ -1,7 +1,11 @@
 # Merchant payment link management
 
-Use a loopback gateway for an isolated BNPL instance. Supply a valid
-`BNPL_MERCHANT_JWT` with the workspace that owns the chosen outlet.
+Configure the [local test target](../README.md#local-test-target) and copy this suite's
+`.env.example` to `.env`. The file is resolved beside the script, regardless of
+working directory. Use `--env-file PATH` to override it. Configuration precedence
+is CLI, process environment, suite file, then safe defaults.
+
+Use an isolated local BNPL instance with a configured Merchant fixture workspace that owns the chosen outlet.
 `bnpl:merchantpaymentlinks:read:merchant` covers list/get/history;
 `bnpl:merchantpaymentlinks:manage:merchant` covers create/rotate/revoke.
 Use a real external outlet ID from the Merchant workspace, not a seeded BNPL

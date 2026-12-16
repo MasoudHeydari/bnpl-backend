@@ -15,3 +15,9 @@ The stub must see the verified Subject, not a supplied Subject or mobile
 header. Request without a token and request with a bad token both fail closed.
 This verifies Envoy behavior, not a live issuer, Customer provider, TLS deployment
 or end-to-end checkout.
+
+This suite is intentionally independent of the BNPL application test runners.
+The wrapper loads an optional `.env` next to it, or use
+`./scripts/test/gateway-subject/run_payment_link_jwt.sh --env-file /path/to/gateway.env`.
+See `.env.example` for the optional local Docker socket setting. No real JWT
+or Identity credentials should be added.

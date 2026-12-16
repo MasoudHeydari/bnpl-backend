@@ -1,7 +1,11 @@
 # Merchant sales
 
-Set `BNPL_BASE_URL` and provide a Merchant JWT with
-`bnpl:contracts:read:merchant` (`BNPL_MERCHANT_JWT` for non-interactive use).
+Configure the [local test target](../README.md#local-test-target) and copy this suite's
+`.env.example` to `.env`. The file is resolved beside the script, regardless of
+working directory. Use `--env-file PATH` to override it. Configuration precedence
+is CLI, process environment, suite file, then safe defaults.
+
+Set the isolated Merchant fixture actor. The client sends only `bnpl:contracts:read:merchant`.
 
 ```sh
 ./scripts/test/merchant-sales/run_merchant_sales_flow.sh --pagination page --page 1 --limit 20

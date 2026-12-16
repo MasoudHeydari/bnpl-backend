@@ -48,15 +48,16 @@ def gen(response: dict[str, Any]) -> int:
 
 def call(client: Any, method: str, path: str, body: dict[str, Any] | None = None,
          headers: dict[str, str] | None = None, statuses: tuple[int, ...] = (200,),
-         *, sensitive_response: bool = False) -> dict[str, Any]:
-    _, response = client.request(method, path, body=body, headers=headers, statuses=statuses,
+         *, sensitive_response: bool = False, actor: str | None = None) -> dict[str, Any]:
+    _, response = client.request(method, path, body=body, headers=headers, statuses=statuses, actor=actor,
                                  sensitive_response=sensitive_response)
     return response
 
 
 def data(client: Any, method: str, path: str, body: dict[str, Any] | None = None,
-         headers: dict[str, str] | None = None, statuses: tuple[int, ...] = (200,)) -> dict[str, Any]:
-    return envelope(call(client, method, path, body, headers, statuses))
+         headers: dict[str, str] | None = None, statuses: tuple[int, ...] = (200,),
+         *, actor: str | None = None) -> dict[str, Any]:
+    return envelope(call(client, method, path, body, headers, statuses, actor=actor))
 
 
 def create(client: Any, headers: dict[str, str], body: dict[str, Any]) -> dict[str, Any]:
@@ -66,11 +67,11 @@ def create(client: Any, headers: dict[str, str], body: dict[str, Any]) -> dict[s
 
 
 def choose(client: Any, path: str, kind: str, evaluation_generation: int,
-           headers: dict[str, str] | None = None) -> dict[str, Any]:
+           headers: dict[str, str] | None = None, *, actor: str | None = None) -> dict[str, Any]:
     if kind not in KINDS:
         raise CheckoutError("unsupported credit kind")
     return data(client, "PUT", path + "/selection",
-                {"credit_kind": kind, "expected_evaluation_generation": evaluation_generation}, headers)
+                {"credit_kind": kind, "expected_evaluation_generation": evaluation_generation}, headers, actor=actor)
 
 
 def approved(response: dict[str, Any]) -> None:
@@ -85,13 +86,13 @@ def issue_otp(client: Any, path: str, generation: int) -> None:
 
 
 def confirm(client: Any, path: str, generation: int, *, otp: str | None = None,
-            headers: dict[str, str] | None = None) -> dict[str, Any]:
+            headers: dict[str, str] | None = None, actor: str | None = None) -> dict[str, Any]:
     body: dict[str, Any] = {"evaluation_generation": generation}
     if otp is not None:
         if not re.fullmatch(r"[0-9]{6}", otp):
             raise CheckoutError("OTP must contain six digits")
         body["otp"] = otp
-    return data(client, "POST", path + "/confirm", body, headers)
+    return data(client, "POST", path + "/confirm", body, headers, actor=actor)
 
 
 def read_dev_otp(control: Any, token: str, recipient: str, template: str) -> str:

@@ -1,14 +1,13 @@
 # Local checkout verification
 
-The scripts use the real registered APIs and an explicit loopback HTTP(S)
-origin. They never import Development seed credentials, bypass auth, disable
-TLS verification, follow HTTP redirects, or use an ambient HTTP proxy. A
-loopback HTTPS gateway must have a matching certificate and a trusted CA.
-The known HTTPS local gateway hostname `api.bnpl.test` is pinned to loopback
-and still uses normal TLS hostname verification. These scripts do not change or start your database.
-Run them only on a disposable local setup. If the gateway cannot supply
-verified customer workspace, the JWT flow stops rather than injecting trusted
-headers.
+Run these scripts only against the isolated BNPL test listener over direct
+loopback HTTP. They do not use Envoy, a JWT, TLS, a proxy, or redirects for
+their API requests. Use the shared [test suite setup](../README.md): the
+development BNPL listener must run locally with `APP_ENVIRONMENT=test`, and
+the client guard requires `BNPL_TEST_ISOLATED=1` and `BNPL_TEST_PID` for that
+same-user Linux process. Never point them at a shared environment, non-test
+database, or your LAN binding. The CLI does not start BNPL or detach its
+existing authentication and authorization checks.
 
 The shell launchers and Python files are independent. From the repo root run
 one of these with `--help`:
@@ -20,7 +19,12 @@ one of these with `--help`:
 | `scripts/test/checkout-flow/run_development_payment_flow.sh` | Publish one explicit outcome to the authorized local Fake Provider |
 | `scripts/test/checkout-flow/run_checkout_negative_flow.sh` | Assert one expected rejection or replay invariant |
 
-Use `--base-url` or `BNPL_API_BASE` / `BNPL_BASE_URL`; there is no implicit host.
+Each entry point loads this directory's optional private `.env`, which you can
+prepare from [the sample](.env.example); use
+`--env-file PATH` to select a different private settings file. CLI flags
+override process variables, which override the selected file. The default
+API origin is `http://127.0.0.1:7080`; override it with `--base-url` or
+`BNPL_BASE_URL` using an authorized direct loopback listener.
 Use `--non-interactive --confirm-write` only when explicitly authorizing the
 mutations for that run. In a terminal, the menu prompts before writes; sensitive
 inputs use hidden prompts or environment variables. `NO_COLOR`,
@@ -81,9 +85,11 @@ Use bounded polling via `--poll-attempts` / `--poll-interval`.
 
 ## Payment Link checkout
 
-Prerequisites: merchant-issued link, verified customer JWT with
+Prerequisites: merchant-issued link, the guarded local customer actor with
 `bnpl:checkoutsessions:start:self` and `bnpl:checkoutsessions:read:self`, appropriate credit, and an active eligible
-outlet. Set `BNPL_PAYMENT_LINK_TOKEN` and `BNPL_CUSTOMER_JWT` securely. Example:
+outlet. Supply the shared suite's test actor values
+`BNPL_CUSTOMER_SUBJECT_ID`, `BNPL_CUSTOMER_TENANT_ID`, and
+`BNPL_CUSTOMER_CONTEXT_ID`; supply `BNPL_PAYMENT_LINK_TOKEN` securely. Example:
 
 ```bash
 scripts/test/checkout-flow/run_payment_link_checkout_flow.sh \
@@ -93,9 +99,10 @@ scripts/test/checkout-flow/run_payment_link_checkout_flow.sh \
 
 Public `GET /api/v1/payment/links/{link}` resolves the link. Authenticated
 `POST .../{link}/checkout/sessions` sets the stable `Idempotency-Key` header.
-The buyer sends only a Bearer JWT for identity; it needs no mobile claim. The
-Customer Reference provider must supply current verified evidence for the Subject.
-Do not supply `BNPL_CUSTOMER_PHONE` or inject trusted gateway headers for this flow.
+The shared test session applies the customer actor only to authenticated
+Payment Link calls. The Customer Reference provider must supply current
+verified evidence for that Subject. This route does not use a mobile claim;
+do not supply `BNPL_CUSTOMER_PHONE` or custom identity/permission headers.
 Authenticated continuation uses `GET /api/v1/payment/links/checkout/sessions/{token}`,
 `PUT .../selection` and `POST .../confirm`. Unlike Hosted, it does not use a
 terminal, issue OTP, or require Merchant Verify: BNPL must report automatic
@@ -112,6 +119,8 @@ loopback origin plus the issued `/fake-payment/{uuid}` path is accepted. The
 command publishes with `POST /control/payments/{uuid}`; optional
 `--check-hosted-status` polls BNPL by `BNPL_CHECKOUT_TOKEN`. The control POST
 responds with HTTP 202 but does not itself establish final financial state.
+The control uses its real opaque Bearer token contract; it is not a JWT.
+Partner terminal keys and Hosted checkout tokens keep their normal contracts.
 
 ```bash
 scripts/test/checkout-flow/run_development_payment_flow.sh \

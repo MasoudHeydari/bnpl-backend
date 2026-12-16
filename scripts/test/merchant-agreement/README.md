@@ -1,5 +1,10 @@
 # Merchant agreement and signing authority
 
+Configure the [local test target](../README.md#local-test-target) and copy this suite's
+`.env.example` to `.env`. The file is resolved beside the script, regardless of
+working directory. Use `--env-file PATH` to override it. Configuration precedence
+is CLI, process environment, suite file, then safe defaults.
+
 `./scripts/test/merchant-agreement/run_agreement_flow.sh --help`
 
 `./scripts/test/merchant-agreement/run_signing_authority_flow.sh --help`
@@ -33,13 +38,9 @@ fixture is a real signature. In a synthetic test use explicitly synthetic test
 documents only. The script submits unchanged evidence to BNPL and leaves
 validation and independent approval to the authorized actors and API.
 
-These wrappers only accept isolated loopback BNPL environments. Use
-`--base-url http://127.0.0.1:<gateway-port>` (or configure the shared CLI's base
-URL variable). Authenticate with genuine JWTs from the actual local Gateway.
-Supply the role's `BNPL_<ROLE>_JWT` securely in the environment or through the
-CLI's concealed prompt; do not paste tokens into shell arguments or JSON.
-Merchant and signer JWTs must resolve to the intended workspace through Gateway.
-Neither direct trusted-header injection nor provider fixture mutation is performed.
+These wrappers only accept isolated loopback BNPL environments.
+Use the [isolated direct-BNPL setup](../README.md#local-test-target) and this suite's `.env.example`.
+The client constructs only the fixture actor's route-specific headers. It does not modify provider fixtures.
 
 In an interactive terminal omit the operation to pick from the menu. For scripted
 operations inspect `--help`, use `--non-interactive` with all required

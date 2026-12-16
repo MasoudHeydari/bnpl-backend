@@ -4,16 +4,18 @@
 from __future__ import annotations
 
 from checkout_cli import add_control, connect, finish, parser
+from lib.env_config import load_suite_env
 from checkout_steps import (HOSTED, SAFE_OUTCOMES, CheckoutError, data, poll,
                             publish_payment, session)
 from lib.interactive import select
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    argv = load_suite_env(__file__, argv)
     p = parser(__doc__)
     add_control(p)
     p.add_argument("--check-hosted-status", action="store_true")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     control = connect(args, control=True)
     client = connect(args) if args.check_hosted_status else None
     if args.fake_outcome is None and args.non_interactive:

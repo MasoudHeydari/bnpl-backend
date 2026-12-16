@@ -16,15 +16,18 @@ Nothing here is a capacity claim until that document records a measurement.
 
 - A **disposable** PostgreSQL (18.x like CI). The test creates a unique schema
   `policy_it_<uuid>` from `000_schema.sql` and drops it afterwards.
-- `COLLECTIONS_TEST_DATABASE_URL` pointing at it (the test fails, never skips,
-  when it is empty).
+- By default a disposable PostgreSQL container starts and is cleaned up by
+  the integration harness. Docker or Podman and access to the configured
+  image are required.
+- To use an already isolated database, supply `COLLECTIONS_TEST_DATABASE_URL`
+  and explicitly set `POLICY_LOAD_CONFIRM_ISOLATED=1`. Never use a shared or
+  production database.
 
-`make test-integration` starts a container automatically. For a manual run,
-point the URL at any disposable server, for example:
-
-```bash
-export COLLECTIONS_TEST_DATABASE_URL='postgres://admin@127.0.0.1:5432/postgres?sslmode=disable'
-```
+Copy `.env.example` to `.env` for suite-local overrides, or pass
+`--env-file PATH` from any working directory. The explicit `smoke` or `full`
+argument takes precedence over `POLICY_LOAD_FULL`; process environment takes
+precedence over the suite file. This is a PostgreSQL integration benchmark,
+not an HTTP client.
 
 ## Run
 
@@ -48,6 +51,7 @@ git-ignored because they are machine specific.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `POLICY_LOAD_CONFIRM_ISOLATED` | 0 | Required only when supplying a disposable database URL. |
 | `POLICY_LOAD_FULL` | unset | `1` selects the full preset (1000 policies, 30s, `max` phase, 64 workers). |
 | `POLICY_LOAD_POLICIES` | 50 (full: 1000) | Published policies per family (global scope). Hard maximum 1000, the per-scope runtime candidate cap. |
 | `POLICY_LOAD_MEMBERS` | 0 | Credit owners placed in the `load_test_group` group. Requests then call `FenceMembership` + `OwnerScopes`. Seeded with set-based SQL in batches of 50k. |

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import hashlib
 import importlib.util
 import json
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from lib import cli_style
+from lib.env_config import EnvConfigError, load_suite_env
 from lib.merchant_flow import FlowError, FlowSession, add_common_options, read_json_file, secure_output, validate_output
 
 _MODULES = {
@@ -284,7 +286,7 @@ class Onboarding:
             raise FlowError("the submitted workspace does not match the supplied external merchant; no review was sent")
         workspace = object_at(object_at(self.read("readiness", "status"), "data"), "participation")
         if workspace.get("request_id") != submitted["participation_request_id"]:
-            raise FlowError("the merchant JWT does not see the onboarding request; no review was sent")
+            raise FlowError("the Merchant fixture actor does not see the onboarding request; no review was sent")
         self.mutate("participation.review", "participation", "review", params=submitted)
         approved = self.mutate("participation.approve", "participation", "approve", params=submitted)
         profile = approved["merchant_profile_id"]
@@ -318,15 +320,22 @@ class Onboarding:
 
 
 def main(argv=None) -> int:
+    try:
+        argv = load_suite_env(__file__, argv)
+    except EnvConfigError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     parser = argparse.ArgumentParser(description=__doc__)
     add_common_options(parser)
-    parser.add_argument("--config", required=True, type=Path, help="Private onboarding JSON with approved business inputs")
+    parser.add_argument("--config", type=Path, default=os.getenv("BNPL_ONBOARDING_CONFIG"), help="Private onboarding JSON with approved business inputs")
     parser.add_argument("--until", choices=("preflight", "readiness", "terminal"), default="terminal")
     parser.add_argument("--credential-output", type=Path)
     parser.add_argument("--reviewed-document-sha256", help="SHA-256 of the canonical PDF reviewed by the signer")
     args = parser.parse_args(argv)
     session = None
     try:
+        if not args.config:
+            raise FlowError("onboarding requires --config or BNPL_ONBOARDING_CONFIG")
         if not args.state_file:
             raise FlowError("onboarding requires --state-file (or BNPL_FLOW_STATE_FILE)")
         session = FlowSession.from_args(args)

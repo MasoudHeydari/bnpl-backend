@@ -2,25 +2,21 @@
 
 import contextlib
 import io
-import json
 import os
 import tempfile
 from pathlib import Path
 import unittest
-import urllib.error
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import terminal_lifecycle_flow as flow
 
 
 OUTLET = "11111111-1111-4111-8111-111111111111"
-JWT = "synthetic.signed.token"
+SECRET_VALUE = "unrelated-secret-value"
 KEY_ONE = "bnpl_test-key-not-for-logging-1"
 KEY_TWO = "bnpl_test-key-not-for-logging-2"
 TEST_ENV = {
-    "BNPL_API_BASE": "https://127.0.0.1:9443",
     "BNPL_EXTERNAL_OUTLET_ID": OUTLET,
-    "BNPL_MERCHANT_JWT": JWT,
     "BNPL_TERMINAL_CHANNEL": "pos",
 }
 TERMINAL_PATH = f"/api/v1/merchant/outlets/{OUTLET}/terminal"
@@ -30,19 +26,22 @@ class IssueTerminalTest(unittest.TestCase):
     def run_issue(self, responses, args=(), environment=None):
         output = io.StringIO()
         errors = io.StringIO()
+        session = Mock()
+        session.request.side_effect = [
+            (status, data) if status in {200, 201, 404} else flow.FlowError("unexpected status")
+            for status, data in responses
+        ]
+        if "--confirm-write" not in args:
+            session.confirm.side_effect = flow.FlowError("mutating step requires --confirm-write")
         with (
-            patch.dict(os.environ, {"BNPL_MERCHANT_JWT": JWT, **(environment or {})}, clear=True),
-            patch.object(flow.APIClient, "exchange", side_effect=[
-                (status, "application/json", json.dumps(data).encode()) for status, data in responses
-            ]) as exchange,
+            patch.dict(os.environ, {"BNPL_BASE_URL": "http://127.0.0.1:7080", **(environment or {})}, clear=True),
+            patch.object(flow, "FlowSession", return_value=session),
             contextlib.redirect_stdout(output),
             contextlib.redirect_stderr(errors),
         ):
             status = flow.main(["issue", "--non-interactive", *args])
 
-        return status, output.getvalue(), errors.getvalue(), [
-            call.args[0] for call in exchange.call_args_list
-        ]
+        return status, output.getvalue(), errors.getvalue(), session.request.call_args_list
 
     def profile(self, merchant=flow.DEFAULT_MERCHANT_ID, status="active"):
         return (200, {"data": {"external_merchant_id": merchant, "status": status}})
@@ -55,18 +54,18 @@ class IssueTerminalTest(unittest.TestCase):
         ], args=("--confirm-write",))
 
         self.assertEqual(status, 0)
-        self.assertEqual([call.get_method() for call in calls], ["GET", "GET", "POST", "GET"])
-        base = "https://api.bnpl.test:8443"
-        self.assertEqual(calls[0].full_url, base + "/api/v1/merchant")
-        self.assertEqual(calls[2].full_url, base + flow.TERMINAL_PATH.format(external_outlet_id=flow.DEFAULT_OUTLET_ID))
-        self.assertEqual(json.loads(calls[2].data), {"channel": "online"})
-        self.assertTrue(calls[2].get_header("Idempotency-key"))
+        self.assertEqual([call.args[0] for call in calls], ["GET", "GET", "POST", "GET"])
+        self.assertEqual(calls[0].args[1], "/api/v1/merchant")
+        self.assertEqual(calls[2].args[1], flow.TERMINAL_PATH.format(external_outlet_id=flow.DEFAULT_OUTLET_ID))
+        self.assertEqual(calls[2].kwargs["body"], {"channel": "online"})
+        self.assertTrue(calls[2].kwargs["headers"]["Idempotency-Key"])
         for request in calls[:3]:
-            self.assertEqual(request.get_header("Authorization"), f"Bearer {JWT}")
-            self.assertFalse(any(key.lower().startswith("x-auth-") for key, _ in request.header_items()))
-        self.assertIsNone(calls[3].get_header("Authorization"))
-        self.assertEqual(calls[3].get_header("X-terminal-id"), "731400")
-        self.assertEqual(calls[3].get_header("X-api-key"), KEY_ONE)
+            self.assertEqual(request.kwargs["actor"], "merchant")
+            self.assertTrue(request.kwargs["sensitive_response"])
+            self.assertFalse(any(key.lower().startswith("x-auth-") for key in request.kwargs.get("headers", {})))
+        self.assertIsNone(calls[3].kwargs.get("actor"))
+        self.assertEqual(calls[3].kwargs["headers"]["X-Terminal-Id"], "731400")
+        self.assertEqual(calls[3].kwargs["headers"]["X-API-Key"], KEY_ONE)
         self.assertEqual(out.splitlines(), [
             f"Merchant ID: {flow.DEFAULT_MERCHANT_ID}",
             f"Outlet ID:   {flow.DEFAULT_OUTLET_ID}",
@@ -74,7 +73,7 @@ class IssueTerminalTest(unittest.TestCase):
             f"API Key:     {KEY_ONE}",
         ])
         self.assertNotIn(KEY_ONE, err)
-        self.assertNotIn(JWT, out + err)
+        self.assertNotIn(SECRET_VALUE, out + err)
 
     def test_existing_terminal_requires_confirmation_and_rotates_exactly_once(self):
         merchant = "22222222-2222-4222-8222-222222222222"
@@ -91,9 +90,9 @@ class IssueTerminalTest(unittest.TestCase):
             (201, {"data": {**terminal, "api_key": KEY_TWO}}), (404, {"code": "RESOURCE_NOT_FOUND"}),
         ], args + ("--confirm-write", "--grace-seconds", "42", "--idempotency-key", "rotate-uuid"))
         self.assertEqual(status, 0)
-        self.assertTrue(calls[2].full_url.endswith(TERMINAL_PATH + "/credentials/rotate"))
-        self.assertEqual(json.loads(calls[2].data), {"grace_period_seconds": 42})
-        self.assertEqual(calls[2].get_header("Idempotency-key"), "rotate-uuid")
+        self.assertTrue(calls[2].args[1].endswith(TERMINAL_PATH + "/credentials/rotate"))
+        self.assertEqual(calls[2].kwargs["body"], {"grace_period_seconds": 42})
+        self.assertEqual(calls[2].kwargs["headers"]["Idempotency-Key"], "rotate-uuid")
         self.assertIn(f"Outlet ID:   {OUTLET}", out)
         self.assertIn(KEY_TWO, out)
         self.assertNotIn(KEY_TWO, err)
@@ -127,10 +126,8 @@ class IssueTerminalTest(unittest.TestCase):
         self.assertNotIn(KEY_TWO, out + err)
         self.assertIn("does not switch operations", err)
 
-    def test_rejects_non_https_nonlocal_and_state_before_http(self):
+    def test_rejects_state_and_file_output_before_http(self):
         for args in (
-            ("--base-url", "http://127.0.0.1:8080"),
-            ("--base-url", "https://192.0.2.1"),
             ("--state-file", "/tmp/terminal-state-test"),
             ("--credential-output", "/tmp/terminal-key-test"),
         ):
@@ -152,40 +149,30 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
     def test_rejects_malformed_credentials_without_echo(self):
         for key, raw in (
             ("api_key", KEY_ONE + "\nHeader: value"),
-            ("terminal_id", JWT),
-            ("credential_id", JWT),
+            ("terminal_id", SECRET_VALUE),
+            ("credential_id", SECRET_VALUE),
         ):
             with self.subTest(key=key):
                 with self.assertRaises(SystemExit) as result:
                     flow.require_str({key: raw}, key)
                 self.assertNotIn(raw, str(result.exception))
 
-    def test_gateway_refuses_nonlocal_insecure_or_redirect_targets(self):
+    def test_shared_origin_refuses_nonlocal_or_redirect_targets(self):
+        from lib.merchant_flow import local_origin
+
+        self.assertEqual(local_origin("http://127.0.0.1:7080"), "http://127.0.0.1:7080")
         for url in (
-            "https://example.com",
-            "http://127.0.0.1",
-            "https://127.0.0.1/redirect",
-            "https://user:secret@127.0.0.1",
-            "https://127.0.0.1?attempt=1",
+            "https://127.0.0.1:7080",
+            "http://example.com",
+            "http://127.0.0.1/redirect",
+            "http://user:secret@127.0.0.1",
+            "http://127.0.0.1?attempt=1",
         ):
             with self.subTest(url=url):
-                with patch.dict(os.environ, {"BNPL_API_BASE": url}, clear=True):
-                    with self.assertRaisesRegex(SystemExit, "BNPL_API_BASE"):
-                        flow.verified_local_gateway_url()
+                with self.assertRaises(flow.FlowError):
+                    local_origin(url)
 
-        redirect = flow.RejectRedirects()
-        self.assertIsNone(redirect.redirect_request(None, None, 302, "", {}, "https://remote.test"))
-
-    def test_gateway_dns_must_return_only_loopback(self):
-        with patch.dict(os.environ, {"BNPL_API_BASE": "https://api.bnpl.test"}, clear=True):
-            with patch.object(flow.socket, "getaddrinfo", return_value=[
-                (None, None, None, None, ("127.0.0.1", 443)),
-                (None, None, None, None, ("192.0.2.1", 443)),
-            ]):
-                with self.assertRaisesRegex(SystemExit, "loopback"):
-                    flow.verified_local_gateway_url()
-
-    def test_provision_and_exact_replay_on_outlet_with_bearer_only(self):
+    def test_provision_and_exact_replay_use_merchant_actor(self):
         transport = Mock()
         issue = {"terminal_id": "731400", "api_key": KEY_ONE}
         active = {"terminal_id": "731400", "active_credential": {"version": 2}}
@@ -207,11 +194,10 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
         output = io.StringIO()
         with (
             patch.dict(os.environ, TEST_ENV, clear=True),
-            patch.object(flow, "build_gateway_client", return_value=transport),
             patch.object(flow, "pause"),
             contextlib.redirect_stdout(output),
         ):
-            flow.run_lifecycle(non_interactive=True, confirmed=True)
+            flow.run_lifecycle(transport, non_interactive=True, confirmed=True)
 
         calls = transport.request.call_args_list
         self.assertEqual(calls[0].args, ("GET", TERMINAL_PATH))
@@ -219,11 +205,16 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
         self.assertEqual(calls[1].kwargs["body"], {"channel": "pos"})
         self.assertEqual(calls[1].kwargs, calls[2].kwargs)
         self.assertEqual(calls[1].args, calls[2].args)
-        self.assertEqual(calls[0].kwargs["headers"], {"Authorization": f"Bearer {JWT}"})
+        self.assertEqual(calls[0].kwargs["actor"], "merchant")
+        for i in (0, 1, 2, 4, 5, 8, 11):
+            self.assertEqual(calls[i].kwargs["actor"], "merchant")
+        for i in (3, 6, 7, 9, 10):
+            self.assertIsNone(calls[i].kwargs.get("actor"))
+            self.assertIn("X-API-Key", calls[i].kwargs["headers"])
         self.assertEqual(calls[4].args, ("POST", f"{TERMINAL_PATH}/credentials/rotate"))
         self.assertEqual(calls[8].args, ("POST", f"{TERMINAL_PATH}/credentials/{retiring['credential_id']}/retire"))
         self.assertEqual(calls[11].args, ("GET", TERMINAL_PATH))
-        for value in (JWT, KEY_ONE, KEY_TWO, retiring["credential_id"]):
+        for value in (SECRET_VALUE, KEY_ONE, KEY_TWO, retiring["credential_id"]):
             self.assertNotIn(value, output.getvalue())
 
     def test_lifecycle_denies_rotation_without_explicit_confirmation(self):
@@ -231,12 +222,11 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
         transport.request.return_value = (200, {"data": [{"terminal_id": "42"}]})
         with (
             patch.dict(os.environ, TEST_ENV, clear=True),
-            patch.object(flow, "build_gateway_client", return_value=transport),
             patch.object(flow, "pause"),
             contextlib.redirect_stdout(io.StringIO()),
             self.assertRaisesRegex(SystemExit, "explicit --confirm-write"),
         ):
-            flow.run_lifecycle(non_interactive=True)
+            flow.run_lifecycle(transport, non_interactive=True)
         transport.request.assert_called_once()
         self.assertEqual(transport.request.call_args.args, ("GET", TERMINAL_PATH))
 
@@ -265,25 +255,12 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
             session.perform.assert_called_once()
         self.assertNotIn(KEY_ONE, output.getvalue())
 
-    def test_nonverbose_transport_never_logs_sensitive_payloads(self):
-        opener = MagicMock()
-        response = opener.open.return_value
-        response.read.return_value = json.dumps({"data": {"api_key": KEY_ONE}}).encode()
-        response.code = 201
-        response.headers.get_content_type.return_value = "application/json"
-        out = io.StringIO()
-        err = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            client = flow.APIClient(TEST_ENV["BNPL_API_BASE"], None, verbose=False, opener=opener)
-            code, payload = client.request("POST", TERMINAL_PATH, headers={"Authorization": f"Bearer {JWT}"})
-            status = urllib.error.HTTPError(
-                TEST_ENV["BNPL_API_BASE"], 403, JWT, response.headers, io.BytesIO(KEY_TWO.encode()),
-            )
-            opener.open.side_effect = status
-            with self.assertRaises(SystemExit):
-                client.request("GET", TERMINAL_PATH, headers={"X-API-Key": KEY_TWO}, expect_statuses={200})
-
-        self.assertEqual(code, 201)
-        self.assertEqual(payload["data"]["api_key"], KEY_ONE)
-        for value in (JWT, KEY_ONE, KEY_TWO):
-            self.assertNotIn(value, out.getvalue() + err.getvalue())
+    def test_issue_delegates_transport_errors_without_printing_secrets(self):
+        profile = (200, {"data": {"external_merchant_id": flow.DEFAULT_MERCHANT_ID, "status": "active"}})
+        reads = [profile, (200, {"data": []})]
+        status, out, err, calls = IssueTerminalTest().run_issue(
+            reads + [(403, {"message": KEY_ONE})], ("--confirm-write",)
+        )
+        self.assertEqual(status, 1)
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn(KEY_ONE, out + err)

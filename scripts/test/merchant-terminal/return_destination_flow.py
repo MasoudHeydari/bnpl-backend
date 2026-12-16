@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from lib.env_config import EnvConfigError, load_suite_env
 from lib.merchant_flow import FlowError, FlowSession, add_common_options
 
 BASE_PATH = "/api/v1/partner/return-destinations"
@@ -40,7 +41,12 @@ def upsert_destination(
     return payload
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    try:
+        argv = load_suite_env(__file__, argv)
+    except EnvConfigError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     parser = argparse.ArgumentParser(description=__doc__)
     add_common_options(parser)
     parser.add_argument("--name")
@@ -49,7 +55,7 @@ def main() -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--enable", action="store_true")
     group.add_argument("--disable", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         session = FlowSession.from_args(args)
         if args.non_interactive and (not args.name or not args.return_url):

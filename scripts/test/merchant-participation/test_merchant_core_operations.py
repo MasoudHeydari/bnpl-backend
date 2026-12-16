@@ -13,6 +13,16 @@ from pathlib import Path
 FLOWS = Path(__file__).resolve().parents[1]
 REPO = FLOWS.parents[1]
 SPEC = json.loads((REPO / "gen/swagger/swagger.json").read_text())["paths"]
+MERCHANT = "a0000000-0000-4000-8000-000000000001"
+MAKER = "a0000000-0000-4000-8000-000000000002"
+CHECKER = "a0000000-0000-4000-8000-000000000003"
+FIXTURE_ENV = {
+    "BNPL_MERCHANT_SUBJECT_ID": MERCHANT, "BNPL_MAKER_SUBJECT_ID": MAKER, "BNPL_CHECKER_SUBJECT_ID": CHECKER,
+    "BNPL_TEST_TENANT_ID": "a0000000-0000-4000-8000-000000000004",
+    "BNPL_TEST_CONTEXT_ID": "a0000000-0000-4000-8000-000000000005",
+    "BNPL_EXTERNAL_MERCHANT_ID": "a0000000-0000-4000-8000-000000000006",
+    "BNPL_MERCHANT_OUTLET_SCOPE": "ALL_OUTLETS", "BNPL_MERCHANT_OUTLET_IDS": "[]",
+}
 MODULES = (
     "merchant-participation/participation_flow.py",
     "merchant-policy/merchant_policy_flow.py",
@@ -49,6 +59,11 @@ def swagger_entry(path, method):
 
 
 class MerchantCoreOperations(unittest.TestCase):
+    def setUp(self):
+        guard = patch("lib.merchant_flow.verify_test_listener")
+        guard.start()
+        self.addCleanup(guard.stop)
+
     def test_all_operations_match_documented_routes_and_success_codes(self):
         for name in MODULES:
             for operation, item in load(name).OPERATIONS.items():
@@ -100,7 +115,7 @@ class MerchantCoreOperations(unittest.TestCase):
             "financing_plan_id": plan,
             "financing_plan_version_id": version,
         }}}
-        with patch.dict("os.environ", {"BNPL_MERCHANT_JWT": "mock-merchant"}), (
+        with patch.dict("os.environ", FIXTURE_ENV), (
             patch.object(FlowSession, "from_args", return_value=session)
         ), (
             patch.object(session._client, "exchange", side_effect=[
@@ -138,7 +153,7 @@ class MerchantCoreOperations(unittest.TestCase):
         profile, proposal, command = (str(uuid4()) for _ in range(3))
         params = {"merchant_profile_id": profile, "commercial_terms_proposal_id": proposal}
         body = {"reason": "Local independent review", "command_id": command}
-        with patch.dict("os.environ", {"BNPL_MAKER_JWT": "mock-maker", "BNPL_CHECKER_JWT": "mock-checker"}), (
+        with patch.dict("os.environ", FIXTURE_ENV), (
             patch.object(session._client, "exchange", return_value=(200, "application/json", b'{"data": {}}'))
         ) as exchange:
             session.perform(ops["approve"], params=params, body=body)
@@ -147,7 +162,7 @@ class MerchantCoreOperations(unittest.TestCase):
             self.assertEqual(request.selector, (
                 f"/api/v1/admin/policy/merchant-commercial-terms/merchants/{profile}/proposals/{proposal}/review"
             ))
-            self.assertEqual(request.get_header("Authorization"), "Bearer mock-checker")
+            self.assertEqual(request.get_header("X-auth-subject-id"), CHECKER)
             self.assertEqual(json.loads(request.data), {**body, "approve": True})
             with self.assertRaises(FlowError):
                 session.perform(ops["approve"], params=params, body={**body, "approve": False})
@@ -160,7 +175,7 @@ class MerchantCoreOperations(unittest.TestCase):
         session = FlowSession("http://127.0.0.1:9091", non_interactive=True,
                               confirm_write=True, verbose=False)
         key = str(uuid4())
-        with patch.dict("os.environ", {"BNPL_MERCHANT_JWT": "mock-merchant"}), (
+        with patch.dict("os.environ", FIXTURE_ENV), (
             patch.object(session._client, "exchange", side_effect=[
                 (201, "application/json", b'{"data":{"replayed":false}}'),
                 (200, "application/json", b'{"data":{"replayed":true}}'),
@@ -173,7 +188,7 @@ class MerchantCoreOperations(unittest.TestCase):
             for call in exchange.call_args_list:
                 request = call.args[0]
                 self.assertEqual(request.get_header("Idempotency-key"), key)
-                self.assertEqual(request.get_header("Authorization"), "Bearer mock-merchant")
+                self.assertEqual(request.get_header("X-auth-subject-id"), MERCHANT)
                 self.assertEqual(json.loads(request.data), {"channel": "online"})
 
     def test_each_cli_starts_without_network_or_credentials(self):

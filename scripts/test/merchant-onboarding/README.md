@@ -1,27 +1,28 @@
 # Onboard one fresh merchant through BNPL local APIs
 
-Run with Python 3.10+ and the **isolated local** Gateway. Begin with a fresh
-`init-dev` database, a Merchant Service reference merchant and outlet, and
-five authorized operator JWTs: `BNPL_MERCHANT_JWT`, `BNPL_MAKER_JWT`,
-`BNPL_CHECKER_JWT`, `BNPL_VALIDATOR_JWT`, `BNPL_SIGNER_JWT`. The Maker and
-Checker must have different Identity subjects in the correct business
-context. The signer must have evidence-backed signing authority. The
-Gateway must resolve an authorized merchant-wide workspace. The scripts do
-not issue JWTs, send fake trusted headers, or bypass the Gateway.
+Configure the [local test target](../README.md#local-test-target) and copy this suite's
+`.env.example` to `.env`. The file is resolved beside the script, regardless of
+working directory. Use `--env-file PATH` to override it. Configuration precedence
+is CLI, process environment, suite file, then safe defaults.
+
+Run with Python 3.10+ and an [isolated direct BNPL instance](../README.md#local-test-target).
+Start with the documented disposable Development seed. Configure Merchant,
+Maker, Checker, Validator and Signer fixture subjects in this suite's `.env`;
+Maker, Checker, Validator and Signer must be distinct. Set merchant-wide scope
+with `ALL_OUTLETS` and an empty outlet ID array. No external authentication
+service is required for this test; the real BNPL permission and Workspace checks still run.
 
 ```bash
 mkdir -m 700 -p scripts/test/.local
 scripts/test/merchant-onboarding/run_merchant_onboarding_flow.sh \
-  --base-url https://api.bnpl.test:8443 \
+  --base-url http://127.0.0.1:7080 \
   --config scripts/test/.local/onboarding.json \
   --state-file scripts/test/.local/onboarding-state.json \
   --until preflight
 ```
 
 `preflight` reads the live workspace and plan catalog; it sends no mutation.
-The local TLS CA must be trusted, for example via `SSL_CERT_FILE` pointing to
-the authenticated local dev CA. The standard hostname `api.bnpl.test` is
-pinned to 127.0.0.1 at connection time; TLS still verifies that hostname.
+The test only sends to the verified loopback server and never follows redirects.
 
 ## Private configuration
 
@@ -50,7 +51,7 @@ repeating a non-idempotent API that returned no confirmed response.
 
 1. Read enrollment/readiness and resolve the published plan versions.
 2. Submit an authorized administrator request for the explicit external
-   merchant and outlet; confirm that the real Merchant JWT sees that same
+   merchant and outlet; confirm that the Merchant fixture actor sees that same
    request before Checker review and approval.
 3. Create, publish, and assign the scoped Checkout, Commission and
    Settlement policies from supplied configuration.

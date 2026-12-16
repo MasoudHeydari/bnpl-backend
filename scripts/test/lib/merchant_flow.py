@@ -7,14 +7,11 @@ from dataclasses import dataclass
 import getpass
 import hashlib
 import http.client
-import ipaddress
 import json
 import math
 import os
 from pathlib import Path
 import re
-import ssl
-import socket
 import stat
 import string
 import sys
@@ -27,6 +24,9 @@ import uuid
 
 from . import cli_style, interactive
 from .api_client import APIClient
+from .auth_fixture import AuthFixtureError, actor_headers
+from .env_config import EnvConfigError, load_suite_env
+from .test_target import DEFAULT_BASE_URL, TargetError, direct_origin, verify_test_listener
 
 
 class FlowError(RuntimeError):
@@ -76,55 +76,15 @@ _WRITES = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def local_origin(value: str) -> str:
-    if not value or any(ord(ch) <= 32 or ord(ch) == 127 or ch == "\\" for ch in value):
-        raise FlowError("provide a loopback API origin in --base-url or BNPL_BASE_URL")
     try:
-        parts = urlsplit(value)
-        host = parts.hostname
-        pinned_tls = host == "api.bnpl.test" and parts.scheme == "https"
-        address = ipaddress.ip_address("127.0.0.1" if host == "localhost" or pinned_tls else host or "")
-        port = parts.port
-    except ValueError:
-        raise FlowError("API origin must be an HTTP(S) loopback address") from None
-    if (
-        parts.scheme not in {"http", "https"} or not address.is_loopback
-        or parts.username is not None or parts.password is not None
-        or parts.path not in {"", "/"} or parts.query or parts.fragment
-        or "?" in value or "#" in value or port == 0
-    ):
-        raise FlowError("API origin must be an HTTP(S) loopback address, without a path or credentials")
-    # Bind localhost explicitly to loopback; never rely on DNS or /etc/hosts.
-    safe_host = "api.bnpl.test" if pinned_tls else (f"[{address}]" if address.version == 6 else str(address))
-    return f"{parts.scheme}://{safe_host}" + (f":{port}" if port is not None else "")
+        return direct_origin(value)
+    except (TargetError, ValueError) as error:
+        raise FlowError(str(error)) from None
 
 
 class _BlockRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
-
-
-class _PinnedHTTPS(urllib.request.HTTPSHandler):
-    """Keep TLS/Host as the local Envoy name without DNS or proxy resolution."""
-
-    def __init__(self):
-        self.tls = ssl.create_default_context()
-        if os.environ.get("BNPL_CA_CERT"):
-            try:
-                self.tls.load_verify_locations(cafile=os.environ["BNPL_CA_CERT"])
-            except (ValueError, OSError):
-                raise FlowError("could not load the configured local TLS CA") from None
-        super().__init__(context=self.tls)
-
-    def https_open(self, req):
-        def connection(host, **kwargs):
-            conn = http.client.HTTPSConnection(host, **kwargs)
-            if urlsplit(req.full_url).hostname == "api.bnpl.test":
-                def loopback_socket(address, timeout=None, source_address=None):
-                    return socket.create_connection(("127.0.0.1", address[1]), timeout, source_address)
-                conn._create_connection = loopback_socket
-            return conn
-
-        return self.do_open(connection, req, context=self.tls)
 
 
 def _safe_path(path: str, masking: bool = True) -> str:
@@ -269,9 +229,8 @@ class FlowSession:
             raise FlowError("timeout must be greater than zero and at most 120 seconds")
         opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), _BlockRedirect(),
-            _PinnedHTTPS(),
         )
-        self._client = APIClient(self.origin, None, verbose=False, opener=opener, timeout=timeout)
+        self._client = APIClient(opener, timeout=timeout)
         self._state_path = _out_path(state_file) if state_file else None
         self._state: dict[str, str] = {}
         self._commands: dict[str, str] = {}
@@ -409,11 +368,16 @@ class FlowSession:
             if _SENSITIVE.search(_compact_key(key)):
                 self._secrets.add(val.removeprefix("Bearer "))
             req_headers[key] = val
-        if actor:
-            if any(k.lower() == "authorization" for k in req_headers):
-                raise FlowError("choose a configured actor or an explicit credential, not both")
-            actor_env = "BNPL_" + re.sub(r"[^A-Z0-9]+", "_", actor.upper()) + "_JWT"
-            req_headers["Authorization"] = "Bearer " + self.secret(actor_env)
+        try:
+            verify_test_listener(self.origin)
+            if actor:
+                if any(k.lower() in {"authorization", "x-terminal-id", "x-api-key"} for k in req_headers):
+                    raise FlowError("choose a fixture actor or a contract credential, not both")
+                req_headers.update(actor_headers(actor, method, path))
+            if any(k.lower() == "authorization" for k in req_headers) and not path.startswith("/control/"):
+                raise FlowError("Authorization is reserved for the Development Control credential")
+        except (AuthFixtureError, TargetError) as error:
+            raise FlowError(str(error)) from None
         payload = None
         if body is not None:
             req_headers["Content-Type"] = "application/json"
@@ -562,7 +526,8 @@ class FlowSession:
 
 
 def add_common_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--base-url", default=os.environ.get("BNPL_BASE_URL", "http://127.0.0.1:8080"))
+    parser.add_argument("--env-file", help="override the suite-local .env file")
+    parser.add_argument("--base-url", default=os.environ.get("BNPL_BASE_URL", DEFAULT_BASE_URL))
     parser.add_argument("--state-file", default=os.environ.get("BNPL_FLOW_STATE_FILE"))
     parser.add_argument("--non-interactive", action="store_true")
     parser.add_argument("--confirm-write", action="store_true")
@@ -580,7 +545,16 @@ def parse_params(items: list[str]) -> dict[str, str]:
     return values
 
 
-def run_cli(title: str, operations: dict[str, Operation], argv: list[str] | None = None) -> int:
+def run_cli(
+    title: str, operations: dict[str, Operation], argv: list[str] | None = None,
+    *, entry_file: str | None = None, env_loaded: bool = False,
+) -> int:
+    if not env_loaded:
+        try:
+            argv = load_suite_env(entry_file or sys.argv[0], argv)
+        except EnvConfigError as error:
+            print(str(error), file=sys.stderr)
+            return 2
     parser = argparse.ArgumentParser(description=title)
     parser.add_argument("operation", nargs="?", choices=operations)
     add_common_options(parser)

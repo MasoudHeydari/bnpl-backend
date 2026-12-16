@@ -4,33 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-import ssl
 import statistics
 import time
-import urllib.error
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
-
-
-def load_dotenv(repo_root: Path | None = None) -> None:
-    """Load unset keys from the repo `.env` via setdefault (never overrides)."""
-    root = repo_root or Path(__file__).resolve().parents[3]
-    env_path = root / ".env"
-    if not env_path.is_file():
-        return
-
-    for raw in env_path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-
-        key, _, value = line.partition("=")
-        key = key.strip()
-        value = value.strip().strip("'").strip('"')
-        os.environ.setdefault(key, value)
 
 
 def env_int(name: str, default: int) -> int:
@@ -116,28 +95,6 @@ class LoadSummary:
                 round(self.transport_errors / max(1, self.completed + self.transport_errors), 6)
             ),
         }
-
-
-def http_request(
-    method: str,
-    url: str,
-    *,
-    headers: dict[str, str] | None = None,
-    body: bytes | None = None,
-    ssl_context: ssl.SSLContext | None = None,
-    timeout: float = 30.0,
-) -> RequestResult:
-    started = time.perf_counter()
-    req = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
-    try:
-        with urllib.request.urlopen(req, context=ssl_context, timeout=timeout) as resp:
-            _ = resp.read()
-            return RequestResult(int(resp.status), time.perf_counter() - started, None)
-    except urllib.error.HTTPError as err:
-        _ = err.read()
-        return RequestResult(int(err.code), time.perf_counter() - started, None)
-    except Exception as err:  # noqa: BLE001 - report any transport failure
-        return RequestResult(0, time.perf_counter() - started, str(err))
 
 
 def run_fixed_total(

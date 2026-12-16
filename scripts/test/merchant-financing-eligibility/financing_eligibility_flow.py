@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib import cli_style, interactive
+from lib.env_config import EnvConfigError, load_suite_env
 from lib.merchant_flow import FlowError, FlowSession, Operation, add_common_options, run_cli
 
 
@@ -75,11 +76,15 @@ def request_from_catalog(argv):
 
 
 def main(argv=None):
-    args = sys.argv[1:] if argv is None else argv
+    try:
+        args = load_suite_env(__file__, argv)
+    except EnvConfigError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     if args and args[0] == "request-from-catalog":
         return request_from_catalog(args[1:])
     return run_cli("Exact-version Merchant financing eligibility; also supports request-from-catalog --help",
-                   OPERATIONS, args)
+                   OPERATIONS, args, env_loaded=True)
 
 
 if __name__ == "__main__":

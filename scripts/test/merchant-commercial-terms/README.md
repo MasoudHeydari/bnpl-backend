@@ -1,11 +1,16 @@
 # Merchant commercial terms
 
+Configure the [local test target](../README.md#local-test-target) and copy this suite's
+`.env.example` to `.env`. The file is resolved beside the script, regardless of
+working directory. Use `--env-file PATH` to override it. Configuration precedence
+is CLI, process environment, suite file, then safe defaults.
+
 `./scripts/test/merchant-commercial-terms/run_commercial_terms_flow.sh --help`
 
 After the merchant is active and lacks initial terms, propose terms for the
-exact accepted agreement, plan version and approved channel. Use a maker JWT
+exact accepted agreement, plan version and approved channel. Use a Maker fixture actor
 with `bnpl:merchantcommercialterms:propose:any` and an independent checker
-JWT with `bnpl:merchantcommercialterms:review:any`, in the intended tenant
+fixture actor with `bnpl:merchantcommercialterms:review:any`, in the intended tenant
 and context. The API rejects self-approval. Do not substitute the maker for
 the checker or attempt to recreate already approved initial terms.
 
@@ -19,13 +24,9 @@ reason,terms`. The review takes a separate stable `command_id` and `reason`.
 Proposal success is 201, or 200 on replay; review success is 200.
 After the decision verify readiness using the dedicated readiness script.
 
-These wrappers only accept isolated loopback BNPL environments. Use
-`--base-url http://127.0.0.1:<gateway-port>` (or configure the shared CLI's base
-URL variable). Authenticate with genuine JWTs from the actual local Gateway.
-Supply the role's `BNPL_<ROLE>_JWT` securely in the environment or through the
-CLI's concealed prompt; do not paste tokens into shell arguments or JSON.
-Merchant and signer JWTs must resolve to the intended workspace through Gateway.
-Neither direct trusted-header injection nor provider fixture mutation is performed.
+These wrappers only accept isolated loopback BNPL environments.
+Use the [isolated direct-BNPL setup](../README.md#local-test-target) and this suite's `.env.example`.
+The client constructs only the fixture actor's route-specific headers. It does not modify provider fixtures.
 
 In an interactive terminal omit the operation to pick from the menu. For scripted
 operations inspect `--help`, use `--non-interactive` with all required

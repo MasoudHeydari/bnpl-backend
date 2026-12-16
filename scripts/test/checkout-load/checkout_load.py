@@ -11,14 +11,16 @@ What this script can do against a live BNPL:
 
 Confirm POST is **opt-in** (`BNPL_CHECKOUT_CONFIRM=1`) and still requires a
 valid session generation + OTP for online/POS; payment-link confirm needs a
-customer JWT. Default is read-only so accidental paid traffic is avoided.
+the isolated customer test context. Default is read-only so accidental paid traffic is avoided.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
-import ssl
+import re
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -28,67 +30,72 @@ if str(_SCRIPTS_TEST) not in sys.path:
 
 from lib import cli_style  # noqa: E402
 from lib import http_load  # noqa: E402
+from lib.test_target import TargetError, verify_test_listener  # noqa: E402
+from lib.auth_fixture import AuthFixtureError, actor_headers  # noqa: E402
+from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
+from lib.merchant_flow import DEFAULT_BASE_URL, FlowError, FlowSession, local_origin  # noqa: E402
 
 
-def main() -> int:
-    http_load.load_dotenv()
+def main(argv: list[str] | None = None) -> int:
+    try:
+        argv = load_suite_env(__file__, argv)
+        cli = argparse.ArgumentParser(description=__doc__)
+        cli.add_argument("--base-url", default=_env("BNPL_BASE_URL", DEFAULT_BASE_URL))
+        args = cli.parse_args(argv)
+        base = local_origin(args.base_url)
+        token = _env("BNPL_CHECKOUT_TOKEN").strip()
+        if re.fullmatch(r"cs_[0-9a-f]{64}", token) is None:
+            raise FlowError("BNPL_CHECKOUT_TOKEN must be an issued checkout session token")
 
-    base = _env("BNPL_BASE_URL").rstrip("/")
-    token = _env("BNPL_CHECKOUT_TOKEN").strip()
-    if not base or not token:
-        print(
-            cli_style.err("BNPL_BASE_URL and BNPL_CHECKOUT_TOKEN are required"),
-            file=sys.stderr,
+        concurrency = max(1, http_load.env_int("BNPL_LOAD_CONCURRENCY", 8))
+        timeout = http_load.env_float("BNPL_LOAD_TIMEOUT_SEC", 30.0)
+        mode = _env("BNPL_LOAD_MODE", "fixed").strip().lower() or "fixed"
+        status_path = http_load.env_truthy("BNPL_CHECKOUT_CONFIRM_STATUS")
+        confirm = http_load.env_truthy("BNPL_CHECKOUT_CONFIRM")
+        channel = _env("BNPL_CHECKOUT_CHANNEL", "hosted")
+        if channel not in {"hosted", "payment_link"}:
+            raise FlowError("BNPL_CHECKOUT_CHANNEL must be hosted or payment_link")
+        if status_path and channel == "payment_link":
+            raise FlowError("the Payment Link continuation has no confirmation-status route")
+        body = json.loads(_env("BNPL_CHECKOUT_CONFIRM_BODY", "{}")) if confirm else None
+        if confirm and not isinstance(body, dict):
+            raise FlowError("BNPL_CHECKOUT_CONFIRM_BODY must be a JSON object")
+        client_options = dict(non_interactive=True, verbose=False, timeout=timeout)
+        verify_test_listener(base)
+        prefix = (
+            "/api/v1/payment/links/checkout/sessions" if channel == "payment_link"
+            else "/api/v1/checkout-sessions"
         )
+        path = f"{prefix}/{token}"
+        if confirm:
+            path += "/confirm"
+        elif status_path:
+            path += "/confirmation-status"
+        method = "POST" if confirm else "GET"
+        actor = "customer" if channel == "payment_link" else None
+        if actor is not None:
+            actor_headers(actor, method, path)
+        FlowSession(base, **client_options)
+    except (EnvConfigError, FlowError, ValueError) as err:
+        print(cli_style.err(str(err) if isinstance(err, (EnvConfigError, FlowError, TargetError, AuthFixtureError)) else "invalid checkout load settings"), file=sys.stderr)
         return 2
 
-    concurrency = max(1, http_load.env_int("BNPL_LOAD_CONCURRENCY", 8))
-    timeout = http_load.env_float("BNPL_LOAD_TIMEOUT_SEC", 30.0)
-    mode = _env("BNPL_LOAD_MODE", "fixed").strip().lower() or "fixed"
-    status_path = http_load.env_truthy("BNPL_CHECKOUT_CONFIRM_STATUS")
-    confirm = http_load.env_truthy("BNPL_CHECKOUT_CONFIRM")
-    ssl_context = ssl.create_default_context()
-
-    headers = {
-        "Accept": "application/json",
-        "X-Request-Id": f"co-load-{time.time_ns()}",
-    }
-    # Optional customer JWT for payment-link nested routes / confirm.
-    jwt = _env("BNPL_CUSTOMER_BEARER").strip()
-    if jwt:
-        headers["Authorization"] = f"Bearer {jwt}"
-
-    path = f"/api/v1/checkout-sessions/{token}"
-    if status_path:
-        path = f"{path}/confirmation-status"
-
-    url = f"{base}{path}"
+    workers = threading.local()
+    statuses = tuple(range(200, 300)) + tuple(range(400, 600))
 
     def do_one() -> http_load.RequestResult:
-        if confirm:
-            # Intentionally minimal; callers must supply a body via env JSON.
-            body_raw = _env("BNPL_CHECKOUT_CONFIRM_BODY", "{}").encode("utf-8")
-            confirm_url = f"{base}/api/v1/checkout-sessions/{token}/confirm"
-            h = dict(headers)
-            h["Content-Type"] = "application/json"
-            return http_load.http_request(
-                "POST",
-                confirm_url,
-                headers=h,
-                body=body_raw,
-                ssl_context=ssl_context,
-                timeout=timeout,
+        started = time.perf_counter()
+        try:
+            if not hasattr(workers, "session"):
+                workers.session = FlowSession(base, **client_options)
+            code, _ = workers.session.request(
+                method, path, body=body, actor=actor, statuses=statuses, sensitive_response=True,
             )
+        except FlowError:
+            return http_load.RequestResult(0, time.perf_counter() - started, "no usable response")
+        return http_load.RequestResult(code, time.perf_counter() - started)
 
-        return http_load.http_request(
-            "GET",
-            url,
-            headers=headers,
-            ssl_context=ssl_context,
-            timeout=timeout,
-        )
-
-    action = "confirm" if confirm else ("confirmation-status" if status_path else "hosted-get")
+    action = "confirm" if confirm else ("confirmation-status" if status_path else ("payment-link-get" if actor else "hosted-get"))
     if mode == "paced":
         target_rpm = http_load.env_float("BNPL_LOAD_TARGET_RPM", 1000.0)
         duration_s = http_load.env_float("BNPL_LOAD_DURATION_SEC", 3.0)

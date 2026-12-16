@@ -35,35 +35,62 @@ The Python entry points run directly; use `--help` to see supported operations.
 | Negative checkout cases | `checkout-flow/run_checkout_negative_flow.sh` |
 | Local Fake payment event and status check | `checkout-flow/run_development_payment_flow.sh` |
 
+## Local test target
+
+1. Start a newly initialized **disposable** PostgreSQL database and the BNPL
+   Development build, with its normal test dependencies. Initialize the
+   disposable database in Development mode; start the HTTP runtime itself
+   with `APP_ENVIRONMENT=test`, `GIN_HOST=127.0.0.1` and the desired
+   `GIN_PORT` (default 7080). Disable the raw HTTP debug logger. A local
+   server or database shared with other users is not a test target.
+2. Copy the suite's `.env.example` to `.env` and fill in the isolated
+   fixture IDs and credentials needed by that flow. Set `BNPL_TEST_PID`
+   to the running **BNPL process** PID, not the shell, container, gateway,
+   or a port-forward process. Set `BNPL_TEST_ISOLATED=1` only after
+   confirming that database and dependencies are the intended test copies.
+3. Run the wrapper from any working directory. The default `.env` is read
+   beside the entrypoint. To choose another file, use `--env-file PATH`
+   (relative to the caller's working directory). CLI values take precedence
+   over process environment, which takes precedence over that file, then safe
+   defaults. Existing `.env` files are never overwritten; only examples
+   belong in Git.
+
+The shared HTTP client accepts only direct HTTP to IPv4 loopback; the default
+is `http://127.0.0.1:7080`, overridable via `--base-url` or `BNPL_BASE_URL`.
+It never uses proxies or follows redirects. Before sending, it checks that the
+declared same-user Linux process is a BNPL Development build, in test mode,
+and owns the exact loopback listening socket. A port forward or ordinary
+development server does not satisfy this check. Linux `/proc` and Go are
+required. Do not copy production IDs or credentials into fixture settings.
+
 ### Authentication and state
 
-- Use an authorized isolated Local Gateway with real actor JWTs. Read the
-  actor variable names in each subflow README. JWTs, credentials, public
-  checkout/link tokens and OTPs belong in protected environment variables,
-  private files explicitly requested for one-time delivery, or hidden
-  prompts, not shell arguments, JSON state, or output.
-- The common client takes `--base-url` / `BNPL_BASE_URL`. It permits numeric
-  loopback and the local Envoy TLS origin `https://api.bnpl.test:8443`,
-  whose connection is pinned to loopback. Certificate validation is always
-  on. Authenticated calls do not use proxies or follow redirects. TLS CA
-  configuration is standard; no insecure flag is provided.
-- For non-interactive operation, provide required arguments and set
-  `--non-interactive`. Mutations require explicit `--confirm-write` (or
-  per-step interactive confirmation). When supported, use a private
-  `--state-file` or a supplied stable `--replay-key`. Use the same command
-  for an exact retry, and inspect the API before retrying an ambiguous
-  write. State is bound to one origin and is not business truth.
-- Use `scripts/test/.local/` (ignored by Git) or a private directory outside
-  the checkout for state, evidence and credential output. Do not reuse a
-  state file across merchants or isolated databases, even at the same
-  address. Independent operations can run without a state file.
-- The gateway must supply authentic workspace context; ordinary JWT
-  validation alone does not prove a Merchant workspace has been resolved.
-  No Fake-only trusted-header bypass is provided. Development Control
-  requires separately enabled, authenticated loopback access; its HTTP 202
-  acknowledges the command, not a successful payment or usable credit.
-- At the end of local onboarding, readiness does not authorize sales on
-  a hosted environment or confirm external settlement.
+- Fixtures model the same authenticated context consumed by the application
+  middleware in Go E2E. Set `BNPL_<ROLE>_SUBJECT_ID` and the role's tenant
+  and context IDs, or common `BNPL_TEST_TENANT_ID` and
+  `BNPL_TEST_CONTEXT_ID`. Maker, Checker, Validator and Signer must have
+  distinct subjects. The client assigns only the existing permission for the
+  chosen operation; arbitrary caller-supplied identity headers are rejected.
+- Workspace routes add the configured external Merchant ID, outlet scope,
+  and JSON outlet-ID list. Merchant-wide operations still require
+  `ALL_OUTLETS`; `SELECTED_OUTLETS` does not get widened. Unauthorized and
+  out-of-scope requests remain errors. No identity headers are sent to public,
+  Hosted-token, Partner-key or Development Control endpoints.
+- The BNPL suite does not fetch or send JWTs. Development Control still
+  needs its own opaque credential, and Partner and Checkout still need real
+  Terminal API keys or checkout/link tokens where required by their APIs.
+  Keep credentials in protected environment variables, ignored configuration,
+  private output files only when explicitly requested, or hidden prompts.
+- Non-interactive mutations require `--confirm-write` or the explicit
+  confirmation documented for the load suite. Reuse the same idempotency
+  key after verifying an ambiguous write. Use an ignored `scripts/test/.local/`
+  directory or a private folder outside the repo for state and evidence.
+  Never reuse state across fixtures even at the same port.
+- The optional Development Control HTTP 202 acknowledges the command, not a
+  successful payment. Local onboarding does not establish hosted sales or
+  external settlement readiness.
+- [Gateway JWT/Envoy tests](gateway-subject/README.md) remain independent.
+  The direct-BNPL suite does not exercise or certify Gateway authentication.
 
 ## Load and test harnesses
 

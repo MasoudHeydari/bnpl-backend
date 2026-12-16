@@ -15,14 +15,16 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from lib import cli_style  # noqa: E402
+from lib.env_config import EnvConfigError  # noqa: E402
 from lib.interactive import select  # noqa: E402
-from lib.merchant_flow import FlowError, FlowSession  # noqa: E402
+from lib.merchant_flow import DEFAULT_BASE_URL, FlowError, FlowSession  # noqa: E402
 from checkout_steps import CheckoutError, KINDS, SAFE_OUTCOMES  # noqa: E402
 
 
 def parser(description: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=description)
-    p.add_argument("--base-url", default=os.getenv("BNPL_API_BASE") or os.getenv("BNPL_BASE_URL"))
+    p.add_argument("--base-url", default=os.getenv("BNPL_BASE_URL", DEFAULT_BASE_URL))
+    p.epilog = "Use --env-file PATH to select a private BNPL suite environment file."
     p.add_argument("--non-interactive", action="store_true")
     p.add_argument("--confirm-write", action="store_true", help="explicitly permit local writes without prompts")
     p.add_argument("--poll-attempts", type=int, default=30)
@@ -33,7 +35,7 @@ def parser(description: str) -> argparse.ArgumentParser:
                    help="write the new token to a separate temporary mode-0600 credential file")
     p.add_argument("--save-payment-url", action="store_true",
                    help="explicitly write the payment URL to a temporary mode-0600 file; never print it")
-    p.add_argument("--kind", choices=KINDS, default=os.getenv("BNPL_CREDIT_KIND"))
+    p.add_argument("--kind", choices=KINDS, default=os.getenv("BNPL_CREDIT_KIND") or None)
     return p
 
 
@@ -41,7 +43,7 @@ def add_order(p: argparse.ArgumentParser) -> None:
     p.add_argument("--outlet-id", default=os.getenv("BNPL_EXTERNAL_OUTLET_ID"))
     p.add_argument("--order-id", default=os.getenv("BNPL_MERCHANT_ORDER_ID"))
     p.add_argument("--idempotency-key", default=os.getenv("BNPL_CHECKOUT_IDEMPOTENCY_KEY"))
-    p.add_argument("--amount-minor", type=int, default=os.getenv("BNPL_AMOUNT_MINOR"))
+    p.add_argument("--amount-minor", type=int, default=os.getenv("BNPL_AMOUNT_MINOR") or None)
     p.add_argument("--currency", default=os.getenv("BNPL_CURRENCY", "IRR"))
     p.add_argument("--destination", default=os.getenv("BNPL_RETURN_DESTINATION"))
     p.add_argument("--prefer-kind", choices=KINDS, help="merchant advisory preference, not customer selection")
@@ -50,7 +52,7 @@ def add_order(p: argparse.ArgumentParser) -> None:
 def add_control(p: argparse.ArgumentParser) -> None:
     p.add_argument("--fake-control-base", default=os.getenv("BNPL_FAKE_CONTROL_BASE"))
     p.add_argument("--fake-otp-template", default=os.getenv("BNPL_FAKE_OTP_TEMPLATE"))
-    p.add_argument("--fake-outcome", choices=SAFE_OUTCOMES, default=os.getenv("BNPL_FAKE_OUTCOME"))
+    p.add_argument("--fake-outcome", choices=SAFE_OUTCOMES, default=os.getenv("BNPL_FAKE_OUTCOME") or None)
 
 
 def connect(args: argparse.Namespace, *, control: bool = False) -> FlowSession:
@@ -108,10 +110,6 @@ def terminal(client: FlowSession) -> dict[str, str]:
             "X-API-Key": client.secret("BNPL_API_KEY", "Issued terminal API key")}
 
 
-def customer(client: FlowSession) -> dict[str, str]:
-    return {"Authorization": "Bearer " + client.secret("BNPL_CUSTOMER_JWT", "Customer JWT")}
-
-
 def handoff(args: argparse.Namespace, redirect: str) -> None:
     try:
         parsed = urlsplit(redirect)
@@ -142,7 +140,7 @@ def private_handoff(kind: str, value: str) -> None:
 def finish(main: Callable[[], None]) -> None:
     try:
         main()
-    except (CheckoutError, FlowError) as exc:
+    except (CheckoutError, FlowError, EnvConfigError) as exc:
         print(cli_style.err(str(exc)), file=sys.stderr)
         raise SystemExit(1) from None
     except (KeyboardInterrupt, EOFError):

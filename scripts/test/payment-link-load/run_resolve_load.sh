@@ -2,6 +2,4 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-cd "$ROOT"
-
-exec python3 scripts/test/payment-link-load/resolve_load.py "$@"
+exec python3 -B "$ROOT/scripts/test/payment-link-load/resolve_load.py" "$@"

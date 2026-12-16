@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """HTTP load for POST /api/v1/admin/credits/eligibility/import (batch ≤ 1000).
 
-Requires a disposable loopback BNPL gateway and a valid admin JWT. Generates unique
-national_code / mobile pairs per request so collisions do not dominate results.
+Requires disposable loopback BNPL and the isolated admin test context. Generates unique
+national codes per request so collisions do not dominate results.
 
 Modes:
   fixed — N batch posts (default)
@@ -15,6 +15,7 @@ call = up to 1000 rows). Do not conflate batch-rpm with per-row rpm.
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import threading
@@ -28,7 +29,10 @@ if str(_SCRIPTS_TEST) not in sys.path:
 
 from lib import cli_style  # noqa: E402
 from lib import http_load  # noqa: E402
-from lib.merchant_flow import FlowError, FlowSession, local_origin  # noqa: E402
+from lib.test_target import TargetError, verify_test_listener  # noqa: E402
+from lib.auth_fixture import AuthFixtureError, actor_headers  # noqa: E402
+from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
+from lib.merchant_flow import DEFAULT_BASE_URL, FlowError, FlowSession, local_origin  # noqa: E402
 
 
 def _batch_body(batch_size: int, group_code: str | None, seq: int) -> list[dict[str, str]]:
@@ -47,19 +51,20 @@ def _batch_body(batch_size: int, group_code: str | None, seq: int) -> list[dict[
     return rows
 
 
-def main() -> int:
-    http_load.load_dotenv()
-
+def main(argv: list[str] | None = None) -> int:
     try:
-        base = local_origin(_env("BNPL_BASE_URL"))
-    except FlowError as err:
+        argv = load_suite_env(__file__, argv)
+        cli = argparse.ArgumentParser(description=__doc__)
+        cli.add_argument("--base-url", default=_env("BNPL_BASE_URL", DEFAULT_BASE_URL))
+        args = cli.parse_args(argv)
+        base = local_origin(args.base_url)
+        path = "/api/v1/admin/credits/eligibility/import"
+        if not http_load.env_truthy("BNPL_CONFIRM_ISOLATED_IMPORT"):
+            raise FlowError("Set BNPL_CONFIRM_ISOLATED_IMPORT=1 only for disposable BNPL and its database.")
+        verify_test_listener(base)
+        actor_headers("admin", "POST", path)
+    except (EnvConfigError, FlowError, TargetError, AuthFixtureError) as err:
         print(cli_style.err(str(err)), file=sys.stderr)
-        return 2
-    if not http_load.env_truthy("BNPL_CONFIRM_ISOLATED_IMPORT"):
-        print(cli_style.err("Set BNPL_CONFIRM_ISOLATED_IMPORT=1 only for a disposable gateway/database."), file=sys.stderr)
-        return 2
-    if not _env("BNPL_ADMIN_JWT").strip():
-        print(cli_style.err("BNPL_ADMIN_JWT is required (actual Gateway JWT)."), file=sys.stderr)
         return 2
 
     batch_size = max(1, min(1000, http_load.env_int("BNPL_IMPORT_BATCH_SIZE", 1000)))
@@ -71,7 +76,6 @@ def main() -> int:
     counter = 0
     counter_lock = threading.Lock()
     workers = threading.local()
-    path = "/api/v1/admin/credits/eligibility/import"
     expected_statuses = (200, 400, 401, 403, 404, 409, 413, 415, 422, 429, 500, 503)
 
     def do_one() -> http_load.RequestResult:

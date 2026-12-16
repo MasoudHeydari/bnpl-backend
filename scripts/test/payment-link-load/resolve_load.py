@@ -12,9 +12,11 @@ throughput numbers.
 
 from __future__ import annotations
 
+import argparse
 import json
-import ssl
+import re
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -24,38 +26,47 @@ if str(_SCRIPTS_TEST) not in sys.path:
 
 from lib import cli_style  # noqa: E402
 from lib import http_load  # noqa: E402
+from lib.test_target import TargetError, verify_test_listener  # noqa: E402
+from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
+from lib.merchant_flow import DEFAULT_BASE_URL, FlowError, FlowSession, local_origin  # noqa: E402
 
 
-def main() -> int:
-    http_load.load_dotenv()
-
-    base = os_environ("BNPL_BASE_URL").rstrip("/")
-    token = os_environ("BNPL_PAYMENT_LINK_TOKEN").strip()
-    if not base or not token:
-        print(
-            cli_style.err("BNPL_BASE_URL and BNPL_PAYMENT_LINK_TOKEN are required"),
-            file=sys.stderr,
-        )
+def main(argv: list[str] | None = None) -> int:
+    try:
+        argv = load_suite_env(__file__, argv)
+        cli = argparse.ArgumentParser(description=__doc__)
+        cli.add_argument("--base-url", default=os_environ("BNPL_BASE_URL", DEFAULT_BASE_URL))
+        args = cli.parse_args(argv)
+        base = local_origin(args.base_url)
+        token = os_environ("BNPL_PAYMENT_LINK_TOKEN").strip()
+        if re.fullmatch(r"mpl_[A-Za-z0-9_-]+", token) is None:
+            raise FlowError("BNPL_PAYMENT_LINK_TOKEN must be an issued Payment Link token")
+        concurrency = max(1, http_load.env_int("BNPL_LOAD_CONCURRENCY", 8))
+        timeout = http_load.env_float("BNPL_LOAD_TIMEOUT_SEC", 30.0)
+        mode = os_environ("BNPL_LOAD_MODE", "fixed").strip().lower() or "fixed"
+        expect_ok = http_load.env_truthy("BNPL_LOAD_EXPECT_OK")
+        client_options = dict(non_interactive=True, verbose=False, timeout=timeout)
+        verify_test_listener(base)
+        FlowSession(base, **client_options)
+    except (EnvConfigError, FlowError, ValueError) as err:
+        print(cli_style.err(str(err) if isinstance(err, (EnvConfigError, FlowError, TargetError)) else "invalid resolve load settings"), file=sys.stderr)
         return 2
 
-    concurrency = max(1, http_load.env_int("BNPL_LOAD_CONCURRENCY", 8))
-    timeout = http_load.env_float("BNPL_LOAD_TIMEOUT_SEC", 30.0)
-    mode = os_environ("BNPL_LOAD_MODE", "fixed").strip().lower() or "fixed"
-    expect_ok = http_load.env_truthy("BNPL_LOAD_EXPECT_OK")
-    url = f"{base}/api/v1/payment/links/{token}"
-    ssl_context = ssl.create_default_context()
+    path = f"/api/v1/payment/links/{token}"
+    workers = threading.local()
+    statuses = tuple(range(200, 300)) + tuple(range(400, 600))
 
     def do_one() -> http_load.RequestResult:
-        return http_load.http_request(
-            "GET",
-            url,
-            headers={
-                "Accept": "application/json",
-                "X-Request-Id": f"pl-load-{time.time_ns()}",
-            },
-            ssl_context=ssl_context,
-            timeout=timeout,
-        )
+        started = time.perf_counter()
+        try:
+            if not hasattr(workers, "session"):
+                workers.session = FlowSession(base, **client_options)
+            code, _ = workers.session.request(
+                "GET", path, statuses=statuses, sensitive_response=True,
+            )
+        except FlowError:
+            return http_load.RequestResult(0, time.perf_counter() - started, "no usable response")
+        return http_load.RequestResult(code, time.perf_counter() - started)
 
     if mode == "paced":
         target_rpm = http_load.env_float("BNPL_LOAD_TARGET_RPM", 10000.0)
@@ -77,7 +88,6 @@ def main() -> int:
         print(cli_style.step(f"resolve fixed: {total} reqs, concurrency={concurrency}"))
         summary = http_load.run_fixed_total(do_one, total=total, concurrency=concurrency)
 
-    print(cli_style.muted(f"GET {url}"))
     payload = {
         "harness": "payment-link-resolve",
         "mode": mode,

@@ -1,8 +1,12 @@
 # Merchant profile and authorized outlets
 
+Configure the [local test target](../README.md#local-test-target) and copy this suite's
+`.env.example` to `.env`. The file is resolved beside the script, regardless of
+working directory. Use `--env-file PATH` to override it. Configuration precedence
+is CLI, process environment, suite file, then safe defaults.
+
 Run `./scripts/test/merchant-profile/run_merchant_profile_flow.sh --help`.
-The `profile` and `outlets` operations use the same authorized Merchant JWT
-(`BNPL_MERCHANT_JWT`) and `BNPL_BASE_URL` for the isolated gateway.
+The `profile` and `outlets` operations use the same isolated Merchant fixture actor and `BNPL_BASE_URL`.
 
 | Operation | Request | Permission |
 |---|---|---|
@@ -20,4 +24,4 @@ to resume. Optional local state may carry the external merchant ID only.
 To traverse an authorized outlet list, add `--query pagination=page --query page=2`
 or use the returned keyset cursor with `--query after_id=UUID` and
 `--query after_created_at=TIMESTAMP`. `--query limit=20` applies to either
-pagination mode. The Gateway remains responsible for the authorized scope.
+pagination mode. The actual BNPL middleware and handlers still enforce the supplied fixture scope.

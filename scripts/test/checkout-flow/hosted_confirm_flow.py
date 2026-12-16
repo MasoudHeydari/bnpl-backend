@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from checkout_cli import (add_control, add_order, amount, connect, credit_kind,
                           field, finish, handoff, parser, private_handoff, terminal)
+from lib.env_config import load_suite_env
 from checkout_steps import (HOSTED, PARTNER, CheckoutError, approved, choose, confirm,
                             create, data, gen, issue_otp, poll, publish_payment,
                             read_dev_otp, session)
@@ -23,7 +24,8 @@ def prepare(args, client, headers):
     return result, body
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    argv = load_suite_env(__file__, argv)
     p = parser(__doc__)
     add_order(p)
     add_control(p)
@@ -31,7 +33,7 @@ def main() -> None:
     p.add_argument("--issue-otp-only", action="store_true", help="stop after issuing OTP; resume with the manually obtained code")
     p.add_argument("--otp-already-issued", action="store_true", help="confirm the current selected offer without issuing again; requires --resume")
     p.add_argument("--resume", action="store_true", help="read existing session from BNPL_CHECKOUT_TOKEN (or hidden prompt)")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     client = connect(args)
     control = connect(args, control=True) if args.fake_control_base else None
     if (args.fake_otp_template or args.fake_outcome) and not control:

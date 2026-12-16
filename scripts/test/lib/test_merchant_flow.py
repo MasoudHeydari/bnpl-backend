@@ -42,6 +42,9 @@ class LocalAPI(BaseHTTPRequestHandler):
 
 class MerchantFlowTests(unittest.TestCase):
     def setUp(self):
+        guard = patch("lib.merchant_flow.verify_test_listener")
+        guard.start()
+        self.addCleanup(guard.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name)
@@ -59,18 +62,17 @@ class MerchantFlowTests(unittest.TestCase):
         return FlowSession(self.server.origin, non_interactive=True, **opts)
 
     def test_refuses_remote_hosts_and_ambiguous_origins(self):
-        for origin in ("https://example.com", "https://api.bnpl.test.example", "http://api.bnpl.test",
+        for origin in ("https://example.com", "https://api.bnpl.test.example", "https://api.bnpl.test:8443", "http://api.bnpl.test",
                        "http://127.0.0.1@evil.test", "http://127.0.0.1/a", "http://127.0.0.1?x",
                        "http://127.0.0.1:0", "http://127.0.0.1#"):
             with self.subTest(origin=origin), self.assertRaises(FlowError):
                 local_origin(origin)
-        self.assertEqual(local_origin("https://api.bnpl.test:8443"), "https://api.bnpl.test:8443")
         self.assertEqual(local_origin("http://localhost:8888"), "http://127.0.0.1:8888")
 
     def test_redirect_and_forged_workspace_header_are_not_followed(self):
         session = self.session(verbose=False)
         with self.assertRaises(FlowError):
-            session.request("POST", "/redirect", headers={"Authorization": "Bearer DONT-LOG"})
+            session.request("POST", "/redirect")
         with self.assertRaises(FlowError):
             session.request("POST", "/x", headers={"x-auth-merchant-id": str(uuid.uuid4())})
         self.assertEqual([call[0] for call in self.server.calls], ["/redirect"])
@@ -78,16 +80,23 @@ class MerchantFlowTests(unittest.TestCase):
     def test_logs_hide_token_otp_evidence_and_credentials(self):
         session = self.session()
         token = "cs_" + "a" * 64
-        with patch.dict(os.environ, {"BNPL_MERCHANT_JWT": "SECRET-JWT"}), redirect_stdout(io.StringIO()) as output:
+        with patch.dict(os.environ, {
+            "BNPL_CUSTOMER_SUBJECT_ID": "10000000-0000-4000-8000-000000000001",
+            "BNPL_CUSTOMER_TENANT_ID": "10000000-0000-4000-8000-000000000002",
+            "BNPL_CUSTOMER_CONTEXT_ID": "10000000-0000-4000-8000-000000000003",
+        }), redirect_stdout(io.StringIO()) as output:
             status, result = session.request(
-                "POST", "/api/v1/payment/links/checkout/sessions/" + token, actor="merchant",
-                body={"otp": "112233", "evidence_pdf_base64": "PRIVATE-PDF", "message": "SECRET-JWT"},
+                "POST", "/api/v1/payment/links/checkout/sessions/" + token + "/confirm", actor="customer",
+                body={"otp": "112233", "evidence_pdf_base64": "PRIVATE-PDF", "message": "unrelated"},
                 statuses=(201,),
             )
         self.assertEqual(status, 201)
         self.assertEqual(result["data"]["otp"], "778811")
-        self.assertEqual(self.server.calls[0][1]["Authorization"], "Bearer SECRET-JWT")
-        for secret in (token, "SECRET-JWT", "112233", "PRIVATE-PDF", "PRIVATE-KEY", "778811", "example.com"):
+        headers = self.server.calls[0][1]
+        self.assertNotIn("Authorization", headers)
+        self.assertEqual(headers["X-Auth-Permissions"], "bnpl:checkoutsessions:start:self")
+        self.assertNotIn("X-Auth-Merchant-Id", headers)
+        for secret in (token, "112233", "PRIVATE-PDF", "PRIVATE-KEY", "778811", "example.com"):
             self.assertNotIn(secret, output.getvalue())
 
     def test_state_is_private_origin_bound_and_replays_exact_command(self):

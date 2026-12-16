@@ -44,9 +44,12 @@ tests, supplies the three dedicated test DSNs and removes the container on exit.
 It never reuses `bnpl-db` or a persistent volume. Override the image or engine
 with `INTEGRATION_POSTGRES_IMAGE` and `INTEGRATION_CONTAINER_ENGINE=podman`.
 To use an already provisioned disposable cluster, set
-`INTEGRATION_POSTGRES_MODE=external` and provide `COLLECTIONS_TEST_DATABASE_URL`,
+`INTEGRATION_POSTGRES_MODE=external`, explicitly confirm it with
+`INTEGRATION_CONFIRM_DISPOSABLE=1`, and provide `COLLECTIONS_TEST_DATABASE_URL`,
 `DATABASE_SECURITY_TEST_URL`, `COLLECTIONS_RUNTIME_TEST_URL`, and the `POSTGRES_*`
-test values explicitly. External mode never initializes or cleans that cluster.
+test values. All test DSNs must name the same dedicated loopback database.
+External mode never initializes or cleans that cluster. See the
+[integration runner configuration](../../scripts/test/testing/README.md).
 
 `make db-invariants-test` remains the focused real-PostgreSQL/race target and
 requires explicit dedicated DSNs. Security tests create/drop uniquely named test

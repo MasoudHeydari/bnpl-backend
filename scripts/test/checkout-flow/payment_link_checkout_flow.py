@@ -1,33 +1,34 @@
 #!/usr/bin/env python3
-"""Buy from a Payment Link using the customer JWT (no mobile claim, terminal or SMS OTP)."""
+"""Buy from a Payment Link using the isolated local customer actor (no mobile claim, terminal or SMS OTP)."""
 
 from __future__ import annotations
 
 import os
 
-from checkout_cli import (add_control, amount, connect, credit_kind, customer,
+from checkout_cli import (add_control, amount, connect, credit_kind,
                           field, finish, handoff, parser, private_handoff)
+from lib.env_config import load_suite_env
 from checkout_steps import (LINKS, CheckoutError, approved, choose, confirm, data,
                             gen, poll, publish_payment, segment, session)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    argv = load_suite_env(__file__, argv)
     p = parser(__doc__)
     add_control(p)
-    p.add_argument("--amount-minor", type=int, default=os.getenv("BNPL_AMOUNT_MINOR"))
+    p.add_argument("--amount-minor", type=int, default=os.getenv("BNPL_AMOUNT_MINOR") or None)
     p.add_argument("--currency", default=os.getenv("BNPL_CURRENCY", "IRR"))
     p.add_argument("--idempotency-key", default=os.getenv("BNPL_CHECKOUT_IDEMPOTENCY_KEY"))
     p.add_argument("--resume", action="store_true", help="use the existing customer-owned checkout session token")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     client = connect(args)
     control = connect(args, control=True) if args.fake_control_base else None
     if args.fake_otp_template:
-        raise CheckoutError("Payment Link uses customer JWT without Hosted OTP")
+        raise CheckoutError("Payment Link uses the local customer actor without Hosted OTP")
     if args.fake_outcome and control is None:
         raise CheckoutError("Fake outcome requires --fake-control-base")
     if client.non_interactive and not args.resume:
         credit_kind(args)
-    auth = customer(client)
     try:
         if args.resume:
             token = session(client.secret("BNPL_CHECKOUT_TOKEN", "Payment Link checkout session token"))
@@ -39,23 +40,23 @@ def main() -> None:
             body = {"requested_amount_minor": amount(args), "currency": args.currency}
             client.confirm("Start a new Payment Link purchase or replay the same request")
             opened = data(client, "POST", public_path + "/checkout/sessions", body,
-                          {**auth, "Idempotency-Key": key}, (200, 201))
+                          {"Idempotency-Key": key}, (200, 201), actor="customer")
             if opened.get("purchase_channel") != "payment_link":
                 raise CheckoutError("response does not identify a Payment Link purchase")
             token = session(opened.get("checkout_session_token"))
             if args.save_checkout_token:
                 private_handoff("checkout-token", token)
         path = LINKS + "/checkout/sessions/" + token
-        current = data(client, "GET", path, headers=auth)
+        current = data(client, "GET", path, actor="customer")
         if current.get("status") == "open":
             if current.get("new_commitment_allowed") is False:
                 raise CheckoutError("this link does not allow a new purchase")
             kind = credit_kind(args)
             client.confirm("Select an available credit kind on the authenticated Payment Link checkout")
-            selection = choose(client, path, kind, gen(current), auth)
+            selection = choose(client, path, kind, gen(current), actor="customer")
             approved(selection)
             client.confirm("Confirm the selected Payment Link offer")
-            confirmed = confirm(client, path, gen(selection), headers=auth)
+            confirmed = confirm(client, path, gen(selection), actor="customer")
             if confirmed.get("reconfirm_required"):
                 raise CheckoutError("offer changed; inspect it and explicitly continue with --resume")
             if confirmed.get("payment_required"):
@@ -70,7 +71,7 @@ def main() -> None:
                     handoff(args, redirect)
                     if not args.save_payment_url:
                         return
-        settled = poll(lambda: data(client, "GET", path, headers=auth),
+        settled = poll(lambda: data(client, "GET", path, actor="customer"),
                        attempts=args.poll_attempts, delay=args.poll_interval)
         if settled.get("status") != "completed":
             raise CheckoutError("BNPL has not reported automatic Payment Link completion")
