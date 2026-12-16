@@ -1,6 +1,7 @@
 """Offline routes and secret handling for checkout load."""
 import contextlib
 import io
+import json
 import os
 import unittest
 from unittest.mock import patch
@@ -29,6 +30,7 @@ class CheckoutLoadTest(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as output,
             ):
                 session.return_value.request.return_value = (200, {"data": {}})
+                session.return_value.last_exchange_seconds = 0.125
                 self.assertEqual(checkout_load.main([]), 0)
                 call = session.return_value.request.call_args
                 self.assertEqual(call.args, ("GET", prefix + token))
@@ -38,3 +40,5 @@ class CheckoutLoadTest(unittest.TestCase):
                 else:
                     build_actor.assert_called_once_with(actor, "GET", prefix + token)
                 self.assertNotIn(token, output.getvalue())
+                metrics = json.loads("{" + output.getvalue().split("{", 1)[1])
+                self.assertEqual(metrics["latency_ms"]["p50"], 125.0)

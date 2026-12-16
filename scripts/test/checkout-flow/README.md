@@ -4,8 +4,9 @@ Run these scripts only against the isolated BNPL test listener over direct
 loopback HTTP. They do not use Envoy, a JWT, TLS, a proxy, or redirects for
 their API requests. Use the shared [test suite setup](../README.md): the
 development BNPL listener must run locally with `APP_ENVIRONMENT=test`, and
-the client guard requires `BNPL_TEST_ISOLATED=1` and `BNPL_TEST_PID` for that
-same-user Linux process. Never point them at a shared environment, non-test
+the client guard requires `BNPL_TEST_ISOLATED=1` and discovers that same-user
+Linux process. Leave `BNPL_TEST_PID` unset unless pinning it explicitly.
+Never point these scripts at a shared environment, non-test
 database, or your LAN binding. The CLI does not start BNPL or detach its
 existing authentication and authorization checks.
 

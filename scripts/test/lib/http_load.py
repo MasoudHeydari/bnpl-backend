@@ -57,7 +57,7 @@ def percentile_ms(latencies_s: list[float], p: float) -> float:
 @dataclass
 class RequestResult:
     status: int
-    latency_s: float
+    latency_s: float | None
     error: str | None = None
 
 
@@ -113,11 +113,11 @@ def run_fixed_total(
         futures = [pool.submit(do_one) for _ in range(total)]
         for fut in as_completed(futures):
             result = fut.result()
-            latencies.append(result.latency_s)
-            if result.error is not None:
+            if result.error is not None or result.latency_s is None:
                 errors += 1
                 continue
 
+            latencies.append(result.latency_s)
             completed += 1
             statuses[result.status] = statuses.get(result.status, 0) + 1
 
@@ -161,11 +161,11 @@ def run_paced_rpm(
 
         for fut in as_completed(futures):
             result = fut.result()
-            latencies.append(result.latency_s)
-            if result.error is not None:
+            if result.error is not None or result.latency_s is None:
                 errors += 1
                 continue
 
+            latencies.append(result.latency_s)
             completed += 1
             statuses[result.status] = statuses.get(result.status, 0) + 1
 

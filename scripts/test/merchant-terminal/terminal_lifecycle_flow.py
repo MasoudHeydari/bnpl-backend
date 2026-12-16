@@ -22,8 +22,6 @@ from lib.merchant_flow import (  # noqa: E402
     FlowError, FlowSession, Operation, add_common_options, secure_output, validate_output,
 )
 
-DEFAULT_MERCHANT_ID = "dd85dc23-6a33-588e-b44b-ffe5d8cbab54"
-DEFAULT_OUTLET_ID = "00a23363-a7fc-59d6-9dac-9b5f956f32ac"
 TERMINAL_PATH = "/api/v1/merchant/outlets/{external_outlet_id}/terminal"
 OPERATIONS = {
     "get": Operation("GET", TERMINAL_PATH, "merchant"),
@@ -423,11 +421,13 @@ def issue_terminal(args: argparse.Namespace) -> None:
     """Issue a single server-generated credential and show it after Partner auth."""
     if args.state_file or args.credential_output:
         raise FlowError("issue prints the verified key to the terminal only; no state or credential file")
-    merchant = external_uuid(args.external_merchant_id, "External merchant ID")
-    outlet = external_uuid(
-        DEFAULT_OUTLET_ID if args.external_outlet_id is None else args.external_outlet_id,
-        "External outlet ID",
-    )
+    merchant_value = args.external_merchant_id
+    outlet_value = args.external_outlet_id
+    if not args.non_interactive and sys.stdin.isatty():
+        merchant_value = merchant_value or input("External merchant UUID: ").strip()
+        outlet_value = outlet_value or input("External outlet UUID: ").strip()
+    merchant = external_uuid(merchant_value, "External merchant ID")
+    outlet = external_uuid(outlet_value, "External outlet ID")
     channel = "online" if args.channel is None else args.channel
     if channel not in {"online", "pos"}:
         raise FlowError("Terminal channel must be online or pos")
@@ -528,7 +528,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Manage a terminal through guarded local BNPL Development")
     parser.add_argument("action", nargs="?", choices=("issue", *OPERATIONS, "lifecycle", "probe"))
     add_common_options(parser)
-    parser.add_argument("--external-merchant-id", default=os.getenv("BNPL_EXTERNAL_MERCHANT_ID", DEFAULT_MERCHANT_ID))
+    parser.add_argument("--external-merchant-id", default=os.getenv("BNPL_EXTERNAL_MERCHANT_ID"))
     parser.add_argument("--external-outlet-id", default=os.getenv("BNPL_EXTERNAL_OUTLET_ID"))
     parser.add_argument("--channel", choices=("online", "pos"), default=os.getenv("BNPL_TERMINAL_CHANNEL"))
     parser.add_argument("--credential-id", default=os.getenv("BNPL_TERMINAL_CREDENTIAL_ID"))

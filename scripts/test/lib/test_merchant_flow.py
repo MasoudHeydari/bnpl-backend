@@ -13,6 +13,7 @@ from unittest.mock import patch
 import uuid
 
 from lib.merchant_flow import FlowError, FlowSession, Operation, local_origin, secure_output
+from lib.test_target import TargetError
 
 
 class LocalAPI(BaseHTTPRequestHandler):
@@ -60,6 +61,36 @@ class MerchantFlowTests(unittest.TestCase):
 
     def session(self, **opts):
         return FlowSession(self.server.origin, non_interactive=True, **opts)
+
+    def test_exchange_timing_excludes_guard_and_resets_on_refusal(self):
+        session = self.session(verbose=False)
+        clock = 0.0
+
+        def verify(origin):
+            nonlocal clock
+            self.assertEqual(origin, session.origin)
+            clock += 20.0
+
+        def exchange(request, **_):
+            nonlocal clock
+            self.assertEqual(clock, 20.0)
+            clock += 0.125
+            return 201, "application/json", b'{"data":{}}'
+
+        with (
+            patch("lib.merchant_flow.verify_test_listener", side_effect=verify) as guard,
+            patch("lib.merchant_flow.time.monotonic", side_effect=lambda: clock),
+            patch.object(session._client, "exchange", side_effect=exchange) as wire,
+        ):
+            session.request("POST", "/x", statuses=(201,))
+            self.assertEqual(session.last_exchange_seconds, 0.125)
+            guard.side_effect = TargetError("target refused")
+            with self.assertRaisesRegex(FlowError, "target refused"):
+                session.request("POST", "/x", statuses=(201,))
+            self.assertIsNone(session.last_exchange_seconds)
+
+        self.assertEqual(guard.call_count, 2)
+        wire.assert_called_once()
 
     def test_refuses_remote_hosts_and_ambiguous_origins(self):
         for origin in ("https://example.com", "https://api.bnpl.test.example", "https://api.bnpl.test:8443", "http://api.bnpl.test",

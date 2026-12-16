@@ -2,8 +2,8 @@
 
 Use these commands only against the isolated, direct, local BNPL Development
 listener. The shared suite defaults to `http://127.0.0.1:7080`; it verifies
-the same-user listener, explicit `BNPL_TEST_ISOLATED=1`, target
-`BNPL_TEST_PID` and the server's exported `APP_ENVIRONMENT=test`. Follow
+an isolated test listener before sending requests. See the suite setup for
+the runtime guard and optional `BNPL_TEST_PID` override. Follow
 [the suite setup](../README.md) for shared and per-flow environment files,
 `--env-file`, and the local merchant actor. Do not target Envoy, a shared
 service or Production. This smoke suite does not prove gateway authentication
@@ -17,7 +17,10 @@ or real provider readiness.
 
 Use the **external** Merchant and outlet UUIDs from the actual local profile;
 they are not internal BNPL IDs. Pass `--external-merchant-id` and
-`--external-outlet-id` or set the corresponding shared environment fields.
+`--external-outlet-id` or set the corresponding environment fields.
+The CLI has no fallback UUIDs. Use the per-suite ignored `.env` for local IDs. CLI options take precedence
+over process values, which take precedence over dotenv. Interactive issue
+prompts for missing identifiers.
 The local merchant actor must have the intended workspace and outlet scope.
 The `issue` default channel is `online`; explicitly select the approved
 `online` or `pos` channel for lifecycle or direct provision.

@@ -231,6 +231,7 @@ class FlowSession:
             urllib.request.ProxyHandler({}), _BlockRedirect(),
         )
         self._client = APIClient(opener, timeout=timeout)
+        self.last_exchange_seconds: float | None = None
         self._state_path = _out_path(state_file) if state_file else None
         self._state: dict[str, str] = {}
         self._commands: dict[str, str] = {}
@@ -351,6 +352,8 @@ class FlowSession:
         statuses: tuple[int, ...], headers: dict[str, str] | None, sensitive_response: bool,
         document: bool = False,
     ) -> tuple[int, Any]:
+        # Reset even when validation refuses the target before any HTTP request.
+        self.last_exchange_seconds = None
         method = method.upper()
         if method not in _WRITES | {"GET"}:
             raise FlowError("unsupported HTTP verb")
@@ -395,7 +398,8 @@ class FlowSession:
             self._stats["FAIL"] += 1
             print(cli_style.err(f"FAIL {method} {safe_path}: local request failed"))
             raise FlowError("no confirmed response; verify API state and reuse the original command on retry") from None
-        elapsed = (time.monotonic() - began) * 1000
+        self.last_exchange_seconds = time.monotonic() - began
+        elapsed = self.last_exchange_seconds * 1000
         passed = status in statuses and not 300 <= status < 400
         if not passed:
             self._stats["FAIL"] += 1

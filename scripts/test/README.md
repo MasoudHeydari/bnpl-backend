@@ -44,10 +44,11 @@ The Python entry points run directly; use `--help` to see supported operations.
    `GIN_PORT` (default 7080). Disable the raw HTTP debug logger. A local
    server or database shared with other users is not a test target.
 2. Copy the suite's `.env.example` to `.env` and fill in the isolated
-   fixture IDs and credentials needed by that flow. Set `BNPL_TEST_PID`
-   to the running **BNPL process** PID, not the shell, container, gateway,
-   or a port-forward process. Set `BNPL_TEST_ISOLATED=1` only after
-   confirming that database and dependencies are the intended test copies.
+   fixture IDs and credentials needed by that flow. Leave `BNPL_TEST_PID`
+   empty by default: the client discovers the process holding the configured
+   loopback port and rediscovers it after a restart. An explicit PID pins the
+   target and fails if it no longer matches. Set `BNPL_TEST_ISOLATED=1` only
+   after confirming that database and dependencies are the intended test copies.
 3. Run the wrapper from any working directory. The default `.env` is read
    beside the entrypoint. To choose another file, use `--env-file PATH`
    (relative to the caller's working directory). CLI values take precedence
@@ -61,7 +62,9 @@ It never uses proxies or follows redirects. Before sending, it checks that the
 declared same-user Linux process is a BNPL Development build, in test mode,
 and owns the exact loopback listening socket. A port forward or ordinary
 development server does not satisfy this check. Linux `/proc` and Go are
-required. Do not copy production IDs or credentials into fixture settings.
+required. Discovery remembers a PID only as a hint; the process and active
+listener are verified again before each request. Do not copy production IDs
+or credentials into fixture settings.
 
 ### Authentication and state
 
@@ -103,15 +106,11 @@ required. Do not copy production IDs or credentials into fixture settings.
 | `policy-maker-load/` | Policy resolution throughput and EXPLAIN on an isolated dataset |
 | `testing/` | PostgreSQL harness used by `make test-integration` |
 
-To run the offline suite and check scripts without an API:
+To run all offline Python tests and parse every suite's `.env.example`
+with the same parser used at runtime (no API needed):
 
 ```bash
-export PYTHONPATH="$PWD/scripts/test" PYTHONDONTWRITEBYTECODE=1
-for dir in scripts/test/*/; do
-  if find "$dir" -maxdepth 1 -name 'test_*.py' -print -quit | grep -q .; then
-    python3 -m unittest discover -s "$dir" || break
-  fi
-done
+make test-scripts
 find scripts/test -type f -name '*.sh' -exec bash -n {} \;
 ```
 

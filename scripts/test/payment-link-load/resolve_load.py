@@ -17,7 +17,6 @@ import json
 import re
 import sys
 import threading
-import time
 from pathlib import Path
 
 _SCRIPTS_TEST = Path(__file__).resolve().parents[1]
@@ -57,7 +56,6 @@ def main(argv: list[str] | None = None) -> int:
     statuses = tuple(range(200, 300)) + tuple(range(400, 600))
 
     def do_one() -> http_load.RequestResult:
-        started = time.perf_counter()
         try:
             if not hasattr(workers, "session"):
                 workers.session = FlowSession(base, **client_options)
@@ -65,8 +63,8 @@ def main(argv: list[str] | None = None) -> int:
                 "GET", path, statuses=statuses, sensitive_response=True,
             )
         except FlowError:
-            return http_load.RequestResult(0, time.perf_counter() - started, "no usable response")
-        return http_load.RequestResult(code, time.perf_counter() - started)
+            return http_load.RequestResult(0, None, "no usable response")
+        return http_load.RequestResult(code, workers.session.last_exchange_seconds)
 
     if mode == "paced":
         target_rpm = http_load.env_float("BNPL_LOAD_TARGET_RPM", 10000.0)

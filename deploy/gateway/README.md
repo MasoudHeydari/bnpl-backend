@@ -28,6 +28,8 @@ To change a route or JWT rule, edit its owner's fragment and keep specific match
 | make -C deploy/gateway validate-local | Validate the Local template in the same no-network fixture. |
 | make -C deploy/gateway validate CONFIG=/absolute/path/to/old/envoy.yaml | Validate the prior Hamravesh template as well, using the same isolation. |
 | make -C deploy/gateway/hamravesh image | Render first, then build using the original image, certificate requirements and tags. |
+| make -C deploy/gateway/hamravesh image-alloy | Build the optional [Hamravesh Dev Envoy + Edge Alloy image](hamravesh/envoy/README.md). |
+| make -C deploy/gateway/hamravesh push-alloy-to-hamravesh | Push the separately built Dev tag; no rebuild or deploy. |
 
 Both hamravesh/envoy/envoy.yaml and local/envoy/config.yaml are generated. Do not edit either manually. An explicit docker build consumes the checked-in generated artifact; run check or use the Make target. Push targets do not render, build or deploy. The runtime image does not include Go or rendering dependencies. Local Compose uses the generated Local template in its image and substitutes only deployment proof and JWT values supplied at runtime.
 

@@ -25,7 +25,8 @@ func TestE2E_DirectScriptAuth(t *testing.T) {
 
 	t.Setenv("PYTHONPATH", filepath.Join(root, "scripts", "test"))
 	t.Setenv("BNPL_TEST_ISOLATED", "1")
-	t.Setenv("BNPL_TEST_PID", strconv.Itoa(e2eApplicationPID))
+	t.Setenv("BNPL_TEST_PID", "")
+	t.Setenv("BNPL_E2E_EXPECTED_TEST_PID", strconv.Itoa(e2eApplicationPID))
 	t.Setenv("BNPL_BASE_URL", e2eBaseURL)
 	t.Setenv("BNPL_MERCHANT_SUBJECT_ID", "10000000-0000-4000-8000-000000000001")
 	t.Setenv("BNPL_MERCHANT_TENANT_ID", "10000000-0000-4000-8000-000000000002")
@@ -39,7 +40,11 @@ import os
 from lib.merchant_flow import FlowError, FlowSession
 
 session = FlowSession(os.environ["BNPL_BASE_URL"], non_interactive=True, verbose=False)
+# First resolve automatically, then prove the optional explicit override.
 assert session.request("GET", "/healthz/live")[0] == 200
+os.environ["BNPL_TEST_PID"] = os.environ["BNPL_E2E_EXPECTED_TEST_PID"]
+assert session.request("GET", "/healthz/live")[0] == 200
+os.environ.pop("BNPL_TEST_PID")
 assert session.request("GET", "/api/v1/merchant", statuses=(401,))[0] == 401
 assert session.request("GET", "/api/v1/merchant", actor="merchant", statuses=(404,))[0] == 404
 assert session.request("GET", "/api/v1/merchant/participation/status", actor="merchant", statuses=(403,))[0] == 403

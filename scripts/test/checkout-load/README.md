@@ -23,14 +23,17 @@ path was explicit. Never commit actual actor IDs or credentials.
 
 The direct BNPL origin defaults to `http://127.0.0.1:7080`.
 Use a dedicated local BNPL process with `APP_ENVIRONMENT=test`, a disposable
-database, `BNPL_TEST_ISOLATED=1`, and `BNPL_TEST_PID` set to that process's PID.
-Requests do not use proxies or redirects.
+database and `BNPL_TEST_ISOLATED=1`. The client discovers the listener PID
+on Linux; set `BNPL_TEST_PID` only to select it explicitly.
+Requests do not use proxies or redirects. Latency percentiles measure only
+the HTTP exchange for usable responses. A rejected target or failed request
+counts as an error, not a latency sample. Wall time and throughput still
+include per-request target checks and client work.
 
 
 ```bash
 export BNPL_BASE_URL=http://127.0.0.1:7080
 export BNPL_TEST_ISOLATED=1
-export BNPL_TEST_PID='12345' # Replace with the isolated BNPL process ID.
 export BNPL_CHECKOUT_TOKEN=cs_...
 export BNPL_LOAD_REQUESTS=50
 export BNPL_LOAD_CONCURRENCY=8

@@ -1,0 +1,56 @@
+// Hamravesh Envoy Edge Alloy (grafana/alloy:v1.22.0).
+// The supervisor supplies --storage.path=/var/log/services/alloy-data so
+// offsets survive restarts. Central Alloy owns enrichment and writing to Loki.
+
+logging {
+	level  = "info"
+	format = "logfmt"
+}
+
+loki.source.file "envoy" {
+	// Exact active paths only: never ingest copies or rotated archives.
+	targets = [
+		{
+			__path__        = "/var/log/services/envoy/access.jsonl",
+			service         = "envoy",
+			application_env = "development",
+			log_type        = "access",
+		},
+		{
+			__path__        = "/var/log/services/envoy/runtime.jsonl",
+			service         = "envoy",
+			application_env = "development",
+			log_type        = "runtime",
+		},
+	]
+
+	tail_from_end = false
+	forward_to    = [loki.process.edge_labels.receiver]
+
+	file_watch {
+		min_poll_frequency = "250ms"
+		max_poll_frequency = "1s"
+	}
+}
+
+loki.process "edge_labels" {
+	stage.label_drop {
+		values = ["filename"]
+	}
+
+	forward_to = [loki.write.central.receiver]
+}
+
+loki.write "central" {
+	endpoint {
+		url = sys.env("ALLOY_PUSH_URL")
+
+		batch_wait          = "1s"
+		batch_size          = "1MiB"
+		remote_timeout      = "10s"
+		min_backoff_period  = "500ms"
+		max_backoff_period  = "5m"
+		max_backoff_retries = 10
+		retry_on_http_429   = true
+	}
+}

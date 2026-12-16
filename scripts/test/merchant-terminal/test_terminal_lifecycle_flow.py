@@ -12,6 +12,7 @@ import terminal_lifecycle_flow as flow
 
 
 OUTLET = "11111111-1111-4111-8111-111111111111"
+MERCHANT = "33333333-3333-4333-8333-333333333333"
 SECRET_VALUE = "unrelated-secret-value"
 KEY_ONE = "bnpl_test-key-not-for-logging-1"
 KEY_TWO = "bnpl_test-key-not-for-logging-2"
@@ -34,7 +35,11 @@ class IssueTerminalTest(unittest.TestCase):
         if "--confirm-write" not in args:
             session.confirm.side_effect = flow.FlowError("mutating step requires --confirm-write")
         with (
-            patch.dict(os.environ, {"BNPL_BASE_URL": "http://127.0.0.1:7080", **(environment or {})}, clear=True),
+            patch.dict(os.environ, {
+                "BNPL_BASE_URL": "http://127.0.0.1:7080",
+                "BNPL_EXTERNAL_MERCHANT_ID": MERCHANT, "BNPL_EXTERNAL_OUTLET_ID": OUTLET,
+                **(environment or {}),
+            }, clear=True),
             patch.object(flow, "FlowSession", return_value=session),
             contextlib.redirect_stdout(output),
             contextlib.redirect_stderr(errors),
@@ -43,11 +48,11 @@ class IssueTerminalTest(unittest.TestCase):
 
         return status, output.getvalue(), errors.getvalue(), session.request.call_args_list
 
-    def profile(self, merchant=flow.DEFAULT_MERCHANT_ID, status="active"):
+    def profile(self, merchant=MERCHANT, status="active"):
         return (200, {"data": {"external_merchant_id": merchant, "status": status}})
 
     def test_provisions_default_online_and_prints_only_api_values_after_partner_probe(self):
-        issued = {"external_merchant_id": flow.DEFAULT_MERCHANT_ID, "terminal_id": "731400", "api_key": KEY_ONE}
+        issued = {"external_merchant_id": MERCHANT, "terminal_id": "731400", "api_key": KEY_ONE}
         status, out, err, calls = self.run_issue([
             self.profile(), (200, {"data": []}), (201, {"data": issued}),
             (404, {"code": "RESOURCE_NOT_FOUND"}),
@@ -56,7 +61,7 @@ class IssueTerminalTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual([call.args[0] for call in calls], ["GET", "GET", "POST", "GET"])
         self.assertEqual(calls[0].args[1], "/api/v1/merchant")
-        self.assertEqual(calls[2].args[1], flow.TERMINAL_PATH.format(external_outlet_id=flow.DEFAULT_OUTLET_ID))
+        self.assertEqual(calls[2].args[1], flow.TERMINAL_PATH.format(external_outlet_id=OUTLET))
         self.assertEqual(calls[2].kwargs["body"], {"channel": "online"})
         self.assertTrue(calls[2].kwargs["headers"]["Idempotency-Key"])
         for request in calls[:3]:
@@ -67,13 +72,22 @@ class IssueTerminalTest(unittest.TestCase):
         self.assertEqual(calls[3].kwargs["headers"]["X-Terminal-Id"], "731400")
         self.assertEqual(calls[3].kwargs["headers"]["X-API-Key"], KEY_ONE)
         self.assertEqual(out.splitlines(), [
-            f"Merchant ID: {flow.DEFAULT_MERCHANT_ID}",
-            f"Outlet ID:   {flow.DEFAULT_OUTLET_ID}",
+            f"Merchant ID: {MERCHANT}",
+            f"Outlet ID:   {OUTLET}",
             "Terminal ID: 731400",
             f"API Key:     {KEY_ONE}",
         ])
         self.assertNotIn(KEY_ONE, err)
         self.assertNotIn(SECRET_VALUE, out + err)
+
+    def test_missing_merchant_or_outlet_never_sends(self):
+        for key in ("BNPL_EXTERNAL_MERCHANT_ID", "BNPL_EXTERNAL_OUTLET_ID"):
+            with self.subTest(key=key):
+                status, out, err, calls = self.run_issue([], ("--confirm-write",), {key: ""})
+                self.assertEqual(status, 1)
+                self.assertEqual(calls, [])
+                self.assertIn("must be a nonzero UUID", err)
+                self.assertNotIn("API Key:", out)
 
     def test_existing_terminal_requires_confirmation_and_rotates_exactly_once(self):
         merchant = "22222222-2222-4222-8222-222222222222"
@@ -108,7 +122,7 @@ class IssueTerminalTest(unittest.TestCase):
 
     def test_failed_probe_and_conflicting_provision_do_not_disclose_or_rotate(self):
         reads = [self.profile(), (200, {"data": []})]
-        issued = {"external_merchant_id": flow.DEFAULT_MERCHANT_ID, "terminal_id": "42", "api_key": KEY_ONE}
+        issued = {"external_merchant_id": MERCHANT, "terminal_id": "42", "api_key": KEY_ONE}
         for probe in ((401, {"message": KEY_ONE}), (404, {"code": "ENVOY_NOT_FOUND", "message": KEY_ONE})):
             with self.subTest(probe=probe[0]):
                 status, out, err, calls = self.run_issue(
@@ -256,7 +270,7 @@ class TerminalLifecycleFlowTest(unittest.TestCase):
         self.assertNotIn(KEY_ONE, output.getvalue())
 
     def test_issue_delegates_transport_errors_without_printing_secrets(self):
-        profile = (200, {"data": {"external_merchant_id": flow.DEFAULT_MERCHANT_ID, "status": "active"}})
+        profile = (200, {"data": {"external_merchant_id": MERCHANT, "status": "active"}})
         reads = [profile, (200, {"data": []})]
         status, out, err, calls = IssueTerminalTest().run_issue(
             reads + [(403, {"message": KEY_ONE})], ("--confirm-write",)

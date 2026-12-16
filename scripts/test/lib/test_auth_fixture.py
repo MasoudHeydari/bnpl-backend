@@ -57,7 +57,7 @@ class DirectFixtureTests(unittest.TestCase):
                 with self.assertRaisesRegex(FlowError, "BNPL_TEST_ISOLATED"):
                     session.request("GET", "/api/v1/merchant", actor="merchant")
                 exchange.assert_not_called()
-        with patch.dict(os.environ, {"BNPL_TEST_ISOLATED": "1"}, clear=True):
+        with patch.dict(os.environ, {"BNPL_TEST_ISOLATED": "1", "BNPL_TEST_PID": "invalid"}, clear=True):
             with self.assertRaisesRegex(TargetError, "BNPL_TEST_PID"):
                 verify_test_listener(DEFAULT_BASE_URL)
 

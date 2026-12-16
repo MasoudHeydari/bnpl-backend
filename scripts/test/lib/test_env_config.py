@@ -22,6 +22,22 @@ class EnvConfigTests(unittest.TestCase):
         self.entry = self.suite / "command.py"
         self.env = self.suite / ".env"
 
+    def test_all_runnable_suites_supply_valid_env_examples(self):
+        suites = Path(__file__).resolve().parents[1]
+        examples = sorted(suites.rglob(".env.example"))
+        self.assertTrue(examples)
+        for directory in {path.parent for path in suites.rglob("run*.sh")}:
+            self.assertTrue((directory / ".env.example").is_file(), str(directory.relative_to(suites)))
+
+        for example in examples:
+            with self.subTest(suite=str(example.parent.relative_to(suites))), patch.dict(os.environ, {}, clear=True):
+                load_suite_env(example, ["--env-file", str(example)])
+                self.assertNotEqual(os.environ.get("BNPL_TEST_ISOLATED"), "1")
+                self.assertNotEqual(os.environ.get("INTEGRATION_CONFIRM_DISPOSABLE"), "1")
+                for key, value in os.environ.items():
+                    if key.endswith(("_TOKEN", "_API_KEY", "_PASSWORD", "_OTP")):
+                        self.assertFalse(value != "", f"{key} must remain blank in the tracked example")
+
     def test_import_reads_suite_only_and_keeps_process_then_cli_precedence(self):
         self.env.write_text(
             'export BNPL_BASE_URL=https://example.invalid\n'

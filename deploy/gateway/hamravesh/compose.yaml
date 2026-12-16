@@ -5,12 +5,17 @@ name: dpay-dev-gateway
 
 services:
   envoy:
-    image: registry.hamdocker.ir/parstis-technology/dpay-envoy:v0.1.0
+    image: registry.hamdocker.ir/parstis-technology/dpay-envoy:v0.1.2-development-alloy
     restart: unless-stopped
+    stop_grace_period: 45s
     environment:
       GATEWAY_TRUST_PROOF:
       IDENTITY_ACCESS_JWT_ISSUER:
       IDENTITY_ACCESS_JWT_AUDIENCE:
+      ALLOY_PUSH_URL: "http://alloy.parstis-technology-dpay-dev.svc:3500/loki/api/v1/push"
+    volumes:
+      # Gateway owns this Darkoob disk; no disk is shared with Central or BNPL.
+      - dpay_gateway_logs:/var/log/services
     ports:
       - "443:443"
     healthcheck:
@@ -19,3 +24,6 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+
+volumes:
+  dpay_gateway_logs:

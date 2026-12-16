@@ -17,6 +17,7 @@ class ImportLoadTest(unittest.TestCase):
     ):
         local = flow.return_value
         local.request.return_value = (200, {"data": []})
+        local.last_exchange_seconds = 0.125
         with patch.dict(os.environ, {
             "BNPL_BASE_URL": "http://127.0.0.1:8080",
             "BNPL_CONFIRM_ISOLATED_IMPORT": "1",

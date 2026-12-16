@@ -1,6 +1,7 @@
 """Offline contract coverage for public Payment Link load."""
 import contextlib
 import io
+import json
 import os
 import unittest
 from unittest.mock import patch
@@ -23,9 +24,12 @@ class ResolveLoadTest(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
             session.return_value.request.return_value = (200, {"data": {}})
+            session.return_value.last_exchange_seconds = 0.125
             self.assertEqual(resolve_load.main([]), 0)
             verify.assert_called_once_with("http://127.0.0.1:7088")
             call = session.return_value.request.call_args
             self.assertEqual(call.args, ("GET", "/api/v1/payment/links/" + token))
             self.assertNotIn("actor", call.kwargs)
             self.assertNotIn(token, output.getvalue())
+            metrics = json.loads("{" + output.getvalue().split("{", 1)[1])
+            self.assertEqual(metrics["latency_ms"]["p50"], 125.0)

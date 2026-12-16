@@ -19,7 +19,6 @@ import argparse
 import json
 import sys
 import threading
-import time
 import uuid
 from pathlib import Path
 
@@ -83,7 +82,6 @@ def main(argv: list[str] | None = None) -> int:
         with counter_lock:
             counter += 1
             sequence = counter
-        started = time.perf_counter()
         try:
             if not hasattr(workers, "session"):
                 workers.session = FlowSession(base, non_interactive=True, verbose=False, timeout=timeout)
@@ -94,8 +92,8 @@ def main(argv: list[str] | None = None) -> int:
                 statuses=expected_statuses, sensitive_response=True,
             )
         except FlowError:
-            return http_load.RequestResult(0, time.perf_counter() - started, "no usable response")
-        return http_load.RequestResult(code, time.perf_counter() - started)
+            return http_load.RequestResult(0, None, "no usable response")
+        return http_load.RequestResult(code, workers.session.last_exchange_seconds)
 
     if mode == "paced":
         target_rpm = http_load.env_float("BNPL_LOAD_TARGET_RPM", 60.0)

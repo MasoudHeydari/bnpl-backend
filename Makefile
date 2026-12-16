@@ -1,9 +1,12 @@
-# Create .env from .env.example when missing, before running any make target.
+# Application targets create .env from .env.example when missing.
 # GNU Make rebuilds included makefiles using their rules below, then reloads them.
 # The .env recipe preserves an existing file without overwriting local settings.
+# The standalone offline script suite does not read or materialize runtime env.
+ifneq ($(MAKECMDGOALS),test-scripts)
 include deploy/.env
 include .env
 export
+endif
 
 .DEFAULT_GOAL := build-development
 
@@ -108,6 +111,13 @@ init-dev: db-init-development
 .PHONY: test
 test:
 	@$(GOTESTSUM) --format $(GOTESTSUM_FORMAT) -- -tags="$(DEVELOPMENT_BUILD_TAGS)" $(GO_TEST_PACKAGES)
+
+# Offline Python tests and validation of all checked-in suite env examples.
+.PHONY: test-scripts
+test-scripts:
+	@set -e; for suite in $$(find scripts/test -type f -name 'test_*.py' -exec dirname {} \; | sort -u); do \
+		PYTHONPATH="$(CURDIR)/scripts/test" python3 -B -Werror -m unittest discover -s "$$suite"; \
+	done
 
 # Integration tests (development + integration tags). By default the runner
 # creates and removes an isolated PostgreSQL container; it never uses bnpl-db.
