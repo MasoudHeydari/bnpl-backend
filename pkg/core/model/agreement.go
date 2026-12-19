@@ -297,6 +297,9 @@ const (
 	// must hold before credit sales can be activated.
 	MerchantCooperationAgreementType AgreementType = "merchant_cooperation"
 
+	MerchantMasterAgreementType                 AgreementType = "merchant_master"
+	AcceptancePointCommercialAnnexAgreementType AgreementType = "acceptance_point_commercial_annex"
+
 	// OrganizationalCreditGuaranteeAgreementType is the guarantee a business
 	// partner gives for the organizational credit of its members.
 	OrganizationalCreditGuaranteeAgreementType AgreementType = "organizational_credit_guarantee"
@@ -304,14 +307,19 @@ const (
 
 // IsValid reports whether the agreement type is known by the domain.
 func (t AgreementType) IsValid() bool {
-	return t == MerchantCooperationAgreementType || t == OrganizationalCreditGuaranteeAgreementType
+	return t == MerchantCooperationAgreementType || t == OrganizationalCreditGuaranteeAgreementType || t.IsMerchantOnboardingV1()
+}
+
+// IsMerchantOnboardingV1 reports whether the agreement uses a new legal scope.
+func (t AgreementType) IsMerchantOnboardingV1() bool {
+	return t == MerchantMasterAgreementType || t == AcceptancePointCommercialAnnexAgreementType
 }
 
 // PartyType returns the party type that may enter an agreement of this type.
 // It returns the empty value for an unknown agreement type.
 func (t AgreementType) PartyType() AgreementPartyType {
 	switch t {
-	case MerchantCooperationAgreementType:
+	case MerchantCooperationAgreementType, MerchantMasterAgreementType, AcceptancePointCommercialAnnexAgreementType:
 		return MerchantAgreementPartyType
 
 	case OrganizationalCreditGuaranteeAgreementType:
@@ -645,6 +653,10 @@ type Agreement struct {
 	// MerchantProfileID is set exactly when PartyType is merchant.
 	MerchantProfileID *MerchantProfileID `db:"merchant_profile_id" json:"merchant_profile_id,omitempty"`
 
+	// The Annex binds an exact BNPL acceptance point and an exact Merchant Master version.
+	AcceptancePointID *MerchantAcceptancePointID `db:"acceptance_point_id" json:"acceptance_point_id,omitempty"`
+	MasterAgreementID *AgreementID               `db:"master_agreement_id" json:"master_agreement_id,omitempty"`
+
 	// BusinessPartnerID is set exactly when PartyType is business_partner.
 	BusinessPartnerID *BusinessPartnerID `db:"business_partner_id" json:"business_partner_id,omitempty"`
 
@@ -734,6 +746,11 @@ func (a Agreement) Validate() error {
 
 	if err := ValidateAgreementChange(a.ChangeKind, a.PredecessorID); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
+	}
+
+	err = a.validateOnboardingScope()
+	if err != nil {
+		return err
 	}
 
 	err = a.validateGuarantee()

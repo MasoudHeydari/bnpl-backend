@@ -1695,7 +1695,7 @@ CREATE TABLE agreement_templates (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_agreement_templates_code UNIQUE (code),
     CONSTRAINT chk_agreement_templates_type CHECK (
-        agreement_type IN ('merchant_cooperation', 'organizational_credit_guarantee')
+        agreement_type IN ('merchant_cooperation', 'organizational_credit_guarantee', 'merchant_master', 'acceptance_point_commercial_annex')
     ),
     CONSTRAINT chk_agreement_templates_status CHECK (status IN ('draft', 'active', 'retired')),
     CONSTRAINT chk_agreement_templates_active_version CHECK (status <> 'active' OR current_version > 0)
@@ -1743,6 +1743,10 @@ CREATE TABLE agreements (
     party_type text NOT NULL,
     merchant_profile_id uuid REFERENCES merchant_profiles (id),
     business_partner_id uuid REFERENCES business_partners (id),
+    acceptance_point_id uuid,
+    master_agreement_id uuid,
+    master_agreement_type text GENERATED ALWAYS AS
+        (CASE WHEN master_agreement_id IS NOT NULL THEN 'merchant_master'::text END) STORED,
     status text NOT NULL,
     change_kind text NOT NULL DEFAULT 'initial',
     predecessor_id uuid REFERENCES agreements (id),
@@ -1768,7 +1772,7 @@ CREATE TABLE agreements (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT chk_agreements_type CHECK (
-        agreement_type IN ('merchant_cooperation', 'organizational_credit_guarantee')
+        agreement_type IN ('merchant_cooperation', 'organizational_credit_guarantee', 'merchant_master', 'acceptance_point_commercial_annex')
     ),
     CONSTRAINT chk_agreements_party_type CHECK (party_type IN ('merchant', 'business_partner')),
     CONSTRAINT chk_agreements_party_fk CHECK (
@@ -1783,8 +1787,24 @@ CREATE TABLE agreements (
         OR (change_kind IN ('renewal', 'replacement', 'addendum') AND predecessor_id IS NOT NULL AND predecessor_id <> id)
     ),
     CONSTRAINT chk_agreements_scope_type CHECK (
-        (agreement_type = 'merchant_cooperation' AND party_type = 'merchant')
-        OR (agreement_type = 'organizational_credit_guarantee' AND party_type = 'business_partner')
+        (agreement_type IN ('merchant_cooperation', 'merchant_master') AND party_type = 'merchant'
+            AND acceptance_point_id IS NULL AND master_agreement_id IS NULL)
+        OR (agreement_type = 'acceptance_point_commercial_annex' AND party_type = 'merchant'
+            AND acceptance_point_id IS NOT NULL AND master_agreement_id IS NOT NULL AND master_agreement_id <> id)
+        OR (agreement_type = 'organizational_credit_guarantee' AND party_type = 'business_partner'
+            AND acceptance_point_id IS NULL AND master_agreement_id IS NULL)
+    ),
+    CONSTRAINT uq_agreements_id_merchant_type UNIQUE (id, merchant_profile_id, agreement_type),
+    CONSTRAINT fk_agreements_acceptance_point_owner FOREIGN KEY (acceptance_point_id, merchant_profile_id)
+        REFERENCES merchant_acceptance_points (id, merchant_profile_id),
+    CONSTRAINT fk_agreements_merchant_master_scope FOREIGN KEY (master_agreement_id, merchant_profile_id, master_agreement_type)
+        REFERENCES agreements (id, merchant_profile_id, agreement_type),
+    -- The new legal scopes cannot be issued or become governing before the
+    -- separate acceptance and evidence flow is implemented.
+    CONSTRAINT chk_agreements_onboarding_draft_only CHECK (
+        agreement_type NOT IN ('merchant_master', 'acceptance_point_commercial_annex')
+        OR (status = 'draft' AND governing_since IS NULL AND document_storage_key = ''
+            AND document_sha256 = '' AND generation_command_id IS NULL)
     ),
     CONSTRAINT chk_agreements_governance CHECK (
         (status NOT IN ('active', 'suspended', 'expired', 'superseded') OR governing_since IS NOT NULL)
@@ -1861,7 +1881,11 @@ CREATE INDEX idx_agreements_status_type ON agreements (agreement_type, status);
 -- accepted successor can take the slot, so an older row can never resurrect.
 CREATE UNIQUE INDEX uq_agreements_governing_merchant
     ON agreements (merchant_profile_id, agreement_type)
-    WHERE merchant_profile_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
+    WHERE merchant_profile_id IS NOT NULL AND acceptance_point_id IS NULL
+        AND governing_since IS NOT NULL AND superseded_at IS NULL;
+CREATE UNIQUE INDEX uq_agreements_governing_point_annex
+    ON agreements (acceptance_point_id)
+    WHERE acceptance_point_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
 CREATE UNIQUE INDEX uq_agreements_governing_guarantee
     ON agreements (business_partner_id, agreement_type, guaranteed_limit_currency)
     WHERE business_partner_id IS NOT NULL AND governing_since IS NOT NULL AND superseded_at IS NULL;
@@ -1875,7 +1899,9 @@ DECLARE
     prior bnpl.agreements%ROWTYPE;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
-        IF NEW.predecessor_id IS DISTINCT FROM OLD.predecessor_id
+        IF NEW.acceptance_point_id IS DISTINCT FROM OLD.acceptance_point_id
+            OR NEW.master_agreement_id IS DISTINCT FROM OLD.master_agreement_id
+            OR NEW.predecessor_id IS DISTINCT FROM OLD.predecessor_id
             OR NEW.change_kind IS DISTINCT FROM OLD.change_kind
             OR (OLD.governing_since IS NOT NULL AND NEW.governing_since IS DISTINCT FROM OLD.governing_since)
             OR (OLD.superseded_at IS NOT NULL AND NEW.superseded_at IS DISTINCT FROM OLD.superseded_at)
@@ -1899,6 +1925,7 @@ BEGIN
         OR prior.agreement_type <> NEW.agreement_type
         OR prior.party_type <> NEW.party_type
         OR prior.merchant_profile_id IS DISTINCT FROM NEW.merchant_profile_id
+        OR prior.acceptance_point_id IS DISTINCT FROM NEW.acceptance_point_id
         OR prior.business_partner_id IS DISTINCT FROM NEW.business_partner_id
         OR (NEW.business_partner_id IS NOT NULL AND prior.guaranteed_limit_currency <> NEW.guaranteed_limit_currency)
     THEN RAISE EXCEPTION 'invalid agreement predecessor scope or state' USING ERRCODE = '23514'; END IF;
@@ -1966,7 +1993,7 @@ BEGIN
         RAISE EXCEPTION 'agreement requires a matching published template version' USING ERRCODE = '23514';
     END IF;
 
-    IF NEW.agreement_type = 'merchant_cooperation' THEN
+    IF NEW.agreement_type IN ('merchant_cooperation', 'merchant_master', 'acceptance_point_commercial_annex') THEN
         IF NEW.party_type <> 'merchant' OR NEW.guaranteed_limit_minor <> 0 THEN
             RAISE EXCEPTION 'invalid merchant agreement party or guarantee limit' USING ERRCODE = '23514';
         END IF;

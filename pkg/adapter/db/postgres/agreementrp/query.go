@@ -52,6 +52,8 @@ const agreementColumns = `
 	party_type,
 	merchant_profile_id,
 	business_partner_id,
+	acceptance_point_id,
+	master_agreement_id,
 	status,
 	change_kind,
 	predecessor_id,
@@ -453,9 +455,11 @@ INSERT INTO agreements (
 	created_at,
 	updated_at,
 	generation_command_id,
-	generation_fingerprint
+	generation_fingerprint,
+	acceptance_point_id,
+	master_agreement_id
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8, ''), 'initial'), $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, $20)
+VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8, ''), 'initial'), $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, $20, $21, $22)
 RETURNING` + agreementColumns
 
 	agreement, err := postgres.QueryOne[model.Agreement](
@@ -483,6 +487,8 @@ RETURNING` + agreementColumns
 		params.CreatedAt,
 		postgres.Nullable(params.GenerationCommandID),
 		params.GenerationFingerprint,
+		postgres.Nullable(params.AcceptancePointID),
+		postgres.Nullable(params.MasterAgreementID),
 	)
 	if err != nil {
 		return model.Agreement{}, fmt.Errorf("%s: %w", op, err)

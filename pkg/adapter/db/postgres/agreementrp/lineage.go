@@ -9,12 +9,27 @@ import (
 )
 
 func findGoverningHead[Q postgres.Queryer](ctx context.Context, q Q, scope model.Agreement) (model.Agreement, error) {
+	const annex = `SELECT` + agreementColumns + `
+FROM agreements WHERE merchant_profile_id = $1 AND agreement_type = $2 AND acceptance_point_id = $3
+	AND governing_since IS NOT NULL AND superseded_at IS NULL`
 	const merchant = `SELECT` + agreementColumns + `
-FROM agreements WHERE merchant_profile_id = $1 AND agreement_type = $2
+FROM agreements WHERE merchant_profile_id = $1 AND agreement_type = $2 AND acceptance_point_id IS NULL
 	AND governing_since IS NOT NULL AND superseded_at IS NULL`
 	const partner = `SELECT` + agreementColumns + `
 FROM agreements WHERE business_partner_id = $1 AND agreement_type = $2 AND guaranteed_limit_currency = $3
 	AND governing_since IS NOT NULL AND superseded_at IS NULL`
+
+	if scope.AgreementType == model.AcceptancePointCommercialAnnexAgreementType {
+		return postgres.QueryOne[model.Agreement](
+			ctx,
+			q,
+			"find governing acceptance-point annex head",
+			annex,
+			postgres.Nullable(scope.MerchantProfileID),
+			scope.AgreementType,
+			postgres.Nullable(scope.AcceptancePointID),
+		)
+	}
 
 	if scope.BusinessPartnerID != nil {
 		return postgres.QueryOne[model.Agreement](

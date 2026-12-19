@@ -29,7 +29,7 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 | Phase | Existing BNPL chain and what must change |
 | --- | --- |
 | 1. Point and reference | `pkg/core/model/merchant_outlet.go`, `pkg/core/external/merchant/reference.go`, and the official Merchant v1 Proto describe Merchant/Outlet facts. The local `MerchantAcceptancePoint` model and PostgreSQL store keep the trusted registration observation immutable and enforce owner and channel/destination uniqueness. The separate consumer port has no live adapter. No storefront or Outlet fallback. |
-| 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. Add a distinct Master scope and a point-specific Annex bound to the exact Master. Keep legacy cooperation evidence and guarantee lineage; do not translate a legacy acceptance into new legal evidence. |
+| 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. A distinct Master and point-specific Annex can be represented as internal drafts, with exact ownership, point lineage, and separate governing indexes. Issuance and acceptance remain closed. Legacy cooperation and guarantee lineage are not promoted into new legal evidence. |
 | 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Transitions, audit/outbox and scope fencing are pending. |
 | 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The new point dimension needs its own eligible plan/channel scope and accepted-range enforcement. No new policy engine. |
 | 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. Extend those mechanisms with a persisted revisioned draft, selected channel ownership and immutable submission snapshot. Do not collect Merchant-owned data or invent provider fields. |
@@ -73,10 +73,29 @@ All stored rows start in `pending_readiness` and Runtime can only SELECT and
 INSERT; it cannot mutate attribution, activate a point or delete the original
 observation. Repository reads require the exact merchant profile and point.
 No public route, live provider, activation, checkout or Financial Core call
-is wired. An upstream ACTIVE channel is not a BNPL participation status.
+is wired for these new scopes. An upstream ACTIVE channel is not a BNPL participation status.
 
 The DB change updates the canonical **pre-release** schema and all matching
 repository fingerprints. It is additive and does not run against existing
 environments. Verify it on a disposable database; never reset the working
 database. Freeze the baseline at first Production release and use incremental
 migrations thereafter.
+
+## Agreement draft scope and compatibility
+
+The existing Agreement table holds internal Merchant Master and Acceptance
+Point Commercial Annex drafts. An Annex must point to a durable Acceptance
+Point for the same Merchant profile, and to an exact Merchant Master row of
+that same Merchant. A legacy cooperation agreement, guarantee, another Annex,
+or another Merchant cannot satisfy the Master FK. Two points belonging to the
+same Merchant can hold independent drafts and do not share a governing slot.
+
+The draft record is not a contractual commitment. Its point and Master
+references cannot be changed; public generation rejects the new types and the
+database independently prohibits moving them beyond draft, assigning a
+governing timestamp, or attaching issued PDF evidence while the legal flow
+is pending. Before a future issuance can use an Annex, it must lock and verify
+the exact current participating point and the governing Master (including the
+validity window); the structural FK alone does not establish acceptance or
+effectiveness. The old Agreement type, acceptance guard and receipts remain
+in force. New nullable identifiers are omitted from legacy serialized data.

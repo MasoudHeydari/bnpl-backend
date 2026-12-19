@@ -171,7 +171,7 @@ func normalizeGeneration(in GenerateInput) GenerateInput {
 }
 
 func validateGenerateInput(op string, in GenerateInput) error {
-	if in.CommandID == uuid.Nil || in.Actor.IsZero() || in.TemplateCode == "" || !in.AgreementType.IsValid() {
+	if in.CommandID == uuid.Nil || in.Actor.IsZero() || in.TemplateCode == "" || (!in.AgreementType.IsValid() || in.AgreementType.IsMerchantOnboardingV1()) {
 		return cerr.InvalidArgument(fmt.Errorf("%s: command, actor, template and agreement type are required", op))
 	}
 
