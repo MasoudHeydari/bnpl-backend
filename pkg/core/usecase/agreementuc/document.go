@@ -17,6 +17,8 @@ import (
 // MaxDocumentBytes bounds one stored agreement document read.
 const MaxDocumentBytes = 64 << 20
 
+var errAgreementDocumentDigestMismatch = errors.New("stored document does not match its recorded digest")
+
 // Document is the immutable stored document of an agreement.
 type Document struct {
 	// Agreement is the agreement the document belongs to.
@@ -60,6 +62,10 @@ func (uc *UseCase) GetDocument(ctx context.Context, id model.AgreementID) (Docum
 		return Document{}, err
 	}
 
+	return uc.readIssuedDocument(ctx, op, agreement)
+}
+
+func (uc *UseCase) readIssuedDocument(ctx context.Context, op string, agreement model.Agreement) (Document, error) {
 	if agreement.DocumentStorageKey == "" || agreement.DocumentSHA256 == "" {
 		return Document{}, cerr.ResourceNotFound(fmt.Errorf("%s: agreement has no document", op))
 	}
@@ -86,7 +92,7 @@ func (uc *UseCase) GetDocument(ctx context.Context, id model.AgreementID) (Docum
 
 	digest := sha256.Sum256(content)
 	if hex.EncodeToString(digest[:]) != agreement.DocumentSHA256 {
-		return Document{}, cerr.InternalError(fmt.Errorf("%s: stored document does not match its recorded digest", op))
+		return Document{}, cerr.InternalError(fmt.Errorf("%s: %w", op, errAgreementDocumentDigestMismatch))
 	}
 
 	return Document{

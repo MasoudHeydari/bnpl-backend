@@ -159,7 +159,11 @@ func (uc *UseCase) readReservedArtifact(ctx context.Context, key, snapshotDigest
 
 	hash := sha256.Sum256(content)
 	sum := hex.EncodeToString(hash[:])
-	if int64(len(content)) != info.Size || sum != info.Metadata["sha256"] || !completeAgreementPDF(content) {
+	if sum != info.Metadata["sha256"] {
+		return storedDocument{}, cerr.InternalError(errAgreementDocumentDigestMismatch)
+	}
+
+	if int64(len(content)) != info.Size || !completeAgreementPDF(content) {
 		return storedDocument{}, cerr.InternalError(errors.New("reserved agreement PDF failed content verification"))
 	}
 
