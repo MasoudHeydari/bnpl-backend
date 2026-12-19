@@ -101,6 +101,18 @@ validity window); the structural FK alone does not establish acceptance or
 effectiveness. The old Agreement type, acceptance guard and receipts remain
 in force. New nullable identifiers are omitted from legacy serialized data.
 
+## Agreement artifact provenance
+
+The immutable PDF reservation binds an Annex to its exact Acceptance Point
+and Merchant Master. Recovery rejects a reserved artifact if either reference
+differs and never re-renders over that artifact. The new identifiers are
+omitted in legacy reservations, so their artifact fingerprints stay unchanged.
+
+This is an artifact integrity check, not authorization to issue or accept a
+Master or Annex. The new types remain draft-only until the accepted evidence
+contract can establish who acted, which immutable document they accepted and
+which Merchant and Acceptance Point they were authorized to represent.
+
 ## Point participation history
 
 The original channel observation and the local participation history are

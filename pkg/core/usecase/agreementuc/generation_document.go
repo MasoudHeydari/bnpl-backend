@@ -51,6 +51,8 @@ func generationSnapshotDigest(reservation generation) (string, error) {
 			TemplateVersion:         draft.TemplateVersion,
 			PartyType:               draft.PartyType,
 			MerchantProfileID:       draft.MerchantProfileID,
+			AcceptancePointID:       draft.AcceptancePointID,
+			MasterAgreementID:       draft.MasterAgreementID,
 			BusinessPartnerID:       draft.BusinessPartnerID,
 			ChangeKind:              draft.ChangeKind,
 			PredecessorID:           draft.PredecessorID,
