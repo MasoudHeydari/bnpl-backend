@@ -116,10 +116,25 @@ type merchantGatewayConfig struct {
 								Name    string   `yaml:"name"`
 								Domains []string `yaml:"domains"`
 								Routes  []struct {
+									Name  string               `yaml:"name"`
 									Match merchantGatewayMatch `yaml:"match"`
 									Route struct {
 										Cluster string `yaml:"cluster"`
+										Rewrite struct {
+											Pattern struct {
+												Regex string `yaml:"regex"`
+											} `yaml:"pattern"`
+											Substitution string `yaml:"substitution"`
+										} `yaml:"regex_rewrite"`
 									} `yaml:"route"`
+									RemoveHeaders []string `yaml:"request_headers_to_remove"`
+									AddHeaders    []struct {
+										Header struct {
+											Key   string `yaml:"key"`
+											Value string `yaml:"value"`
+										} `yaml:"header"`
+										AppendAction string `yaml:"append_action"`
+									} `yaml:"request_headers_to_add"`
 									DirectResponse struct {
 										Status int `yaml:"status"`
 									} `yaml:"direct_response"`
@@ -139,6 +154,11 @@ type merchantGatewayConfig struct {
 									Requires struct {
 										ProviderName         string          `yaml:"provider_name"`
 										AllowMissingOrFailed *map[string]any `yaml:"allow_missing_or_failed"`
+										RequiresAny          struct {
+											Requirements []struct {
+												ProviderName string `yaml:"provider_name"`
+											} `yaml:"requirements"`
+										} `yaml:"requires_any"`
 									} `yaml:"requires"`
 								} `yaml:"rules"`
 								Source struct {
@@ -193,7 +213,7 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 		path      string
 		listeners []string
 	}{
-		{"deploy/gateway/local/envoy/config.yaml", []string{publicListener, oidcListener}},
+		{"deploy/gateway/local/envoy/envoy.yaml", []string{publicListener, oidcListener}},
 		{"deploy/gateway/hamravesh/envoy/envoy.yaml", []string{publicListener, oidcListener}},
 	} {
 		t.Run(configCase.path, func(t *testing.T) {
@@ -396,6 +416,225 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 			}
 
 			require.True(t, foundHost)
+		})
+	}
+}
+
+// Fixtures follow Merchant self-declaration frontend contract at 9e10312fe.
+// Signing preview is isolated-only; it must not be forwarded by these gateways.
+func TestMerchantSelfDeclarationGatewayContract(t *testing.T) {
+	const corsFilter = "envoy.filters.http.cors"
+	const jwtFilter = "envoy.filters.http.jwt_authn"
+
+	cases := []struct{ method, path, access string }{
+		{"POST", "/api/v1/merchant-onboarding/phone-challenges", "public"},
+		{"POST", "/api/v1/merchant-onboarding/phone-challenges/123e4567-e89b-42d3-a456-426614174000/resend", "public"},
+		{"POST", "/api/v1/merchant-onboarding/phone-challenges/123e4567-e89b-42d3-a456-426614174000/verify", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications", "public"},
+		{"GET", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000", "public"},
+		{"GET", "/api/v1/merchant-onboarding/requirements", "public"},
+		{"PUT", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/owner", "public"},
+		{"PUT", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/merchant-profile", "public"},
+		{"PUT", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/company", "public"},
+		{"PUT", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/settlement-account", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/consents", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/submit", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/owner-invitations", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/access-challenges", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/access-challenges/123e4567-e89b-42d3-a456-426614174000/resend", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/access-challenges/123e4567-e89b-42d3-a456-426614174000/verify", "public"},
+		{"GET", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/contract-otp", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/contract-acceptance", "public"},
+		{"GET", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/inquiry-policy", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/inquiry-consent", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/registry-checks", "public"},
+		{"GET", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/supplemental-inquiry-policy", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/supplemental-inquiry-consent", "public"},
+		{"GET", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/tax-files", "public"},
+		{"PUT", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/tax-files/selection", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/account-preparation", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/account-challenges", "public"},
+		{"POST", "/api/v1/merchant-onboarding/owner-invitations/123e4567-e89b-42d3-a456-426614174000/account-acceptance", "public"},
+		{"GET", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/public-registry-policy", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/public-registry-consent", "public"},
+		{"GET", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/signatories-policy", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/signatories-consent", "public"},
+		{"GET", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/members-policy", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/members-consent", "public"},
+		{"GET", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/bank-inquiry-policy", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/bank-inquiry-consent", "public"},
+		{"GET", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/signer-selection", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/signer-selection/prepare", "public"},
+		{"PUT", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/signer-selection", "public"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/signers/123e4567-e89b-42d3-a456-426614174000/invitation", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/inspect", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/exchange", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/phone-challenges", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/phone-challenges/123e4567-e89b-42d3-a456-426614174000/resend", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/phone-challenges/123e4567-e89b-42d3-a456-426614174000/verify", "public"},
+		{"GET", "/api/v1/merchant-onboarding/legal-signer-invitations/civil-status", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/civil-precheck", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/civil-verification", "public"},
+		{"GET", "/api/v1/merchant-onboarding/legal-signer-invitations/signing/contract-acceptance", "public"},
+		{"GET", "/api/v1/merchant-onboarding/legal-signer-invitations/signing/manager-nomination", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing/access/challenge", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing/contract-acceptance/challenge", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing/manager-nomination/challenge", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing/access/acceptance", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing/contract-acceptance/acceptance", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing/manager-nomination/acceptance", "public"},
+		{"GET", "/api/v1/merchant-onboarding/legal-signer-invitations/signing-preview/contract-acceptance", "private"},
+		{"GET", "/api/v1/merchant-onboarding/legal-signer-invitations/signing-preview/manager-nomination", "private"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing-preview/contract-acceptance/challenge", "private"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing-preview/manager-nomination/challenge", "private"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing-preview/contract-acceptance/acceptance", "private"},
+		{"POST", "/api/v1/merchant-onboarding/legal-signer-invitations/signing-preview/manager-nomination/acceptance", "private"},
+		{"POST", "/api/v1/merchant-onboarding/legal-manager-invitations/inspect", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-manager-invitations/phone-challenges", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-manager-invitations/phone-challenges/123e4567-e89b-42d3-a456-426614174000/resend", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-manager-invitations/phone-challenges/123e4567-e89b-42d3-a456-426614174000/verify", "public"},
+		{"POST", "/api/v1/merchant-onboarding/legal-manager-invitations/account-acceptance", "public"},
+		{"GET", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/legal-review", "staff"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/legal-review", "staff"},
+		{"POST", "/api/v1/merchant-onboarding/applications/123e4567-e89b-42d3-a456-426614174000/legal-review/manager-invitation", "staff"},
+		{"GET", "/api/v1/merchant-onboarding/internal/v1/check", "private"},
+		{"POST", "/api/v1/merchant-guest/draft", "private"},
+		{"POST", "/api/v1/merchant-signup/applications", "private"},
+		{"POST", "/api/v1/merchants-onboarding/phone-challenges", "unmatched"},
+		{"GET", "/api/v1/merchant-onboarding/phone-challenges", "staff"},
+	}
+
+	for _, env := range []struct{ name, origin string }{
+		{"local", "https://frontend.bnpl.test:5173"},
+		{"hamravesh", "https://dlend.ir"},
+	} {
+		t.Run(env.name, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join(moduleRoot(t), "deploy/gateway", env.name, "envoy/envoy.yaml"))
+			require.NoError(t, err)
+
+			var cfg merchantGatewayConfig
+			require.NoError(t, yaml.Unmarshal(data, &cfg))
+			found := false
+			for _, listener := range cfg.StaticResources.Listeners {
+				if listener.Name != "https_listener" {
+					continue
+				}
+
+				manager := listener.FilterChains[0].Filters[0].TypedConfig
+				jwtIndex := -1
+				for i, filter := range manager.HTTPFilters {
+					if filter.Name == jwtFilter {
+						jwtIndex = i
+						break
+					}
+				}
+				require.GreaterOrEqual(t, jwtIndex, 0)
+				jwt := manager.HTTPFilters[jwtIndex].TypedConfig
+				for _, host := range manager.RouteConfig.VirtualHosts {
+					if host.Name != "platform_services" {
+						continue
+					}
+
+					found = true
+					for _, tc := range cases {
+						t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+							routed := false
+							for _, route := range host.Routes {
+								if !route.Match.matches(t, tc.path, tc.method) {
+									continue
+								}
+
+								routed = true
+								if tc.access == "private" || tc.access == "unmatched" {
+									require.Equal(t, http.StatusNotFound, route.DirectResponse.Status)
+									require.Empty(t, route.Route.Cluster)
+									return
+								}
+
+								require.Equal(t, "merchant_service", route.Route.Cluster)
+								require.Regexp(t, route.Route.Rewrite.Pattern.Regex, tc.path)
+								require.Equal(t, `/merchants/onboarding\1`, route.Route.Rewrite.Substitution)
+								require.NotContains(t, route.FilterOverrides, jwtFilter)
+								if tc.access == "public" {
+									require.Regexp(t, "^registration_", route.Name)
+									require.ElementsMatch(t,
+										[]string{"authorization", "x-applicant-credential", "x-signup-continuation"},
+										route.RemoveHeaders,
+									)
+									headers := make(map[string]string)
+									for _, header := range route.AddHeaders {
+										require.Equal(t, "OVERWRITE_IF_EXISTS_OR_ADD", header.AppendAction)
+										headers[header.Header.Key] = header.Header.Value
+									}
+
+									require.Equal(t, "__DPAY_GATEWAY_TRUST_PROOF__", headers["x-internal-signup-proxy-proof"])
+									require.Equal(t, "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%", headers["x-internal-signup-client-ip"])
+									cors, ok := route.FilterOverrides[corsFilter].(map[string]any)
+									require.True(t, ok)
+									require.Equal(t, true, cors["allow_credentials"])
+									require.Equal(t, false, cors["forward_not_matching_preflights"])
+									require.Contains(t, cors["allow_headers"], "idempotency-key")
+									require.ElementsMatch(t, []any{
+										map[string]any{"exact": env.origin},
+										map[string]any{"exact": "http://localhost:3000"},
+									}, cors["allow_origin_string_match"])
+								} else {
+									require.Equal(t, "merchant_onboarding_protected", route.Name)
+									require.Empty(t, route.AddHeaders)
+								}
+
+								break
+							}
+
+							require.True(t, routed)
+							if tc.access == "public" {
+								preflightMatched := false
+								for _, preflight := range host.Routes {
+									if !preflight.Match.matches(t, tc.path, http.MethodOptions) {
+										continue
+									}
+
+									require.Equal(t, "merchant_service", preflight.Route.Cluster)
+									require.Regexp(t, "^registration_", preflight.Name)
+									require.Contains(t, preflight.FilterOverrides, corsFilter)
+									preflightMatched = true
+									break
+								}
+
+								require.True(t, preflightMatched, "no route-specific CORS preflight")
+							}
+
+							for _, rule := range jwt.Rules {
+								if !rule.Match.matches(t, tc.path, tc.method) {
+									continue
+								}
+
+								require.Nil(t, rule.Requires.AllowMissingOrFailed)
+								require.Empty(t, rule.Requires.ProviderName)
+								var providers []string
+								for _, requirement := range rule.Requires.RequiresAny.Requirements {
+									providers = append(providers, requirement.ProviderName)
+								}
+
+								if tc.access == "public" {
+									require.Empty(t, providers)
+								} else {
+									require.ElementsMatch(t, []string{
+										"identity_access_token", "merchant_scoped_identity_access_token",
+									}, providers)
+								}
+
+								return
+							}
+
+							t.Fatal("no JWT rule matched")
+						})
+					}
+				}
+			}
+
+			require.True(t, found)
 		})
 	}
 }

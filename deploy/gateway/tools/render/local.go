@@ -5,7 +5,6 @@ package main
 import (
 	"fmt"
 	"net"
-	"net/url"
 	"regexp"
 	"strings"
 
@@ -18,14 +17,14 @@ type localEndpoint struct {
 }
 
 type localEnvironment struct {
-	PublicAddress    string                   `yaml:"public_address"`
-	PublicPort       int                      `yaml:"public_port"`
-	Certificate      string                   `yaml:"certificate"`
-	PrivateKey       string                   `yaml:"private_key"`
-	ShortLinkHosts   []string                 `yaml:"short_link_hosts"`
-	CORSOrigins      []map[string]string      `yaml:"cors_origins"`
-	OnboardingOrigin string                   `yaml:"onboarding_origin"`
-	Upstreams        map[string]localEndpoint `yaml:"upstreams"`
+	PublicAddress     string                   `yaml:"public_address"`
+	PublicPort        int                      `yaml:"public_port"`
+	Certificate       string                   `yaml:"certificate"`
+	PrivateKey        string                   `yaml:"private_key"`
+	ShortLinkHosts    []string                 `yaml:"short_link_hosts"`
+	CORSOrigins       []map[string]string      `yaml:"cors_origins"`
+	OnboardingOrigins []string                 `yaml:"onboarding_origins"`
+	Upstreams         map[string]localEndpoint `yaml:"upstreams"`
 }
 
 func pick(m *yaml.Node, path ...string) *yaml.Node {
@@ -72,23 +71,14 @@ func replaceLocal(node *yaml.Node, value any) error {
 	return nil
 }
 
-func (src sources) applyLocal(listeners, clusters *yaml.Node) error {
-	const op = "render.sources.applyLocal"
-
-	node, err := src.load("environments/local.yaml", yaml.MappingNode)
-	if err != nil {
-		return err
-	}
-
-	var cfg localEnvironment
-	if err := node.Decode(&cfg); err != nil {
-		return fmt.Errorf("%s: decode local configuration: %w", op, err)
-	}
+func applyLocal(listeners, clusters *yaml.Node, cfg localEnvironment) error {
+	const op = "render.applyLocal"
 
 	ip := net.ParseIP(cfg.PublicAddress)
-	if ip == nil || !ip.IsPrivate() || cfg.PublicPort < 1 || cfg.PublicPort > 65535 ||
-		cfg.Certificate == "" || cfg.PrivateKey == "" || len(cfg.CORSOrigins) == 0 || len(cfg.ShortLinkHosts) == 0 {
-		return fmt.Errorf("%s: explicit private LAN address, TLS, development CORS and short-link hosts are required", op)
+	if ip == nil || ip.To4() == nil || (!ip.IsPrivate() && cfg.PublicAddress != "127.0.0.1") ||
+		cfg.PublicPort < 1 || cfg.PublicPort > 65535 || cfg.Certificate == "" || cfg.PrivateKey == "" ||
+		len(cfg.CORSOrigins) == 0 || len(cfg.ShortLinkHosts) == 0 {
+		return fmt.Errorf("%s: private LAN IPv4 or 127.0.0.1, TLS, development CORS and short-link hosts are required", op)
 	}
 
 	listener := byName(listeners, "https_listener")
@@ -97,8 +87,6 @@ func (src sources) applyLocal(listeners, clusters *yaml.Node) error {
 	hosts := pick(manager, "route_config", "virtual_hosts")
 	tlsCert := atFirst(pick(chain, "transport_socket", "typed_config", "common_tls_context", "tls_certificates"))
 	addr := pick(listener, "address", "socket_address")
-	jwt := byName(field(manager, "http_filters"), "envoy.filters.http.jwt_authn")
-	providers := pick(jwt, "typed_config", "providers")
 	shortDomains := field(byName(hosts, "bnpl_short_links"), "domains")
 	if shortDomains == nil || len(shortDomains.Content) == 0 {
 		return fmt.Errorf("%s: canonical short-link host missing", op)
@@ -121,7 +109,7 @@ func (src sources) applyLocal(listeners, clusters *yaml.Node) error {
 		"host == "+fmt.Sprintf("%q", cfg.ShortLinkHosts[0]),
 		1,
 	)
-	if err := localCORS(byName(hosts, "platform_services"), cfg.CORSOrigins, cfg.OnboardingOrigin); err != nil {
+	if err := localCORS(byName(hosts, "platform_services"), cfg.CORSOrigins, cfg.OnboardingOrigins); err != nil {
 		return err
 	}
 
@@ -140,17 +128,15 @@ func (src sources) applyLocal(listeners, clusters *yaml.Node) error {
 		}
 	}
 
-	loopback := &yaml.Node{}
-	if err := replaceLocal(loopback, []any{map[string]any{"address": socketAddress("127.0.0.1", cfg.PublicPort)}}); err != nil {
-		return err
-	}
+	if cfg.PublicAddress != "127.0.0.1" {
+		loopback := &yaml.Node{}
+		if err := replaceLocal(loopback, []any{map[string]any{"address": socketAddress("127.0.0.1", cfg.PublicPort)}}); err != nil {
+			return err
+		}
 
-	if err := insert(listener, "additional_addresses", loopback); err != nil {
-		return err
-	}
-
-	if providers == nil || providers.Kind != yaml.MappingNode || len(providers.Content) == 0 {
-		return fmt.Errorf("%s: canonical JWT providers not found", op)
+		if err := insert(listener, "additional_addresses", loopback); err != nil {
+			return err
+		}
 	}
 
 	jwks := cfg.Upstreams["identity_jwks"]
@@ -158,22 +144,8 @@ func (src sources) applyLocal(listeners, clusters *yaml.Node) error {
 		return fmt.Errorf("%s: Local JWKS endpoint is required", op)
 	}
 
-	for i := 1; i < len(providers.Content); i += 2 {
-		httpURI := pick(providers.Content[i], "remote_jwks", "http_uri")
-		uri := field(httpURI, "uri")
-		if uri == nil {
-			return fmt.Errorf("%s: canonical JWT provider must declare a JWKS URI", op)
-		}
-
-		parsed, err := url.Parse(uri.Value)
-		if err != nil {
-			return fmt.Errorf("%s: parse canonical JWKS URI: %w", op, err)
-		}
-
-		parsed.Host = net.JoinHostPort(jwks.Address, fmt.Sprint(jwks.Port))
-		if err := replaceLocal(uri, parsed.String()); err != nil {
-			return err
-		}
+	if err := updateJWKSAddresses(listeners, jwks); err != nil {
+		return err
 	}
 
 	if len(clusters.Content) != len(cfg.Upstreams) {
@@ -189,7 +161,7 @@ func (src sources) applyLocal(listeners, clusters *yaml.Node) error {
 	return nil
 }
 
-func localCORS(host *yaml.Node, origins []map[string]string, onboardingOrigin string) error {
+func localCORS(host *yaml.Node, origins []map[string]string, onboardingOrigins []string) error {
 	const op = "render.localCORS"
 
 	cors := pick(host, "typed_per_filter_config", "envoy.filters.http.cors")
@@ -235,11 +207,20 @@ func localCORS(host *yaml.Node, origins []map[string]string, onboardingOrigin st
 
 			if len(original) != 1 || original[0]["exact"] != "https://dlend.ir" ||
 				(field(route, "name") == nil || !strings.HasPrefix(field(route, "name").Value, "registration_")) ||
-				!hasExactOrigin(origins, onboardingOrigin) {
+				len(onboardingOrigins) == 0 {
 				return fmt.Errorf("%s: route CORS policy has no supported Local origins", op)
 			}
 
-			if err := replaceLocal(configured, []map[string]string{{"exact": onboardingOrigin}}); err != nil {
+			localOrigins := make([]map[string]string, 0, len(onboardingOrigins))
+			for _, origin := range onboardingOrigins {
+				if !hasExactOrigin(origins, origin) || hasExactOrigin(localOrigins, origin) {
+					return fmt.Errorf("%s: invalid exact Local registration origin %q", op, origin)
+				}
+
+				localOrigins = append(localOrigins, map[string]string{"exact": origin})
+			}
+
+			if err := replaceLocal(configured, localOrigins); err != nil {
 				return err
 			}
 

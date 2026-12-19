@@ -5,10 +5,13 @@
 
 ROOT := $(abspath ../../..)
 SHARED_ENV := $(ROOT)/deploy/.env
+GATEWAY_ENV_FILE ?= $(ROOT)/deploy/gateway/local/.env
+GATEWAY_ENV := $(abspath $(GATEWAY_ENV_FILE))
 
 COMPOSE := docker compose \
 	--project-directory "$(ROOT)" \
 	--env-file "$(SHARED_ENV)" \
+	--env-file "$(GATEWAY_ENV)" \
 	-f "$(ROOT)/docker-compose.local.yml"
 
 SERVICES := \
@@ -49,6 +52,7 @@ help:
 
 # Initialize missing environment files without overwriting existing ones.
 prepare:
+	$(MAKE) -s -C "$(ROOT)/deploy/gateway/local" gateway-env GATEWAY_ENV_FILE="$(GATEWAY_ENV)"
 	@set -e; \
 	for dir in $(SERVICES); do \
 		$(MAKE) -s -C "$$dir" env >/dev/null; \

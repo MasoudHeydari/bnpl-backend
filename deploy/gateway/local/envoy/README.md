@@ -3,8 +3,12 @@
 Local is generated from the same route, JWT, security-filter and access-log
 sources as Hamravesh. Edit the reviewed deployment-only settings in
 [`../../config/environments/local.yaml`](../../config/environments/local.yaml)
-and run `make -C deploy/gateway render-local` from the repository root.
-Do not hand-edit `config.yaml`. The Local image target renders it first.
+and run `make -C deploy/gateway/local render` from the repository root.
+The generated file is `envoy.yaml`, and the Compose file is [one level up](../compose.yaml),
+matching the Hamravesh layout.
+Do not hand-edit `envoy.yaml`. For LAN IP and upstream host/port changes, see
+[changing addresses and ports](../../README.md#changing-addresses-and-ports). The
+Local image target uses `../.env` and does not change the tracked config.
 
 1. Check the LAN listener and private service addresses against your isolated
    development network. The original LAN listener remains available while
@@ -48,3 +52,31 @@ full URLs. Do not retain diagnostic raw-body capture in a Local gateway.
 
 See the [local CA guide](../../../../doc/local-development/mkcert/README.md)
 for certificate generation and browser hosts setup.
+
+
+## Envoy logs in Local Grafana
+
+[The Local logging settings](logging/compose.yaml) opt Envoy into the existing
+Local Alloy pipeline: Docker stdout (safe JSON access) and stderr (runtime)
+→ Alloy → Loki → Grafana. No Edge Alloy process runs inside the Local Envoy
+image. Docker retains up to five 50 MB log files; Alloy keeps read positions
+in the existing `bnpl_alloy_data` volume. No other log source reads Envoy.
+
+Rebuild Local Alloy and recreate only Envoy and Alloy from the repository root:
+
+```bash
+make -C deploy/infrastructure/local/alloy image
+make -C deploy local-recreate SERVICE="envoy alloy"
+```
+
+Use these queries in Grafana Explore with the Local Loki data source:
+
+```logql
+{service="envoy", application_env="development", log_type="access"}
+{service="envoy", application_env="development", log_type="runtime"}
+```
+
+Runtime logs are shipped for normal log levels. Debug/trace runtime output
+is kept on the console because it may include sensitive request details.
+The existing safe access log format is unchanged. Envoy does not depend on
+Alloy or Loki being available; Docker logs remain visible if either stops.

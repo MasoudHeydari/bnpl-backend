@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 root = Path('deploy/infrastructure/local')
 for path in [Path('docker-compose.local.yml'), *root.glob('*/compose.yaml'),
-             Path('deploy/gateway/local/envoy/compose.yaml'), root/'loki/config.yaml',
+             Path('deploy/gateway/local/compose.yaml'), root/'loki/config.yaml',
              root/'tempo/config.yaml', * (root/'grafana/provisioning').rglob('*.yml')]:
     yaml.safe_load(path.read_text())
     print('OK yaml', path)

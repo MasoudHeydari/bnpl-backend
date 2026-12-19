@@ -25,6 +25,7 @@ func TestEnvironmentManifests(t *testing.T) {
 		rules     int
 	}{
 		{name: "hamravesh", listeners: 2, clusters: 8, rules: 48},
+		{name: "local", listeners: 2, clusters: 8, rules: 48},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := "../../config"
@@ -108,12 +109,15 @@ func TestUnknownManifestAndStaleArtifact(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "existing.yaml")
 	writeFixture(t, path, "baseline\n")
-	writeFixture(t, filepath.Join(root, "environments/hamravesh.yaml"), "unknown_option: true\n")
-	if data, err := render(root, "hamravesh"); err == nil {
-		require.NoError(t, output(path, data, false))
-		t.Fatal("unknown manifest field accepted")
-	} else {
-		require.ErrorContains(t, err, "unknown_option")
+	for _, tc := range []struct{ env, spec, reason string }{
+		{"hamravesh", "unknown_option: true\n", "unknown_option"},
+		{"local", "local_deployment: {unknown_option: true}\n", "unknown_option"},
+		{"local", "manifest: common/gateway.yaml\n", "deployment settings"},
+		{"hamravesh", "local_deployment: {}\n", "deployment settings"},
+	} {
+		writeFixture(t, filepath.Join(root, "environments", tc.env+".yaml"), tc.spec)
+		_, err := render(root, tc.env)
+		require.ErrorContains(t, err, tc.reason)
 	}
 
 	original, err := os.ReadFile(path)

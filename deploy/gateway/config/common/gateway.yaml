@@ -1,0 +1,70 @@
+# Shared, ordered topology; environment settings are applied after composition.
+bootstrap:
+- common/bootstrap.yaml
+clusters:
+- services/identity/clusters-01.hamravesh.yaml
+- services/bnpl/clusters-01.hamravesh.yaml
+- services/identity/clusters-02.hamravesh.yaml
+- services/financial-core/clusters-01.hamravesh.yaml
+- services/merchant/clusters-01.hamravesh.yaml
+- services/customer/clusters-01.hamravesh.yaml
+- services/location/clusters-01.hamravesh.yaml
+- services/identity/clusters-03.hamravesh.yaml
+listeners:
+- access_log: common/access-logging.yaml
+  base: common/listeners/public-listener.deployment-base.yaml
+  filters:
+  - base: common/cors/filter.yaml
+  - base: common/jwt/filter.yaml
+    providers:
+    - common/jwt/providers.hamravesh.yaml
+    rules:
+    - common/jwt-rules-01.yaml
+    - services/bnpl/jwt-rules-01.hamravesh.yaml
+    - services/identity/jwt-rules-01.hamravesh.yaml
+    - services/bnpl/jwt-rules-02.yaml
+    - services/merchant/jwt-rules-01.hamravesh.yaml
+    - services/identity/jwt-rules-02.hamravesh.yaml
+    - services/merchant/jwt-rules-02.hamravesh.yaml
+    - services/financial-core/jwt-rules-01.hamravesh.yaml
+    - common/jwt-rules-02.yaml
+  - base: common/lua/filter.yaml
+    lua:
+    - common/lua/trusted-header-helpers.lua
+    - common/lua/invalid-principal.hamravesh.lua
+    - common/lua/safe-route-labels.lua
+    - common/lua/request-and-logging.hamravesh.lua
+    - common/lua/response-status.hamravesh.lua
+  - base: common/listeners/router.yaml
+  local_replies: common/local-replies.yaml
+  manager:
+  - common/listeners/public-manager.yaml
+  - common/listeners/public-manager.deployment-base.yaml
+  virtual_hosts:
+  - base: services/bnpl/short-link-host.hamravesh.yaml
+    routes:
+    - services/bnpl/short-link-routes-01.hamravesh.yaml
+  - base: common/cors/platform-services.hamravesh.yaml
+    routes:
+    - common/routes-01.hamravesh.yaml
+    - services/identity/routes-01.hamravesh.yaml
+    - services/bnpl/routes-01.hamravesh.yaml
+    - services/identity/routes-02.hamravesh.yaml
+    - services/merchant/routes-01.hamravesh.yaml
+    - services/financial-core/routes-01.hamravesh.yaml
+    - services/customer/routes-01.yaml
+    - services/location/routes-01.hamravesh.yaml
+    - services/identity/routes-03.hamravesh.yaml
+    - common/routes-02.yaml
+- base: services/identity/private-oidc-listener.yaml
+  filters:
+  - base: common/listeners/router.yaml
+  manager:
+  - services/identity/private-oidc-manager.yaml
+  virtual_hosts:
+  - base: services/identity/private-oidc-host.yaml
+    routes:
+    - services/identity/private-oidc-routes.yaml
+  - base: services/dvers/private-oidc-host.yaml
+    routes:
+    - services/dvers/private-oidc-routes.yaml

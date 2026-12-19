@@ -160,7 +160,7 @@ discovery.relabel "docker" {
 
 	rule {
 		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
-		regex = "(identity-service|merchant-service|location-service|bnpl-service|document-service|financial-core-service|customer-service|notification-service)"
+		regex = "(identity-service|merchant-service|location-service|bnpl-service|document-service|financial-core-service|customer-service|notification-service|envoy)"
 		action = "keep"
 	}
 
@@ -225,6 +225,21 @@ discovery.relabel "docker" {
 		replacement = coalesce(sys.env("NOTIFICATION_LOG_SOURCE"), "host")
 	}
 
+	// Envoy is collected from Docker only; there is no competing file source.
+	rule {
+		source_labels = ["service"]
+		regex = "envoy"
+		target_label = "source_selection"
+		replacement = "docker"
+	}
+
+	rule {
+		source_labels = ["service", "__meta_docker_container_label_logging_parstis_envoy_log_level"]
+		regex = "envoy;(.+)"
+		target_label = "envoy_log_level"
+		replacement = "$1"
+	}
+
 	rule {
 		source_labels = ["source_selection"]
 		regex = "docker"
@@ -267,6 +282,34 @@ loki.source.docker "services" {
 // Docker source: end
 
 loki.process "services" {
+	stage.match {
+		selector = `{service="envoy",stream="stdout"}`
+
+		stage.static_labels {
+			values = { application_env = "development", log_type = "access" }
+		}
+	}
+
+	// Debug/trace mode can put request details in Envoy runtime diagnostics.
+	// Keep them on the Local console and do not forward that stderr stream.
+	stage.match {
+		selector = `{service="envoy",stream="stderr",envoy_log_level!~"info|warning|error|critical|off"}`
+		action = "drop"
+		drop_counter_reason = "envoy_local_verbose_runtime"
+	}
+
+	stage.match {
+		selector = `{service="envoy",stream="stderr"}`
+
+		stage.static_labels {
+			values = { application_env = "development", log_type = "runtime" }
+		}
+	}
+
+	stage.label_drop {
+		values = ["envoy_log_level"]
+	}
+
 	stage.json {
 		expressions = {
 			timestamp = "timestamp",
