@@ -13,10 +13,15 @@ import (
 )
 
 type environment struct {
-	MerchantRegistrationDevOrigin string         `yaml:"merchant_registration_dev_origin"`
-	Bootstrap                     []string       `yaml:"bootstrap"`
-	Listeners                     []listenerSpec `yaml:"listeners"`
-	Clusters                      []string       `yaml:"clusters"`
+	Manifest                      string            `yaml:"manifest"`
+	MerchantRegistrationDevOrigin string            `yaml:"merchant_registration_dev_origin"`
+	LocalDeployment               *localEnvironment `yaml:"local_deployment"`
+}
+
+type manifest struct {
+	Bootstrap []string       `yaml:"bootstrap"`
+	Listeners []listenerSpec `yaml:"listeners"`
+	Clusters  []string       `yaml:"clusters"`
 }
 
 type listenerSpec struct {
@@ -418,8 +423,33 @@ func (s sources) listener(spec listenerSpec) (*yaml.Node, error) {
 	return listener, nil
 }
 
+func (src sources) decodeMapping(path string, target any) error {
+	const op = "render.sources.decodeMapping"
+
+	if _, err := src.load(path, yaml.MappingNode); err != nil {
+		return err
+	}
+
+	data, err := src.read(path)
+	if err != nil {
+		return err
+	}
+
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(target); err != nil {
+		return fmt.Errorf("%s: %s: %w", op, path, err)
+	}
+
+	return nil
+}
+
 func render(root, name string) ([]byte, error) {
-	const op = "render.render"
+	return renderWithEnv(root, name, "")
+}
+
+func renderWithEnv(root, name, envFile string) ([]byte, error) {
+	const op = "render.renderWithEnv"
 
 	if name != "hamravesh" && name != "local" {
 		return nil, fmt.Errorf("%s: unsupported environment %q", op, name)
@@ -433,21 +463,20 @@ func render(root, name string) ([]byte, error) {
 	defer fs.Close()
 
 	src := sources{root: fs}
-	path := "environments/hamravesh.yaml"
-	if _, err := src.load(path, yaml.MappingNode); err != nil {
+	path := "environments/" + name + ".yaml"
+	var cfg environment
+	if err := src.decodeMapping(path, &cfg); err != nil {
 		return nil, err
 	}
 
-	data, err := src.read(path)
-	if err != nil {
-		return nil, err
+	if (name == "local") != (cfg.LocalDeployment != nil) ||
+		(name == "local" && cfg.MerchantRegistrationDevOrigin != "") {
+		return nil, fmt.Errorf("%s: %s: deployment settings do not match environment", op, path)
 	}
 
-	var spec environment
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&spec); err != nil {
-		return nil, fmt.Errorf("%s: %s: %w", op, path, err)
+	var spec manifest
+	if err := src.decodeMapping(cfg.Manifest, &spec); err != nil {
+		return nil, err
 	}
 
 	base, err := src.mapping(spec.Bootstrap)
@@ -482,12 +511,30 @@ func render(root, name string) ([]byte, error) {
 		return nil, err
 	}
 
-	if name == "local" {
-		if err := src.applyLocal(listeners, clusters); err != nil {
+	var settings map[string]string
+	if envFile != "" {
+		settings, err = readDeploymentEnv(envFile, name)
+		if err != nil {
 			return nil, err
 		}
-	} else if spec.MerchantRegistrationDevOrigin != "" {
-		if err := addHamraveshDevRegistrationOrigin(listeners, spec.MerchantRegistrationDevOrigin); err != nil {
+	}
+
+	if cfg.LocalDeployment != nil {
+		if err := applyLocalEnvironment(cfg.LocalDeployment, settings); err != nil {
+			return nil, err
+		}
+
+		if err := applyLocal(listeners, clusters, *cfg.LocalDeployment); err != nil {
+			return nil, err
+		}
+	} else if cfg.MerchantRegistrationDevOrigin != "" {
+		if err := addHamraveshDevRegistrationOrigin(listeners, cfg.MerchantRegistrationDevOrigin); err != nil {
+			return nil, err
+		}
+	}
+
+	if cfg.LocalDeployment == nil {
+		if err := applyHamraveshEnvironment(listeners, clusters, settings); err != nil {
 			return nil, err
 		}
 	}
@@ -570,6 +617,7 @@ func main() {
 	name := flag.String("env", "", "environment: hamravesh or local")
 	path := flag.String("out", "", "standalone Envoy YAML output")
 	check := flag.Bool("check", false, "compare without writing")
+	envFile := flag.String("env-file", "", "optional non-secret deployment settings")
 	flag.Parse()
 
 	if *path == "" || flag.NArg() != 0 {
@@ -577,7 +625,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	data, err := render(*root, *name)
+	data, err := renderWithEnv(*root, *name, *envFile)
 	if err == nil {
 		err = output(*path, data, *check)
 	}

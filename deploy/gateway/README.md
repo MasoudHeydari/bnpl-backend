@@ -8,7 +8,7 @@ The external platform-infra renderer remains authoritative for platform-owned sn
 
 - config/common contains bootstrap/admin, shared listener and filter settings, CORS policy, JWT provider settings, secure logging, shared Lua, gateway health/fallback and local replies.
 - config/services contains the existing BNPL, Merchant, Identity, Financial Core, Customer, Location and Dvers routes, authentication exceptions and clusters applicable to each owner. Identity owns the separate loopback-only OIDC listener, which must not gain an access logger. It serves two exact authorities, one for the existing pilot and one for the Hamravesh development issuer. Dvers owns its routes in config/services/dvers and deliberately reuses identity_service, as specified by the development configuration; it adds no workload or cluster. The pilot retains its dedicated cluster. The public listener and its safe logging are unchanged.
-- config/environments/hamravesh.yaml is the ordered manifest: listeners, virtual hosts, route sequences, JWT rules and filters are composed in manifest order without alphabetical sorting. Ordered header operations inside fragments are retained.
+- config/environments/local.yaml and config/environments/hamravesh.yaml select the same config/common/gateway.yaml manifest using the same profile schema. Only environment-specific settings belong in profiles. Listeners, virtual hosts, routes, JWT rules and filters follow the common manifest order without alphabetical sorting. Ordered header operations inside fragments are retained.
 - tools/render uses the existing Go module and YAML nodes. Mapping fragments may contribute only disjoint keys; route, filter and cluster fragments are concatenated in order. Embedded Lua is assembled into a single string in the generated file, with no external Lua files at runtime.
 
 Use block style for nonempty YAML mappings in source fragments. The renderer also expands inline objects and lists of objects; scalar-only lists and `{}` may stay compact.
@@ -19,7 +19,9 @@ To change a route or JWT rule, edit its owner's fragment and keep specific match
 
 | Command | Effect |
 | --- | --- |
-| make -C deploy/gateway render | Render Hamravesh only; render-hamravesh is explicit alias. |
+| make -C deploy/gateway render | Render both environments. |
+| make -C deploy/gateway/<environment> render | Render that environment’s effective .env settings to ignored envoy/.envoy-effective.yaml. |
+| make -C deploy/gateway/<environment> validate-config | Validate that environment’s effective configuration in isolation. |
 | make -C deploy/gateway render-local | Render Local with the deployment overlay. |
 | make -C deploy/gateway check | Fail without writing if either checked-in artifact has drifted. |
 | make -C deploy/gateway test | Run renderer tests. |
@@ -31,7 +33,58 @@ To change a route or JWT rule, edit its owner's fragment and keep specific match
 | make -C deploy/gateway/hamravesh image-alloy | Build the optional [Hamravesh Dev Envoy + Edge Alloy image](hamravesh/envoy/README.md). |
 | make -C deploy/gateway/hamravesh push-alloy-to-hamravesh | Push the separately built Dev tag; no rebuild or deploy. |
 
-Both hamravesh/envoy/envoy.yaml and local/envoy/config.yaml are generated. Do not edit either manually. An explicit docker build consumes the checked-in generated artifact; run check or use the Make target. Push targets do not render, build or deploy. The runtime image does not include Go or rendering dependencies. Local Compose uses the generated Local template in its image and substitutes only deployment proof and JWT values supplied at runtime.
+Both environments put Compose at <environment>/compose.yaml and the Dockerfile, entrypoint, TLS directory and generated envoy.yaml under <environment>/envoy/. Local Compose is included by docker-compose.local.yml with its existing image environment and certificate directory; Hamravesh alone has the optional Dev Alloy and registry publishing targets. Both Envoy YAML files are generated. Do not edit either manually. An explicit docker build consumes the checked-in generated artifact; run check or use the Make target. Push targets do not render, build or deploy. The runtime image does not include Go or rendering dependencies. Local Compose uses the generated Local template in its image and substitutes only deployment proof and JWT values supplied at runtime.
+
+## Changing addresses and ports
+
+Edit only the file for the environment:
+
+- **Local:** `deploy/gateway/local/.env` ([annotated example](local/.env.example)).
+  When DHCP changes this computer's LAN IP, update `COMPOSE_PUBLISH_HOST`.
+  It controls the public Envoy listener and stack port publishing; BNPL also
+  follows it unless `GATEWAY_BNPL_HOST` is set. The loopback HTTPS listener
+  remains available on the configured `GATEWAY_PUBLIC_PORT`. On an alternate
+  network, use `127.0.0.1` for local-only access instead of publishing to that LAN. Update
+  `GATEWAY_MERCHANT_HOST/PORT`, `GATEWAY_FINANCIAL_CORE_HOST/PORT`, and the other
+  named pairs independently when those teams change their listener. Identity
+  changes also update JWKS unless a separate `GATEWAY_JWKS_HOST/PORT` is given.
+- **Hamravesh Dev:** `deploy/gateway/hamravesh/.env`
+  ([annotated example](hamravesh/.env.example)). Use internal service names.
+  The external TLS port and platform routing remain deployment-managed.
+
+Use plain `KEY=value` lines and comments on separate lines. The first
+`make render` or `make image` creates a missing .env from its example, without
+overwriting an existing one. Do not store proofs, passwords, or JWT secrets
+in these endpoint files; use the existing Local deployment env or Darkoob
+Secrets for those. The project-wide `make -C deploy/gateway render` still renders
+the tracked defaults for both environments; personal IP changes do not alter
+tracked YAML. If your shell already exports `COMPOSE_PUBLISH_HOST`, unset it
+before using these commands so Docker Compose does not override the file.
+
+From the repository root, for Local:
+
+```bash
+make -C deploy/gateway/local render validate-config  # optional preview and validation
+make -C deploy/gateway/local image                  # applies .env to the image
+make down
+make up
+```
+
+If only a provider address/port changed, no full restart is needed: after
+building the image use `make -C deploy local-recreate SERVICE=envoy`.
+If the browser uses the old LAN IP, also update its local DNS/hosts mapping
+for `api.bnpl.test`. Reissue the certificate only if clients connect by IP
+and the certificate lacks the new IP in its SAN. Keep HTTPS verification on.
+
+For Hamravesh Dev:
+
+```bash
+make -C deploy/gateway/hamravesh render validate-config
+make -C deploy/gateway/hamravesh image-alloy
+```
+
+Use `image` instead for the plain image. These commands do not push or deploy;
+publish/redeploy the chosen tag separately through the existing process.
 
 To compare a refactor, capture the original from the intended Git revision and resolve its file hash. Parse both complete YAML documents, recursively require identical keys and typed scalars, and compare every sequence in order. No fields are excluded, including inline Lua, regexes, header values, CORS, retry rules and TLS paths. Mapping order and comments do not affect equality; separately preserve useful source comments. Then validate both artifacts with the same Envoy image and run the same synthetic gateway/upstream fixtures against both. Keep logs free of credentials when recording comparison evidence.
 
@@ -41,8 +94,9 @@ To compare a refactor, capture the original from the intended Git revision and r
 The Hamravesh manifest targets the Dev service namespace. Its renderer adds
 the exact `http://localhost:3000` origin only to route-specific Merchant
 registration CORS policies, alongside their existing origin. The Local
-artifact keeps its own registration origin. No wildcard, JWT, or trusted
-header changes are involved.
+artifact also allows this exact origin alongside `https://frontend.bnpl.test:5173`
+for Merchant registration. Merchant Local must independently allow the active
+frontend origin for POST. No wildcard, JWT, or trusted header changes are involved.
 
 Before testing POST, set the Merchant **Dev** registration origin to the
 same value (`MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN`), as the service

@@ -1,40 +1,44 @@
 # Only confirmed local deployment values. Routes, filter order and secure
 # logging come from the Hamravesh manifest.
-public_address: 192.168.1.106
-public_port: 8443
-certificate: /etc/envoy/certs/api.bnpl.test.pem
-private_key: /etc/envoy/certs/api.bnpl.test-key.pem
-short_link_hosts: [dpay.ir, 'dpay.ir:443', 'dpay.ir:8443']
-onboarding_origin: https://frontend.bnpl.test:5173
-cors_origins:
-  - exact: http://localhost:5173
-  - exact: http://127.0.0.1:5173
-  - exact: http://localhost:3000
-  - exact: http://localhost:3333
-  - exact: http://127.0.0.1:3000
-  - exact: http://localhost:8080
-  - exact: https://frontend.bnpl.test:5173
-  - prefix: http://192.168.
-upstreams:
-  bnpl_backend:
-    address: 192.168.1.106
-    port: 7080
-  identity_service:
-    address: 192.168.1.103
-    port: 8081
-  financial_service:
-    address: 192.168.1.103
-    port: 8082
-  merchant_service:
-    address: 192.168.1.103
-    port: 8085
-  customer_service:
-    address: 192.168.1.103
-    port: 8084
-  identity_jwks:
-    address: 192.168.1.103
-    port: 8081
-  # No approved Local endpoint. Keep each route and auth rule, but fail closed
-  # without copying cluster DNS or guessing a service listener.
-  identity_oidc_pilot: {}
-  location_geography_http: {}
+manifest: common/gateway.yaml
+local_deployment:
+  public_address: 192.168.1.106
+  public_port: 8443
+  certificate: /etc/envoy/certs/api.bnpl.test.pem
+  private_key: /etc/envoy/certs/api.bnpl.test-key.pem
+  short_link_hosts: [dpay.ir, 'dpay.ir:443', 'dpay.ir:8443']
+  onboarding_origins:
+    - https://frontend.bnpl.test:5173
+    - http://localhost:3000
+  cors_origins:
+    - exact: http://localhost:5173
+    - exact: http://127.0.0.1:5173
+    - exact: http://localhost:3000
+    - exact: http://localhost:3333
+    - exact: http://127.0.0.1:3000
+    - exact: http://localhost:8080
+    - exact: https://frontend.bnpl.test:5173
+    - prefix: http://192.168.
+  upstreams:
+    bnpl_backend:
+      address: 192.168.1.106
+      port: 7080
+    identity_service:
+      address: 192.168.1.103
+      port: 8081
+    financial_service:
+      address: 192.168.1.103
+      port: 8082
+    merchant_service:
+      address: 192.168.1.103
+      port: 8085
+    customer_service:
+      address: 192.168.1.103
+      port: 8084
+    identity_jwks:
+      address: 192.168.1.103
+      port: 8081
+    # No approved Local endpoint. Keep each route and auth rule, but fail closed
+    # without copying cluster DNS or guessing a service listener.
+    identity_oidc_pilot: {}
+    location_geography_http: {}

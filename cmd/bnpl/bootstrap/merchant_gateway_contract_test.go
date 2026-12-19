@@ -193,7 +193,7 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 		path      string
 		listeners []string
 	}{
-		{"deploy/gateway/local/envoy/config.yaml", []string{publicListener, oidcListener}},
+		{"deploy/gateway/local/envoy/envoy.yaml", []string{publicListener, oidcListener}},
 		{"deploy/gateway/hamravesh/envoy/envoy.yaml", []string{publicListener, oidcListener}},
 	} {
 		t.Run(configCase.path, func(t *testing.T) {

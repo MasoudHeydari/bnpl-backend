@@ -9,6 +9,10 @@
 .PHONY: help image tag push push-to-hamravesh print-image \
 	image-alloy tag-alloy push-alloy push-alloy-to-hamravesh print-alloy-image
 
+.PHONY: gateway-env render validate-config
+gateway-env render validate-config:
+	$(MAKE) -C envoy $@
+
 help:
 	@$(MAKE) -C envoy help
 

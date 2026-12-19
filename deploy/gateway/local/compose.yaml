@@ -1,6 +1,9 @@
 # Local development; image is built explicitly by this service Makefile.
 services:
   envoy:
+    extends:
+      file: logging/compose.yaml
+      service: envoy-logging
     image: ${ENVOY_LOCAL_IMAGE:?set ENVOY_LOCAL_IMAGE}
     pull_policy: never
     container_name: bnpl-envoy

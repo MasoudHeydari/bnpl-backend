@@ -124,3 +124,7 @@ deploy/infrastructure/local/alloy/logs/**/*.json
 
 # Private artifacts from interactive BNPL flows.
 /scripts/test/.local/
+
+# Effective Gateway configs are built from each machine/environment .env.
+/deploy/gateway/*/envoy/.envoy-effective.yaml
+/deploy/gateway/*/envoy/.envoy-image.*

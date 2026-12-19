@@ -104,7 +104,7 @@ Details: [doc/architecture.md](doc/architecture.md) · ADRs: [doc/adr/](doc/adr/
 | `pkg/core/mock/` | Mockery-generated test doubles |
 | `configs/runtime.yaml` | Canonical configuration shape |
 | `deploy/bnpl/entrypoint.sh` | Runtime container startup; does not initialize the DB |
-| `deploy/gateway/local/envoy/config.yaml` | Local Envoy snapshot (host-specific; gateway proof placeholder) |
+| `deploy/gateway/local/envoy/envoy.yaml` | Local Envoy snapshot (host-specific; gateway proof placeholder) |
 | `doc/` | Architecture, operations, security, and ADR documentation |
 
 ## Configuration Overview

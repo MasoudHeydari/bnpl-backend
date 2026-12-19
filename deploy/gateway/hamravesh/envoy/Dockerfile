@@ -1,6 +1,7 @@
 FROM docker.arvancloud.ir/envoyproxy/envoy:v1.40.2 AS runtime
 USER root
-COPY envoy.yaml /etc/envoy/envoy.template.yaml
+ARG ENVOY_CONFIG_SOURCE=envoy.yaml
+COPY ${ENVOY_CONFIG_SOURCE} /etc/envoy/envoy.template.yaml
 COPY entrypoint.sh /usr/local/bin/dpay-envoy-entrypoint.sh
 COPY certs/tls.crt /etc/envoy/certs/tls.crt
 COPY certs/tls.key /etc/envoy/certs/tls.key

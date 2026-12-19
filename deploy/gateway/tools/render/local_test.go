@@ -105,13 +105,13 @@ func TestRenderedGatewaysOnlyStripAuthMobileNumber(t *testing.T) {
 	}
 }
 
-func TestHamraveshDevRegistrationOriginIsScoped(t *testing.T) {
+func TestRegistrationOriginsAreScoped(t *testing.T) {
 	for _, tc := range []struct {
 		env     string
 		origins []map[string]string
 	}{
 		{env: "hamravesh", origins: []map[string]string{{"exact": "https://dlend.ir"}, {"exact": "http://localhost:3000"}}},
-		{env: "local", origins: []map[string]string{{"exact": "https://frontend.bnpl.test:5173"}}},
+		{env: "local", origins: []map[string]string{{"exact": "https://frontend.bnpl.test:5173"}, {"exact": "http://localhost:3000"}}},
 	} {
 		t.Run(tc.env, func(t *testing.T) {
 			statics := renderedStatic(t, tc.env)

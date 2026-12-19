@@ -52,10 +52,10 @@ print-image:
 print-alloy-image:
 	@printf 'LOCAL_ALLOY_IMAGE=%s\nREMOTE_ALLOY_IMAGE=%s\n' "$(LOCAL_ALLOY_IMAGE)" "$(REMOTE_ALLOY_IMAGE)"
 
-image: render-config
+image: gateway-env
 	@test -f certs/tls.crt || (echo "missing certs/tls.crt" >&2; exit 1)
 	@test -f certs/tls.key || (echo "missing certs/tls.key" >&2; exit 1)
-	docker build -t "$(LOCAL_IMAGE)" -f Dockerfile .
+	bash "$(GATEWAY_TOOLS)/build-image.sh" hamravesh "$(GATEWAY_ENV_FILE)" -t "$(LOCAL_IMAGE)"
 	docker tag "$(LOCAL_IMAGE)" "$(REMOTE_IMAGE)"
 
 tag:
@@ -74,10 +74,10 @@ push:
 push-to-hamravesh:
 	docker push "$(REMOTE_IMAGE)"
 
-image-alloy: render-config
+image-alloy: gateway-env
 	@test -f certs/tls.crt || (echo "missing certs/tls.crt" >&2; exit 1)
 	@test -f certs/tls.key || (echo "missing certs/tls.key" >&2; exit 1)
-	docker build --target runtime-development-alloy -t "$(LOCAL_ALLOY_IMAGE)" -f Dockerfile .
+	bash "$(GATEWAY_TOOLS)/build-image.sh" hamravesh "$(GATEWAY_ENV_FILE)" --target runtime-development-alloy -t "$(LOCAL_ALLOY_IMAGE)"
 	docker tag "$(LOCAL_ALLOY_IMAGE)" "$(REMOTE_ALLOY_IMAGE)"
 
 tag-alloy:
@@ -89,6 +89,5 @@ push-alloy:
 push-alloy-to-hamravesh:
 	docker push "$(REMOTE_ALLOY_IMAGE)"
 
-.PHONY: render-config
-render-config:
-	$(MAKE) -C ../.. render-hamravesh
+GATEWAY_ENVIRONMENT := hamravesh
+include ../../tools/image-env.mk

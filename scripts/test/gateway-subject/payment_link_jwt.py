@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.env_config import EnvConfigError, load_suite_env  # noqa: E402
 
 GATEWAY = Path(__file__).resolve().parents[3] / "deploy/gateway"
-CONFIGS = ("local/envoy/config.yaml", "hamravesh/envoy/envoy.yaml")
+CONFIGS = ("local/envoy/envoy.yaml", "hamravesh/envoy/envoy.yaml")
 IMAGE = "docker.arvancloud.ir/envoyproxy/envoy:v1.40.2"
 ISSUER = "https://fixture.invalid/issuer"
 AUDIENCE = "fixture-validation-audience"
@@ -137,13 +137,15 @@ def registration_preflight(port, origin):
         conn.close()
 
 def check_registration_cors(port, source):
-    is_hamravesh_dev = source.name == "envoy.yaml"
-    allowed = ("https://dlend.ir", "http://localhost:3000") if is_hamravesh_dev else (
-        "https://frontend.bnpl.test:5173",
+    env = source.relative_to(GATEWAY).parts[0]
+    primary_origins = {
+        "hamravesh": "https://dlend.ir",
+        "local": "https://frontend.bnpl.test:5173",
+    }
+    allowed = (primary_origins[env], "http://localhost:3000")
+    denied = ("http://localhost:3001", "https://unrelated.invalid") + tuple(
+        origin for other_env, origin in primary_origins.items() if other_env != env
     )
-    denied = ("http://localhost:3001", "https://unrelated.invalid")
-    if not is_hamravesh_dev:
-        denied += ("http://localhost:3000",)
     for origin in allowed:
         assert registration_preflight(port, origin) == (200, origin), origin
     for origin in denied:
@@ -165,7 +167,7 @@ def smoke(source, keyset, jwt, directory, upstream):
             capture_output=True, text=True, timeout=60, check=False,
         )
         if started.returncode:
-            raise RuntimeError(f"Envoy failed to start for {source.name}: {started.stderr}")
+            raise RuntimeError(f"Envoy failed to start for {source.relative_to(GATEWAY)}: {started.stderr}")
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             try:
@@ -177,7 +179,7 @@ def smoke(source, keyset, jwt, directory, upstream):
         else:
             logs = subprocess.run(["docker", "logs", name], capture_output=True,
                                   text=True, timeout=15, check=False)
-            raise RuntimeError(f"Envoy did not become ready for {source.name}: {logs.stderr}")
+            raise RuntimeError(f"Envoy did not become ready for {source.relative_to(GATEWAY)}: {logs.stderr}")
         assert denied == 401, denied
         assert request(port, "invalid.jwt.signature") == 401
         check_registration_cors(port, source)

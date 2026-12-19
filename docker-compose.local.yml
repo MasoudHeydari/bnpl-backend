@@ -7,7 +7,8 @@ include:
   - deploy/infrastructure/local/redpanda-console/compose.yaml
   - deploy/infrastructure/local/temporal/compose.yaml
   - deploy/infrastructure/local/temporal-ui/compose.yaml
-  - deploy/gateway/local/envoy/compose.yaml
+  - path: deploy/gateway/local/compose.yaml
+    project_directory: deploy/gateway/local/envoy
   - deploy/infrastructure/local/loki/compose.yaml
   - deploy/infrastructure/local/tempo/compose.yaml
   - deploy/infrastructure/local/alloy/compose.yaml
