@@ -1,0 +1,178 @@
+[
+  {
+    "label": "merchant_panel_only",
+    "rpc": "GetMerchant",
+    "request": {"merchant_id": "10000000-0000-4000-8000-000000000001"},
+    "response": {
+      "merchant": {
+        "merchant_id": "10000000-0000-4000-8000-000000000001",
+        "contracting_subject_id": "20000000-0000-4000-8000-000000000001",
+        "trade_name": "فروشگاه آزمایشی سپهر",
+        "operational_status": "MERCHANT_OPERATIONAL_STATUS_INACTIVE",
+        "merchant_version": "3"
+      },
+      "observed_at": "2026-12-12T12:00:00Z"
+    }
+  },
+  {
+    "label": "outlet_mixed_presence",
+    "rpc": "GetOutlet",
+    "request": {
+      "merchant_id": "10000000-0000-4000-8000-000000000001",
+      "outlet_id": "30000000-0000-4000-8000-000000000001"
+    },
+    "response": {
+      "outlet": {
+        "outlet_id": "30000000-0000-4000-8000-000000000001",
+        "merchant_id": "10000000-0000-4000-8000-000000000001",
+        "display_name": "شعبهٔ آزمایشی یک",
+        "operational_status": "OUTLET_OPERATIONAL_STATUS_ACTIVE",
+        "presences": ["OUTLET_PRESENCE_PHYSICAL", "OUTLET_PRESENCE_VIRTUAL"],
+        "order_preparation_only": false,
+        "outlet_version": "6",
+        "virtual_presence_attestation": "VIRTUAL_PRESENCE_ATTESTATION_ATTESTED"
+      },
+      "observed_at": "2026-12-12T12:00:00Z"
+    }
+  },
+  {
+    "label": "outlets_first_page",
+    "rpc": "ListOutlets",
+    "request": {"merchant_id": "10000000-0000-4000-8000-000000000001", "page_size": 1},
+    "response": {
+      "outlets": [
+        {
+          "outlet_id": "30000000-0000-4000-8000-000000000001",
+          "merchant_id": "10000000-0000-4000-8000-000000000001",
+          "display_name": "شعبهٔ آزمایشی یک",
+          "operational_status": "OUTLET_OPERATIONAL_STATUS_ACTIVE",
+          "presences": ["OUTLET_PRESENCE_PHYSICAL", "OUTLET_PRESENCE_VIRTUAL"],
+          "order_preparation_only": false,
+          "outlet_version": "6",
+          "virtual_presence_attestation": "VIRTUAL_PRESENCE_ATTESTATION_ATTESTED"
+        }
+      ],
+      "next_page_token": "opaque-example-token",
+      "observed_at": "2026-12-12T12:00:00Z"
+    }
+  },
+  {
+    "label": "outlets_next_page",
+    "rpc": "ListOutlets",
+    "request": {
+      "merchant_id": "10000000-0000-4000-8000-000000000001",
+      "page_size": 1,
+      "page_token": "opaque-example-token"
+    },
+    "response": {
+      "outlets": [
+        {
+          "outlet_id": "30000000-0000-4000-8000-000000000002",
+          "merchant_id": "10000000-0000-4000-8000-000000000001",
+          "display_name": "انبار آزمایشی",
+          "operational_status": "OUTLET_OPERATIONAL_STATUS_ACTIVE",
+          "presences": ["OUTLET_PRESENCE_PHYSICAL"],
+          "order_preparation_only": true,
+          "outlet_version": "1",
+          "virtual_presence_attestation": "VIRTUAL_PRESENCE_ATTESTATION_NOT_APPLICABLE"
+        }
+      ],
+      "observed_at": "2026-12-12T12:01:00Z"
+    }
+  },
+  {
+    "label": "legal_company",
+    "rpc": "GetMerchantLegalReference",
+    "request": {
+      "merchant_id": "10000000-0000-4000-8000-000000000001",
+      "expected_contracting_subject_id": "20000000-0000-4000-8000-000000000001"
+    },
+    "response": {
+      "merchant_id": "10000000-0000-4000-8000-000000000001",
+      "contracting_subject_id": "20000000-0000-4000-8000-000000000001",
+      "verification_status": "LEGAL_VERIFICATION_STATUS_VERIFIED",
+      "evidence_reference": "example-evidence-company",
+      "legal_data_version": "example-legal-revision-B",
+      "verified_at": "2026-12-10T13:00:00Z",
+      "observed_at": "2026-12-12T12:00:00Z",
+      "valid_until": "2026-12-20T00:00:00Z",
+      "company": {
+        "registered_legal_name": "شرکت آزمایشی سپهر",
+        "national_identifier": "00000000001",
+        "company_registration_number": "00042"
+      }
+    }
+  },
+  {
+    "label": "legal_individual",
+    "rpc": "GetMerchantLegalReference",
+    "request": {
+      "merchant_id": "10000000-0000-4000-8000-000000000002",
+      "expected_contracting_subject_id": "20000000-0000-4000-8000-000000000002"
+    },
+    "response": {
+      "merchant_id": "10000000-0000-4000-8000-000000000002",
+      "contracting_subject_id": "20000000-0000-4000-8000-000000000002",
+      "verification_status": "LEGAL_VERIFICATION_STATUS_VERIFIED",
+      "evidence_reference": "example-evidence-individual",
+      "legal_data_version": "example-legal-revision-A",
+      "verified_at": "2026-12-11T08:00:00Z",
+      "observed_at": "2026-12-12T12:00:00Z",
+      "individual": {
+        "legal_given_name": "نام آزمایشی",
+        "legal_family_name": "نام‌خانوادگی آزمایشی",
+        "national_code": "0000000001"
+      },
+      "legal_address": "نشانی ساختگی؛ برای تست",
+      "postal_code": "0000000001"
+    }
+  },
+  {
+    "label": "merchant_authority_unavailable",
+    "rpc": "GetMerchant",
+    "request": {"merchant_id": "10000000-0000-4000-8000-000000000001"},
+    "error": {"code": "UNAVAILABLE", "reason": "DEPENDENCY_UNAVAILABLE"}
+  },
+  {
+    "label": "missing_or_cross_merchant_outlet",
+    "rpc": "GetOutlet",
+    "request": {
+      "merchant_id": "10000000-0000-4000-8000-000000000002",
+      "outlet_id": "30000000-0000-4000-8000-000000000001"
+    },
+    "error": {"code": "NOT_FOUND", "reason": "OUTLET_NOT_FOUND"}
+  },
+  {
+    "label": "expired_outlet_cursor",
+    "rpc": "ListOutlets",
+    "request": {"merchant_id": "10000000-0000-4000-8000-000000000001", "page_token": "expired-example-token"},
+    "error": {"code": "INVALID_ARGUMENT", "reason": "INVALID_PAGE_TOKEN", "field": "page_token"}
+  },
+  {
+    "label": "legal_access_denied",
+    "rpc": "GetMerchantLegalReference",
+    "request": {
+      "merchant_id": "10000000-0000-4000-8000-000000000001",
+      "expected_contracting_subject_id": "20000000-0000-4000-8000-000000000001"
+    },
+    "error": {"code": "PERMISSION_DENIED", "reason": "ACCESS_DENIED"}
+  },
+  {
+    "label": "contracting_party_changed",
+    "rpc": "GetMerchantLegalReference",
+    "request": {
+      "merchant_id": "10000000-0000-4000-8000-000000000001",
+      "expected_contracting_subject_id": "20000000-0000-4000-8000-000000000003"
+    },
+    "error": {"code": "FAILED_PRECONDITION", "reason": "CONTRACTING_SUBJECT_MISMATCH"}
+  },
+  {
+    "label": "legal_evidence_not_verified",
+    "rpc": "GetMerchantLegalReference",
+    "request": {
+      "merchant_id": "10000000-0000-4000-8000-000000000001",
+      "expected_contracting_subject_id": "20000000-0000-4000-8000-000000000001"
+    },
+    "error": {"code": "FAILED_PRECONDITION", "reason": "LEGAL_DATA_NOT_VERIFIED"}
+  }
+]

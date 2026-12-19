@@ -8,7 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/pagination"
-	repaymentpriorityv1 "github.com/parstis/bnpl-backend/pkg/core/policy/repaymentpriority/v1"
+	repaymentpriorityv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentpriority/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -357,7 +357,7 @@ func toUnpaidInstallment(
 		ID:                         row.ID,
 		ContractID:                 *row.ContractID,
 		MerchantProfileID:          row.MerchantProfileID,
-		MerchantBranchProfileID:    row.MerchantBranchProfileID,
+		MerchantOutletID:    row.MerchantOutletID,
 		InstallmentOrder:           row.InstallmentOrder,
 		PrincipalAmountMinor:       row.PrincipalAmountMinor,
 		TotalAmountMinor:           row.TotalAmountMinor,

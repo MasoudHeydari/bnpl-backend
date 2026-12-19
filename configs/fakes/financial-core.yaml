@@ -1,0 +1,78 @@
+# Development/Test only. Scenarios drive the existing local state machines;
+# no static replies can create financial references or authorize monetary effects.
+version: 1
+services:
+  parstis.financial.payment.v1.CheckoutPaymentService:
+    methods:
+      CreateCheckoutPayment:
+        rules:
+          - match:
+              provider_code: bnpl-local-lost-response
+            simulate:
+              outcome: lost_response
+          - match:
+              provider_code: bnpl-local-unavailable
+            error:
+              code: UNAVAILABLE
+              message: Synthetic checkout transport failure
+        otherwise:
+          simulate:
+            outcome: pending
+      GetPaymentStatus:
+        otherwise:
+          simulate:
+            outcome: state
+  parstis.financial.collectionobligation.v1.CollectionObligationService:
+    methods:
+      PrepareCollectionObligation:
+        otherwise:
+          simulate:
+            outcome: state
+  parstis.financial.merchantentitlement.v1.MerchantEntitlementService:
+    methods:
+      RecordMerchantEntitlement:
+        otherwise:
+          simulate:
+            outcome: state
+      ReverseMerchantEntitlement:
+        otherwise:
+          error:
+            code: UNIMPLEMENTED
+            message: No BNPL adapter consumes this RPC
+  parstis.financial.collectionpayment.v1.CollectionPaymentService:
+    methods:
+      PrepareCollectionPayment:
+        otherwise:
+          simulate:
+            outcome: state
+      StartCollectionPayment:
+        rules:
+          - match:
+              provider_code: bnpl-local-lost-response
+            simulate:
+              outcome: lost_response
+          - match:
+              provider_code: bnpl-local-accounting-pending
+            simulate:
+              outcome: accounting_pending
+        otherwise:
+          simulate:
+            outcome: requires_customer_action
+      GetCollectionPayment:
+        otherwise:
+          simulate:
+            outcome: state
+  parstis.financial.merchantsettlement.v1.MerchantSettlementService:
+    methods:
+      ExecuteMerchantSettlement:
+        otherwise:
+          simulate:
+            outcome: accepted
+      GetMerchantSettlement:
+        otherwise:
+          simulate:
+            outcome: state
+      AdjustMerchantSettlement:
+        otherwise:
+          simulate:
+            outcome: accepted

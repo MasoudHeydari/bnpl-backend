@@ -29,13 +29,57 @@ exposure, collections, merchant terminal operations, and policy assignment.
 See [API](api.md), [security](security.md), and
 [database deployment](architecture/database-deployment.md).
 
+## Identifier ownership and coding standard
+
+The `external_` prefix marks a reference owned and governed outside BNPL.
+Use distinct named Go UUID types at the domain boundary. Parse, validate,
+serialize and scan them without crossing entity types. Equal UUID values
+provide neither a mapping nor authorization.
+
+| Identifier | Authority |
+|---|---|
+| `merchant_profiles.id` / `MerchantProfileID` | BNPL |
+| `external_merchant_id` / `ExternalMerchantID` | Merchant Service |
+| `external_subject_id` / `ExternalSubjectID` | Identity Service |
+| `external_customer_id` / `ExternalCustomerID` | Customer Reference Service |
+| `external_outlet_id` / `ExternalOutletID` | Merchant Service |
+| `external_payment_id` | Financial Core |
+
+Validate an external reference and authorization before resolving it to a
+BNPL identity. Internal domain relationships use BNPL keys where the target
+exists. Explicit mapping records, external I/O, historical evidence,
+reconciliation, actor attribution, and pre-profile Participation may use
+external references. Do not manufacture an internal record to avoid a
+legitimate external reference.
+
+The authenticated `SubjectID` is the actor; it is not the Merchant target.
+Resolve the target through the authorized Merchant Workspace and, when needed,
+look up its local MerchantProfile. Store an Identity-owned merchant subject
+only from an authoritative mapping, never from a manager's JWT, merchant ID,
+placeholder or fallback. Leave that reference nullable and do not infer its
+cardinality. External protocol fields such as JWT `sub` are unchanged.
+
+Apply this invariant in schema keys, repository queries, use cases, protocol
+adapters, idempotency receipts, events and fixtures. Fixtures proving
+separation should use distinct IDs for the actor, external merchant, external
+subject reference and internal profile. Older examples treating a merchant
+actor subject as its aggregate ID are superseded by this convention.
+
 ## Domains and Runtime Entrypoints
 
 Implemented business areas include Decision, installments and offers,
 CheckoutSession, Contract, PaymentAttempt, credit accounts and exposure,
-merchant and partner terminal context, reconciliation, collections and
-repayment reminders. Future legal-case processing and additional financial
-integrations are not implied by those implementations.
+merchant and partner terminal context, merchant participation / eligibility /
+agreements (Phase 3 — see
+[merchant-participation-agreements.md](architecture/merchant-participation-agreements.md);
+HTML→PDF via dedicated Gotenberg, not in-process Chromium),
+fees and settlement (Phase 4 — see
+[fees-and-settlement.md](architecture/fees-and-settlement.md);
+PDF renderer providers:
+[pdf-renderer.md](architecture/pdf-renderer.md)),
+reconciliation, collections and repayment reminders. Future legal-case
+processing and additional financial integrations are not implied by those
+implementations.
 
 The Runtime binary `bnpl` serves APIs and scheduled work. The separate DB
 Admin binary `bnpl-dbadmin` owns `db init-dev`, `db init-prod`, and `db
@@ -83,19 +127,19 @@ shutdown. Database management is not part of the Runtime binary.
 
 ## Merchant checkout context
 
-Merchant identity is independent of sales channel. `MerchantProfile` represents the business, while `MerchantBranchProfile` is a policy-bearing selling point that may be `physical` or `online`. This supports physical-only, online-only, and omnichannel merchants without introducing separate checkout APIs.
+Merchant identity is independent of sales channel. `MerchantProfile` represents the business and financing configuration, while `MerchantOutlet` is a selling point with one or more `presences` (`PHYSICAL` and/or `VIRTUAL`). This supports physical-only, virtual-only, and omnichannel merchants without introducing separate checkout APIs.
 
 Checkout accepts one explicit purchase-context discriminator:
 
 ```text
 purchase_context.type=pos
-    pos_gps_id -> merchant_pos_terminals -> physical MerchantBranchProfile -> MerchantProfile
+    external_pos_gps_id -> merchant_pos_terminals -> PHYSICAL MerchantOutlet -> MerchantProfile
 
 purchase_context.type=online
-    online_store_id -> merchant_online_stores -> online MerchantBranchProfile -> MerchantProfile
+    external_outlet_id -> MerchantOutlet (VIRTUAL) -> MerchantProfile
 ```
 
-The resolved merchant and branch are authoritative BNPL context; clients do not submit them directly. Purchase channel is orthogonal to checkout policy, so POS/online purchases may independently resolve to checkout policy v1, v2, or future versions. The Decision allocation snapshots both the resolved merchant context and original purchase-source identity for audit/idempotency.
+The resolved merchant and outlet are authoritative BNPL context; clients do not submit internal ids directly. Purchase channel is orthogonal to checkout policy, so POS/online purchases may independently resolve to checkout policy v1, v2, or future versions. The Decision allocation snapshots both the resolved merchant context and original purchase-source identity for audit/idempotency.
 
 For approved offers, `decisionuc` also derives a semantic `checkout_action` from the selected policy's contract plan. Clients render confirmation/payment UX from that action instead of knowing policy versions.
 
@@ -293,3 +337,7 @@ missing business implementations.
 | `pkg/core/usecase/outboxpublisheruc/` | Outbox publish orchestration |
 | `pkg/core/usecase/healthcheckuc/` | Health check use case |
 | `pkg/core/mock/` | Mockery-generated test doubles |
+
+## Credit allocation
+
+Credit eligibility is separate from credit authority and account enrollment. See [Credit allocation and requests](credit-allocation.md) for configuration locking, durable requests, and future credit bureau strategy.

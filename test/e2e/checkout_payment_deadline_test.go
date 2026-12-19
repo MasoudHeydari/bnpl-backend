@@ -27,9 +27,10 @@ func TestE2E_CheckoutDeadline_BNPLBeforeFCExpiryBlocksContinuation(t *testing.T)
 	})
 	seed := seedInitialPaymentCheckout(t, h, externalCustomerID)
 
-	_, err := h.CheckoutSession.StartExternal(h.ctx, checkoutsessionuc.StartExternalInput{
-		Token:                seed.Session.PublicToken,
-		EvaluationGeneration: seed.Session.EvaluationGeneration,
+	_, err := h.CheckoutSession.SelectSelection(h.ctx, checkoutsessionuc.SelectSelectionInput{
+		Token:                        seed.Session.PublicToken,
+		CreditKind:                   seed.Session.SelectedCreditKind,
+		ExpectedEvaluationGeneration: seed.Session.EvaluationGeneration,
 	})
 	require.NoError(t, err)
 

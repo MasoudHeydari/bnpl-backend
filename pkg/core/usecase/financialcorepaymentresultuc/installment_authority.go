@@ -108,7 +108,7 @@ func (uc *UseCase) resolveAuthoritativeInstallmentResult(
 
 	switch status.Status {
 	case extcheckoutpayment.RequiresActionPaymentStatus, extcheckoutpayment.ProcessingPaymentStatus:
-		return ProcessInput{}, fmt.Errorf("%s: Financial Core installment payment is still %s", op, status.Status)
+		return ProcessInput{}, fmt.Errorf("%s: %w (%s)", op, ErrPaymentStillInFlight, status.Status)
 
 	case extcheckoutpayment.SucceededPaymentStatus:
 		if status.AmountMinor <= 0 || status.CompletedAt.IsZero() {

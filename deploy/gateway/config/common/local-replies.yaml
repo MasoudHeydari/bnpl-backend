@@ -1,0 +1,91 @@
+mappers:
+  - filter:
+      status_code_filter:
+        comparison:
+          op: EQ
+          value:
+            default_value: 400
+    body_format_override:
+      content_type: application/json
+      json_format:
+        code: gateway.bad_request
+        message: Bad request.
+        status_code: '%RESPONSE_CODE%'
+        request_id: '%REQ(X-REQUEST-ID)%'
+        trace_id: '%REQ(X-TRACE-ID)%'
+        correlation_id: '%REQ(X-CORRELATION-ID)%'
+  - filter:
+      status_code_filter:
+        comparison:
+          op: EQ
+          value:
+            default_value: 401
+    body_format_override:
+      content_type: application/json
+      json_format:
+        code: gateway.unauthorized
+        message: Unauthorized.
+        status_code: '%RESPONSE_CODE%'
+        request_id: '%REQ(X-REQUEST-ID)%'
+        trace_id: '%REQ(X-TRACE-ID)%'
+        correlation_id: '%REQ(X-CORRELATION-ID)%'
+  - filter:
+      status_code_filter:
+        comparison:
+          op: EQ
+          value:
+            default_value: 403
+    body_format_override:
+      content_type: application/json
+      json_format:
+        code: gateway.forbidden
+        message: Forbidden.
+        status_code: '%RESPONSE_CODE%'
+        request_id: '%REQ(X-REQUEST-ID)%'
+        trace_id: '%REQ(X-TRACE-ID)%'
+        correlation_id: '%REQ(X-CORRELATION-ID)%'
+  - filter:
+      status_code_filter:
+        comparison:
+          op: EQ
+          value:
+            default_value: 404
+    body_format_override:
+      content_type: application/json
+      json_format:
+        code: gateway.not_found
+        message: Route not found.
+        status_code: '%RESPONSE_CODE%'
+        request_id: '%REQ(X-REQUEST-ID)%'
+        trace_id: '%REQ(X-TRACE-ID)%'
+        correlation_id: '%REQ(X-CORRELATION-ID)%'
+  - filter:
+      status_code_filter:
+        comparison:
+          op: EQ
+          value:
+            default_value: 503
+    body_format_override:
+      content_type: application/json
+      json_format:
+        code: gateway.upstream_unavailable
+        message: Upstream service unavailable.
+        status_code: '%RESPONSE_CODE%'
+        request_id: '%REQ(X-REQUEST-ID)%'
+        trace_id: '%REQ(X-TRACE-ID)%'
+        correlation_id: '%REQ(X-CORRELATION-ID)%'
+  - filter:
+      status_code_filter:
+        comparison:
+          op: EQ
+          value:
+            default_value: 504
+    body_format_override:
+      content_type: application/json
+      json_format:
+        code: gateway.upstream_timeout
+        message: Upstream service timeout.
+        status_code: '%RESPONSE_CODE%'
+        request_id: '%REQ(X-REQUEST-ID)%'
+        trace_id: '%REQ(X-TRACE-ID)%'
+        correlation_id: '%REQ(X-CORRELATION-ID)%'

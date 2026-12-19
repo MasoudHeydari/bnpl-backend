@@ -7,8 +7,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -117,10 +116,7 @@ func (uc *UseCase) submitPreparedMerchantFunding(
 		externalSubjectID = profile.ExternalSubjectID
 
 		var resolveErr error
-		selected, resolveErr = uc.checkoutPolicies.Resolve(policy.Ref{
-			ID:      decision.PolicyID,
-			Version: decision.PolicyVersion,
-		})
+		selected, resolveErr = uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
 
 		return resolveErr
 	})
@@ -189,6 +185,20 @@ func (uc *UseCase) prepareMerchantFunding(
 			creditAccountQ := uc.creditAccount.Tx(tx)
 			installmentQ := uc.installment.Tx(tx)
 
+			if err := uc.lockPaymentLinkCommitment(ctx, tx, &input); err != nil {
+				return err
+			}
+
+			// Collections and new merchant-funded commitments serialize on
+			// the same legal person before locking the account profile.
+			if err := uc.newCreditUsageGuard.LockCreditOwnerForCheckout(
+				ctx,
+				tx,
+				input.ExternalSubjectID,
+			); err != nil {
+				return fmt.Errorf("%s: lock legal person: %w", op, err)
+			}
+
 			profile, err := profileQ.LockByExternalSubjectID(ctx, input.ExternalSubjectID)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -229,17 +239,6 @@ func (uc *UseCase) prepareMerchantFunding(
 				return existingErr
 			}
 
-			// New credit commitment boundary: existing-contract replay above
-			// remains possible after a collections restriction takes effect.
-			if guardErr := uc.newCreditUsageGuard.AssertNewCreditAllowed(
-				ctx,
-				tx,
-				profile.ID,
-				now,
-			); guardErr != nil {
-				return guardErr
-			}
-
 			decision, err := decisionQ.LockLiveCheckoutDecisionByID(ctx, input.DecisionID, now)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
@@ -252,7 +251,7 @@ func (uc *UseCase) prepareMerchantFunding(
 				return err
 			}
 
-			persistedPolicy, err := uc.checkoutPolicies.Resolve(policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
+			persistedPolicy, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, tx, uc.checkoutPolicies, decision)
 			if err != nil {
 				return fmt.Errorf("%s: resolve persisted policy: %w", op, err)
 			}
@@ -272,14 +271,27 @@ func (uc *UseCase) prepareMerchantFunding(
 				return err
 			}
 
+			// New credit commitment boundary: existing-contract replay above
+			// remains possible after a collections restriction takes effect.
+			if guardErr := uc.newCreditUsageGuard.AssertNewCreditAllowed(
+				ctx,
+				tx,
+				profile.ID,
+				allocation.Currency,
+				now,
+			); guardErr != nil {
+				return guardErr
+			}
+
 			// New first Contract for this Decision is origination.
 			// Existing-Contract replay above must remain possible after
 			// origination is later disabled for the merchant jurisdiction.
-			merchantProfileQ := uc.merchantProfile.Tx(tx)
-			merchant, merchantErr := merchantProfileQ.GetByID(ctx, allocation.MerchantProfileID)
+			merchant, merchantErr := uc.requireMerchantAdmission(ctx, tx, input, allocation)
 			if merchantErr != nil {
 				return merchantErr
 			}
+
+			now = uc.clock.Now().UTC()
 
 			if err = uc.requireOriginationEnabledJurisdiction(op, merchant.Jurisdiction); err != nil {
 				return err
@@ -327,17 +339,14 @@ func (uc *UseCase) prepareMerchantFunding(
 				return cerr.InternalError(fmt.Errorf("%s: policy contract plan requires initial payment instead of merchant funding", op))
 			}
 
-			account, err := lockCheckoutCreditAccount(ctx, creditAccountQ, profile.ID, allocation.Currency, selected.Terms().CreditKind)
+			account, err := lockCheckoutCreditAccount(ctx, creditAccountQ, profile.ID, allocation.Currency, allocation.CreditKind)
 			if err != nil {
 				return err
 			}
 
-			if !account.IsUsableAt(now) {
-				return creditAccountNotUsableForContractError()
-			}
-
-			if account.AvailableAmountMinor() < plan.ActiveExposureAmountMinor {
-				return insufficientCreditForContractError(account.AvailableAmountMinor(), plan.ActiveExposureAmountMinor)
+			now = uc.clock.Now().UTC()
+			if err := validateFinalCheckoutCredit(ctx, creditAccountQ, allocation, account, selected.Terms().CreditKind, now); err != nil {
+				return err
 			}
 
 			contractRow, created, err := contractQ.Create(
@@ -347,7 +356,12 @@ func (uc *UseCase) prepareMerchantFunding(
 				allocation.CustomerID,
 				account.ID,
 				allocation.MerchantProfileID,
-				allocation.MerchantBranchProfileID,
+				allocation.MerchantOutletID,
+				allocation.PurchaseChannel,
+				allocation.CreditKind,
+				allocation.FinancingPlanVersionID,
+				allocation.FinancingPlanCode,
+				allocation.AgreementFreeze(),
 				allocation.Currency,
 				allocation.RequestedAmountMinor,
 				allocation.ApprovedFinancedAmountMinor,
@@ -380,7 +394,22 @@ func (uc *UseCase) prepareMerchantFunding(
 					return reloadErr
 				}
 
+				if !profile.CreditOwnerID.IsZero() {
+					pending, pendingErr := contractQ.GetPaymentPendingByCreditOwnerID(ctx, profile.CreditOwnerID)
+					if pendingErr == nil {
+						return personCreditPurchaseInProgressError(pending.ID)
+					}
+
+					if !cerr.IsCode(pendingErr, cerr.CodeResourceNotFound) {
+						return pendingErr
+					}
+				}
+
 				return cerr.Conflict(fmt.Errorf("%s: another pre-activation contract already occupies the credit account", op))
+			}
+
+			if err = uc.merchantSettlement.FreezeOriginationTx(ctx, tx, contractRow); err != nil {
+				return err
 			}
 
 			affected, err := installmentQ.AttachContractToOfferedByDecisionID(
@@ -520,13 +549,17 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				return err
 			}
 
-			if account.CustomerID != contractRow.CustomerID || account.Currency != contractRow.Currency {
+			if !model.CreditBelongsToContract(account, contractRow) {
 				return cerr.InternalError(fmt.Errorf("%s: contract credit account ownership changed before activation", op))
 			}
 
-			// Trusted-customer activation has no customer checkout payment. Recurring
-			// dues still use the business-timezone civil date of this instant.
-			activationAt := now.In(uc.clock.BusinessLocation())
+			// Activation without a customer checkout payment has no payment step.
+			// Use the original Financial Core instant, not the response or retry time.
+			if err = validateMerchantFundingRecognitionTime(recorded.RecognizedAt, contractRow.CreatedAt); err != nil {
+				return financialCoreCheckoutPaymentUnavailableError(err)
+			}
+
+			activationAt := recorded.RecognizedAt.In(uc.clock.BusinessLocation())
 			installments, err = finalizeOfferedInstallmentDueDatesAtActivation(
 				ctx,
 				installmentQ,
@@ -592,10 +625,14 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				nil,
 				nil,
 				plan.ReceivableAmountMinor,
-				now,
+				recorded.RecognizedAt,
 				now,
 			)
 			if err != nil {
+				return err
+			}
+
+			if err = uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, recorded.RecognizedAt); err != nil {
 				return err
 			}
 
@@ -674,6 +711,10 @@ func (uc *UseCase) loadContract(ctx context.Context, contractID model.ContractID
 
 func financialRecognitionMatches(contractRow model.Contract, recorded merchantEntitlementRecord) bool {
 	if !contractHasFinancialRecognition(contractRow) {
+		return false
+	}
+
+	if !recorded.AlreadyBound && (contractRow.ActivatedAt == nil || !recorded.RecognizedAt.Equal(*contractRow.ActivatedAt)) {
 		return false
 	}
 

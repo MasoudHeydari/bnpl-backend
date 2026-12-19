@@ -30,14 +30,25 @@ func TestE2E_ConfirmSaga_A_HappyPathMerchantFundingCompletes(t *testing.T) {
 	externalCustomerID := newExternalCustomer(t)
 	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: externalCustomerID})
 	seed := seedMerchantFundingCheckout(t, h, externalCustomerID)
+	// Make the simulated recognition instant later than the real wall clock.
+	h.advanceClock(2 * time.Minute)
 
 	out, err := h.CheckoutSession.Confirm(h.ctx, confirmInputForSeed(seed))
+	if err != nil && h.querySession(seed.Session.ID).ConfirmationAttemptID != nil {
+		instance := h.loadSaga(h.findSagaID(seed.Session.ID))
+		if instance.LastError != nil {
+			t.Logf("merchant funding saga persisted error: %s", *instance.LastError)
+		}
+	}
+
 	require.NoError(t, err)
 	require.False(t, out.PaymentRequired, "expected merchant-funding (v2) checkout policy")
 	require.Equal(t, model.VerifyPendingCheckoutSessionStatus, out.Session.Status)
 
 	contractRow := h.queryContractBySession(out.Session)
 	assert.NotNil(t, contractRow.FinancialMerchantEntitlementID)
+	require.NotNil(t, contractRow.ActivatedAt)
+	require.Equal(t, h.clock.Now().UTC().Truncate(time.Microsecond), contractRow.ActivatedAt.UTC())
 }
 
 // Requirement A: crash after confirming claim, before Contract creation — resume completes.

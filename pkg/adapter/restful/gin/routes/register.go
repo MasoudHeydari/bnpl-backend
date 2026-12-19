@@ -3,6 +3,12 @@ package routes
 import (
 	"fmt"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/agreementrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/businesspartnerrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/financingplanrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/policymanagementrs"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
@@ -12,9 +18,15 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/decisionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/installmentpaymentrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantcommercialtermsrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchanteligibilityrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantsettlementrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/paymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/repaymentbatchrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
@@ -24,6 +36,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/healthcheckuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/installmentrepaymentuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantpaymentlinkuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantterminaluc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/repaymentbatchuc"
@@ -41,10 +54,10 @@ import (
 //
 // /api/v1 is split into three authentication surfaces:
 //   - /api/v1/partner authenticates Merchant identity with PartnerTerminalAuth
-//     (X-Terminal-Id and X-API-Key). OfferPreparationMode is owned by the
-//     MerchantBranchProfile and snapshotted onto the CheckoutSession at create.
-//     Gateway-provided SubjectID/Permissions never control Partner Merchant
-//     identity or permissions. The full AuthContext.Attach chain is not applied.
+//     (X-Terminal-Id and X-API-Key). Partner Create derives purchase_channel from
+//     the authenticated terminal (online|pos). Gateway-provided
+//     SubjectID/Permissions never control Partner Merchant identity or
+//     permissions. The full AuthContext.Attach chain is not applied.
 //   - /api/v1/checkout-sessions/:token is the unauthenticated customer checkout
 //     surface (sibling of AuthContext.Attach, not nested under it). The public
 //     checkout token and SMS OTP are the credentials.
@@ -65,6 +78,7 @@ func Register(
 	customerAccountUseCase *customeraccountuc.UseCase,
 	customerCreditUseCase *customercredituc.UseCase,
 	merchantTerminalUseCase *merchantterminaluc.UseCase,
+	merchantPaymentLinkUseCase *merchantpaymentlinkuc.UseCase,
 	opts RegisterOptions,
 	repaymentBatch ...*repaymentbatchuc.UseCase,
 ) error {
@@ -72,6 +86,10 @@ func Register(
 
 	if merchantTerminalUseCase == nil {
 		return fmt.Errorf("%s: merchant terminal use case is required", op)
+	}
+
+	if merchantPaymentLinkUseCase == nil {
+		return fmt.Errorf("%s: merchant payment link use case is required", op)
 	}
 
 	healthrs.Register(router, healthUseCase, opts.Health)
@@ -83,11 +101,14 @@ func Register(
 	checkoutsessionrs.RegisterPartner(partner, checkoutSessionUseCase, opts.CheckoutSession)
 
 	checkoutsessionrs.RegisterCustomerToken(api, checkoutSessionUseCase, opts.CheckoutSession)
+	paymentlinkrs.RegisterPublic(api, merchantPaymentLinkUseCase, opts.PaymentLink)
 
 	authContext := middleware.AuthContext()
 	v1 := api.Group("", authContext.Attach())
 
 	merchantterminalrs.RegisterMerchant(v1, merchantTerminalUseCase, opts.MerchantTerminal)
+	merchantpaymentlinkrs.RegisterMerchant(v1, merchantPaymentLinkUseCase, opts.MerchantPaymentLink)
+	paymentlinkrs.RegisterCustomer(v1, merchantPaymentLinkUseCase, checkoutSessionUseCase, opts.PaymentLink)
 	decisionrs.Register(v1, decisionUseCase, opts.Decision)
 	contractrs.Register(v1, contractUseCase, opts.Contract)
 	merchantrs.Register(v1, merchantUseCase, opts.Merchant)
@@ -101,6 +122,20 @@ func Register(
 
 	customerrs.Register(v1, customerAccountUseCase, opts.Customer)
 	customercreditrs.Register(v1, customerCreditUseCase, opts.CustomerCredit)
+	creditallocationrs.Register(v1, opts.CreditAllocation, opts.CreditAllocationOptions)
+	policymanagementrs.Register(v1, opts.PolicyManagement)
+	financingplanrs.Register(v1, opts.FinancingPlan)
+	businesspartnerrs.Register(
+		v1,
+		opts.BusinessPartnerMembership,
+		opts.BusinessPartner,
+		opts.BusinessPartnerObligation,
+	)
+	merchantparticipationrs.Register(v1, opts.MerchantParticipation)
+	merchanteligibilityrs.Register(v1, opts.MerchantEligibility)
+	merchantcommercialtermsrs.Register(v1, opts.MerchantCommercialTerms)
+	agreementrs.Register(v1, opts.Agreement, opts.MerchantAgreement)
+	merchantsettlementrs.Register(v1, opts.MerchantSettlement)
 
 	return nil
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/repaymentselection"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentselection"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 

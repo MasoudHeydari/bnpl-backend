@@ -8,7 +8,8 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/collections/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections"
+	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -35,7 +36,7 @@ type AssessLateFeesOutput struct {
 
 // AssessLateFees creates one applied late_fee charge per overdue business day
 // for claimed overdue installments. Fees are non-compounding
-// (principal * 167 / 100000). Assessment freezes while a non-terminal payment
+// (principal * contractual rate / 100000). Assessment freezes while a non-terminal payment
 // attempt or repayment-batch claim is active so posted_applier payable
 // snapshots cannot race newly assessed fees.
 //
@@ -131,17 +132,16 @@ func (uc *UseCase) AssessLateFees(ctx context.Context) (AssessLateFeesOutput, er
 							// Late-fee arithmetic is defined on the installment's
 							// governing Collections rule. Unknown historical rules
 							// fail closed rather than adopting Current.
+							var rule collections.ManagedPolicy = collectionsv3.New(loc)
 							if policyID != collectionsv3.PolicyID || policyVersion != collectionsv3.PolicyVersion {
-								return cerr.InternalError(fmt.Errorf(
-									"%s: unsupported collections late-fee rule %s:%s for installment %s",
-									op,
-									policyID,
-									policyVersion,
-									installmentRow.ID,
-								))
+								var resolveErr error
+								rule, resolveErr = uc.managedRuntime.CollectionsTerms(ctx, tx, policyID, policyVersion, loc)
+								if resolveErr != nil {
+									return resolveErr
+								}
 							}
 
-							amount := collectionsv3.LateFeeAmountMinor(installmentRow.PrincipalAmountMinor)
+							amount := rule.LateFee(installmentRow.PrincipalAmountMinor)
 							if amount == 0 {
 								continue
 							}
@@ -153,10 +153,11 @@ func (uc *UseCase) AssessLateFees(ctx context.Context) (AssessLateFeesOutput, er
 								}
 
 								dueAt := dayStart.UTC()
+								rateNumerator, rateDenominator := rule.LateFeeRate()
 								metadata, metaErr := json.Marshal(map[string]any{
 									"business_date":    key,
-									"rate_numerator":   collectionsv3.LateFeeRateNumerator,
-									"rate_denominator": collectionsv3.LateFeeRateDenominator,
+									"rate_numerator":   rateNumerator,
+									"rate_denominator": rateDenominator,
 								})
 								if metaErr != nil {
 									return cerr.InternalError(fmt.Errorf("%s: marshal late fee metadata: %w", op, metaErr))

@@ -1,0 +1,17 @@
+# Synthetic Development replies; no message is sent. The local adapter owns
+# the per-submission receipt ID and duplicate status used for OTP observation.
+version: 1
+services:
+  parstis.notification.submission.v1.NotificationSubmission:
+    methods:
+      SubmitNotification:
+        rules:
+          - match:
+              template_id: bnpl.synthetic_rejected.v1
+            error:
+              code: INVALID_ARGUMENT
+              message: Synthetic template rejection
+        otherwise:
+          response:
+            request_id: simulated-acceptance
+            status: SUBMISSION_STATUS_ACCEPTED

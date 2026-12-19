@@ -8,11 +8,14 @@ import (
 	"strings"
 	"time"
 
-	notificationext "github.com/parstis/bnpl-backend/pkg/adapter/external/notification"
-	notificationgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/grpc"
-	notificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/notification/noop"
+	"google.golang.org/grpc"
+
+	notificationext "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification"
+	notificationgrpc "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification/grpc"
+	notificationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification/noop"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
+	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	extnotification "github.com/parstis/bnpl-backend/pkg/core/external/notification"
 	"github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -21,6 +24,9 @@ import (
 // ExternalNotification configures the Notification Service integration used by
 // hosted external checkout OTP submission.
 type ExternalNotification struct {
+	// Fake selects the descriptor-validated development reply configuration.
+	Fake ExternalFake `yaml:"fake"`
+
 	// Provider selects the Notification Service client implementation.
 	Provider string `yaml:"provider"`
 
@@ -75,13 +81,25 @@ type ExternalNotificationGRPCTLS struct {
 func (c *Config) NewExternalNotificationClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	clk clock.Clock,
+	options ...grpc.DialOption,
 ) (extnotification.Submitter, io.Closer, error) {
-	return c.External.Notification.newClient(breaker, logger)
+	if c.External.Notification.Provider == string(notificationext.FakeProvider) {
+		path, err := c.externalFakePath(c.External.Notification.Fake)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		return newNotificationFake(path, clk)
+	}
+
+	return c.External.Notification.newClient(breaker, logger, options...)
 }
 
 func (e ExternalNotification) newClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	options ...grpc.DialOption,
 ) (extnotification.Submitter, io.Closer, error) {
 	const op = "config.ExternalNotification.newClient"
 
@@ -89,7 +107,7 @@ func (e ExternalNotification) newClient(
 
 	switch provider {
 	case notificationext.GRPCProvider:
-		return e.newGRPCClient(breaker, logger)
+		return e.newGRPCClient(breaker, logger, options...)
 
 	case notificationext.NoopProvider:
 		return notificationnoop.New(), nil, nil
@@ -102,6 +120,7 @@ func (e ExternalNotification) newClient(
 func (e ExternalNotification) newGRPCClient(
 	breaker circuitbreaker.CircuitBreaker,
 	logger log.Logger,
+	options ...grpc.DialOption,
 ) (extnotification.Submitter, io.Closer, error) {
 	const op = "config.ExternalNotification.newGRPCClient"
 
@@ -114,7 +133,7 @@ func (e ExternalNotification) newGRPCClient(
 		CertFile:   e.GRPC.TLS.CertFile,
 		KeyFile:    e.GRPC.TLS.KeyFile,
 		ServerName: e.GRPC.TLS.ServerName,
-	})
+	}, options...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: initialize external notification grpc client: %w", op, err)
 	}
@@ -148,6 +167,9 @@ func (e ExternalNotification) validate(env model.RuntimeEnvironment) error {
 	provider := notificationext.Provider(e.Provider)
 
 	switch provider {
+	case notificationext.FakeProvider:
+		return e.Fake.validate(env)
+
 	case notificationext.NoopProvider:
 		if isProductionMode(env) {
 			return fmt.Errorf("%s: external notification provider \"noop\" is not allowed in production", op)

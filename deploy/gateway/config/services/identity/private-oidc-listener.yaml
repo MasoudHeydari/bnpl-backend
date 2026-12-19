@@ -1,0 +1,9 @@
+# The private OIDC pilot is loopback-only.
+name: private_oidc_edge
+address:
+  socket_address:
+    address: 127.0.0.1
+    port_value: 8081
+filter_chains:
+  - filters:
+      - name: envoy.filters.network.http_connection_manager

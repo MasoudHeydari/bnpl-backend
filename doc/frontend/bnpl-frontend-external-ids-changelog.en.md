@@ -11,10 +11,10 @@ IDs that belong to an **external system** now use an `external_` prefix on the p
 | Before | After | Where |
 | --- | --- | --- |
 | `purchase_context.pos_gps_id` | `purchase_context.external_pos_gps_id` | `POST /checkout-decisions` request/response |
-| `purchase_context.online_store_id` | `purchase_context.external_online_store_id` | same |
+| `purchase_context.online_store_id` | `purchase_context.external_outlet_id` | same |
 | Merchant profile `merchant_id` | `external_merchant_id` | `GET /merchant`, terminal responses |
-| Branch `branch_id` | `external_branch_id` | `GET /merchant/branches` |
-| Partner Create `online_store_id` | `external_online_store_id` | `POST /partner/checkout-sessions` (merchant server, not browser) |
+| Branch `branch_id` | `external_outlet_id` | `GET /merchant/branches` |
+| Partner Create `online_store_id` | `external_outlet_id` | `POST /partner/checkout-sessions` (merchant server, not browser) |
 | Checkout webhook `merchant_id` | `external_merchant_id` | `bnpl.checkout.*.v1` envelopes |
 
 ## Unchanged
@@ -27,8 +27,8 @@ IDs that belong to an **external system** now use an `external_` prefix on the p
 ## Frontend impact
 
 1. **Customer Decision create:** rename `purchase_context` keys. Old names yield `422 VALIDATION_FAILED`.
-2. **Merchant panel:** migrate profile/branch types from `merchant_id` / `branch_id` to `external_merchant_id` / `external_branch_id`.
-3. **Validation errors:** `details.fields` use JSON snake_case keys (e.g. `external_online_store_id`), never Go identifiers.
+2. **Merchant panel:** migrate profile/branch types from `merchant_id` / `branch_id` to `external_merchant_id` / `external_outlet_id`.
+3. **Validation errors:** `details.fields` use JSON snake_case keys (e.g. `external_outlet_id`), never Go identifiers.
 4. **Hosted Checkout UI:** still does not call Partner Create; keep carrying only the `cs_` token.
 
 ## Example (online Decision)
@@ -37,7 +37,7 @@ IDs that belong to an **external system** now use an `external_` prefix on the p
 {
   "purchase_context": {
     "type": "online",
-    "external_online_store_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+    "external_outlet_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id": "ORDER-1001"
   },
   "requested_amount_minor": 150000000,

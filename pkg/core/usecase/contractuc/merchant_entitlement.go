@@ -4,19 +4,26 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
 
 type merchantEntitlementRecord struct {
 	MerchantEntitlementID string
 	ReceivableID          string
 	AlreadyBound          bool
+	RecognizedAt          time.Time
+
+	// Quote is the commission assessed before the Financial Core call. It is
+	// persisted with the settlement plan in the transaction that binds the
+	// entitlement.
+	Quote merchantsettlementuc.ActivationQuote
 }
 
 // EnsureMerchantEntitlement records the economic recognition for an activated
@@ -56,13 +63,22 @@ func (uc *UseCase) EnsureMerchantEntitlement(
 				return bindErr
 			}
 
-			_, bindErr := contractQ.BindReceivableIfAbsent(
+			bound, bindErr := contractQ.BindReceivableIfAbsent(
 				ctx,
 				contractID,
 				recorded.ReceivableID,
 				now,
 			)
-			return bindErr
+			if bindErr != nil {
+				return bindErr
+			}
+
+			var activatedAt time.Time
+			if bound.ActivatedAt != nil {
+				activatedAt = *bound.ActivatedAt
+			}
+
+			return uc.merchantSettlement.RecordActivationTx(ctx, tx, recorded.Quote, activatedAt)
 		})
 	})
 }
@@ -111,7 +127,7 @@ func (uc *UseCase) recordMerchantEntitlement(
 			return err
 		}
 
-		selected, err = uc.checkoutPolicies.Resolve(policy.Ref{ID: decision.PolicyID, Version: decision.PolicyVersion})
+		selected, err = uc.managedRuntime.HistoricalCheckoutForDecision(ctx, conn, uc.checkoutPolicies, decision)
 		if err != nil {
 			return fmt.Errorf("%s: resolve persisted checkout policy: %w", op, err)
 		}
@@ -208,6 +224,19 @@ func (uc *UseCase) recordMerchantEntitlement(
 		return merchantEntitlementRecord{}, cerr.InternalError(fmt.Errorf("%s: merchant payable amount: %w", op, err))
 	}
 
+	// Option A: merchant payable stays gross and the assessed commission is
+	// the merchant transaction fee. The quote fails closed before this call
+	// when a non-zero fee is not enabled for Financial Core.
+	quote, err := uc.merchantSettlement.QuoteActivation(ctx, contractRow)
+	if err != nil {
+		return merchantEntitlementRecord{}, fmt.Errorf("%s: assess merchant commission: %w", op, err)
+	}
+
+	merchantFeeMinor, err := model.AmountMinorInt64(quote.MerchantTransactionFeeAmountMinor())
+	if err != nil {
+		return merchantEntitlementRecord{}, cerr.InternalError(fmt.Errorf("%s: merchant transaction fee: %w", op, err))
+	}
+
 	result, err := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, extcheckoutpayment.RecordMerchantEntitlementInput{
 		SourceType:                        financialSourceType,
 		SourceID:                          contractRow.ID.String(),
@@ -219,7 +248,7 @@ func (uc *UseCase) recordMerchantEntitlement(
 		ReceivableAmountMinor:             receivableMinor,
 		MerchantPayableAmountMinor:        merchantPayableMinor,
 		CollectedCashPaymentIntentID:      collectedCashPaymentIntentID,
-		MerchantTransactionFeeAmountMinor: 0,
+		MerchantTransactionFeeAmountMinor: merchantFeeMinor,
 	})
 	if err != nil {
 		return merchantEntitlementRecord{}, err
@@ -232,14 +261,42 @@ func (uc *UseCase) recordMerchantEntitlement(
 		)
 	}
 
-	// Financial Core (FC target draft) returns only merchant_entitlement_id. Existing-receivable
+	recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
+	if plan.ActivationMode == checkout.ActivationAfterMerchantFunding {
+		err = validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt)
+		if err != nil {
+			return merchantEntitlementRecord{}, financialCoreCheckoutPaymentUnavailableError(
+				extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, err),
+			)
+		}
+	}
+
+	// Financial Core (FC target draft) does not return a separate receivable id. Existing-receivable
 	// collection targets that entitlement; receivable_id is no longer a separate
 	// public response field. Persist the entitlement id in both bindings so
 	// legacy receivable-gated paths remain durable until they are retired.
 	return merchantEntitlementRecord{
 		MerchantEntitlementID: entitlementID,
 		ReceivableID:          entitlementID,
+		RecognizedAt:          recognizedAt,
+		Quote:                 quote,
 	}, nil
+}
+
+// validateMerchantFundingRecognitionTime rejects absent or impossible FC evidence.
+// The provider can recognize an earlier instant than the retry or response time.
+func validateMerchantFundingRecognitionTime(recognizedAt, createdAt time.Time) error {
+	const op = "contractuc.validateMerchantFundingRecognitionTime"
+
+	if recognizedAt.IsZero() {
+		return fmt.Errorf("%s: Financial Core recognition timestamp is missing", op)
+	}
+
+	if !createdAt.IsZero() && recognizedAt.Before(createdAt.Truncate(time.Microsecond)) {
+		return fmt.Errorf("%s: Financial Core recognition predates contract creation", op)
+	}
+
+	return nil
 }
 
 func contractStatusAllowed(status model.ContractStatus, allowed []model.ContractStatus) bool {
@@ -248,6 +305,7 @@ func contractStatusAllowed(status model.ContractStatus, allowed []model.Contract
 			return true
 		}
 	}
+
 	return false
 }
 

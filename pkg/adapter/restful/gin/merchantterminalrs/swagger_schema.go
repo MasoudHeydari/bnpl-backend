@@ -2,6 +2,9 @@ package merchantterminalrs
 
 import "github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
 
+// ProvisionRequestSchema describes the required provision body.
+type ProvisionRequestSchema provisionRequest
+
 // RotateRequestSchema is a schema-only representation of the optional rotate body.
 type RotateRequestSchema rotateRequest
 

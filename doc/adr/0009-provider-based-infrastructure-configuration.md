@@ -62,6 +62,17 @@ Bootstrap (`cmd/bnpl/bootstrap`) calls these factories during `NewInfrastructure
 
 See ADR [0014](0014-health-probes-and-graceful-shutdown.md).
 
+### Amendment (Phase 4 final audit — PDF renderer)
+
+| Concern | Providers | Factory |
+| --- | --- | --- |
+| PDF renderer | `noop`, `gotenberg` | `NewPDFRendererInfrastructure` |
+
+- Nested under `infrastructure.renderer` (not a top-level `infrastructure.gotenberg`)
+- Production rejects `noop`; development may use `noop` (RenderHTML → `PDF_RENDERER_UNAVAILABLE`)
+- Gotenberg settings validated only when provider is `gotenberg`
+- No silent fallback between providers
+
 ## Alternatives Considered
 
 **Separate binaries per integration profile**

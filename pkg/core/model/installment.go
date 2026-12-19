@@ -199,8 +199,8 @@ type Installment struct {
 	// MerchantProfileID identifies the merchant BNPL profile for this installment.
 	MerchantProfileID MerchantProfileID `db:"merchant_profile_id" json:"merchant_profile_id"`
 
-	// MerchantBranchProfileID optionally identifies the branch profile used for checkout.
-	MerchantBranchProfileID *MerchantBranchProfileID `db:"merchant_branch_profile_id" json:"merchant_branch_profile_id,omitempty"`
+	// MerchantOutletID optionally identifies the branch profile used for checkout.
+	MerchantOutletID *MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id,omitempty"`
 
 	// InstallmentOrder is the one-based position of this installment in the schedule.
 	InstallmentOrder int `db:"installment_order" json:"installment_order"`

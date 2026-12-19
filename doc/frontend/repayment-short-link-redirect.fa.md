@@ -97,7 +97,7 @@ Short-link resolver در BNPL
    | مسدود | وجود `payment_block_reason` | دلیل مسدودی را توضیح دهید؛ پرداخت را فعال نکنید |
    | احراز هویت نشده | `401` از API | لاگین و بازگشت به همین صفحه |
 
-5. **شروع پرداخت.** دقیقاً یک مسیر را انتخاب کنید و همان را برای آن UX نگه دارید (بند ۴.۲ و ۴.۳):
+5. **شروع پرداخت.** فعلاً از مسیر عملیاتی تک‌قسط (بند ۴.۲) استفاده کنید. مسیر هدف Batch (بند ۴.۳) قبل از ساخت Batch جدید به قرارداد provisioning مالی FC نیاز دارد:
    - «پرداخت قسط بعدی» با یک تپ: `POST …/pay` فقط برای `data.repayment.next_payable`؛
    - «تسویهٔ همهٔ معوقات در یک پرداخت»: ساخت repayment batch با همهٔ اقساط معوق و سپس start کردن آن.
 
@@ -125,7 +125,7 @@ GET /api/v1/installments?limit=20&after_id=<uuid>&after_due_at=<RFC3339Nano>
         "id": "0a1b2c3d-4e5f-6789-abcd-ef0123456789",
         "contract_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
         "merchant_profile_id": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
-        "merchant_branch_profile_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "merchant_outlet_id": "9f2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
         "installment_order": 2,
         "principal_amount_minor": 25000000,
         "total_amount_minor": 25000000,
@@ -223,7 +223,7 @@ Accept-Language: fa-IR
 
 ### ۴.۳ تسویهٔ چند قسط با هم (repayment batch)
 
-این مسیر را فقط وقتی استفاده کنید که UX محصول «تسویهٔ همهٔ معوقات در یک پرداخت» است. single-pay و batch هر دو قرارداد معتبرند؛ بر اساس UX یکی را انتخاب کنید و برای یک قسط هرگز هر دو را مخلوط نکنید.
+این مسیر برای پرداخت یک یا چند قسط مجاز طراحی شده است. **محدودیت فعلی:** resolver معتبر دستورهای مالی Financial Core هنوز در BNPL متصل نشده است؛ ایجاد Batch جدید با `503` و بدون رزرو اقساط رد می‌شود. تا تکمیل این وابستگی، مسیر پرداخت تک‌قسط را حفظ کنید. در صورت نتیجهٔ نامشخص مالی، پرداخت را از مسیر دیگری تکرار نکنید.
 
 ~~~http
 POST /api/v1/repayment-batches HTTP/1.1
@@ -278,7 +278,7 @@ Originهای مجاز فعلی (طبق کانفیگ Envoy):
 - **Local dev:** `http://localhost:5173`، `http://127.0.0.1:5173`، `http://localhost:3000`، `http://localhost:3333`، `http://127.0.0.1:3000`، `http://localhost:8080`، `https://frontend.bnpl.test:5173` و هر `http://192.168.*` / `https://192.168.*`.
 - **Hamravesh dev:** `https://dev.dlend.ir`، `https://api.dev.dlend.ir` و همان موارد localhost/`192.168.*`.
 
-اگر Origin صفحهٔ شما در این لیست نیست، CORS قبل از اجرای کد شما fail می‌شود. اضافه کردن Origin یک **تغییر زیرساختی** است (فیلد `allow_origin_string_match` در `deploy/gateway/envoy/envoy.yaml` / کانفیگ لوکال)، نه اصلاح فرانت. در کار محلی می‌توانید از proxy سرور dev استفاده کنید تا فراخوانی API same-origin شود.
+اگر Origin صفحهٔ شما در این لیست نیست، CORS قبل از اجرای کد شما fail می‌شود. اضافه کردن Origin یک **تغییر زیرساختی** است (فیلد `allow_origin_string_match` در `deploy/gateway/hamravesh/envoy/envoy.yaml` / کانفیگ لوکال)، نه اصلاح فرانت. در کار محلی می‌توانید از proxy سرور dev استفاده کنید تا فراخوانی API same-origin شود.
 
 موارد لازم از سمت استقرار/ops:
 

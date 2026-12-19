@@ -1,0 +1,30 @@
+# Local development; image is built explicitly by this service Makefile.
+services:
+  envoy:
+    extends:
+      file: logging/compose.yaml
+      service: envoy-logging
+    image: ${ENVOY_LOCAL_IMAGE:?set ENVOY_LOCAL_IMAGE}
+    pull_policy: never
+    container_name: bnpl-envoy
+    restart: unless-stopped
+
+    network_mode: host
+
+    volumes:
+      - ./certs:/etc/envoy/certs:ro
+
+    environment:
+      ENVOY_LOG_LEVEL: ${ENVOY_LOG_LEVEL:-info}
+      GATEWAY_TRUST_PROOF: ${GATEWAY_TRUST_PROOF:?set the Local Gateway proof}
+      PAYMENT_LINK_RESOLVE_PROXY_PROOF: ${PAYMENT_LINK_RESOLVE_PROXY_PROOF:?set the Local BNPL Payment Link resolve proof}
+      IDENTITY_ACCESS_JWT_ISSUER: ${IDENTITY_ACCESS_JWT_ISSUER:-parstis-identity-local}
+      IDENTITY_ACCESS_JWT_AUDIENCE: ${IDENTITY_ACCESS_JWT_AUDIENCE:-parstis-services-local}
+
+    # Envoy image has no wget; TCP to admin port is the portable ready signal.
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9901'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s

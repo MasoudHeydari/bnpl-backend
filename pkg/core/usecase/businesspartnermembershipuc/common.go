@@ -1,0 +1,247 @@
+package businesspartnermembershipuc
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+const (
+	// decisionPolicyID identifies membership lifecycle Decisions.
+	decisionPolicyID = "business-partner-membership"
+
+	// decisionPolicyVersion is the membership lifecycle rule version.
+	decisionPolicyVersion = "v1"
+)
+
+// idempotencyConflict reports a command id reused with different inputs.
+func idempotencyConflict(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeIdempotencyConflict,
+		"error.idempotency_key_conflicts_with_an_existing_request",
+		cause,
+		cerr.Details{
+			Fields: []string{"command_id"},
+			Violations: []cerr.Violation{
+				{
+					Code:       "IDEMPOTENCY_CONFLICT",
+					MessageKey: "error.idempotency_key_conflicts_with_an_existing_request",
+					Fields:     []string{"command_id"},
+				},
+			},
+		},
+	)
+}
+
+// decisionSpec describes a Decision to record.
+type decisionSpec struct {
+	decisionType model.DecisionType
+	targetType   model.DecisionTargetType
+	targetID     uuid.UUID
+	outcome      model.DecisionOutcome
+	reasonCodes  []string
+	actorID      uuid.UUID
+	prior        *model.DecisionID
+	key          string
+	fingerprint  string
+	now          time.Time
+}
+
+// recordDecision persists an immutable admin Decision.
+func recordDecision(
+	ctx context.Context,
+	decisionQ repo.DecisionTxQueryer,
+	spec decisionSpec,
+) (model.Decision, error) {
+	const op = "businesspartnermembershipuc.recordDecision"
+
+	if spec.actorID == uuid.Nil {
+		return model.Decision{}, cerr.InvalidArgument(fmt.Errorf("%s: actor id is required", op))
+	}
+
+	actorID := spec.actorID
+
+	decision, err := decisionQ.Create(
+		ctx,
+		spec.decisionType,
+		spec.targetType,
+		spec.targetID,
+		spec.outcome,
+		spec.reasonCodes,
+		decisionPolicyID,
+		decisionPolicyVersion,
+		model.IRJurisdiction,
+		model.AdminDecisionActorType,
+		&actorID,
+		spec.prior,
+		nil,
+		nil,
+		spec.now,
+		spec.now,
+		spec.key,
+		spec.fingerprint,
+	)
+	if err != nil {
+		return model.Decision{}, fmt.Errorf("%s: create decision: %w", op, err)
+	}
+
+	return decision, nil
+}
+
+// lockedMembership is a membership together with the locked credit scope
+// state of its owner.
+type lockedMembership struct {
+	membership model.BusinessPartnerMembership
+	state      model.CreditOwnerCreditState
+}
+
+// lockMembership locks the credit owner scope fence and then the membership.
+// Locking the owner first serializes every command and purchase of one legal
+// person. The membership must belong to the business partner.
+func (uc *UseCase) lockMembership(
+	ctx context.Context,
+	tx repo.Tx,
+	businessPartnerID model.BusinessPartnerID,
+	membershipID model.BusinessPartnerMembershipID,
+) (lockedMembership, error) {
+	const op = "businesspartnermembershipuc.UseCase.lockMembership"
+
+	if businessPartnerID.IsZero() || membershipID.IsZero() {
+		return lockedMembership{}, cerr.InvalidArgument(
+			fmt.Errorf("%s: business partner id and membership id are required", op),
+		)
+	}
+
+	membershipQ := uc.memberships.Tx(tx)
+	ownerQ := uc.creditOwners.Tx(tx)
+
+	probe, err := membershipQ.GetByID(ctx, membershipID)
+	if err != nil {
+		return lockedMembership{}, fmt.Errorf("%s: load membership: %w", op, err)
+	}
+
+	if probe.BusinessPartnerID != businessPartnerID {
+		return lockedMembership{}, cerr.ResourceNotFound(
+			fmt.Errorf("%s: membership does not belong to the business partner", op),
+		)
+	}
+
+	state, err := ownerQ.LockCreditState(ctx, probe.CreditOwnerID)
+	if err != nil {
+		return lockedMembership{}, fmt.Errorf("%s: lock credit owner: %w", op, err)
+	}
+
+	// Capacity release and check paths use the same partner fence. A hold,
+	// cancellation or release must remain possible for an inactive partner.
+	partnersQ := uc.partners.Tx(tx)
+	if _, err := partnersQ.LockByID(ctx, businessPartnerID); err != nil {
+		return lockedMembership{}, fmt.Errorf("%s: lock business partner: %w", op, err)
+	}
+
+	membership, err := membershipQ.LockByID(ctx, membershipID)
+	if err != nil {
+		return lockedMembership{}, fmt.Errorf("%s: lock membership: %w", op, err)
+	}
+
+	if membership.IsOpen() && (state.OpenMembershipID == nil || *state.OpenMembershipID != membership.ID) {
+		return lockedMembership{}, cerr.InternalError(
+			fmt.Errorf("%s: credit owner scope fence disagrees with the open membership", op),
+		)
+	}
+
+	return lockedMembership{membership: membership, state: state}, nil
+}
+
+// transitionError reports a lifecycle move the membership status forbids.
+func transitionError(
+	op string,
+	from model.BusinessPartnerMembershipStatus,
+	to model.BusinessPartnerMembershipStatus,
+) error {
+	return cerr.Conflict(
+		fmt.Errorf("%s: membership cannot move from %s to %s", op, from, to),
+	)
+}
+
+// openObligationsError reports a command blocked by open obligations.
+func openObligationsError(op string, obligations model.CreditOwnerObligations) error {
+	return cerr.Conflict(
+		fmt.Errorf(
+			"%s: credit owner has open obligations (contracts=%d installments=%d payment_attempts=%d repayment_batches=%d checkout_claims=%d)",
+			op,
+			obligations.OpenContracts,
+			obligations.UnpaidInstallments,
+			obligations.OpenPaymentAttempts,
+			obligations.OpenRepaymentBatches,
+			obligations.UnreleasedCheckoutClaims,
+		),
+	)
+}
+
+// restoreScope persists the credit scope after a membership change.
+func restoreScope(
+	ctx context.Context,
+	ownerQ repo.CreditOwnerTxQueryer,
+	creditOwnerID model.CreditOwnerID,
+	scope *model.CreditScope,
+	openMembershipID *model.BusinessPartnerMembershipID,
+) error {
+	const op = "businesspartnermembershipuc.restoreScope"
+
+	err := ownerQ.SetCreditScope(ctx, creditOwnerID, scope, openMembershipID)
+	if err != nil {
+		return fmt.Errorf("%s: set credit scope: %w", op, err)
+	}
+
+	return nil
+}
+
+// organizationalScope returns a pointer to the organizational scope.
+func organizationalScope() *model.CreditScope {
+	scope := model.OrganizationalCreditScope
+
+	return &scope
+}
+
+// personalScope returns a pointer to the personal scope.
+func personalScope() *model.CreditScope {
+	scope := model.PersonalCreditScope
+
+	return &scope
+}
+
+func requireEligibility(
+	ctx context.Context,
+	memberships repo.BusinessPartnerMembershipTxQueryer,
+	decision model.DecisionID,
+	partner model.BusinessPartnerID,
+	owner model.CreditOwnerID,
+	membership model.BusinessPartnerMembershipID,
+) error {
+	const op = "businesspartnermembershipuc.requireEligibility"
+
+	binding, err := memberships.GetEligibility(ctx, decision)
+	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return fmt.Errorf("%s: load partner membership eligibility: %w", op, err)
+	}
+
+	if err != nil || binding.DecisionID != decision || binding.BusinessPartnerID != partner || binding.CreditOwnerID != owner {
+		return cerr.Conflict(fmt.Errorf("approved eligibility for this credit owner and business partner is required"))
+	}
+
+	if membership.IsZero() {
+		if binding.ConsumedBy != nil {
+			return cerr.Conflict(fmt.Errorf("eligibility approval already consumed"))
+		}
+	} else if binding.ConsumedBy == nil || *binding.ConsumedBy != membership {
+		return cerr.Conflict(fmt.Errorf("eligibility was not consumed by this membership"))
+	}
+
+	return nil
+}

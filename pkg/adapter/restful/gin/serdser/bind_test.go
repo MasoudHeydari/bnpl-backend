@@ -79,7 +79,7 @@ func TestBind_ValidationErrorsUseJSONFieldNames(t *testing.T) {
 	t.Parallel()
 
 	type partnerShapeRequest struct {
-		ExternalOnlineStoreID string `json:"external_online_store_id" binding:"required"`
+		ExternalOutletID string `json:"external_outlet_id" binding:"required"`
 		MerchantOrderID       string `json:"merchant_order_id" binding:"required"`
 	}
 
@@ -94,10 +94,10 @@ func TestBind_ValidationErrorsUseJSONFieldNames(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 
 	assert.Equal(t, StatusCode(cerr.CodeValidationFailed), w.Code)
-	assert.Equal(t, []string{"external_online_store_id"}, resp.Details.Fields)
+	assert.Equal(t, []string{"external_outlet_id"}, resp.Details.Fields)
 	require.Len(t, resp.Details.Violations, 1)
 	assert.Equal(t, "required", resp.Details.Violations[0].Code)
-	assert.Equal(t, []string{"external_online_store_id"}, resp.Details.Violations[0].Fields)
+	assert.Equal(t, []string{"external_outlet_id"}, resp.Details.Violations[0].Fields)
 }
 
 func TestBind_InvalidValidationError(t *testing.T) {
@@ -470,4 +470,27 @@ func TestSerErr_DoesNotLeakFinancialCorePaymentTerms(t *testing.T) {
 	} {
 		assert.NotContains(t, body, term)
 	}
+}
+
+func TestSerErr_RateLimitSetsRetryAfter(t *testing.T) {
+	t.Parallel()
+
+	c, w := newBindContext("", "trace-rate-limit")
+	seconds := 23
+	err := cerr.NewPublic(
+		cerr.CodeTooManyRequests,
+		cerr.DefaultMessageKey(cerr.CodeTooManyRequests),
+		nil,
+		cerr.Details{RetryAfterSeconds: &seconds},
+	)
+	SerErr(c, err)
+
+	require.Equal(t, http.StatusTooManyRequests, w.Code)
+	require.Equal(t, "23", w.Header().Get("Retry-After"))
+
+	var response ErrorResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+	require.NotNil(t, response.Details)
+	require.NotNil(t, response.Details.RetryAfterSeconds)
+	require.Equal(t, seconds, *response.Details.RetryAfterSeconds)
 }

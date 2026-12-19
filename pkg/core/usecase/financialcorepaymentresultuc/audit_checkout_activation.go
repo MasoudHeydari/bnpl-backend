@@ -39,7 +39,7 @@ func buildCheckoutActivationAuditEvent(
 	metadata["decision_id"] = contract.DecisionID.String()
 	metadata["customer_id"] = contract.CustomerID.String()
 	metadata["merchant_profile_id"] = contract.MerchantProfileID.String()
-	putOptionalUUIDPtr(metadata, "merchant_branch_profile_id", contract.MerchantBranchProfileID)
+	putOptionalUUIDPtr(metadata, "merchant_outlet_id", contract.MerchantOutletID)
 	metadata["first_installment_id"] = first.ID.String()
 	metadata["first_installment_status"] = first.Status
 	metadata["payment_attempt_id"] = facts.Attempt.ID.String()

@@ -161,6 +161,9 @@ type Plan struct {
 	ID                 uuid.UUID
 	ExternalCustomerID model.ExternalCustomerID
 	CustomerID         model.CustomerID
+	// Payer optionally identifies who funds the collection. Nil means the
+	// debtor customer (CustomerID) pays for themselves.
+	Payer              *model.PayerRef
 	Currency           model.Currency
 	Items              []Item
 	TotalMinor         uint64
@@ -173,6 +176,12 @@ func (p Plan) Validate() error {
 	const op = "collectionpayment.Plan.Validate"
 	if p.ID == uuid.Nil || p.CustomerID.IsZero() || p.ExternalCustomerID.IsZero() || !p.Currency.IsValid() {
 		return fmt.Errorf("%s: invalid batch or customer identity", op)
+	}
+
+	if p.Payer != nil {
+		if err := p.Payer.Validate(); err != nil {
+			return fmt.Errorf("%s: invalid payer: %w", op, err)
+		}
 	}
 
 	if len(p.Items) == 0 || strings.TrimSpace(p.Description) == "" {

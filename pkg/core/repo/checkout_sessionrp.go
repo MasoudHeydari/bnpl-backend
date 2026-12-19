@@ -2,10 +2,15 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
+
+// ErrPaymentLinkCheckoutCreateConflict marks only a lost Payment Link checkout
+// key or order-identity race. The transaction must roll back before replay.
+var ErrPaymentLinkCheckoutCreateConflict = errors.New("payment link checkout create identity already exists")
 
 // CheckoutSessionQueryer defines read-only checkout session operations.
 //
@@ -44,7 +49,7 @@ type CheckoutSessionQueryer interface {
 	// GetReturnDestination returns the enabled return destination registered under destinationName.
 	GetReturnDestination(
 		ctx context.Context,
-		merchantID model.ExternalMerchantID,
+		outletID model.MerchantOutletID,
 		destinationName string,
 	) (model.MerchantReturnDestination, error)
 }
@@ -94,11 +99,17 @@ type CheckoutSessionTxQueryer interface {
 	// customerPhoneCiphertext and customerPhoneKeyID carry the envelope-encrypted
 	// customer phone of an external partner session. Both are nil together for
 	// internal sessions, which never store a phone.
+	//
+	// purchaseChannel is the trusted channel (derived from the authenticated
+	// terminal for Partner Create). merchantTerminalID is required for pos and
+	// nil for payment_link/internal sessions. preferredCreditKind is the
+	// advisory merchant preference; empty when not communicated.
 	Create(
 		ctx context.Context,
 		merchantProfileID model.MerchantProfileID,
-		merchantBranchProfileID model.MerchantBranchProfileID,
-		onlineStoreID model.ExternalOnlineStoreID,
+		merchantOutletID model.MerchantOutletID,
+		purchaseChannel model.PurchaseChannel,
+		merchantTerminalID *model.MerchantTerminalID,
 		merchantOrderID string,
 		idempotencyKey string,
 		publicToken model.CheckoutSessionToken,
@@ -106,7 +117,7 @@ type CheckoutSessionTxQueryer interface {
 		customerReference string,
 		customerPhoneCiphertext *string,
 		customerPhoneKeyID *string,
-		offerPreparationMode model.OfferPreparationMode,
+		preferredCreditKind model.CreditKind,
 		customerID *model.CustomerID,
 		returnDestination string,
 		returnURL string,
@@ -119,10 +130,32 @@ type CheckoutSessionTxQueryer interface {
 		updatedAt time.Time,
 	) (model.CheckoutSession, error)
 
+	// CreateFromPaymentLink inserts an internal payment_link checkout bound to
+	// a payment-link version and a resolved customer. purchase_channel is always
+	// payment_link; merchant_terminal_id is always NULL. A duplicate checkout
+	// identity wraps ErrPaymentLinkCheckoutCreateConflict.
+	CreateFromPaymentLink(
+		ctx context.Context,
+		merchantProfileID model.MerchantProfileID,
+		merchantOutletID model.MerchantOutletID,
+		paymentLinkID model.MerchantPaymentLinkID,
+		merchantOrderID string,
+		idempotencyKey string,
+		publicToken model.CheckoutSessionToken,
+		customerID model.CustomerID,
+		returnDestination string,
+		returnURL string,
+		requestedAmountMinor uint64,
+		currency model.Currency,
+		expiresAt time.Time,
+		createdAt time.Time,
+		updatedAt time.Time,
+	) (model.CheckoutSession, error)
+
 	// UpdateStatus transitions a checkout session to status for simple lifecycle
 	// moves that do not stamp verification audit columns. Prefer the dedicated
-	// MarkVerifyPending / MarkVerifiedByMerchant / MarkCancellationPending
-	// methods for post-FC verification transitions.
+	// MarkVerifyPending / MarkCompletedByMerchant / MarkCompletedAutomatic /
+	// MarkCancellationPending methods for post-FC completion transitions.
 	UpdateStatus(
 		ctx context.Context,
 		id model.CheckoutSessionID,
@@ -131,8 +164,8 @@ type CheckoutSessionTxQueryer interface {
 	) (model.CheckoutSession, error)
 
 	// MarkVerifyPending records durable FC success and starts the merchant
-	// verification window. Only open/confirming/processing rows match. Rows
-	// already in verify_pending/verified_by_merchant/cancellation_pending are
+	// verification window (online/pos). Only open/confirming/processing rows
+	// match. Rows already in verify_pending/completed/cancellation_pending are
 	// reported as Conflict so callers can treat them as idempotent recognition.
 	MarkVerifyPending(
 		ctx context.Context,
@@ -143,13 +176,23 @@ type CheckoutSessionTxQueryer interface {
 		updatedAt time.Time,
 	) (model.CheckoutSession, error)
 
-	// MarkVerifiedByMerchant accepts merchant Verify while status is
+	// MarkCompletedByMerchant accepts merchant Verify while status is
 	// verify_pending and now is strictly before verification_deadline_at.
-	MarkVerifiedByMerchant(
+	// Sets status=completed, completion_method=merchant_verified.
+	MarkCompletedByMerchant(
 		ctx context.Context,
 		id model.CheckoutSessionID,
 		terminalID model.MerchantTerminalID,
-		verifiedAt time.Time,
+		completedAt time.Time,
+	) (model.CheckoutSession, error)
+
+	// MarkCompletedAutomatic terminalizes a payment_link checkout after durable
+	// FC success without merchant Verify. Sets status=completed,
+	// completion_method=automatic. Matches open/confirming/processing rows.
+	MarkCompletedAutomatic(
+		ctx context.Context,
+		id model.CheckoutSessionID,
+		completedAt time.Time,
 	) (model.CheckoutSession, error)
 
 	// MarkCancellationPending moves due verify_pending rows to
@@ -250,13 +293,14 @@ type CheckoutSessionTxQueryer interface {
 		updatedAt time.Time,
 	) (model.CheckoutSession, error)
 
-	// ReplaceCreditKindAndInvalidateEvaluation persists a first Partner credit-kind
-	// selection or replaces a prior selection under optimistic concurrency.
-	// First selection does not bump evaluation_generation; a genuine replacement
-	// clears decision_id and increments generation exactly once. The row must
-	// still be open, at expectedGeneration, linked to expectedDecisionID, have
-	// contract_id NULL, and have confirmation_attempt_id NULL.
-	ReplaceCreditKindAndInvalidateEvaluation(
+	// ReplaceSelectedCreditKindAndInvalidateEvaluation persists a first
+	// credit-kind selection or replaces a prior selection under optimistic
+	// concurrency. First selection does not bump evaluation_generation; a
+	// genuine replacement clears decision_id and increments generation exactly
+	// once. The row must still be open, at expectedGeneration, linked to
+	// expectedDecisionID, have contract_id NULL, and have
+	// confirmation_attempt_id NULL.
+	ReplaceSelectedCreditKindAndInvalidateEvaluation(
 		ctx context.Context,
 		id model.CheckoutSessionID,
 		kind model.CreditKind,
@@ -265,11 +309,22 @@ type CheckoutSessionTxQueryer interface {
 		updatedAt time.Time,
 	) (model.CheckoutSession, error)
 
-	// UpsertReturnDestination registers or updates a merchant return destination.
+	// SetPreferredCreditKind records or clears (empty kind) the advisory
+	// merchant preference on an open session. It never touches the selected
+	// kind, Decision linkage, or evaluation generation.
+	SetPreferredCreditKind(
+		ctx context.Context,
+		id model.CheckoutSessionID,
+		kind model.CreditKind,
+		updatedAt time.Time,
+	) (model.CheckoutSession, error)
+
+	// UpsertReturnDestination registers or updates an outlet return destination.
 	// A nil enabled preserves the stored value on update and defaults to true on
 	// insert, so omission never silently disables a destination.
 	UpsertReturnDestination(
 		ctx context.Context,
+		outletID model.MerchantOutletID,
 		merchantID model.ExternalMerchantID,
 		destinationName string,
 		returnURL string,
@@ -277,7 +332,7 @@ type CheckoutSessionTxQueryer interface {
 		now time.Time,
 	) (model.MerchantReturnDestination, error)
 
-	// BindCustomer attaches the trusted customer identity to a checkout session
+	// BindCustomer attaches the resolved customer identity to a checkout session
 	// without allowing a conflicting overwrite.
 	BindCustomer(
 		ctx context.Context,

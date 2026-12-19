@@ -17,7 +17,7 @@ func isPlausibleIdempotencyCreateConflict(err error) bool {
 }
 
 func (uc *UseCase) resolveIdempotentDecision(
-	ctx context.Context,
+	ctx context.Context, tx repo.Tx,
 	decisionQ repo.DecisionTxQueryer,
 	allocationQ repo.CheckoutDecisionAllocationTxQueryer,
 	installmentQ repo.InstallmentTxQueryer,
@@ -44,7 +44,7 @@ func (uc *UseCase) resolveIdempotentDecision(
 	}
 
 	output, err := uc.outputFromExistingDecision(
-		ctx,
+		ctx, tx,
 		allocationQ,
 		installmentQ,
 		installmentChargeQ,
@@ -72,7 +72,7 @@ func (uc *UseCase) resolveCheckoutDecisionAfterConflict(
 					installmentQ := uc.installment.Tx(tx)
 					installmentChargeQ := uc.installmentCharge.Tx(tx)
 					resolvedOutput, resolved, resolveErr := uc.resolveIdempotentDecision(
-						ctx,
+						ctx, tx,
 						decisionQ,
 						allocationQ,
 						installmentQ,

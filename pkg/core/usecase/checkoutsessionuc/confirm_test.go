@@ -344,8 +344,8 @@ func TestConfirm_RetryAfterProcessingOrFinancialSuccessReplaysExistingContract(t
 			policyVersion:   "",
 		},
 		{
-			name:            "verified_by_merchant is read-only terminal success",
-			status:          model.VerifiedByMerchantCheckoutSessionStatus,
+			name:            "completed is read-only terminal success",
+			status:          model.CompletedCheckoutSessionStatus,
 			paymentRequired: false,
 			connOnly:        1,
 			txCalls:         1,

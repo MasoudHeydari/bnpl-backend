@@ -6,7 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/defaultnotification/v1"
+	notificationv1 "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/defaultnotification/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -30,7 +30,7 @@ func (uc *UseCase) DefaultNoticeOnTx(ctx context.Context, tx repo.Tx, id model.C
 		}
 
 		installmentQ := uc.installment.Tx(tx)
-		evaluation, e := uc.evaluateObligations(ctx, installmentQ, id, now, false)
+		evaluation, e := uc.evaluateObligations(ctx, tx, installmentQ, id, now, false)
 		return DefaultNoticeEligibility{Reserved: evaluation.IsDefaultEligible || evaluation.HasUnresolvedAdjustment}, e
 	}
 
@@ -41,13 +41,13 @@ func (uc *UseCase) DefaultNoticeOnTx(ctx context.Context, tx repo.Tx, id model.C
 		return result, err
 	}
 
-	policy, err := uc.policies.Resolve(opening.PolicyID, opening.PolicyVersion)
+	policy, err := uc.historicalPolicy(ctx, tx, opening.PolicyID, opening.PolicyVersion)
 	if err != nil {
 		return result, err
 	}
 
 	installmentQ := uc.installment.Tx(tx)
-	evaluation, _, err := uc.evaluateObligationsWithFacts(ctx, installmentQ, id, now, true, policy)
+	evaluation, _, err := uc.evaluateObligationsWithFacts(ctx, tx, installmentQ, id, now, true, policy)
 	if err != nil {
 		return result, err
 	}

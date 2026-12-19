@@ -1,0 +1,4 @@
+IMAGE_VARIABLE := ALLOY_LOCAL_IMAGE
+BASE_VARIABLE := ALLOY_BASE_IMAGE
+BUILD_CONTEXT := .
+include ../../../common/make/service.mk

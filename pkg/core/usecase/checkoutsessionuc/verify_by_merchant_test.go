@@ -19,8 +19,10 @@ func TestVerifyByMerchant_Success(t *testing.T) {
 	terminalID := model.MerchantTerminalID(uuid.New())
 	pending := h.verifyPendingSession(withContract(h.contractID))
 	verifiedAt := h.now.UTC()
+	method := model.MerchantVerifiedCheckoutCompletionMethod
 	verified := pending
-	verified.Status = model.VerifiedByMerchantCheckoutSessionStatus
+	verified.Status = model.CompletedCheckoutSessionStatus
+	verified.CompletionMethod = &method
 	verified.MerchantVerifiedAt = &verifiedAt
 	verified.CompletedAt = &verifiedAt
 	verified.MerchantVerifiedTerminalID = &terminalID
@@ -37,18 +39,19 @@ func TestVerifyByMerchant_Success(t *testing.T) {
 		Status: model.ActiveContractStatus,
 	}, nil).Once()
 	h.sessionTx.EXPECT().
-		MarkVerifiedByMerchant(h.ctx, h.sessionID, terminalID, h.now).
+		MarkCompletedByMerchant(h.ctx, h.sessionID, terminalID, h.now).
 		Return(verified, nil).Once()
-	h.expectLifecycleEvent(verified, checkoutlifecycle.EventTypeVerifiedByMerchant)
+	h.expectLifecycleEvent(verified, checkoutlifecycle.EventTypeCompleted)
 
 	out, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      pending.MerchantOrderID,
 		TerminalID:           terminalID,
 	})
 	require.NoError(t, err)
-	require.Equal(t, model.VerifiedByMerchantCheckoutSessionStatus, out.Status)
+	require.Equal(t, model.CompletedCheckoutSessionStatus, out.Status)
 	require.Equal(t, pending.MerchantOrderID, out.MerchantOrderID)
 	require.True(t, out.VerifiedAt.Equal(verifiedAt))
 }
@@ -59,10 +62,12 @@ func TestVerifyByMerchant_IdempotentReplay(t *testing.T) {
 	h := newHarness(t)
 	terminalID := model.MerchantTerminalID(uuid.New())
 	verifiedAt := h.now.Add(-5 * time.Minute).UTC()
+	method := model.MerchantVerifiedCheckoutCompletionMethod
 	session := h.session(
-		withStatus(model.VerifiedByMerchantCheckoutSessionStatus),
+		withStatus(model.CompletedCheckoutSessionStatus),
 		withContract(h.contractID),
 		func(s *model.CheckoutSession) {
+			s.CompletionMethod = &method
 			s.MerchantVerifiedAt = &verifiedAt
 			s.CompletedAt = &verifiedAt
 			s.MerchantVerifiedTerminalID = &terminalID
@@ -76,16 +81,17 @@ func TestVerifyByMerchant_IdempotentReplay(t *testing.T) {
 		ExternalMerchantID: h.merchantID,
 		Status:             model.ActiveMerchantStatus,
 	}, nil).Once()
-	// No MarkVerifiedByMerchant / lifecycle expectations on replay.
+	// No MarkCompletedByMerchant / lifecycle expectations on replay.
 
 	out, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      session.MerchantOrderID,
 		TerminalID:           terminalID,
 	})
 	require.NoError(t, err)
-	require.Equal(t, model.VerifiedByMerchantCheckoutSessionStatus, out.Status)
+	require.Equal(t, model.CompletedCheckoutSessionStatus, out.Status)
 	require.True(t, out.VerifiedAt.Equal(verifiedAt))
 }
 
@@ -122,6 +128,7 @@ func TestVerifyByMerchant_RejectsAfterDeadline(t *testing.T) {
 	_, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      pending.MerchantOrderID,
 		TerminalID:           terminalID,
 	})
@@ -146,6 +153,7 @@ func TestVerifyByMerchant_RejectsWrongOrderID(t *testing.T) {
 	_, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      "other-order",
 		TerminalID:           terminalID,
 	})
@@ -170,6 +178,7 @@ func TestVerifyByMerchant_ForeignMerchantNotFound(t *testing.T) {
 	_, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      pending.MerchantOrderID,
 		TerminalID:           terminalID,
 	})
@@ -197,6 +206,7 @@ func TestVerifyByMerchant_RejectsProcessing(t *testing.T) {
 	_, err := h.uc.VerifyByMerchant(h.ctx, VerifyByMerchantInput{
 		CheckoutSessionToken: h.publicToken,
 		ExternalMerchantID:   h.merchantID,
+		MerchantOutletID:     h.branchID,
 		MerchantOrderID:      processing.MerchantOrderID,
 		TerminalID:           terminalID,
 	})

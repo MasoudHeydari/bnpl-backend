@@ -1,0 +1,48 @@
+{
+  "initial": "REQUESTED",
+  "callback": {
+    "REQUESTED": [
+      "UNDER_REVIEW",
+      "CHANGES_REQUESTED",
+      "ACCEPTED",
+      "PROVISIONING",
+      "REJECTED"
+    ],
+    "UNDER_REVIEW": [
+      "CHANGES_REQUESTED",
+      "ACCEPTED",
+      "PROVISIONING",
+      "REJECTED"
+    ],
+    "CHANGES_REQUESTED": [
+      "REJECTED"
+    ],
+    "ACCEPTED": [
+      "PROVISIONING",
+      "CHANGES_REQUESTED",
+      "REJECTED"
+    ],
+    "PROVISIONING": [
+      "READY",
+      "CHANGES_REQUESTED",
+      "REJECTED"
+    ],
+    "READY": [
+      "SUSPENDED"
+    ],
+    "SUSPENDED": [
+      "READY"
+    ],
+    "REJECTED": []
+  },
+  "merchant_correction": {
+    "CHANGES_REQUESTED": "REQUESTED",
+    "REQUESTED_at_revision_0": "REQUESTED"
+  },
+  "callback_when_declaration_revision_zero": [
+    "CHANGES_REQUESTED"
+  ],
+  "terminal": [
+    "REJECTED"
+  ]
+}

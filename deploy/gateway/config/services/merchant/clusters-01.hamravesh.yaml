@@ -1,0 +1,15 @@
+- name: merchant_service
+  connect_timeout: 5s
+  type: STRICT_DNS
+  lb_policy: ROUND_ROBIN
+  dns_lookup_family: V4_ONLY
+  load_assignment:
+    cluster_name: merchant_service
+    endpoints:
+      - lb_endpoints:
+          - endpoint:
+              address:
+                socket_address:
+                  # Private Merchant API deployed by merchant.compose.yaml.
+                  address: merchant.parstis-technology-dpay-dev.svc
+                  port_value: 8085

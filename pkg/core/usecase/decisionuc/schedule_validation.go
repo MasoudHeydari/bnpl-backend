@@ -5,7 +5,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 )
 
 // Schedule validation failures below are internal consistency checks on
@@ -202,7 +202,7 @@ func validatePersistedOffer(
 			return cerr.InternalError(fmt.Errorf("%s: persisted installment merchant mismatch", op))
 		}
 
-		if !sameOptionalMerchantBranchProfileID(installment.MerchantBranchProfileID, allocation.MerchantBranchProfileID) {
+		if !sameOptionalMerchantOutletID(installment.MerchantOutletID, allocation.MerchantOutletID) {
 			return cerr.InternalError(fmt.Errorf("%s: persisted installment merchant branch mismatch", op))
 		}
 
@@ -212,6 +212,8 @@ func validatePersistedOffer(
 
 		installmentIDs[installment.ID] = struct{}{}
 	}
+
+	feeByInstallment := make(map[model.InstallmentID]uint64, len(installments))
 
 	for _, charge := range charges {
 		if _, ok := installmentIDs[charge.InstallmentID]; !ok {
@@ -230,6 +232,23 @@ func validatePersistedOffer(
 			(charge.PolicyID != decision.PolicyID || charge.PolicyVersion != decision.PolicyVersion) {
 			return cerr.InternalError(fmt.Errorf("%s: persisted offer charge policy mismatch", op))
 		}
+
+		if charge.ChargeType == model.BNPLFeeInstallmentChargeType {
+			sum, err := model.AddAmountMinor(feeByInstallment[charge.InstallmentID], charge.AmountMinor)
+			if err != nil {
+				return cerr.InternalError(fmt.Errorf("%s: persisted bnpl fee sum: %w", op, err))
+			}
+
+			feeByInstallment[charge.InstallmentID] = sum
+		}
+	}
+
+	// The customer financing fee snapshot on the installment must equal the
+	// bnpl_fee charge rows that carry it into the customer payable amount.
+	for _, installment := range installments {
+		if feeByInstallment[installment.ID] != installment.BaseFeeAmountMinor {
+			return cerr.InternalError(fmt.Errorf("%s: installment base fee does not match bnpl fee charges", op))
+		}
 	}
 
 	hasFirstInstallment := false
@@ -247,7 +266,7 @@ func validatePersistedOffer(
 	return nil
 }
 
-func sameOptionalMerchantBranchProfileID(a, b *model.MerchantBranchProfileID) bool {
+func sameOptionalMerchantOutletID(a, b *model.MerchantOutletID) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}

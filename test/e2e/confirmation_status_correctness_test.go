@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
@@ -84,6 +83,17 @@ func TestE2E_ConfirmationStatus_ReconfirmAfterCompensateBeforeOfferRefresh(t *te
 		ContextID:            confirmInputForSeed(seed).ContextID,
 		EvaluationGeneration: stale.Session.EvaluationGeneration,
 	})
+	if progressErr != nil {
+		current := h.querySession(seed.Session.ID)
+		if current.ConfirmationAttemptID != nil {
+			instance := h.loadSaga(h.findSagaID(seed.Session.ID))
+			t.Logf("reconfirm saga status=%s step=%s", instance.Status, instance.CurrentStep)
+			if instance.LastError != nil {
+				t.Logf("reconfirm saga persisted error: %s", *instance.LastError)
+			}
+		}
+	}
+
 	require.NoError(t, progressErr)
 	require.Equal(t, model.VerifyPendingCheckoutSessionStatus, progressed.Session.Status)
 	require.NotNil(t, progressed.Session.ContractID)
@@ -97,33 +107,8 @@ func TestE2E_ConfirmationStatus_FirstTimeOnStartWithoutDecision(t *testing.T) {
 	externalCustomerID := newExternalCustomer(t)
 	h := newConfirmSagaHarness(t, confirmSagaHarnessOptions{externalCustomerID: externalCustomerID})
 
-	customerID := insertCustomerProfile(t, externalCustomerID, model.ActiveCustomerStatus)
-	insertCreditAccount(t, customerID, 90_000_000)
-	insertCheckoutPolicyV2Assignment(t, externalCustomerID)
-
-	merchantID := model.ExternalMerchantID(uuid.New())
-	onlineStoreID := model.ExternalOnlineStoreID(uuid.New())
-	_, branchProfileID := insertMerchantOnlineStackOnStart(t, merchantID, onlineStoreID, confirmSagaReturnDest)
-	_ = branchProfileID
-
-	out, err := h.CheckoutSession.CreatePartner(h.ctx, checkoutsessionuc.CreatePartnerInput{
-		CheckoutSessionRequest: checkoutsessionuc.CheckoutSessionRequest{
-			ExternalMerchantID:    merchantID,
-			ExternalOnlineStoreID: onlineStoreID,
-			MerchantOrderID:       "order-" + uuid.NewString(),
-			IdempotencyKey:        "idem-" + uuid.NewString(),
-			CustomerReference:     "cust-ref",
-			ReturnDestination:     confirmSagaReturnDest,
-			MerchantState:         "state",
-			RequestedAmountMinor:  confirmSagaTestAmountMinor,
-			Currency:              model.IRRCurrency,
-		},
-		CustomerPhone: "+989121111111",
-	})
-	require.NoError(t, err)
-	require.Nil(t, out.Offer)
-
-	session := h.querySession(out.Session.ID)
+	seed, _ := createMerchantFundingCheckout(t, h, externalCustomerID)
+	session := h.querySession(seed.Session.ID)
 	require.Equal(t, 1, session.EvaluationGeneration)
 	require.Nil(t, session.DecisionID)
 	require.Nil(t, session.ContractID)
@@ -283,56 +268,4 @@ func TestE2E_ConfirmSaga_RetryBudgetAllowsNineExecutions(t *testing.T) {
 	require.Equal(t, 9, final.StepAttemptCount)
 	require.Equal(t, version, final.Version)
 	require.Equal(t, 9, h.fc.callCount(fcCallRecordMerchantEntitlement, ""))
-}
-
-func insertMerchantOnlineStackOnStart(
-	t *testing.T,
-	merchantID model.ExternalMerchantID,
-	onlineStoreID model.ExternalOnlineStoreID,
-	returnDestination string,
-) (model.MerchantProfileID, model.MerchantBranchProfileID) {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	var merchantProfileIDStr string
-	require.NoError(t, testDB.QueryRow(ctx, `
-		INSERT INTO bnpl.merchant_profiles (
-			external_merchant_id, display_name, status, risk_tier, max_tenure_months, jurisdiction,
-			funding_models, settlement_models, currencies, max_amount_minor, max_amount_currency
-		) VALUES (
-			$1, 'e2e-merchant-on-start', 'active', 'low', 12, 'IR',
-			'["platform_funded"]', '["direct"]', '["IRR"]', 2000000000, 'IRR'
-		) RETURNING id
-	`, merchantID).Scan(&merchantProfileIDStr))
-	merchantProfileID := model.MerchantProfileID(uuid.MustParse(merchantProfileIDStr))
-
-	var branchProfileIDStr string
-	require.NoError(t, testDB.QueryRow(ctx, `
-		INSERT INTO bnpl.merchant_branch_profiles (
-			external_merchant_id, external_branch_id, branch_type, status, jurisdiction,
-			funding_models, settlement_models, currencies, offer_preparation_mode
-		) VALUES (
-			$1, $2, 'online', 'active', 'IR',
-			'["platform_funded"]', '["direct"]', '["IRR"]', 'on_start'
-		) RETURNING id
-	`, merchantID, uuid.New()).Scan(&branchProfileIDStr))
-	branchProfileID := model.MerchantBranchProfileID(uuid.MustParse(branchProfileIDStr))
-
-	_, err := testDB.Exec(ctx, `
-		INSERT INTO bnpl.merchant_online_stores (
-			merchant_branch_profile_id, online_store_id, enabled, created_at, updated_at
-		) VALUES ($1, $2, true, now(), now())
-	`, branchProfileID, onlineStoreID)
-	require.NoError(t, err)
-
-	_, err = testDB.Exec(ctx, `
-		INSERT INTO bnpl.merchant_return_destinations (
-			external_merchant_id, destination_name, return_url, enabled, created_at, updated_at
-		) VALUES ($1, $2, 'https://merchant.example/return', true, now(), now())
-	`, merchantID, returnDestination)
-	require.NoError(t, err)
-
-	return merchantProfileID, branchProfileID
 }

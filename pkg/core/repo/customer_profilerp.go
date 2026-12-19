@@ -41,6 +41,10 @@ type CustomerProfileQueryer interface {
 
 // CustomerProfileConnQueryer exposes customer profile operations on a connection.
 type CustomerProfileConnQueryer interface {
+	// MatchesNationalCode checks the immutable legal-person binding without
+	// returning or exposing the stored code.
+	MatchesNationalCode(ctx context.Context, customerID model.CustomerID, nationalCode string) (bool, error)
+
 	// CustomerProfileQueryer provides shared customer profile query operations.
 	CustomerProfileQueryer
 }
@@ -62,6 +66,7 @@ type CustomerProfileTxQueryer interface {
 		status model.CustomerStatus,
 		createdAt time.Time,
 		updatedAt time.Time,
+		nationalCode string,
 	) (model.CustomerProfile, error)
 
 	// EnsureExists inserts a customer profile when missing for the Customer
@@ -79,6 +84,7 @@ type CustomerProfileTxQueryer interface {
 		status model.CustomerStatus,
 		createdAt time.Time,
 		updatedAt time.Time,
+		nationalCode string,
 	) (model.CustomerProfile, bool, error)
 
 	// LockByID returns the customer profile and locks it for state changes

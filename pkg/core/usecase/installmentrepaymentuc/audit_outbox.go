@@ -22,6 +22,7 @@ const (
 type installmentRepaymentAuditFacts struct {
 	ExternalSubjectID model.ExternalSubjectID
 	CustomerID        model.CustomerID
+	Party             repaymentParty
 	Installment       model.Installment
 	Charges           []model.InstallmentCharge
 }
@@ -83,7 +84,6 @@ func buildCreatePaymentAttemptAuditEvent(
 ) (audit.Event, error) {
 	const op = "installmentrepaymentuc.buildCreatePaymentAttemptAuditEvent"
 
-	actorID := facts.ExternalSubjectID.String()
 	reasonCode := paymentAttemptCreatedReasonCode
 
 	chargeIDs := make([]string, 0, len(facts.Charges))
@@ -100,7 +100,6 @@ func buildCreatePaymentAttemptAuditEvent(
 		"contract_id":                   attempt.ContractID.String(),
 		"installment_id":                attempt.InstallmentID.String(),
 		"customer_id":                   facts.CustomerID.String(),
-		"identity_subject_id":           facts.ExternalSubjectID.String(),
 		"decision_id":                   facts.Installment.DecisionID.String(),
 		"installment_order":             facts.Installment.InstallmentOrder,
 		"installment_status":            facts.Installment.Status,
@@ -114,6 +113,21 @@ func buildCreatePaymentAttemptAuditEvent(
 		"installment_charge_count":      len(facts.Charges),
 		"customer_payable_charge_count": customerPayableChargeCount,
 		"installment_charge_ids":        chargeIDs,
+		"payer_type":                    facts.Party.Payer.Type,
+	}
+
+	actorType := audit.CustomerActorType
+	actorID := facts.ExternalSubjectID.String()
+
+	if facts.Party.isBusinessPartner() {
+		actorType = audit.OperatorActorType
+		actorID = facts.Party.ActorSubjectID.String()
+		metadata["actor_subject_id"] = actorID
+		metadata["business_partner_id"] = facts.Party.Link.BusinessPartnerID.String()
+		metadata["business_partner_membership_id"] = facts.Party.Link.MembershipID.String()
+		metadata["business_partner_membership_status"] = facts.Party.Link.MembershipStatus
+	} else {
+		metadata["identity_subject_id"] = actorID
 	}
 
 	event := audit.NewEvent(
@@ -124,7 +138,7 @@ func buildCreatePaymentAttemptAuditEvent(
 		now,
 		audit.EventData{
 			Actor: audit.Actor{
-				Type: audit.CustomerActorType,
+				Type: actorType,
 				ID:   &actorID,
 			},
 			Action: createInstallmentRepaymentAttemptAuditAction,

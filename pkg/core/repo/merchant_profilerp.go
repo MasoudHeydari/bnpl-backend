@@ -8,13 +8,7 @@ import (
 )
 
 // MerchantProfileQueryer defines read-only merchant profile operations.
-//
-// MerchantProductEligibilityQueryer is embedded because production adapters
-// expose credit-product eligibility on the same merchant-profile queryer.
-// Callers that need product authorization type-assert through this surface.
 type MerchantProfileQueryer interface {
-	MerchantProductEligibilityQueryer
-
 	// GetByID returns the merchant profile identified by id.
 	GetByID(
 		ctx context.Context,
@@ -39,28 +33,19 @@ type MerchantProfileTxQueryer interface {
 	// MerchantProfileQueryer provides shared merchant profile query operations.
 	MerchantProfileQueryer
 
-	// MerchantProductEligibilityTxQueryer provides the authorization-scoped
-	// credit product eligibility write used by merchant administration.
-	MerchantProductEligibilityTxQueryer
-
 	// Create stores a new merchant profile inside the current transaction.
 	Create(
 		ctx context.Context,
 		merchantID model.ExternalMerchantID,
 		displayName string,
-		legalName string,
-		logoURL string,
-		supportPhone string,
-		supportEmail string,
 		status model.MerchantStatus,
 		fundingModels []model.FundingModel,
 		settlementModels []model.SettlementModel,
 		currencies []model.Currency,
 		riskTier model.RiskTier,
 		maxAmountMinor uint64,
-		maxAmountCurrency model.Currency,
+		currency model.Currency,
 		maxTenureMonths uint,
-		requiresBranchMode bool,
 		jurisdiction model.Jurisdiction,
 		createdAt time.Time,
 		updatedAt time.Time,
@@ -78,6 +63,19 @@ type MerchantProfileTxQueryer interface {
 		ctx context.Context,
 		merchantID model.ExternalMerchantID,
 	) (model.MerchantProfile, error)
+
+	// ApplyReferenceProjection updates only Merchant-owned facts for a newer
+	// version. A missing subject may be filled by matching same-version facts;
+	// a known subject cannot be overwritten at the same version.
+	ApplyReferenceProjection(
+		ctx context.Context,
+		merchantID model.ExternalMerchantID,
+		contractingSubjectID *model.ExternalSubjectID,
+		displayName string,
+		commercialStatus model.MerchantCommercialStatus,
+		aggregateVersion int64,
+		updatedAt time.Time,
+	) (applied bool, err error)
 }
 
 // MerchantProfile persists BNPL-specific merchant profile records.
@@ -87,4 +85,23 @@ type MerchantProfile interface {
 
 	// Tx binds the repository to a transaction scope.
 	Tx(Tx) MerchantProfileTxQueryer
+}
+
+// MerchantParticipationStatusWriter updates only BNPL-owned participation state.
+// The caller holds the merchant profile lock and records the Decision and receipt.
+type MerchantParticipationStatusWriter interface {
+	ChangeParticipationStatus(context.Context, Tx, model.MerchantProfileID, model.MerchantStatus, time.Time) (model.MerchantProfile, error)
+}
+
+// MerchantCommercialTermsWriter issues an active merchant profile's initial terms.
+// The caller must lock the profile and record the checker Decision in the same transaction.
+type MerchantCommercialTermsWriter interface {
+	ProvisionInitialCommercialTerms(
+		ctx context.Context,
+		tx Tx,
+		profileID model.MerchantProfileID,
+		approvalID model.DecisionID,
+		terms model.MerchantCommercialTerms,
+		at time.Time,
+	) (model.MerchantProfile, error)
 }

@@ -8,7 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/invariants"
-	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/botmessage"
+	adapterbotmessage "github.com/parstis/bnpl-backend/pkg/adapter/external/thirdparty/botmessage"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/messaging/consumers"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/task/jobs"
 	corebotmessage "github.com/parstis/bnpl-backend/pkg/core/external/botmessage"
@@ -176,7 +176,12 @@ func (a *App) RegisterTasks() error {
 		a.UseCases.MerchantTerminal,
 		a.UseCases.RepaymentReminder,
 		a.UseCases.Collections,
-	).WithRepaymentBatch(a.UseCases.RepaymentBatch)
+	).
+		WithRepaymentBatch(a.UseCases.RepaymentBatch).
+		WithCreditRequests(a.UseCases.CustomerCredit, a.Infrastructure.Trace).
+		WithMerchantReference(a.UseCases.MerchantReference).
+		WithMerchantSettlement(a.UseCases.MerchantSettlement, a.Infrastructure.Trace).
+		WithMerchantPaymentLink(a.UseCases.MerchantPaymentLink)
 
 	for _, entry := range taskDefinitions {
 		newTask := coretask.Task{

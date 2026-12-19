@@ -44,7 +44,7 @@ type CancelOutput struct {
 	Contract model.Contract
 }
 
-// Cancel starts cancellation for an active contract (active → canceling).
+// Cancel replays existing cancellations, or starts one only when initiation is allowed.
 //
 // The local canceling transition, Saga creation, forward-step completion, and
 // audit record are committed atomically. After commit, the request path
@@ -122,6 +122,15 @@ func (uc *UseCase) Cancel(
 
 					switch contractRow.Status {
 					case model.ActiveContractStatus:
+						// TODO: Cancellation is deferred. Finalize the Financial Core
+						// cancellation and entitlement reversal contracts and review
+						// settlement, commission, refund, recovery, and credit exposure
+						// before enabling it. Never release credit or change obligations
+						// without an authoritative Financial Core result.
+						if !uc.CancellationSaga.AllowInitiation {
+							return cerr.ServiceUnavailable(nil)
+						}
+
 						if err := contractRow.Status.ValidateTransitionTo(
 							model.CancelingContractStatus,
 						); err != nil {

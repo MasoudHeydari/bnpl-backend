@@ -9,6 +9,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	extinstallmentpayment "github.com/parstis/bnpl-backend/pkg/core/external/installmentpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -22,6 +23,36 @@ const (
 func financialCoreSourceVersionPtr() *int64 {
 	v := int64(1)
 	return &v
+}
+
+// validateFinancialCoreRepaymentPayer refuses a business partner payer before
+// any Financial Core call. The session below always names the debtor customer
+// as payer, so an organizational payer must never reach it: that would
+// silently turn a partner payment into a customer payment.
+//
+// CreatePaymentAttempt runs this before persisting a new attempt, so a refused
+// partner payment writes nothing and never blocks the debtor's own repayment.
+// The second check before the session call protects replays of attempts
+// created before that guard existed.
+func validateFinancialCoreRepaymentPayer(input CreatePaymentAttemptInput) error {
+	const op = "installmentrepaymentuc.validateFinancialCoreRepaymentPayer"
+
+	if !isBusinessPartnerRepayment(input) {
+		return nil
+	}
+
+	err := extinstallmentpayment.ValidateFinancialCoreRepaymentPayer(*input.Payer)
+	if errors.Is(err, extinstallmentpayment.ErrBusinessPartnerPayerNotSupported) {
+		return financialCoreBusinessPartnerPayerNotReadyError(err)
+	}
+
+	if err != nil {
+		return payerRefInvalidError()
+	}
+
+	return financialCoreBusinessPartnerPayerNotReadyError(
+		fmt.Errorf("%s: organizational payer is not mapped to a financial core payer party", op),
+	)
 }
 
 // ensureFinancialCoreInstallmentPayment creates or recovers the FC collection
@@ -44,6 +75,10 @@ func (uc *UseCase) ensureFinancialCoreInstallmentPayment(
 			fmt.Errorf("%s: payment attempt state %q cannot create a Financial Core session", op, attempt.State),
 			map[string]any{"payment_attempt_id": attempt.ID, "state": attempt.State},
 		)
+	}
+
+	if err := validateFinancialCoreRepaymentPayer(input); err != nil {
+		return model.PaymentAttempt{}, err
 	}
 
 	// Existing attempts created before all request metadata was persisted are
@@ -135,6 +170,10 @@ func (uc *UseCase) ensureFinancialCoreInstallmentPayment(
 	})
 	if err != nil {
 		return model.PaymentAttempt{}, err
+	}
+
+	if input.Payer != nil && (input.Payer.CustomerID == nil || *input.Payer.CustomerID != customer.ID) {
+		return model.PaymentAttempt{}, payerRefInvalidError()
 	}
 
 	amountMinor, err := model.AmountMinorInt64(attempt.AmountMinor)

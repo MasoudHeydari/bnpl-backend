@@ -2,13 +2,11 @@ package customercreditrs
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
-	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -26,11 +24,6 @@ func toAssignInitialLimitInput(c *gin.Context) (customercredituc.AssignInitialLi
 		return customercredituc.AssignInitialLimitInput{}, false
 	}
 
-	mobile, ok := authMobileNumber(c, op)
-	if !ok {
-		return customercredituc.AssignInitialLimitInput{}, false
-	}
-
 	kind := model.CreditKind(c.Query("credit_kind"))
 	if !model.EffectiveCreditKind(kind).IsValid() {
 		serdser.SerValidationErr(c, "credit_kind", "validation.credit_kind_invalid")
@@ -39,63 +32,8 @@ func toAssignInitialLimitInput(c *gin.Context) (customercredituc.AssignInitialLi
 
 	return customercredituc.AssignInitialLimitInput{
 		SubjectID:  authCtx.SubjectID,
-		MobileE164: mobile,
 		CreditKind: kind,
 	}, true
-}
-
-func authMobileNumber(c *gin.Context, op string) (string, bool) {
-	values := c.Request.Header.Values(header.AuthMobileNumber)
-	if len(values) == 0 {
-		serdser.SerErr(c, cerr.NewPublic(
-			cerr.CodeInvalidArgument,
-			"error.auth_mobile_number_required",
-			fmt.Errorf("%s: %s is required", op, header.AuthMobileNumber),
-			cerr.Details{
-				Fields: []string{header.AuthMobileNumber},
-				Violations: []cerr.Violation{
-					{
-						Code:       "REQUIRED",
-						MessageKey: "error.auth_mobile_number_required",
-						Fields:     []string{header.AuthMobileNumber},
-					},
-				},
-			},
-		))
-
-		return "", false
-	}
-
-	if len(values) > 1 {
-		serdser.SerErr(c, cerr.Unauthorized(
-			fmt.Errorf("%s: %s must appear exactly once", op, header.AuthMobileNumber),
-		))
-
-		return "", false
-	}
-
-	mobile := strings.TrimSpace(values[0])
-	if mobile == "" {
-		serdser.SerErr(c, cerr.NewPublic(
-			cerr.CodeInvalidArgument,
-			"error.auth_mobile_number_required",
-			fmt.Errorf("%s: %s is empty", op, header.AuthMobileNumber),
-			cerr.Details{
-				Fields: []string{header.AuthMobileNumber},
-				Violations: []cerr.Violation{
-					{
-						Code:       "REQUIRED",
-						MessageKey: "error.auth_mobile_number_required",
-						Fields:     []string{header.AuthMobileNumber},
-					},
-				},
-			},
-		))
-
-		return "", false
-	}
-
-	return mobile, true
 }
 
 type decisionResponse struct {
@@ -121,7 +59,8 @@ type creditLimitResponse struct {
 
 type assignInitialLimitResponse struct {
 	Result              customercredituc.AssignInitialLimitResult `json:"result" example:"created"`
-	CreditLimitDecision decisionResponse                          `json:"credit_limit_decision"`
+	CreditLimitDecision *decisionResponse                         `json:"credit_limit_decision,omitempty"`
+	CreditRequest       *model.CreditRequestSummary               `json:"credit_request,omitempty"`
 	CreditLimit         *creditLimitResponse                      `json:"credit_limit,omitempty"`
 }
 
@@ -134,11 +73,10 @@ func toAssignInitialLimitResponse(output customercredituc.AssignInitialLimitOutp
 	}
 
 	resp := assignInitialLimitResponse{
-		Result: output.Result,
-		CreditLimitDecision: decisionResponse{
-			Outcome:     mapCreditLimitDecisionOutcome(decision.Outcome),
-			ReasonCodes: reasonCodes,
-		},
+		Result: output.Result, CreditRequest: output.CreditRequest,
+	}
+	if decision.Outcome != "" {
+		resp.CreditLimitDecision = &decisionResponse{Outcome: mapCreditLimitDecisionOutcome(decision.Outcome), ReasonCodes: reasonCodes}
 	}
 
 	if output.CreditLimit == nil {

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/checkoutorigin"
+	checkoutorigin "github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/checkoutorigin"
 )
 
 func mustCheckoutSessionToken(t *testing.T, raw string) model.CheckoutSessionToken {

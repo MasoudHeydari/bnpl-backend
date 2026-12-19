@@ -38,14 +38,14 @@ func TestAuthContext_Attach_ValidHeaders(t *testing.T) {
 		require.Equal(t, tenantID, authCtx.TenantID)
 		require.Equal(t, contextID, authCtx.ContextID)
 		require.Equal(t, []string{
-			permission.DecisionsCreateSelf.Code,
+			permission.DecisionsReadSelf.Code,
 			permission.PaymentsStartSelf.Code,
 		}, authCtx.Permissions)
 
 		authCtx.Permissions[0] = "mutated"
 		again, ok := permission.FromContext(c.Request.Context())
 		require.True(t, ok)
-		require.Equal(t, permission.DecisionsCreateSelf.Code, again.Permissions[0])
+		require.Equal(t, permission.DecisionsReadSelf.Code, again.Permissions[0])
 
 		c.Status(http.StatusNoContent)
 	})
@@ -56,7 +56,7 @@ func TestAuthContext_Attach_ValidHeaders(t *testing.T) {
 	req.Header.Set(header.AuthContextID, contextID.String())
 	req.Header.Set(
 		header.AuthPermissions,
-		" "+permission.DecisionsCreateSelf.Code+" , "+permission.PaymentsStartSelf.Code+" , "+permission.DecisionsCreateSelf.Code+" ",
+		" "+permission.DecisionsReadSelf.Code+" , "+permission.PaymentsStartSelf.Code+" , "+permission.DecisionsReadSelf.Code+" ",
 	)
 	recorder := httptest.NewRecorder()
 	engine.ServeHTTP(recorder, req)
@@ -214,7 +214,7 @@ func TestAuthContext_RequireAny_BeforeHandler(t *testing.T) {
 	handlerCalled := false
 	engine.GET(
 		"/checkout",
-		authMW.RequireAny(permission.DecisionsCreateSelf),
+		authMW.RequireAny(permission.DecisionsReadSelf),
 		func(c *gin.Context) {
 			handlerCalled = true
 			c.Status(http.StatusNoContent)
@@ -224,7 +224,7 @@ func TestAuthContext_RequireAny_BeforeHandler(t *testing.T) {
 	t.Run("allowed", func(t *testing.T) {
 		handlerCalled = false
 		req := httptest.NewRequest(http.MethodGet, "/checkout", nil)
-		setAuthHeaders(req, permission.DecisionsCreateSelf.Code)
+		setAuthHeaders(req, permission.DecisionsReadSelf.Code)
 		recorder := httptest.NewRecorder()
 		engine.ServeHTTP(recorder, req)
 		require.Equal(t, http.StatusNoContent, recorder.Code)

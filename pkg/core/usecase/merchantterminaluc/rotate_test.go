@@ -11,7 +11,7 @@ import (
 )
 
 func rotateInput(h *harness, key string, grace *time.Duration) RotateInput {
-	return RotateInput{ExternalMerchantID: h.merchantID, GracePeriod: grace, IdempotencyKey: key}
+	return RotateInput{ExternalMerchantID: h.merchantID, ExternalOutletID: h.outletID, GracePeriod: grace, IdempotencyKey: key}
 }
 
 func TestRotateCreatesNextVersionAndRetiresPrevious(t *testing.T) {

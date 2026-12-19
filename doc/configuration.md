@@ -92,7 +92,7 @@ external:
 | `versions.database` | Yes | **Yes** | Same rules as config version |
 | `infrastructure.trace` | Yes (empty) | Yes (always ULID; no sub-options) | — |
 
-Current supported versions in binary: **config 0.3.0** / **database 0.2.0**.
+Current supported versions in binary: **config 0.4.0** / **database 0.2.0**.
 
 ### Domain capabilities
 
@@ -176,7 +176,7 @@ Defaults below match `.env.example`. Override per environment as needed.
 
 | Setting | Env var(s) | Provider values | Default | Wired |
 | --- | --- | --- | --- | --- |
-| Logger | `LOG_PROVIDER`, `LOG_LEVEL`, `LOG_FORMAT` | `noop`, `slog` | `slog` / `info` / `json` | **Yes** |
+| Logger | `LOG_PROVIDER`, `LOG_LEVEL`, `LOG_FORMAT`, `LOG_PRETTY_PRINT`, `LOG_FILE` | `noop`, `slog` | `slog` / `info` / `json` / `false` | **Yes** |
 | Outbound HTTP client | `HTTP_CLIENT_*` | `noop`, `standard` | `standard` | **Yes** (shared default profile; noop forbidden in production) |
 | Cache | `CACHE_PROVIDER`, `CACHE_REDIS_*` | `noop`, `redis` | `noop` | **Yes** |
 | Messaging | `MESSAGING_PROVIDER`, `KAFKA_*` | `noop`, `kafka` | `noop` | **Yes** (publisher + subscriber constructed) |
@@ -296,6 +296,8 @@ Readiness dependency checks are configured as a YAML list at `infrastructure.hea
 | `LOG_PROVIDER` | env | Yes | `slog` | Yes | `noop` discards logs |
 | `LOG_LEVEL` | env | When slog | `info` | Yes | `debug`, `info`, `warn`, `error` |
 | `LOG_FORMAT` | env | When slog | `json` | Yes | `json` or `text` |
+| `LOG_PRETTY_PRINT` | env | When slog | `false` | Yes | Independent of level; JSON indent+ANSI on stdout only; ignored for text; `LOG_FILE` stays compact |
+| `LOG_FILE` | env | No | empty | Yes | Optional dual-write path; always compact JSON when format=json |
 
 ### Outbound HTTP/HTTPS client
 
@@ -472,7 +474,7 @@ There is no `external.webhook_dispatcher` configuration. Merchant fulfillment us
 | `EXTERNAL_CUSTOMER_GRPC_TLS_SERVER_NAME` | env | When grpc TLS | `customer-service` | TLS hostname override when dialing by IP |
 | `EXTERNAL_CUSTOMER_GRPC_INSECURE` | env | When grpc | `true` | Local development only; must be `false` in production |
 
-Identity owns `ResolveSubjectByMobile` only (merchant-asserted phone → subject). It does not submit notifications or SMS.
+Authenticated credit and Payment Link use Customer Reference `ResolveCustomerBySubject` with the verified gateway Subject. Hosted checkout still uses Customer Reference `ResolveCustomerByMobile` for the merchant-asserted phone; the existing OTP boundary is unchanged.
 
 ### External Notification Service
 
@@ -493,7 +495,7 @@ Notification owns durable `SubmitNotification` acceptance for customer token che
 
 ### Checkout session OTP
 
-Code length, lifetime (2m), wrong-code attempt budget (5), send cooldown (60s), and sends per checkout (3) are immutable security policy (`pkg/core/policy/otp`, `V1`). They are deliberately **not** configurable; the retired `CHECKOUT_SESSION_OTP_TTL` and `CHECKOUT_SESSION_OTP_MAX_ATTEMPTS` keys are ignored if still set in the environment.
+Code length, lifetime (2m), wrong-code attempt budget (5), send cooldown (60s), and sends per checkout (3) are immutable security policy (`pkg/core/policy/staticpolicy/otp`, `V1`). They are deliberately **not** configurable; the retired `CHECKOUT_SESSION_OTP_TTL` and `CHECKOUT_SESSION_OTP_MAX_ATTEMPTS` keys are ignored if still set in the environment.
 
 | Key | Source | Required | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -519,3 +521,15 @@ Fingerprint algorithm selection is **not** configurable. Bootstrap wires the SHA
 - [operations.md](operations.md) — local setup
 - ADR [0003](adr/0003-env-expanded-yaml-config.md)
 - ADR [0009](adr/0009-provider-based-infrastructure-configuration.md)
+
+## Credit allocation
+
+For credit request background processing, copy `TASK_CREDIT_REQUEST_PROCESSING_*` from `.env.example`. In a composite runtime explicitly choose `inprocess` or `temporal` in `TASK_CREDIT_REQUEST_PROCESSING_EXECUTION`; standalone runtimes require an empty execution setting. See [Credit allocation](credit-allocation.md).
+
+### Credit eligibility import
+
+`CREDIT_ELIGIBILITY_IMPORT_MAX_ITEMS` defaults to 1000 and `CREDIT_ELIGIBILITY_IMPORT_MAX_BODY_BYTES` defaults to 2097152. Both bound the JSON import endpoint; missing or zero uses the default, negative values fail configuration validation.
+
+### Development-only external fixtures
+
+See [Local external provider simulation](development/external-fake-providers.md) for opt-in fixture paths, controls, and provider limitations. Existing development and deployment values are not changed by the example.

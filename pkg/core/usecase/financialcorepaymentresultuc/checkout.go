@@ -53,20 +53,6 @@ func (uc *UseCase) processSucceededCheckoutPaymentResult(
 		)
 	}
 
-	if err := validateSucceededCheckoutPaymentMetadata(activateInput); err != nil {
-		return uc.persistCheckoutPaymentReconciliation(
-			ctx,
-			inboxQ,
-			outboxQ,
-			inboxRow.ID,
-			input,
-			ack,
-			model.PaymentReferenceMismatchPaymentReconciliationReason,
-			now,
-			output,
-		)
-	}
-
 	contractID, err := resolveContractID(activateInput)
 	if err != nil {
 		return uc.persistCheckoutPaymentReconciliation(
@@ -140,6 +126,47 @@ func (uc *UseCase) processSucceededCheckoutPaymentResult(
 	}
 
 	ack.Attempt = &attempt
+
+	// Recheck the read-only authority snapshot against the locked Contract and
+	// PaymentAttempt. A concurrent retry must not bind a stale session.
+	identity, identityErr := resolveCheckoutPaymentIdentity(input, attempt, contractRow)
+	if identityErr != nil {
+		// Preserve the original event in the Inbox, but do not copy any
+		// conflicting provider-attempt identifier into the locked aggregate.
+		input.PaymentAttemptID = ""
+
+		return uc.persistCheckoutAttemptReconciliation(
+			ctx,
+			inboxQ,
+			outboxQ,
+			paymentAttemptQ,
+			inboxRow.ID,
+			input,
+			ack,
+			model.PaymentReferenceMismatchPaymentReconciliationReason,
+			now,
+			output,
+		)
+	}
+
+	input.applyCheckoutIdentity(identity)
+	activateInput.InvoiceID = identity.invoice
+	activateInput.PaymentSessionID = identity.session
+	activateInput.FinancialPaymentAttemptID = optionalProviderAttemptID(identity.attempt)
+	if err := validateSucceededCheckoutPaymentMetadata(activateInput); err != nil {
+		return uc.persistCheckoutAttemptReconciliation(
+			ctx,
+			inboxQ,
+			outboxQ,
+			paymentAttemptQ,
+			inboxRow.ID,
+			input,
+			ack,
+			model.PaymentReferenceMismatchPaymentReconciliationReason,
+			now,
+			output,
+		)
+	}
 
 	if err := validateResultTargetsAttempt(attempt, input, purpose); err != nil ||
 		attempt.ContractID != contractID ||

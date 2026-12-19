@@ -5,6 +5,7 @@ package parstis.financial.merchantentitlement.v1;
 option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/merchantentitlement/v1;merchantentitlementv1";
 
 import "financial/common/v1/common.proto";
+import "google/protobuf/timestamp.proto";
 
 // Generic Merchant Entitlement financial boundary.
 //
@@ -45,6 +46,8 @@ message RecordMerchantEntitlementRequest {
 message RecordMerchantEntitlementResponse {
   string merchant_entitlement_id = 1;
   bool reused_idempotent_result = 2;
+  // The issuer supplies the first recognition instant; every replay returns it unchanged.
+  google.protobuf.Timestamp recognized_at = 3;
 }
 
 // Capability-specific reversal economics. This intentionally remains separate

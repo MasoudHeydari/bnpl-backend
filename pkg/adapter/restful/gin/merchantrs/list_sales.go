@@ -12,7 +12,8 @@ import (
 // ListSales handles GET /api/v1/merchant/sales.
 //
 //	@Summary		List merchant sales
-//	@Description	Returns active BNPL sales (contracts with status=active) for the authenticated merchant.
+//	@Description	Returns successfully completed BNPL sales for the authenticated merchant within current outlet scope.
+//	@Description	Status reflects current contract servicing; checkout_completed_at and completion_method describe the historical sale.
 //	@Description	x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
 //	@Description	Newest sales first (created_at DESC, id DESC). Empty list is 200, not 404.
 //	@Description	Supports both keyset and page-number pagination via pagination=keyset|page (default keyset).
@@ -21,13 +22,14 @@ import (
 //	@Tags			Merchant Sales
 //	@Produce		json
 //	@Param			x-auth-subject-id	header		string					true	"Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)"	format(uuid)
-//	@Param			x-auth-tenant-id	header		string					true	"Authenticated tenant UUID"																				format(uuid)
-//	@Param			x-auth-context-id	header		string					true	"Authenticated business-context UUID"																	format(uuid)
-//	@Param			x-auth-permissions	header		string					true	"Comma-separated gateway permissions"																	example(bnpl:contracts:read:merchant)
+//	@Param			x-auth-tenant-id	header		string					true	"Authenticated tenant UUID"																						format(uuid)
+//	@Param			x-auth-context-id	header		string					true	"Authenticated business-context UUID"																			format(uuid)
+//	@Param			x-auth-permissions	header		string					true	"Comma-separated gateway permissions"																			example(bnpl:contracts:read:merchant)
 //	@Param			X-Trace-Id			header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id		header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id	header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			pagination			query		string					false	"Pagination mode"												Enums(keyset,page)	default(keyset)
+//	@Param			purchase_channel	query		string					false	"Optional purchase-channel filter (e.g. payment_link)"			Enums(online,pos,payment_link)
 //	@Param			limit				query		int						false	"Page size (default 20, max 100)"								minimum(1)			maximum(100)
 //	@Param			after_id			query		string					false	"Keyset cursor: last sale id from previous page (keyset mode)"	format(uuid)
 //	@Param			after_created_at	query		string					false	"Keyset cursor: last sale created_at (RFC3339Nano) from previous page (keyset mode)"

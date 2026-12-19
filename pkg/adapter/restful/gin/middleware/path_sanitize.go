@@ -10,26 +10,39 @@ import (
 // segment (cs_ + 64 lowercase hex) embedded in an HTTP path.
 var checkoutPublicTokenPathPattern = regexp.MustCompile(`/cs_[0-9a-f]{64}(/|$)`)
 
-// SanitizeHTTPPathForLog redacts checkout public tokens from diagnostic path
-// values so development request logs and 5xx error logs do not retain full
-// cs_<64 hex> locators. Route templates from c.FullPath() need no redaction.
+// paymentLinkPublicTokenPathPattern matches an opaque merchant payment-link
+// public token segment (mpl_ + 43-char unpadded base64url of 32 bytes).
+var paymentLinkPublicTokenPathPattern = regexp.MustCompile(`/mpl_[A-Za-z0-9_-]{43}(/|$)`)
+
+// SanitizeHTTPPathForLog redacts public checkout and payment-link tokens from
+// diagnostic path values so development request logs and 5xx error logs do not
+// retain full cs_<64 hex> or mpl_<base64url> locators. Route templates from
+// c.FullPath() need no redaction.
 func SanitizeHTTPPathForLog(path string) string {
 	if path == "" {
 		return path
 	}
 
-	return checkoutPublicTokenPathPattern.ReplaceAllStringFunc(path, func(match string) string {
+	path = redactPathToken(path, checkoutPublicTokenPathPattern, "cs_[REDACTED]")
+	path = redactPathToken(path, paymentLinkPublicTokenPathPattern, "mpl_[REDACTED]")
+
+	return path
+}
+
+func redactPathToken(path string, pattern *regexp.Regexp, marker string) string {
+	return pattern.ReplaceAllStringFunc(path, func(match string) string {
 		if len(match) > 0 && match[len(match)-1] == '/' {
-			return "/cs_[REDACTED]/"
+			return "/" + marker + "/"
 		}
 
-		return "/cs_[REDACTED]"
+		return "/" + marker
 	})
 }
 
-// SanitizeHTTPRefererForLog redacts checkout public tokens from a Referer URL
-// while preserving a usable origin/path shape for diagnostics. Unparseable
-// values fall back to path-only sanitization so a raw cs_ token cannot leak.
+// SanitizeHTTPRefererForLog redacts public checkout and payment-link tokens from
+// a Referer URL while preserving a usable origin/path shape for diagnostics.
+// Unparseable values fall back to path-only sanitization so a raw cs_/mpl_
+// token cannot leak.
 func SanitizeHTTPRefererForLog(referer string) string {
 	if referer == "" {
 		return referer

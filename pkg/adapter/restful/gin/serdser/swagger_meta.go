@@ -9,7 +9,7 @@ type SuccessMetaNoPagination struct {
 	Message       string  `json:"message" example:"Checkout decision created." i18n:"localized"`
 	StatusCode    int     `json:"status_code" example:"201"`
 	Timestamp     string  `json:"timestamp" example:"2026-08-09T12:00:00Z"`
-	TraceID       string  `json:"trace_id" example:"a1b2c3d4-e5f6-7890-abcd-ef1234567890" format:"uuid"`
+	TraceID       string  `json:"trace_id" example:"4bf92f3577b34da6a3ce929d0e0e4736"`
 	RequestID     string  `json:"request_id" example:"b2c3d4e5-f6a7-8901-bcde-f12345678901" format:"uuid"`
 	CorrelationID *string `json:"correlation_id,omitempty" example:"c3d4e5f6-a7b8-9012-cdef-123456789012" format:"uuid"`
 }
@@ -22,7 +22,7 @@ type SuccessMetaKeyset struct {
 	Message       string                `json:"message" example:"Current contracts listed." i18n:"localized"`
 	StatusCode    int                   `json:"status_code" example:"200"`
 	Timestamp     string                `json:"timestamp" example:"2026-08-09T12:00:00Z"`
-	TraceID       string                `json:"trace_id" example:"a1b2c3d4-e5f6-7890-abcd-ef1234567890" format:"uuid"`
+	TraceID       string                `json:"trace_id" example:"4bf92f3577b34da6a3ce929d0e0e4736"`
 	RequestID     string                `json:"request_id" example:"b2c3d4e5-f6a7-8901-bcde-f12345678901" format:"uuid"`
 	CorrelationID *string               `json:"correlation_id,omitempty" example:"c3d4e5f6-a7b8-9012-cdef-123456789012" format:"uuid"`
 	Pagination    *KeysetPaginationMeta `json:"pagination"`

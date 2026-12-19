@@ -11,11 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/calendar/jalali"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/checkout/catalog"
+	checkoutcatalog "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/catalog"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/contractfixture"
 )
 
 func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalIDs(t *testing.T) {
@@ -127,6 +129,7 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 				in.CollectedCashAmountMinor == 40 &&
 				in.ReceivableAmountMinor == 60 &&
 				in.MerchantPayableAmountMinor == 100 &&
+				in.MerchantTransactionFeeAmountMinor == 0 &&
 				in.CollectedCashPaymentIntentID == paymentIntentID &&
 				in.SourceID == contractID.String()
 		},
@@ -160,10 +163,109 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 		installment:           installmentRepo,
 		checkoutPaymentClient: checkoutClient,
 		clock:                 adapterclock.NewFixed(now, time.UTC),
+		merchantSettlement:    contractfixture.Settlement{},
 	}
 
 	err := uc.EnsureMerchantEntitlement(ctx, contractID)
 	require.NoError(t, err)
+}
+
+func TestMerchantFundingRecognitionTimeRequiresAuthoritativeEvidence(t *testing.T) {
+	createdAt := time.Date(
+		2026,
+		time.November,
+		21,
+		19,
+		0,
+		0,
+		0,
+		time.UTC,
+	)
+	recognizedAt := time.Date(
+		2026,
+		time.November,
+		21,
+		20,
+		29,
+		59,
+		0,
+		time.UTC,
+	)
+
+	require.NoError(t, validateMerchantFundingRecognitionTime(recognizedAt, createdAt))
+	require.ErrorContains(t, validateMerchantFundingRecognitionTime(time.Time{}, createdAt), "timestamp is missing")
+	require.ErrorContains(t, validateMerchantFundingRecognitionTime(createdAt.Add(-time.Second), createdAt), "predates contract creation")
+}
+
+func TestMerchantFundingRecognizedDateSurvivesTehranMonthAndYearBoundary(t *testing.T) {
+	location, err := time.LoadLocation("Asia/Tehran")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name string
+		date jalali.Date
+		want jalali.Date
+	}{
+		{name: "Aban_to_Azar", date: jalali.Date{Year: 1405, Month: 8, Day: 30}, want: jalali.Date{Year: 1405, Month: 9, Day: 5}},
+		{name: "Esfand_to_Farvardin", date: jalali.Date{Year: 1405, Month: 12, Day: jalali.DaysInMonth(1405, 12)}, want: jalali.Date{Year: 1406, Month: 1, Day: 5}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			template := time.Date(
+				2026,
+				time.January,
+				1,
+				23,
+				59,
+				59,
+				0,
+				location,
+			)
+			recognizedAt := tc.date.ToTime(template, location).UTC()
+			receivedAt := recognizedAt.Add(2 * time.Second)
+
+			require.Equal(t, tc.date, jalali.FromTime(recognizedAt.In(location)))
+			require.NotEqual(t, tc.date, jalali.FromTime(receivedAt.In(location)))
+			require.NoError(t, validateMerchantFundingRecognitionTime(recognizedAt, recognizedAt.Add(-time.Hour)))
+
+			dueAt, err := jalali.SettlementDueAt(recognizedAt.In(location), 1, 5)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, jalali.FromTime(dueAt.In(location)))
+
+			wrongDue, err := jalali.SettlementDueAt(receivedAt.In(location), 1, 5)
+			require.NoError(t, err)
+			require.False(t, dueAt.Equal(wrongDue))
+		})
+	}
+}
+
+func TestMerchantFundingRecognitionReplayRejectsDifferentAuthoritativeInstant(t *testing.T) {
+	recognizedAt := time.Date(
+		2026,
+		time.November,
+		21,
+		20,
+		29,
+		59,
+		0,
+		time.UTC,
+	)
+	entitlementID := "entitlement-replay"
+	contract := model.Contract{
+		ActivatedAt:                    &recognizedAt,
+		FinancialMerchantEntitlementID: &entitlementID,
+		FinancialReceivableID:          &entitlementID,
+	}
+	recorded := merchantEntitlementRecord{
+		MerchantEntitlementID: entitlementID,
+		ReceivableID:          entitlementID,
+		RecognizedAt:          recognizedAt,
+	}
+
+	require.True(t, financialRecognitionMatches(contract, recorded))
+
+	// A later response must not change the original activation across Tehran midnight.
+	recorded.RecognizedAt = recognizedAt.Add(2 * time.Second)
+	require.False(t, financialRecognitionMatches(contract, recorded))
 }
 
 func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoesNotRetry(t *testing.T) {
@@ -186,7 +288,7 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 	installmentCQ := mock.NewInstallmentConnQueryer(t)
 	checkoutClient := mock.NewCheckoutPaymentClient(t)
 	checkoutPolicies := mustTestCheckoutRegistry(t)
-	policyRef := checkoutcatalog.TrustedRef()
+	policyRef := checkoutcatalog.ThreeInstallmentRef()
 
 	contractID := model.ContractID(uuid.New())
 	decisionID := model.DecisionID(uuid.New())
@@ -265,6 +367,7 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 				in.CollectedCashAmountMinor == 0 &&
 				in.ReceivableAmountMinor == 100 &&
 				in.MerchantPayableAmountMinor == 100 &&
+				in.MerchantTransactionFeeAmountMinor == 0 &&
 				in.CollectedCashPaymentIntentID == "" &&
 				in.SourceID == contractID.String()
 		},
@@ -279,6 +382,7 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 		checkoutPolicies:      checkoutPolicies,
 		installment:           installmentRepo,
 		checkoutPaymentClient: checkoutClient,
+		merchantSettlement:    contractfixture.Settlement{},
 	}
 
 	_, err := uc.recordMerchantEntitlement(ctx, contractID, model.PaymentPendingContractStatus)

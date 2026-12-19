@@ -3,6 +3,7 @@ package contractuc
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -29,6 +30,15 @@ func (uc *UseCase) ensureCheckoutPaymentAttemptInTx(
 		contractRow.ID,
 		model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
 	)
+	if err != nil && !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		return model.PaymentAttempt{}, err
+	}
+
+	returnURL, returnErr := checkoutAttemptReturnURL(uc.paymentReturnURL, contractRow, input.linkSession, existing)
+	if returnErr != nil {
+		return model.PaymentAttempt{}, returnErr
+	}
+
 	retryID := uuid.Nil
 	if err == nil {
 		if validateErr := validateCheckoutPaymentAttempt(
@@ -36,7 +46,7 @@ func (uc *UseCase) ensureCheckoutPaymentAttemptInTx(
 			input,
 			contractRow,
 			firstInstallment,
-			uc.paymentReturnURL,
+			returnURL,
 		); validateErr != nil {
 			return model.PaymentAttempt{}, validateErr
 		}
@@ -50,8 +60,6 @@ func (uc *UseCase) ensureCheckoutPaymentAttemptInTx(
 		// caller, and the database also permits only one active attempt per
 		// installment, so concurrent retries converge on a single new attempt.
 		retryID = uuid.New()
-	} else if !cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return model.PaymentAttempt{}, err
 	}
 
 	firstCharges := make([]model.InstallmentCharge, 0)
@@ -91,9 +99,9 @@ func (uc *UseCase) ensureCheckoutPaymentAttemptInTx(
 		"",
 		"",
 		providerCode,
-		uc.paymentReturnURL,
-		uc.paymentReturnURL,
-		uc.paymentReturnURL,
+		returnURL,
+		returnURL,
+		returnURL,
 		items,
 		now,
 		now,
@@ -120,12 +128,47 @@ func (uc *UseCase) ensureCheckoutPaymentAttemptInTx(
 		input,
 		contractRow,
 		firstInstallment,
-		uc.paymentReturnURL,
+		returnURL,
 	); validateErr != nil {
 		return model.PaymentAttempt{}, validateErr
 	}
 
 	return existing, nil
+}
+
+// checkoutAttemptReturnURL uses the server-built session URL for new Payment
+// Link attempts. Historical attempts keep the exact callback accepted by FC.
+func checkoutAttemptReturnURL(
+	defaultURL string,
+	contract model.Contract,
+	session model.CheckoutSession,
+	existing model.PaymentAttempt,
+) (string, error) {
+	const op = "contractuc.checkoutAttemptReturnURL"
+
+	if contract.PurchaseChannel != model.PaymentLinkPurchaseChannel {
+		return defaultURL, nil
+	}
+
+	if !existing.ID.IsZero() {
+		frozenURL := strings.TrimSpace(optionalStringValue(existing.SuccessReturnURL))
+		if frozenURL == "" {
+			return "", cerr.InternalError(fmt.Errorf("%s: existing payment attempt has no frozen return URL", op))
+		}
+
+		return frozenURL, nil
+	}
+
+	returnURL, err := url.Parse(session.ReturnURL)
+	if err != nil || returnURL == nil || returnURL.Host == "" || returnURL.User != nil ||
+		(returnURL.Scheme != "https" && returnURL.Scheme != "http") ||
+		returnURL.RawQuery != "" || returnURL.ForceQuery || returnURL.Fragment != "" ||
+		session.PublicToken.IsZero() ||
+		returnURL.EscapedPath() != "/checkout/"+session.PublicToken.String() {
+		return "", cerr.InternalError(fmt.Errorf("%s: invalid hosted payment link return destination", op))
+	}
+
+	return returnURL.String(), nil
 }
 
 // ensureActiveCheckoutPaymentAttempt returns the current non-terminal checkout
@@ -271,7 +314,11 @@ func (uc *UseCase) replaceTerminalCheckoutPaymentAttempt(
 				return bindErr
 			}
 
+			// Binding updates the attempt row, not its immutable child items.
+			// Keep the persisted snapshot that CreateCheckoutWithItems returned.
+			bound.Items = created.Items
 			replaced = bound
+
 			return nil
 		})
 	})

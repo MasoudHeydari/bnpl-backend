@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/repaymentselection"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/staticpolicy/repaymentselection"
 )
 
 // Keep use-case-local entry points; repository revalidation uses the exact

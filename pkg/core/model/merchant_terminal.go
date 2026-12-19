@@ -206,16 +206,40 @@ func (s MerchantTerminalStatus) IsActive() bool {
 	return s == ActiveMerchantTerminalStatus
 }
 
-// MerchantTerminal binds an external partner terminal identity to a merchant.
+// ValidateMerchantTerminalChannel reports whether channel may be assigned to a
+// partner terminal. Terminals sell online or at POS; payment_link is issued
+// outside any terminal and is never a terminal channel.
+func ValidateMerchantTerminalChannel(channel PurchaseChannel) error {
+	const op = "model.ValidateMerchantTerminalChannel"
+
+	switch channel {
+	case OnlinePurchaseChannel, POSPurchaseChannel:
+		return nil
+
+	default:
+		return fmt.Errorf("%s: unsupported terminal channel %q", op, channel)
+	}
+}
+
+// MerchantTerminal binds an external partner terminal identity to an outlet.
+//
+// One effective terminal exists per outlet (merchant_outlet_id unique).
 type MerchantTerminal struct {
 	// ID uniquely identifies this terminal record.
 	ID MerchantTerminalID `db:"id" json:"id,omitempty"`
 
-	// ExternalMerchantID is the merchant that owns the terminal.
+	// MerchantOutletID is the outlet that owns the terminal.
+	MerchantOutletID MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id,omitempty"`
+
+	// ExternalMerchantID is the merchant that owns the outlet/terminal.
 	ExternalMerchantID ExternalMerchantID `db:"external_merchant_id" json:"external_merchant_id,omitempty"`
 
 	// TerminalID is the public numeric identifier presented by the partner.
 	TerminalID TerminalID `db:"terminal_id" json:"terminal_id,omitempty"`
+
+	// Channel is the trusted PurchaseChannel Partner Create derives for
+	// sessions created through this terminal (online or pos only).
+	Channel PurchaseChannel `db:"channel" json:"channel,omitempty"`
 
 	// Status is the current lifecycle state of the terminal.
 	Status MerchantTerminalStatus `db:"status" json:"status,omitempty"`

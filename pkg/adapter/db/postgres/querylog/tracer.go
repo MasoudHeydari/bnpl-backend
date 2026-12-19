@@ -2,6 +2,7 @@ package querylog
 
 import (
 	"context"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -51,7 +52,9 @@ func (t *Tracer) TraceQueryStart(
 	data pgx.TraceQueryStartData,
 ) context.Context {
 	sqlText := data.SQL
-	if t.includeArguments && len(data.Args) > 0 {
+	// National-code evidence is sensitive even in Development. For these
+	// statements keep every parameter as a placeholder.
+	if t.includeArguments && len(data.Args) > 0 && !strings.Contains(strings.ToLower(data.SQL), "national_code") {
 		rendered, err := Render(data.SQL, data.Args)
 		if err != nil {
 			// Fall back to the parameterized statement so a rendering bug never

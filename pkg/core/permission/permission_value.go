@@ -3,7 +3,9 @@ package permission
 // Permission is a catalog value object for a BNPL authorization capability.
 //
 // Code is the canonical wire representation exchanged with Identity/FC through
-// trusted gateway headers. Name and Description are local catalog metadata used
+// trusted gateway headers. Segments contain only a-z and 0-9, separated by
+// colons. Hyphens and underscores are not permitted.
+// Name and Description are local catalog metadata used
 // for documentation and parity checks; they are never supplied by clients.
 type Permission struct {
 	Code        string

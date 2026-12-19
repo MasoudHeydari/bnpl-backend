@@ -1,0 +1,51 @@
+package noop
+
+import (
+	"context"
+	"errors"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+)
+
+var _ extcheckoutpayment.Client = (*Client)(nil)
+
+// Client does not simulate or claim to perform Financial Core checkout operations.
+type Client struct{}
+
+// New constructs a disabled Financial Core checkout client.
+func New() *Client {
+	return &Client{}
+}
+
+// PrepareCollectionObligation fails closed while the integration is disabled.
+func (c *Client) PrepareCollectionObligation(
+	_ context.Context,
+	_ extcheckoutpayment.PrepareCollectionObligationInput,
+) (extcheckoutpayment.PrepareCollectionObligationResult, error) {
+	return extcheckoutpayment.PrepareCollectionObligationResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
+}
+
+// CreateCheckoutPayment fails closed while the integration is disabled.
+func (c *Client) CreateCheckoutPayment(
+	_ context.Context,
+	_ extcheckoutpayment.CreateCheckoutPaymentInput,
+) (extcheckoutpayment.CreateCheckoutPaymentResult, error) {
+	return extcheckoutpayment.CreateCheckoutPaymentResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
+}
+
+// GetPaymentStatus fails closed while the integration is disabled.
+func (c *Client) GetPaymentStatus(
+	_ context.Context,
+	_ extcheckoutpayment.GetPaymentStatusInput,
+) (extcheckoutpayment.GetPaymentStatusResult, error) {
+	return extcheckoutpayment.GetPaymentStatusResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
+}
+
+// RecordMerchantEntitlement fails closed while the integration is disabled.
+func (c *Client) RecordMerchantEntitlement(
+	_ context.Context,
+	_ extcheckoutpayment.RecordMerchantEntitlementInput,
+) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
+	return extcheckoutpayment.RecordMerchantEntitlementResult{}, cerr.ExternalServiceUnavailable(errors.New("Financial Core checkout integration is disabled"))
+}

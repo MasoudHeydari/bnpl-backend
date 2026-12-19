@@ -8,8 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
-	"github.com/parstis/bnpl-backend/pkg/core/policy"
-	"github.com/parstis/bnpl-backend/pkg/core/policy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -191,7 +190,7 @@ func (uc *UseCase) expirePaymentPendingContract(
 	// and merchant-funding policies. Never release that gate merely because local
 	// wall-clock expiry elapsed while an externally submitted payment or FC
 	// merchant-funding recognition has an unknown outcome.
-	safeToExpire, err := uc.paymentPendingContractSafeToExpire(ctx, paymentAttemptQ, decisionQ, contractRow)
+	safeToExpire, err := uc.paymentPendingContractSafeToExpire(ctx, paymentAttemptQ, decisionQ, contractRow, tx)
 	if err != nil {
 		return expirePaymentPendingCounts{}, false, err
 	}
@@ -286,6 +285,7 @@ func (uc *UseCase) paymentPendingContractSafeToExpire(
 	paymentAttemptQ repo.PaymentAttemptTxQueryer,
 	decisionQ repo.DecisionTxQueryer,
 	contractRow model.Contract,
+	scopes ...repo.Tx,
 ) (bool, error) {
 	const op = "contractuc.UseCase.paymentPendingContractSafeToExpire"
 
@@ -294,7 +294,7 @@ func (uc *UseCase) paymentPendingContractSafeToExpire(
 	)
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-			requiresPayment, modeErr := uc.contractRequiresInitialPaymentInTx(ctx, decisionQ, contractRow)
+			requiresPayment, modeErr := uc.contractRequiresInitialPaymentInTx(ctx, decisionQ, contractRow, scopes...)
 			if modeErr != nil {
 				return false, fmt.Errorf("%s: resolve activation mode: %w", op, modeErr)
 			}
@@ -408,6 +408,7 @@ func (uc *UseCase) contractRequiresInitialPaymentInTx(
 	ctx context.Context,
 	decisionQ repo.DecisionTxQueryer,
 	contractRow model.Contract,
+	scopes ...repo.Tx,
 ) (bool, error) {
 	const op = "contractuc.UseCase.contractRequiresInitialPaymentInTx"
 
@@ -416,10 +417,12 @@ func (uc *UseCase) contractRequiresInitialPaymentInTx(
 		return false, err
 	}
 
-	selected, err := uc.checkoutPolicies.Resolve(policy.Ref{
-		ID:      decision.PolicyID,
-		Version: decision.PolicyVersion,
-	})
+	var scope repo.Queryer
+	if len(scopes) > 0 {
+		scope = scopes[0]
+	}
+
+	selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, scope, uc.checkoutPolicies, decision)
 	if err != nil {
 		return false, fmt.Errorf("%s: resolve checkout policy: %w", op, err)
 	}

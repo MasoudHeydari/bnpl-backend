@@ -1,0 +1,15 @@
+- name: location_geography_http
+  connect_timeout: 2s
+  type: STRICT_DNS
+  lb_policy: ROUND_ROBIN
+  dns_lookup_family: V4_ONLY
+  load_assignment:
+    cluster_name: location_geography_http
+    endpoints:
+      - lb_endpoints:
+          - endpoint:
+              address:
+                socket_address:
+                  # Private HTTP only. The platform Service must expose TCP 8087 internally.
+                  address: location.parstis-technology-dpay-dev.svc
+                  port_value: 8087

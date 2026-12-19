@@ -1,0 +1,10 @@
+.env
+.env.*
+Makefile
+compose.yaml
+README.md
+certs/
+secrets/
+logs/
+scripts/
+__pycache__/

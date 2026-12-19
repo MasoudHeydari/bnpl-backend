@@ -11,10 +11,10 @@
 | قبل | بعد | کجا |
 | --- | --- | --- |
 | `purchase_context.pos_gps_id` | `purchase_context.external_pos_gps_id` | `POST /checkout-decisions` (Request و Response) |
-| `purchase_context.online_store_id` | `purchase_context.external_online_store_id` | همان |
+| `purchase_context.online_store_id` | `purchase_context.external_outlet_id` | همان |
 | `merchant_id` در پروفایل Merchant | `external_merchant_id` | `GET /merchant` و پاسخ Terminal |
-| `branch_id` در Branch | `external_branch_id` | `GET /merchant/branches` |
-| `online_store_id` در Partner Create | `external_online_store_id` | `POST /partner/checkout-sessions` (Backend پارتنر؛ Browser نه) |
+| `branch_id` در Branch | `external_outlet_id` | `GET /merchant/branches` |
+| `online_store_id` در Partner Create | `external_outlet_id` | `POST /partner/checkout-sessions` (Backend پارتنر؛ Browser نه) |
 | `merchant_id` در Webhook checkout | `external_merchant_id` | Envelope رویدادهای `bnpl.checkout.*.v1` |
 
 ## چه چیزی عوض نشده
@@ -27,8 +27,8 @@
 ## تأثیر روی UI
 
 1. **Checkout مستقیم مشتری:** در فرم/Client Decision، کلیدهای `purchase_context` را به نام‌های جدید تغییر دهید. ارسال نام قدیمی `422 VALIDATION_FAILED` می‌دهد.
-2. **پنل Merchant:** اگر `merchant_id` / `branch_id` را در State، Type یا نمایش پروفایل نگه می‌داشتید، به `external_merchant_id` / `external_branch_id` مهاجرت دهید.
-3. **خطاهای validation:** `details.fields` و `violations[].fields` با **همان کلید JSON (snake_case)** برمی‌گردند؛ مثلاً `external_online_store_id` نه `ExternalOnlineStoreID`.
+2. **پنل Merchant:** اگر `merchant_id` / `branch_id` را در State، Type یا نمایش پروفایل نگه می‌داشتید، به `external_merchant_id` / `external_outlet_id` مهاجرت دهید.
+3. **خطاهای validation:** `details.fields` و `violations[].fields` با **همان کلید JSON (snake_case)** برمی‌گردند؛ مثلاً `external_outlet_id` نه `ExternalOutletID`.
 4. **Hosted Checkout UI:** بدنهٔ Partner Create را Browser صدا نمی‌زند؛ فقط مطمئن شوید Deep Link / Analytics همچنان فقط توکن `cs_` را حمل می‌کند.
 
 ## نمونهٔ Decision Online (جدید)
@@ -37,7 +37,7 @@
 {
   "purchase_context": {
     "type": "online",
-    "external_online_store_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
+    "external_outlet_id": "6e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
     "merchant_order_id": "ORDER-1001"
   },
   "requested_amount_minor": 150000000,

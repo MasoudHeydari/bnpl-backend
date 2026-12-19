@@ -1,0 +1,4 @@
+IMAGE_VARIABLE := GRAFANA_LOCAL_IMAGE
+BASE_VARIABLE := GRAFANA_BASE_IMAGE
+BUILD_CONTEXT := .
+include ../../../common/make/service.mk

@@ -89,8 +89,8 @@ func buildLifecycleAuditEvent(
 		metadata["contract_id"] = after.ContractID.String()
 	}
 
-	if after.MerchantBranchProfileID != nil {
-		metadata["merchant_branch_profile_id"] = after.MerchantBranchProfileID.String()
+	if after.MerchantOutletID != nil {
+		metadata["merchant_outlet_id"] = after.MerchantOutletID.String()
 	}
 
 	// Scheduled maintenance has no inbound request envelope. The generated event
@@ -242,8 +242,8 @@ func buildOfferExpiryAuditEvent(
 		"reason_codes":                  []string{reasonCode},
 	}
 
-	if expiredInstallment.MerchantBranchProfileID != nil {
-		metadata["merchant_branch_profile_id"] = expiredInstallment.MerchantBranchProfileID.String()
+	if expiredInstallment.MerchantOutletID != nil {
+		metadata["merchant_outlet_id"] = expiredInstallment.MerchantOutletID.String()
 	}
 
 	changes := []audit.FieldChange{

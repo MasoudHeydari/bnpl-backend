@@ -7,6 +7,8 @@
 // without depending on Gin or net/http.
 //
 // The permission catalog mirrors the Identity/FC PermissionSeed codes
-// (bnpl:<resource>:<action>:<scope>). Name and Description are local catalog
+// (bnpl:<resource>:<action>:<scope>). Each colon-delimited segment contains
+// only lowercase ASCII letters (a-z) and digits (0-9); hyphens, underscores
+// and empty segments are not allowed. Name and Description are local catalog
 // metadata and are never read from gateway headers.
 package permission

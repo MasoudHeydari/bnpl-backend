@@ -15,9 +15,12 @@ import (
 	fingerprinthmac "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/fingerprint/hmac"
 	adaptersecretbox "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/secretbox"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/pagination"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/test/support/merchantversions"
 )
 
 // The fakes below are in-memory queryer implementations returned by generated
@@ -51,6 +54,61 @@ func (f fakeMerchantProfileTx) GetByMerchantID(
 	}
 
 	return profile, nil
+}
+
+func (f fakeMerchantProfileTx) LockByID(_ context.Context, id model.MerchantProfileID) (model.MerchantProfile, error) {
+	for _, profile := range f.profiles {
+		if profile.ID == id {
+			return profile, nil
+		}
+	}
+	return model.MerchantProfile{}, notFound()
+}
+
+func (f fakeMerchantProfileTx) LockByMerchantID(ctx context.Context, id model.ExternalMerchantID) (model.MerchantProfile, error) {
+	return f.GetByMerchantID(ctx, id)
+}
+
+type terminalChannelKey struct {
+	profile model.MerchantProfileID
+	channel model.PurchaseChannel
+}
+
+type fakeTerminalChannels struct {
+	repo.MerchantPurchaseChannelEligibilityTxQueryer
+	rows  map[terminalChannelKey]model.MerchantPurchaseChannelEligibility
+	err   error
+	reads int
+}
+
+func (f *fakeTerminalChannels) Conn(repo.Conn) repo.MerchantPurchaseChannelEligibilityConnQueryer {
+	panic("terminal channel eligibility is queried under the profile fence")
+}
+
+func (f *fakeTerminalChannels) Tx(repo.Tx) repo.MerchantPurchaseChannelEligibilityTxQueryer {
+	return f
+}
+
+func (f *fakeTerminalChannels) GetByMerchantAndChannel(
+	_ context.Context,
+	profileID model.MerchantProfileID,
+	channel model.PurchaseChannel,
+) (model.MerchantPurchaseChannelEligibility, error) {
+	f.reads++
+	if f.err != nil {
+		return model.MerchantPurchaseChannelEligibility{}, f.err
+	}
+
+	row, exists := f.rows[terminalChannelKey{profileID, channel}]
+	if !exists {
+		return model.MerchantPurchaseChannelEligibility{}, notFound()
+	}
+
+	return row, nil
+}
+
+func (f *fakeTerminalChannels) set(row model.MerchantPurchaseChannelEligibility) {
+	f.rows[terminalChannelKey{row.MerchantProfileID, row.Channel}] = row
 }
 
 // fakeTerminals is an in-memory repo.MerchantTerminal. Conn and Tx share state;
@@ -104,6 +162,19 @@ func (f *fakeTerminals) GetByMerchantID(
 	return model.MerchantTerminal{}, notFound()
 }
 
+func (f *fakeTerminals) GetByOutletID(
+	_ context.Context,
+	outletID model.MerchantOutletID,
+) (model.MerchantTerminal, error) {
+	for _, terminal := range f.terminals {
+		if terminal.MerchantOutletID == outletID {
+			return terminal, nil
+		}
+	}
+
+	return model.MerchantTerminal{}, notFound()
+}
+
 func (f *fakeTerminals) LockByTerminalID(
 	ctx context.Context,
 	terminalID model.TerminalID,
@@ -118,10 +189,19 @@ func (f *fakeTerminals) LockByMerchantID(
 	return f.GetByMerchantID(ctx, merchantID)
 }
 
+func (f *fakeTerminals) LockByOutletID(
+	ctx context.Context,
+	outletID model.MerchantOutletID,
+) (model.MerchantTerminal, error) {
+	return f.GetByOutletID(ctx, outletID)
+}
+
 func (f *fakeTerminals) CreateTerminal(
 	_ context.Context,
+	outletID model.MerchantOutletID,
 	merchantID model.ExternalMerchantID,
 	terminalID model.TerminalID,
+	channel model.PurchaseChannel,
 	status model.MerchantTerminalStatus,
 	createdAt time.Time,
 	updatedAt time.Time,
@@ -135,7 +215,7 @@ func (f *fakeTerminals) CreateTerminal(
 	}
 
 	for _, terminal := range f.terminals {
-		if terminal.ExternalMerchantID == merchantID {
+		if terminal.MerchantOutletID == outletID {
 			return model.MerchantTerminal{}, cerr.Conflict(repo.ErrMerchantTerminalExists)
 		}
 	}
@@ -144,8 +224,10 @@ func (f *fakeTerminals) CreateTerminal(
 
 	terminal := model.MerchantTerminal{
 		ID:                 model.MerchantTerminalID(uuid.New()),
+		MerchantOutletID:   outletID,
 		ExternalMerchantID: merchantID,
 		TerminalID:         terminalID,
+		Channel:            channel,
 		Status:             status,
 		CreatedAt:          createdAt,
 		UpdatedAt:          updatedAt,
@@ -441,6 +523,88 @@ func (f *fakeTerminals) ScrubExpiredIssuanceDeliveries(
 
 // harness wires a UseCase to generated Core mocks. Conn/Tx queryers are backed
 // by in-memory state so multi-step terminal lifecycle tests stay readable.
+
+type fakeOutlets struct {
+	byExternal map[model.ExternalOutletID]model.MerchantOutlet
+}
+
+func (f *fakeOutlets) Conn(repo.Conn) repo.MerchantOutletConnQueryer { return f }
+func (f *fakeOutlets) Tx(repo.Tx) repo.MerchantOutletTxQueryer       { return f }
+
+func (f *fakeOutlets) GetByID(_ context.Context, id model.MerchantOutletID) (model.MerchantOutlet, error) {
+	for _, o := range f.byExternal {
+		if o.ID == id {
+			return o, nil
+		}
+	}
+	return model.MerchantOutlet{}, notFound()
+}
+
+func (f *fakeOutlets) GetByOutletID(_ context.Context, outletID model.ExternalOutletID) (model.MerchantOutlet, error) {
+	if o, ok := f.byExternal[outletID]; ok {
+		return o, nil
+	}
+	return model.MerchantOutlet{}, notFound()
+}
+
+func (f *fakeOutlets) GetByPosGpsID(context.Context, model.ExternalPosGpsID) (model.MerchantOutlet, error) {
+	return model.MerchantOutlet{}, notFound()
+}
+
+func (f *fakeOutlets) GetEnabledPosGpsIDByOutletID(
+	context.Context,
+	model.MerchantOutletID,
+) (model.ExternalPosGpsID, error) {
+	return model.ExternalPosGpsID{}, notFound()
+}
+func (f *fakeOutlets) ListByMerchantID(context.Context, model.ExternalMerchantID) ([]model.MerchantOutlet, error) {
+	return nil, nil
+}
+func (f *fakeOutlets) ListByMerchantIDKeyset(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, pagination.KeysetRequest) ([]model.MerchantOutlet, error) {
+	return nil, nil
+}
+func (f *fakeOutlets) ListByMerchantIDOffset(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, pagination.OffsetRequest) ([]model.MerchantOutlet, error) {
+	return nil, nil
+}
+func (f *fakeOutlets) CountByMerchantID(context.Context, model.ExternalMerchantID, model.MerchantOutletScope) (int64, error) {
+	return 0, nil
+}
+func (f *fakeOutlets) Create(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, model.OutletStatus, []model.OutletPresence, model.Jurisdiction, time.Time, time.Time) (model.MerchantOutlet, error) {
+	panic("unused")
+}
+func (f *fakeOutlets) LockByID(ctx context.Context, id model.MerchantOutletID) (model.MerchantOutlet, error) {
+	return f.GetByID(ctx, id)
+}
+func (f *fakeOutlets) LockByOutletID(ctx context.Context, outletID model.ExternalOutletID) (model.MerchantOutlet, error) {
+	return f.GetByOutletID(ctx, outletID)
+}
+func (f *fakeOutlets) LockByPosGpsID(context.Context, model.ExternalPosGpsID) (model.MerchantOutlet, error) {
+	return model.MerchantOutlet{}, notFound()
+}
+func (f *fakeOutlets) UpsertReferenceProjection(context.Context, model.MerchantProfileID, model.ExternalMerchantID, model.ExternalOutletID, string, model.OutletStatus, []model.OutletPresence, bool, model.Jurisdiction, int64, time.Time) (bool, error) {
+	return false, nil
+}
+
+type allowReference struct{}
+
+func (allowReference) GetMerchant(_ context.Context, id model.ExternalMerchantID) (extmerchant.MerchantRef, error) {
+	return extmerchant.MerchantRef{MerchantID: id, CommercialStatus: extmerchant.OperationalStatusActive, AggregateVersion: 1}, nil
+}
+func (allowReference) GetOutlet(_ context.Context, merchantID model.ExternalMerchantID, outletID model.ExternalOutletID) (extmerchant.OutletRef, error) {
+	return extmerchant.OutletRef{
+		OutletID: outletID, MerchantID: merchantID, DisplayName: "test",
+		Status: extmerchant.OperationalStatusActive, AggregateVersion: 1,
+		Presences: []model.OutletPresence{model.OutletPresencePhysical, model.OutletPresenceVirtual},
+		Versions: extmerchant.ReferenceVersions{
+			MerchantAggregateVersion: 1,
+			OutletAggregateVersion:   1,
+		},
+	}, nil
+}
+func (allowReference) ListMerchantOutlets(context.Context, model.ExternalMerchantID, uint32, string) (extmerchant.ListOutletsResult, error) {
+	return extmerchant.ListOutletsResult{}, nil
+}
+
 type harness struct {
 	t             *testing.T
 	ctx           context.Context
@@ -448,10 +612,14 @@ type harness struct {
 	pool          *mock.Pool
 	terminalsRepo *mock.MerchantTerminal
 	profilesRepo  *mock.MerchantProfile
+	outletsRepo   *mock.MerchantOutlet
 	terminals     *fakeTerminals
 	profiles      *fakeMerchantProfiles
+	outlets       *fakeOutlets
+	channels      *fakeTerminalChannels
 	uc            *UseCase
 	merchantID    model.ExternalMerchantID
+	outletID      model.ExternalOutletID
 }
 
 const (
@@ -491,6 +659,7 @@ func newHarness(t *testing.T) *harness {
 		pool:          mock.NewPool(t),
 		terminalsRepo: mock.NewMerchantTerminal(t),
 		profilesRepo:  mock.NewMerchantProfile(t),
+		outletsRepo:   nil,
 		terminals:     &fakeTerminals{},
 		merchantID:    merchantID,
 		profiles: &fakeMerchantProfiles{
@@ -520,10 +689,49 @@ func newHarness(t *testing.T) *harness {
 	h.terminalsRepo.EXPECT().Tx(testifymock.Anything).Return(h.terminals).Maybe()
 	h.terminalsRepo.EXPECT().Conn(testifymock.Anything).Return(h.terminals).Maybe()
 
+	outletID := model.ExternalOutletID(uuid.New())
+	outletInternal := model.MerchantOutletID(uuid.New())
+	h.outletID = outletID
+	h.outlets = &fakeOutlets{byExternal: map[model.ExternalOutletID]model.MerchantOutlet{
+		outletID: {
+			ID:                 outletInternal,
+			MerchantProfileID:  model.MerchantProfileID{},
+			ExternalMerchantID: merchantID,
+			ExternalOutletID:   outletID,
+			Status:             model.ActiveOutletStatus,
+			Presences:          []model.OutletPresence{model.OutletPresencePhysical},
+			Jurisdiction:       model.IRJurisdiction,
+		},
+	}}
+	// bind profile id after profiles map exists
+	profile := h.profiles.profiles[merchantID]
+	profile.ID = model.MerchantProfileID(uuid.New())
+	h.profiles.profiles[merchantID] = profile
+	o := h.outlets.byExternal[outletID]
+	o.MerchantProfileID = profile.ID
+	h.outlets.byExternal[outletID] = o
+
+	h.outletsRepo = mock.NewMerchantOutlet(t)
+	h.outletsRepo.EXPECT().Tx(testifymock.Anything).Return(h.outlets).Maybe()
+	h.outletsRepo.EXPECT().Conn(testifymock.Anything).Return(h.outlets).Maybe()
+
+	h.channels = &fakeTerminalChannels{
+		rows: make(map[terminalChannelKey]model.MerchantPurchaseChannelEligibility),
+	}
+	h.channels.set(model.MerchantPurchaseChannelEligibility{
+		MerchantProfileID: profile.ID,
+		Channel:           model.OnlinePurchaseChannel,
+		Status:            model.ApprovedEligibilityStatus,
+	})
+
 	h.uc, err = New(
 		h.pool,
 		h.profilesRepo,
+		h.outletsRepo,
+		h.channels,
 		h.terminalsRepo,
+		allowReference{},
+		merchantversions.New(),
 		hasher,
 		box,
 		adapterclock.NewFixed(now, time.UTC),
@@ -538,6 +746,12 @@ func newHarness(t *testing.T) *harness {
 	return h
 }
 
+func (h *harness) channel(channel model.PurchaseChannel) model.MerchantPurchaseChannelEligibility {
+	profile := h.profiles.profiles[h.merchantID]
+
+	return h.channels.rows[terminalChannelKey{profile.ID, channel}]
+}
+
 // advance moves the use case clock forward.
 func (h *harness) advance(d time.Duration) {
 	h.t.Helper()
@@ -550,7 +764,12 @@ func (h *harness) advance(d time.Duration) {
 func (h *harness) provision() ProvisionOutput {
 	h.t.Helper()
 
-	out, err := h.uc.Provision(h.ctx, ProvisionInput{ExternalMerchantID: h.merchantID, IdempotencyKey: "provision-1"})
+	out, err := h.uc.Provision(h.ctx, ProvisionInput{
+		ExternalMerchantID: h.merchantID,
+		ExternalOutletID:   h.outletID,
+		Channel:            model.OnlinePurchaseChannel,
+		IdempotencyKey:     "provision-1",
+	})
 	require.NoError(h.t, err)
 
 	return out

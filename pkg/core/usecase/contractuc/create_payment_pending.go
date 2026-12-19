@@ -8,6 +8,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -17,6 +18,7 @@ import (
 func (uc *UseCase) createPaymentPending(
 	ctx context.Context,
 	input CreateContractInput,
+	selected checkout.Policy,
 	submitPayment bool,
 ) (CreateContractOutput, error) {
 	const op = "contractuc.UseCase.createPaymentPending"
@@ -42,6 +44,21 @@ func (uc *UseCase) createPaymentPending(
 					installmentChargeQ := uc.installmentCharge.Tx(tx)
 					paymentAttemptQ := uc.paymentAttempt.Tx(tx)
 					auditOutboxQ := uc.outbox.Tx(tx)
+
+					if err := uc.lockPaymentLinkCommitment(ctx, tx, &input); err != nil {
+						return err
+					}
+
+					// Canonical lock order for new commitments: legal person before
+					// CustomerProfile, Decision, Contract, or CreditAccount.
+					// Collections default/recovery uses this same first lock.
+					if err := uc.newCreditUsageGuard.LockCreditOwnerForCheckout(
+						ctx,
+						tx,
+						input.ExternalSubjectID,
+					); err != nil {
+						return fmt.Errorf("%s: lock legal person: %w", op, err)
+					}
 
 					profile, profileErr := customerProfileQ.LockByExternalSubjectID(ctx, input.ExternalSubjectID)
 					if profileErr != nil {
@@ -81,9 +98,6 @@ func (uc *UseCase) createPaymentPending(
 						return cerr.InternalError(fmt.Errorf("%s: first installment is missing", op))
 					}
 
-					payableNow := first.TotalAmountMinor
-					remainingPrincipal := allocation.ApprovedFinancedAmountMinor - first.PrincipalAmountMinor
-
 					// Resolve an idempotent replay before offer-expiry and credit
 					// checks. A previously-created contract remains the same logical
 					// operation even if the offer expired or credit capacity changed.
@@ -122,6 +136,7 @@ func (uc *UseCase) createPaymentPending(
 						ctx,
 						tx,
 						profile.ID,
+						allocation.Currency,
 						now,
 					); guardErr != nil {
 						return guardErr
@@ -130,11 +145,12 @@ func (uc *UseCase) createPaymentPending(
 					// New first Contract for this Decision is origination.
 					// Existing-Contract replay above must remain possible after
 					// origination is later disabled for the merchant jurisdiction.
-					merchantProfileQ := uc.merchantProfile.Tx(tx)
-					merchant, merchantErr := merchantProfileQ.GetByID(ctx, allocation.MerchantProfileID)
+					merchant, merchantErr := uc.requireMerchantAdmission(ctx, tx, input, allocation)
 					if merchantErr != nil {
 						return merchantErr
 					}
+
+					now = uc.clock.Now().UTC()
 
 					if err = uc.requireOriginationEnabledJurisdiction(op, merchant.Jurisdiction); err != nil {
 						return err
@@ -154,7 +170,7 @@ func (uc *UseCase) createPaymentPending(
 						return cashErr
 					}
 
-					payableNow = cashAmounts[first.ID]
+					payableNow := cashAmounts[first.ID]
 
 					if err = validateInstallmentSchedule(
 						installments,
@@ -168,17 +184,20 @@ func (uc *UseCase) createPaymentPending(
 					// CreditAccount row. No amount is reserved: the account continues to
 					// expose only committed principal. The payment_pending Contract created
 					// below is the durable concurrency gate.
-					account, accountErr := creditAccountQ.LockByCustomerIDAndCurrency(ctx, profile.ID, allocation.Currency)
+					account, accountErr := lockCheckoutCreditAccount(
+						ctx,
+						creditAccountQ,
+						profile.ID,
+						allocation.Currency,
+						allocation.CreditKind,
+					)
 					if accountErr != nil {
 						return accountErr
 					}
 
-					if !account.IsUsableAt(now) {
-						return creditAccountNotUsableForContractError()
-					}
-
-					if account.AvailableAmountMinor() < remainingPrincipal {
-						return insufficientCreditForContractError(account.AvailableAmountMinor(), remainingPrincipal)
+					now = uc.clock.Now().UTC()
+					if err := validateFinalCheckoutCredit(ctx, creditAccountQ, allocation, account, selected.Terms().CreditKind, now); err != nil {
+						return err
 					}
 
 					contractRow, created, createErr := contractQ.Create(
@@ -188,7 +207,12 @@ func (uc *UseCase) createPaymentPending(
 						allocation.CustomerID,
 						account.ID,
 						allocation.MerchantProfileID,
-						allocation.MerchantBranchProfileID,
+						allocation.MerchantOutletID,
+						allocation.PurchaseChannel,
+						allocation.CreditKind,
+						allocation.FinancingPlanVersionID,
+						allocation.FinancingPlanCode,
+						allocation.AgreementFreeze(),
 						allocation.Currency,
 						allocation.RequestedAmountMinor,
 						allocation.ApprovedFinancedAmountMinor,
@@ -245,7 +269,24 @@ func (uc *UseCase) createPaymentPending(
 							return pendingErr
 						}
 
+						// Two different products have distinct CreditAccounts but must
+						// still obey one pending Contract per legal person.
+						if !profile.CreditOwnerID.IsZero() {
+							pending, pendingErr := contractQ.GetPaymentPendingByCreditOwnerID(ctx, profile.CreditOwnerID)
+							if pendingErr == nil {
+								return personCreditPurchaseInProgressError(pending.ID)
+							}
+
+							if !cerr.IsCode(pendingErr, cerr.CodeResourceNotFound) {
+								return pendingErr
+							}
+						}
+
 						return cerr.Conflict(fmt.Errorf("%s: contract create conflict could not be resolved", op))
+					}
+
+					if err = uc.merchantSettlement.FreezeOriginationTx(ctx, tx, contractRow); err != nil {
+						return err
 					}
 
 					affected, attachErr := installmentQ.AttachContractToOfferedByDecisionID(
@@ -460,12 +501,4 @@ func (uc *UseCase) ensureCheckoutPaymentAttemptForFirstInstallment(
 		firstCharges,
 		now,
 	)
-}
-
-func isPlausibleContractCreateConflict(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	return cerr.IsCode(err, cerr.CodeValidationFailed) || cerr.IsCode(err, cerr.CodeConflict)
 }

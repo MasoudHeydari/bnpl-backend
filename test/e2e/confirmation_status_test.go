@@ -74,7 +74,7 @@ func TestE2E_ConfirmationStatus_InternalCheckoutNotFound(t *testing.T) {
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound))
 }
 
-func TestE2E_ConfirmationStatus_CompletedAfterMerchantFunding(t *testing.T) {
+func TestE2E_ConfirmationStatus_CompletedAfterMerchantFundingAndMerchantVerification(t *testing.T) {
 	resetDatabase(t)
 
 	externalCustomerID := newExternalCustomer(t)
@@ -84,24 +84,54 @@ func TestE2E_ConfirmationStatus_CompletedAfterMerchantFunding(t *testing.T) {
 	out, err := h.CheckoutSession.Confirm(h.ctx, confirmInputForSeed(seed))
 	require.NoError(t, err)
 	require.Equal(t, model.VerifyPendingCheckoutSessionStatus, out.Session.Status)
+	require.NotNil(t, out.Session.MerchantTerminalID)
+	require.Nil(t, out.Session.MerchantVerifiedAt)
 
 	beforeFCCalls := len(h.fc.callRecords())
 	beforeOutbox := h.countIntegrationOutboxRows()
+	statusInput := checkoutsessionuc.GetExternalConfirmationStatusInput{Token: seed.Session.PublicToken}
 
-	got, err := h.CheckoutSession.GetExternalConfirmationStatus(h.ctx, checkoutsessionuc.GetExternalConfirmationStatusInput{
-		Token: seed.Session.PublicToken,
+	awaiting, err := h.CheckoutSession.GetExternalConfirmationStatus(h.ctx, statusInput)
+	require.NoError(t, err)
+	require.Equal(t, model.VerifyPendingCheckoutSessionStatus, awaiting.Status)
+	require.Equal(t, checkoutsessionuc.ConfirmationStatusAwaitingMerchant, awaiting.ConfirmationStatus)
+	require.Equal(t, checkoutsessionuc.ConfirmationNextActionCompleteHostedReturn, awaiting.NextAction)
+	require.Equal(t, beforeOutbox, h.countIntegrationOutboxRows())
+	require.Equal(t, beforeFCCalls, len(h.fc.callRecords()))
+
+	// Online recognition activates the contract, but the original authenticated
+	// terminal must acknowledge the merchant order to complete the checkout.
+	verified, err := h.CheckoutSession.VerifyByMerchant(h.ctx, checkoutsessionuc.VerifyByMerchantInput{
+		CheckoutSessionToken: seed.Session.PublicToken,
+		ExternalMerchantID:   seed.ExternalMerchantID,
+		MerchantOutletID:     out.Session.MerchantOutletID,
+		MerchantOrderID:      out.Session.MerchantOrderID,
+		TerminalID:           *out.Session.MerchantTerminalID,
 	})
 	require.NoError(t, err)
+	require.Equal(t, model.CompletedCheckoutSessionStatus, verified.Status)
+	require.Equal(t, out.Session.MerchantOrderID, verified.MerchantOrderID)
+	require.False(t, verified.VerifiedAt.IsZero())
+
+	stored := h.querySession(seed.Session.ID)
+	require.NotNil(t, stored.MerchantVerifiedTerminalID)
+	require.Equal(t, *out.Session.MerchantTerminalID, *stored.MerchantVerifiedTerminalID)
+	require.NotNil(t, stored.MerchantVerifiedAt)
+	require.Equal(t, verified.VerifiedAt, stored.MerchantVerifiedAt.UTC())
+
+	afterVerifyOutbox := h.countIntegrationOutboxRows()
+	require.Equal(t, beforeOutbox+1, afterVerifyOutbox)
+	got, err := h.CheckoutSession.GetExternalConfirmationStatus(h.ctx, statusInput)
+	require.NoError(t, err)
+	require.Equal(t, model.CompletedCheckoutSessionStatus, got.Status)
 	require.Equal(t, checkoutsessionuc.ConfirmationStatusCompleted, got.ConfirmationStatus)
 	require.Equal(t, checkoutsessionuc.ConfirmationNextActionShowSuccess, got.NextAction)
 
 	// Repeated polling must not mutate durable state or call Financial Core.
-	got2, err := h.CheckoutSession.GetExternalConfirmationStatus(h.ctx, checkoutsessionuc.GetExternalConfirmationStatusInput{
-		Token: seed.Session.PublicToken,
-	})
+	got2, err := h.CheckoutSession.GetExternalConfirmationStatus(h.ctx, statusInput)
 	require.NoError(t, err)
 	require.Equal(t, got, got2)
-	require.Equal(t, beforeOutbox, h.countIntegrationOutboxRows())
+	require.Equal(t, afterVerifyOutbox, h.countIntegrationOutboxRows())
 	require.Equal(t, beforeFCCalls, len(h.fc.callRecords()))
 }
 
