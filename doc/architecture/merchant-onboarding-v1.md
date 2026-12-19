@@ -1,0 +1,82 @@
+# Merchant Onboarding V1: acceptance-point architecture
+
+This is the new target for natural-person onboarding, not a description of
+the currently deployed outlet-backed path. Baseline reviewed: `19018a70`.
+The scope is initial onboarding for a registered natural-person merchant
+without a physical outlet and with a valid website or social channel.
+Adding a physical outlet later must not revoke the existing online path.
+
+## Ownership
+
+Merchant Service owns Merchant, physical Outlet, and online Sales Channel
+identity and facts. BNPL owns Merchant participation and its own Acceptance
+Point, scoped terms and eligibility. A social account is a Sales Channel,
+not an Outlet. A Payment Link is BNPL's trusted Purchase Channel, not a Sales
+Channel. Financial Core executes settlement; no bank destination is collected
+by this workflow.
+
+A reference observation records the exact Merchant and Sales Channel, channel
+kind and status, source reference version, material destination revision, and
+observation time. These version fields are internal, opaque consumer evidence;
+they do not specify wire mappings, ordering, freshness, or provider guarantees.
+A display-only update may change the reference version without breaking the
+binding. A destination revision or channel kind change must not transfer the
+old binding. An inactive or incomplete observation cannot bind a point.
+A new local point is pending readiness, even when Merchant reports ACTIVE.
+
+## Baseline and gaps by delivery phase
+
+| Phase | Existing BNPL chain and what must change |
+| --- | --- |
+| 1. Point and reference | `pkg/core/model/merchant_outlet.go`, `pkg/core/external/merchant/reference.go`, and the official Merchant v1 Proto describe Merchant/Outlet facts. The local `MerchantAcceptancePoint` model and PostgreSQL store keep the trusted registration observation immutable and enforce owner and channel/destination uniqueness. The separate consumer port has no live adapter. No storefront or Outlet fallback. |
+| 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. Add a distinct Master scope and a point-specific Annex bound to the exact Master. Keep legacy cooperation evidence and guarantee lineage; do not translate a legacy acceptance into new legal evidence. |
+| 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Transitions, audit/outbox and scope fencing are pending. |
+| 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The new point dimension needs its own eligible plan/channel scope and accepted-range enforcement. No new policy engine. |
+| 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. Extend those mechanisms with a persisted revisioned draft, selected channel ownership and immutable submission snapshot. Do not collect Merchant-owned data or invent provider fields. |
+| 6. Issuance and acceptance | `pkg/core/usecase/agreementuc/generate.go` already reserves generation and stores immutable PDF. `accept.go` and SQL require Signing Authority for existing acceptance paths. Keep those guards and introduce V1 evidence only under a separately agreed legal acceptance contract, never by auto-approving existing authority. |
+| 7. Checkout without an Outlet | `merchantpaymentlinkuc/create.go` and `checkoutsessionuc/create_payment_link.go` carry Outlet through link identity, replay and session attribution; `merchantadmission/guard.go` rechecks at commitment. Add a distinct point attribution through offer and contract, preserving exact comparison and trusted workspace scope. Making Outlet nullable alone silently weakens composite FKs; use an explicit exclusive source constraint and scoped FKs instead. |
+| 8. Automatic activation | Keep the new source closed until readiness and origination checks enforce Merchant participation, governing legal evidence and point policy under the right locks. Do not replace the contracted evidence with an administrator approval or a provider-positive flag. |
+| 9. Financial and historical compatibility | `merchantsettlementuc/activation.go` freezes origination terms and replay does not recompute them from current Merchant state. Add point attribution before that freeze without rewriting old obligations. Keep Financial Core payout/reconciliation independent of changed channel status and keep legacy POS/terminal, guaranteed credit and Outlet reads valid. |
+| 10. Tooling and observability | Reuse existing agreement generation storage, authorization, audit and metrics. Preview must be non-authoritative and must not allocate a governing version, acceptance, legal evidence or payment obligation. |
+
+## Contracts that are not established
+
+- The vendored `proto/parstis/merchant/reference/v1` exposes Merchant and
+  Outlet RPCs, not a Sales Channel contract. Do not infer channel identifiers,
+  owner, initial eligibility (natural person, complete registration, no
+  physical Outlet) or destination revision from Outlet facts. Agree separately
+  on paging, revocation, material-change semantics, version/freshness and the
+  least-privilege workload access. Do not claim that Fake responses prove these.
+- Freeze the legal acceptance evidence and authorized actor semantics before
+  enabling acceptance without the legacy formal signing path.
+- The current Financial Core settlement contract is documented in
+  [Merchant settlement](../integration/financial-core/merchant-settlement-contract.md).
+  The names of Merchant and entitlement fields do not prove that the correct
+  verified destination can be selected. No local bank destination fallback.
+- Gateway proof and Merchant workspace permissions stay independent. Do not
+  infer control of a point from a caller-provided ID or an existing selected
+  Outlet grant; agree the required authority before exposing the new routes.
+
+## Local persistence and safety boundary
+
+The pre-release baseline adds `merchant_acceptance_points`. The composite
+foreign key binds both the BNPL Merchant profile and its external Merchant ID.
+A unique key on profile, external channel and destination revision prevents
+creating the same point twice despite display or provider version changes.
+A replacement destination requires a distinct point; this does not transfer
+participation, a contract, eligibility or old links. The SQL foreign key
+cannot prove upstream channel ownership on its own: the trusted registration
+observation and application-level validation are required. It does prevent a
+mismatched internal/external Merchant pair from being written.
+
+All stored rows start in `pending_readiness` and Runtime can only SELECT and
+INSERT; it cannot mutate attribution, activate a point or delete the original
+observation. Repository reads require the exact merchant profile and point.
+No public route, live provider, activation, checkout or Financial Core call
+is wired. An upstream ACTIVE channel is not a BNPL participation status.
+
+The DB change updates the canonical **pre-release** schema and all matching
+repository fingerprints. It is additive and does not run against existing
+environments. Verify it on a disposable database; never reset the working
+database. Freeze the baseline at first Production release and use incremental
+migrations thereafter.

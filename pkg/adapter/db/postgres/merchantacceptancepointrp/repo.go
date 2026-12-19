@@ -1,0 +1,115 @@
+package merchantacceptancepointrp
+
+import (
+	"context"
+	"time"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+var _ repo.MerchantAcceptancePoint = (*Repo)(nil)
+
+// Repo implements the PostgreSQL acceptance-point store.
+type Repo struct{}
+
+func New() *Repo { return &Repo{} }
+
+func (*Repo) Conn(conn repo.Conn) repo.MerchantAcceptancePointQueryer {
+	return queryer[*postgres.Conn]{db: postgres.MustConn(conn)}
+}
+
+func (*Repo) Tx(tx repo.Tx) repo.MerchantAcceptancePointTxQueryer {
+	db := postgres.MustTx(tx)
+	return txQueryer{queryer: queryer[*postgres.Tx]{db: db}}
+}
+
+type queryer[Q postgres.Queryer] struct{ db Q }
+
+type txQueryer struct{ queryer[*postgres.Tx] }
+
+type pointRow struct {
+	ID                  model.MerchantAcceptancePointID     `db:"id"`
+	ProfileID           model.MerchantProfileID             `db:"merchant_profile_id"`
+	ExternalMerchantID  model.ExternalMerchantID            `db:"external_merchant_id"`
+	ChannelID           model.ExternalSalesChannelID        `db:"external_sales_channel_id"`
+	ChannelKind         model.SalesChannelKind              `db:"sales_channel_kind"`
+	ChannelStatus       model.SalesChannelStatus            `db:"sales_channel_status"`
+	ReferenceVersion    string                              `db:"reference_version"`
+	DestinationRevision string                              `db:"destination_revision"`
+	ObservedAt          time.Time                           `db:"observed_at"`
+	Status              model.MerchantAcceptancePointStatus `db:"status"`
+}
+
+const pointColumns = `id, merchant_profile_id, external_merchant_id, external_sales_channel_id,
+sales_channel_kind, sales_channel_status, reference_version, destination_revision, observed_at, status`
+
+func (r pointRow) model() model.MerchantAcceptancePoint {
+	return model.MerchantAcceptancePoint{
+		ID:                r.ID,
+		MerchantProfileID: r.ProfileID,
+		SalesChannel: model.SalesChannelSnapshot{
+			ID:                  r.ChannelID,
+			ExternalMerchantID:  r.ExternalMerchantID,
+			Kind:                r.ChannelKind,
+			Status:              r.ChannelStatus,
+			ReferenceVersion:    r.ReferenceVersion,
+			DestinationRevision: r.DestinationRevision,
+			ObservedAt:          r.ObservedAt.UTC(),
+		},
+		Status: r.Status,
+	}
+}
+
+func (q queryer[Q]) GetByID(
+	ctx context.Context,
+	profileID model.MerchantProfileID,
+	pointID model.MerchantAcceptancePointID,
+) (model.MerchantAcceptancePoint, error) {
+	const op = "merchantacceptancepointrp.GetByID"
+	const query = `SELECT ` + pointColumns + ` FROM merchant_acceptance_points WHERE merchant_profile_id = $1 AND id = $2`
+
+	row, err := postgres.QueryOne[pointRow](
+		ctx,
+		q.db,
+		op,
+		query,
+		profileID,
+		pointID,
+	)
+	if err != nil {
+		return model.MerchantAcceptancePoint{}, err
+	}
+
+	return row.model(), nil
+}
+
+func (q txQueryer) Insert(ctx context.Context, point model.MerchantAcceptancePoint) (model.MerchantAcceptancePoint, error) {
+	const op = "merchantacceptancepointrp.Insert"
+	const query = `INSERT INTO merchant_acceptance_points (` + pointColumns + `)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ` + pointColumns
+
+	snapshot := point.SalesChannel
+	row, err := postgres.QueryOne[pointRow](
+		ctx,
+		q.db,
+		op,
+		query,
+		point.ID,
+		point.MerchantProfileID,
+		snapshot.ExternalMerchantID,
+		snapshot.ID,
+		snapshot.Kind,
+		snapshot.Status,
+		snapshot.ReferenceVersion,
+		snapshot.DestinationRevision,
+		snapshot.ObservedAt,
+		point.Status,
+	)
+	if err != nil {
+		return model.MerchantAcceptancePoint{}, err
+	}
+
+	return row.model(), nil
+}

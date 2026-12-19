@@ -40,7 +40,8 @@ func TestPrivilegeRegistryMatchesInitialSchema(t *testing.T) {
 		}
 
 	}
-	require.Len(t, seen, 80)
+	require.Len(t, seen, 81)
+	require.Contains(t, seen, "merchant_acceptance_points")
 	require.NotContains(t, seen, "credit_eligibility_mobiles")
 	require.Contains(t, seen, "merchant_settlement_adjustments")
 	require.Contains(t, seen, "merchant_settlement_refund_inbox")

@@ -1294,6 +1294,25 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
     CONSTRAINT chk_merchant_profiles_aggregate_version CHECK (aggregate_version >= 0)
 );
 
+-- Initial trusted channel binding of a BNPL acceptance point. This slice has
+-- no active state or runtime update privilege; activation is a separate gate.
+CREATE TABLE merchant_acceptance_points (
+    id uuid PRIMARY KEY CHECK (id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    merchant_profile_id uuid NOT NULL,
+    external_merchant_id uuid NOT NULL CHECK (external_merchant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    external_sales_channel_id text NOT NULL CHECK (external_sales_channel_id <> ''),
+    sales_channel_kind text NOT NULL CHECK (sales_channel_kind IN ('website', 'social_media')),
+    sales_channel_status text NOT NULL CHECK (sales_channel_status = 'active'),
+    reference_version text NOT NULL CHECK (reference_version <> ''),
+    destination_revision text NOT NULL CHECK (destination_revision <> ''),
+    observed_at timestamptz NOT NULL CHECK (isfinite(observed_at) AND observed_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
+    status text NOT NULL DEFAULT 'pending_readiness' CHECK (status = 'pending_readiness'),
+    CONSTRAINT fk_acceptance_points_merchant_owner FOREIGN KEY (merchant_profile_id, external_merchant_id)
+        REFERENCES merchant_profiles (id, external_merchant_id),
+    CONSTRAINT uq_acceptance_points_id_profile UNIQUE (id, merchant_profile_id),
+    CONSTRAINT uq_acceptance_points_channel_destination UNIQUE (merchant_profile_id, external_sales_channel_id, destination_revision)
+);
+
 CREATE INDEX idx_merchant_profiles_reference_sync ON merchant_profiles (reference_sync_after, id);
 
 COMMENT ON COLUMN merchant_profiles.aggregate_version IS 'Merchant Reference aggregate_version applied to this local projection; never apply an older version over a newer one.';
@@ -5841,6 +5860,7 @@ GRANT UPDATE (version, participation_request_id, event_version, event_fingerprin
 GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points TO bnpl;
 
 GRANT UPDATE (
     display_name, external_subject_id, status, commercial_status, aggregate_version, reference_sync_after, updated_at,

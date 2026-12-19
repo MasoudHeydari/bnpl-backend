@@ -111,6 +111,9 @@ packages:
           structname: RepoHealth
       HealthConnQueryer:
       HealthQueryer:
+      MerchantAcceptancePoint:
+      MerchantAcceptancePointQueryer:
+      MerchantAcceptancePointTxQueryer:
       MerchantOutlet:
       MerchantOutletConnQueryer:
       MerchantOutletQueryer:
@@ -444,6 +447,7 @@ packages:
   github.com/parstis/bnpl-backend/pkg/core/external/merchant:
     interfaces:
       LegalReferenceClient:
+      SalesChannelReferenceClient:
       ReferenceClient:
         config:
           structname: MerchantReferenceClient
