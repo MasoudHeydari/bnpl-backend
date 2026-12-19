@@ -3104,7 +3104,8 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     -- Owning merchant BNPL profile.
     merchant_profile_id uuid NOT NULL,
     -- Outlet resolved at Partner Create (from outlet_id or POS mapping).
-    merchant_outlet_id uuid NOT NULL,
+    merchant_outlet_id uuid NULL,
+    merchant_acceptance_point_id uuid NULL,
     -- Trusted sales channel. Partner Create derives it from the authenticated
     -- merchant_terminals.channel (online | pos); payment_link is set only by
     -- payment-link issuance. Never taken from the request body.
@@ -3197,6 +3198,15 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT chk_checkout_sessions_payment_link_fk CHECK (
         (purchase_channel = 'payment_link' AND merchant_payment_link_id IS NOT NULL AND merchant_terminal_id IS NULL AND origin = 'internal')
         OR (purchase_channel <> 'payment_link' AND merchant_payment_link_id IS NULL)
+    ),
+    CONSTRAINT chk_checkout_sessions_exact_source CHECK (
+        (merchant_outlet_id IS NOT NULL AND merchant_acceptance_point_id IS NULL)
+        OR (merchant_outlet_id IS NULL AND merchant_acceptance_point_id IS NOT NULL AND purchase_channel = 'payment_link')
+    ),
+    -- Point attribution may be stored, but not used to originate yet.
+    CONSTRAINT chk_checkout_sessions_point_not_operational CHECK (
+        merchant_acceptance_point_id IS NULL
+        OR (status = 'unavailable' AND decision_id IS NULL AND contract_id IS NULL AND confirmation_attempt_id IS NULL)
     ),
     CONSTRAINT chk_checkout_sessions_customer_phone_pair CHECK ((customer_phone_ciphertext IS NULL) = (customer_phone_key_id IS NULL)),
     CONSTRAINT chk_checkout_sessions_customer_phone_lengths CHECK ((customer_phone_ciphertext IS NULL OR char_length(customer_phone_ciphertext) BETWEEN 1 AND 1024) AND (customer_phone_key_id IS NULL OR char_length(customer_phone_key_id) BETWEEN 1 AND 128)),
@@ -3763,6 +3773,7 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     CONSTRAINT uq_merchant_payment_links_version_identity UNIQUE (id, root_link_id, version),
     CONSTRAINT uq_merchant_payment_links_root_attribution UNIQUE (id, version, merchant_outlet_id),
     CONSTRAINT uq_payment_links_point_root UNIQUE (id, version, merchant_acceptance_point_id),
+    CONSTRAINT uq_payment_links_point_checkout UNIQUE (id, merchant_profile_id, merchant_acceptance_point_id),
     CONSTRAINT uq_merchant_payment_links_checkout_attribution UNIQUE (id, merchant_profile_id, merchant_outlet_id),
     CONSTRAINT uq_merchant_payment_links_issuance_attribution UNIQUE (id, root_link_id, external_merchant_id),
     CONSTRAINT fk_merchant_payment_links_outlet_profile FOREIGN KEY (merchant_outlet_id, merchant_profile_id)
@@ -3873,6 +3884,11 @@ ALTER TABLE checkout_sessions
     ADD CONSTRAINT fk_checkout_sessions_merchant_payment_link
     FOREIGN KEY (merchant_payment_link_id, merchant_profile_id, merchant_outlet_id)
     REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_outlet_id);
+
+ALTER TABLE checkout_sessions
+    ADD CONSTRAINT fk_checkout_sessions_payment_link_point
+    FOREIGN KEY (merchant_payment_link_id, merchant_profile_id, merchant_acceptance_point_id)
+    REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id);
 
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_payment_link
     ON checkout_sessions (merchant_payment_link_id)

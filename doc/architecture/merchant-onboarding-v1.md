@@ -157,10 +157,12 @@ change the source; a different material sales destination requires a new root.
 
 The existing Outlet-scoped repository cannot resolve, display, rotate, or
 retire a point-backed link. This holds even for an all-outlets workspace.
-Existing checkout still requires the exact Outlet-bound version. Recording
-this attribution is not permission to issue a public link or create
-outletless checkout; those paths need point-specific authorization and
-commitment checks.
+The baseline now also ties an internal point-attributed checkout record to
+the exact link version, Merchant profile and Acceptance Point. A point row is
+unavailable and may not bind a Decision, Contract or confirmation attempt.
+The existing Outlet checkout repository does not read or advance point rows.
+These constraints do not authorize public issuance or outletless checkout;
+those paths still need point-specific authorization and commitment checks.
 
 ## Draft progress before submission
 

@@ -11,6 +11,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
+// These queries serve the Outlet checkout flow; point-attributed sessions are
+// not yet eligible for its reads, idempotency replay, or lifecycle actions.
 const checkoutSessionColumns = `
 	id,
 	public_token,
@@ -366,7 +368,7 @@ func GetByID[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
 `
 
 	return postgres.QueryOne[model.CheckoutSession](
@@ -386,7 +388,7 @@ func GetByPublicToken[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE public_token = $1
+WHERE merchant_acceptance_point_id IS NULL AND public_token = $1
 `
 
 	return postgres.QueryOne[model.CheckoutSession](
@@ -406,7 +408,7 @@ func LockByPublicToken[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE public_token = $1
+WHERE merchant_acceptance_point_id IS NULL AND public_token = $1
 FOR UPDATE
 `
 
@@ -427,7 +429,7 @@ func LockByID[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
 FOR UPDATE
 `
 
@@ -449,7 +451,7 @@ func GetByMerchantIdempotencyKey[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE merchant_profile_id = $1
+WHERE merchant_acceptance_point_id IS NULL AND merchant_profile_id = $1
   AND idempotency_key = $2
 `
 
@@ -472,7 +474,7 @@ func LockByMerchantIdempotencyKey[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE merchant_profile_id = $1
+WHERE merchant_acceptance_point_id IS NULL AND merchant_profile_id = $1
   AND idempotency_key = $2
 FOR UPDATE
 `
@@ -500,7 +502,7 @@ func GetByMerchantOrderID[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE merchant_profile_id = $1
+WHERE merchant_acceptance_point_id IS NULL AND merchant_profile_id = $1
   AND merchant_order_id = $2
 ORDER BY (status = 'completed') DESC, (status IN ('open', 'confirming', 'processing')) DESC, created_at DESC, id DESC
 LIMIT 1
@@ -526,7 +528,7 @@ func LockByMerchantOrderID[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE merchant_profile_id = $1
+WHERE merchant_acceptance_point_id IS NULL AND merchant_profile_id = $1
   AND merchant_order_id = $2
 ORDER BY (status = 'completed') DESC, (status IN ('open', 'confirming', 'processing')) DESC, created_at DESC, id DESC
 LIMIT 1
@@ -561,7 +563,7 @@ func UpdateStatus[Q postgres.Queryer](
 UPDATE checkout_sessions
 SET status = $2::text,
 	updated_at = $3::timestamptz
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
 RETURNING` + checkoutSessionColumns
 
 	return postgres.QueryOne[model.CheckoutSession](
@@ -604,7 +606,7 @@ SET status = 'verify_pending',
 	verification_deadline_at = $3::timestamptz,
 	verification_policy_version = $4::text,
 	updated_at = $5::timestamptz
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status IN ('open', 'confirming', 'processing')
   AND contract_id IS NOT NULL
 RETURNING` + checkoutSessionColumns
@@ -653,7 +655,7 @@ SET status = 'completed',
 	completed_at = $2::timestamptz,
 	merchant_verified_terminal_id = $3::uuid,
 	updated_at = $2::timestamptz
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status = 'verify_pending'
   AND verification_deadline_at IS NOT NULL
   AND $2::timestamptz < verification_deadline_at
@@ -698,7 +700,7 @@ SET status = 'completed',
 	completion_method = 'automatic',
 	completed_at = $2::timestamptz,
 	updated_at = $2::timestamptz
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status IN ('open', 'confirming', 'processing')
   AND purchase_channel = 'payment_link'
 RETURNING` + checkoutSessionColumns
@@ -740,7 +742,7 @@ UPDATE checkout_sessions
 SET status = 'cancellation_pending',
 	cancellation_pending_at = $2::timestamptz,
 	updated_at = $2::timestamptz
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status = 'verify_pending'
   AND verification_deadline_at IS NOT NULL
   AND verification_deadline_at <= $2::timestamptz
@@ -785,7 +787,7 @@ func ClaimDueVerifyPending[Q postgres.Queryer](
 	const query = `
 SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE status = 'verify_pending'
+WHERE merchant_acceptance_point_id IS NULL AND status = 'verify_pending'
   AND verification_deadline_at IS NOT NULL
   AND verification_deadline_at <= $1::timestamptz
 ORDER BY verification_deadline_at ASC, id ASC
@@ -820,7 +822,7 @@ func BindCustomer[Q postgres.Queryer](
 	const query = `
 UPDATE checkout_sessions
 SET customer_id = $2, updated_at = $3
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND (customer_id IS NULL OR customer_id = $2)
 RETURNING` + checkoutSessionColumns
 
@@ -858,7 +860,7 @@ func LinkDecision[Q postgres.Queryer](
 	const query = `
 UPDATE checkout_sessions
 SET decision_id = $2, updated_at = $3
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status = 'open'
   AND evaluation_generation = $4
   AND contract_id IS NULL
@@ -898,7 +900,7 @@ func ClampExpiresAt[Q postgres.Queryer](
 UPDATE checkout_sessions
 SET expires_at = LEAST(expires_at, $2::timestamptz),
 	updated_at = $3::timestamptz
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
 RETURNING` + checkoutSessionColumns
 
 	return postgres.QueryOne[model.CheckoutSession](
@@ -929,7 +931,7 @@ func LinkContract[Q postgres.Queryer](
 	const query = `
 UPDATE checkout_sessions
 SET contract_id = $2, updated_at = $3
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND (contract_id IS NULL OR contract_id = $2)
 RETURNING` + checkoutSessionColumns
 
@@ -983,7 +985,7 @@ func GetByContractID[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE contract_id = $1
+WHERE merchant_acceptance_point_id IS NULL AND contract_id = $1
 `
 
 	return postgres.QueryOne[model.CheckoutSession](
@@ -1003,7 +1005,7 @@ func LockByContractID[Q postgres.Queryer](
 ) (model.CheckoutSession, error) {
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE contract_id = $1
+WHERE merchant_acceptance_point_id IS NULL AND contract_id = $1
 FOR UPDATE
 `
 
@@ -1046,10 +1048,10 @@ func ExpireOpenDue[Q postgres.Queryer](
 	const query = `
 UPDATE checkout_sessions
 SET status = $1, updated_at = $2
-WHERE id IN (
+WHERE merchant_acceptance_point_id IS NULL AND id IN (
 	SELECT id
 	FROM checkout_sessions
-	WHERE status = $3
+	WHERE merchant_acceptance_point_id IS NULL AND status = $3
 	  AND expires_at <= $2
 	  AND contract_id IS NULL
 	ORDER BY expires_at ASC, id ASC
@@ -1101,7 +1103,7 @@ func ReopenStaleConfirmingWithoutContract[Q postgres.Queryer](
 
 	const query = `SELECT` + checkoutSessionColumns + `
 FROM checkout_sessions
-WHERE ((status = $1 AND contract_id IS NULL)
+WHERE merchant_acceptance_point_id IS NULL AND ((status = $1 AND contract_id IS NULL)
    OR (status = 'processing' AND contract_id IN (
         SELECT id FROM contracts
         WHERE status IN ('payment_pending', 'active')
@@ -1150,7 +1152,7 @@ func MarkConfirming[Q postgres.Queryer](
 	const query = `
 UPDATE checkout_sessions
 SET status = $2, confirmation_attempt_id = $3, updated_at = $4
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status = $5
   AND decision_id IS NOT NULL
 RETURNING` + checkoutSessionColumns
@@ -1209,7 +1211,7 @@ SET status = $2,
 	evaluation_generation = evaluation_generation + 1,
 	decision_id = NULL,
 	updated_at = $3
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status = $4
   AND contract_id IS NULL
   AND confirmation_attempt_id = $5
@@ -1266,7 +1268,7 @@ func MarkCanceled[Q postgres.Queryer](
 	const query = `
 UPDATE checkout_sessions
 SET status = $2, cancellation_reason = $3, updated_at = $4, canceled_at = $4
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status = $5
   AND contract_id IS NULL
 RETURNING` + checkoutSessionColumns
@@ -1312,7 +1314,7 @@ UPDATE checkout_sessions
 SET status = $2,
 	updated_at = $3,
 	confirmation_attempt_id = NULL
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status IN ($4, $5, $6)
   AND canceled_at IS NULL
   AND cancellation_reason IS NULL
@@ -1370,7 +1372,7 @@ SET status = $2,
 	updated_at = $4,
 	canceled_at = $4,
 	confirmation_attempt_id = NULL
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status IN ($5, $6, $7)
 RETURNING` + checkoutSessionColumns
 
@@ -1434,7 +1436,7 @@ UPDATE checkout_sessions
 SET evaluation_generation = evaluation_generation + 1,
 	decision_id = NULL,
 	updated_at = $2
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status = $3
   AND evaluation_generation = $4
   AND decision_id IS NOT DISTINCT FROM $5::uuid

@@ -1,0 +1,85 @@
+//go:build development && integration
+
+package invariants
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+func TestCheckoutPointAttribution(t *testing.T) {
+	f := newSecurityFixture(t)
+	f.init(t)
+
+	merchant := insertAcceptancePointProfile(t, f)
+	other := insertAcceptancePointProfile(t, f)
+	point := insertPaymentLinkPoint(t, f, merchant)
+	sibling := insertPaymentLinkPoint(t, f, merchant)
+	link := uuid.New()
+	_, err := f.runtime.Pool.Exec(f.ctx, `INSERT INTO bnpl.merchant_payment_links (
+		id, root_link_id, version, merchant_profile_id, external_merchant_id,
+		merchant_acceptance_point_id, public_token, status, valid_from
+	) VALUES ($1,$1,1,$2,$3,$4,$5,'active',now())`, link, merchant.ID, merchant.ExternalMerchantID, point, uuid.NewString())
+	require.NoError(t, err)
+
+	customer := uuid.New()
+	_, err = f.admin.Exec(f.ctx, `WITH owner AS (
+		INSERT INTO bnpl.credit_owners(national_code) VALUES ('7149036318') RETURNING id
+	) INSERT INTO bnpl.customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+	SELECT $1,$2,$3,id,'IR','active' FROM owner`, customer, uuid.New(), uuid.New())
+	require.NoError(t, err)
+
+	insert := func(id model.CheckoutSessionID, owner model.MerchantProfileID, pointID model.MerchantAcceptancePointID,
+		outletID *uuid.UUID, token model.CheckoutSessionToken, origin, status string,
+	) error {
+		_, err := f.runtime.Pool.Exec(f.ctx, `INSERT INTO bnpl.checkout_sessions (
+			id, public_token, origin, merchant_profile_id, merchant_outlet_id, merchant_acceptance_point_id,
+			purchase_channel, merchant_payment_link_id, customer_id, return_destination, return_url,
+			merchant_order_id, idempotency_key, requested_amount_minor, currency, status, expires_at
+		) VALUES ($1,$2,$3,$4,$5,$6,'payment_link',$7,$8,'merchant','https://example.test/return',
+			$9,$10,1000000,'IRR',$11,now()+interval '30 minutes')`,
+			id, token, origin, owner, outletID, pointID, link, customer, uuid.NewString(), uuid.NewString(), status)
+		return err
+	}
+	newID := func() model.CheckoutSessionID { return model.CheckoutSessionID(uuid.New()) }
+	newToken := func() model.CheckoutSessionToken {
+		return model.CheckoutSessionToken("cs_" + strings.ReplaceAll(uuid.NewString()+uuid.NewString(), "-", ""))
+	}
+
+	requireConstraint(t, insert(newID(), merchant.ID, sibling, nil, newToken(), "internal", "unavailable"),
+		"23503", "fk_checkout_sessions_payment_link_point")
+	requireConstraint(t, insert(newID(), other.ID, point, nil, newToken(), "internal", "unavailable"),
+		"23503", "fk_checkout_sessions_payment_link_point")
+	outlet := uuid.New()
+	requireConstraint(t, insert(newID(), merchant.ID, point, &outlet, newToken(), "internal", "unavailable"),
+		"23514", "chk_checkout_sessions_exact_source")
+	requireConstraint(t, insert(newID(), merchant.ID, point, nil, newToken(), "external_partner", "unavailable"),
+		"23514", "chk_checkout_sessions_payment_link_fk")
+	requireConstraint(t, insert(newID(), merchant.ID, point, nil, newToken(), "internal", "open"),
+		"23514", "chk_checkout_sessions_point_not_operational")
+
+	id, token := newID(), newToken()
+	require.NoError(t, insert(id, merchant.ID, point, nil, token, "internal", "unavailable"))
+
+	_, err = f.runtime.Pool.Exec(f.ctx, `UPDATE bnpl.checkout_sessions SET status='open' WHERE id=$1`, id)
+	requireConstraint(t, err, "23514", "chk_checkout_sessions_point_not_operational")
+	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		checkout := checkoutsessionrp.New().Conn(conn)
+		_, err := checkout.GetByID(ctx, id)
+		require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+		_, err = checkout.GetByPublicToken(ctx, token)
+		require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+		return nil
+	}))
+}

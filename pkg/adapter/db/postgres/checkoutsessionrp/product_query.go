@@ -62,7 +62,7 @@ SET selected_credit_kind = $2,
       ELSE evaluation_generation
     END,
     updated_at = $3
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status = $4
   AND evaluation_generation = $5
   AND decision_id IS NOT DISTINCT FROM $6::uuid
@@ -126,7 +126,7 @@ func SetPreferredCreditKind[Q postgres.Queryer](
 UPDATE checkout_sessions
 SET preferred_credit_kind = $2,
     updated_at = $3
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
   AND status = $4
 RETURNING` + checkoutSessionColumns
 
