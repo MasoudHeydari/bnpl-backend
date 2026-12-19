@@ -378,7 +378,7 @@ func validSimulationSubject(scope, subject string) bool {
 	case "global":
 		return subject == "*"
 
-	case "credit_owner", "merchant_profile":
+	case "credit_owner", "merchant_profile", dynamicpolicy.AcceptancePointScope:
 		id, e := uuid.Parse(subject)
 		return e == nil && id != uuid.Nil && id.String() == subject
 

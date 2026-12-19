@@ -238,6 +238,9 @@ func (r reader[Q]) ScopeExists(ctx context.Context, scope, subject string) (bool
 	case "credit_group":
 		query = "SELECT EXISTS(SELECT 1 FROM credit_groups WHERE code=$1) AS exists"
 
+	case "merchant_acceptance_point":
+		query = "SELECT EXISTS(SELECT 1 FROM merchant_acceptance_points WHERE id=$1::uuid) AS exists"
+
 	case "merchant_profile":
 		query = "SELECT EXISTS(SELECT 1 FROM merchant_profiles WHERE id=$1::uuid) AS exists"
 

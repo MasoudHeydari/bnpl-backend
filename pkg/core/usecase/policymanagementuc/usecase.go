@@ -568,7 +568,7 @@ func (uc *UseCase) Activate(ctx context.Context, in AssignmentInput, actor uuid.
 					return cerr.InvalidArgument(fmt.Errorf("global subject must be *"))
 				}
 
-				if in.Scope == "credit_owner" || in.Scope == "merchant_profile" {
+				if in.Scope == "credit_owner" || in.Scope == "merchant_profile" || in.Scope == dynamicpolicy.AcceptancePointScope {
 					parsed, e := uuid.Parse(in.SubjectID)
 					if e != nil || parsed == uuid.Nil || parsed.String() != in.SubjectID {
 						return cerr.InvalidArgument(fmt.Errorf("canonical internal subject UUID required"))

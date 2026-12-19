@@ -31,7 +31,7 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 | 1. Point and reference | `pkg/core/model/merchant_outlet.go`, `pkg/core/external/merchant/reference.go`, and the official Merchant v1 Proto describe Merchant/Outlet facts. The local `MerchantAcceptancePoint` model and PostgreSQL store keep the trusted registration observation immutable and enforce owner and channel/destination uniqueness. The separate consumer port has no live adapter. No storefront or Outlet fallback. |
 | 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. A distinct Master and point-specific Annex can be represented as internal drafts, with exact ownership, point lineage, and separate governing indexes. Issuance and acceptance remain closed. Legacy cooperation and guarantee lineage are not promoted into new legal evidence. |
 | 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Local suspension, return to readiness and termination are recorded as a scoped append-only history. Authorized command entry points, cross-service signals and activation are pending. |
-| 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The new point dimension needs its own eligible plan/channel scope and accepted-range enforcement. No new policy engine. |
+| 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The existing commission and settlement policy families can select an exact point assignment, without fallback, and an internal verifier checks accepted ranges and exact plan/channel approvals. Eligibility persistence and checkout wiring remain pending. |
 | 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. Extend those mechanisms with a persisted revisioned draft, selected channel ownership and immutable submission snapshot. Do not collect Merchant-owned data or invent provider fields. |
 | 6. Issuance and acceptance | `pkg/core/usecase/agreementuc/generate.go` already reserves generation and stores immutable PDF. `accept.go` and SQL require Signing Authority for existing acceptance paths. Keep those guards and introduce V1 evidence only under a separately agreed legal acceptance contract, never by auto-approving existing authority. |
 | 7. Checkout without an Outlet | `merchantpaymentlinkuc/create.go` and `checkoutsessionuc/create_payment_link.go` carry Outlet through link identity, replay and session attribution; `merchantadmission/guard.go` rechecks at commitment. Add a distinct point attribution through offer and contract, preserving exact comparison and trusted workspace scope. Making Outlet nullable alone silently weakens composite FKs; use an explicit exclusive source constraint and scoped FKs instead. |
@@ -116,3 +116,21 @@ Merchant's mutation. UPDATE and DELETE are not granted for history. No new
 public commands or emitted integration events are wired in this increment;
 entry-point authorization, command receipt/replay handling and active readiness
 verification will need to be composed with the existing flows before exposure.
+
+## Point commercial qualification
+
+The existing Policy Maker families `merchant_commission` and
+`merchant_settlement` recognize the internal `merchant_acceptance_point`
+scope. A scope must name a stored point. The point selector rejects global and
+merchant-wide matches; the legacy merchant selector does not supply a point
+scope and retains its existing fallbacks. Exact policy revisions and selection
+provenance come from the existing family revision fence and evaluator.
+
+The commercial check requires the exact effective Annex and its effective
+Master, a published exact plan version and approved plan and Payment Link
+channel outcomes for the same point. Commission can vary inside the accepted
+range; the accepted relative settlement schedule must still match. A sibling
+point, different plan version, changed schedule or missing explicit point
+policy does not inherit authority. This check only evaluates new terms.
+It does not re-evaluate historical settlement, create eligibility records,
+activate a point or make outletless checkout available yet.

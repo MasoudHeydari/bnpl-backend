@@ -117,6 +117,9 @@ func NewSnapshot(registry *Registry, candidates []Candidate) (*Snapshot, error) 
 // {Type:"global", ID:"*"}; no implicit fallback is invented by the resolver.
 type Scope struct{ Type, ID string }
 
+// AcceptancePointScope is a BNPL-local policy partition for one point.
+const AcceptancePointScope = "merchant_acceptance_point"
+
 // Selection is the outcome of a Family's declared Composition strategy.
 type Selection struct {
 	Composition     Composition
