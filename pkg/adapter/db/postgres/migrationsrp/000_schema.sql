@@ -1310,6 +1310,7 @@ CREATE TABLE merchant_acceptance_points (
     CONSTRAINT fk_acceptance_points_merchant_owner FOREIGN KEY (merchant_profile_id, external_merchant_id)
         REFERENCES merchant_profiles (id, external_merchant_id),
     CONSTRAINT uq_acceptance_points_id_profile UNIQUE (id, merchant_profile_id),
+    CONSTRAINT uq_acceptance_points_merchant_binding UNIQUE (id, merchant_profile_id, external_merchant_id),
     CONSTRAINT uq_acceptance_points_channel_destination UNIQUE (merchant_profile_id, external_sales_channel_id, destination_revision)
 );
 
@@ -3739,9 +3740,10 @@ CREATE INDEX IF NOT EXISTS idx_merchant_terminal_permissions_terminal ON merchan
 CREATE TABLE IF NOT EXISTS merchant_payment_links (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     merchant_profile_id uuid NOT NULL,
-    merchant_outlet_id uuid NOT NULL,
+    merchant_outlet_id uuid NULL,
+    merchant_acceptance_point_id uuid NULL,
     external_merchant_id uuid NOT NULL,
-    external_outlet_id uuid NOT NULL,
+    external_outlet_id uuid NULL,
     -- Trusted checkout channel stamped for sessions created from this link.
     purchase_channel text NOT NULL DEFAULT 'payment_link',
     -- High-entropy opaque public token. Unique globally. Never log.
@@ -3760,6 +3762,7 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     CONSTRAINT uq_merchant_payment_links_root_version UNIQUE (root_link_id, version),
     CONSTRAINT uq_merchant_payment_links_version_identity UNIQUE (id, root_link_id, version),
     CONSTRAINT uq_merchant_payment_links_root_attribution UNIQUE (id, version, merchant_outlet_id),
+    CONSTRAINT uq_payment_links_point_root UNIQUE (id, version, merchant_acceptance_point_id),
     CONSTRAINT uq_merchant_payment_links_checkout_attribution UNIQUE (id, merchant_profile_id, merchant_outlet_id),
     CONSTRAINT uq_merchant_payment_links_issuance_attribution UNIQUE (id, root_link_id, external_merchant_id),
     CONSTRAINT fk_merchant_payment_links_outlet_profile FOREIGN KEY (merchant_outlet_id, merchant_profile_id)
@@ -3770,8 +3773,16 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
         REFERENCES merchant_outlets (id, external_outlet_id),
     CONSTRAINT fk_merchant_payment_links_root FOREIGN KEY (root_link_id, root_version, merchant_outlet_id)
         REFERENCES merchant_payment_links (id, version, merchant_outlet_id),
+    CONSTRAINT fk_payment_links_point_owner FOREIGN KEY (merchant_acceptance_point_id, merchant_profile_id, external_merchant_id)
+        REFERENCES merchant_acceptance_points (id, merchant_profile_id, external_merchant_id),
+    CONSTRAINT fk_payment_links_point_root FOREIGN KEY (root_link_id, root_version, merchant_acceptance_point_id)
+        REFERENCES merchant_payment_links (id, version, merchant_acceptance_point_id),
     CONSTRAINT fk_merchant_payment_links_previous FOREIGN KEY (previous_link_id, root_link_id, previous_version)
         REFERENCES merchant_payment_links (id, root_link_id, version),
+    CONSTRAINT chk_payment_links_exact_source CHECK (
+        (merchant_outlet_id IS NOT NULL AND external_outlet_id IS NOT NULL AND merchant_acceptance_point_id IS NULL)
+        OR (merchant_outlet_id IS NULL AND external_outlet_id IS NULL AND merchant_acceptance_point_id IS NOT NULL)
+    ),
     CONSTRAINT chk_merchant_payment_links_version CHECK (version > 0),
     CONSTRAINT chk_merchant_payment_links_purchase_channel CHECK (purchase_channel = 'payment_link'),
     CONSTRAINT chk_merchant_payment_links_status CHECK (status IN ('active', 'retiring', 'expired', 'revoked')),
@@ -3812,10 +3823,10 @@ SET search_path = pg_catalog, bnpl
 AS $body$
 BEGIN
     IF ROW (NEW.id, NEW.root_link_id, NEW.previous_link_id, NEW.version, NEW.merchant_profile_id,
-        NEW.merchant_outlet_id, NEW.external_merchant_id, NEW.external_outlet_id,
+        NEW.merchant_outlet_id, NEW.merchant_acceptance_point_id, NEW.external_merchant_id, NEW.external_outlet_id,
         NEW.purchase_channel, NEW.public_token, NEW.valid_from, NEW.created_at)
         IS DISTINCT FROM ROW (OLD.id, OLD.root_link_id, OLD.previous_link_id, OLD.version, OLD.merchant_profile_id,
-        OLD.merchant_outlet_id, OLD.external_merchant_id, OLD.external_outlet_id,
+        OLD.merchant_outlet_id, OLD.merchant_acceptance_point_id, OLD.external_merchant_id, OLD.external_outlet_id,
         OLD.purchase_channel, OLD.public_token, OLD.valid_from, OLD.created_at) THEN
         RAISE EXCEPTION 'payment link version identity is immutable' USING ERRCODE = '23514';
     END IF;

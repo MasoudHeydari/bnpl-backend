@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:052c8003ae01a211782f590ef04cef235448ae2c6fc593613088727094629246"
+const MigrationSHA256 = "sha256:309d8ba2bd550ebcf37f421e1632f7da30f285820dfe0c0b5938b49159d90ae2"
 
 var managed = []Invariant{
 	{
@@ -32,7 +32,7 @@ var managed = []Invariant{
 		Function: "enforce_merchant_payment_link_lifecycle", Migration: Migration,
 		Guidance: "Inspect Payment Link source and lifecycle invariants; restore with a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantpaymentlinkuc", EnabledState: "O",
-		TriggerType: 19, Deferred: false, FunctionSHA256: "64ce211e42f7141338703212df37b2a256aaef2171901b2a4c7410894fb65389",
+		TriggerType: 19, Deferred: false, FunctionSHA256: "56c71ff17f2665c9c6f463ba5dab9c4ccfb15446ba996fcb318e3220060da1c7",
 	},
 	{
 		Name: "guard_contract_merchant_financial_binding", Description: "Financial recognition is bound to the previously frozen quote.", Owner: "MerchantSettlement",

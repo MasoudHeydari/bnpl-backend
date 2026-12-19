@@ -147,6 +147,21 @@ policy does not inherit authority. This check only evaluates new terms.
 It does not re-evaluate historical settlement, create eligibility records,
 activate a point or make outletless checkout available yet.
 
+## Payment Link source boundary
+
+The pre-release schema can bind a link version to exactly one source: either
+an Outlet with its external ID, or an online Acceptance Point without either
+Outlet ID. The point reference must match both Merchant identifiers, and the
+root and each rotation must identify the same point. Lifecycle updates cannot
+change the source; a different material sales destination requires a new root.
+
+The existing Outlet-scoped repository cannot resolve, display, rotate, or
+retire a point-backed link. This holds even for an all-outlets workspace.
+Existing checkout still requires the exact Outlet-bound version. Recording
+this attribution is not permission to issue a public link or create
+outletless checkout; those paths need point-specific authorization and
+commitment checks.
+
 ## Draft progress before submission
 
 Merchant participation owns a private draft per external Merchant, even when

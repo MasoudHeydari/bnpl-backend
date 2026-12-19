@@ -10,6 +10,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
+// These queries serve the Outlet flow. An Outlet workspace is not online-point authority.
 const merchantPaymentLinkColumns = `
 	id,
 	merchant_profile_id,
@@ -48,7 +49,7 @@ func GetByID[Q postgres.Queryer](
 ) (model.MerchantPaymentLink, error) {
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE id = $1`
+WHERE merchant_acceptance_point_id IS NULL AND id = $1`
 
 	return postgres.QueryOne[model.MerchantPaymentLink](
 		ctx,
@@ -67,7 +68,7 @@ func GetByPublicToken[Q postgres.Queryer](
 ) (model.MerchantPaymentLink, error) {
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE public_token = $1`
+WHERE merchant_acceptance_point_id IS NULL AND public_token = $1`
 
 	return postgres.QueryOne[model.MerchantPaymentLink](
 		ctx,
@@ -86,7 +87,7 @@ func GetActiveByRoot[Q postgres.Queryer](
 ) (model.MerchantPaymentLink, error) {
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE root_link_id = $1 AND status = 'active'`
+WHERE merchant_acceptance_point_id IS NULL AND root_link_id = $1 AND status = 'active'`
 
 	return postgres.QueryOne[model.MerchantPaymentLink](
 		ctx,
@@ -111,7 +112,7 @@ func ListByMerchant[Q postgres.Queryer](
 
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE external_merchant_id = $1
+WHERE merchant_acceptance_point_id IS NULL AND external_merchant_id = $1
 	AND status IN ('active', 'retiring')
 	AND ($2 OR external_outlet_id = ANY($3::uuid[]))
 ORDER BY created_at DESC, version DESC`
@@ -135,7 +136,7 @@ func ListHistoryByRoot[Q postgres.Queryer](
 ) ([]model.MerchantPaymentLink, error) {
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE root_link_id = $1
+WHERE merchant_acceptance_point_id IS NULL AND root_link_id = $1
 ORDER BY version DESC`
 
 	return postgres.QueryAll[model.MerchantPaymentLink](
@@ -155,7 +156,7 @@ func LockByID[Q postgres.Queryer](
 ) (model.MerchantPaymentLink, error) {
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE id = $1
+WHERE merchant_acceptance_point_id IS NULL AND id = $1
 FOR UPDATE`
 
 	return postgres.QueryOne[model.MerchantPaymentLink](
@@ -175,7 +176,7 @@ func LockActiveByRoot[Q postgres.Queryer](
 ) (model.MerchantPaymentLink, error) {
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE root_link_id = $1 AND status = 'active'
+WHERE merchant_acceptance_point_id IS NULL AND root_link_id = $1 AND status = 'active'
 FOR UPDATE`
 
 	return postgres.QueryOne[model.MerchantPaymentLink](
@@ -230,7 +231,7 @@ func LockVersionsForRotation[Q postgres.Queryer](
 ) ([]model.MerchantPaymentLink, error) {
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE root_link_id = $1
+WHERE merchant_acceptance_point_id IS NULL AND root_link_id = $1
 	AND status IN ('active', 'retiring')
 ORDER BY version ASC
 FOR UPDATE`
@@ -325,7 +326,7 @@ UPDATE merchant_payment_links
 SET status = 'retiring',
 	valid_until = $2,
 	updated_at = $3
-WHERE id = $1 AND status = 'active'
+WHERE merchant_acceptance_point_id IS NULL AND id = $1 AND status = 'active'
 RETURNING` + merchantPaymentLinkColumns
 
 	return postgres.QueryOne[model.MerchantPaymentLink](
@@ -355,7 +356,7 @@ func MarkExpired[Q postgres.Queryer](
 UPDATE merchant_payment_links
 SET status = 'expired',
 	updated_at = $2
-WHERE id = $1 AND status = 'retiring'
+WHERE merchant_acceptance_point_id IS NULL AND id = $1 AND status = 'retiring'
 RETURNING` + merchantPaymentLinkColumns
 
 	return postgres.QueryOne[model.MerchantPaymentLink](
@@ -384,7 +385,7 @@ func MarkRevoked[Q postgres.Queryer](
 UPDATE merchant_payment_links
 SET status = 'revoked',
 	updated_at = $2
-WHERE id = $1 AND status IN ('active', 'retiring')
+WHERE merchant_acceptance_point_id IS NULL AND id = $1 AND status IN ('active', 'retiring')
 RETURNING` + merchantPaymentLinkColumns
 
 	return postgres.QueryOne[model.MerchantPaymentLink](
@@ -422,7 +423,7 @@ func ClaimDueRetiring[Q postgres.Queryer](
 SELECT r.id
 FROM merchant_payment_links AS v
 JOIN merchant_payment_links AS r ON r.id = v.root_link_id
-WHERE v.status = 'retiring' AND v.valid_until <= $1
+WHERE v.merchant_acceptance_point_id IS NULL AND v.status = 'retiring' AND v.valid_until <= $1
 ORDER BY v.valid_until, r.id
 LIMIT $2
 FOR UPDATE OF r SKIP LOCKED`
@@ -452,7 +453,7 @@ FOR UPDATE OF r SKIP LOCKED`
 
 	const query = `SELECT` + merchantPaymentLinkColumns + `
 FROM merchant_payment_links
-WHERE root_link_id = ANY($2::uuid[]) AND status = 'retiring' AND valid_until <= $1
+WHERE merchant_acceptance_point_id IS NULL AND root_link_id = ANY($2::uuid[]) AND status = 'retiring' AND valid_until <= $1
 ORDER BY valid_until, id
 FOR UPDATE`
 
