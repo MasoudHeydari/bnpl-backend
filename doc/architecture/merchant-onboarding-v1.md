@@ -202,3 +202,68 @@ eligible. A display-only version change does not replace the destination.
 The sealed snapshot and revision are immutable under the Runtime role. This
 seal preserves the submission evidence; it does not enter the legacy Outlet
 review flow. No public route in this increment exposes it.
+
+## Operator tools and observability
+
+The existing trusted admin gateway is the entry point:
+
+| Method and path | Permission | Result |
+| --- | --- | --- |
+| `POST /api/v1/admin/agreementtemplates/preview` | `bnpl:agreements:manage:any` | Downloads a synthetic, non-authoritative PDF marked "NOT FOR SIGNING". No agreement, accepted hash or storage pointer is created. |
+| `GET /api/v1/admin/agreements/{agreement_id}/artifact-inspection` | `bnpl:agreements:read:any` | Returns the status of the exact agreement. The optional RFC3339 `older_than` cutoff flags older reservations; it does not expire or delete them. |
+
+Inspection can distinguish an unreserved draft, a missing reserved PDF, a
+verified reserved PDF, a missing issued PDF, a verified issued PDF, a hash
+mismatch and other inconsistent artifact facts. A verified reservation is
+not an issued agreement. Use the existing authorized retry with the **same**
+generation command for a recoverable reservation. Do not repair mismatches
+by replacing PDFs or editing the recorded hash. Inspection checks one known
+agreement ID; it cannot enumerate orphaned objects or prove the whole storage
+bucket is consistent.
+
+### Development dashboard starting points
+
+Use the existing BNPL access logger and Central Alloy pipeline. Known Gin
+route templates, not raw URLs or IDs, are suitable dimensions. The two
+operator tool paths bypass raw Development HTTP debug capture; ordinary
+structured access logs remain available. Prometheus business counters, these
+log-derived request counts and Financial Core settlement records are separate
+sources and must not be interpreted interchangeably.
+
+Count operator calls and HTTP failures by route and status:
+
+```logql
+sum by (route, status) (
+  count_over_time(
+    {service="bnpl-service", application_env="development"}
+    |= "http request completed"
+    | json route="[\"http.route\"]", status="[\"http.status_code\"]"
+    | route=~"/api/v1/admin/agreementtemplates/preview|/api/v1/admin/agreements/:agreement_id/artifact-inspection"
+    | __error__=""
+    [5m]
+  )
+)
+```
+
+The same access-log view can show the existing Merchant participation,
+agreement and Payment Link request families. It counts HTTP calls, not
+agreements, point activations or successful sales; retries and authorization
+denials are requests too. The outlet-free activation, Sales Channel failure
+and purchase paths do not yet have verified live metrics. Do not infer their
+health from the existing Outlet routes.
+
+For dispatch and reconciliation, inspect the existing bounded batch events:
+
+```logql
+{service="bnpl-service", application_env="development"}
+|~ "merchant settlement execution (completed|failed)|merchant settlement not supported by financial core"
+| json
+```
+
+Check `unresolved_count`, `mismatched_count` and `manual_review_count` on
+completion records. These are batch observations, not proof that any
+particular instruction settled; confirm Financial Core's authoritative
+status before taking action. Correlate requests in Explore using structured
+`trace_id`, `request_id` and `correlation_id`; never promote them to index
+or metric labels. Do not add document content, legal identifiers, account
+details, JWTs, link tokens or financial instruction IDs to dashboard labels.
