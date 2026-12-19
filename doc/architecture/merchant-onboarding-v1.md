@@ -164,6 +164,21 @@ The existing Outlet checkout repository does not read or advance point rows.
 These constraints do not authorize public issuance or outletless checkout;
 those paths still need point-specific authorization and commitment checks.
 
+## Point checkout offer evidence
+
+The point commercial verifier can build an internal offer freeze from trusted
+source rows and exact governing facts. The evidence binds the checkout,
+customer, evaluation generation, point, link version, accepted Master and
+Annex artifacts, published plan, and evaluated commission and settlement
+policies. Replacing a source, document, or policy does not replay the same
+offer. Settlement schedule data is copied rather than referenced through a
+mutable slice.
+
+This is domain validation only. The existing Decision/Contract writer does
+not accept this as authority to originate purchase or settlement. The point
+checkout remains unavailable until the persistence and final admission gates
+are connected to verified evidence.
+
 ## Draft progress before submission
 
 Merchant participation owns a private draft per external Merchant, even when

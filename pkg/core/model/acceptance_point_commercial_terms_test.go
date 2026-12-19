@@ -88,6 +88,10 @@ func TestPointCommercialTermsAreExactAndBounded(t *testing.T) {
 		})
 	}
 
+	t.Run("offer freeze", func(t *testing.T) {
+		verifyPointOfferFreeze(t, annex, check)
+	})
+
 	annex.Status = DraftAgreementStatus
 	_, err = annex.RequirePointCommercialTerms(check)
 	require.ErrorIs(t, err, ErrPointTermsNotCovered)
