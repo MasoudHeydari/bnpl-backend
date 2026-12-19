@@ -138,6 +138,7 @@ type MerchantAcceptancePoint struct {
 	MerchantProfileID MerchantProfileID
 	SalesChannel      SalesChannelSnapshot
 	Status            MerchantAcceptancePointStatus
+	LifecycleRevision int64
 }
 
 // NewMerchantAcceptancePoint records a validated binding with no sales authority.

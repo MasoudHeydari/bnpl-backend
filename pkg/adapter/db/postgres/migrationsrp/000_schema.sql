@@ -1313,6 +1313,34 @@ CREATE TABLE merchant_acceptance_points (
     CONSTRAINT uq_acceptance_points_channel_destination UNIQUE (merchant_profile_id, external_sales_channel_id, destination_revision)
 );
 
+-- Append-only participation history is separate from Merchant's observation.
+-- A predecessor FK and unique revision serialize competing transitions.
+CREATE TABLE merchant_acceptance_point_lifecycle (
+    acceptance_point_id uuid NOT NULL,
+    merchant_profile_id uuid NOT NULL,
+    revision bigint NOT NULL CHECK (revision > 0),
+    predecessor_revision bigint GENERATED ALWAYS AS
+        (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
+    from_status text NOT NULL,
+    to_status text NOT NULL,
+    actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    command_id uuid NOT NULL CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at) AND occurred_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
+    CONSTRAINT pk_acceptance_point_lifecycle PRIMARY KEY (acceptance_point_id, revision),
+    CONSTRAINT uq_acceptance_point_lifecycle_command UNIQUE (command_id),
+    CONSTRAINT uq_acceptance_point_lifecycle_predecessor UNIQUE (acceptance_point_id, revision, to_status),
+    CONSTRAINT fk_acceptance_point_lifecycle_owner FOREIGN KEY (acceptance_point_id, merchant_profile_id)
+        REFERENCES merchant_acceptance_points (id, merchant_profile_id),
+    CONSTRAINT fk_acceptance_point_lifecycle_predecessor
+        FOREIGN KEY (acceptance_point_id, predecessor_revision, from_status)
+        REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision, to_status),
+    CONSTRAINT chk_acceptance_point_lifecycle_initial CHECK (revision <> 1 OR from_status = 'pending_readiness'),
+    CONSTRAINT chk_acceptance_point_lifecycle_transition CHECK (
+        (from_status = 'pending_readiness' AND to_status IN ('suspended', 'terminated'))
+        OR (from_status = 'suspended' AND to_status IN ('pending_readiness', 'terminated'))
+    )
+);
+
 CREATE INDEX idx_merchant_profiles_reference_sync ON merchant_profiles (reference_sync_after, id);
 
 COMMENT ON COLUMN merchant_profiles.aggregate_version IS 'Merchant Reference aggregate_version applied to this local projection; never apply an older version over a newer one.';
@@ -5887,7 +5915,7 @@ GRANT UPDATE (version, participation_request_id, event_version, event_fingerprin
 GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
-GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points, bnpl.merchant_acceptance_point_lifecycle TO bnpl;
 
 GRANT UPDATE (
     display_name, external_subject_id, status, commercial_status, aggregate_version, reference_sync_after, updated_at,

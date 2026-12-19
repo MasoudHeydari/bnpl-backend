@@ -33,6 +33,11 @@ func PrivilegeRegistry() []TablePrivilegePolicy {
 const PrivilegeMigration = "000_schema.sql"
 
 var privileges = []TablePrivilegePolicy{
+	{
+		Schema: "bnpl", Table: "merchant_acceptance_point_lifecycle", Migration: PrivilegeMigration,
+		Description: "Append-only evidence for BNPL-owned point participation transitions.",
+		Operations:  []Operation{SelectOperation, InsertOperation},
+	},
 	{Schema: "bnpl", Table: "merchant_acceptance_points", Migration: PrivilegeMigration, Description: "Immutable Merchant channel binding and initial evidence; Runtime cannot alter status or attribution.", Operations: []Operation{SelectOperation, InsertOperation}},
 	{Schema: "bnpl", Table: "credit_allocation_control", Migration: PrivilegeMigration, Description: "Credit allocation configuration and durable request processing; immutable identity and history are not writable.", Operations: []Operation{SelectOperation}, UpdateColumns: []string{"revision"}},
 	{Schema: "bnpl", Table: "credit_groups", Migration: PrivilegeMigration, Description: "Credit allocation configuration and durable request processing; immutable identity and history are not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"enabled", "name", "updated_at", "updated_by"}},
@@ -322,9 +327,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:9b91165102aa282a9c7e243a6e7e32f10a7734feec78fc089d72e85fed43733d"
+const PrivilegeMigrationSHA256 = "sha256:952d4b03e087c9784eae90d6812bd1b14e082b8f667cae56fe570a92f1c69819"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:9b91165102aa282a9c7e243a6e7e32f10a7734feec78fc089d72e85fed43733d"
+const PermissionHistoryMigrationSHA256 = "sha256:952d4b03e087c9784eae90d6812bd1b14e082b8f667cae56fe570a92f1c69819"

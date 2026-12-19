@@ -30,7 +30,7 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 | --- | --- |
 | 1. Point and reference | `pkg/core/model/merchant_outlet.go`, `pkg/core/external/merchant/reference.go`, and the official Merchant v1 Proto describe Merchant/Outlet facts. The local `MerchantAcceptancePoint` model and PostgreSQL store keep the trusted registration observation immutable and enforce owner and channel/destination uniqueness. The separate consumer port has no live adapter. No storefront or Outlet fallback. |
 | 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. A distinct Master and point-specific Annex can be represented as internal drafts, with exact ownership, point lineage, and separate governing indexes. Issuance and acceptance remain closed. Legacy cooperation and guarantee lineage are not promoted into new legal evidence. |
-| 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Transitions, audit/outbox and scope fencing are pending. |
+| 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Local suspension, return to readiness and termination are recorded as a scoped append-only history. Authorized command entry points, cross-service signals and activation are pending. |
 | 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The new point dimension needs its own eligible plan/channel scope and accepted-range enforcement. No new policy engine. |
 | 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. Extend those mechanisms with a persisted revisioned draft, selected channel ownership and immutable submission snapshot. Do not collect Merchant-owned data or invent provider fields. |
 | 6. Issuance and acceptance | `pkg/core/usecase/agreementuc/generate.go` already reserves generation and stores immutable PDF. `accept.go` and SQL require Signing Authority for existing acceptance paths. Keep those guards and introduce V1 evidence only under a separately agreed legal acceptance contract, never by auto-approving existing authority. |
@@ -69,9 +69,10 @@ cannot prove upstream channel ownership on its own: the trusted registration
 observation and application-level validation are required. It does prevent a
 mismatched internal/external Merchant pair from being written.
 
-All stored rows start in `pending_readiness` and Runtime can only SELECT and
+All stored bindings start in `pending_readiness` and Runtime can only SELECT and
 INSERT; it cannot mutate attribution, activate a point or delete the original
-observation. Repository reads require the exact merchant profile and point.
+observation. The current local status is derived from the latest immutable
+participation event. Repository reads require the exact merchant profile and point.
 No public route, live provider, activation, checkout or Financial Core call
 is wired for these new scopes. An upstream ACTIVE channel is not a BNPL participation status.
 
@@ -99,3 +100,19 @@ the exact current participating point and the governing Master (including the
 validity window); the structural FK alone does not establish acceptance or
 effectiveness. The old Agreement type, acceptance guard and receipts remain
 in force. New nullable identifiers are omitted from legacy serialized data.
+
+## Point participation history
+
+The original channel observation and the local participation history are
+separate. A local command may suspend a pending point, return a suspended
+point to readiness, or terminate either state. Termination is terminal.
+No permitted event can mark the point active. An ACTIVE source channel does
+not clear local suspension, and one point's history does not affect any sibling.
+
+The history records the authorized scope, actor, command ID, previous and
+next states and revision. The owner FK, exact preceding state FK and unique
+revision prevent a skipped revision, stale competing transition or another
+Merchant's mutation. UPDATE and DELETE are not granted for history. No new
+public commands or emitted integration events are wired in this increment;
+entry-point authorization, command receipt/replay handling and active readiness
+verification will need to be composed with the existing flows before exposure.

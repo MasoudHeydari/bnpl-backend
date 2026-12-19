@@ -40,10 +40,11 @@ type pointRow struct {
 	DestinationRevision string                              `db:"destination_revision"`
 	ObservedAt          time.Time                           `db:"observed_at"`
 	Status              model.MerchantAcceptancePointStatus `db:"status"`
+	LifecycleRevision   int64                               `db:"lifecycle_revision"`
 }
 
 const pointColumns = `id, merchant_profile_id, external_merchant_id, external_sales_channel_id,
-sales_channel_kind, sales_channel_status, reference_version, destination_revision, observed_at, status`
+sales_channel_kind, sales_channel_status, reference_version, destination_revision, observed_at`
 
 func (r pointRow) model() model.MerchantAcceptancePoint {
 	return model.MerchantAcceptancePoint{
@@ -58,7 +59,8 @@ func (r pointRow) model() model.MerchantAcceptancePoint {
 			DestinationRevision: r.DestinationRevision,
 			ObservedAt:          r.ObservedAt.UTC(),
 		},
-		Status: r.Status,
+		Status:            r.Status,
+		LifecycleRevision: r.LifecycleRevision,
 	}
 }
 
@@ -68,7 +70,14 @@ func (q queryer[Q]) GetByID(
 	pointID model.MerchantAcceptancePointID,
 ) (model.MerchantAcceptancePoint, error) {
 	const op = "merchantacceptancepointrp.GetByID"
-	const query = `SELECT ` + pointColumns + ` FROM merchant_acceptance_points WHERE merchant_profile_id = $1 AND id = $2`
+	const query = `SELECT ` + pointColumns + `,
+		COALESCE(last_event.to_status, p.status) AS status, COALESCE(last_event.revision, 0) AS lifecycle_revision
+		FROM merchant_acceptance_points p
+		LEFT JOIN LATERAL (
+			SELECT e.to_status, e.revision FROM merchant_acceptance_point_lifecycle e
+			WHERE e.acceptance_point_id = p.id ORDER BY e.revision DESC LIMIT 1
+		) last_event ON true
+		WHERE p.merchant_profile_id = $1 AND p.id = $2`
 
 	row, err := postgres.QueryOne[pointRow](
 		ctx,
@@ -87,8 +96,8 @@ func (q queryer[Q]) GetByID(
 
 func (q txQueryer) Insert(ctx context.Context, point model.MerchantAcceptancePoint) (model.MerchantAcceptancePoint, error) {
 	const op = "merchantacceptancepointrp.Insert"
-	const query = `INSERT INTO merchant_acceptance_points (` + pointColumns + `)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ` + pointColumns
+	const query = `INSERT INTO merchant_acceptance_points (` + pointColumns + `, status)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ` + pointColumns + `, status, 0::bigint AS lifecycle_revision`
 
 	snapshot := point.SalesChannel
 	row, err := postgres.QueryOne[pointRow](

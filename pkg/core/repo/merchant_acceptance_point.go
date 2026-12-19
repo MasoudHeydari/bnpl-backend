@@ -25,4 +25,5 @@ type MerchantAcceptancePointQueryer interface {
 type MerchantAcceptancePointTxQueryer interface {
 	MerchantAcceptancePointQueryer
 	Insert(ctx context.Context, point model.MerchantAcceptancePoint) (model.MerchantAcceptancePoint, error)
+	RecordTransition(ctx context.Context, event model.MerchantAcceptancePointTransition) error
 }
