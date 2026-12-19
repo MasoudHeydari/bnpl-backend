@@ -80,6 +80,37 @@ func TestCheckoutPointAttribution(t *testing.T) {
 		_, err = checkout.GetByPublicToken(ctx, token)
 		require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 
-		return nil
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			return verifyPointOfferSourceFence(t, ctx, tx, model.PointCheckoutSource{
+				SessionID: id, CustomerID: model.CustomerID(customer), EvaluationGeneration: 1,
+				MerchantProfileID: merchant.ID, AcceptancePointID: point, PaymentLinkVersionID: model.MerchantPaymentLinkID(link),
+			})
+		})
 	}))
+}
+
+func verifyPointOfferSourceFence(t *testing.T, ctx context.Context, tx repo.Tx, source model.PointCheckoutSource) error {
+	t.Helper()
+
+	point, ok := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+	require.True(t, ok)
+	stored, err := point.LockPointOfferSource(ctx, source)
+	require.NoError(t, err)
+	require.Equal(t, source, stored)
+
+	for name, modify := range map[string]func(*model.PointCheckoutSource){
+		"stale generation": func(s *model.PointCheckoutSource) { s.EvaluationGeneration++ },
+		"other customer":   func(s *model.PointCheckoutSource) { s.CustomerID = model.CustomerID(uuid.New()) },
+		"other merchant":   func(s *model.PointCheckoutSource) { s.MerchantProfileID = model.MerchantProfileID(uuid.New()) },
+		"other point":      func(s *model.PointCheckoutSource) { s.AcceptancePointID = model.MerchantAcceptancePointID(uuid.New()) },
+		"other link":       func(s *model.PointCheckoutSource) { s.PaymentLinkVersionID = model.MerchantPaymentLinkID(uuid.New()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			probe := source
+			modify(&probe)
+			_, err := point.LockPointOfferSource(ctx, probe)
+			require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+		})
+	}
+	return nil
 }

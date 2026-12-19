@@ -174,7 +174,12 @@ policies. Replacing a source, document, or policy does not replay the same
 offer. Settlement schedule data is copied rather than referenced through a
 mutable slice.
 
-This is domain validation only. The existing Decision/Contract writer does
+An internal transaction can lock the point source only when the stored
+checkout, customer, generation, Merchant, point and exact link version all
+match. This read is isolated from ordinary Outlet checkout reads and never
+transitions the checkout to an operational state.
+
+The existing Decision/Contract writer does
 not accept this as authority to originate purchase or settlement. The point
 checkout remains unavailable until the persistence and final admission gates
 are connected to verified evidence.
