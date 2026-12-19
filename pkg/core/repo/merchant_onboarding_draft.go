@@ -34,4 +34,5 @@ type MerchantOnboardingDraftWriter interface {
 	MerchantOnboardingDraftReader
 	Insert(ctx context.Context, draft model.MerchantOnboardingDraft) (model.MerchantOnboardingDraft, error)
 	SelectChannel(ctx context.Context, selection MerchantOnboardingDraftSelection) (model.MerchantOnboardingDraft, error)
+	Seal(ctx context.Context, snapshot model.MerchantOnboardingSubmissionSnapshot, actor model.SubjectID, at time.Time) (model.MerchantOnboardingDraft, error)
 }

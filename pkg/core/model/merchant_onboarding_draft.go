@@ -72,6 +72,8 @@ type MerchantOnboardingDraft struct {
 	ExternalMerchant ExternalMerchantID
 	Revision         int64
 	Selection        *SalesChannelSnapshot
+	Submission       *MerchantOnboardingSubmissionSnapshot
+	SealedAt         *time.Time
 	UpdatedBy        SubjectID
 	CreatedAt        time.Time
 	UpdatedAt        time.Time

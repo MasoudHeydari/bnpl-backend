@@ -32,7 +32,7 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 | 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. A distinct Master and point-specific Annex can be represented as internal drafts, with exact ownership, point lineage, and separate governing indexes. Issuance and acceptance remain closed. Legacy cooperation and guarantee lineage are not promoted into new legal evidence. |
 | 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Local suspension, return to readiness and termination are recorded as a scoped append-only history. Authorized command entry points, cross-service signals and activation are pending. |
 | 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The existing commission and settlement policy families can select an exact point assignment, without fallback, and an internal verifier checks accepted ranges and exact plan/channel approvals. Eligibility persistence and checkout wiring remain pending. |
-| 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. A persisted private draft now uses the same workspace boundary and command receipts, with scoped channel selection and optimistic revisions. A versioned final submission snapshot and public route wiring are pending. Do not collect Merchant-owned data or invent provider fields. |
+| 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. A persisted private draft now uses the same workspace boundary and command receipts, with scoped channel selection and optimistic revisions. The versioned snapshot can be sealed immutably; public route and review lifecycle wiring are pending. Do not collect Merchant-owned data or invent provider fields. |
 | 6. Issuance and acceptance | `pkg/core/usecase/agreementuc/generate.go` already reserves generation and stores immutable PDF. `accept.go` and SQL require Signing Authority for existing acceptance paths. Keep those guards and introduce V1 evidence only under a separately agreed legal acceptance contract, never by auto-approving existing authority. |
 | 7. Checkout without an Outlet | `merchantpaymentlinkuc/create.go` and `checkoutsessionuc/create_payment_link.go` carry Outlet through link identity, replay and session attribution; `merchantadmission/guard.go` rechecks at commitment. Add a distinct point attribution through offer and contract, preserving exact comparison and trusted workspace scope. Making Outlet nullable alone silently weakens composite FKs; use an explicit exclusive source constraint and scoped FKs instead. |
 | 8. Automatic activation | Keep the new source closed until readiness and origination checks enforce Merchant participation, governing legal evidence and point policy under the right locks. Do not replace the contracted evidence with an administrator approval or a provider-positive flag. |
@@ -146,6 +146,10 @@ revision or ownership mismatch is rejected by the write path.
 
 This is saved progress, not a submitted participation request. It does not
 create a profile or point, issue or accept an agreement, fetch an external
-provider inside the transaction, or allow new credit. A final versioned
-submission still requires the authoritative readiness and channel confirmation;
-no public route in this increment exposes those operations.
+provider inside the transaction, or allow new credit. The internal seal requires explicit individual and complete registration facts,
+explicitly no physical outlet, and the same active channel and material
+destination as the exact selected draft revision. An unknown fact is not
+eligible. A display-only version change does not replace the destination.
+The sealed snapshot and revision are immutable under the Runtime role. This
+seal preserves the submission evidence; it does not enter the legacy Outlet
+review flow. No public route in this increment exposes it.

@@ -160,3 +160,60 @@ func (u *OnboardingDrafts) SelectChannel(ctx context.Context, in SelectOnboardin
 	)
 	return draft, err
 }
+
+// SealOnboardingDraft carries independently fetched Merchant and channel facts.
+// It is an internal command, not a public request DTO.
+type SealOnboardingDraft struct {
+	Auth             permission.AuthContext
+	CommandID        uuid.UUID
+	DraftID          model.MerchantOnboardingDraftID
+	ExpectedRevision int64
+	Registration     model.InitialMerchantRegistrationFacts
+	CurrentChannel   model.SalesChannelSnapshot
+}
+
+// SealInitial freezes the exact versioned submission evidence. It does not
+// enter the legacy Outlet review lane or imply participation/credit approval.
+func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDraft) (model.MerchantOnboardingDraft, error) {
+	const op = "merchantparticipationuc.OnboardingDrafts.SealInitial"
+	owner, err := merchantFromAuth(ctx, op, in.Auth, permission.MerchantParticipationsSubmitMerchant)
+	if err != nil {
+		return model.MerchantOnboardingDraft{}, err
+	}
+
+	if in.DraftID.IsZero() || in.ExpectedRevision < 1 {
+		return model.MerchantOnboardingDraft{}, cerr.InvalidArgument(model.ErrInvalidOnboardingDraft)
+	}
+
+	intent := onboardingDraftIntent{
+		Merchant: owner, Subject: in.Auth.SubjectID, Tenant: in.Auth.TenantID, Context: in.Auth.ContextID,
+		Draft: in.DraftID, Revision: in.ExpectedRevision,
+	}
+	draft, _, err := commandreceipt.RunInPool(
+		ctx,
+		u.pool,
+		u.receipts,
+		in.CommandID,
+		"merchant.onboarding.seal_initial_draft.v1",
+		intent,
+		func(ctx context.Context, tx repo.Tx) (model.MerchantOnboardingDraft, error) {
+			draftsQ := u.drafts.Tx(tx)
+			current, err := draftsQ.GetByMerchant(ctx, owner)
+			if err != nil {
+				return model.MerchantOnboardingDraft{}, err
+			}
+
+			if current.ID != in.DraftID || current.SealedAt != nil {
+				return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
+			}
+
+			snapshot, err := current.PrepareInitialSubmission(in.ExpectedRevision, in.Registration, in.CurrentChannel)
+			if err != nil {
+				return model.MerchantOnboardingDraft{}, cerr.Conflict(err)
+			}
+
+			return draftsQ.Seal(ctx, snapshot, in.Auth.SubjectID, u.clock.Now())
+		},
+	)
+	return draft, err
+}

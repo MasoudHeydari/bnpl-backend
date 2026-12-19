@@ -100,4 +100,37 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 
 	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE merchant_onboarding_drafts SET external_merchant_id=$1 WHERE id=$2", another, draft.ID)
 	requireConstraint(t, err, "42501", "")
+
+	yes, no := true, false
+	seal := merchantparticipationuc.SealOnboardingDraft{
+		Auth: auth, CommandID: uuid.New(), DraftID: draft.ID, ExpectedRevision: 2,
+		Registration: model.InitialMerchantRegistrationFacts{
+			Owner: owner, Individual: &yes, BaseRegistered: &yes,
+			HasPhysicalOutlet: nil, MerchantVersion: 3, ObservedAt: now,
+		},
+		CurrentChannel: choose.Observation,
+	}
+	_, err = uc.SealInitial(ctx, seal)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	seal.Registration.HasPhysicalOutlet = &no
+	sealed, err := uc.SealInitial(ctx, seal)
+	require.NoError(t, err)
+	require.NotNil(t, sealed.SealedAt)
+	require.NotNil(t, sealed.Submission)
+	require.Equal(t, int64(2), sealed.Submission.Revision)
+	require.Equal(t, int64(3), sealed.Submission.MerchantVersion)
+
+	seal.Registration.HasPhysicalOutlet = nil
+	replayedSeal, err := uc.SealInitial(ctx, seal)
+	require.NoError(t, err)
+	require.Equal(t, sealed, replayedSeal)
+
+	stale.CommandID = uuid.New()
+	stale.ExpectedRevision = 2
+	_, err = uc.SelectChannel(ctx, stale)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE merchant_onboarding_drafts SET revision=revision+1 WHERE id=$1", draft.ID)
+	requireConstraint(t, err, "23514", "")
 }

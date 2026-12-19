@@ -1461,6 +1461,22 @@ CREATE TABLE merchant_onboarding_drafts (
     revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
     selected_channel_id text CHECK (selected_channel_id <> ''),
     selected_channel_observation jsonb CHECK (jsonb_typeof(selected_channel_observation) = 'object'),
+    submission_snapshot jsonb CHECK (jsonb_typeof(submission_snapshot) = 'object'),
+    sealed_at timestamptz,
+    CONSTRAINT chk_onboarding_draft_seal CHECK (
+        (sealed_at IS NULL AND submission_snapshot IS NULL)
+        OR (sealed_at IS NOT NULL AND sealed_at = updated_at AND selected_channel_id IS NOT NULL
+            AND submission_snapshot IS NOT NULL
+            AND submission_snapshot->>'Schema' IS NOT DISTINCT FROM '1'
+            AND submission_snapshot->>'DraftID' IS NOT DISTINCT FROM id::text
+            AND submission_snapshot->>'Revision' IS NOT DISTINCT FROM revision::text
+            AND submission_snapshot->>'Merchant' IS NOT DISTINCT FROM external_merchant_id::text
+            AND submission_snapshot#>>'{Channel,ID}' IS NOT DISTINCT FROM selected_channel_id
+            AND submission_snapshot#>>'{Channel,ExternalMerchantID}' IS NOT DISTINCT FROM external_merchant_id::text
+            AND submission_snapshot#>>'{Channel,Status}' IS NOT DISTINCT FROM 'active'
+            AND submission_snapshot#>>'{Channel,DestinationRevision}' IS NOT DISTINCT FROM
+                selected_channel_observation->>'DestinationRevision')
+    ),
     updated_by uuid NOT NULL CHECK (updated_by <> '00000000-0000-0000-0000-000000000000'::uuid),
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL CHECK (updated_at >= created_at),
@@ -1472,6 +1488,36 @@ CREATE TABLE merchant_onboarding_drafts (
             AND selected_channel_observation->>'Status' IS NOT DISTINCT FROM 'active')
     )
 );
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_onboarding_draft() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.revision <> 1 OR NEW.sealed_at IS NOT NULL THEN
+            RAISE EXCEPTION 'onboarding draft must start unsealed at revision one' USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF OLD.sealed_at IS NOT NULL THEN
+        RAISE EXCEPTION 'sealed onboarding draft is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.id IS DISTINCT FROM OLD.id OR NEW.external_merchant_id IS DISTINCT FROM OLD.external_merchant_id
+        OR NEW.created_at IS DISTINCT FROM OLD.created_at OR NEW.updated_at < OLD.updated_at THEN
+        RAISE EXCEPTION 'onboarding draft scope is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.sealed_at IS NULL THEN
+        IF NEW.revision <> OLD.revision + 1 THEN
+            RAISE EXCEPTION 'onboarding draft revision must advance once' USING ERRCODE = '23514';
+        END IF;
+    ELSIF NEW.revision <> OLD.revision OR NEW.selected_channel_id IS DISTINCT FROM OLD.selected_channel_id
+        OR NEW.selected_channel_observation IS DISTINCT FROM OLD.selected_channel_observation THEN
+        RAISE EXCEPTION 'seal must bind the exact selected draft revision' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+CREATE TRIGGER guard_merchant_onboarding_draft BEFORE INSERT OR UPDATE ON merchant_onboarding_drafts
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_onboarding_draft();
 
 -- Approve ≠ activate credit sales. Activation requires a valid cooperation
 -- agreement, financing/channel eligibility, and local BNPL status gates.
@@ -5859,7 +5905,8 @@ GRANT UPDATE (error_code, error_message, status, updated_at) ON bnpl.policy_assi
 
 GRANT SELECT, INSERT ON bnpl.merchant_participation_requests TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_onboarding_drafts TO bnpl;
-GRANT UPDATE (revision, selected_channel_id, selected_channel_observation, updated_at, updated_by) ON bnpl.merchant_onboarding_drafts TO bnpl;
+GRANT UPDATE (revision, sealed_at, selected_channel_id, selected_channel_observation, submission_snapshot, updated_at, updated_by) ON bnpl.merchant_onboarding_drafts TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_onboarding_draft () TO bnpl;
 
 GRANT UPDATE (
     status,

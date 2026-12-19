@@ -38,13 +38,15 @@ type draftRow struct {
 	ID          model.MerchantOnboardingDraftID `db:"id"`
 	Owner       model.ExternalMerchantID        `db:"external_merchant_id"`
 	Revision    int64                           `db:"revision"`
+	SealedAt    *time.Time                      `db:"sealed_at"`
+	Submission  json.RawMessage                 `db:"submission_snapshot"`
 	Observation json.RawMessage                 `db:"selected_channel_observation"`
 	Actor       model.SubjectID                 `db:"updated_by"`
 	CreatedAt   time.Time                       `db:"created_at"`
 	UpdatedAt   time.Time                       `db:"updated_at"`
 }
 
-const columns = `id, external_merchant_id, revision, selected_channel_observation, updated_by, created_at, updated_at`
+const columns = `id, external_merchant_id, revision, selected_channel_observation, submission_snapshot, sealed_at, updated_by, created_at, updated_at`
 
 func (r draftRow) draft() (model.MerchantOnboardingDraft, error) {
 	const op = "merchantonboardingdraftrp.draftRow.draft"
@@ -56,8 +58,23 @@ func (r draftRow) draft() (model.MerchantOnboardingDraft, error) {
 		}
 	}
 
+	var submission *model.MerchantOnboardingSubmissionSnapshot
+	if len(r.Submission) > 0 {
+		err := json.Unmarshal(r.Submission, &submission)
+		if err != nil {
+			return model.MerchantOnboardingDraft{}, fmt.Errorf("%s: decode protected submission snapshot: %w", op, err)
+		}
+	}
+
+	var sealedAt *time.Time
+	if r.SealedAt != nil {
+		at := r.SealedAt.UTC()
+		sealedAt = &at
+	}
+
 	return model.MerchantOnboardingDraft{
 		ID: r.ID, ExternalMerchant: r.Owner, Revision: r.Revision, Selection: selection,
+		Submission: submission, SealedAt: sealedAt,
 		UpdatedBy: r.Actor, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}, nil
 }
@@ -106,7 +123,7 @@ func (q writer) SelectChannel(ctx context.Context, selection repo.MerchantOnboar
 	const op = "merchantonboardingdraftrp.SelectChannel"
 	const query = `UPDATE merchant_onboarding_drafts SET revision=revision+1, selected_channel_id=$4,
 		selected_channel_observation=$5, updated_by=$6, updated_at=$7
-		WHERE id=$1 AND external_merchant_id=$2 AND revision=$3 AND updated_at <= $7
+		WHERE id=$1 AND external_merchant_id=$2 AND revision=$3 AND updated_at <= $7 AND sealed_at IS NULL
 		RETURNING ` + columns
 
 	if selection.DraftID.IsZero() || selection.ExpectedRevision < 1 || selection.Actor.IsZero() || selection.At.IsZero() {
@@ -139,6 +156,50 @@ func (q writer) SelectChannel(ctx context.Context, selection repo.MerchantOnboar
 	if err != nil {
 		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 			return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrInvalidOnboardingDraft)
+		}
+
+		return model.MerchantOnboardingDraft{}, err
+	}
+
+	return r.draft()
+}
+
+func (q writer) Seal(
+	ctx context.Context,
+	snapshot model.MerchantOnboardingSubmissionSnapshot,
+	actor model.SubjectID,
+	at time.Time,
+) (model.MerchantOnboardingDraft, error) {
+	const op = "merchantonboardingdraftrp.Seal"
+	const query = `UPDATE merchant_onboarding_drafts SET submission_snapshot=$4, sealed_at=$5,
+		updated_at=$5, updated_by=$6
+		WHERE id=$1 AND external_merchant_id=$2 AND revision=$3 AND updated_at <= $5
+		AND sealed_at IS NULL AND selected_channel_id IS NOT NULL RETURNING ` + columns
+
+	if snapshot.DraftID.IsZero() || snapshot.Merchant.IsZero() || snapshot.Revision < 1 || actor.IsZero() || at.IsZero() {
+		return model.MerchantOnboardingDraft{}, model.ErrInvalidOnboardingDraft
+	}
+
+	payload, err := json.Marshal(snapshot)
+	if err != nil {
+		return model.MerchantOnboardingDraft{}, fmt.Errorf("%s: encode final snapshot: %w", op, err)
+	}
+
+	r, err := postgres.QueryOne[draftRow](
+		ctx,
+		q.db,
+		op,
+		query,
+		snapshot.DraftID,
+		snapshot.Merchant,
+		snapshot.Revision,
+		payload,
+		at,
+		actor,
+	)
+	if err != nil {
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
 		}
 
 		return model.MerchantOnboardingDraft{}, err

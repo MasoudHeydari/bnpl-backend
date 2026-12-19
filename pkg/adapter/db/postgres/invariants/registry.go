@@ -7,9 +7,17 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:ad0877a8777405259a6df37d69f51bbbcb7a662c0f439b2af31a0b4ef41ef291"
+const MigrationSHA256 = "sha256:052c8003ae01a211782f590ef04cef235448ae2c6fc593613088727094629246"
 
 var managed = []Invariant{
+	{
+		Name: "merchant_onboarding_draft", Description: "Onboarding draft revisions advance once and the sealed snapshot is immutable.",
+		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_onboarding_drafts",
+		Trigger: "guard_merchant_onboarding_draft", Function: "guard_merchant_onboarding_draft", Migration: Migration,
+		Code: "pkg/core/usecase/merchantparticipationuc", EnabledState: "O", TriggerType: 23,
+		FunctionSHA256: "c9b1f7d1c3a4cabd10acfedca36a2f0d78ca565b2b4c44ae2634ad7990c4f88e",
+		Guidance:       "Restore the reviewed guard with a reviewed schema change.",
+	},
 	{
 		Name: "guard_merchant_commercial_terms", Description: "Initial BNPL commercial terms require matching maker and checker evidence and are immutable after issuance.", Owner: "MerchantCommercialTerms",
 		Schema: "bnpl", Table: "merchant_profiles", Trigger: "guard_merchant_commercial_terms",

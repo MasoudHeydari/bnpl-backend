@@ -6,6 +6,7 @@ package mock
 
 import (
 	"context"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -167,6 +168,84 @@ func (_c *MerchantOnboardingDraftWriter_Insert_Call) Return(merchantOnboardingDr
 }
 
 func (_c *MerchantOnboardingDraftWriter_Insert_Call) RunAndReturn(run func(ctx context.Context, draft model.MerchantOnboardingDraft) (model.MerchantOnboardingDraft, error)) *MerchantOnboardingDraftWriter_Insert_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Seal provides a mock function for the type MerchantOnboardingDraftWriter
+func (_mock *MerchantOnboardingDraftWriter) Seal(ctx context.Context, snapshot model.MerchantOnboardingSubmissionSnapshot, actor model.SubjectID, at time.Time) (model.MerchantOnboardingDraft, error) {
+	ret := _mock.Called(ctx, snapshot, actor, at)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Seal")
+	}
+
+	var r0 model.MerchantOnboardingDraft
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOnboardingSubmissionSnapshot, model.SubjectID, time.Time) (model.MerchantOnboardingDraft, error)); ok {
+		return returnFunc(ctx, snapshot, actor, at)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOnboardingSubmissionSnapshot, model.SubjectID, time.Time) model.MerchantOnboardingDraft); ok {
+		r0 = returnFunc(ctx, snapshot, actor, at)
+	} else {
+		r0 = ret.Get(0).(model.MerchantOnboardingDraft)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantOnboardingSubmissionSnapshot, model.SubjectID, time.Time) error); ok {
+		r1 = returnFunc(ctx, snapshot, actor, at)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantOnboardingDraftWriter_Seal_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Seal'
+type MerchantOnboardingDraftWriter_Seal_Call struct {
+	*mock.Call
+}
+
+// Seal is a helper method to define mock.On call
+//   - ctx context.Context
+//   - snapshot model.MerchantOnboardingSubmissionSnapshot
+//   - actor model.SubjectID
+//   - at time.Time
+func (_e *MerchantOnboardingDraftWriter_Expecter) Seal(ctx any, snapshot any, actor any, at any) *MerchantOnboardingDraftWriter_Seal_Call {
+	return &MerchantOnboardingDraftWriter_Seal_Call{Call: _e.mock.On("Seal", ctx, snapshot, actor, at)}
+}
+
+func (_c *MerchantOnboardingDraftWriter_Seal_Call) Run(run func(ctx context.Context, snapshot model.MerchantOnboardingSubmissionSnapshot, actor model.SubjectID, at time.Time)) *MerchantOnboardingDraftWriter_Seal_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantOnboardingSubmissionSnapshot
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantOnboardingSubmissionSnapshot)
+		}
+		var arg2 model.SubjectID
+		if args[2] != nil {
+			arg2 = args[2].(model.SubjectID)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantOnboardingDraftWriter_Seal_Call) Return(merchantOnboardingDraft model.MerchantOnboardingDraft, err error) *MerchantOnboardingDraftWriter_Seal_Call {
+	_c.Call.Return(merchantOnboardingDraft, err)
+	return _c
+}
+
+func (_c *MerchantOnboardingDraftWriter_Seal_Call) RunAndReturn(run func(ctx context.Context, snapshot model.MerchantOnboardingSubmissionSnapshot, actor model.SubjectID, at time.Time) (model.MerchantOnboardingDraft, error)) *MerchantOnboardingDraftWriter_Seal_Call {
 	_c.Call.Return(run)
 	return _c
 }
