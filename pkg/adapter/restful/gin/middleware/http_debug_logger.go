@@ -84,6 +84,7 @@ type HTTPDebugLoggerOptions struct {
 // bodies). Payment Link exchanges are excluded entirely because they carry
 // reusable link credentials and the Gateway proof. Merchant Terminal exchanges
 // and requests carrying a Partner API key also bypass raw debug capture.
+// Agreement operator tooling keeps draft content and PDF bytes out of raw capture.
 // For other routes this
 // middleware does not apply SanitizeHTTPPathForLog or SanitizeHTTPRefererForLog.
 // Those helpers remain for operational and error-reporting paths.
@@ -140,7 +141,7 @@ func HTTPDebugLogger(
 
 	return func(c *gin.Context) {
 		if isPaymentLinkHTTPExchange(c.Request.URL.Path) || isMerchantTerminalHTTPExchange(c.Request.URL.Path) ||
-			c.GetHeader(header.APIKey) != "" {
+			c.GetHeader(header.APIKey) != "" || isAgreementToolingExchange(c.FullPath()) {
 			c.Next()
 			return
 		}
@@ -551,4 +552,13 @@ func isPaymentLinkHTTPExchange(path string) bool {
 
 	return path == customerPath || strings.HasPrefix(path, customerPath+"/") ||
 		path == merchantPath || strings.HasPrefix(path, merchantPath+"/")
+}
+
+func isAgreementToolingExchange(route string) bool {
+	switch route {
+	case "/api/v1/admin/agreementtemplates/preview", "/api/v1/admin/agreements/:agreement_id/artifact-inspection":
+		return true
+	default:
+		return false
+	}
 }

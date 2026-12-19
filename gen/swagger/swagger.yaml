@@ -219,6 +219,22 @@ definitions:
         example: "2027-12-05T00:00:00Z"
         type: string
     type: object
+  agreementrs.artifactInspectionResponse:
+    properties:
+      older_reservation:
+        type: boolean
+      status:
+        type: string
+    type: object
+  agreementrs.artifactInspectionSuccessSchema:
+    properties:
+      code:
+        type: string
+      data:
+        $ref: '#/definitions/agreementrs.artifactInspectionResponse'
+      message:
+        type: string
+    type: object
   agreementrs.createTemplateRequest:
     properties:
       agreement_type:
@@ -423,6 +439,29 @@ definitions:
         items:
           $ref: '#/definitions/agreementrs.versionResponse'
         type: array
+    type: object
+  agreementrs.templatePreviewRequest:
+    properties:
+      agreement_type:
+        enum:
+        - merchant_cooperation
+        - merchant_master
+        - acceptance_point_commercial_annex
+        type: string
+      html_body:
+        maxLength: 524288
+        type: string
+      template_code:
+        maxLength: 64
+        type: string
+      version:
+        minimum: 1
+        type: integer
+    required:
+    - agreement_type
+    - html_body
+    - template_code
+    - version
     type: object
   agreementrs.templateResponse:
     properties:
@@ -4378,10 +4417,14 @@ definitions:
   model.AgreementType:
     enum:
     - merchant_cooperation
+    - merchant_master
+    - acceptance_point_commercial_annex
     - organizational_credit_guarantee
     type: string
     x-enum-varnames:
     - MerchantCooperationAgreementType
+    - MerchantMasterAgreementType
+    - AcceptancePointCommercialAnnexAgreementType
     - OrganizationalCreditGuaranteeAgreementType
   model.CheckoutCompletionMethod:
     enum:
@@ -6097,6 +6140,163 @@ paths:
       summary: Activate an accepted agreement
       tags:
       - Agreements Admin
+  /api/v1/admin/agreements/{agreement_id}/artifact-inspection:
+    get:
+      description: Requires bnpl:agreements:read:any. Never repairs, deletes, or returns
+        legal content or storage locations.
+      parameters:
+      - description: Agreement UUID
+        format: uuid
+        in: path
+        name: agreement_id
+        required: true
+        type: string
+      - description: Treat reservations before this RFC3339 instant as older
+        in: query
+        name: older_than
+        type: string
+      - description: Verified subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Verified tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Verified context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Verified gateway permissions
+        example: bnpl:agreements:read:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional trace identifier
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional request identifier
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation identifier
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/agreementrs.artifactInspectionSuccessSchema'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Inspect an agreement artifact without downloading it
+      tags:
+      - Agreements Admin
   /api/v1/admin/agreements/{agreement_id}/document:
     get:
       description: |-
@@ -7769,6 +7969,147 @@ paths:
       security:
       - PermissionAuth: []
       summary: Publish a template version
+      tags:
+      - Agreement Templates Admin
+  /api/v1/admin/agreementtemplates/preview:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:agreements:manage:any. Does not publish or store
+        the template, generate an agreement, or record acceptance.
+      parameters:
+      - description: Proposed template version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agreementrs.templatePreviewRequest'
+      - description: Verified subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Verified tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Verified context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Verified gateway permissions
+        example: bnpl:agreements:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional trace identifier
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional request identifier
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation identifier
+        in: header
+        name: X-Correlation-Id
+        type: string
+      produces:
+      - application/pdf
+      responses:
+        "200":
+          description: Non-authoritative preview PDF
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Request-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+            X-Trace-Id:
+              description: 'Always set: reuse inbound value or generate'
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Preview a proposed Merchant agreement template
       tags:
       - Agreement Templates Admin
   /api/v1/admin/business/partners:

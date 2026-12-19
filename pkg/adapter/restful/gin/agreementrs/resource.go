@@ -42,6 +42,7 @@ func Register(
 
 	router.GET("/admin/agreementtemplates", readAny, rs.listTemplates)
 	router.POST("/admin/agreementtemplates", manageAny, rs.createTemplate)
+	router.POST("/admin/agreementtemplates/preview", manageAny, rs.previewTemplate)
 	router.GET("/admin/agreementtemplates/:template_id", readAny, rs.getTemplate)
 	router.POST("/admin/agreementtemplates/:template_id/versions", manageAny, rs.createVersion)
 	router.POST("/admin/agreementtemplates/:template_id/versions/:version/publish", manageAny, rs.publishVersion)
@@ -51,6 +52,7 @@ func Register(
 	router.POST("/admin/agreements/generate", manageAny, rs.generate)
 	router.GET("/admin/agreements/:agreement_id", readAny, rs.getAgreement)
 	router.GET("/admin/agreements/:agreement_id/document", readAny, rs.adminDocument)
+	router.GET("/admin/agreements/:agreement_id/artifact-inspection", readAny, rs.inspectArtifact)
 	router.POST("/admin/agreements/:agreement_id/activate", manageAny, rs.activateAgreement)
 	router.POST("/admin/agreements/:agreement_id/expire", manageAny, rs.expire)
 	router.POST("/admin/agreements/:agreement_id/terminate", manageAny, rs.terminate)

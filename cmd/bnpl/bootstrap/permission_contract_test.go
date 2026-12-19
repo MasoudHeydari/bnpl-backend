@@ -730,6 +730,12 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.AgreementsManageAny,
 		},
 		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreementtemplates/preview",
+			SwaggerPath: "/api/v1/admin/agreementtemplates/preview",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/agreementtemplates/" + uuid.NewString(),
 			SwaggerPath: "/api/v1/admin/agreementtemplates/{template_id}",
@@ -775,6 +781,12 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Method:      http.MethodGet,
 			GinPath:     "/api/v1/admin/agreements/" + uuid.NewString() + "/document",
 			SwaggerPath: "/api/v1/admin/agreements/{agreement_id}/document",
+			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/admin/agreements/" + uuid.NewString() + "/artifact-inspection",
+			SwaggerPath: "/api/v1/admin/agreements/{agreement_id}/artifact-inspection",
 			Permission:  permission.AgreementsReadAny,
 		},
 		{
