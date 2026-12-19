@@ -111,6 +111,9 @@ packages:
           structname: RepoHealth
       HealthConnQueryer:
       HealthQueryer:
+      MerchantOnboardingDraft:
+      MerchantOnboardingDraftReader:
+      MerchantOnboardingDraftWriter:
       MerchantAcceptancePoint:
       MerchantAcceptancePointQueryer:
       MerchantAcceptancePointTxQueryer:

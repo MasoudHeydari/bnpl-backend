@@ -34,6 +34,12 @@ const PrivilegeMigration = "000_schema.sql"
 
 var privileges = []TablePrivilegePolicy{
 	{
+		Schema: "bnpl", Table: "merchant_onboarding_drafts", Migration: PrivilegeMigration,
+		Description:   "Merchant-scoped onboarding progress; identity cannot be rewritten or deleted.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{"revision", "selected_channel_id", "selected_channel_observation", "updated_at", "updated_by"},
+	},
+	{
 		Schema: "bnpl", Table: "merchant_acceptance_point_lifecycle", Migration: PrivilegeMigration,
 		Description: "Append-only evidence for BNPL-owned point participation transitions.",
 		Operations:  []Operation{SelectOperation, InsertOperation},
@@ -327,9 +333,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:952d4b03e087c9784eae90d6812bd1b14e082b8f667cae56fe570a92f1c69819"
+const PrivilegeMigrationSHA256 = "sha256:ad0877a8777405259a6df37d69f51bbbcb7a662c0f439b2af31a0b4ef41ef291"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:952d4b03e087c9784eae90d6812bd1b14e082b8f667cae56fe570a92f1c69819"
+const PermissionHistoryMigrationSHA256 = "sha256:ad0877a8777405259a6df37d69f51bbbcb7a662c0f439b2af31a0b4ef41ef291"

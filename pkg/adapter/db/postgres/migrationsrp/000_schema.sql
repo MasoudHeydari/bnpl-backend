@@ -1453,6 +1453,26 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commercial_terms();
 -- -----------------------------------------------------------------------------
 -- Merchant Participation (BNPL-owned HTTP lifecycle)
 -- -----------------------------------------------------------------------------
+-- A resumable onboarding draft is not yet a participation request. It is
+-- scoped to the Merchant even before the first local MerchantProfile exists.
+CREATE TABLE merchant_onboarding_drafts (
+    id uuid PRIMARY KEY CHECK (id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    external_merchant_id uuid NOT NULL UNIQUE CHECK (external_merchant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
+    selected_channel_id text CHECK (selected_channel_id <> ''),
+    selected_channel_observation jsonb CHECK (jsonb_typeof(selected_channel_observation) = 'object'),
+    updated_by uuid NOT NULL CHECK (updated_by <> '00000000-0000-0000-0000-000000000000'::uuid),
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL CHECK (updated_at >= created_at),
+    CONSTRAINT chk_onboarding_draft_channel CHECK (
+        (selected_channel_id IS NULL AND selected_channel_observation IS NULL)
+        OR (selected_channel_id IS NOT NULL AND selected_channel_observation IS NOT NULL
+            AND selected_channel_observation->>'ID' IS NOT DISTINCT FROM selected_channel_id
+            AND selected_channel_observation->>'ExternalMerchantID' IS NOT DISTINCT FROM external_merchant_id::text
+            AND selected_channel_observation->>'Status' IS NOT DISTINCT FROM 'active')
+    )
+);
+
 -- Approve ≠ activate credit sales. Activation requires a valid cooperation
 -- agreement, financing/channel eligibility, and local BNPL status gates.
 CREATE TABLE merchant_participation_requests (
@@ -5838,6 +5858,8 @@ GRANT SELECT, INSERT ON bnpl.policy_assignment_import_items TO bnpl;
 GRANT UPDATE (error_code, error_message, status, updated_at) ON bnpl.policy_assignment_import_items TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_participation_requests TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_onboarding_drafts TO bnpl;
+GRANT UPDATE (revision, selected_channel_id, selected_channel_observation, updated_at, updated_by) ON bnpl.merchant_onboarding_drafts TO bnpl;
 
 GRANT UPDATE (
     status,
