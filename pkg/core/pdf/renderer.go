@@ -22,3 +22,9 @@ type Renderer interface {
 	// pages. It must fail rather than return a partial document.
 	RenderHTML(ctx context.Context, html string) ([]byte, error)
 }
+
+// PreviewRenderer renders a draft with an independent, visible preview notice.
+// An ordinary Renderer must not be used as a fallback.
+type PreviewRenderer interface {
+	RenderPreviewHTML(ctx context.Context, html string) ([]byte, error)
+}

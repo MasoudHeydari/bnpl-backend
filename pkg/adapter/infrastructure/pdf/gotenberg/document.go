@@ -73,3 +73,8 @@ func footerDocument() string {
 		`<span class="pageNumber"></span> / <span class="totalPages"></span>` +
 		`</body></html>`
 }
+
+func previewFooterDocument() string {
+	const notice = `<strong>پیش‌نمایش آزمایشی؛ فاقد اعتبار حقوقی / PREVIEW ONLY - NOT FOR SIGNING</strong><br>`
+	return strings.Replace(footerDocument(), `<span class="pageNumber">`, notice+`<span class="pageNumber">`, 1)
+}

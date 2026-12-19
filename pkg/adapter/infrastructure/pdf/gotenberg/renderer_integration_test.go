@@ -146,3 +146,32 @@ func assertPersianPDFQuality(t *testing.T, name string, data []byte) {
 		require.GreaterOrEqual(t, len(pages), 2)
 	}
 }
+
+func TestGotenbergIntegration_PreviewCarriesNoticeOnEveryPage(t *testing.T) {
+	tool, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("pdftotext is required to inspect rendered preview pages")
+	}
+	r, err := gotenberg.New(
+		gotenberg.Config{BaseURL: gotenbergfixture.Start(t), Timeout: 45 * time.Second, MaxConcurrent: 1},
+		cbnoop.New(), lognoop.New(), nil,
+	)
+	require.NoError(t, err)
+
+	pdf, err := r.RenderPreviewHTML(t.Context(), persianSampleHTML("پیش‌نمایش آزمایشی", 12, 45))
+	require.NoError(t, err)
+	cmd := exec.CommandContext(t.Context(), tool, "-layout", "-", "-")
+	cmd.Stdin = bytes.NewReader(pdf)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+
+	count := 0
+	for _, page := range strings.Split(string(out), "\f") {
+		if strings.TrimSpace(page) == "" {
+			continue
+		}
+		count++
+		require.Contains(t, page, "NOT FOR SIGNING")
+	}
+	require.GreaterOrEqual(t, count, 2)
+}

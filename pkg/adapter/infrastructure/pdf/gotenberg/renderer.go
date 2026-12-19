@@ -17,11 +17,15 @@ import (
 	corepdf "github.com/parstis/bnpl-backend/pkg/core/pdf"
 )
 
-var _ corepdf.Renderer = (*Renderer)(nil)
+var (
+	_ corepdf.Renderer        = (*Renderer)(nil)
+	_ corepdf.PreviewRenderer = (*Renderer)(nil)
+)
 
 const (
-	circuitName = "pdf.gotenberg"
-	pdfMagic    = "%PDF-"
+	circuitName        = "pdf.gotenberg"
+	previewCircuitName = "pdf.gotenberg.preview"
+	pdfMagic           = "%PDF-"
 )
 
 // Renderer renders HTML to PDF through Gotenberg.
@@ -31,6 +35,7 @@ type Renderer struct {
 	breaker      circuitbreaker.CircuitBreaker
 	logger       corelog.Logger
 	slots        chan struct{}
+	previewSlots chan struct{}
 	maxBodyBytes int64
 	convertURL   string
 }
@@ -72,6 +77,7 @@ func New(
 		breaker:      breaker,
 		logger:       logger,
 		slots:        make(chan struct{}, maxConcurrent),
+		previewSlots: make(chan struct{}, 1),
 		maxBodyBytes: maxBodyBytes,
 		convertURL:   baseURL + convertPath,
 	}, nil
@@ -79,7 +85,22 @@ func New(
 
 // RenderHTML renders html into PDF bytes via Gotenberg Chromium convert/html.
 func (r *Renderer) RenderHTML(ctx context.Context, html string) ([]byte, error) {
-	const op = "gotenberg.Renderer.RenderHTML"
+	return r.renderHTML(ctx, html, false)
+}
+
+// RenderPreviewHTML stamps every page with a sandboxed footer that the
+// template cannot style. Preview carries its own local slot and breaker key.
+func (r *Renderer) RenderPreviewHTML(ctx context.Context, html string) ([]byte, error) {
+	return r.renderHTML(ctx, html, true)
+}
+
+func (r *Renderer) renderHTML(ctx context.Context, html string, preview bool) ([]byte, error) {
+	const op = "gotenberg.Renderer.renderHTML"
+
+	slots, circuit, footer := r.slots, circuitName, footerDocument()
+	if preview {
+		slots, circuit, footer = r.previewSlots, previewCircuitName, previewFooterDocument()
+	}
 
 	if strings.TrimSpace(html) == "" {
 		return nil, fmt.Errorf("%s: %w", op, corepdf.ErrEmptyHTML)
@@ -95,8 +116,8 @@ func (r *Renderer) RenderHTML(ctx context.Context, html string) ([]byte, error) 
 	}
 
 	select {
-	case r.slots <- struct{}{}:
-		defer func() { <-r.slots }()
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
 
 	case <-ctx.Done():
 		return nil, fmt.Errorf("%s: wait for render slot: %w", op, ctx.Err())
@@ -104,8 +125,8 @@ func (r *Renderer) RenderHTML(ctx context.Context, html string) ([]byte, error) 
 
 	var pdf []byte
 
-	err := r.breaker.Execute(ctx, circuitName, func(ctx context.Context) error {
-		body, contentType, err := r.buildMultipart(document)
+	err := r.breaker.Execute(ctx, circuit, func(ctx context.Context) error {
+		body, contentType, err := r.buildMultipart(document, footer)
 		if err != nil {
 			return fmt.Errorf("%s: build multipart: %w", op, err)
 		}
@@ -185,7 +206,7 @@ func hasPDFEnvelope(data []byte) bool {
 	return err == nil && offset > 0 && offset < uint64(i)
 }
 
-func (r *Renderer) buildMultipart(document string) (*bytes.Buffer, string, error) {
+func (r *Renderer) buildMultipart(document, footer string) (*bytes.Buffer, string, error) {
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 
@@ -204,7 +225,7 @@ func (r *Renderer) buildMultipart(document string) (*bytes.Buffer, string, error
 		return nil, "", err
 	}
 
-	err = writeFilePart(writer, "files", footerFile, "text/html; charset=utf-8", []byte(footerDocument()))
+	err = writeFilePart(writer, "files", footerFile, "text/html; charset=utf-8", []byte(footer))
 	if err != nil {
 		return nil, "", err
 	}

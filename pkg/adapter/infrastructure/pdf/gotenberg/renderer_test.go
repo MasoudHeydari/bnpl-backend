@@ -307,3 +307,43 @@ func TestRenderHTMLCancellationWhileWaitingForSlot(t *testing.T) {
 	require.ErrorContains(t, err, "wait for render slot")
 	require.Nil(t, data)
 }
+
+func TestPreviewUsesSeparateNoticeFooter(t *testing.T) {
+	t.Parallel()
+	got := make(chan string, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		reader, err := req.MultipartReader()
+		if !assert.NoError(t, err) {
+			return
+		}
+		for {
+			part, err := reader.NextPart()
+			if err == io.EOF {
+				break
+			}
+			if !assert.NoError(t, err) {
+				return
+			}
+			if part.FileName() == "footer.html" {
+				b, err := io.ReadAll(part)
+				assert.NoError(t, err)
+				got <- string(b)
+			}
+			_ = part.Close()
+		}
+		_, _ = w.Write([]byte("%PDF-1.7\nxref\nstartxref\n9\n%%EOF\n"))
+	}))
+	t.Cleanup(server.Close)
+
+	r, err := gotenberg.New(gotenberg.Config{BaseURL: server.URL}, cbnoop.New(), lognoop.New(), server.Client())
+	require.NoError(t, err)
+	const body = "<html><body><p>Synthetic draft</p></body></html>"
+	_, err = r.RenderPreviewHTML(context.Background(), body)
+	require.NoError(t, err)
+	_, err = r.RenderHTML(context.Background(), body)
+	require.NoError(t, err)
+
+	require.Len(t, got, 2)
+	require.Contains(t, <-got, "PREVIEW ONLY - NOT FOR SIGNING")
+	require.NotContains(t, <-got, "PREVIEW ONLY")
+}
