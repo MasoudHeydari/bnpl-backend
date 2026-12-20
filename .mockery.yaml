@@ -678,6 +678,10 @@ packages:
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc:
     interfaces:
+      PointAnnexPolicies:
+        config:
+          dir: "pkg/core/mock/agreementucmock"
+          pkgname: "agreementucmock"
       AgreementPolicies:
         config:
           dir: "pkg/core/mock/agreementucmock"

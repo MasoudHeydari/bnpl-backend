@@ -359,6 +359,8 @@ func (q agreementQ) Create(_ context.Context, params repo.CreateAgreementParams)
 		TemplateVersion:         params.TemplateVersion,
 		PartyType:               params.PartyType,
 		MerchantProfileID:       params.MerchantProfileID,
+		AcceptancePointID:       params.AcceptancePointID,
+		MasterAgreementID:       params.MasterAgreementID,
 		BusinessPartnerID:       params.BusinessPartnerID,
 		Status:                  params.Status,
 		ChangeKind:              params.ChangeKind,
