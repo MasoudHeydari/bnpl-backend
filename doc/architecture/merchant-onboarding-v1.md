@@ -29,11 +29,11 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 | Phase | Existing BNPL chain and what must change |
 | --- | --- |
 | 1. Point and reference | `pkg/core/model/merchant_outlet.go`, `pkg/core/external/merchant/reference.go`, and the official Merchant v1 Proto describe Merchant/Outlet facts. The local `MerchantAcceptancePoint` model and PostgreSQL store keep the trusted registration observation immutable and enforce owner and channel/destination uniqueness. The separate consumer port has no live adapter. No storefront or Outlet fallback. |
-| 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. A distinct Master and point-specific Annex have exact ownership, point lineage, and separate governing indexes. Only the internal initial Master may reach pending consent; governing V1 agreements and Annex issuance remain closed. Legacy cooperation and guarantee lineage are not promoted into new legal evidence. |
+| 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. A distinct Master and point-specific Annex have exact ownership, point lineage, and separate governing indexes. Only the internal initial Master can be issued and governed in Development through a separate approved command; Annex issuance remains closed. Legacy cooperation and guarantee lineage are not promoted into new legal evidence. |
 | 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Local suspension, return to readiness and termination are recorded as a scoped append-only history. Authorized command entry points, cross-service signals and activation are pending. |
 | 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The existing commission and settlement policy families can select an exact point assignment, without fallback, and an internal verifier checks accepted ranges and exact plan/channel approvals. Eligibility persistence and checkout wiring remain pending. |
 | 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. A persisted private draft now uses the same workspace boundary and command receipts, with scoped channel selection and optimistic revisions. The versioned snapshot can be sealed immutably; Development exposes workspace-scoped draft commands. Review lifecycle and Production routes are pending. Do not collect Merchant-owned data or invent provider fields. |
-| 6. Issuance and acceptance | The internal Master command reuses the immutable PDF and command receipt pipeline from `pkg/core/usecase/agreementuc/generate.go`, proving an exact sealed draft and current verified contracting person. Development exposes separate, authenticated issue and acknowledgment routes; Production does not mount them. `accept.go` and SQL retain Signing Authority for the existing agreement types and reject V1 on that path. Internal Master acknowledgment records the exact PDF, merchant, authenticated actor and command in an append-only receipt. It does not activate the agreement or enable Annex issuance. |
+| 6. Issuance and acceptance | The internal Master command reuses the immutable PDF and command receipt pipeline from `pkg/core/usecase/agreementuc/generate.go`, proving an exact sealed draft and current verified contracting person. Development exposes separate, authenticated issue, acknowledgment and independent activation routes; Production does not mount them. `accept.go` and SQL retain Signing Authority for the existing agreement types and reject V1 on that path. Internal Master acknowledgment records the exact PDF, merchant, authenticated actor and command in an append-only receipt. It does not activate the agreement or enable Annex issuance. |
 | 7. Checkout without an Outlet | `merchantpaymentlinkuc/create.go` and `checkoutsessionuc/create_payment_link.go` carry Outlet through link identity, replay and session attribution; `merchantadmission/guard.go` rechecks at commitment. Add a distinct point attribution through offer and contract, preserving exact comparison and trusted workspace scope. Making Outlet nullable alone silently weakens composite FKs; use an explicit exclusive source constraint and scoped FKs instead. |
 | 8. Automatic activation | Internal readiness diagnostics separate Merchant and Acceptance Point blockers. A current-looking channel observation can establish continuity, not provider freshness or authority; local suspension still denies participation. Legal acceptance, workspace authority, Financial Core readiness and origination are explicitly unresolved. This diagnostic cannot activate a point or authorize a purchase. |
 | 9. Financial and historical compatibility | `merchantsettlementuc/activation.go` freezes origination terms and replay does not recompute them from current Merchant state. Add point attribution before that freeze without rewriting old obligations. The PostgreSQL regression proves that terminating a point does not interrupt an already dispatched POS payout for the same Merchant: reconciliation keeps the original Financial Core key, entitlement, identities, amount and frozen settlement policy. It does not assert settlement of new point sales. |
@@ -121,8 +121,8 @@ Annex. A different workspace member cannot accept even with the accept
 permission. BNPL also refreshes Merchant legal facts before a new Master
 receipt; a retry only returns its already-recorded acknowledgment.
 The same command returns the original receipt; it does not edit the PDF, create
-formal signing evidence, or activate the Master. The Annex still remains
-draft-only.
+formal signing evidence, or activate the Master. An independent administrator can govern the Master in Development after
+verifying the receipt and live legal attribution. The Annex remains draft-only.
 
 ### Development HTTP flow
 
@@ -139,10 +139,17 @@ draft-only.
    `accepted: true`, `template_id`, `template_version`, `document_sha256`
    and a new `Idempotency-Key`. Reusing that key for the same action returns
    the original receipt. Issuance alone never records acknowledgment.
+4. A different authorized administrator calls
+   `POST /api/v1/admin/agreements/merchant-master/{id}/activate` with
+   `consent_command_id` and a new `Idempotency-Key`. BNPL checks the live
+   contracting party, exact PDF, agreement scope and the immutable receipt.
+   The activation decision governs only the Master; it does not admit a
+   purchase or authorize any Annex.
 
 Use synthetic fixtures in Development. The receipt is genuine BNPL evidence
-of the test action, not formal signing, governing activation, or a live Checkout
-approval. The new routes are absent from Production.
+of the test action, not legacy formal signing or a Checkout approval.
+Only the separate activation decision makes the test Master governing.
+The new routes are absent from Production.
 
 ## Point participation history
 
@@ -297,7 +304,8 @@ original point. No Outlet, terms approval, agreement or settlement is created.
 2. Define authoritative acceptance for the V1 contracting representative and
    persist exact legal evidence for the Master and Annex separately. A draft
    terms snapshot freezes the exact point policy and approved plan version;
-   it is not an issued Annex. The schema still rejects governing V1 artifacts.
+   it is not an issued Annex. The schema permits the exact initial Master under its separate verified
+receipt and decision; a governing Annex remains unavailable.
 3. Add point-specific admission, immutable Decision/Contract attribution and
    Financial Core settlement-destination readiness before a point session can
    originate. Do not remove the pending gates, infer readiness from ACTIVE,

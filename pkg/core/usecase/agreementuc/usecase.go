@@ -15,6 +15,7 @@ import (
 
 // UseCase manages agreement templates, agreements, and signer acceptances.
 type UseCase struct {
+	environment        model.RuntimeEnvironment
 	generationSource   GenerationSource
 	merchantReference  merchant.ReferenceClient
 	merchantVersions   repo.MerchantReferenceVersions
@@ -122,6 +123,7 @@ func New(
 	}
 
 	return &UseCase{
+		environment:        env,
 		merchantProfiles:   merchantProfiles,
 		commandReceipts:    commandReceipts,
 		generationSource:   generationSource,

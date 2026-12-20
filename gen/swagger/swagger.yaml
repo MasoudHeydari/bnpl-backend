@@ -132,6 +132,14 @@ definitions:
         example: 1
         type: integer
     type: object
+  agreementrs.activateMasterRequest:
+    properties:
+      consent_command_id:
+        format: uuid
+        type: string
+    required:
+    - consent_command_id
+    type: object
   agreementrs.activateTemplateRequest:
     properties:
       version:
@@ -7173,6 +7181,175 @@ paths:
       summary: Generate an agreement
       tags:
       - Agreements Admin
+  /api/v1/admin/agreements/merchant-master/{id}/activate:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:agreements:manage:any, a verified individual receipt
+        and an independent approver. Does not activate sales or an Annex.
+      parameters:
+      - description: Agreement UUID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Stable command UUID
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Exact consent receipt
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agreementrs.activateMasterRequest'
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:agreements:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/agreementrs.masterIssueEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Activate an acknowledged Merchant Master (Development only)
+      tags:
+      - Merchant Master Development
   /api/v1/admin/agreements/merchant-master/issue:
     post:
       consumes:

@@ -1894,8 +1894,8 @@ CREATE TABLE agreements (
         REFERENCES merchant_acceptance_points (id, merchant_profile_id),
     CONSTRAINT fk_agreements_merchant_master_scope FOREIGN KEY (master_agreement_id, merchant_profile_id, master_agreement_type)
         REFERENCES agreements (id, merchant_profile_id, agreement_type),
-    -- An initial Master may reserve and issue a PDF for explicit consent.
-    -- Neither V1 type may govern or grant authority in this increment.
+    -- An initial Master may govern only after the separate activation guard.
+    -- The point Annex remains draft-only; active Master never authorizes sales.
     CONSTRAINT chk_agreements_onboarding_draft_only CHECK (
         agreement_type NOT IN ('merchant_master', 'acceptance_point_commercial_annex')
         OR (status = 'draft' AND governing_since IS NULL AND document_storage_key = ''
@@ -1910,6 +1910,12 @@ CREATE TABLE agreements (
                     AND document_sha256 ~ '^[0-9a-f]{64}$'
                     AND document_content_type = 'application/pdf')
             ))
+        OR (agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL
+            AND change_kind = 'initial' AND predecessor_id IS NULL
+            AND governing_since IS NOT NULL AND superseded_at IS NULL AND last_decision_id IS NOT NULL
+            AND status IN ('active', 'suspended', 'expired', 'terminated')
+            AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
+            AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf')
     ),
     CONSTRAINT chk_agreements_governance CHECK (
         (status NOT IN ('active', 'suspended', 'expired', 'superseded') OR governing_since IS NOT NULL)
@@ -2227,12 +2233,28 @@ BEGIN
         RAISE EXCEPTION 'invalid agreement lifecycle transition' USING ERRCODE = '23514';
     END IF;
 
-    IF OLD.status <> NEW.status AND NEW.status = 'active' AND (
-        SELECT count(*) FROM bnpl.agreement_acceptances a
-        WHERE a.agreement_id = NEW.id AND a.document_sha256 = NEW.document_sha256
-          AND a.template_version = NEW.template_version
-    ) < NEW.required_acceptance_count THEN
-        RAISE EXCEPTION 'agreement activation requires all acceptances' USING ERRCODE = '23514';
+    IF OLD.status <> NEW.status AND NEW.status = 'active' THEN
+        IF NEW.agreement_type = 'merchant_master' THEN
+            IF NOT EXISTS (
+                SELECT 1 FROM bnpl.merchant_master_consents c
+                JOIN bnpl.decisions d ON d.id = NEW.last_decision_id
+                WHERE c.agreement_id = NEW.id AND c.merchant_profile_id = NEW.merchant_profile_id
+                  AND c.template_id = NEW.template_id AND c.template_version = NEW.template_version
+                  AND c.document_sha256 = NEW.document_sha256 AND c.acknowledged_at <= NEW.updated_at
+                  AND c.actor_subject_id::text = NEW.party_snapshot #>> '{counterparty,merchant_legal,subject_id}'
+                  AND d.target_type = 'agreement' AND d.target_id = NEW.id AND d.type = 'eligibility'
+                  AND d.outcome = 'approved' AND d.actor_type = 'admin' AND d.actor_id <> c.actor_subject_id
+                  AND d.decided_at = NEW.updated_at AND 'AGREEMENT_ACTIVATED' = ANY(d.reason_codes)
+            ) THEN
+                RAISE EXCEPTION 'master activation requires verified consent and an independent decision' USING ERRCODE = '23514';
+            END IF;
+        ELSIF (
+            SELECT count(*) FROM bnpl.agreement_acceptances a
+            WHERE a.agreement_id = NEW.id AND a.document_sha256 = NEW.document_sha256
+              AND a.template_version = NEW.template_version
+        ) < NEW.required_acceptance_count THEN
+            RAISE EXCEPTION 'agreement activation requires all acceptances' USING ERRCODE = '23514';
+        END IF;
     END IF;
 
     RETURN NEW;

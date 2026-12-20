@@ -31,6 +31,7 @@ func TestMasterRoutesOnlyInDevelopment(t *testing.T) {
 
 	require.ElementsMatch(t, []string{
 		"POST /api/v1/admin/agreements/merchant-master/issue",
+		"POST /api/v1/admin/agreements/merchant-master/:id/activate",
 		"GET /api/v1/merchant/master-agreements",
 		"POST /api/v1/merchant/master-agreements/:id/accept",
 	}, paths)

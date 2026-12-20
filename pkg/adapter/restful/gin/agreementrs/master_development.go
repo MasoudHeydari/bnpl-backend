@@ -35,6 +35,7 @@ func RegisterDevelopmentMaster(
 	allOutlets := auth.RequireAllMerchantOutlets()
 
 	router.POST("/admin/agreements/merchant-master/issue", auth.RequireAny(permission.AgreementsManageAny), rs.issue)
+	router.POST("/admin/agreements/merchant-master/:id/activate", auth.RequireAny(permission.AgreementsManageAny), rs.activate)
 	router.GET("/merchant/master-agreements", auth.RequireAny(permission.AgreementsReadMerchant), workspace, allOutlets, rs.list)
 	router.POST("/merchant/master-agreements/:id/accept", auth.RequireAny(permission.AgreementsAcceptMerchant), workspace, allOutlets, rs.accept)
 }

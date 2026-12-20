@@ -261,4 +261,43 @@ func TestE2E_DevelopmentMerchantMasterHTTPFlow(t *testing.T) {
 	require.Equal(t, acceptingActor.SubjectID, storedActor)
 	require.Equal(t, created.Data.SHA, storedDigest)
 	require.Equal(t, string(model.PendingAcceptanceAgreementStatus), status)
+
+	activation := agreementuc.ActivateMerchantMasterInput{
+		CommandID: uuid.New(), AgreementID: issuedID, ConsentCommandID: consentCommand,
+	}
+	invalid := activation
+	invalid.ConsentCommandID = uuid.New()
+	_, err = agreements.ActivateMerchantMaster(ctx, invalid)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	selfApprover := acceptingActor
+	selfApprover.Permissions = append([]string(nil), actor.Permissions...)
+	_, err = agreements.ActivateMerchantMaster(permission.WithAuthContext(base, selfApprover), activation)
+	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+
+	activatePath := "/admin/agreements/merchant-master/" + issuedID.String() + "/activate"
+	activationBody := map[string]any{"consent_command_id": consentCommand}
+	client.post(activatePath, onboardingCommand(localFakeProviderActor(permission.AgreementsReadAny)), activationBody, http.StatusForbidden)
+	activationHeaders := withHeader(onboardingHeaders(actor), header.IdempotencyKey, activation.CommandID.String())
+	var activatedHTTP struct{ Data documentInfo }
+	client.decode(client.post(activatePath, activationHeaders, activationBody, http.StatusOK), &activatedHTTP)
+	require.Equal(t, string(model.ActiveAgreementStatus), activatedHTTP.Data.Status)
+
+	activated, err := agreements.ActivateMerchantMaster(ctx, activation)
+	require.NoError(t, err)
+	require.True(t, activated.Replayed)
+	require.Equal(t, model.ActiveAgreementStatus, activated.Agreement.Status)
+	require.NotNil(t, activated.Agreement.GoverningSince)
+	require.NotNil(t, activated.Decision)
+	require.Equal(t, issuedID.UUID(), activated.Decision.TargetID)
+
+	again, err := agreements.ActivateMerchantMaster(ctx, activation)
+	require.NoError(t, err)
+	require.True(t, again.Replayed)
+	require.Equal(t, activated.Decision.ID, again.Decision.ID)
+
+	var points, links int
+	err = db.QueryRow(ctx, "SELECT (SELECT count(*) FROM bnpl.merchant_acceptance_points), (SELECT count(*) FROM bnpl.merchant_payment_links)").Scan(&points, &links)
+	require.NoError(t, err)
+	require.Zero(t, points+links, "a governing Master alone does not activate a point or issue a link")
 }
