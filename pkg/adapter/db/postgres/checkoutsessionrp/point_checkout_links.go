@@ -5,6 +5,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 type pointCheckoutLinkRow struct {
@@ -104,4 +105,27 @@ func (q txQueryer) LockBoundPointCheckoutDecision(
 	}
 
 	return *stored.DecisionID, nil
+}
+
+// ReadPointCheckoutCommitment locks the scoped internal checkout for a read of
+// the historical decision and linked contract, irrespective of expiry.
+func (q txQueryer) ReadPointCheckoutCommitment(
+	ctx context.Context,
+	source model.PointCheckoutSource,
+) (repo.PointCheckoutCommitmentLink, error) {
+	const statement = "SELECT decision_id, contract_id FROM checkout_sessions " +
+		exactPointSession + " AND origin = 'internal' AND confirmation_attempt_id IS NULL FOR UPDATE"
+
+	return postgres.QueryOne[repo.PointCheckoutCommitmentLink](
+		ctx,
+		q.Tx,
+		"read internal point checkout commitment",
+		statement,
+		source.SessionID,
+		source.CustomerID,
+		source.MerchantProfileID,
+		source.AcceptancePointID,
+		source.PaymentLinkVersionID,
+		source.EvaluationGeneration,
+	)
 }

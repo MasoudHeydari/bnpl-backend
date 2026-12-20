@@ -309,6 +309,13 @@ supply a Decision ID. A denied decision is returned without requesting
 financial readiness. Isolated checkout tests use synthetic Merchant/account
 state, but exercise the actual decision, offer, and contract writers.
 
+The internal resume entry point checks durable progress first using the exact
+authenticated buyer, checkout generation, point, link version, and credit
+kind. A committed contract or denial can be recovered after link revocation or
+a provider outage. Recovery reveals only the recorded decision and contract
+status. An unfinished preparation still runs all current admission checks;
+it never starts a financial operation from the recovered state.
+
 No public route invokes this command. It requires an authoritative readiness
 check for the exact point and channel, with no runtime implementation yet.
 Local preparation and a frozen quote are not authorization to dispatch
@@ -361,22 +368,24 @@ original point. No Outlet, terms approval, agreement or settlement is created.
 
 ## Remaining end-to-end gates
 
-1. Verify the Merchant workload can read an exact, current channel and the
-   explicit initial-registration facts. Verify the Gateway resolves the
-   selected workspace rather than accepting it from the browser.
-2. Define authoritative acceptance for the V1 contracting representative and
-   persist exact legal evidence for the Master and Annex separately. A draft
-   terms snapshot freezes the exact point policy and approved plan version;
-   it is not an issued Annex. The schema permits the exact initial Master under its separate verified
-receipt and decision; a governing Annex remains unavailable.
-3. Add point-specific admission, immutable Decision/Contract attribution and
-   Financial Core settlement-destination readiness before a point session can
-   originate. Do not remove the pending gates, infer readiness from ACTIVE,
-   invent an Outlet, or re-evaluate historical POS settlement.
-4. Exercise an actual social-only Merchant with no Outlet from draft through
-   PDF and consent, then an exact Payment Link, Checkout, Financial Core
-   execution and reconciliation. A successful isolated fixture proves only
-   the BNPL path reached by that fixture.
+1. Confirm real Development workload access to the exact Merchant channel,
+   verified contracting-person evidence and initial registration facts. For
+   Merchant-side management, the Gateway must resolve selected workspace
+   authority rather than accepting a browser-provided scope.
+2. Establish a Financial Core pre-sale contract for the exact Merchant and
+   settlement destination revision. Settlement execution and status for an
+   accepted instruction are not readiness evidence. Missing or unavailable
+   readiness must not turn into approval.
+3. Connect point activation and authorized Payment Link delivery to public
+   Checkout confirmation and Financial Core fulfillment. The internal path
+   already makes the credit decision, prepares the exact contract, and
+   recovers committed preparation, but it does not create a public
+   confirmation attempt or dispatch payment. Preserve the existing
+   authority for already-dispatched and historical POS operations.
+4. In Development, exercise a genuine social-only Merchant from verified
+   onboarding through Master/Annex issuance and consent, then test the exact
+   Payment Link, checkout, Financial Core execution and reconciliation.
+   Isolated fixture passes establish BNPL behavior, not provider readiness.
 
 ## Operator tools and observability
 

@@ -23,7 +23,14 @@ type CheckoutSessionPointTxQueryer interface {
 	GetPointCheckoutDecisionSource(context.Context, model.DecisionID) (model.PointCheckoutDecisionSource, error)
 	AttachPointCheckoutDecision(context.Context, model.PointCheckoutDecisionSource) error
 	LockBoundPointCheckoutDecision(context.Context, model.PointCheckoutSource) (model.DecisionID, error)
+	ReadPointCheckoutCommitment(context.Context, model.PointCheckoutSource) (PointCheckoutCommitmentLink, error)
 	AttachPointCheckoutContract(context.Context, model.PointCheckoutSource, model.DecisionID, model.ContractID) error
+}
+
+// PointCheckoutCommitmentLink exposes exact internal bindings, never tokens.
+type PointCheckoutCommitmentLink struct {
+	DecisionID *model.DecisionID `db:"decision_id"`
+	ContractID *model.ContractID `db:"contract_id"`
 }
 
 // PointCheckoutTerms are immutable inputs read under the existing point checkout fence.

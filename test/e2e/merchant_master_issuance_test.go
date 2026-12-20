@@ -742,6 +742,39 @@ func verifyClosedPointCheckout(
 	require.NoError(t, err)
 	_, err = startCheckout(1000000)
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	// A lost response can be recovered after link revocation and commercial
+	// policy withdrawal even when no external provider is configured.
+	offline := checkoutsessionuc.PointCommitmentSources{}
+	retry := checkoutsessionuc.PointCommitmentInput{Checkout: source, Subject: subject, Kind: model.PayInInstallmentsCreditKind}
+	outcome, err := app.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, offline, retry)
+	require.NoError(t, err)
+	require.Equal(t, model.ApprovedDecisionOutcome, outcome.Outcome)
+	require.Equal(t, model.PaymentPendingContractStatus, outcome.ContractStatus)
+	require.False(t, outcome.ContractID.IsZero())
+
+	buyerMismatch := retry
+	buyerMismatch.Subject = model.ExternalSubjectID(uuid.New())
+	_, err = app.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, offline, buyerMismatch)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	staleRetry := retry
+	staleRetry.Checkout.EvaluationGeneration++
+	_, err = app.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, offline, staleRetry)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	changedKind := retry
+	changedKind.Kind = model.PayNextMonthCreditKind
+	_, err = app.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, offline, changedKind)
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+
+	deniedRetry := retry
+	deniedRetry.Checkout = declinedSource
+	deniedProgress, err := app.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, offline, deniedRetry)
+	require.NoError(t, err)
+	require.Equal(t, declined.Decision.ID, deniedProgress.DecisionID)
+	require.Equal(t, model.DeniedDecisionOutcome, deniedProgress.Outcome)
+	require.True(t, deniedProgress.ContractID.IsZero())
 }
 
 func assertPointDecisionAndContractSource(
@@ -831,13 +864,21 @@ func assertPointDecisionAndContractSource(
 		require.NoError(t, err)
 	}
 
+	// Recover an interrupted preparation through the normal guarded writer,
+	// then verify that another preparation reuses the already bound result.
+	progress, err := app.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, commitment, input)
+	require.NoError(t, err)
+	require.Equal(t, model.ApprovedDecisionOutcome, progress.Outcome)
+
 	result, err := app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
 	require.NoError(t, err)
 	require.Equal(t, model.ApprovedDecisionOutcome, result.Decision.Decision.Outcome, "%v", result.Decision.Decision.ReasonCodes)
 	require.NotNil(t, result.Prepared)
 	prepared := *result.Prepared
 	decision := result.Decision.Decision.ID
-	require.Equal(t, contractuc.CreateContractResultCreated, prepared.Result)
+	require.Equal(t, contractuc.CreateContractResultAlreadyExists, prepared.Result)
+	require.Equal(t, progress.ContractID, prepared.Contract.ID)
+	require.Equal(t, progress.DecisionID, decision)
 	storedContract := prepared.Contract
 	require.NotNil(t, storedContract.PointCheckoutSessionID)
 	require.Equal(t, source.SessionID, *storedContract.PointCheckoutSessionID)

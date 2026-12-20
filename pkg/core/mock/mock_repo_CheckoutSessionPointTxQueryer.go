@@ -553,3 +553,69 @@ func (_c *CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call) RunAn
 	_c.Call.Return(run)
 	return _c
 }
+
+// ReadPointCheckoutCommitment provides a mock function for the type CheckoutSessionPointTxQueryer
+func (_mock *CheckoutSessionPointTxQueryer) ReadPointCheckoutCommitment(context1 context.Context, pointCheckoutSource model.PointCheckoutSource) (repo.PointCheckoutCommitmentLink, error) {
+	ret := _mock.Called(context1, pointCheckoutSource)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReadPointCheckoutCommitment")
+	}
+
+	var r0 repo.PointCheckoutCommitmentLink
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource) (repo.PointCheckoutCommitmentLink, error)); ok {
+		return returnFunc(context1, pointCheckoutSource)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource) repo.PointCheckoutCommitmentLink); ok {
+		r0 = returnFunc(context1, pointCheckoutSource)
+	} else {
+		r0 = ret.Get(0).(repo.PointCheckoutCommitmentLink)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PointCheckoutSource) error); ok {
+		r1 = returnFunc(context1, pointCheckoutSource)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReadPointCheckoutCommitment'
+type CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call struct {
+	*mock.Call
+}
+
+// ReadPointCheckoutCommitment is a helper method to define mock.On call
+//   - context1 context.Context
+//   - pointCheckoutSource model.PointCheckoutSource
+func (_e *CheckoutSessionPointTxQueryer_Expecter) ReadPointCheckoutCommitment(context1 any, pointCheckoutSource any) *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call {
+	return &CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call{Call: _e.mock.On("ReadPointCheckoutCommitment", context1, pointCheckoutSource)}
+}
+
+func (_c *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call) Run(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource)) *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PointCheckoutSource
+		if args[1] != nil {
+			arg1 = args[1].(model.PointCheckoutSource)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call) Return(pointCheckoutCommitmentLink repo.PointCheckoutCommitmentLink, err error) *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call {
+	_c.Call.Return(pointCheckoutCommitmentLink, err)
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource) (repo.PointCheckoutCommitmentLink, error)) *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call {
+	_c.Call.Return(run)
+	return _c
+}
