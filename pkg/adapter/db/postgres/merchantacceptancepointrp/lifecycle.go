@@ -2,8 +2,10 @@ package merchantacceptancepointrp
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -17,7 +19,15 @@ func (q txQueryer) RecordTransition(ctx context.Context, event model.MerchantAcc
 		Revision int64 `db:"revision"`
 	}
 
-	_, err := postgres.QueryOne[result](
+	// Share the merchant row fence with point checkout preparation. Do not
+	// grant UPDATE on the immutable point just to lock its lifecycle.
+	merchantQ := merchantprofilerp.New().Tx(q.db)
+	_, err := merchantQ.LockByID(ctx, event.MerchantProfileID)
+	if err != nil {
+		return fmt.Errorf("%s: lock merchant lifecycle: %w", op, err)
+	}
+
+	_, err = postgres.QueryOne[result](
 		ctx,
 		q.db,
 		op,

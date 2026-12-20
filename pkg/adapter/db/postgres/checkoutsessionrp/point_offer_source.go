@@ -2,8 +2,10 @@ package checkoutsessionrp
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -42,9 +44,56 @@ FOR UPDATE`
 		return model.PointCheckoutSource{}, err
 	}
 
+	// Point lifecycle appends take the same merchant fence. Read the
+	// lifecycle after obtaining it, not from the statement that waited.
+	merchantQ := merchantprofilerp.New().Tx(q.Tx)
+	_, err = merchantQ.LockByID(ctx, stored.MerchantProfileID)
+	if err != nil {
+		return model.PointCheckoutSource{}, fmt.Errorf("%s: lock merchant lifecycle: %w", op, err)
+	}
+
+	err = q.lockUsablePointLink(ctx, stored)
+	if err != nil {
+		return model.PointCheckoutSource{}, fmt.Errorf("%s: lock point link: %w", op, err)
+	}
+
 	return model.PointCheckoutSource{
 		SessionID: stored.SessionID, CustomerID: stored.CustomerID, EvaluationGeneration: stored.EvaluationGeneration,
 		MerchantProfileID: stored.MerchantProfileID, AcceptancePointID: stored.AcceptancePointID,
 		PaymentLinkVersionID: stored.PaymentLinkVersionID,
 	}, nil
+}
+
+func (q txQueryer) lockUsablePointLink(ctx context.Context, source pointOfferSourceRow) error {
+	const op = "checkoutsessionrp.txQueryer.lockUsablePointLink"
+	const query = `
+SELECT l.id
+FROM merchant_payment_links l
+JOIN merchant_acceptance_points p ON p.id = l.merchant_acceptance_point_id
+	AND p.merchant_profile_id = l.merchant_profile_id
+LEFT JOIN LATERAL (
+	SELECT e.to_status FROM merchant_acceptance_point_lifecycle e
+	WHERE e.acceptance_point_id = p.id ORDER BY e.revision DESC LIMIT 1
+) lifecycle ON true
+WHERE l.id = $1 AND p.id = $2 AND p.merchant_profile_id = $3
+	AND COALESCE(lifecycle.to_status, p.status) = 'pending_readiness'
+FOR UPDATE OF l`
+	const usableQuery = `
+SELECT id FROM merchant_payment_links
+WHERE id = $1 AND (status = 'active' OR (status = 'retiring' AND valid_until > clock_timestamp()))`
+
+	type linkRow struct {
+		ID model.MerchantPaymentLinkID `db:"id"`
+	}
+
+	locked, err := postgres.QueryOne[linkRow](
+		ctx, q.Tx, op, query, source.PaymentLinkVersionID, source.AcceptancePointID, source.MerchantProfileID,
+	)
+	if err != nil {
+		return err
+	}
+
+	// Sample the database clock after waiting for a competing version update.
+	_, err = postgres.QueryOne[linkRow](ctx, q.Tx, op, usableQuery, locked.ID)
+	return err
 }

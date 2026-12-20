@@ -176,13 +176,32 @@ mutable slice.
 
 An internal transaction can lock the point source only when the stored
 checkout, customer, generation, Merchant, point and exact link version all
-match. This read is isolated from ordinary Outlet checkout reads and never
-transitions the checkout to an operational state.
+match. It also checks the latest local point lifecycle and locks the exact
+link version before testing usability. The point lifecycle writer shares
+the Merchant fence, so a stopped point cannot pass on a stale read after
+the writer commits. This read is isolated from ordinary Outlet checkout
+and never transitions the checkout to an operational state.
+
+The internal first-commitment preflight reuses the Customer subject trust
+contract to check the original customer and person binding, then reads the
+exact Merchant Sales Channel. Revoked buyer verification and channel
+retirement are independent reasons to refuse a new commitment; an unavailable
+dependency is not revocation. No fresh evidence is required to reconcile an
+already-originated payment.
+
+The transaction-side legal checker matches the exact Master and Annex
+artifacts frozen in the offer, then checks the immutable receipts for both,
+including distinct signers, template versions and PDF digests. A positive
+test of this checker uses synthetic accepted agreements; the canonical
+schema still limits these agreement types to drafts. The checker does not
+issue, accept or activate either document.
 
 The existing Decision/Contract writer does
 not accept this as authority to originate purchase or settlement. The point
-checkout remains unavailable until the persistence and final admission gates
-are connected to verified evidence.
+checkout remains unavailable until BNPL implements authoritative V1
+issuance and signing, immutable Decision/Contract attribution and pre-sale
+settlement readiness. The internal checks do not expose a new API or call
+Financial Core.
 
 ## Draft progress before submission
 

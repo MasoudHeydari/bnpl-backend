@@ -4,13 +4,16 @@ package invariants
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -80,13 +83,78 @@ func TestCheckoutPointAttribution(t *testing.T) {
 		_, err = checkout.GetByPublicToken(ctx, token)
 		require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 
+		return nil
+	}))
+
+	source := model.PointCheckoutSource{
+		SessionID: id, CustomerID: model.CustomerID(customer), EvaluationGeneration: 1,
+		MerchantProfileID: merchant.ID, AcceptancePointID: point, PaymentLinkVersionID: model.MerchantPaymentLinkID(link),
+	}
+	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			return verifyPointOfferSourceFence(t, ctx, tx, model.PointCheckoutSource{
-				SessionID: id, CustomerID: model.CustomerID(customer), EvaluationGeneration: 1,
-				MerchantProfileID: merchant.ID, AcceptancePointID: point, PaymentLinkVersionID: model.MerchantPaymentLinkID(link),
-			})
+			return verifyPointOfferSourceFence(t, ctx, tx, source)
 		})
 	}))
+
+	for name, status := range map[string]string{
+		"revoked exact version rejects preparation":        "revoked",
+		"retiring version at deadline rejects preparation": "retiring",
+	} {
+		t.Run(name, func(t *testing.T) {
+			rollback := errors.New("restore fixture link")
+			err := f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+				return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+					_, err := tx.Exec(ctx, `UPDATE bnpl.merchant_payment_links
+						SET status=$2,valid_until=now() WHERE id=$1`, link, status)
+					if err != nil {
+						return err
+					}
+
+					pointQ, ok := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+					require.True(t, ok)
+					_, err = pointQ.LockPointOfferSource(ctx, source)
+					require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+					return rollback
+				})
+			})
+			require.ErrorIs(t, err, rollback)
+		})
+	}
+
+	t.Run("terminated exact point rejects preparation despite usable link", func(t *testing.T) {
+		at := time.Now().UTC()
+		require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				pointsQ := merchantacceptancepointrp.New().Tx(tx)
+				stored, err := pointsQ.GetByID(ctx, merchant.ID, point)
+				if err != nil {
+					return err
+				}
+
+				event, err := stored.NewTransition(model.TerminatedAcceptancePointStatus, model.SubjectID(uuid.New()), uuid.New(), at)
+				if err != nil {
+					return err
+				}
+
+				return pointsQ.RecordTransition(ctx, event)
+			})
+		}))
+		requireClosedPointOfferSource(t, f, source)
+	})
+}
+
+func requireClosedPointOfferSource(t *testing.T, f *securityFixture, source model.PointCheckoutSource) {
+	t.Helper()
+
+	err := f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			pointQ, ok := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+			require.True(t, ok)
+			_, err := pointQ.LockPointOfferSource(ctx, source)
+			return err
+		})
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 }
 
 func verifyPointOfferSourceFence(t *testing.T, ctx context.Context, tx repo.Tx, source model.PointCheckoutSource) error {
