@@ -31,6 +31,13 @@
           exact: "POST"
 - match:
     safe_regex:
+      regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/postal-address-suggestions$'
+    headers:
+      - name: ":method"
+        string_match:
+          exact: "POST"
+- match:
+    safe_regex:
       regex: '^/api/v1/merchant-onboarding/requirements$'
     headers:
       - name: ":method"

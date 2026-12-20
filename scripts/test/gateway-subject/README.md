@@ -17,8 +17,10 @@ header. Request without a token and request with a bad token both fail closed.
 For Merchant registration history, the stub checks the exact GET list rewrite
 and unmodified pagination query, successful empty list versus Merchant 401,
 and the POST resume body, idempotency key, request and response cookies,
-credentialed CORS and `Cache-Control: no-store`. The exact two method/path
-combinations do not require an Identity JWT; nearby methods and suffixes do.
+credentialed CORS and `Cache-Control: no-store`. The exact method/path combinations do not require an Identity JWT; nearby
+methods and suffixes do. The POST postal-address-suggestions check covers
+the exact rewrite, unchanged case cookie and idempotency key, credentialed
+CORS, and the upstream `401 registration.session_required` without a cookie.
 This verifies Envoy behavior, not a live issuer, Merchant OTP/session,
 TLS deployment or end-to-end checkout.
 

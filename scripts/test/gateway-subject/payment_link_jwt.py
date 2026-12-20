@@ -40,6 +40,8 @@ APPLICATIONS_UPSTREAM = "/merchants/onboarding/applications"
 HISTORY_COOKIE = "__Secure-registration_history=synthetic"
 CASE_COOKIE = "__Secure-registration_case=synthetic; Path=/; Secure; HttpOnly"
 APPLICATION_ID = "8b000002-0000-4000-8000-000000000002"
+CASE_SESSION = CASE_COOKIE.split(";", 1)[0]
+POSTAL_SUFFIX = "/postal-address-suggestions"
 
 
 class Capture(BaseHTTPRequestHandler):
@@ -77,6 +79,13 @@ class Capture(BaseHTTPRequestHandler):
 
         if self.path == f"{APPLICATIONS_UPSTREAM}/{APPLICATION_ID}/resume":
             self.history_response(200, b'{"data":{"resumed":true}}', CASE_COOKIE)
+            return
+
+        if self.path == f"{APPLICATIONS_UPSTREAM}/{APPLICATION_ID}{POSTAL_SUFFIX}":
+            if self.headers.get("Cookie") == CASE_SESSION:
+                self.history_response(200, b'{"data":{"suggestions":[]}}')
+            else:
+                self.history_response(401, b'{"code":"registration.session_required"}')
             return
 
         self.send_response(204)
@@ -297,7 +306,31 @@ def check_application_history(port, upstream, expected_proof):
     assert headers.get("Access-Control-Allow-Credentials") == "true"
     assert_forwarded(f"{APPLICATIONS_UPSTREAM}/{APPLICATION_ID}/resume", HISTORY_COOKIE, b"{}", key)
 
-    for method, path in (("GET", resume), ("PUT", APPLICATIONS), ("POST", resume + "/other")):
+    postal = f"{APPLICATIONS}/{APPLICATION_ID}{POSTAL_SUFFIX}"
+    postal_upstream = f"{APPLICATIONS_UPSTREAM}/{APPLICATION_ID}{POSTAL_SUFFIX}"
+    status, headers, _ = call("OPTIONS", postal, {
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,idempotency-key",
+    })
+    assert status == 200 and headers.get("Access-Control-Allow-Origin") == origin
+    assert not upstream.requests
+
+    postal_headers = {"Content-Type": "application/json", "Idempotency-Key": str(uuid.uuid4())}
+    status, headers, body = call("POST", postal, postal_headers, "{}")
+    assert status == 401 and json.loads(body).get("code") == "registration.session_required", (status, body)
+    assert headers.get_all("Cache-Control") == ["no-store"]
+    assert_forwarded(postal_upstream, None, b"{}", postal_headers["Idempotency-Key"])
+
+    postal_headers["Idempotency-Key"] = str(uuid.uuid4())
+    status, headers, body = call("POST", postal, {**postal_headers, "Cookie": CASE_SESSION}, "{}")
+    assert status == 200 and json.loads(body) == {"data": {"suggestions": []}}, (status, body)
+    assert headers.get("Access-Control-Allow-Credentials") == "true"
+    assert_forwarded(postal_upstream, CASE_SESSION, b"{}", postal_headers["Idempotency-Key"])
+
+    for method, path in (
+        ("GET", resume), ("PUT", APPLICATIONS), ("POST", resume + "/other"),
+        ("GET", postal), ("PUT", postal), ("POST", postal + "/other"),
+    ):
         status, _, _ = call(method, path, {})
         assert status == 401, (method, path, status)
     assert not upstream.requests
@@ -352,7 +385,7 @@ def smoke(source, keyset, jwt, directory, upstream):
             assert "x-auth-mobile-number" not in headers
             assert "authorization" not in headers
             assert headers.get("idempotency-key") == "synthetic-smoke"
-        print(f"PASS {source.relative_to(GATEWAY)}: JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied; Merchant registration and history routing, CORS, cookies and trusted upstream headers verified")
+        print(f"PASS {source.relative_to(GATEWAY)}: JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied; Merchant registration, history and postal suggestion routing, CORS, cookies and trusted upstream headers verified")
     finally:
         subprocess.run(["docker", "rm", "-f", name], check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
