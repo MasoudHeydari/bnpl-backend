@@ -90,7 +90,7 @@ func Register(
 //	@Description	Requires bnpl:agreements:read:any.
 //	@Tags			Agreement Templates Admin
 //	@Produce		json
-//	@Param			agreement_type	query	string	false	"Filter by agreement type"	Enums(merchant_cooperation,organizational_credit_guarantee)
+//	@Param			agreement_type	query	string	false	"Filter by agreement type"	Enums(merchant_cooperation,organizational_credit_guarantee,merchant_master,acceptance_point_commercial_annex)
 //	@Param			status	query	string	false	"Filter by template status"	Enums(draft,active,retired)
 //	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID issued by Identity Service"	format(uuid)
 //	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
@@ -141,6 +141,7 @@ func (rs *resource) listTemplates(c *gin.Context) {
 //
 //	@Summary		Create a draft agreement template
 //	@Description	A template starts as a draft without versions and cannot be used for agreements until a version is published and the template is activated. A duplicate code is reported as 409.
+//	@Description	Publishing a Merchant Master or Acceptance Point Annex template does not enable issuance or consent for V1 agreements.
 //	@Description	Requires bnpl:agreements:manage:any.
 //	@Tags			Agreement Templates Admin
 //	@Accept			json

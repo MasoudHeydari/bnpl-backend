@@ -158,6 +158,45 @@ func TestTemplateLifecycle(t *testing.T) {
 	require.Empty(t, list)
 }
 
+func TestV1AgreementTemplatesCanBeVersionedWithoutEnablingIssuance(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+
+	for _, kind := range []model.AgreementType{model.MerchantMasterAgreementType, model.AcceptancePointCommercialAnnexAgreementType} {
+		t.Run(string(kind), func(t *testing.T) {
+			template, err := h.uc.CreateTemplate(ctx, CreateTemplateInput{
+				CommandID: uuid.New(), Code: string(kind), AgreementType: kind, Name: "V1 fixture", Actor: h.admin,
+			})
+			require.NoError(t, err)
+			require.Equal(t, model.DraftAgreementTemplateStatus, template.Status)
+
+			version, err := h.uc.CreateVersion(ctx, CreateVersionInput{
+				CommandID: uuid.New(), TemplateID: template.ID, HTMLBody: merchantTemplateBody, Actor: h.admin,
+			})
+			require.NoError(t, err)
+
+			published, err := h.uc.PublishVersion(ctx, PublishVersionInput{
+				CommandID: uuid.New(), TemplateID: template.ID, Version: version.Version, Actor: h.admin,
+			})
+			require.NoError(t, err)
+			require.True(t, published.IsPublished())
+
+			active, err := h.uc.ActivateTemplate(ctx, ActivateTemplateInput{
+				CommandID: uuid.New(), TemplateID: template.ID, Version: version.Version, Actor: h.admin,
+			})
+			require.NoError(t, err)
+			require.Equal(t, model.ActiveAgreementTemplateStatus, active.Status)
+
+			profile := model.MerchantProfileID(uuid.New())
+			generate := merchantGenerateInput(h, profile, 1)
+			generate.AgreementType, generate.TemplateCode = kind, template.Code
+			_, err = h.uc.GenerateAgreement(ctx, generate)
+			requireCode(t, err, cerr.CodeInvalidArgument)
+			require.Empty(t, h.renderer.calls, "template management must not issue a PDF or create an agreement")
+		})
+	}
+}
+
 func TestGenerateAgreementRendersStoresAndIsIdempotent(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()

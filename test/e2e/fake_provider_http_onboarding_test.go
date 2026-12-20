@@ -80,6 +80,42 @@ func TestE2E_FakeProviderMerchantOnboardingThroughHTTP(t *testing.T) {
 	verifyFakePartnerPurchaseAfterSelection(t, checkout, hosted, selection.Generation)
 }
 
+func TestE2E_V1AgreementTemplateManagementDoesNotIssueAgreements(t *testing.T) {
+	db := newMerchantFreeDevelopmentDatabase(t)
+	ctx := fakeProviderCheckoutContext(t)
+	app := newFakeProviderApp(t, true)
+	client := onboardingHTTP{t: t, router: newFakeProviderEngine(t, app)}
+	manager := onboardingHeaders(localFakeProviderActor(permission.AgreementsManageAny))
+	reader := onboardingHeaders(localFakeProviderActor(permission.AgreementsReadAny))
+
+	for _, kind := range []model.AgreementType{model.MerchantMasterAgreementType, model.AcceptancePointCommercialAnnexAgreementType} {
+		body := map[string]any{"code": string(kind), "agreement_type": kind, "name": "V1 test template"}
+		client.post("/admin/agreementtemplates", withNewCommand(reader), body, http.StatusForbidden)
+		created := client.post("/admin/agreementtemplates", withNewCommand(manager), body, http.StatusCreated)
+		var template agreementrs.TemplateSuccessSchema
+		client.decode(created, &template)
+		require.Equal(t, kind, template.Data.AgreementType)
+
+		path := "/admin/agreementtemplates/" + template.Data.ID.String()
+		client.post(path+"/versions", withNewCommand(manager), map[string]any{
+			"html_body": "<html><body><p>Synthetic V1 template</p></body></html>",
+		}, http.StatusCreated)
+		client.post(path+"/versions/1/publish", withNewCommand(manager), nil, http.StatusOK)
+		client.post(path+"/activate", withNewCommand(manager), map[string]any{"version": 1}, http.StatusOK)
+
+		client.post("/admin/agreements/generate", manager, map[string]any{
+			"command_id": uuid.New(), "template_code": string(kind), "agreement_type": kind,
+			"merchant_profile_id": uuid.New(), "required_acceptance_count": 1,
+		}, http.StatusBadRequest)
+	}
+
+	var issued int
+	err := db.QueryRow(ctx, `SELECT count(*) FROM bnpl.agreements
+		WHERE agreement_type IN ('merchant_master','acceptance_point_commercial_annex')`).Scan(&issued)
+	require.NoError(t, err)
+	require.Zero(t, issued)
+}
+
 func onboardMerchantViaHTTP(
 	t *testing.T,
 	app *bootstrap.App,

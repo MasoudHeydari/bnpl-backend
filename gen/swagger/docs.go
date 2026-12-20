@@ -1923,7 +1923,9 @@ const docTemplate = `{
                     {
                         "enum": [
                             "merchant_cooperation",
-                            "organizational_credit_guarantee"
+                            "organizational_credit_guarantee",
+                            "merchant_master",
+                            "acceptance_point_commercial_annex"
                         ],
                         "type": "string",
                         "description": "Filter by agreement type",
@@ -2101,7 +2103,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "A template starts as a draft without versions and cannot be used for agreements until a version is published and the template is activated. A duplicate code is reported as 409.\nRequires bnpl:agreements:manage:any.",
+                "description": "A template starts as a draft without versions and cannot be used for agreements until a version is published and the template is activated. A duplicate code is reported as 409.\nPublishing a Merchant Master or Acceptance Point Annex template does not enable issuance or consent for V1 agreements.\nRequires bnpl:agreements:manage:any.",
                 "consumes": [
                     "application/json"
                 ],
@@ -35880,7 +35882,9 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "merchant_cooperation",
-                        "organizational_credit_guarantee"
+                        "organizational_credit_guarantee",
+                        "merchant_master",
+                        "acceptance_point_commercial_annex"
                     ],
                     "example": "merchant_cooperation"
                 },
@@ -36177,7 +36181,9 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "merchant_cooperation",
-                        "organizational_credit_guarantee"
+                        "organizational_credit_guarantee",
+                        "merchant_master",
+                        "acceptance_point_commercial_annex"
                     ],
                     "example": "merchant_cooperation"
                 },

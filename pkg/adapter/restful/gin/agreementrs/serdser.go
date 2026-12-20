@@ -25,7 +25,7 @@ type createTemplateRequest struct {
 	Code string `json:"code" binding:"required,max=64" example:"merchant_cooperation_fa"`
 
 	// AgreementType is the legal purpose of agreements built from the template.
-	AgreementType model.AgreementType `json:"agreement_type" binding:"required" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee" example:"merchant_cooperation"`
+	AgreementType model.AgreementType `json:"agreement_type" binding:"required" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee,merchant_master,acceptance_point_commercial_annex" example:"merchant_cooperation"`
 
 	// Name is the human-readable template name.
 	Name string `json:"name" binding:"required,max=200" example:"Merchant cooperation agreement"`
@@ -128,7 +128,7 @@ type acceptRequest struct {
 type templateResponse struct {
 	ID             model.AgreementTemplateID     `json:"id" swaggertype:"string" format:"uuid" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"`
 	Code           string                        `json:"code" example:"merchant_cooperation_fa"`
-	AgreementType  model.AgreementType           `json:"agreement_type" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee" example:"merchant_cooperation"`
+	AgreementType  model.AgreementType           `json:"agreement_type" swaggertype:"string" enums:"merchant_cooperation,organizational_credit_guarantee,merchant_master,acceptance_point_commercial_annex" example:"merchant_cooperation"`
 	Name           string                        `json:"name" example:"Merchant cooperation agreement"`
 	Status         model.AgreementTemplateStatus `json:"status" swaggertype:"string" enums:"draft,active,retired" example:"active"`
 	CurrentVersion int                           `json:"current_version" example:"1"`

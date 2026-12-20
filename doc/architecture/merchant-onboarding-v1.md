@@ -233,6 +233,11 @@ review flow. No public route in this increment exposes it.
 
 ## Operator tools and observability
 
+The existing authorized Agreement Template Admin endpoints can manage,
+publish and activate versions for Merchant Master and Point Annex templates.
+Publishing a template is independent of issuing any legal agreement. It
+does not record consent, make a point ready, or open Checkout.
+
 The existing trusted admin gateway is the entry point:
 
 | Method and path | Permission | Result |

@@ -243,6 +243,8 @@ definitions:
         enum:
         - merchant_cooperation
         - organizational_credit_guarantee
+        - merchant_master
+        - acceptance_point_commercial_annex
         example: merchant_cooperation
         type: string
       code:
@@ -469,6 +471,8 @@ definitions:
         enum:
         - merchant_cooperation
         - organizational_credit_guarantee
+        - merchant_master
+        - acceptance_point_commercial_annex
         example: merchant_cooperation
         type: string
       code:
@@ -7013,6 +7017,8 @@ paths:
         enum:
         - merchant_cooperation
         - organizational_credit_guarantee
+        - merchant_master
+        - acceptance_point_commercial_annex
         in: query
         name: agreement_type
         type: string
@@ -7143,6 +7149,7 @@ paths:
       - application/json
       description: |-
         A template starts as a draft without versions and cannot be used for agreements until a version is published and the template is activated. A duplicate code is reported as 409.
+        Publishing a Merchant Master or Acceptance Point Annex template does not enable issuance or consent for V1 agreements.
         Requires bnpl:agreements:manage:any.
       parameters:
       - description: Request body

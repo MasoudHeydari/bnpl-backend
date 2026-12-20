@@ -51,10 +51,14 @@ func TestPreparePointTermsConsentTxFencesMerchantAndAnnex(t *testing.T) {
 
 	t.Run("selected outlets and another workspace cannot acknowledge", func(t *testing.T) {
 		access := MerchantAccess{}
-		for _, denied := range []context.Context{auth, selected, other} {
-			_, err := access.PreparePointTermsConsentTx(denied, nil, nil, profile.ExternalMerchantID, ack)
-			require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
-		}
+		_, err := access.PreparePointTermsConsentTx(auth, nil, nil, profile.ExternalMerchantID, ack)
+		require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+
+		_, err = access.PreparePointTermsConsentTx(selected, nil, nil, profile.ExternalMerchantID, ack)
+		require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+
+		_, err = access.PreparePointTermsConsentTx(other, nil, nil, profile.ExternalMerchantID, ack)
+		require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
 	})
 
 	t.Run("scoped command locks master before exact annex", func(t *testing.T) {

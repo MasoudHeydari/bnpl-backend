@@ -49,10 +49,6 @@ func (uc *UseCase) CreateTemplate(
 ) (model.AgreementTemplate, error) {
 	const op = "agreementuc.UseCase.CreateTemplate"
 
-	if input.AgreementType.IsMerchantOnboardingV1() {
-		return model.AgreementTemplate{}, cerr.InvalidArgument(fmt.Errorf("%s: %w", op, model.ErrInvalidAgreementType))
-	}
-
 	now := uc.clock.Now()
 
 	candidate := model.AgreementTemplate{
