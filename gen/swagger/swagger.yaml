@@ -3329,6 +3329,50 @@ definitions:
       request:
         $ref: '#/definitions/merchantparticipationrs.merchantRequestResponse'
     type: object
+  merchantparticipationrs.onboardingChannelRequest:
+    properties:
+      draft_id:
+        format: uuid
+        type: string
+      expected_revision:
+        type: integer
+      sales_channel_id:
+        type: string
+    required:
+    - draft_id
+    - expected_revision
+    - sales_channel_id
+    type: object
+  merchantparticipationrs.onboardingDraftEnvelope:
+    properties:
+      data:
+        $ref: '#/definitions/merchantparticipationrs.onboardingDraftResponse'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantparticipationrs.onboardingDraftResponse:
+    properties:
+      id:
+        format: uuid
+        type: string
+      revision:
+        type: integer
+      sales_channel_id:
+        type: string
+      sealed:
+        type: boolean
+    type: object
+  merchantparticipationrs.onboardingDraftRevision:
+    properties:
+      draft_id:
+        format: uuid
+        type: string
+      expected_revision:
+        type: integer
+    required:
+    - draft_id
+    - expected_revision
+    type: object
   merchantparticipationrs.participationStatusRequest:
     properties:
       outlet_id:
@@ -25765,6 +25809,565 @@ paths:
       summary: Acknowledge my issued Master PDF (Development only)
       tags:
       - Merchant Master Development
+  /api/v1/merchant/onboarding-draft:
+    get:
+      description: Requires bnpl:merchant:participations:submit:merchant and a verified
+        merchant-wide workspace. Does not approve participation or enable sales.
+      parameters:
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:submit:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.onboardingDraftEnvelope'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Read the current private Merchant draft (Development only)
+      tags:
+      - Merchant Onboarding Development
+    post:
+      description: Requires bnpl:merchant:participations:submit:merchant and a verified
+        merchant-wide workspace. Does not approve participation or enable sales.
+      parameters:
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:submit:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Stable command UUID
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.onboardingDraftEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Open or resume the private Merchant draft (Development only)
+      tags:
+      - Merchant Onboarding Development
+  /api/v1/merchant/onboarding-draft/channel:
+    put:
+      consumes:
+      - application/json
+      description: Requires bnpl:merchant:participations:submit:merchant and a verified
+        merchant-wide workspace. Does not approve participation or enable sales.
+      parameters:
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:submit:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Stable command UUID
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Draft intent
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchantparticipationrs.onboardingChannelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.onboardingDraftEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Select an authoritative sales channel (Development only)
+      tags:
+      - Merchant Onboarding Development
+  /api/v1/merchant/onboarding-draft/seal:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:merchant:participations:submit:merchant and a verified
+        merchant-wide workspace. Does not approve participation or enable sales.
+      parameters:
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:submit:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Stable command UUID
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Draft intent
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchantparticipationrs.onboardingDraftRevision'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.onboardingDraftEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Seal the exact Merchant draft revision (Development only)
+      tags:
+      - Merchant Onboarding Development
   /api/v1/merchant/outlets:
     get:
       description: |-

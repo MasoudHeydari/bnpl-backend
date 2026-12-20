@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -153,6 +155,9 @@ type UseCases struct {
 
 	// MerchantParticipation runs the merchant participation request lifecycle.
 	MerchantParticipation *merchantparticipationuc.UseCase
+
+	// DevelopmentOnboardingDrafts drives private V1 progress in Development.
+	DevelopmentOnboardingDrafts *merchantparticipationuc.OnboardingDrafts
 
 	// MerchantEligibility administers per-plan financing and per-channel
 	// purchase channel eligibility of merchants.
@@ -1186,6 +1191,21 @@ func (a *App) NewUseCases() (UseCases, error) {
 		return UseCases{}, fmt.Errorf("%s: construct merchant commercial terms use case: %w", op, err)
 	}
 
+	var onboardingDrafts *merchantparticipationuc.OnboardingDrafts
+	if buildprofile.IsDevelopment() {
+		reference, ok := a.External.MerchantReferenceClient.(merchantparticipationuc.OnboardingReference)
+		if !ok {
+			return UseCases{}, fmt.Errorf("%s: Merchant adapter lacks the onboarding reference contract", op)
+		}
+
+		onboardingDrafts, err = merchantparticipationuc.NewOnboardingDrafts(
+			a.Pool, merchantonboardingdraftrp.New(), commandreceiptrp.New(), a.Infrastructure.Clock, reference,
+		)
+		if err != nil {
+			return UseCases{}, fmt.Errorf("%s: construct development onboarding drafts: %w", op, err)
+		}
+	}
+
 	return UseCases{
 		OutboxPublisher:                    outboxPublisherUseCase,
 		Health:                             healthUseCase,
@@ -1214,6 +1234,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		BusinessPartnerMembership:          businessPartnerMembershipUseCase,
 		BusinessPartnerObligation:          businessPartnerObligationUseCase,
 		MerchantParticipation:              merchantParticipationUseCase,
+		DevelopmentOnboardingDrafts:        onboardingDrafts,
 		MerchantEligibility:                merchantEligibilityUseCase,
 		MerchantCommercialTerms:            merchantCommercialTerms,
 		Agreement:                          agreementUseCase,

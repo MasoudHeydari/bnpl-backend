@@ -30,6 +30,8 @@ const (
 	SuccessCodeFinancingPlanConfigured SuccessCode = "FINANCING_PLAN_CONFIGURED"
 	// SuccessCodeFinancingPlanRetrieved indicates a financing plan read succeeded.
 	SuccessCodeFinancingPlanRetrieved SuccessCode = "FINANCING_PLAN_RETRIEVED"
+	// SuccessCodeMerchantOnboardingDraft indicates private draft progress was returned.
+	SuccessCodeMerchantOnboardingDraft SuccessCode = "MERCHANT_ONBOARDING_DRAFT_RETURNED"
 	// SuccessCodeMerchantParticipationSubmitted indicates a participation request was submitted.
 	SuccessCodeMerchantParticipationSubmitted SuccessCode = "MERCHANT_PARTICIPATION_SUBMITTED"
 	// SuccessCodeMerchantParticipationRetrieved indicates a participation read succeeded.
@@ -630,6 +632,7 @@ var (
 	SuccessMessageFinancingPlanRetrieved        = SuccessMessageKey{value: "success.financing_plan_retrieved"}
 
 	SuccessMessageMerchantParticipationSubmitted  = SuccessMessageKey{value: "success.merchant_participation_submitted"}
+	SuccessMessageMerchantOnboardingDraft         = SuccessMessageKey{value: "success.merchant_onboarding_draft_returned"}
 	SuccessMessageMerchantParticipationRetrieved  = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
 	SuccessMessageMerchantParticipationReviewed   = SuccessMessageKey{value: "success.merchant_participation_reviewed"}
 	SuccessMessageMerchantEligibilityRequested    = SuccessMessageKey{value: "success.merchant_eligibility_requested"}

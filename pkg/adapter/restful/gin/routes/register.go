@@ -132,6 +132,7 @@ func Register(
 		opts.BusinessPartnerObligation,
 	)
 	merchantparticipationrs.Register(v1, opts.MerchantParticipation)
+	merchantparticipationrs.RegisterDevelopmentOnboarding(v1, opts.DevelopmentOnboardingDrafts)
 	merchanteligibilityrs.Register(v1, opts.MerchantEligibility)
 	merchantcommercialtermsrs.Register(v1, opts.MerchantCommercialTerms)
 	agreementrs.Register(v1, opts.Agreement, opts.MerchantAgreement)

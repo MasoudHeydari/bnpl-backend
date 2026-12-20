@@ -708,6 +708,9 @@ packages:
           dir: "pkg/core/mock/businesspartnerucmock"
           pkgname: "businesspartnerucmock"
 
+  github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc:
+    interfaces:
+      OnboardingReference:
   github.com/parstis/bnpl-backend/pkg/core/usecase/merchantcommercialtermsuc:
     interfaces:
       Policies:

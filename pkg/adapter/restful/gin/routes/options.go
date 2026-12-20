@@ -73,6 +73,9 @@ type RegisterOptions struct {
 	// DevelopmentMasterDrafts enables the development-only Master workflow.
 	DevelopmentMasterDrafts repo.MerchantOnboardingDraft
 
+	// DevelopmentOnboardingDrafts enables private V1 draft commands.
+	DevelopmentOnboardingDrafts *merchantparticipationuc.OnboardingDrafts
+
 	// MerchantSettlement configures the admin and merchant commission and
 	// settlement plan read routes. A nil reader registers no routes.
 	MerchantSettlement *merchantsettlementuc.Reader

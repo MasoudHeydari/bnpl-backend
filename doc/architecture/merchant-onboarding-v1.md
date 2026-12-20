@@ -32,7 +32,7 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 | 2. Agreement scopes | `pkg/core/model/agreement.go`, `pkg/adapter/db/postgres/agreementrp/lineage.go` and the SQL governance guard support cooperation and organizational guarantees. A distinct Master and point-specific Annex have exact ownership, point lineage, and separate governing indexes. Only the internal initial Master may reach pending consent; governing V1 agreements and Annex issuance remain closed. Legacy cooperation and guarantee lineage are not promoted into new legal evidence. |
 | 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Local suspension, return to readiness and termination are recorded as a scoped append-only history. Authorized command entry points, cross-service signals and activation are pending. |
 | 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The existing commission and settlement policy families can select an exact point assignment, without fallback, and an internal verifier checks accepted ranges and exact plan/channel approvals. Eligibility persistence and checkout wiring remain pending. |
-| 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. A persisted private draft now uses the same workspace boundary and command receipts, with scoped channel selection and optimistic revisions. The versioned snapshot can be sealed immutably; public route and review lifecycle wiring are pending. Do not collect Merchant-owned data or invent provider fields. |
+| 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. A persisted private draft now uses the same workspace boundary and command receipts, with scoped channel selection and optimistic revisions. The versioned snapshot can be sealed immutably; Development exposes workspace-scoped draft commands. Review lifecycle and Production routes are pending. Do not collect Merchant-owned data or invent provider fields. |
 | 6. Issuance and acceptance | The internal Master command reuses the immutable PDF and command receipt pipeline from `pkg/core/usecase/agreementuc/generate.go`, proving an exact sealed draft and current verified contracting person. Development exposes separate, authenticated issue and acknowledgment routes; Production does not mount them. `accept.go` and SQL retain Signing Authority for the existing agreement types and reject V1 on that path. Internal Master acknowledgment records the exact PDF, merchant, authenticated actor and command in an append-only receipt. It does not activate the agreement or enable Annex issuance. |
 | 7. Checkout without an Outlet | `merchantpaymentlinkuc/create.go` and `checkoutsessionuc/create_payment_link.go` carry Outlet through link identity, replay and session attribution; `merchantadmission/guard.go` rechecks at commitment. Add a distinct point attribution through offer and contract, preserving exact comparison and trusted workspace scope. Making Outlet nullable alone silently weakens composite FKs; use an explicit exclusive source constraint and scoped FKs instead. |
 | 8. Automatic activation | Internal readiness diagnostics separate Merchant and Acceptance Point blockers. A current-looking channel observation can establish continuity, not provider freshness or authority; local suspension still denies participation. Legal acceptance, workspace authority, Financial Core readiness and origination are explicitly unresolved. This diagnostic cannot activate a point or authorize a purchase. |
@@ -254,7 +254,24 @@ destination as the exact selected draft revision. An unknown fact is not
 eligible. A display-only version change does not replace the destination.
 The sealed snapshot and revision are immutable under the Runtime role. This
 seal preserves the submission evidence; it does not enter the legacy Outlet
-review flow. No public route in this increment exposes it.
+review flow. Production does not expose this workflow.
+
+Development uses the verified merchant-wide workspace and
+`bnpl:merchant:participations:submit:merchant` for these operations:
+
+| Method | Path | Input |
+| --- | --- | --- |
+| POST | `/api/v1/merchant/onboarding-draft` | Opens or resumes the draft; `Idempotency-Key` UUID. |
+| GET | `/api/v1/merchant/onboarding-draft` | Reads the current workspace draft. |
+| PUT | `/api/v1/merchant/onboarding-draft/channel` | `draft_id`, `expected_revision`, `sales_channel_id`; `Idempotency-Key` UUID. |
+| POST | `/api/v1/merchant/onboarding-draft/seal` | `draft_id`, `expected_revision`; `Idempotency-Key` UUID. |
+
+The client sends only intent. BNPL reads the exact channel and registration
+facts from the Merchant Reference provider outside the write transaction.
+Unknown facts, unavailable providers and changed destinations never seal a
+draft. A successful retry returns the saved result even when Merchant is
+unavailable. The response does not contain provider snapshots, actor IDs or
+an approval.
 
 ## Operator tools and observability
 

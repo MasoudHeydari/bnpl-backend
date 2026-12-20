@@ -396,6 +396,7 @@ success.credit_allocation_retrieved: "اطلاعات تخصیص اعتبار د�
 success.financing_plan_configured: "طرح تامین مالی ثبت شد."
 success.financing_plan_retrieved: "اطلاعات طرح تامین مالی دریافت شد."
 success.merchant_participation_submitted: "درخواست مشارکت ثبت شد."
+success.merchant_onboarding_draft_returned: "پیش‌نویس ثبت‌نام پذیرنده دریافت شد."
 success.merchant_participation_retrieved: "اطلاعات درخواست مشارکت دریافت شد."
 success.merchant_participation_reviewed: "درخواست مشارکت به‌روزرسانی شد."
 success.merchant_eligibility_requested: "درخواست صلاحیت ثبت شد."

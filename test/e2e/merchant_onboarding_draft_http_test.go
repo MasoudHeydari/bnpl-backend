@@ -1,0 +1,73 @@
+//go:build development && e2e
+
+package e2e_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+)
+
+func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.T) {
+	db := newMerchantFreeDevelopmentDatabase(t)
+	_ = fakeProviderCheckoutContext(t)
+	app := newFakeProviderApp(t, false)
+	router := newFakeProviderEngine(t, app)
+	client := onboardingHTTP{t: t, router: router}
+	social, err := model.ParseExternalMerchantID("8ae8a0b4-377f-4731-9c25-a44a3afaf201")
+	require.NoError(t, err)
+
+	actor := localFakeProviderActor(permission.MerchantParticipationsSubmitMerchant)
+	wide := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
+	narrow := model.MerchantOutletScope{Kind: model.SelectedMerchantOutlets}
+	headers := onboardingWorkspaceHeaders(actor, social, wide)
+	const path = "/merchant/onboarding-draft"
+	client.post(path, withNewCommand(onboardingWorkspaceHeaders(actor, social, narrow)), nil, http.StatusForbidden)
+
+	var draft struct {
+		Data struct {
+			ID        string `json:"id"`
+			Revision  int64  `json:"revision"`
+			ChannelID string `json:"sales_channel_id"`
+			Sealed    bool   `json:"sealed"`
+		}
+	}
+	client.decode(client.post(path, withNewCommand(headers), nil, http.StatusOK), &draft)
+	require.NotEmpty(t, draft.Data.ID)
+	require.EqualValues(t, 1, draft.Data.Revision)
+	require.False(t, draft.Data.Sealed)
+
+	other := onboardingWorkspaceHeaders(actor, model.ExternalMerchantID(uuid.New()), wide)
+	callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodGet, path: "/api/v1" + path, headers: other, status: http.StatusNotFound,
+	})
+
+	selection, err := json.Marshal(map[string]any{
+		"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision, "sales_channel_id": "synthetic-social-channel",
+	})
+	require.NoError(t, err)
+	client.decode(callFakePartnerCheckout(t, router, fakePartnerRequest{
+		method: http.MethodPut, path: "/api/v1" + path + "/channel",
+		headers: withNewCommand(headers), body: string(selection), status: http.StatusOK,
+	}), &draft)
+	require.EqualValues(t, 2, draft.Data.Revision)
+	require.Equal(t, "synthetic-social-channel", draft.Data.ChannelID)
+
+	sealHeaders := withNewCommand(headers)
+	seal := map[string]any{"draft_id": draft.Data.ID, "expected_revision": draft.Data.Revision}
+	client.decode(client.post(path+"/seal", sealHeaders, seal, http.StatusOK), &draft)
+	require.True(t, draft.Data.Sealed)
+	client.post(path+"/seal", sealHeaders, seal, http.StatusOK)
+
+	var outlets, agreements int
+	err = db.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM bnpl.merchant_outlets), (SELECT count(*) FROM bnpl.agreements)").Scan(&outlets, &agreements)
+	require.NoError(t, err)
+	require.Zero(t, outlets, "the social-only merchant never requires a fake outlet")
+	require.Zero(t, agreements, "sealing is not issuance or acceptance")
+}
