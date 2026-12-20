@@ -28,9 +28,11 @@ const legalAnnexHTML = `<section dir="rtl" lang="fa" style="page-break-before:al
 {{end}}</p>
 <p>از: {{if .Record.ValidFrom}}{{.Record.ValidFrom}}{{else}}تاریخ فعال&#8204;سازی{{end}}
  • تا: {{if .Record.ValidTo}}{{.Record.ValidTo}}{{else}}بدون تاریخ پایان تعیین&#8204;شده{{end}}
- • تعداد امضای لازم: {{.Record.RequiredAcceptanceCount}}</p>
+{{if .Master}} • پذیرش صریح پذیرنده باید جداگانه ثبت شود.{{else}} • تعداد امضای لازم: {{.Record.RequiredAcceptanceCount}}{{end}}</p>
 {{if .Guarantee}}
 <p>نوع پوشش: تعهدات اعتبار سازمانی؛ سقف تعهد {{.Guarantee.LimitMinor}} واحد خرد {{.Guarantee.Currency}}.</p>
+{{else if .Master}}
+<p>این قرارداد اصلی در سطح پذیرنده است. شرایط مالی و تسویه در پیوست مستقل هر نقطهٔ پذیرش تعیین می‌شود.</p>
 {{else}}
 <p>ارز قرارداد: {{.Merchant.Currency}}.</p>
 {{range .Merchant.Rows}}
@@ -43,6 +45,8 @@ const legalAnnexHTML = `<section dir="rtl" lang="fa" style="page-break-before:al
 {{end}}</section>`
 
 func appendAuthoritativeAnnex(input string, agreement model.Agreement, record renderData) (string, error) {
+	const op = "agreementuc.appendAuthoritativeAnnex"
+
 	var parties model.AgreementPartySnapshot
 	if err := json.Unmarshal(agreement.PartySnapshot, &parties); err != nil {
 		return "", err
@@ -57,9 +61,11 @@ func appendAuthoritativeAnnex(input string, agreement model.Agreement, record re
 		Parties   model.AgreementPartySnapshot
 		Guarantee *model.GuaranteeAgreementTerms
 		Merchant  *model.MerchantAgreementTerms
+		Master    bool
 	}{Record: record, Parties: parties}
 
-	if agreement.AgreementType == model.OrganizationalCreditGuaranteeAgreementType {
+	switch agreement.AgreementType {
+	case model.OrganizationalCreditGuaranteeAgreementType:
 		var terms model.GuaranteeAgreementTerms
 		if err := json.Unmarshal(agreement.TermsSnapshot, &terms); err != nil {
 			return "", err
@@ -74,7 +80,21 @@ func appendAuthoritativeAnnex(input string, agreement model.Agreement, record re
 		}
 
 		data.Guarantee = &terms
-	} else {
+
+	case model.MerchantMasterAgreementType:
+		var terms masterIssuanceTerms
+		if err := json.Unmarshal(agreement.TermsSnapshot, &terms); err != nil {
+			return "", err
+		}
+
+		if terms.Schema != model.AgreementSnapshotVersion || terms.Currency != model.IRRCurrency ||
+			terms.DraftID.IsZero() || terms.DraftRevision < 1 {
+			return "", fmt.Errorf("%s: master legal snapshot lacks sealed source", op)
+		}
+
+		data.Master = true
+
+	default:
 		terms, err := agreement.MerchantTerms()
 		if err != nil {
 			return "", err

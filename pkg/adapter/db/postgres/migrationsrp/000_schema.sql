@@ -1894,12 +1894,22 @@ CREATE TABLE agreements (
         REFERENCES merchant_acceptance_points (id, merchant_profile_id),
     CONSTRAINT fk_agreements_merchant_master_scope FOREIGN KEY (master_agreement_id, merchant_profile_id, master_agreement_type)
         REFERENCES agreements (id, merchant_profile_id, agreement_type),
-    -- The new legal scopes cannot be issued or become governing before the
-    -- separate acceptance and evidence flow is implemented.
+    -- An initial Master may reserve and issue a PDF for explicit consent.
+    -- Neither V1 type may govern or grant authority in this increment.
     CONSTRAINT chk_agreements_onboarding_draft_only CHECK (
         agreement_type NOT IN ('merchant_master', 'acceptance_point_commercial_annex')
         OR (status = 'draft' AND governing_since IS NULL AND document_storage_key = ''
             AND document_sha256 = '' AND generation_command_id IS NULL)
+        OR (agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL
+            AND governing_since IS NULL AND superseded_at IS NULL AND last_decision_id IS NULL
+            AND change_kind = 'initial' AND predecessor_id IS NULL
+            AND (
+                (status = 'draft' AND document_storage_key = '' AND document_sha256 = '')
+                OR (status IN ('draft', 'pending_acceptance')
+                    AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
+                    AND document_sha256 ~ '^[0-9a-f]{64}$'
+                    AND document_content_type = 'application/pdf')
+            ))
     ),
     CONSTRAINT chk_agreements_governance CHECK (
         (status NOT IN ('active', 'suspended', 'expired', 'superseded') OR governing_since IS NOT NULL)
@@ -1926,9 +1936,18 @@ CREATE TABLE agreements (
             AND COALESCE(party_snapshot #>> '{issuer,registration_id}', '') <> ''
             AND COALESCE(party_snapshot #>> '{counterparty,name}', '') <> ''
             AND (
-                (agreement_type = 'merchant_cooperation'
-                 AND jsonb_typeof(terms_snapshot -> 'merchant_terms') IS NOT DISTINCT FROM 'array'
-                 AND terms_snapshot -> 'merchant_terms' IS DISTINCT FROM '[]'::jsonb
+                (agreement_type IN ('merchant_cooperation', 'merchant_master')
+                 AND CASE WHEN agreement_type = 'merchant_cooperation' THEN
+                     jsonb_typeof(terms_snapshot -> 'merchant_terms') IS NOT DISTINCT FROM 'array'
+                     AND terms_snapshot -> 'merchant_terms' IS DISTINCT FROM '[]'::jsonb
+                 ELSE
+                     guaranteed_limit_currency = 'IRR'
+                     AND jsonb_typeof(terms_snapshot -> 'onboarding_draft_id') IS NOT DISTINCT FROM 'string'
+                     AND COALESCE(terms_snapshot ->> 'onboarding_draft_id', '') ~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+                     AND jsonb_typeof(terms_snapshot -> 'onboarding_draft_revision') IS NOT DISTINCT FROM 'number'
+                     AND COALESCE(terms_snapshot ->> 'onboarding_draft_revision', '') ~ '^[1-9][0-9]*$'
+                     AND terms_snapshot - ARRAY['schema', 'currency', 'onboarding_draft_id', 'onboarding_draft_revision'] = '{}'::jsonb
+                 END
                  AND CASE WHEN party_snapshot #>> '{counterparty,source}' = 'merchant_legal_reference_v1' THEN
                      -- Official evidence has a dedicated typed object, not legacy registration fields.
                      jsonb_typeof(party_snapshot #> '{counterparty,merchant_legal}') IS NOT DISTINCT FROM 'object'
@@ -1945,13 +1964,15 @@ CREATE TABLE agreements (
                              COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') ~ '^[0-9]{10}$'
                              AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') = ''
                          WHEN 'company' THEN
-                             COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') ~ '^[0-9]{11}$'
+                             agreement_type = 'merchant_cooperation'
+                             AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') ~ '^[0-9]{11}$'
                              AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') = ''
                          ELSE false
                      END
                  ELSE
                      -- Only structural historical compatibility; not a current authorization.
-                     COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
+                     agreement_type = 'merchant_cooperation'
+                     AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') <> ''
                  END)
                 OR
                 (agreement_type = 'organizational_credit_guarantee'
@@ -1965,6 +1986,10 @@ CREATE TABLE agreements (
         document_sha256 = '' OR document_sha256 ~ '^[0-9a-f]{64}$'
     )
 );
+
+CREATE UNIQUE INDEX uq_agreements_master_onboarding_revision
+    ON agreements ((terms_snapshot ->> 'onboarding_draft_id'), (terms_snapshot ->> 'onboarding_draft_revision'))
+    WHERE agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL;
 
 CREATE INDEX idx_agreements_merchant ON agreements (merchant_profile_id) WHERE merchant_profile_id IS NOT NULL;
 
@@ -2106,6 +2131,25 @@ BEGIN
         IF NEW.status NOT IN ('draft', 'pending_acceptance') THEN
             RAISE EXCEPTION 'agreement must start before activation' USING ERRCODE = '23514';
         END IF;
+
+        IF NEW.agreement_type = 'merchant_master' AND NEW.generation_command_id IS NOT NULL THEN
+            IF NEW.status <> 'draft' OR NEW.document_storage_key <> '' OR NEW.document_sha256 <> '' THEN
+                RAISE EXCEPTION 'master agreement must start as a reservation without a document' USING ERRCODE = '23514';
+            END IF;
+
+            -- A sealed draft is immutable, including its selected revision.
+            IF NOT EXISTS (
+                SELECT 1 FROM bnpl.merchant_onboarding_drafts d
+                JOIN bnpl.merchant_profiles p ON p.external_merchant_id = d.external_merchant_id
+                WHERE p.id = NEW.merchant_profile_id AND d.sealed_at IS NOT NULL
+                  AND d.id::text = NEW.terms_snapshot ->> 'onboarding_draft_id'
+                  AND d.revision::text = NEW.terms_snapshot ->> 'onboarding_draft_revision'
+                  AND p.external_merchant_id::text = NEW.party_snapshot #>> '{counterparty,merchant_legal,external_merchant_id}'
+            ) THEN
+                RAISE EXCEPTION 'master reservation requires the exact sealed merchant onboarding draft' USING ERRCODE = '23514';
+            END IF;
+        END IF;
+
         RETURN NEW;
     END IF;
 
@@ -2167,6 +2211,10 @@ BEGIN
       OR issued.document_storage_key = '' OR issued.document_sha256 <> NEW.document_sha256
       OR issued.template_version <> NEW.template_version THEN
         RAISE EXCEPTION 'acceptance must identify an issued agreement and exact document' USING ERRCODE = '23514';
+    END IF;
+
+    IF issued.agreement_type IN ('merchant_master', 'acceptance_point_commercial_annex') THEN
+        RAISE EXCEPTION 'V1 agreements cannot use legacy signature acceptance' USING ERRCODE = '23514';
     END IF;
 
     SELECT * INTO authority FROM bnpl.signing_authorities WHERE id = NEW.signing_authority_id FOR UPDATE;

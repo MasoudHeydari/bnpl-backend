@@ -76,7 +76,16 @@ func (uc *UseCase) GenerateAgreement(ctx context.Context, input GenerateInput) (
 		return Output{}, err
 	}
 
-	reservation, err := uc.reserveGeneration(ctx, input, fingerprint, nil)
+	return uc.generateReservedAgreement(ctx, input, fingerprint, nil)
+}
+
+func (uc *UseCase) generateReservedAgreement(
+	ctx context.Context,
+	input GenerateInput,
+	fingerprint string,
+	master *masterIssuance,
+) (Output, error) {
+	reservation, err := uc.reserveGeneration(ctx, input, fingerprint, nil, master)
 	if err != nil {
 		return Output{}, err
 	}
@@ -92,7 +101,7 @@ func (uc *UseCase) GenerateAgreement(ctx context.Context, input GenerateInput) (
 			return Output{}, err
 		}
 
-		reservation, err = uc.reserveGeneration(ctx, input, fingerprint, &snapshot)
+		reservation, err = uc.reserveGeneration(ctx, input, fingerprint, &snapshot, master)
 		if err != nil {
 			return Output{}, err
 		}
@@ -103,7 +112,7 @@ func (uc *UseCase) GenerateAgreement(ctx context.Context, input GenerateInput) (
 	}
 
 	var frozen model.AgreementPartySnapshot
-	if input.AgreementType == model.MerchantCooperationAgreementType {
+	if input.AgreementType.PartyType() == model.MerchantAgreementPartyType {
 		err := json.Unmarshal(reservation.draft.PartySnapshot, &frozen)
 		if err != nil {
 			return Output{}, cerr.Conflict(errors.New("invalid reserved merchant legal snapshot"))
@@ -122,7 +131,7 @@ func (uc *UseCase) GenerateAgreement(ctx context.Context, input GenerateInput) (
 	// Render and storage can outlast the legal evidence. Recheck outside the
 	// transaction; no final issuance or receipt is written on a mismatch.
 	var merchantVersion int64
-	if input.AgreementType == model.MerchantCooperationAgreementType {
+	if input.AgreementType.PartyType() == model.MerchantAgreementPartyType {
 		merchantVersion, err = uc.generationSource.RevalidateMerchantLegalEvidence(ctx, input, frozen)
 		if err != nil {
 			return Output{}, err
@@ -227,7 +236,13 @@ func validateGenerateInput(op string, in GenerateInput) error {
 	return nil
 }
 
-func (uc *UseCase) reserveGeneration(ctx context.Context, in GenerateInput, fingerprint string, facts *model.AgreementPartySnapshot) (generation, error) {
+func (uc *UseCase) reserveGeneration(
+	ctx context.Context,
+	in GenerateInput,
+	fingerprint string,
+	facts *model.AgreementPartySnapshot,
+	master *masterIssuance,
+) (generation, error) {
 	out := generation{}
 	err := uc.inTx(ctx, func(ctx context.Context, tx repo.Tx) error {
 		if err := uc.commandReceipts.Lock(ctx, tx, in.CommandID); err != nil {
@@ -254,6 +269,7 @@ func (uc *UseCase) reserveGeneration(ctx context.Context, in GenerateInput, fing
 				in,
 				fingerprint,
 				*facts,
+				master,
 			)
 		}
 
@@ -296,6 +312,7 @@ func (uc *UseCase) createGenerationDraft(
 	in GenerateInput,
 	fingerprint string,
 	facts model.AgreementPartySnapshot,
+	master *masterIssuance,
 ) (model.Agreement, error) {
 	candidate := model.Agreement{
 		AgreementType:           in.AgreementType,
@@ -325,13 +342,13 @@ func (uc *UseCase) createGenerationDraft(
 		return model.Agreement{}, cerr.Conflict(errors.New("active template does not match agreement type"))
 	}
 
-	party, terms, err := snapshotJSON(
-		ctx,
-		tx,
-		uc.generationSource,
-		in,
-		facts,
-	)
+	var party, terms json.RawMessage
+	if master == nil {
+		party, terms, err = snapshotJSON(ctx, tx, uc.generationSource, in, facts)
+	} else {
+		party, terms, err = master.snapshotJSON(ctx, tx, facts, uc.clock.Now().UTC())
+	}
+
 	if err != nil {
 		return model.Agreement{}, err
 	}
@@ -406,7 +423,7 @@ func (uc *UseCase) finalizeGeneration(
 			return nil
 		}
 
-		if reservation.draft.AgreementType == model.MerchantCooperationAgreementType {
+		if reservation.draft.AgreementType.PartyType() == model.MerchantAgreementPartyType {
 			if err := uc.generationSource.RequireCurrentMerchantIssuance(ctx, tx, *reservation.draft.MerchantProfileID, frozen, merchantVersion); err != nil {
 				return err
 			}

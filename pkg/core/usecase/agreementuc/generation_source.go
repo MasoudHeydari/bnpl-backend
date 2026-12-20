@@ -138,7 +138,7 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 		orgID      model.ExternalOrganizationID
 	)
 	err := s.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		if in.AgreementType == model.MerchantCooperationAgreementType {
+		if in.AgreementType.PartyType() == model.MerchantAgreementPartyType {
 			profilesQ := s.profiles.Conn(conn)
 			record, err := profilesQ.GetByID(ctx, *in.MerchantProfileID)
 			merchantID = record.ExternalMerchantID
@@ -155,7 +155,7 @@ func (s *AuthoritativeGenerationSource) ResolveParties(ctx context.Context, in G
 	}
 
 	var facts model.AgreementPartyFacts
-	if in.AgreementType == model.MerchantCooperationAgreementType {
+	if in.AgreementType.PartyType() == model.MerchantAgreementPartyType {
 		facts, err = s.resolveMerchantLegalParty(ctx, merchantID)
 		if err != nil {
 			return model.AgreementPartySnapshot{}, err

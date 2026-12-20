@@ -19,7 +19,7 @@ func (uc *UseCase) fenceAgreementParty(ctx context.Context, tx repo.Tx, agreemen
 		_, err := guaranteeAccountsQ.LockBusinessPartner(ctx, *agreement.BusinessPartnerID)
 		return err
 
-	case agreement.AgreementType == model.MerchantCooperationAgreementType && agreement.MerchantProfileID != nil:
+	case agreement.AgreementType.PartyType() == model.MerchantAgreementPartyType && agreement.MerchantProfileID != nil:
 		merchantProfilesQ := uc.merchantProfiles.Tx(tx)
 		_, err := merchantProfilesQ.LockByID(ctx, *agreement.MerchantProfileID)
 		return err

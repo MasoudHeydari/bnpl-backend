@@ -101,6 +101,10 @@ func (uc *UseCase) Accept(ctx context.Context, in AcceptInput) (Output, error) {
 			return err
 		}
 
+		if agreement.AgreementType.IsMerchantOnboardingV1() {
+			return cerr.ResourceNotFound(model.ErrPointTermsConsentRequired)
+		}
+
 		if agreement.AgreementType != model.MerchantCooperationAgreementType {
 			return nil
 		}

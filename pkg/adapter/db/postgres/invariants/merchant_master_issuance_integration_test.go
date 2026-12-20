@@ -1,0 +1,251 @@
+//go:build development && integration
+
+package invariants
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
+	f := newSecurityFixture(t)
+	f.init(t)
+	require.NoError(t, VerifyRuntime(f.ctx, f.runtime))
+
+	owner := insertAcceptancePointProfile(t, f)
+	another := insertAcceptancePointProfile(t, f)
+	draftID := insertMasterIssuanceDraft(t, f, owner, true)
+	unsealedID := insertMasterIssuanceDraft(t, f, another, false)
+	templateID := insertOnboardingAgreementTemplate(t, f, model.MerchantMasterAgreementType)
+	terms := masterIssuanceTerms(t, draftID, 2)
+	party := individualMasterIssuanceParty(t, owner)
+	command := uuid.New()
+	params := repo.CreateAgreementParams{
+		AgreementType: model.MerchantMasterAgreementType, TemplateID: templateID, TemplateVersion: 1,
+		PartyType: model.MerchantAgreementPartyType, MerchantProfileID: &owner.ID, Status: model.DraftAgreementStatus,
+		GuaranteedLimitCurrency: model.IRRCurrency, RequiredAcceptanceCount: 1,
+		GenerationCommandID: &command, GenerationFingerprint: strings.Repeat("a", 64),
+		PartySnapshot: party, TermsSnapshot: terms, CreatedBy: model.SubjectID(uuid.New()), CreatedAt: time.Now().UTC(),
+	}
+	create := func(params repo.CreateAgreementParams) (created model.Agreement, err error) {
+		err = f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				agreementsQ := agreementrp.New().Tx(tx)
+				created, err = agreementsQ.Create(ctx, params)
+				return err
+			})
+		})
+		return created, err
+	}
+
+	stale := params
+	stale.TermsSnapshot = masterIssuanceTerms(t, draftID, 1)
+	_, err := create(stale)
+	requireConstraint(t, err, "23514", "")
+	require.ErrorContains(t, err, "requires the exact sealed merchant onboarding draft")
+
+	wrongMerchant := params
+	wrongMerchant.MerchantProfileID = &another.ID
+	wrongMerchant.PartySnapshot = individualMasterIssuanceParty(t, another)
+	_, err = create(wrongMerchant)
+	requireConstraint(t, err, "23514", "")
+	require.ErrorContains(t, err, "requires the exact sealed merchant onboarding draft")
+
+	unsealed := wrongMerchant
+	unsealed.TermsSnapshot = masterIssuanceTerms(t, unsealedID, 2)
+	_, err = create(unsealed)
+	requireConstraint(t, err, "23514", "")
+	require.ErrorContains(t, err, "requires the exact sealed merchant onboarding draft")
+
+	wrongLegalOwner := params
+	wrongLegalOwner.PartySnapshot = individualMasterIssuanceParty(t, another)
+	_, err = create(wrongLegalOwner)
+	requireConstraint(t, err, "23514", "")
+	require.ErrorContains(t, err, "requires the exact sealed merchant onboarding draft")
+
+	withCommercialTerms := params
+	withCommercialTerms.TermsSnapshot = []byte(strings.TrimSuffix(string(terms), "}") + `,"merchant_terms":[]}`)
+	_, err = create(withCommercialTerms)
+	requireConstraint(t, err, "23514", "chk_agreements_generated_snapshot")
+
+	withLegacyEvidence := params
+	withLegacyEvidence.PartySnapshot = []byte(strings.ReplaceAll(string(party), "merchant_legal_reference_v1", "legacy"))
+	_, err = create(withLegacyEvidence)
+	requireConstraint(t, err, "23514", "chk_agreements_generated_snapshot")
+
+	withStringRevision := params
+	withStringRevision.TermsSnapshot = []byte(strings.ReplaceAll(string(terms), `"onboarding_draft_revision":2`, `"onboarding_draft_revision":"2"`))
+	_, err = create(withStringRevision)
+	requireConstraint(t, err, "23514", "chk_agreements_generated_snapshot")
+
+	withDocument := model.AgreementID(uuid.New())
+	_, err = f.runtime.Pool.Exec(
+		f.ctx,
+		`INSERT INTO agreements (
+			id, agreement_type, template_id, template_version, party_type, merchant_profile_id, status,
+			generation_command_id, generation_fingerprint, party_snapshot, terms_snapshot, created_by,
+			document_storage_key, document_sha256
+		) VALUES ($1,'merchant_master',$2,1,'merchant',$3,'pending_acceptance',gen_random_uuid(),repeat('a',64),$4,$5,
+			gen_random_uuid(),'agreements/'||$1::uuid::text||'/issued.pdf',repeat('a',64))`,
+		withDocument,
+		params.TemplateID,
+		owner.ID,
+		party,
+		terms,
+	)
+	requireConstraint(t, err, "23514", "")
+	require.ErrorContains(t, err, "must start as a reservation without a document")
+
+	master, err := create(params)
+	require.NoError(t, err)
+	require.Empty(t, master.DocumentSHA256)
+	require.Equal(t, model.DraftAgreementStatus, master.Status)
+
+	anotherCommand := uuid.New()
+	duplicate := params
+	duplicate.GenerationCommandID = &anotherCommand
+	_, err = create(duplicate)
+	requireConstraint(t, err, "23505", "uq_agreements_master_onboarding_revision")
+
+	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET terms_snapshot = '{}' WHERE id = $1", master.ID)
+	requireConstraint(t, err, "23514", "")
+	require.ErrorContains(t, err, "issued agreement legal material is immutable")
+
+	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET status = 'pending_acceptance' WHERE id = $1", master.ID)
+	requireConstraint(t, err, "23514", "")
+
+	_, err = f.runtime.Pool.Exec(
+		f.ctx,
+		"UPDATE agreements SET document_storage_key = 'test/other.pdf', document_sha256 = repeat('a',64) WHERE id = $1",
+		master.ID,
+	)
+	requireConstraint(t, err, "23514", "chk_agreements_onboarding_draft_only")
+
+	document := repo.UpdateAgreementDocumentParams{
+		ID: master.ID, DocumentStorageKey: "agreements/" + master.ID.String() + "/issued.pdf",
+		DocumentSHA256: strings.Repeat("a", 64), DocumentContentType: "application/pdf", UpdatedAt: time.Now().UTC(),
+	}
+	publish := func(status model.AgreementStatus) (issued model.Agreement, err error) {
+		err = f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				agreementsQ := agreementrp.New().Tx(tx)
+				_, err := agreementsQ.UpdateDocument(ctx, document)
+				if err != nil {
+					return err
+				}
+
+				issued, err = agreementsQ.UpdateStatus(ctx, master.ID, status, nil, document.UpdatedAt)
+				return err
+			})
+		})
+		return issued, err
+	}
+
+	_, err = publish(model.ActiveAgreementStatus)
+	requireConstraint(t, err, "23514", "")
+	// A rejected upgrade rolls back its preceding artifact write.
+	var storedStatus, storedDigest string
+	err = f.runtime.Pool.QueryRow(f.ctx, "SELECT status, document_sha256 FROM agreements WHERE id = $1", master.ID).Scan(&storedStatus, &storedDigest)
+	require.NoError(t, err)
+	require.Equal(t, string(model.DraftAgreementStatus), storedStatus)
+	require.Empty(t, storedDigest)
+
+	issued, err := publish(model.PendingAcceptanceAgreementStatus)
+	require.NoError(t, err)
+	require.Equal(t, master.ID, issued.ID)
+	require.Equal(t, document.DocumentSHA256, issued.DocumentSHA256)
+	require.Equal(t, model.PendingAcceptanceAgreementStatus, issued.Status)
+	require.Nil(t, issued.GoverningSince)
+	require.Nil(t, issued.LastDecisionID)
+
+	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET document_sha256 = repeat('b',64) WHERE id = $1", master.ID)
+	requireConstraint(t, err, "23514", "")
+	require.ErrorContains(t, err, "issued agreement PDF reference is immutable")
+
+	_, err = f.runtime.Pool.Exec(
+		f.ctx,
+		`INSERT INTO agreement_acceptances (agreement_id, signer_subject_id, signing_authority_id, document_sha256, template_version)
+		 VALUES ($1,gen_random_uuid(),gen_random_uuid(),$2,1)`,
+		issued.ID,
+		issued.DocumentSHA256,
+	)
+	requireConstraint(t, err, "23514", "")
+	require.ErrorContains(t, err, "V1 agreements cannot use legacy signature acceptance")
+}
+
+func insertMasterIssuanceDraft(t *testing.T, f *securityFixture, owner model.MerchantProfile, seal bool) model.MerchantOnboardingDraftID {
+	t.Helper()
+
+	id := model.MerchantOnboardingDraftID(uuid.New())
+	_, err := f.runtime.Pool.Exec(
+		f.ctx,
+		`INSERT INTO merchant_onboarding_drafts (id, external_merchant_id, updated_by, created_at, updated_at)
+		 VALUES ($1,$2,gen_random_uuid(),now(),now())`,
+		id,
+		owner.ExternalMerchantID,
+	)
+	require.NoError(t, err)
+
+	_, err = f.runtime.Pool.Exec(
+		f.ctx,
+		`UPDATE merchant_onboarding_drafts SET revision=2, selected_channel_id='social', updated_at=now(),
+		 selected_channel_observation=jsonb_build_object('ID','social','ExternalMerchantID',external_merchant_id,
+		 'Status','active','DestinationRevision','approved-destination') WHERE id=$1`,
+		id,
+	)
+	require.NoError(t, err)
+
+	if seal {
+		_, err = f.runtime.Pool.Exec(
+			f.ctx,
+			`UPDATE merchant_onboarding_drafts SET sealed_at=now(), updated_at=now(),
+			 submission_snapshot=jsonb_build_object('Schema',1,'DraftID',id,'Revision',revision,'Merchant',external_merchant_id,
+			 'Channel',selected_channel_observation) WHERE id=$1`,
+			id,
+		)
+		require.NoError(t, err)
+	}
+
+	return id
+}
+
+func masterIssuanceTerms(t *testing.T, draft model.MerchantOnboardingDraftID, revision int64) json.RawMessage {
+	t.Helper()
+
+	raw, err := json.Marshal(map[string]any{
+		"schema": 1, "currency": model.IRRCurrency, "onboarding_draft_id": draft,
+		"onboarding_draft_revision": revision,
+	})
+	require.NoError(t, err)
+	return raw
+}
+
+func individualMasterIssuanceParty(t *testing.T, owner model.MerchantProfile) json.RawMessage {
+	t.Helper()
+
+	raw, err := json.Marshal(map[string]any{
+		"schema": 1,
+		"issuer": map[string]string{"name": "Test issuer", "registration_id": "test-reg"},
+		"counterparty": map[string]any{
+			"name": "Test Merchant", "source": "merchant_legal_reference_v1", "merchant_version": strconv.Itoa(3),
+			"merchant_legal": map[string]string{
+				"external_merchant_id": owner.ExternalMerchantID.String(), "subject_id": uuid.NewString(),
+				"kind": "individual", "national_code": "1000000014", "legal_data_version": "v1",
+				"evidence_reference": "verified-reference", "verified_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		},
+	})
+	require.NoError(t, err)
+	return raw
+}
