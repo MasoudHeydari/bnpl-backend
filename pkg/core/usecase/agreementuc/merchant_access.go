@@ -54,7 +54,25 @@ func (a *MerchantAccess) List(
 	merchantID model.ExternalMerchantID,
 	status model.AgreementStatus,
 ) ([]model.Agreement, error) {
-	const op = "agreementuc.MerchantAccess.List"
+	return a.list(ctx, merchantID, status, model.MerchantCooperationAgreementType)
+}
+
+// ListMaster lists offered V1 Master agreements in the merchant's verified
+// workspace. It does not expose drafts or include the historical Cooperation.
+func (a *MerchantAccess) ListMaster(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+) ([]model.Agreement, error) {
+	return a.list(ctx, merchantID, "", model.MerchantMasterAgreementType)
+}
+
+func (a *MerchantAccess) list(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	status model.AgreementStatus,
+	kind model.AgreementType,
+) ([]model.Agreement, error) {
+	const op = "agreementuc.MerchantAccess.list"
 
 	if err := authorizeMerchantWorkspace(ctx, merchantID, permission.AgreementsReadMerchant); err != nil {
 		return nil, err
@@ -74,7 +92,7 @@ func (a *MerchantAccess) List(
 	}
 
 	agreements, err := a.uc.ListAgreements(ctx, repo.AgreementListFilter{
-		AgreementType:     model.MerchantCooperationAgreementType,
+		AgreementType:     kind,
 		Status:            status,
 		MerchantProfileID: &profileID,
 	})

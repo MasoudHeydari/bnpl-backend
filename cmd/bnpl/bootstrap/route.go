@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/parstis/bnpl-backend/internal/buildprofile"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
@@ -11,6 +13,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/routes"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/shortlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 // RegisterRoutes registers the HTTP routes for App on the owned Gin engine.
@@ -33,6 +36,11 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 				DynamicCodes: true,
 			},
 		)
+	}
+
+	var developmentMasterDrafts repo.MerchantOnboardingDraft
+	if buildprofile.IsDevelopment() {
+		developmentMasterDrafts = merchantonboardingdraftrp.New()
 	}
 
 	if err := routes.Register(
@@ -58,6 +66,7 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 			MerchantCommercialTerms:    a.UseCases.MerchantCommercialTerms,
 			Agreement:                  a.UseCases.Agreement,
 			MerchantAgreement:          a.UseCases.MerchantAgreement,
+			DevelopmentMasterDrafts:    developmentMasterDrafts,
 			MerchantSettlement:         a.UseCases.MerchantSettlementReader,
 			CreditAllocation:           a.UseCases.CreditAllocation,
 			CreditAllocationOptions:    creditallocationrs.RegisterOptions{ImportMaxItems: a.Config.Usecases.CreditAllocation.EffectiveMaxItems(), ImportMaxBodyBytes: a.Config.Usecases.CreditAllocation.EffectiveMaxBodyBytes()},

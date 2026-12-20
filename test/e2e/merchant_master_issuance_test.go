@@ -5,6 +5,9 @@ package e2e_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
@@ -20,7 +24,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
-func TestE2E_MerchantMasterIssuesStoredPDFWithoutConsent(t *testing.T) {
+func TestE2E_DevelopmentMerchantMasterHTTPFlow(t *testing.T) {
 	db := newMerchantFreeDevelopmentDatabase(t)
 	base := fakeProviderCheckoutContext(t)
 	app := newFakeProviderApp(t, true)
@@ -105,38 +109,57 @@ func TestE2E_MerchantMasterIssuesStoredPDFWithoutConsent(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	command := agreementuc.GenerateMerchantMasterInput{
-		CommandID: uuid.New(), MerchantID: merchant, DraftID: draft.ID, DraftRevision: draft.Revision, TemplateCode: tmpl.Code,
+	client := onboardingHTTP{t: t, router: newFakeProviderEngine(t, app)}
+	issueHeaders := onboardingCommand(actor)
+	issueBody := map[string]any{
+		"merchant_id": merchant, "draft_id": draft.ID, "draft_revision": draft.Revision, "template_code": tmpl.Code,
 	}
-	issued, err := agreements.GenerateMerchantMaster(ctx, drafts, command)
-	require.NoError(t, err)
-	require.Equal(t, model.PendingAcceptanceAgreementStatus, issued.Agreement.Status)
-	require.Nil(t, issued.Acceptance)
-	require.Nil(t, issued.Agreement.GoverningSince)
+	const issuePath = "/admin/agreements/merchant-master/issue"
+	client.post(issuePath, onboardingCommand(localFakeProviderActor(permission.AgreementsReadAny)), issueBody, http.StatusForbidden)
 
-	document, err := agreements.GetDocument(ctx, issued.Agreement.ID)
-	require.NoError(t, err)
-	require.True(t, bytes.HasPrefix(document.Content, []byte("%PDF-")))
-	require.Equal(t, issued.Agreement.DocumentSHA256, document.SHA256)
+	type documentInfo struct {
+		ID           model.AgreementID `json:"id"`
+		SHA          string            `json:"document_sha256"`
+		Status       string            `json:"status"`
+		DocumentPath string            `json:"document_path"`
+	}
 
-	replay, err := agreements.GenerateMerchantMaster(ctx, drafts, command)
-	require.NoError(t, err)
-	require.True(t, replay.Replayed)
-	require.Equal(t, issued.Agreement.ID, replay.Agreement.ID)
-	require.Equal(t, document.SHA256, replay.Agreement.DocumentSHA256)
+	var created, replay struct{ Data documentInfo }
+	client.decode(client.post(issuePath, issueHeaders, issueBody, http.StatusCreated), &created)
+	client.decode(client.post(issuePath, issueHeaders, issueBody, http.StatusOK), &replay)
+	require.Equal(t, created, replay)
+	require.Equal(t, string(model.PendingAcceptanceAgreementStatus), created.Data.Status)
+
+	readActor := localFakeProviderActor(permission.AgreementsReadMerchant)
+	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
+	readHeaders := onboardingWorkspaceHeaders(readActor, merchant, scope)
+	var listed struct{ Data []documentInfo }
+	client.decode(callFakePartnerCheckout(t, client.router, fakePartnerRequest{
+		method: http.MethodGet, path: "/api/v1/merchant/master-agreements", headers: readHeaders, status: http.StatusOK,
+	}), &listed)
+	require.Equal(t, []documentInfo{created.Data}, listed.Data)
+
+	pdf := callFakePartnerCheckout(t, client.router, fakePartnerRequest{
+		method: http.MethodGet, path: created.Data.DocumentPath, headers: readHeaders, status: http.StatusOK,
+	})
+	require.True(t, bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")))
+	require.Equal(t, "application/pdf", pdf.Header().Get("Content-Type"))
+	require.Equal(t, created.Data.SHA, pdf.Header().Get("X-Document-Sha256"))
+	require.Equal(t, created.Data.SHA, fmt.Sprintf("%x", sha256.Sum256(pdf.Body.Bytes())))
+	issuedID := created.Data.ID
 
 	var consents, outlets, governing int
 	err = db.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM bnpl.agreement_acceptances WHERE agreement_id=$1),
 		(SELECT count(*) FROM bnpl.merchant_outlets),
 		(SELECT count(*) FROM bnpl.agreements WHERE id=$1 AND governing_since IS NOT NULL)`,
-		issued.Agreement.ID,
+		issuedID,
 	).Scan(&consents, &outlets, &governing)
 	require.NoError(t, err)
 	require.Zero(t, consents+outlets+governing)
 
 	var acknowledgments int
-	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.merchant_master_consents WHERE agreement_id=$1", issued.Agreement.ID).Scan(&acknowledgments)
+	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.merchant_master_consents WHERE agreement_id=$1", issuedID).Scan(&acknowledgments)
 	require.NoError(t, err)
 	require.Zero(t, acknowledgments, "issuing an exact PDF must not imply consent")
 
@@ -151,10 +174,18 @@ func TestE2E_MerchantMasterIssuesStoredPDFWithoutConsent(t *testing.T) {
 		MerchantID: merchant, Scope: model.MerchantOutletScope{Kind: model.SelectedMerchantOutlets},
 	})
 	ack := model.PointTermsAcknowledgment{
-		Accepted: true, AgreementID: issued.Agreement.ID, TemplateID: tmpl.ID,
-		TemplateVersion: version.Version, DocumentSHA256: document.SHA256,
+		Accepted: true, AgreementID: issuedID, TemplateID: tmpl.ID,
+		TemplateVersion: version.Version, DocumentSHA256: created.Data.SHA,
 	}
 	consentCommand := uuid.New()
+	acceptPath := "/merchant/master-agreements/" + issuedID.String() + "/accept"
+	acceptHeaders := withHeader(onboardingWorkspaceHeaders(acceptingActor, merchant, scope), header.IdempotencyKey, consentCommand.String())
+	acceptBody := map[string]any{
+		"accepted": true, "template_id": ack.TemplateID, "template_version": ack.TemplateVersion, "document_sha256": ack.DocumentSHA256,
+	}
+	client.post(acceptPath, withNewCommand(readHeaders), acceptBody, http.StatusForbidden)
+	otherMerchant := model.ExternalMerchantID(uuid.New())
+	client.post(acceptPath, withNewCommand(onboardingWorkspaceHeaders(acceptingActor, otherMerchant, scope)), acceptBody, http.StatusNotFound)
 
 	_, err = access.RecordMerchantMasterConsent(selectedCtx, merchant, consentCommand, ack)
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
@@ -168,6 +199,25 @@ func TestE2E_MerchantMasterIssuesStoredPDFWithoutConsent(t *testing.T) {
 	stale.DocumentSHA256 = strings.Repeat("a", 64)
 	_, err = access.RecordMerchantMasterConsent(merchantCtx, merchant, consentCommand, stale)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	acceptBody["document_sha256"] = stale.DocumentSHA256
+	client.post(acceptPath, acceptHeaders, acceptBody, http.StatusConflict)
+	acceptBody["document_sha256"] = ack.DocumentSHA256
+	var httpReceipt, httpReplay struct {
+		Data struct {
+			CommandID   uuid.UUID         `json:"command_id"`
+			AgreementID model.AgreementID `json:"agreement_id"`
+			SHA         string            `json:"document_sha256"`
+			At          time.Time         `json:"acknowledged_at"`
+		}
+	}
+	client.decode(client.post(acceptPath, acceptHeaders, acceptBody, http.StatusOK), &httpReceipt)
+	client.decode(client.post(acceptPath, acceptHeaders, acceptBody, http.StatusOK), &httpReplay)
+	require.Equal(t, httpReceipt, httpReplay)
+	require.Equal(t, consentCommand, httpReceipt.Data.CommandID)
+	require.Equal(t, issuedID, httpReceipt.Data.AgreementID)
+	require.Equal(t, created.Data.SHA, httpReceipt.Data.SHA)
+	require.False(t, httpReceipt.Data.At.IsZero())
 
 	type result struct {
 		receipt model.MerchantMasterConsent
@@ -205,6 +255,6 @@ func TestE2E_MerchantMasterIssuesStoredPDFWithoutConsent(t *testing.T) {
 		JOIN bnpl.agreements a ON a.id=c.agreement_id WHERE c.command_id=$1`, consentCommand).Scan(&storedActor, &storedDigest, &status)
 	require.NoError(t, err)
 	require.Equal(t, acceptingActor.SubjectID, storedActor)
-	require.Equal(t, document.SHA256, storedDigest)
+	require.Equal(t, created.Data.SHA, storedDigest)
 	require.Equal(t, string(model.PendingAcceptanceAgreementStatus), status)
 }

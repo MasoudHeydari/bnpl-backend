@@ -69,6 +69,22 @@ definitions:
       meta:
         $ref: '#/definitions/serdser.SuccessMetaNoPagination'
     type: object
+  agreementrs.acceptMasterRequest:
+    properties:
+      accepted:
+        type: boolean
+      document_sha256:
+        type: string
+      template_id:
+        format: uuid
+        type: string
+      template_version:
+        type: integer
+    required:
+    - document_sha256
+    - template_id
+    - template_version
+    type: object
   agreementrs.acceptRequest:
     properties:
       command_id:
@@ -358,6 +374,24 @@ definitions:
     - required_acceptance_count
     - template_code
     type: object
+  agreementrs.issueMasterRequest:
+    properties:
+      draft_id:
+        format: uuid
+        type: string
+      draft_revision:
+        type: integer
+      merchant_id:
+        format: uuid
+        type: string
+      template_code:
+        type: string
+    required:
+    - draft_id
+    - draft_revision
+    - merchant_id
+    - template_code
+    type: object
   agreementrs.lifecycleRequest:
     properties:
       command_id:
@@ -376,6 +410,64 @@ definitions:
         type: array
     required:
     - command_id
+    type: object
+  agreementrs.masterDocumentResponse:
+    properties:
+      document_path:
+        type: string
+      document_sha256:
+        type: string
+      id:
+        format: uuid
+        type: string
+      status:
+        type: string
+      template_id:
+        format: uuid
+        type: string
+      template_version:
+        type: integer
+    type: object
+  agreementrs.masterIssueEnvelope:
+    properties:
+      data:
+        $ref: '#/definitions/agreementrs.masterDocumentResponse'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  agreementrs.masterListEnvelope:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/agreementrs.masterDocumentResponse'
+        type: array
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  agreementrs.masterReceiptEnvelope:
+    properties:
+      data:
+        $ref: '#/definitions/agreementrs.masterReceiptResponse'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  agreementrs.masterReceiptResponse:
+    properties:
+      acknowledged_at:
+        type: string
+      agreement_id:
+        format: uuid
+        type: string
+      command_id:
+        format: uuid
+        type: string
+      document_sha256:
+        type: string
+      template_id:
+        format: uuid
+        type: string
+      template_version:
+        type: integer
     type: object
   agreementrs.outputResponse:
     properties:
@@ -7007,6 +7099,53 @@ paths:
       summary: Generate an agreement
       tags:
       - Agreements Admin
+  /api/v1/admin/agreements/merchant-master/issue:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:agreements:manage:any. Stores an actual PDF and opens
+        explicit acknowledgment. Does not accept or activate the agreement.
+      parameters:
+      - description: Stable command UUID
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Exact sealed draft and template
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agreementrs.issueMasterRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/agreementrs.masterIssueEnvelope'
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/agreementrs.masterIssueEnvelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Issue an initial Merchant Master (Development only)
+      tags:
+      - Merchant Master Development
   /api/v1/admin/agreementtemplates:
     get:
       description: |-
@@ -25198,6 +25337,79 @@ paths:
       summary: Request financing plan eligibility
       tags:
       - Merchant Eligibilities
+  /api/v1/merchant/master-agreements:
+    get:
+      description: Requires bnpl:agreements:read:merchant and merchant-wide workspace.
+        Follow document_path to download the exact PDF.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/agreementrs.masterListEnvelope'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: List my issued Master agreements (Development only)
+      tags:
+      - Merchant Master Development
+  /api/v1/merchant/master-agreements/{id}/accept:
+    post:
+      consumes:
+      - application/json
+      description: Requires bnpl:agreements:accept:merchant and merchant-wide workspace.
+        Returns the same receipt on command replay; never activates the agreement.
+      parameters:
+      - description: Agreement UUID
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Stable command UUID
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Explicit acknowledgment of the exact issued PDF
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/agreementrs.acceptMasterRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/agreementrs.masterReceiptEnvelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Acknowledge my issued Master PDF (Development only)
+      tags:
+      - Merchant Master Development
   /api/v1/merchant/outlets:
     get:
       description: |-

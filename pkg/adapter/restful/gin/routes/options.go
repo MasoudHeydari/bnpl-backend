@@ -14,6 +14,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/paymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnermembershipuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/businesspartnerobligationuc"
@@ -68,6 +69,9 @@ type RegisterOptions struct {
 	// MerchantAgreement configures the merchant-scoped agreement routes. A nil
 	// value registers no merchant agreement routes.
 	MerchantAgreement *agreementuc.MerchantAccess
+
+	// DevelopmentMasterDrafts enables the development-only Master workflow.
+	DevelopmentMasterDrafts repo.MerchantOnboardingDraft
 
 	// MerchantSettlement configures the admin and merchant commission and
 	// settlement plan read routes. A nil reader registers no routes.

@@ -135,6 +135,7 @@ func Register(
 	merchanteligibilityrs.Register(v1, opts.MerchantEligibility)
 	merchantcommercialtermsrs.Register(v1, opts.MerchantCommercialTerms)
 	agreementrs.Register(v1, opts.Agreement, opts.MerchantAgreement)
+	agreementrs.RegisterDevelopmentMaster(v1, opts.Agreement, opts.MerchantAgreement, opts.DevelopmentMasterDrafts)
 	merchantsettlementrs.Register(v1, opts.MerchantSettlement)
 
 	return nil

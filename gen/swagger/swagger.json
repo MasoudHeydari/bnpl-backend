@@ -501,6 +501,77 @@
                 }
             }
         },
+        "/api/v1/admin/agreements/merchant-master/issue": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:agreements:manage:any. Stores an actual PDF and opens explicit acknowledgment. Does not accept or activate the agreement.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Master Development"
+                ],
+                "summary": "Issue an initial Merchant Master (Development only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Exact sealed draft and template",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.issueMasterRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.masterIssueEnvelope"
+                        }
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.masterIssueEnvelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/agreements/{agreement_id}": {
             "get": {
                 "security": [
@@ -27704,6 +27775,116 @@
                 }
             }
         },
+        "/api/v1/merchant/master-agreements": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:agreements:read:merchant and merchant-wide workspace. Follow document_path to download the exact PDF.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Master Development"
+                ],
+                "summary": "List my issued Master agreements (Development only)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.masterListEnvelope"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/merchant/master-agreements/{id}/accept": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:agreements:accept:merchant and merchant-wide workspace. Returns the same receipt on command replay; never activates the agreement.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Master Development"
+                ],
+                "summary": "Acknowledge my issued Master PDF (Development only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Agreement UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Explicit acknowledgment of the exact issued PDF",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.acceptMasterRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.masterReceiptEnvelope"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/merchant/outlets": {
             "get": {
                 "security": [
@@ -35638,6 +35819,29 @@
                 }
             }
         },
+        "agreementrs.acceptMasterRequest": {
+            "type": "object",
+            "required": [
+                "document_sha256",
+                "template_id",
+                "template_version"
+            ],
+            "properties": {
+                "accepted": {
+                    "type": "boolean"
+                },
+                "document_sha256": {
+                    "type": "string"
+                },
+                "template_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "template_version": {
+                    "type": "integer"
+                }
+            }
+        },
         "agreementrs.acceptRequest": {
             "type": "object",
             "required": [
@@ -36015,6 +36219,31 @@
                 }
             }
         },
+        "agreementrs.issueMasterRequest": {
+            "type": "object",
+            "required": [
+                "draft_id",
+                "draft_revision",
+                "merchant_id",
+                "template_code"
+            ],
+            "properties": {
+                "draft_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "draft_revision": {
+                    "type": "integer"
+                },
+                "merchant_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "template_code": {
+                    "type": "string"
+                }
+            }
+        },
         "agreementrs.lifecycleRequest": {
             "type": "object",
             "required": [
@@ -36037,6 +36266,93 @@
                     "example": [
                         "CONTRACT_ENDED"
                     ]
+                }
+            }
+        },
+        "agreementrs.masterDocumentResponse": {
+            "type": "object",
+            "properties": {
+                "document_path": {
+                    "type": "string"
+                },
+                "document_sha256": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "template_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "template_version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "agreementrs.masterIssueEnvelope": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/agreementrs.masterDocumentResponse"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "agreementrs.masterListEnvelope": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/agreementrs.masterDocumentResponse"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "agreementrs.masterReceiptEnvelope": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/agreementrs.masterReceiptResponse"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "agreementrs.masterReceiptResponse": {
+            "type": "object",
+            "properties": {
+                "acknowledged_at": {
+                    "type": "string"
+                },
+                "agreement_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "command_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "document_sha256": {
+                    "type": "string"
+                },
+                "template_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "template_version": {
+                    "type": "integer"
                 }
             }
         },
