@@ -273,6 +273,14 @@ draft. A successful retry returns the saved result even when Merchant is
 unavailable. The response does not contain provider snapshots, actor IDs or
 an approval.
 
+In Development an operator with `bnpl:merchant:participations:manage:any`
+can call `POST /api/v1/admin/merchant/onboarding-points/bind` with
+`merchant_id`, `draft_id`, `draft_revision` and a command UUID in
+`Idempotency-Key`. BNPL refreshes the selected channel, checks the exact
+sealed destination and binds it under the existing Merchant profile lock.
+The result is `pending_readiness`, never active. A replay returns the
+original point. No Outlet, terms approval, agreement or settlement is created.
+
 ## Operator tools and observability
 
 The existing authorized Agreement Template Admin endpoints can manage,

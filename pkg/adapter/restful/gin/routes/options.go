@@ -9,6 +9,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/decisionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/installmentpaymentrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantpaymentlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantterminalrs"
@@ -75,6 +76,7 @@ type RegisterOptions struct {
 
 	// DevelopmentOnboardingDrafts enables private V1 draft commands.
 	DevelopmentOnboardingDrafts *merchantparticipationuc.OnboardingDrafts
+	DevelopmentOnboardingPoints merchantparticipationrs.DevelopmentPointRepositories
 
 	// MerchantSettlement configures the admin and merchant commission and
 	// settlement plan read routes. A nil reader registers no routes.

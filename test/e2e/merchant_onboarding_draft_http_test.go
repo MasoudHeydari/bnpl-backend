@@ -3,6 +3,7 @@
 package e2e_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.T) {
@@ -64,6 +66,39 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	client.decode(client.post(path+"/seal", sealHeaders, seal, http.StatusOK), &draft)
 	require.True(t, draft.Data.Sealed)
 	client.post(path+"/seal", sealHeaders, seal, http.StatusOK)
+
+	admin := localFakeProviderActor(permission.MerchantParticipationsManageAny)
+	const bindPath = "/admin/merchant/onboarding-points/bind"
+	bindBody := map[string]any{"merchant_id": social, "draft_id": draft.Data.ID, "draft_revision": draft.Data.Revision}
+	client.post(bindPath, onboardingCommand(actor), bindBody, http.StatusForbidden)
+	client.post(bindPath, onboardingCommand(admin), bindBody, http.StatusNotFound)
+
+	// A pre-existing pending BNPL profile is not authorization to approve sales.
+	now := app.Infrastructure.Clock.Now().UTC()
+	err = app.Pool.Conn(t.Context(), func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := app.Repos.MerchantProfile.Tx(tx)
+			_, err := q.Create(
+				ctx, social, "Synthetic Social Shop", model.PendingReviewMerchantStatus,
+				[]model.FundingModel{}, []model.SettlementModel{}, []model.Currency{},
+				model.HighRiskTier, 0, "", 0, model.IRJurisdiction, now, now,
+			)
+			return err
+		})
+	})
+	require.NoError(t, err)
+
+	var point struct {
+		Data struct {
+			ID     model.MerchantAcceptancePointID     `json:"id"`
+			Status model.MerchantAcceptancePointStatus `json:"status"`
+		}
+	}
+	bindHeaders := onboardingCommand(admin)
+	client.decode(client.post(bindPath, bindHeaders, bindBody, http.StatusOK), &point)
+	require.False(t, point.Data.ID.IsZero())
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, point.Data.Status)
+	client.post(bindPath, bindHeaders, bindBody, http.StatusOK)
 
 	var outlets, agreements int
 	err = db.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM bnpl.merchant_outlets), (SELECT count(*) FROM bnpl.agreements)").Scan(&outlets, &agreements)

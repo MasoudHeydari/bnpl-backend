@@ -5,10 +5,12 @@ import (
 	"strings"
 
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/creditallocationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/healthrs"
+	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantparticipationrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/merchantrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/routes"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/shortlinkrs"
@@ -39,8 +41,13 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 	}
 
 	var developmentMasterDrafts repo.MerchantOnboardingDraft
+	var developmentPoints merchantparticipationrs.DevelopmentPointRepositories
 	if buildprofile.IsDevelopment() {
 		developmentMasterDrafts = merchantonboardingdraftrp.New()
+		developmentPoints = merchantparticipationrs.DevelopmentPointRepositories{
+			Profiles: a.Repos.MerchantProfile,
+			Points:   merchantacceptancepointrp.New(),
+		}
 	}
 
 	if err := routes.Register(
@@ -68,6 +75,7 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 			MerchantAgreement:           a.UseCases.MerchantAgreement,
 			DevelopmentMasterDrafts:     developmentMasterDrafts,
 			DevelopmentOnboardingDrafts: a.UseCases.DevelopmentOnboardingDrafts,
+			DevelopmentOnboardingPoints: developmentPoints,
 			MerchantSettlement:          a.UseCases.MerchantSettlementReader,
 			CreditAllocation:            a.UseCases.CreditAllocation,
 			CreditAllocationOptions:     creditallocationrs.RegisterOptions{ImportMaxItems: a.Config.Usecases.CreditAllocation.EffectiveMaxItems(), ImportMaxBodyBytes: a.Config.Usecases.CreditAllocation.EffectiveMaxBodyBytes()},
