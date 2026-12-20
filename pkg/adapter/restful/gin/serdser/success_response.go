@@ -31,7 +31,8 @@ const (
 	// SuccessCodeFinancingPlanRetrieved indicates a financing plan read succeeded.
 	SuccessCodeFinancingPlanRetrieved SuccessCode = "FINANCING_PLAN_RETRIEVED"
 	// SuccessCodeMerchantOnboardingPointBound indicates a pending point was bound.
-	SuccessCodeMerchantOnboardingPointBound SuccessCode = "MERCHANT_ONBOARDING_POINT_BOUND"
+	SuccessCodeMerchantOnboardingPointBound    SuccessCode = "MERCHANT_ONBOARDING_POINT_BOUND"
+	SuccessCodeMerchantPointEligibilityDecided SuccessCode = "MERCHANT_POINT_ELIGIBILITY_DECIDED"
 	// SuccessCodeMerchantOnboardingDraft indicates private draft progress was returned.
 	SuccessCodeMerchantOnboardingDraft SuccessCode = "MERCHANT_ONBOARDING_DRAFT_RETURNED"
 	// SuccessCodeMerchantParticipationSubmitted indicates a participation request was submitted.
@@ -635,6 +636,7 @@ var (
 
 	SuccessMessageMerchantParticipationSubmitted  = SuccessMessageKey{value: "success.merchant_participation_submitted"}
 	SuccessMessageMerchantOnboardingPointBound    = SuccessMessageKey{value: "success.merchant_onboarding_point_bound"}
+	SuccessMessageMerchantPointEligibilityDecided = SuccessMessageKey{value: "success.merchant_point_eligibility_decided"}
 	SuccessMessageMerchantOnboardingDraft         = SuccessMessageKey{value: "success.merchant_onboarding_draft_returned"}
 	SuccessMessageMerchantParticipationRetrieved  = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
 	SuccessMessageMerchantParticipationReviewed   = SuccessMessageKey{value: "success.merchant_participation_reviewed"}

@@ -19,6 +19,7 @@ import (
 type DevelopmentPointRepositories struct {
 	Profiles repo.MerchantProfile
 	Points   repo.MerchantAcceptancePoint
+	Plans    repo.FinancingPlan
 }
 
 // RegisterDevelopmentPointBinding exposes the administrative binding command in Development only.
@@ -32,6 +33,13 @@ func RegisterDevelopmentPointBinding(
 	rs := developmentPointResource{drafts: drafts, repositories: repositories}
 	router.POST("/admin/merchant/onboarding-points/bind",
 		middleware.AuthContext().RequireAny(permission.MerchantParticipationsManageAny), rs.bind)
+	if repositories.Plans != nil {
+		router.POST("/admin/merchant/onboarding-points/eligibility",
+			middleware.AuthContext().RequireAny(permission.MerchantFinancingEligibilitiesManageAny),
+			middleware.AuthContext().RequireAny(permission.MerchantPurchaseChannelEligibilitiesManageAny),
+			rs.decideEligibility,
+		)
+	}
 }
 
 type developmentPointResource struct {

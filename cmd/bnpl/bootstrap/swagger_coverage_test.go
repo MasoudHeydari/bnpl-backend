@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 )
 
@@ -102,6 +103,11 @@ func TestSwaggerCoversRegisteredRoutes(t *testing.T) {
 
 	for path, methods := range documented {
 		regMethods, ok := registered[path]
+		if buildprofile.IsProduction() && developmentOnlyMerchantOnboardingPath(path) {
+			require.Falsef(t, ok, "development-only path %q was registered in production", path)
+			continue
+		}
+
 		require.Truef(
 			t,
 			ok,

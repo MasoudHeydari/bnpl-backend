@@ -19,6 +19,7 @@ type MerchantAcceptancePointQueryer interface {
 		profileID model.MerchantProfileID,
 		pointID model.MerchantAcceptancePointID,
 	) (model.MerchantAcceptancePoint, error)
+	LatestEligibility(ctx context.Context, scope model.PointEligibilityScope) (model.PointEligibilityEvent, error)
 }
 
 // MerchantAcceptancePointTxQueryer adds durable initial binding to reads.
@@ -26,4 +27,5 @@ type MerchantAcceptancePointTxQueryer interface {
 	MerchantAcceptancePointQueryer
 	Insert(ctx context.Context, point model.MerchantAcceptancePoint) (model.MerchantAcceptancePoint, error)
 	RecordTransition(ctx context.Context, event model.MerchantAcceptancePointTransition) error
+	RecordEligibility(ctx context.Context, event model.PointEligibilityEvent) error
 }

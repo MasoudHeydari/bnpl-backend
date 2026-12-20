@@ -109,3 +109,69 @@ func (_c *MerchantAcceptancePointQueryer_GetByID_Call) RunAndReturn(run func(ctx
 	_c.Call.Return(run)
 	return _c
 }
+
+// LatestEligibility provides a mock function for the type MerchantAcceptancePointQueryer
+func (_mock *MerchantAcceptancePointQueryer) LatestEligibility(ctx context.Context, scope model.PointEligibilityScope) (model.PointEligibilityEvent, error) {
+	ret := _mock.Called(ctx, scope)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LatestEligibility")
+	}
+
+	var r0 model.PointEligibilityEvent
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointEligibilityScope) (model.PointEligibilityEvent, error)); ok {
+		return returnFunc(ctx, scope)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointEligibilityScope) model.PointEligibilityEvent); ok {
+		r0 = returnFunc(ctx, scope)
+	} else {
+		r0 = ret.Get(0).(model.PointEligibilityEvent)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PointEligibilityScope) error); ok {
+		r1 = returnFunc(ctx, scope)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointQueryer_LatestEligibility_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LatestEligibility'
+type MerchantAcceptancePointQueryer_LatestEligibility_Call struct {
+	*mock.Call
+}
+
+// LatestEligibility is a helper method to define mock.On call
+//   - ctx context.Context
+//   - scope model.PointEligibilityScope
+func (_e *MerchantAcceptancePointQueryer_Expecter) LatestEligibility(ctx any, scope any) *MerchantAcceptancePointQueryer_LatestEligibility_Call {
+	return &MerchantAcceptancePointQueryer_LatestEligibility_Call{Call: _e.mock.On("LatestEligibility", ctx, scope)}
+}
+
+func (_c *MerchantAcceptancePointQueryer_LatestEligibility_Call) Run(run func(ctx context.Context, scope model.PointEligibilityScope)) *MerchantAcceptancePointQueryer_LatestEligibility_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PointEligibilityScope
+		if args[1] != nil {
+			arg1 = args[1].(model.PointEligibilityScope)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_LatestEligibility_Call) Return(pointEligibilityEvent model.PointEligibilityEvent, err error) *MerchantAcceptancePointQueryer_LatestEligibility_Call {
+	_c.Call.Return(pointEligibilityEvent, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointQueryer_LatestEligibility_Call) RunAndReturn(run func(ctx context.Context, scope model.PointEligibilityScope) (model.PointEligibilityEvent, error)) *MerchantAcceptancePointQueryer_LatestEligibility_Call {
+	_c.Call.Return(run)
+	return _c
+}

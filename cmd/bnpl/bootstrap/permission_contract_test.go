@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/checkoutsessionrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -19,6 +20,20 @@ import (
 )
 
 const partnerRoutePrefix = "/api/v1/partner/"
+
+func developmentOnlyMerchantOnboardingPath(path string) bool {
+	switch path {
+	case "/api/v1/merchant/onboarding-draft", "/api/v1/merchant/onboarding-draft/channel",
+		"/api/v1/merchant/onboarding-draft/seal", "/api/v1/admin/merchant/onboarding-points/bind",
+		"/api/v1/admin/merchant/onboarding-points/eligibility", "/api/v1/admin/agreements/merchant-master/{id}/activate",
+		"/api/v1/admin/agreements/merchant-master/issue", "/api/v1/merchant/master-agreements",
+		"/api/v1/merchant/master-agreements/{id}/accept":
+		return true
+
+	default:
+		return false
+	}
+}
 
 type protectedRoutePermission struct {
 	Method            string
@@ -790,6 +805,13 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			Permission:  permission.MerchantParticipationsSubmitMerchant,
 		},
 		{
+			Method:            http.MethodPost,
+			GinPath:           "/api/v1/admin/merchant/onboarding-points/eligibility",
+			SwaggerPath:       "/api/v1/admin/merchant/onboarding-points/eligibility",
+			Permission:        permission.MerchantFinancingEligibilitiesManageAny,
+			PermissionExample: permission.MerchantFinancingEligibilitiesManageAny.Code + "," + permission.MerchantPurchaseChannelEligibilitiesManageAny.Code,
+		},
+		{
 			Method:      http.MethodPost,
 			GinPath:     "/api/v1/admin/merchant/onboarding-points/bind",
 			SwaggerPath: "/api/v1/admin/merchant/onboarding-points/bind",
@@ -1088,6 +1110,11 @@ func TestRegisterRoutes_RequiresExactEndpointPermission(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			engine.ServeHTTP(recorder, req)
 
+			if buildprofile.IsProduction() && developmentOnlyMerchantOnboardingPath(route.SwaggerPath) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+				return
+			}
+
 			require.Equalf(
 				t,
 				http.StatusForbidden,
@@ -1238,6 +1265,11 @@ func TestMerchantPanelRequiresResolvedWorkspace(t *testing.T) {
 			req.Header.Set(header.AuthPermissions, route.Permission.Code)
 			recorder := httptest.NewRecorder()
 			engine.ServeHTTP(recorder, req)
+			if buildprofile.IsProduction() && developmentOnlyMerchantOnboardingPath(route.SwaggerPath) {
+				require.Equal(t, http.StatusNotFound, recorder.Code)
+				return
+			}
+
 			require.Equal(t, http.StatusUnauthorized, recorder.Code)
 
 			if strings.Contains(route.SwaggerPath, "/terminal") {

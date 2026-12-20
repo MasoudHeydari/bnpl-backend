@@ -3447,6 +3447,62 @@ definitions:
           type: string
         type: array
     type: object
+  merchantparticipationrs.pointEligibilityEnvelope:
+    properties:
+      data:
+        $ref: '#/definitions/merchantparticipationrs.pointEligibilityResponse'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
+  merchantparticipationrs.pointEligibilityRequest:
+    properties:
+      merchant_id:
+        format: uuid
+        type: string
+      plan_id:
+        format: uuid
+        type: string
+      plan_version_id:
+        format: uuid
+        type: string
+      point_id:
+        format: uuid
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/model.EligibilityStatus'
+        enum:
+        - approved
+        - revoked
+    required:
+    - merchant_id
+    - plan_id
+    - plan_version_id
+    - point_id
+    - status
+    type: object
+  merchantparticipationrs.pointEligibilityResponse:
+    properties:
+      channel:
+        allOf:
+        - $ref: '#/definitions/model.PurchaseChannel'
+        enum:
+        - payment_link
+      plan_version_id:
+        format: uuid
+        type: string
+      point_id:
+        format: uuid
+        type: string
+      revision:
+        type: integer
+      status:
+        allOf:
+        - $ref: '#/definitions/model.EligibilityStatus'
+        enum:
+        - approved
+        - revoked
+    type: object
   merchantparticipationrs.reviewRequest:
     properties:
       command_id:
@@ -16029,6 +16085,155 @@ paths:
       security:
       - PermissionAuth: []
       summary: Bind a pending Merchant acceptance point (Development only)
+      tags:
+      - Merchant Onboarding Development
+  /api/v1/admin/merchant/onboarding-points/eligibility:
+    post:
+      consumes:
+      - application/json
+      description: Requires both financing and purchase channel management permissions.
+        Does not activate the point or authorize a sale.
+      parameters:
+      - description: Stable command UUID
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        required: true
+        type: string
+      - description: Exact point and plan version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/merchantparticipationrs.pointEligibilityRequest'
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted financing and channel management permissions
+        example: bnpl:merchant:financingeligibilities:manage:any,bnpl:merchant:purchasechanneleligibilities:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.pointEligibilityEnvelope'
+        "400":
+          description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "409":
+          description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Decide point eligibility (Development only)
       tags:
       - Merchant Onboarding Development
   /api/v1/admin/merchant/participations:

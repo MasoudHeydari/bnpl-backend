@@ -100,9 +100,68 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	require.Equal(t, model.PendingReadinessAcceptancePointStatus, point.Data.Status)
 	client.post(bindPath, bindHeaders, bindBody, http.StatusOK)
 
+	var plan model.FinancingPlanID
+	var version model.FinancingPlanVersionID
+	err = db.QueryRow(t.Context(), `
+		SELECT p.id, v.id FROM bnpl.financing_plans p
+		JOIN bnpl.financing_plan_versions v ON v.plan_id = p.id AND v.version = p.current_version
+		WHERE p.status = 'active' AND v.published_at IS NOT NULL ORDER BY p.code LIMIT 1
+	`).Scan(&plan, &version)
+	require.NoError(t, err)
+	verifyDevelopmentPointEligibility(t, client, social, point.Data.ID, plan, version)
+
 	var outlets, agreements int
 	err = db.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM bnpl.merchant_outlets), (SELECT count(*) FROM bnpl.agreements)").Scan(&outlets, &agreements)
 	require.NoError(t, err)
 	require.Zero(t, outlets, "the social-only merchant never requires a fake outlet")
 	require.Zero(t, agreements, "sealing is not issuance or acceptance")
+}
+
+func verifyDevelopmentPointEligibility(
+	t *testing.T,
+	client onboardingHTTP,
+	merchant model.ExternalMerchantID,
+	point model.MerchantAcceptancePointID,
+	plan model.FinancingPlanID,
+	version model.FinancingPlanVersionID,
+) {
+	t.Helper()
+
+	const path = "/admin/merchant/onboarding-points/eligibility"
+	body := map[string]any{
+		"merchant_id": merchant, "point_id": point, "plan_id": plan,
+		"plan_version_id": version, "status": "approved",
+	}
+
+	financing := permission.MerchantFinancingEligibilitiesManageAny
+	channel := permission.MerchantPurchaseChannelEligibilitiesManageAny
+	for _, missing := range []permission.Permission{financing, channel} {
+		client.post(path, onboardingCommand(localFakeProviderActor(missing)), body, http.StatusForbidden)
+	}
+
+	admin := localFakeProviderActor(financing, channel)
+	var state struct {
+		Data struct {
+			Status   string `json:"status"`
+			Channel  string `json:"channel"`
+			Revision int64  `json:"revision"`
+		}
+	}
+	approve := onboardingCommand(admin)
+	client.decode(client.post(path, approve, body, http.StatusOK), &state)
+	require.Equal(t, "approved", state.Data.Status)
+	require.Equal(t, "payment_link", state.Data.Channel)
+	require.EqualValues(t, 1, state.Data.Revision)
+	client.post(path, onboardingCommand(admin), body, http.StatusConflict)
+
+	body["status"] = "revoked"
+	client.post(path, approve, body, http.StatusConflict)
+	client.decode(client.post(path, onboardingCommand(admin), body, http.StatusOK), &state)
+	require.Equal(t, "revoked", state.Data.Status)
+	require.EqualValues(t, 2, state.Data.Revision)
+
+	body["status"] = "approved"
+	client.decode(client.post(path, approve, body, http.StatusOK), &state)
+	require.Equal(t, "approved", state.Data.Status)
+	require.EqualValues(t, 1, state.Data.Revision, "the receipt replays without issuing another approval")
 }

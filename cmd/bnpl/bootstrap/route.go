@@ -47,6 +47,7 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		developmentPoints = merchantparticipationrs.DevelopmentPointRepositories{
 			Profiles: a.Repos.MerchantProfile,
 			Points:   merchantacceptancepointrp.New(),
+			Plans:    a.Repos.FinancingPlan,
 		}
 	}
 

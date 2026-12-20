@@ -176,6 +176,129 @@ func (_c *MerchantAcceptancePointTxQueryer_Insert_Call) RunAndReturn(run func(ct
 	return _c
 }
 
+// LatestEligibility provides a mock function for the type MerchantAcceptancePointTxQueryer
+func (_mock *MerchantAcceptancePointTxQueryer) LatestEligibility(ctx context.Context, scope model.PointEligibilityScope) (model.PointEligibilityEvent, error) {
+	ret := _mock.Called(ctx, scope)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LatestEligibility")
+	}
+
+	var r0 model.PointEligibilityEvent
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointEligibilityScope) (model.PointEligibilityEvent, error)); ok {
+		return returnFunc(ctx, scope)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointEligibilityScope) model.PointEligibilityEvent); ok {
+		r0 = returnFunc(ctx, scope)
+	} else {
+		r0 = ret.Get(0).(model.PointEligibilityEvent)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PointEligibilityScope) error); ok {
+		r1 = returnFunc(ctx, scope)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantAcceptancePointTxQueryer_LatestEligibility_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LatestEligibility'
+type MerchantAcceptancePointTxQueryer_LatestEligibility_Call struct {
+	*mock.Call
+}
+
+// LatestEligibility is a helper method to define mock.On call
+//   - ctx context.Context
+//   - scope model.PointEligibilityScope
+func (_e *MerchantAcceptancePointTxQueryer_Expecter) LatestEligibility(ctx any, scope any) *MerchantAcceptancePointTxQueryer_LatestEligibility_Call {
+	return &MerchantAcceptancePointTxQueryer_LatestEligibility_Call{Call: _e.mock.On("LatestEligibility", ctx, scope)}
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_LatestEligibility_Call) Run(run func(ctx context.Context, scope model.PointEligibilityScope)) *MerchantAcceptancePointTxQueryer_LatestEligibility_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PointEligibilityScope
+		if args[1] != nil {
+			arg1 = args[1].(model.PointEligibilityScope)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_LatestEligibility_Call) Return(pointEligibilityEvent model.PointEligibilityEvent, err error) *MerchantAcceptancePointTxQueryer_LatestEligibility_Call {
+	_c.Call.Return(pointEligibilityEvent, err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_LatestEligibility_Call) RunAndReturn(run func(ctx context.Context, scope model.PointEligibilityScope) (model.PointEligibilityEvent, error)) *MerchantAcceptancePointTxQueryer_LatestEligibility_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RecordEligibility provides a mock function for the type MerchantAcceptancePointTxQueryer
+func (_mock *MerchantAcceptancePointTxQueryer) RecordEligibility(ctx context.Context, event model.PointEligibilityEvent) error {
+	ret := _mock.Called(ctx, event)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordEligibility")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointEligibilityEvent) error); ok {
+		r0 = returnFunc(ctx, event)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MerchantAcceptancePointTxQueryer_RecordEligibility_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordEligibility'
+type MerchantAcceptancePointTxQueryer_RecordEligibility_Call struct {
+	*mock.Call
+}
+
+// RecordEligibility is a helper method to define mock.On call
+//   - ctx context.Context
+//   - event model.PointEligibilityEvent
+func (_e *MerchantAcceptancePointTxQueryer_Expecter) RecordEligibility(ctx any, event any) *MerchantAcceptancePointTxQueryer_RecordEligibility_Call {
+	return &MerchantAcceptancePointTxQueryer_RecordEligibility_Call{Call: _e.mock.On("RecordEligibility", ctx, event)}
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_RecordEligibility_Call) Run(run func(ctx context.Context, event model.PointEligibilityEvent)) *MerchantAcceptancePointTxQueryer_RecordEligibility_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PointEligibilityEvent
+		if args[1] != nil {
+			arg1 = args[1].(model.PointEligibilityEvent)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_RecordEligibility_Call) Return(err error) *MerchantAcceptancePointTxQueryer_RecordEligibility_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MerchantAcceptancePointTxQueryer_RecordEligibility_Call) RunAndReturn(run func(ctx context.Context, event model.PointEligibilityEvent) error) *MerchantAcceptancePointTxQueryer_RecordEligibility_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RecordTransition provides a mock function for the type MerchantAcceptancePointTxQueryer
 func (_mock *MerchantAcceptancePointTxQueryer) RecordTransition(ctx context.Context, event model.MerchantAcceptancePointTransition) error {
 	ret := _mock.Called(ctx, event)
