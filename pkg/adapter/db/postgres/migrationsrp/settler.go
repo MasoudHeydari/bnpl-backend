@@ -31,7 +31,7 @@ var schemaDDLStatements string
 // becomes immutable when the first Production version ships; subsequent schema
 // evolution then belongs exclusively in versioned incremental migrations.
 // Updating this digest is intentionally review-visible.
-const baselineSchemaSHA256 = "64bccb34b2ef3dc8a62512cb56cc119c59d998ef8445587ee814c28fadc86821"
+const baselineSchemaSHA256 = "e8f2af8607ab09929b3870c024e3c870b63df310dffb93f9dacf7959d4c9e71f"
 
 func validateBaselineSchema() error {
 	digest := sha256.Sum256([]byte(schemaDDLStatements))

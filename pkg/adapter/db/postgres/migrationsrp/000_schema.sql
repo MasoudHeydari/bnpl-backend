@@ -1342,6 +1342,73 @@ CREATE TABLE merchant_acceptance_point_lifecycle (
     )
 );
 
+-- Accountable BNPL approval of a single published plan version and purchase
+-- channel on one Acceptance Point. A Merchant channel observation is not a grant.
+CREATE TABLE merchant_point_eligibility_history (
+    acceptance_point_id uuid NOT NULL,
+    merchant_profile_id uuid NOT NULL,
+    financing_plan_version_id uuid NOT NULL,
+    financing_plan_id uuid NOT NULL,
+    channel text NOT NULL CHECK (channel = 'payment_link'),
+    revision bigint NOT NULL CHECK (revision > 0),
+    predecessor_revision bigint GENERATED ALWAYS AS
+        (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
+    status text NOT NULL CHECK (status IN ('approved', 'revoked')),
+    predecessor_status text GENERATED ALWAYS AS
+        (CASE status WHEN 'approved' THEN 'revoked' WHEN 'revoked' THEN 'approved' END) STORED,
+    actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    command_id uuid NOT NULL CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at) AND occurred_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
+    CONSTRAINT pk_point_eligibility_history PRIMARY KEY (acceptance_point_id, financing_plan_version_id, channel, revision),
+    CONSTRAINT uq_point_eligibility_command UNIQUE (command_id),
+    CONSTRAINT uq_point_eligibility_predecessor UNIQUE (acceptance_point_id, financing_plan_version_id, channel, revision, status),
+    CONSTRAINT fk_point_eligibility_owner FOREIGN KEY (acceptance_point_id, merchant_profile_id)
+        REFERENCES merchant_acceptance_points (id, merchant_profile_id),
+    CONSTRAINT fk_point_eligibility_plan FOREIGN KEY (financing_plan_version_id, financing_plan_id)
+        REFERENCES financing_plan_versions (id, plan_id),
+    CONSTRAINT fk_point_eligibility_predecessor
+        FOREIGN KEY (acceptance_point_id, financing_plan_version_id, channel, predecessor_revision, predecessor_status)
+        REFERENCES merchant_point_eligibility_history (acceptance_point_id, financing_plan_version_id, channel, revision, status),
+    CONSTRAINT chk_point_eligibility_initial CHECK (revision <> 1 OR status = 'approved')
+);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_point_eligibility() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        RAISE EXCEPTION 'point eligibility history is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.status = 'approved' THEN
+        -- The same profile lock is used for point lifecycle changes.
+        PERFORM 1 FROM merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
+        IF (SELECT COALESCE(
+                (SELECT e.to_status FROM merchant_acceptance_point_lifecycle e
+                 WHERE e.acceptance_point_id = p.id ORDER BY e.revision DESC LIMIT 1),
+                p.status)
+            FROM merchant_acceptance_points p
+            WHERE p.id = NEW.acceptance_point_id AND p.merchant_profile_id = NEW.merchant_profile_id
+        ) IS DISTINCT FROM 'pending_readiness' THEN
+            RAISE EXCEPTION 'point eligibility requires a pending point of the same merchant'
+                USING ERRCODE = '23514', CONSTRAINT = 'point_eligibility_pending_owner';
+        END IF;
+        IF NOT EXISTS (
+            SELECT 1 FROM financing_plans p
+            JOIN financing_plan_versions v ON v.plan_id = p.id AND v.version = p.current_version
+            WHERE p.id = NEW.financing_plan_id AND v.id = NEW.financing_plan_version_id
+              AND p.status = 'active' AND v.published_at IS NOT NULL
+            FOR SHARE OF p
+        ) THEN
+            RAISE EXCEPTION 'point eligibility requires the exact active published plan version'
+                USING ERRCODE = '23514', CONSTRAINT = 'point_eligibility_published_version';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_merchant_point_eligibility BEFORE INSERT OR UPDATE OR DELETE
+ON merchant_point_eligibility_history FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_point_eligibility();
+
 CREATE INDEX idx_merchant_profiles_reference_sync ON merchant_profiles (reference_sync_after, id);
 
 COMMENT ON COLUMN merchant_profiles.aggregate_version IS 'Merchant Reference aggregate_version applied to this local projection; never apply an older version over a newer one.';
@@ -6126,6 +6193,8 @@ GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points, bnpl.merchant_acceptance_point_lifecycle TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_point_eligibility_history TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_eligibility () TO bnpl;
 
 GRANT UPDATE (
     display_name, external_subject_id, status, commercial_status, aggregate_version, reference_sync_after, updated_at,

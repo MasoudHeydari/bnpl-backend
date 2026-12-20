@@ -7,9 +7,17 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:64bccb34b2ef3dc8a62512cb56cc119c59d998ef8445587ee814c28fadc86821"
+const MigrationSHA256 = "sha256:e8f2af8607ab09929b3870c024e3c870b63df310dffb93f9dacf7959d4c9e71f"
 
 var managed = []Invariant{
+	{
+		Name: "merchant_point_eligibility_history", Description: "Point eligibility requires an exact current published plan; recorded history is immutable.",
+		Owner: "MerchantEligibility", Schema: "bnpl", Table: "merchant_point_eligibility_history",
+		Trigger: "guard_merchant_point_eligibility", Function: "guard_merchant_point_eligibility", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
+		FunctionSHA256: "1af78e450a52ad666579dc360cee18d8994b83b788e1922641b612cfab710529",
+		Guidance:       "Restore the reviewed point eligibility guard with a reviewed schema change.",
+	},
 	{
 		Name: "merchant_onboarding_draft", Description: "Onboarding draft revisions advance once and the sealed snapshot is immutable.",
 		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_onboarding_drafts",
