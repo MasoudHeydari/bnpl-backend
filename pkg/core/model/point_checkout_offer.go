@@ -52,6 +52,7 @@ type PointCheckoutOfferFreeze struct {
 	InstallmentCount       int
 	InitialPaymentRequired bool
 	CommissionBPS          RateBPS
+	CommissionUsedDefault  bool
 	CommissionPolicy       AgreementPolicyRef
 	SettlementPolicy       AgreementPolicyRef
 	SettlementSchedule     []AgreementSettlementTerm
@@ -86,7 +87,8 @@ func (a Agreement) PreparePointCheckoutOffer(
 		Currency: check.Current.Currency, PlanID: terms.PlanID, PlanVersionID: terms.PlanVersionID,
 		PlanVersion: terms.PlanVersion, PlanCode: terms.PlanCode, InstallmentCount: terms.InstallmentCount,
 		InitialPaymentRequired: terms.InitialPaymentRequired, CommissionBPS: check.Current.CommissionBPS,
-		CommissionPolicy: check.Current.CommissionPolicy, SettlementPolicy: check.Current.SettlementPolicy,
+		CommissionUsedDefault: check.Current.CommissionUsedDefault,
+		CommissionPolicy:      check.Current.CommissionPolicy, SettlementPolicy: check.Current.SettlementPolicy,
 		SettlementSchedule: slices.Clone(check.Current.SettlementSchedule),
 	}, nil
 }
@@ -99,6 +101,7 @@ func (f PointCheckoutOfferFreeze) SameEvidenceAs(other PointCheckoutOfferFreeze)
 		f.Currency == other.Currency && f.PlanID == other.PlanID && f.PlanVersionID == other.PlanVersionID &&
 		f.PlanVersion == other.PlanVersion && f.PlanCode == other.PlanCode && f.InstallmentCount == other.InstallmentCount &&
 		f.InitialPaymentRequired == other.InitialPaymentRequired && f.CommissionBPS == other.CommissionBPS &&
+		f.CommissionUsedDefault == other.CommissionUsedDefault &&
 		f.CommissionPolicy == other.CommissionPolicy && f.SettlementPolicy == other.SettlementPolicy &&
 		slices.Equal(f.SettlementSchedule, other.SettlementSchedule)
 }

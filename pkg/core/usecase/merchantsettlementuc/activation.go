@@ -80,16 +80,24 @@ func (q ActivationQuote) MerchantTransactionFeeAmountMinor() uint64 {
 // transaction. The caller has already checked current merchant admission and
 // holds the Agreement and policy-family fences; no external call is made.
 func (uc *UseCase) FreezeOriginationTx(ctx context.Context, tx repo.Tx, contract model.Contract) error {
-	const op = "merchantsettlementuc.UseCase.FreezeOriginationTx"
-
 	if err := validateQuoteContract(contract); err != nil {
 		return err
+	}
+
+	if contract.PointCheckoutSessionID != nil {
+		return cerr.Conflict(errors.New("a point contract requires exact point commercial evidence"))
 	}
 
 	quote, err := uc.assessCurrentQuote(ctx, tx, contract)
 	if err != nil {
 		return err
 	}
+
+	return uc.pinOriginationQuote(ctx, tx, quote)
+}
+
+func (uc *UseCase) pinOriginationQuote(ctx context.Context, tx repo.Tx, quote ActivationQuote) error {
+	const op = "merchantsettlementuc.UseCase.pinOriginationQuote"
 
 	commissionQ := uc.commission.Tx(tx)
 	pinned, err := commissionQ.PinQuote(ctx, quote.pin(uc.clock.Now().UTC()))
@@ -101,7 +109,7 @@ func (uc *UseCase) FreezeOriginationTx(ctx context.Context, tx repo.Tx, contract
 		pinned.PurchaseChannel != quote.PurchaseChannel || pinned.FinancingPlanCode != quote.FinancingPlanCode ||
 		pinned.GrossPurchaseAmountMinor != quote.GrossAmountMinor || pinned.Currency != quote.Currency ||
 		pinned.CommissionRateBPS != int(quote.CommissionRateBPS) ||
-		pinned.CommissionAmountMinor != quote.CommissionAmountMinor ||
+		pinned.CommissionAmountMinor != quote.CommissionAmountMinor || pinned.UsedDefaultRate != quote.CommissionUsedDefault ||
 		!slices.Equal(pinned.RelativeSchedule, quote.relativeSchedule) ||
 		pinned.CommissionPolicyID != quote.CommissionPolicy.ID ||
 		pinned.CommissionPolicyVersion != quote.CommissionPolicy.Version ||

@@ -34,12 +34,13 @@ type PointChannelEligibility struct {
 // PointFinancialTerms is the evaluation of the exact point-scoped policies
 // whose immutable refs will be retained by the future origination writer.
 type PointFinancialTerms struct {
-	AcceptancePointID  MerchantAcceptancePointID
-	Currency           Currency
-	CommissionBPS      RateBPS
-	CommissionPolicy   AgreementPolicyRef
-	SettlementPolicy   AgreementPolicyRef
-	SettlementSchedule []AgreementSettlementTerm
+	AcceptancePointID     MerchantAcceptancePointID
+	Currency              Currency
+	CommissionBPS         RateBPS
+	CommissionUsedDefault bool
+	CommissionPolicy      AgreementPolicyRef
+	SettlementPolicy      AgreementPolicyRef
+	SettlementSchedule    []AgreementSettlementTerm
 }
 
 // PointCommercialCheck gathers accepted facts and effective policies without

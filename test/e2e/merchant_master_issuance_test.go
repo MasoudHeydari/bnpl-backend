@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
@@ -34,12 +35,16 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
 
 func TestE2E_DevelopmentMerchantMasterHTTPFlow(t *testing.T) {
 	db := newMerchantFreeDevelopmentDatabase(t)
 	base := fakeProviderCheckoutContext(t)
-	app := newFakeProviderApp(t, true)
+	app := newFakeProviderApp(t, true, func(cfg *config.Config) {
+		// The fixture freezes a non-zero fee without submitting any payment.
+		cfg.Usecases.MerchantSettlement.FinancialCoreFeeEnabled = true
+	})
 	actor := localFakeProviderActor(permission.AgreementsManageAny)
 	ctx := permission.WithAuthContext(base, actor)
 	merchant, err := model.ParseExternalMerchantID("11111111-1111-4111-8111-111111111111")
@@ -779,6 +784,7 @@ func assertPointDecisionAndContractSource(
 	_, err = db.Exec(ctx, "UPDATE bnpl.checkout_sessions SET decision_id=$1 WHERE id=$2", decision, other.SessionID)
 	require.ErrorContains(t, err, "fk_checkout_point_bound_decision")
 
+	var storedContract model.Contract
 	create := func(financed uint64) error {
 		return app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -818,12 +824,52 @@ func assertPointDecisionAndContractSource(
 				require.Equal(t, source.SessionID, *contract.PointCheckoutSessionID)
 
 				checkoutQ := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+				err = app.UseCases.MerchantSettlement.FreezeOriginationTx(ctx, tx, contract)
+				require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+				err = app.UseCases.MerchantSettlement.FreezePointOriginationTx(
+					ctx,
+					tx,
+					contract,
+					merchantsettlementuc.PointOriginationSources{
+						Checkout:   checkoutQ,
+						Agreements: app.UseCases.Agreement,
+						Annex: agreementuc.PointAnnexDraftSources{
+							Points: merchantacceptancepointrp.New(), Plans: app.Repos.FinancingPlan,
+							Policies: app.UseCases.DevelopmentPointAnnexPolicies,
+						},
+					},
+				)
+				if err != nil {
+					return err
+				}
+
+				storedContract = contract
+
 				return checkoutQ.AttachPointCheckoutContract(ctx, source, decision, contract.ID)
 			})
 		})
 	}
 	require.ErrorContains(t, create(amount-1), "contract does not match its immutable point decision source")
 	require.NoError(t, create(amount))
+
+	quote, err := app.UseCases.MerchantSettlement.QuoteActivation(ctx, storedContract)
+	require.NoError(t, err)
+	require.Equal(t, model.RateBPS(123), quote.CommissionRateBPS)
+	require.EqualValues(t, 12300, quote.MerchantTransactionFeeAmountMinor())
+	require.Equal(t, offer.SettlementPolicy.ID, quote.SettlementPolicy.ID)
+	require.Equal(t, offer.SettlementPolicy.Version, quote.SettlementPolicy.Version)
+
+	var (
+		scopeName string
+		pointID   string
+	)
+	err = db.QueryRow(ctx, `SELECT selection_evidence #>> '{0,selected,0,scope}',
+		selection_evidence #>> '{1,selected,0,subject_id}'
+		FROM bnpl.merchant_commission_quotes WHERE contract_id=$1`, storedContract.ID).Scan(&scopeName, &pointID)
+	require.NoError(t, err)
+	require.Equal(t, dynamicpolicy.AcceptancePointScope, scopeName)
+	require.Equal(t, source.AcceptancePointID.String(), pointID)
 
 	_, err = db.Exec(ctx, "UPDATE bnpl.checkout_point_decision_sources SET evaluation_generation=evaluation_generation+1 WHERE decision_id=$1", decision)
 	require.ErrorContains(t, err, "point decision attribution is immutable")

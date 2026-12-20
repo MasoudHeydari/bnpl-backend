@@ -4786,6 +4786,14 @@ BEGIN
                 AND a.merchant_profile_id = c.merchant_profile_id
                 AND a.template_id = c.agreement_template_id
                 AND a.template_version = c.agreement_template_version
+                AND (c.point_checkout_session_id IS NULL OR EXISTS (
+                    SELECT 1 FROM bnpl.checkout_point_decision_sources p
+                    WHERE p.decision_id = c.decision_id AND p.checkout_session_id = c.point_checkout_session_id
+                        AND (NEW.selection_evidence #>> '{0,selected,0,scope}') = 'merchant_acceptance_point'
+                        AND (NEW.selection_evidence #>> '{1,selected,0,scope}') = 'merchant_acceptance_point'
+                        AND (NEW.selection_evidence #>> '{0,selected,0,subject_id}') = p.acceptance_point_id::text
+                        AND (NEW.selection_evidence #>> '{1,selected,0,subject_id}') = p.acceptance_point_id::text
+                ))
         ) THEN
         RAISE EXCEPTION '%', 'merchant commission quote does not match the contract terms'
             USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_commission_quote';

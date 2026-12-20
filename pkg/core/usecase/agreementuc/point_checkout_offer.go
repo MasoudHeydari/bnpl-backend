@@ -8,13 +8,15 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 )
 
 // PointCheckoutEvidence records the two distinct legal acknowledgments,
 // exact checkout source and scoped commercial policies. It is not admission.
 type PointCheckoutEvidence struct {
-	Offer model.PointCheckoutOfferFreeze
-	Legal PointCheckoutLegalEvidence
+	Offer             model.PointCheckoutOfferFreeze
+	Legal             PointCheckoutLegalEvidence
+	FinancialPolicies []policymanagementuc.EvidenceInput
 }
 
 // LockPointCheckoutEvidence composes the existing point-specific fences
@@ -106,7 +108,7 @@ func (uc *UseCase) LockPointCheckoutEvidence(
 		return PointCheckoutEvidence{}, model.ErrPointTermsNotCovered
 	}
 
-	current, _, err := sources.Policies.CurrentPointFinancialTerms(ctx, tx, point, plan.Code)
+	current, selected, err := sources.Policies.CurrentPointFinancialTerms(ctx, tx, point, plan.Code)
 	if err != nil {
 		return PointCheckoutEvidence{}, err
 	}
@@ -132,5 +134,5 @@ func (uc *UseCase) LockPointCheckoutEvidence(
 		return PointCheckoutEvidence{}, err
 	}
 
-	return PointCheckoutEvidence{Offer: offer, Legal: legal}, nil
+	return PointCheckoutEvidence{Offer: offer, Legal: legal, FinancialPolicies: selected}, nil
 }

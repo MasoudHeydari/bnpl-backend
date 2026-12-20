@@ -24,7 +24,7 @@ RETURNING decision_id`
 
 	// Avoid re-running the INSERT guard for an exact replay of an existing
 	// obligation. The stored attribution is immutable and is authority here.
-	previous, err := q.pointCheckoutDecisionSource(ctx, in.DecisionID)
+	previous, err := q.GetPointCheckoutDecisionSource(ctx, in.DecisionID)
 	if err == nil {
 		if previous != in {
 			return cerr.IdempotencyConflict(fmt.Errorf("%s: decision source changed", op))
@@ -60,7 +60,7 @@ RETURNING decision_id`
 	return err
 }
 
-func (q txQueryer) pointCheckoutDecisionSource(ctx context.Context, id model.DecisionID) (model.PointCheckoutDecisionSource, error) {
+func (q txQueryer) GetPointCheckoutDecisionSource(ctx context.Context, id model.DecisionID) (model.PointCheckoutDecisionSource, error) {
 	const op = "checkoutsessionrp.pointCheckoutDecisionSource"
 	const statement = `
 SELECT checkout_session_id AS id, evaluation_generation, customer_id,

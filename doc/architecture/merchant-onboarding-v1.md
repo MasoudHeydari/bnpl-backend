@@ -262,8 +262,10 @@ The contract repository inherits the exact checkout from that Decision.
 Composite foreign keys permit the internal Checkout to link only the exact
 decision generation and the corresponding contract, instead of rejecting
 all attribution for an outlet-free Checkout. PostgreSQL rejects a different source, customer, plan, consent or contract
-financial snapshot; it does not revalidate historical contracts against
-today's policies. Point activation, public offer evaluation and live
+financial snapshot. Point commercial quotes use both current policy
+assignments for the exact Acceptance Point and the accepted Annex, without
+falling back to the Merchant-wide quote path. Historical replay uses the
+pinned commission and relative settlement plan, not today's policy. Point activation, public offer evaluation and live
 purchase entry points are not enabled by this storage step. Financial
 Core's current merchant-entitlement and settlement contracts do not expose a read-only
 pre-sale verification of the destination and its readiness for a point.

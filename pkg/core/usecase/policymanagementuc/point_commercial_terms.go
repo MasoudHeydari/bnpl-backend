@@ -75,12 +75,13 @@ func (r *Runtime) CurrentPointFinancialTerms(
 	}
 
 	return model.PointFinancialTerms{
-		AcceptancePointID:  point.ID,
-		Currency:           rate.Currency,
-		CommissionBPS:      rate.RateBPS,
-		CommissionPolicy:   model.AgreementPolicyRef{ID: commissionCandidate.PolicyID, Version: commissionCandidate.Version},
-		SettlementPolicy:   model.AgreementPolicyRef{ID: settlementCandidate.PolicyID, Version: settlementCandidate.Version},
-		SettlementSchedule: SettlementAgreementTerms(schedule),
+		AcceptancePointID:     point.ID,
+		Currency:              rate.Currency,
+		CommissionBPS:         rate.RateBPS,
+		CommissionUsedDefault: rate.UsedDefault,
+		CommissionPolicy:      model.AgreementPolicyRef{ID: commissionCandidate.PolicyID, Version: commissionCandidate.Version},
+		SettlementPolicy:      model.AgreementPolicyRef{ID: settlementCandidate.PolicyID, Version: settlementCandidate.Version},
+		SettlementSchedule:    SettlementAgreementTerms(schedule),
 	}, []EvidenceInput{commissionEvidence, settlementEvidence}, nil
 }
 

@@ -222,6 +222,72 @@ func (_c *CheckoutSessionPointTxQueryer_BindPointCheckoutDecision_Call) RunAndRe
 	return _c
 }
 
+// GetPointCheckoutDecisionSource provides a mock function for the type CheckoutSessionPointTxQueryer
+func (_mock *CheckoutSessionPointTxQueryer) GetPointCheckoutDecisionSource(context1 context.Context, decisionID model.DecisionID) (model.PointCheckoutDecisionSource, error) {
+	ret := _mock.Called(context1, decisionID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetPointCheckoutDecisionSource")
+	}
+
+	var r0 model.PointCheckoutDecisionSource
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID) (model.PointCheckoutDecisionSource, error)); ok {
+		return returnFunc(context1, decisionID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.DecisionID) model.PointCheckoutDecisionSource); ok {
+		r0 = returnFunc(context1, decisionID)
+	} else {
+		r0 = ret.Get(0).(model.PointCheckoutDecisionSource)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.DecisionID) error); ok {
+		r1 = returnFunc(context1, decisionID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetPointCheckoutDecisionSource'
+type CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call struct {
+	*mock.Call
+}
+
+// GetPointCheckoutDecisionSource is a helper method to define mock.On call
+//   - context1 context.Context
+//   - decisionID model.DecisionID
+func (_e *CheckoutSessionPointTxQueryer_Expecter) GetPointCheckoutDecisionSource(context1 any, decisionID any) *CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call {
+	return &CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call{Call: _e.mock.On("GetPointCheckoutDecisionSource", context1, decisionID)}
+}
+
+func (_c *CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call) Run(run func(context1 context.Context, decisionID model.DecisionID)) *CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.DecisionID
+		if args[1] != nil {
+			arg1 = args[1].(model.DecisionID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call) Return(pointCheckoutDecisionSource model.PointCheckoutDecisionSource, err error) *CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call {
+	_c.Call.Return(pointCheckoutDecisionSource, err)
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call) RunAndReturn(run func(context1 context.Context, decisionID model.DecisionID) (model.PointCheckoutDecisionSource, error)) *CheckoutSessionPointTxQueryer_GetPointCheckoutDecisionSource_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // LockBoundPointCheckoutDecision provides a mock function for the type CheckoutSessionPointTxQueryer
 func (_mock *CheckoutSessionPointTxQueryer) LockBoundPointCheckoutDecision(context1 context.Context, pointCheckoutSource model.PointCheckoutSource) (model.DecisionID, error) {
 	ret := _mock.Called(context1, pointCheckoutSource)
