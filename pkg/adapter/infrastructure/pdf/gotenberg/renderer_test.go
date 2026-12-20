@@ -3,6 +3,7 @@ package gotenberg_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -100,7 +101,7 @@ func TestRenderHTMLPostsMultipartAndAcceptsPDF(t *testing.T) {
 		}
 
 		w.Header().Set("Content-Type", "application/pdf")
-		_, err = w.Write([]byte("%PDF-1.7\nxref\nstartxref\n9\n%%EOF\n"))
+		_, err = w.Write(stubConverterPDF("Vazirmatn-Regular"))
 		assert.NoError(t, err)
 	}))
 	defer server.Close()
@@ -120,7 +121,6 @@ func TestRenderHTMLPostsMultipartAndAcceptsPDF(t *testing.T) {
 		"index.html",
 		"Vazirmatn-Regular.ttf",
 		"Vazirmatn-Bold.ttf",
-		"footer.html",
 	}, sawFiles)
 	require.Equal(t, "true", sawFailOnResource)
 }
@@ -264,7 +264,7 @@ func TestRenderHTMLCancellationWhileWaitingForSlot(t *testing.T) {
 		select {
 		case entered <- struct{}{}:
 			<-release
-			_, err := io.WriteString(w, "%PDF-1.7\nxref\nstartxref\n9\n%%EOF\n")
+			_, err := w.Write(stubConverterPDF("Vazirmatn-Regular"))
 			assert.NoError(t, err)
 
 		default:
@@ -308,7 +308,7 @@ func TestRenderHTMLCancellationWhileWaitingForSlot(t *testing.T) {
 	require.Nil(t, data)
 }
 
-func TestPreviewUsesSeparateNoticeFooter(t *testing.T) {
+func TestPreviewUsesRendererOwnedMarginNotice(t *testing.T) {
 	t.Parallel()
 	got := make(chan string, 2)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -324,14 +324,14 @@ func TestPreviewUsesSeparateNoticeFooter(t *testing.T) {
 			if !assert.NoError(t, err) {
 				return
 			}
-			if part.FileName() == "footer.html" {
+			if part.FileName() == "index.html" {
 				b, err := io.ReadAll(part)
 				assert.NoError(t, err)
 				got <- string(b)
 			}
 			_ = part.Close()
 		}
-		_, _ = w.Write([]byte("%PDF-1.7\nxref\nstartxref\n9\n%%EOF\n"))
+		_, _ = w.Write(stubConverterPDF("Vazirmatn-Regular"))
 	}))
 	t.Cleanup(server.Close)
 
@@ -346,4 +346,47 @@ func TestPreviewUsesSeparateNoticeFooter(t *testing.T) {
 	require.Len(t, got, 2)
 	require.Contains(t, <-got, "PREVIEW ONLY - NOT FOR SIGNING")
 	require.NotContains(t, <-got, "PREVIEW ONLY")
+}
+
+func TestRenderRejectsPDFWithFallbackFontEvenWhenHTTPAndPDFAreValid(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(stubConverterPDF("NotoSans-Regular"))
+	}))
+	t.Cleanup(server.Close)
+
+	renderer, err := gotenberg.New(gotenberg.Config{BaseURL: server.URL}, cbnoop.New(), lognoop.New(), server.Client())
+	require.NoError(t, err)
+	out, err := renderer.RenderHTML(t.Context(), "<p>text</p>")
+	require.ErrorContains(t, err, "non-Vazirmatn")
+	require.Nil(t, out)
+}
+
+func stubConverterPDF(fontName string) []byte {
+	const stream = "BT /F1 10 Tf 10 10 Td (text) Tj ET\n"
+	objects := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+		"<< /Type /Font /Subtype /Type3 /FontDescriptor 6 0 R /CharProcs << /test 5 0 R >> >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%sendstream", len(stream), stream),
+		"<< /Type /FontDescriptor /FontName /AAAAAA+" + fontName + " >>",
+	}
+	var b bytes.Buffer
+	b.WriteString("%PDF-1.7\n")
+	offsets := make([]int, 0, len(objects))
+	for i, object := range objects {
+		offsets = append(offsets, b.Len())
+		_, _ = fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, object)
+	}
+
+	xref := b.Len()
+	_, _ = fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objects)+1)
+	for _, off := range offsets {
+		_, _ = fmt.Fprintf(&b, "%010d 00000 n \n", off)
+	}
+
+	_, _ = fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objects)+1, xref)
+	return b.Bytes()
 }

@@ -88,8 +88,8 @@ func (r *Renderer) RenderHTML(ctx context.Context, html string) ([]byte, error) 
 	return r.renderHTML(ctx, html, false)
 }
 
-// RenderPreviewHTML stamps every page with a sandboxed footer that the
-// template cannot style. Preview carries its own local slot and breaker key.
+// RenderPreviewHTML stamps every page with a renderer-owned margin notice.
+// Preview carries its own local slot and breaker key.
 func (r *Renderer) RenderPreviewHTML(ctx context.Context, html string) ([]byte, error) {
 	return r.renderHTML(ctx, html, true)
 }
@@ -97,9 +97,9 @@ func (r *Renderer) RenderPreviewHTML(ctx context.Context, html string) ([]byte, 
 func (r *Renderer) renderHTML(ctx context.Context, html string, preview bool) ([]byte, error) {
 	const op = "gotenberg.Renderer.renderHTML"
 
-	slots, circuit, footer := r.slots, circuitName, footerDocument()
+	slots, circuit := r.slots, circuitName
 	if preview {
-		slots, circuit, footer = r.previewSlots, previewCircuitName, previewFooterDocument()
+		slots, circuit = r.previewSlots, previewCircuitName
 	}
 
 	if strings.TrimSpace(html) == "" {
@@ -110,7 +110,7 @@ func (r *Renderer) renderHTML(ctx context.Context, html string, preview bool) ([
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}
 
-	document := prepareDocument(html)
+	document := prepareDocument(html, preview)
 	if int64(len(document)) > r.maxBodyBytes {
 		return nil, fmt.Errorf("%s: html exceeds max body bytes %d", op, r.maxBodyBytes)
 	}
@@ -126,7 +126,7 @@ func (r *Renderer) renderHTML(ctx context.Context, html string, preview bool) ([
 	var pdf []byte
 
 	err := r.breaker.Execute(ctx, circuit, func(ctx context.Context) error {
-		body, contentType, err := r.buildMultipart(document, footer)
+		body, contentType, err := r.buildMultipart(document)
 		if err != nil {
 			return fmt.Errorf("%s: build multipart: %w", op, err)
 		}
@@ -173,6 +173,10 @@ func (r *Renderer) renderHTML(ctx context.Context, html string, preview bool) ([
 			return fmt.Errorf("%s: response is not a PDF or is incomplete", op)
 		}
 
+		if err := verifyVazirmatnPDF(payload); err != nil {
+			return fmt.Errorf("%s: %w", op, err)
+		}
+
 		pdf = payload
 
 		return nil
@@ -206,7 +210,7 @@ func hasPDFEnvelope(data []byte) bool {
 	return err == nil && offset > 0 && offset < uint64(i)
 }
 
-func (r *Renderer) buildMultipart(document, footer string) (*bytes.Buffer, string, error) {
+func (r *Renderer) buildMultipart(document string) (*bytes.Buffer, string, error) {
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 
@@ -221,11 +225,6 @@ func (r *Renderer) buildMultipart(document, footer string) (*bytes.Buffer, strin
 	}
 
 	err = writeFilePart(writer, "files", boldFontFile, "font/ttf", fonts.Bold())
-	if err != nil {
-		return nil, "", err
-	}
-
-	err = writeFilePart(writer, "files", footerFile, "text/html; charset=utf-8", []byte(footer))
 	if err != nil {
 		return nil, "", err
 	}

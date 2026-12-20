@@ -15,7 +15,9 @@ make -C deploy/infrastructure/hamravesh gotenberg-push-to-hamravesh
 ```
 
 Fonts are copied from `pkg/adapter/infrastructure/pdf/fonts` (SIL OFL 1.1) into
-the image build context before `docker build`.
+the image build context before `docker build`. BNPL also uploads the same
+Vazirmatn Regular and Bold on each request. The body, page numbers and preview
+notice use these faces. Generated PDFs with font substitution are rejected.
 
 ## Darkoob
 

@@ -7,8 +7,11 @@ Upstream base (pinned, not `latest`):
 
 `docker.arvancloud.ir/gotenberg/gotenberg:8.20.1`
 
-The image bakes Vazirmatn (SIL OFL 1.1) for footer page numbers. Body fonts are
-also uploaded with every convert request from the Go adapter.
+The Go adapter uploads Vazirmatn Regular and Bold (SIL OFL 1.1) on every
+request. Chromium uses those same faces for the body, page numbers, and
+preview notice. BNPL rejects PDFs that use any other font instead of
+silently accepting fallback glyphs. The image still includes the offline
+fonts.
 
 ## Build and run
 
@@ -67,5 +70,5 @@ No Envoy / public route is published for Gotenberg. It joins `bnpl-net` only.
 | --- | --- |
 | BNPL fails at startup on Gotenberg config | Set `PDF_RENDERER_PROVIDER=gotenberg` and an absolute `PDF_GOTENBERG_BASE_URL` origin without path; or use `PDF_RENDERER_PROVIDER=noop` in development |
 | Convert returns non-PDF / 503 | `docker compose ... logs gotenberg`; resource limits; concurrent load |
-| Persian glyphs missing | Rebuild image (`make image`) so Vazirmatn is present; adapter also uploads fonts |
+| PDF font validation fails | Make sure the pinned image is in use, and remove characters that the bundled Vazirmatn faces cannot render. Template code must not set its own font family or page margin boxes. |
 | External CSS/images fail convert | Expected — CSP + local-asset allow list + `failOnResourceLoadingFailed` |

@@ -16,7 +16,7 @@ const contentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; " 
 const (
 	regularFontFile = "Vazirmatn-Regular.ttf"
 	boldFontFile    = "Vazirmatn-Bold.ttf"
-	footerFile      = "footer.html"
+	previewNotice   = "پیش‌نمایش آزمایشی؛ فاقد اعتبار حقوقی / PREVIEW ONLY - NOT FOR SIGNING"
 )
 
 var (
@@ -24,19 +24,25 @@ var (
 	htmlOpenPattern = regexp.MustCompile(`(?is)<html(\s[^>]*)?>`)
 )
 
-// baseStyle gives documents A4 pages, Vazirmatn via uploaded sibling fonts, and
-// table behavior that keeps long tables readable across pages. Template styles
-// come later and may override these defaults.
-func baseStyle() string {
+// baseStyle uses document-local faces for body and Chromium page margin boxes.
+// A separately rendered footer cannot use the uploaded font faces.
+func baseStyle(preview bool) string {
 	var b strings.Builder
 
 	b.WriteString("@font-face{font-family:'" + fonts.FamilyName + "';font-weight:400;font-style:normal;")
 	b.WriteString("src:url('" + regularFontFile + "') format('truetype');}")
 	b.WriteString("@font-face{font-family:'" + fonts.FamilyName + "';font-weight:700;font-style:normal;")
 	b.WriteString("src:url('" + boldFontFile + "') format('truetype');}")
-	b.WriteString("@page{size:A4;margin:18mm 16mm 22mm 16mm;}")
-	b.WriteString("html,body{font-family:'" + fonts.FamilyName + "',sans-serif;")
-	b.WriteString("-webkit-print-color-adjust:exact;print-color-adjust:exact;}")
+	b.WriteString("@page{size:A4;margin:18mm 16mm 22mm 16mm;")
+	b.WriteString("@bottom-center{content:")
+	if preview {
+		b.WriteString("'" + previewNotice + " | ' ")
+	}
+
+	b.WriteString("counter(page) ' / ' counter(pages);font-family:'" + fonts.FamilyName + "';")
+	b.WriteString("font-weight:400;font-size:10px;color:#555;direction:ltr;}}")
+	b.WriteString("*,*::before,*::after,*::marker{font-family:'" + fonts.FamilyName + "' !important;}")
+	b.WriteString("html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}")
 	b.WriteString("table{border-collapse:collapse;width:100%;}")
 	b.WriteString("thead{display:table-header-group;}")
 	b.WriteString("tfoot{display:table-footer-group;}")
@@ -46,9 +52,9 @@ func baseStyle() string {
 }
 
 // prepareDocument injects the security policy and base style into html.
-func prepareDocument(html string) string {
+func prepareDocument(html string, preview bool) string {
 	injection := `<meta http-equiv="Content-Security-Policy" content="` + contentSecurityPolicy + `">` +
-		`<meta charset="utf-8"><style>` + baseStyle() + `</style>`
+		`<meta charset="utf-8"><style>` + baseStyle(preview) + `</style>`
 
 	if loc := headOpenPattern.FindStringIndex(html); loc != nil {
 		return html[:loc[1]] + injection + html[loc[1]:]
@@ -60,21 +66,4 @@ func prepareDocument(html string) string {
 
 	return "<!doctype html><html lang=\"fa\" dir=\"rtl\"><head>" + injection +
 		"</head><body>" + html + "</body></html>"
-}
-
-// footerDocument is a minimal RTL footer with page numbers. It relies on the
-// Vazirmatn font installed in the Gotenberg image because footer contexts cannot
-// load uploaded sibling assets.
-func footerDocument() string {
-	return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">` +
-		`<style>body{font-family:'` + fonts.FamilyName + `',sans-serif;font-size:10px;` +
-		`width:100%;text-align:center;color:#555;margin:0;padding:0 16px;}` +
-		`</style></head><body>` +
-		`<span class="pageNumber"></span> / <span class="totalPages"></span>` +
-		`</body></html>`
-}
-
-func previewFooterDocument() string {
-	const notice = `<strong>پیش‌نمایش آزمایشی؛ فاقد اعتبار حقوقی / PREVIEW ONLY - NOT FOR SIGNING</strong><br>`
-	return strings.Replace(footerDocument(), `<span class="pageNumber">`, notice+`<span class="pageNumber">`, 1)
 }

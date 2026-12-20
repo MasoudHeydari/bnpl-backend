@@ -132,8 +132,7 @@ func assertPersianPDFQuality(t *testing.T, name string, data []byte) {
 	if _, err := exec.LookPath("pdffonts"); err == nil {
 		out, err := exec.Command("pdffonts", pdfPath).CombinedOutput()
 		require.NoError(t, err, string(out))
-		require.Contains(t, strings.ToLower(string(out)), "vazirmatn")
-		require.Contains(t, string(out), "yes")
+		requireOnlyVazirmatnFonts(t, string(out))
 	}
 
 	if _, err := exec.LookPath("pdftoppm"); err == nil {
@@ -160,6 +159,14 @@ func TestGotenbergIntegration_PreviewCarriesNoticeOnEveryPage(t *testing.T) {
 
 	pdf, err := r.RenderPreviewHTML(t.Context(), persianSampleHTML("پیش‌نمایش آزمایشی", 12, 45))
 	require.NoError(t, err)
+	if fontTool, err := exec.LookPath("pdffonts"); err == nil {
+		fontCommand := exec.CommandContext(t.Context(), fontTool, "-")
+		fontCommand.Stdin = bytes.NewReader(pdf)
+		fonts, err := fontCommand.CombinedOutput()
+		require.NoError(t, err, string(fonts))
+		requireOnlyVazirmatnFonts(t, string(fonts))
+	}
+
 	cmd := exec.CommandContext(t.Context(), tool, "-layout", "-", "-")
 	cmd.Stdin = bytes.NewReader(pdf)
 	out, err := cmd.CombinedOutput()
@@ -172,6 +179,20 @@ func TestGotenbergIntegration_PreviewCarriesNoticeOnEveryPage(t *testing.T) {
 		}
 		count++
 		require.Contains(t, page, "NOT FOR SIGNING")
+		require.Regexp(t, `[0-9]+\s*/\s*[0-9]+`, page)
 	}
 	require.GreaterOrEqual(t, count, 2)
+}
+
+func requireOnlyVazirmatnFonts(t *testing.T, table string) {
+	t.Helper()
+
+	lines := strings.Split(strings.TrimSpace(table), "\n")
+	require.Greater(t, len(lines), 2)
+	for _, row := range lines[2:] {
+		fields := strings.Fields(row)
+		require.GreaterOrEqual(t, len(fields), 6, row)
+		require.Regexp(t, `^(?:[A-Z]{6}\+)?Vazirmatn-(?:Regular|Bold)$`, fields[0], row)
+		require.Equal(t, "yes", fields[len(fields)-5], row)
+	}
 }

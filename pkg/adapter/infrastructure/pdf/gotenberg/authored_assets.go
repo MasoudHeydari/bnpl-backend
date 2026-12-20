@@ -13,6 +13,8 @@ import (
 var (
 	errUnsupportedDocumentAsset = errors.New("external or unsupported document asset")
 	assetCSS                    = regexp.MustCompile(`(?i)@import|url[[:space:]]*\(`)
+	reservedCSS                 = regexp.MustCompile(`(?i)@(?:page|font-face)\b|(?:^|[;{])[[:space:]]*font(?:-family)?[[:space:]]*:`)
+	cssComment                  = regexp.MustCompile(`(?s)/\*.*?\*/`)
 )
 
 // validateAuthoredAssets rejects references to resources not uploaded by BNPL
@@ -30,7 +32,7 @@ func validateAuthoredAssets(source string) error {
 			return errUnsupportedDocumentAsset
 
 		case html.TextToken:
-			if inStyle && assetCSS.Match(z.Text()) {
+			if inStyle && !validAuthoredCSS(string(z.Text())) {
 				return errUnsupportedDocumentAsset
 			}
 
@@ -67,9 +69,9 @@ func validateAuthoredAssets(source string) error {
 func validAuthoredAttr(tag, key, value string) bool {
 	switch key {
 	case "style":
-		return !assetCSS.MatchString(value)
+		return validAuthoredCSS(value)
 
-	case "http-equiv", "srcset", "poster", "background":
+	case "face", "font-family", "http-equiv", "srcset", "poster", "background":
 		return false
 
 	case "href", "xlink:href":
@@ -97,4 +99,11 @@ func validAuthoredAttr(tag, key, value string) bool {
 	}
 
 	return true
+}
+
+// Keep page margin rules (including the preview notice) and typeface selection
+// under the BNPL renderer. Escaped CSS is not supported in authored templates.
+func validAuthoredCSS(value string) bool {
+	canonical := cssComment.ReplaceAllString(value, "")
+	return !strings.Contains(canonical, "\\") && !assetCSS.MatchString(canonical) && !reservedCSS.MatchString(canonical)
 }
