@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"time"
 )
 
@@ -64,20 +65,11 @@ func (a Agreement) RequirePointCommercialTerms(check PointCommercialCheck) (Merc
 		return MerchantAgreementCommercialRow{}, fmt.Errorf("%s: %w: %w", op, ErrPointTermsNotCovered, err)
 	}
 
-	p, plan, channel, current := check.Point, check.PlanGrant, check.ChannelGrant, check.Current
-	if a.GoverningSince == nil || !a.IsEffectiveAt(check.At) ||
-		plan.MerchantProfileID != p.MerchantProfileID || plan.AcceptancePointID != p.ID ||
-		channel.MerchantProfileID != p.MerchantProfileID || channel.AcceptancePointID != p.ID ||
-		current.AcceptancePointID != p.ID || !plan.Status.IsApproved() || !channel.Status.IsApproved() ||
-		!check.Plan.IsPublished() || plan.PlanVersionID.IsZero() || plan.PlanVersionID != check.Plan.ID {
+	if a.GoverningSince == nil || !a.IsEffectiveAt(check.At) || !check.hasExactPointTerms() {
 		return MerchantAgreementCommercialRow{}, ErrPointTermsNotCovered
 	}
 
-	if channel.Channel != PaymentLinkPurchaseChannel ||
-		current.CommissionPolicy.ID == "" || current.CommissionPolicy.Version == "" ||
-		current.SettlementPolicy.ID == "" || current.SettlementPolicy.Version == "" {
-		return MerchantAgreementCommercialRow{}, ErrPointTermsNotCovered
-	}
+	channel, current := check.ChannelGrant, check.Current
 
 	var accepted MerchantAgreementTerms
 	err = json.Unmarshal(a.TermsSnapshot, &accepted)
@@ -111,4 +103,62 @@ func (a Agreement) RequirePointCommercialTerms(check PointCommercialCheck) (Merc
 	}
 
 	return MerchantAgreementCommercialRow{}, ErrPointTermsNotCovered
+}
+
+// FreezePointAnnexTerms builds non-governing draft terms from the exact
+// approved plan and point-scoped policy observations. The point owner and
+// effective Master are verified before freezing; this does not issue a PDF,
+// create consent, or authorize checkout or settlement.
+func (a Agreement) FreezePointAnnexTerms(
+	check PointCommercialCheck, plan FinancingPlan,
+) (MerchantAgreementTerms, error) {
+	const op = "model.Agreement.FreezePointAnnexTerms"
+
+	if a.Status != DraftAgreementStatus || a.DocumentStorageKey != "" || a.DocumentSHA256 != "" ||
+		a.GoverningSince != nil || a.SupersededAt != nil || !check.hasExactPointTerms() ||
+		check.Point.Status != PendingReadinessAcceptancePointStatus ||
+		plan.ID != check.Plan.PlanID || plan.CurrentVersion != check.Plan.Version ||
+		plan.Status != ActiveFinancingPlanStatus {
+		return MerchantAgreementTerms{}, ErrPointTermsNotCovered
+	}
+
+	if err := a.ValidateAnnexAuthorityAt(check.Point, check.Master, check.At); err != nil {
+		return MerchantAgreementTerms{}, fmt.Errorf("%s: %w: %w", op, ErrPointTermsNotCovered, err)
+	}
+
+	schedule, err := check.Plan.Schedule()
+	if err != nil {
+		return MerchantAgreementTerms{}, fmt.Errorf("%s: load published plan schedule: %w", op, err)
+	}
+
+	current := check.Current
+	terms := MerchantAgreementTerms{
+		Schema: AgreementSnapshotVersion, Currency: current.Currency,
+		Rows: []MerchantAgreementCommercialRow{{
+			PlanID: plan.ID, PlanVersionID: check.Plan.ID, PlanVersion: check.Plan.Version, PlanCode: plan.Code,
+			InstallmentCount: check.Plan.InstallmentCount, InitialPaymentRequired: check.Plan.InitialPaymentRequired,
+			Schedule: schedule, Channel: PaymentLinkPurchaseChannel,
+			CommissionAtIssueBPS: current.CommissionBPS,
+			CommissionMinBPS:     current.CommissionBPS, CommissionMaxBPS: current.CommissionBPS,
+			CommissionPolicy: current.CommissionPolicy, SettlementPolicy: current.SettlementPolicy,
+			SettlementSchedule: slices.Clone(current.SettlementSchedule),
+		}},
+	}
+	if err := terms.Validate(); err != nil {
+		return MerchantAgreementTerms{}, fmt.Errorf("%s: validate exact point terms: %w", op, err)
+	}
+
+	return terms, nil
+}
+
+func (check PointCommercialCheck) hasExactPointTerms() bool {
+	p, plan, channel, current := check.Point, check.PlanGrant, check.ChannelGrant, check.Current
+	return !p.ID.IsZero() && !p.MerchantProfileID.IsZero() &&
+		plan.MerchantProfileID == p.MerchantProfileID && plan.AcceptancePointID == p.ID &&
+		channel.MerchantProfileID == p.MerchantProfileID && channel.AcceptancePointID == p.ID &&
+		current.AcceptancePointID == p.ID && plan.Status.IsApproved() && channel.Status.IsApproved() &&
+		check.Plan.IsPublished() && !plan.PlanVersionID.IsZero() && plan.PlanVersionID == check.Plan.ID &&
+		channel.Channel == PaymentLinkPurchaseChannel &&
+		current.CommissionPolicy.ID != "" && current.CommissionPolicy.Version != "" &&
+		current.SettlementPolicy.ID != "" && current.SettlementPolicy.Version != ""
 }

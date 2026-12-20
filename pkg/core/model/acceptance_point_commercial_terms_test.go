@@ -92,6 +92,32 @@ func TestPointCommercialTermsAreExactAndBounded(t *testing.T) {
 		verifyPointOfferFreeze(t, annex, check)
 	})
 
+	t.Run("draft freezes exact point terms without granting authority", func(t *testing.T) {
+		draft := annex
+		draft.Status, draft.GoverningSince, draft.TermsSnapshot = DraftAgreementStatus, nil, nil
+		input := check
+		input.Point.Status = PendingReadinessAcceptancePointStatus
+		input.Current.SettlementSchedule = append([]AgreementSettlementTerm(nil), check.Current.SettlementSchedule...)
+		currentPlan := FinancingPlan{ID: plan.PlanID, Code: row.PlanCode, Status: ActiveFinancingPlanStatus, CurrentVersion: plan.Version}
+		frozen, err := draft.FreezePointAnnexTerms(input, currentPlan)
+		require.NoError(t, err)
+		require.Equal(t, input.Current.CommissionBPS, frozen.Rows[0].CommissionMinBPS)
+		require.Equal(t, input.Current.CommissionBPS, frozen.Rows[0].CommissionMaxBPS)
+		require.Equal(t, input.Current.SettlementPolicy, frozen.Rows[0].SettlementPolicy)
+		input.Current.SettlementSchedule[0].DayOfMonth++
+		require.Equal(t, settlement, frozen.Rows[0].SettlementSchedule)
+		_, err = draft.RequirePointCommercialTerms(input)
+		require.ErrorIs(t, err, ErrPointTermsNotCovered)
+
+		input.Point.Status = SuspendedAcceptancePointStatus
+		_, err = draft.FreezePointAnnexTerms(input, currentPlan)
+		require.ErrorIs(t, err, ErrPointTermsNotCovered)
+		input.Point.Status = PendingReadinessAcceptancePointStatus
+		currentPlan.CurrentVersion++
+		_, err = draft.FreezePointAnnexTerms(input, currentPlan)
+		require.ErrorIs(t, err, ErrPointTermsNotCovered)
+	})
+
 	annex.Status = DraftAgreementStatus
 	_, err = annex.RequirePointCommercialTerms(check)
 	require.ErrorIs(t, err, ErrPointTermsNotCovered)
