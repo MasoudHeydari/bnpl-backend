@@ -137,7 +137,7 @@ func (uc *UseCase) readPointCommitmentProgressTx(
 	}
 
 	if allocation.CreditKind != input.Kind {
-		return PointCommitmentProgress{}, cerr.NewPublic(cerr.CodeIdempotencyConflict, "error.idempotency_conflict", nil, cerr.Details{})
+		return PointCommitmentProgress{}, paymentLinkCheckoutConflictError(fmt.Errorf("%s: credit kind differs from recorded checkout", op))
 	}
 
 	decisionsQ := uc.decisionRepo.Tx(tx)
