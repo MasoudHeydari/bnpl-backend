@@ -41,12 +41,15 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 
 ## Contracts that are not established
 
-- The vendored `proto/parstis/merchant/reference/v1` exposes Merchant and
-  Outlet RPCs, not a Sales Channel contract. Do not infer channel identifiers,
-  owner, initial eligibility (natural person, complete registration, no
-  physical Outlet) or destination revision from Outlet facts. Agree separately
-  on paging, revocation, material-change semantics, version/freshness and the
-  least-privilege workload access. Do not claim that Fake responses prove these.
+- The vendored `proto/parstis/merchant/reference/v1` now defines
+  `GetSalesChannel` and `ListSalesChannels`. The BNPL adapter checks the
+  scoped Merchant and channel, exact destination identity, and source
+  observation. The definition and fake responses do not establish rollout
+  or workload access. Missing channel or registration facts must never be
+  inferred from an Outlet. The Development connection check returned an
+  active Merchant from `GetMerchant`, `Unavailable` from
+  `ListSalesChannels` and `PermissionDenied` from `ListOutlets`. These
+  checks are separate from the public Merchant registration HTTP flow.
 - Freeze the legal acceptance evidence and authorized actor semantics before
   enabling acceptance without the legacy formal signing path.
 - The current Financial Core settlement contract is documented in
@@ -73,8 +76,9 @@ All stored bindings start in `pending_readiness` and Runtime can only SELECT and
 INSERT; it cannot mutate attribution, activate a point or delete the original
 observation. The current local status is derived from the latest immutable
 participation event. Repository reads require the exact merchant profile and point.
-No public route, live provider, activation, checkout or Financial Core call
-is wired for these new scopes. An upstream ACTIVE channel is not a BNPL participation status.
+Development can bind a pending point through its authorized onboarding
+command. No point activation, live checkout or Financial Core call is wired
+for this new scope. An upstream ACTIVE channel is not a BNPL participation status.
 
 The DB change updates the canonical **pre-release** schema and all matching
 repository fingerprints. It is additive and does not run against existing
@@ -280,6 +284,24 @@ can call `POST /api/v1/admin/merchant/onboarding-points/bind` with
 sealed destination and binds it under the existing Merchant profile lock.
 The result is `pending_readiness`, never active. A replay returns the
 original point. No Outlet, terms approval, agreement or settlement is created.
+
+## Remaining end-to-end gates
+
+1. Verify the Merchant workload can read an exact, current channel and the
+   explicit initial-registration facts. Verify the Gateway resolves the
+   selected workspace rather than accepting it from the browser.
+2. Define authoritative acceptance for the V1 contracting representative and
+   persist exact legal evidence for the Master and Annex separately. A draft
+   terms snapshot freezes the exact point policy and approved plan version;
+   it is not an issued Annex. The schema still rejects governing V1 artifacts.
+3. Add point-specific admission, immutable Decision/Contract attribution and
+   Financial Core settlement-destination readiness before a point session can
+   originate. Do not remove the pending gates, infer readiness from ACTIVE,
+   invent an Outlet, or re-evaluate historical POS settlement.
+4. Exercise an actual social-only Merchant with no Outlet from draft through
+   PDF and consent, then an exact Payment Link, Checkout, Financial Core
+   execution and reconciliation. A successful isolated fixture proves only
+   the BNPL path reached by that fixture.
 
 ## Operator tools and observability
 
