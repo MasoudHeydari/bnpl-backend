@@ -1,5 +1,5 @@
--- Development only. The entrypoint selects all public requests (*), one path, or off.
-local body_log_path = "__DPAY_DEV_LOG_BODY_PATH__"
+-- Development-only switch for the entire public HTTP listener.
+local body_logging_enabled = "__DPAY_DEV_LOG_BODIES__" == "true"
 local body_log_limit = 4096
 local body_log_namespace = "bnpl.dev_body_log"
 
@@ -83,10 +83,6 @@ local function capture_log_body(handle, headers, field)
   end
 end
 
-local function body_logging_enabled()
-  return body_log_path == "*" or string.sub(body_log_path, 1, 1) == "/"
-end
-
 function envoy_on_request(handle)
   local headers = handle:headers()
   local target = headers:get(":path")
@@ -101,12 +97,7 @@ function envoy_on_request(handle)
     )
   end
 
-  if not body_logging_enabled() then
-    return
-  end
-
-  local path = string.match(target or "", "^[^?]*")
-  if body_log_path ~= "*" and path ~= body_log_path then
+  if not body_logging_enabled then
     return
   end
 
@@ -115,7 +106,7 @@ function envoy_on_request(handle)
 end
 
 function envoy_on_response(handle)
-  if not body_logging_enabled() then
+  if not body_logging_enabled then
     return
   end
 

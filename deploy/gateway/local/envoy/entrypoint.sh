@@ -15,19 +15,14 @@ for value in "$IDENTITY_ACCESS_JWT_ISSUER" "$IDENTITY_ACCESS_JWT_AUDIENCE"; do
       *[!A-Za-z0-9_.:/-]*|__*) echo 'Invalid Local JWT issuer or audience' >&2; exit 1 ;;
     esac
 done
-body_log_path="${ENVOY_DEV_LOG_BODY_PATH:-}"
-case "$body_log_path" in
-  ''|off|'*') ;;
-  /*)
-    case "$body_log_path" in
-      *[!A-Za-z0-9_./-]*|*//*) echo 'Invalid ENVOY_DEV_LOG_BODY_PATH' >&2; exit 1 ;;
-    esac
-    ;;
-  *) echo 'ENVOY_DEV_LOG_BODY_PATH must be *, off, or an absolute path' >&2; exit 1 ;;
+log_bodies="${ENVOY_DEV_LOG_BODIES:-false}"
+case "$log_bodies" in
+  true|false) ;;
+  *) echo 'ENVOY_DEV_LOG_BODIES must be true or false' >&2; exit 1 ;;
 esac
 umask 077
 sed \
-  -e "s|__DPAY_DEV_LOG_BODY_PATH__|$body_log_path|g" \
+  -e "s|__DPAY_DEV_LOG_BODIES__|$log_bodies|g" \
   -e "s|__DPAY_GATEWAY_TRUST_PROOF__|$GATEWAY_TRUST_PROOF|g" \
   -e "s|__DPAY_JWT_ISSUER__|$IDENTITY_ACCESS_JWT_ISSUER|g" \
   -e "s|__DPAY_JWT_AUDIENCE__|$IDENTITY_ACCESS_JWT_AUDIENCE|g" \

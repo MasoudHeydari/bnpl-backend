@@ -15,7 +15,7 @@ services:
       - ./certs:/etc/envoy/certs:ro
 
     environment:
-      ENVOY_DEV_LOG_BODY_PATH: "${ENVOY_DEV_LOG_BODY_PATH:-*}"
+      ENVOY_DEV_LOG_BODIES: "${ENVOY_DEV_LOG_BODIES:-true}"
       ENVOY_LOG_LEVEL: ${ENVOY_LOG_LEVEL:-info}
       GATEWAY_TRUST_PROOF: ${GATEWAY_TRUST_PROOF:?set the Local Gateway proof}
       PAYMENT_LINK_RESOLVE_PROXY_PROOF: ${PAYMENT_LINK_RESOLVE_PROXY_PROOF:?set the Local BNPL Payment Link resolve proof}

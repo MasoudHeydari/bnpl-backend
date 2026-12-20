@@ -123,12 +123,11 @@ security or replace backend session checks to make cross-site flows work.
 
 ### Development request and response bodies
 
-The Local and Hamravesh Development deployments set
-`ENVOY_DEV_LOG_BODY_PATH=*`, which covers every request on the public HTTP
-listener, including direct replies from its HTTP filters. Set an exact path
-to narrow capture or `off` to disable it. This is a Local gateway `.env`
-setting or a Hamravesh Development App environment setting. The standalone
-entrypoint and private OIDC listener do not enable capture by default.
+Body capture for the public HTTP listener is on by default in Local and
+Hamravesh Development (`ENVOY_DEV_LOG_BODIES=true`). To turn it off for the
+entire listener, set `ENVOY_DEV_LOG_BODIES=false` in the Local gateway `.env`
+or the Hamravesh Development App environment. The standalone entrypoint and
+private OIDC listener do not enable capture by default.
 
 Access records include `request_body` and `response_body`. These are UTF-8
 strings where the payload is text, and reversible base64 strings for binary,

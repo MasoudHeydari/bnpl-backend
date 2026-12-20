@@ -45,7 +45,7 @@ func TestEnvironmentManifests(t *testing.T) {
 			filters := field(hcm, "http_filters").Content
 			require.Equal(t, "bnpl.filters.http.development_body_log", field(filters[0], "name").Value)
 			bodyLua := field(field(field(filters[0], "typed_config"), "default_source_code"), "inline_string")
-			require.Contains(t, bodyLua.Value, `"__DPAY_DEV_LOG_BODY_PATH__"`)
+			require.Contains(t, bodyLua.Value, `"__DPAY_DEV_LOG_BODIES__"`)
 			require.Contains(t, bodyLua.Value, "handle:bodyChunks()")
 			require.Equal(t, "envoy.filters.http.jwt_authn", field(filters[2], "name").Value)
 			require.Len(t, field(field(filters[2], "typed_config"), "rules").Content, tc.rules)
