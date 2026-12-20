@@ -410,7 +410,7 @@ func (s stubAgreement) FindGoverningHead(context.Context, model.Agreement) (mode
 	return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
 }
 
-func (s stubAgreement) AppendMerchantMasterConsent(context.Context, model.MerchantMasterConsent) error {
+func (s stubAgreement) AppendMerchantOnboardingConsent(context.Context, model.MerchantMasterConsent) error {
 	return fmt.Errorf("stub: append merchant master consent not supported")
 }
 

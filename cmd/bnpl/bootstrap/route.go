@@ -16,6 +16,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/shortlinkrs"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 )
 
 // RegisterRoutes registers the HTTP routes for App on the owned Gin engine.
@@ -64,17 +65,21 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		a.UseCases.MerchantTerminal,
 		a.UseCases.MerchantPaymentLink,
 		routes.RegisterOptions{
-			PolicyManagement:            a.UseCases.PolicyManagement,
-			FinancingPlan:               a.UseCases.FinancingPlan,
-			BusinessPartner:             a.UseCases.BusinessPartner,
-			BusinessPartnerMembership:   a.UseCases.BusinessPartnerMembership,
-			BusinessPartnerObligation:   a.UseCases.BusinessPartnerObligation,
-			MerchantParticipation:       a.UseCases.MerchantParticipation,
-			MerchantEligibility:         a.UseCases.MerchantEligibility,
-			MerchantCommercialTerms:     a.UseCases.MerchantCommercialTerms,
-			Agreement:                   a.UseCases.Agreement,
-			MerchantAgreement:           a.UseCases.MerchantAgreement,
-			DevelopmentMasterDrafts:     developmentMasterDrafts,
+			PolicyManagement:          a.UseCases.PolicyManagement,
+			FinancingPlan:             a.UseCases.FinancingPlan,
+			BusinessPartner:           a.UseCases.BusinessPartner,
+			BusinessPartnerMembership: a.UseCases.BusinessPartnerMembership,
+			BusinessPartnerObligation: a.UseCases.BusinessPartnerObligation,
+			MerchantParticipation:     a.UseCases.MerchantParticipation,
+			MerchantEligibility:       a.UseCases.MerchantEligibility,
+			MerchantCommercialTerms:   a.UseCases.MerchantCommercialTerms,
+			Agreement:                 a.UseCases.Agreement,
+			MerchantAgreement:         a.UseCases.MerchantAgreement,
+			DevelopmentMasterDrafts:   developmentMasterDrafts,
+			DevelopmentPointAnnexSources: agreementuc.PointAnnexDraftSources{
+				Points: developmentPoints.Points, Plans: developmentPoints.Plans,
+				Policies: a.UseCases.DevelopmentPointAnnexPolicies,
+			},
 			DevelopmentOnboardingDrafts: a.UseCases.DevelopmentOnboardingDrafts,
 			DevelopmentOnboardingPoints: developmentPoints,
 			MerchantSettlement:          a.UseCases.MerchantSettlementReader,

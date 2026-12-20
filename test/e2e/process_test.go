@@ -714,7 +714,7 @@ var mutableE2ETables = []string{
 	"merchant_commission_quotes",
 	"merchant_commissions",
 	"merchant_financing_eligibilities",
-	"merchant_master_consents",
+	"merchant_onboarding_consents",
 	"merchant_onboarding_drafts",
 	"merchant_outlets",
 	"merchant_participation_requests",

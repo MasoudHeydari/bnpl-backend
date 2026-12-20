@@ -43,7 +43,7 @@ func TestRegistryMatchesInitialSchema(t *testing.T) {
 
 	require.Len(t, seen, 52)
 	require.Contains(t, seen, "guard_merchant_point_eligibility")
-	require.Contains(t, seen, "guard_merchant_master_consent")
+	require.Contains(t, seen, "guard_merchant_onboarding_consent")
 	require.Contains(t, seen, "guard_merchant_onboarding_draft")
 	require.True(t, seen["enforce_merchant_payment_link_lifecycle"])
 	copy := Registry()

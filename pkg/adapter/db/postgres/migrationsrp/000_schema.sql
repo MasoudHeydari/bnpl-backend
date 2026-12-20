@@ -1983,6 +1983,12 @@ CREATE TABLE agreements (
                     AND document_sha256 ~ '^[0-9a-f]{64}$'
                     AND document_content_type = 'application/pdf')
             ))
+        OR (agreement_type = 'acceptance_point_commercial_annex' AND generation_command_id IS NULL
+            AND governing_since IS NOT NULL AND superseded_at IS NULL AND last_decision_id IS NOT NULL
+            AND change_kind = 'initial' AND required_acceptance_count = 1
+            AND status IN ('active', 'suspended', 'expired', 'terminated')
+            AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
+            AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf')
         OR (agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL
             AND change_kind = 'initial' AND predecessor_id IS NULL
             AND governing_since IS NOT NULL AND superseded_at IS NULL AND last_decision_id IS NOT NULL
@@ -2160,7 +2166,7 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 EXECUTE FUNCTION bnpl.check_agreement_handoff();
 
 -- V1 merchant acknowledgment is independent of historical formal signing.
-CREATE TABLE merchant_master_consents (
+CREATE TABLE merchant_onboarding_consents (
     command_id uuid PRIMARY KEY CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     agreement_id uuid NOT NULL UNIQUE REFERENCES agreements (id),
     merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
@@ -2174,16 +2180,25 @@ CREATE TABLE merchant_master_consents (
     FOREIGN KEY (template_id, template_version) REFERENCES agreement_template_versions (template_id, version)
 );
 
-CREATE OR REPLACE FUNCTION bnpl.guard_merchant_master_consent() RETURNS trigger
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_onboarding_consent() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
     issued bnpl.agreements%ROWTYPE;
 BEGIN
     SELECT * INTO issued FROM bnpl.agreements WHERE id = NEW.agreement_id FOR SHARE;
-    IF NOT FOUND OR issued.agreement_type <> 'merchant_master'
+    IF NOT FOUND OR issued.agreement_type NOT IN ('merchant_master', 'acceptance_point_commercial_annex')
         OR issued.party_type <> 'merchant'
         OR issued.merchant_profile_id IS DISTINCT FROM NEW.merchant_profile_id
-        OR issued.acceptance_point_id IS NOT NULL OR issued.master_agreement_id IS NOT NULL
+        OR (issued.agreement_type = 'merchant_master'
+            AND (issued.acceptance_point_id IS NOT NULL OR issued.master_agreement_id IS NOT NULL))
+        OR (issued.agreement_type = 'acceptance_point_commercial_annex' AND NOT EXISTS (
+            SELECT 1 FROM bnpl.agreements m
+            WHERE m.id = issued.master_agreement_id AND m.merchant_profile_id = issued.merchant_profile_id
+              AND m.agreement_type = 'merchant_master' AND m.status = 'active' AND m.governing_since <= NEW.acknowledged_at
+              AND m.superseded_at IS NULL AND (m.valid_from IS NULL OR m.valid_from <= NEW.acknowledged_at)
+              AND (m.valid_to IS NULL OR m.valid_to > NEW.acknowledged_at)
+              AND m.party_snapshot = issued.party_snapshot
+        ))
         OR issued.status <> 'pending_acceptance'
         OR issued.governing_since IS NOT NULL OR issued.superseded_at IS NOT NULL
         OR issued.document_storage_key = '' OR issued.document_content_type <> 'application/pdf'
@@ -2194,13 +2209,13 @@ BEGIN
         OR NEW.acknowledged_at < issued.created_at
         OR (issued.valid_from IS NOT NULL AND NEW.acknowledged_at < issued.valid_from)
         OR (issued.valid_to IS NOT NULL AND NEW.acknowledged_at >= issued.valid_to)
-    THEN RAISE EXCEPTION 'consent requires the exact pending merchant master' USING ERRCODE = '23514'; END IF;
+    THEN RAISE EXCEPTION 'consent requires an exact pending onboarding agreement' USING ERRCODE = '23514'; END IF;
     RETURN NEW;
 END;
 $body$;
 
-CREATE TRIGGER guard_merchant_master_consent BEFORE INSERT ON merchant_master_consents
-FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_master_consent();
+CREATE TRIGGER guard_merchant_onboarding_consent BEFORE INSERT ON merchant_onboarding_consents
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_onboarding_consent();
 
 -- Multi-signer acceptances: one row per authorized signer on an agreement.
 CREATE TABLE agreement_acceptances (
@@ -2304,7 +2319,8 @@ BEGIN
     END IF;
 
     IF NEW.agreement_type = 'acceptance_point_commercial_annex'
-       AND (NEW.document_storage_key IS DISTINCT FROM OLD.document_storage_key OR NEW.status = 'pending_acceptance') THEN
+       AND (NEW.document_storage_key IS DISTINCT FROM OLD.document_storage_key OR NEW.status = 'pending_acceptance'
+            OR (NEW.status = 'active' AND OLD.status = 'pending_acceptance')) THEN
         IF jsonb_typeof(NEW.terms_snapshot->'merchant_terms') IS DISTINCT FROM 'array'
            OR jsonb_array_length(NEW.terms_snapshot->'merchant_terms') <> 1
            OR NEW.terms_snapshot #>> '{merchant_terms,0,purchase_channel}' IS DISTINCT FROM 'payment_link'
@@ -2354,9 +2370,9 @@ BEGIN
     END IF;
 
     IF OLD.status <> NEW.status AND NEW.status = 'active' THEN
-        IF NEW.agreement_type = 'merchant_master' THEN
+        IF NEW.agreement_type IN ('merchant_master', 'acceptance_point_commercial_annex') THEN
             IF NOT EXISTS (
-                SELECT 1 FROM bnpl.merchant_master_consents c
+                SELECT 1 FROM bnpl.merchant_onboarding_consents c
                 JOIN bnpl.decisions d ON d.id = NEW.last_decision_id
                 WHERE c.agreement_id = NEW.id AND c.merchant_profile_id = NEW.merchant_profile_id
                   AND c.template_id = NEW.template_id AND c.template_version = NEW.template_version
@@ -2366,7 +2382,7 @@ BEGIN
                   AND d.outcome = 'approved' AND d.actor_type = 'admin' AND d.actor_id <> c.actor_subject_id
                   AND d.decided_at = NEW.updated_at AND 'AGREEMENT_ACTIVATED' = ANY(d.reason_codes)
             ) THEN
-                RAISE EXCEPTION 'master activation requires verified consent and an independent decision' USING ERRCODE = '23514';
+                RAISE EXCEPTION 'V1 activation requires verified consent and an independent decision' USING ERRCODE = '23514';
             END IF;
         ELSIF (
             SELECT count(*) FROM bnpl.agreement_acceptances a
@@ -6235,9 +6251,9 @@ GRANT UPDATE (
 ) ON bnpl.agreements TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.agreement_acceptances TO bnpl;
-GRANT SELECT, INSERT ON bnpl.merchant_master_consents TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_onboarding_consents TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record (), bnpl.guard_agreement_acceptance_insert (), bnpl.guard_merchant_master_consent () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record (), bnpl.guard_agreement_acceptance_insert (), bnpl.guard_merchant_onboarding_consent () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_reference_versions TO bnpl;
 GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint, reference_version, reference_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;

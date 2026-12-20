@@ -17,6 +17,8 @@ import (
 
 const masterConsentOperation = "agreement.merchant_master.acknowledge"
 
+const pointAnnexConsentOperation = "agreement.point_annex.acknowledge.v1"
+
 type masterConsentIntent struct {
 	Merchant model.ExternalMerchantID
 	Profile  model.MerchantProfileID
@@ -35,7 +37,39 @@ func (a *MerchantAccess) RecordMerchantMasterConsent(
 	commandID uuid.UUID,
 	ack model.PointTermsAcknowledgment,
 ) (model.MerchantMasterConsent, error) {
-	const op = "agreementuc.MerchantAccess.RecordMerchantMasterConsent"
+	return a.recordOnboardingConsent(ctx, merchantID, nil, commandID, ack, model.MerchantMasterAgreementType, masterConsentOperation)
+}
+
+// RecordPointAnnexConsent binds consent to one point and its effective Master.
+func (a *MerchantAccess) RecordPointAnnexConsent(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	points repo.MerchantAcceptancePoint,
+	commandID uuid.UUID,
+	ack model.PointTermsAcknowledgment,
+) (model.MerchantOnboardingConsent, error) {
+	const op = "agreementuc.MerchantAccess.RecordPointAnnexConsent"
+	if a.uc.environment != model.DevelopmentRuntimeEnvironment && a.uc.environment != model.TestRuntimeEnvironment {
+		return model.MerchantOnboardingConsent{}, cerr.ResourceNotFound(fmt.Errorf("%s: not enabled", op))
+	}
+
+	if points == nil {
+		return model.MerchantOnboardingConsent{}, cerr.InternalError(fmt.Errorf("%s: point repository required", op))
+	}
+
+	return a.recordOnboardingConsent(ctx, merchantID, points, commandID, ack, model.AcceptancePointCommercialAnnexAgreementType, pointAnnexConsentOperation)
+}
+
+func (a *MerchantAccess) recordOnboardingConsent(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	points repo.MerchantAcceptancePoint,
+	commandID uuid.UUID,
+	ack model.PointTermsAcknowledgment,
+	kind model.AgreementType,
+	operation string,
+) (model.MerchantOnboardingConsent, error) {
+	const op = "agreementuc.MerchantAccess.recordOnboardingConsent"
 
 	if err := authorizeMerchantWorkspace(ctx, merchantID, permission.AgreementsAcceptMerchant); err != nil {
 		return model.MerchantMasterConsent{}, err
@@ -71,10 +105,10 @@ func (a *MerchantAccess) RecordMerchantMasterConsent(
 		return lookupErr
 	})
 	if err != nil {
-		return model.MerchantMasterConsent{}, fmt.Errorf("%s: load issued master: %w", op, err)
+		return model.MerchantMasterConsent{}, fmt.Errorf("%s: load issued onboarding agreement: %w", op, err)
 	}
 
-	if issued.AgreementType != model.MerchantMasterAgreementType || !merchantPointConsentScope(issued, profile) {
+	if issued.AgreementType != kind || !merchantPointConsentScope(issued, profile) {
 		return model.MerchantMasterConsent{}, cerr.ResourceNotFound(model.ErrPointTermsConsentRequired)
 	}
 
@@ -84,14 +118,19 @@ func (a *MerchantAccess) RecordMerchantMasterConsent(
 	}
 
 	saved, found, err := commandreceipt.Read[model.MerchantMasterConsent](
-		ctx, a.pool, receipts, commandID, masterConsentOperation, intent,
+		ctx, a.pool, receipts, commandID, operation, intent,
 	)
 	if err != nil || found {
 		return saved, err
 	}
 
-	if _, err := issued.PreparePointTermsConsent(ack, profile, auth.SubjectID, a.uc.clock.Now(), nil, nil); err != nil {
-		return model.MerchantMasterConsent{}, pointConsentError(err)
+	if kind == model.MerchantMasterAgreementType {
+		if _, err := issued.PreparePointTermsConsent(ack, profile, auth.SubjectID, a.uc.clock.Now(), nil, nil); err != nil {
+			return model.MerchantMasterConsent{}, pointConsentError(err)
+		}
+	} else if ack.TemplateID != issued.TemplateID || ack.TemplateVersion != issued.TemplateVersion ||
+		ack.DocumentSHA256 != issued.DocumentSHA256 || issued.Status != model.PendingAcceptanceAgreementStatus {
+		return model.MerchantOnboardingConsent{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}
 
 	if _, err := a.uc.readIssuedDocument(ctx, op, issued); err != nil {
@@ -99,36 +138,40 @@ func (a *MerchantAccess) RecordMerchantMasterConsent(
 	}
 
 	merchantVersion, err := a.uc.generationSource.RevalidateMerchantLegalEvidence(
-		ctx, GenerateInput{AgreementType: model.MerchantMasterAgreementType, MerchantProfileID: &profile}, frozen,
+		ctx, GenerateInput{AgreementType: kind, MerchantProfileID: &profile}, frozen,
 	)
 	if err != nil {
 		return model.MerchantMasterConsent{}, err
 	}
 
 	result, _, err := commandreceipt.RunInPool(
-		ctx, a.pool, receipts, commandID, masterConsentOperation, intent,
+		ctx, a.pool, receipts, commandID, operation, intent,
 		func(ctx context.Context, tx repo.Tx) (model.MerchantMasterConsent, error) {
 			if err := a.uc.generationSource.RequireCurrentMerchantIssuance(ctx, tx, profile, frozen, merchantVersion); err != nil {
 				return model.MerchantMasterConsent{}, err
 			}
 
 			q := a.uc.agreements.Tx(tx)
-			draft, err := a.PreparePointTermsConsentTx(ctx, tx, nil, merchantID, ack)
+			draft, err := a.PreparePointTermsConsentTx(ctx, tx, points, merchantID, ack)
 			if err != nil {
 				return model.MerchantMasterConsent{}, err
 			}
 
-			if draft.MerchantProfileID != profile || !draft.AcceptancePointID.IsZero() || !draft.MasterAgreementID.IsZero() {
+			if draft.MerchantProfileID != profile ||
+				(kind == model.MerchantMasterAgreementType && (!draft.AcceptancePointID.IsZero() || !draft.MasterAgreementID.IsZero())) ||
+				(kind == model.AcceptancePointCommercialAnnexAgreementType &&
+					(draft.AcceptancePointID != *issued.AcceptancePointID || draft.MasterAgreementID != *issued.MasterAgreementID)) {
 				return model.MerchantMasterConsent{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
 			}
 
 			receipt := model.MerchantMasterConsent{
 				CommandID: commandID, Agreement: draft.Agreement, MerchantProfileID: draft.MerchantProfileID,
+				AcceptancePointID: draft.AcceptancePointID, MasterAgreementID: draft.MasterAgreementID,
 				Actor: draft.Actor, Tenant: auth.TenantID, Context: auth.ContextID,
 				AcknowledgedAt: draft.AcknowledgedAt.Truncate(time.Microsecond),
 			}
 
-			if err := q.AppendMerchantMasterConsent(ctx, receipt); err != nil {
+			if err := q.AppendMerchantOnboardingConsent(ctx, receipt); err != nil {
 				return model.MerchantMasterConsent{}, err
 			}
 

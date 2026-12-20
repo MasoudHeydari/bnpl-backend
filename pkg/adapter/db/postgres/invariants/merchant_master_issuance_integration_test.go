@@ -191,7 +191,7 @@ func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
 	insertConsent := func(profile model.MerchantProfileID, digest string, actor model.SubjectID) error {
 		_, err := f.runtime.Pool.Exec(
 			f.ctx,
-			`INSERT INTO merchant_master_consents (command_id,agreement_id,merchant_profile_id,template_id,
+			`INSERT INTO merchant_onboarding_consents (command_id,agreement_id,merchant_profile_id,template_id,
 			 template_version,document_sha256,actor_subject_id,actor_tenant_id,actor_context_id,acknowledged_at)
 			 VALUES (gen_random_uuid(),$1,$2,$3,1,$4,$5,gen_random_uuid(),gen_random_uuid(),now())`,
 			issued.ID, profile, templateID, digest, actor,
@@ -202,12 +202,12 @@ func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
 	requireConstraint(t, insertConsent(owner.ID, strings.Repeat("b", 64), contractingSubject), "23514", "")
 	requireConstraint(t, insertConsent(owner.ID, issued.DocumentSHA256, model.SubjectID(uuid.New())), "23514", "")
 	require.NoError(t, insertConsent(owner.ID, issued.DocumentSHA256, contractingSubject))
-	requireConstraint(t, insertConsent(owner.ID, issued.DocumentSHA256, contractingSubject), "23505", "merchant_master_consents_agreement_id_key")
+	requireConstraint(t, insertConsent(owner.ID, issued.DocumentSHA256, contractingSubject), "23505", "merchant_onboarding_consents_agreement_id_key")
 
 	for _, statement := range []string{
-		"UPDATE merchant_master_consents SET document_sha256 = repeat('b',64)",
-		"DELETE FROM merchant_master_consents",
-		"TRUNCATE merchant_master_consents",
+		"UPDATE merchant_onboarding_consents SET document_sha256 = repeat('b',64)",
+		"DELETE FROM merchant_onboarding_consents",
+		"TRUNCATE merchant_onboarding_consents",
 	} {
 		_, err := f.runtime.Pool.Exec(f.ctx, statement)
 		requireConstraint(t, err, "42501", "")
@@ -290,6 +290,42 @@ func testPointAnnexIssuanceEvidence(t *testing.T, f *securityFixture, owner mode
 	requireConstraint(t, err, "23514", "")
 	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET terms_snapshot='{}' WHERE id=$1", annex)
 	requireConstraint(t, err, "23514", "")
+
+	var signer uuid.UUID
+	err = f.runtime.Pool.QueryRow(f.ctx, `
+		SELECT (party_snapshot #>> '{counterparty,merchant_legal,subject_id}')::uuid FROM agreements WHERE id=$1`,
+		annex,
+	).Scan(&signer)
+	require.NoError(t, err)
+	consent := func(actor uuid.UUID) error {
+		_, err := f.runtime.Pool.Exec(f.ctx, `
+			INSERT INTO merchant_onboarding_consents (command_id,agreement_id,merchant_profile_id,template_id,
+			 template_version,document_sha256,actor_subject_id,actor_tenant_id,actor_context_id,acknowledged_at)
+			 VALUES (gen_random_uuid(),$1,$2,$3,1,repeat('a',64),$4,gen_random_uuid(),gen_random_uuid(),now())`,
+			annex,
+			owner.ID,
+			templateID,
+			actor,
+		)
+		return err
+	}
+	requireConstraint(t, consent(uuid.New()), "23514", "")
+	require.NoError(t, consent(signer))
+
+	activate := func(actor uuid.UUID) error {
+		_, err := f.runtime.Pool.Exec(f.ctx, `
+			WITH d AS (
+			  INSERT INTO decisions (type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,
+			    jurisdiction,actor_type,actor_id,decided_at)
+			  VALUES ('eligibility','agreement',$1,'approved',ARRAY['AGREEMENT_ACTIVATED'],'agreement','v1',
+			    'IR','admin',$2,now()) RETURNING id, decided_at
+			)
+			UPDATE agreements SET status='active',last_decision_id=d.id,governing_since=d.decided_at,updated_at=d.decided_at
+			FROM d WHERE agreements.id=$1`, annex, actor)
+		return err
+	}
+	requireConstraint(t, activate(signer), "23514", "")
+	require.NoError(t, activate(uuid.New()))
 }
 
 func insertMasterIssuanceDraft(t *testing.T, f *securityFixture, owner model.MerchantProfile, seal bool) model.MerchantOnboardingDraftID {

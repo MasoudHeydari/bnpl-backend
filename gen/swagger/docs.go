@@ -1020,6 +1020,709 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/admin/agreements/point-annexes": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Point Annex Development"
+                ],
+                "summary": "Reserve an exact point Annex draft (Development only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted subject",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted tenant",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted context",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:agreements:manage:any",
+                        "description": "Trusted permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Exact command intent",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.reservePointAnnexRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.pointAnnexDraftEnvelope"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/agreements/point-annexes/{id}/activate": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Point Annex Development"
+                ],
+                "summary": "Independently activate a point Annex (Development only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted subject",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted tenant",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted context",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:agreements:manage:any",
+                        "description": "Trusted permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Agreement UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Exact command intent",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.activateMasterRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.masterIssueEnvelope"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/agreements/point-annexes/{id}/issue": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Point Annex Development"
+                ],
+                "summary": "Issue the PDF for a reserved point Annex (Development only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted subject",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted tenant",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted context",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:agreements:manage:any",
+                        "description": "Trusted permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Agreement UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.masterIssueEnvelope"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/agreements/{agreement_id}": {
             "get": {
                 "security": [
@@ -33114,6 +33817,246 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/merchant/point-annexes/{id}/accept": {
+            "post": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Point Annex Development"
+                ],
+                "summary": "Acknowledge the exact point Annex (Development only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable command UUID",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted subject",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted tenant",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted context",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:agreements:accept:merchant",
+                        "description": "Trusted permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Agreement UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Exact command intent",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.acceptMasterRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/agreementrs.masterReceiptEnvelope"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/merchant/purchasechanneleligibilities": {
             "get": {
                 "security": [
@@ -38376,6 +39319,66 @@ const docTemplate = `{
                 "replayed": {
                     "type": "boolean",
                     "example": false
+                }
+            }
+        },
+        "agreementrs.pointAnnexDraftEnvelope": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/agreementrs.pointAnnexDraftResponse"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
+        "agreementrs.pointAnnexDraftResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                }
+            }
+        },
+        "agreementrs.reservePointAnnexRequest": {
+            "type": "object",
+            "required": [
+                "expected_approval_revision",
+                "master_id",
+                "merchant_profile_id",
+                "plan_id",
+                "plan_version_id",
+                "point_id",
+                "template_code"
+            ],
+            "properties": {
+                "expected_approval_revision": {
+                    "type": "integer"
+                },
+                "master_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "merchant_profile_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "point_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "template_code": {
+                    "type": "string"
                 }
             }
         },

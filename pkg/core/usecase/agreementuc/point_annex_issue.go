@@ -137,59 +137,74 @@ func (uc *UseCase) IssuePointAnnex(ctx context.Context, sources PointAnnexDraftS
 func (uc *UseCase) lockPointAnnexIssuance(
 	ctx context.Context, tx repo.Tx, sources PointAnnexDraftSources, draftID model.AgreementID,
 ) (generation, error) {
+	reservation, _, _, err := uc.lockPointAnnexEvidence(ctx, tx, sources, draftID, model.DraftAgreementStatus)
+	return reservation, err
+}
+
+func (uc *UseCase) lockPointAnnexEvidence(
+	ctx context.Context,
+	tx repo.Tx,
+	sources PointAnnexDraftSources,
+	draftID model.AgreementID,
+	expected model.AgreementStatus,
+) (generation, model.MerchantAcceptancePoint, model.Agreement, error) {
 	q := uc.agreements.Tx(tx)
 	candidate, err := q.GetByID(ctx, draftID)
 	if err != nil {
-		return generation{}, err
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, err
 	}
 
-	if !unissuedPointAnnex(candidate) {
-		return generation{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+	if !pointAnnexWithStatus(candidate, expected) {
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	profileQ := uc.merchantProfiles.Tx(tx)
 	profile, err := profileQ.LockByID(ctx, *candidate.MerchantProfileID)
 	if err != nil {
-		return generation{}, err
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, err
 	}
 
 	if !profile.Status.IsValid() || profile.Status.IsTerminal() ||
 		profile.Status == model.SuspendedMerchantStatus || profile.Status == model.DeactivatedMerchantStatus {
-		return generation{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	master, err := q.LockByID(ctx, *candidate.MasterAgreementID)
 	if err != nil {
-		return generation{}, err
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, err
 	}
 
 	draft, err := q.LockByID(ctx, draftID)
 	if err != nil {
-		return generation{}, err
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, err
 	}
 
-	if !unissuedPointAnnex(draft) || *draft.MerchantProfileID != profile.ID || *draft.MasterAgreementID != master.ID ||
+	if !pointAnnexWithStatus(draft, expected) || *draft.MerchantProfileID != profile.ID || *draft.MasterAgreementID != master.ID ||
 		*draft.AcceptancePointID != *candidate.AcceptancePointID {
-		return generation{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	draftParty, draftErr := decodeSnapshot(draft.PartySnapshot)
 	masterParty, masterErr := decodeSnapshot(master.PartySnapshot)
 	if draftErr != nil || masterErr != nil || !reflect.DeepEqual(draftParty, masterParty) {
-		return generation{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, cerr.Conflict(model.ErrPointTermsConsentRequired)
 	}
 
 	var frozen pointAnnexDraftSnapshot
 	if json.Unmarshal(draft.TermsSnapshot, &frozen) != nil || frozen.Validate() != nil || frozen.ApprovalRevision < 1 || len(frozen.Rows) != 1 {
-		return generation{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	pointQ := sources.Points.Tx(tx)
 	point, err := pointQ.GetByID(ctx, profile.ID, *draft.AcceptancePointID)
 	if err != nil {
-		return generation{}, err
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, err
 	}
 
+	// Re-evaluate the original offer shape without mutating its issued state.
+	offerShape := draft
+	offerShape.Status = model.DraftAgreementStatus
+	offerShape.DocumentSHA256, offerShape.DocumentStorageKey = "", ""
 	row := frozen.Rows[0]
 	scope := model.PointEligibilityScope{
 		MerchantProfileID: profile.ID, AcceptancePointID: point.ID, PlanID: row.PlanID, PlanVersionID: row.PlanVersionID,
@@ -200,42 +215,43 @@ func (uc *UseCase) lockPointAnnexIssuance(
 		sources,
 		pointQ,
 		ReservePointAnnexDraftInput{Scope: scope, ExpectedApproval: frozen.ApprovalRevision},
-		draft,
+		offerShape,
 		point,
 		master,
 		uc.clock.Now().UTC(),
 	)
 	if err != nil {
-		return generation{}, err
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, err
 	}
 
-	var latest pointAnnexDraftSnapshot
-	if json.Unmarshal(liveTerms, &latest) != nil || !reflect.DeepEqual(latest, frozen) {
-		return generation{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+	if liveTerms.Currency != draft.GuaranteedLimitCurrency || !reflect.DeepEqual(liveTerms, frozen) {
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	template, err := q.GetTemplateByID(ctx, draft.TemplateID)
 	if err != nil {
-		return generation{}, err
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, err
 	}
 
 	version, err := q.GetTemplateVersion(ctx, draft.TemplateID, draft.TemplateVersion)
 	if err != nil {
-		return generation{}, err
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, err
 	}
 
 	if !version.IsPublished() || template.AgreementType != draft.AgreementType {
-		return generation{}, cerr.Conflict(model.ErrPointTermsNotCovered)
+		return generation{}, model.MerchantAcceptancePoint{}, model.Agreement{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
-	return generation{draft: draft, template: template, version: version}, nil
+	return generation{draft: draft, template: template, version: version}, point, master, nil
 }
 
-func unissuedPointAnnex(draft model.Agreement) bool {
+func pointAnnexWithStatus(draft model.Agreement, expected model.AgreementStatus) bool {
 	return draft.AgreementType == model.AcceptancePointCommercialAnnexAgreementType &&
-		draft.PartyType == model.MerchantAgreementPartyType && draft.Status == model.DraftAgreementStatus &&
+		draft.PartyType == model.MerchantAgreementPartyType && draft.Status == expected &&
 		draft.MerchantProfileID != nil && draft.AcceptancePointID != nil && draft.MasterAgreementID != nil &&
-		draft.GoverningSince == nil && draft.DocumentSHA256 == "" && draft.DocumentStorageKey == ""
+		draft.GoverningSince == nil && draft.SupersededAt == nil &&
+		((expected == model.DraftAgreementStatus && draft.DocumentSHA256 == "" && draft.DocumentStorageKey == "") ||
+			(expected == model.PendingAcceptanceAgreementStatus && len(draft.DocumentSHA256) == 64 && draft.DocumentStorageKey != ""))
 }
 
 func completePointAnnexIssue(

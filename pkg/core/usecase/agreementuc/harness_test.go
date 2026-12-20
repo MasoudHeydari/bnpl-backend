@@ -80,7 +80,7 @@ func (f *fakeAgreements) Tx(repo.Tx) repo.AgreementTxQueryer { return agreementQ
 
 type agreementQ struct{ s *fakeAgreements }
 
-func (q agreementQ) AppendMerchantMasterConsent(_ context.Context, consent model.MerchantMasterConsent) error {
+func (q agreementQ) AppendMerchantOnboardingConsent(_ context.Context, consent model.MerchantOnboardingConsent) error {
 	q.s.mu.Lock()
 	defer q.s.mu.Unlock()
 

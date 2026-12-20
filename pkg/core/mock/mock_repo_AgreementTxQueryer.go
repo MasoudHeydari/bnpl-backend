@@ -41,44 +41,44 @@ func (_m *AgreementTxQueryer) EXPECT() *AgreementTxQueryer_Expecter {
 	return &AgreementTxQueryer_Expecter{mock: &_m.Mock}
 }
 
-// AppendMerchantMasterConsent provides a mock function for the type AgreementTxQueryer
-func (_mock *AgreementTxQueryer) AppendMerchantMasterConsent(context1 context.Context, merchantMasterConsent model.MerchantMasterConsent) error {
-	ret := _mock.Called(context1, merchantMasterConsent)
+// AppendMerchantOnboardingConsent provides a mock function for the type AgreementTxQueryer
+func (_mock *AgreementTxQueryer) AppendMerchantOnboardingConsent(context1 context.Context, merchantOnboardingConsent model.MerchantOnboardingConsent) error {
+	ret := _mock.Called(context1, merchantOnboardingConsent)
 
 	if len(ret) == 0 {
-		panic("no return value specified for AppendMerchantMasterConsent")
+		panic("no return value specified for AppendMerchantOnboardingConsent")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantMasterConsent) error); ok {
-		r0 = returnFunc(context1, merchantMasterConsent)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantOnboardingConsent) error); ok {
+		r0 = returnFunc(context1, merchantOnboardingConsent)
 	} else {
 		r0 = ret.Error(0)
 	}
 	return r0
 }
 
-// AgreementTxQueryer_AppendMerchantMasterConsent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AppendMerchantMasterConsent'
-type AgreementTxQueryer_AppendMerchantMasterConsent_Call struct {
+// AgreementTxQueryer_AppendMerchantOnboardingConsent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AppendMerchantOnboardingConsent'
+type AgreementTxQueryer_AppendMerchantOnboardingConsent_Call struct {
 	*mock.Call
 }
 
-// AppendMerchantMasterConsent is a helper method to define mock.On call
+// AppendMerchantOnboardingConsent is a helper method to define mock.On call
 //   - context1 context.Context
-//   - merchantMasterConsent model.MerchantMasterConsent
-func (_e *AgreementTxQueryer_Expecter) AppendMerchantMasterConsent(context1 any, merchantMasterConsent any) *AgreementTxQueryer_AppendMerchantMasterConsent_Call {
-	return &AgreementTxQueryer_AppendMerchantMasterConsent_Call{Call: _e.mock.On("AppendMerchantMasterConsent", context1, merchantMasterConsent)}
+//   - merchantOnboardingConsent model.MerchantOnboardingConsent
+func (_e *AgreementTxQueryer_Expecter) AppendMerchantOnboardingConsent(context1 any, merchantOnboardingConsent any) *AgreementTxQueryer_AppendMerchantOnboardingConsent_Call {
+	return &AgreementTxQueryer_AppendMerchantOnboardingConsent_Call{Call: _e.mock.On("AppendMerchantOnboardingConsent", context1, merchantOnboardingConsent)}
 }
 
-func (_c *AgreementTxQueryer_AppendMerchantMasterConsent_Call) Run(run func(context1 context.Context, merchantMasterConsent model.MerchantMasterConsent)) *AgreementTxQueryer_AppendMerchantMasterConsent_Call {
+func (_c *AgreementTxQueryer_AppendMerchantOnboardingConsent_Call) Run(run func(context1 context.Context, merchantOnboardingConsent model.MerchantOnboardingConsent)) *AgreementTxQueryer_AppendMerchantOnboardingConsent_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 model.MerchantMasterConsent
+		var arg1 model.MerchantOnboardingConsent
 		if args[1] != nil {
-			arg1 = args[1].(model.MerchantMasterConsent)
+			arg1 = args[1].(model.MerchantOnboardingConsent)
 		}
 		run(
 			arg0,
@@ -88,12 +88,12 @@ func (_c *AgreementTxQueryer_AppendMerchantMasterConsent_Call) Run(run func(cont
 	return _c
 }
 
-func (_c *AgreementTxQueryer_AppendMerchantMasterConsent_Call) Return(err error) *AgreementTxQueryer_AppendMerchantMasterConsent_Call {
+func (_c *AgreementTxQueryer_AppendMerchantOnboardingConsent_Call) Return(err error) *AgreementTxQueryer_AppendMerchantOnboardingConsent_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *AgreementTxQueryer_AppendMerchantMasterConsent_Call) RunAndReturn(run func(context1 context.Context, merchantMasterConsent model.MerchantMasterConsent) error) *AgreementTxQueryer_AppendMerchantMasterConsent_Call {
+func (_c *AgreementTxQueryer_AppendMerchantOnboardingConsent_Call) RunAndReturn(run func(context1 context.Context, merchantOnboardingConsent model.MerchantOnboardingConsent) error) *AgreementTxQueryer_AppendMerchantOnboardingConsent_Call {
 	_c.Call.Return(run)
 	return _c
 }

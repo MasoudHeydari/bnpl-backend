@@ -23,7 +23,9 @@ const partnerRoutePrefix = "/api/v1/partner/"
 
 func developmentOnlyMerchantOnboardingPath(path string) bool {
 	switch path {
-	case "/api/v1/merchant/onboarding-draft", "/api/v1/merchant/onboarding-draft/channel",
+	case "/api/v1/admin/agreements/point-annexes", "/api/v1/admin/agreements/point-annexes/{id}/issue",
+		"/api/v1/admin/agreements/point-annexes/{id}/activate", "/api/v1/merchant/point-annexes/{id}/accept",
+		"/api/v1/merchant/onboarding-draft", "/api/v1/merchant/onboarding-draft/channel",
 		"/api/v1/merchant/onboarding-draft/seal", "/api/v1/admin/merchant/onboarding-points/bind",
 		"/api/v1/admin/merchant/onboarding-points/eligibility", "/api/v1/admin/agreements/merchant-master/{id}/activate",
 		"/api/v1/admin/agreements/merchant-master/issue", "/api/v1/merchant/master-agreements",
@@ -45,6 +47,10 @@ type protectedRoutePermission struct {
 
 func protectedRoutePermissions() []protectedRoutePermission {
 	return []protectedRoutePermission{
+		{Method: http.MethodPost, GinPath: "/api/v1/admin/agreements/point-annexes", SwaggerPath: "/api/v1/admin/agreements/point-annexes", Permission: permission.AgreementsManageAny},
+		{Method: http.MethodPost, GinPath: "/api/v1/admin/agreements/point-annexes/" + uuid.NewString() + "/issue", SwaggerPath: "/api/v1/admin/agreements/point-annexes/{id}/issue", Permission: permission.AgreementsManageAny},
+		{Method: http.MethodPost, GinPath: "/api/v1/merchant/point-annexes/" + uuid.NewString() + "/accept", SwaggerPath: "/api/v1/merchant/point-annexes/{id}/accept", Permission: permission.AgreementsAcceptMerchant},
+		{Method: http.MethodPost, GinPath: "/api/v1/admin/agreements/point-annexes/" + uuid.NewString() + "/activate", SwaggerPath: "/api/v1/admin/agreements/point-annexes/{id}/activate", Permission: permission.AgreementsManageAny},
 		{
 			Method:      http.MethodPost,
 			GinPath:     "/api/v1/partner/checkout-sessions",

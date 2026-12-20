@@ -157,7 +157,8 @@ type UseCases struct {
 	MerchantParticipation *merchantparticipationuc.UseCase
 
 	// DevelopmentOnboardingDrafts drives private V1 progress in Development.
-	DevelopmentOnboardingDrafts *merchantparticipationuc.OnboardingDrafts
+	DevelopmentOnboardingDrafts   *merchantparticipationuc.OnboardingDrafts
+	DevelopmentPointAnnexPolicies agreementuc.PointAnnexPolicies
 
 	// MerchantEligibility administers per-plan financing and per-channel
 	// purchase channel eligibility of merchants.
@@ -1235,6 +1236,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		BusinessPartnerObligation:          businessPartnerObligationUseCase,
 		MerchantParticipation:              merchantParticipationUseCase,
 		DevelopmentOnboardingDrafts:        onboardingDrafts,
+		DevelopmentPointAnnexPolicies:      managedRuntime,
 		MerchantEligibility:                merchantEligibilityUseCase,
 		MerchantCommercialTerms:            merchantCommercialTerms,
 		Agreement:                          agreementUseCase,

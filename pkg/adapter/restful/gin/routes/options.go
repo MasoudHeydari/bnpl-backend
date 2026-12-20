@@ -72,7 +72,8 @@ type RegisterOptions struct {
 	MerchantAgreement *agreementuc.MerchantAccess
 
 	// DevelopmentMasterDrafts enables the development-only Master workflow.
-	DevelopmentMasterDrafts repo.MerchantOnboardingDraft
+	DevelopmentMasterDrafts      repo.MerchantOnboardingDraft
+	DevelopmentPointAnnexSources agreementuc.PointAnnexDraftSources
 
 	// DevelopmentOnboardingDrafts enables private V1 draft commands.
 	DevelopmentOnboardingDrafts *merchantparticipationuc.OnboardingDrafts

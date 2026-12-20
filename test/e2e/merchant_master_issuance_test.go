@@ -6,7 +6,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
 	"net/http"
 	"strings"
 	"testing"
@@ -159,7 +166,7 @@ func TestE2E_DevelopmentMerchantMasterHTTPFlow(t *testing.T) {
 	require.Zero(t, consents+outlets+governing)
 
 	var acknowledgments int
-	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.merchant_master_consents WHERE agreement_id=$1", issuedID).Scan(&acknowledgments)
+	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.merchant_onboarding_consents WHERE agreement_id=$1", issuedID).Scan(&acknowledgments)
 	require.NoError(t, err)
 	require.Zero(t, acknowledgments, "issuing an exact PDF must not imply consent")
 
@@ -255,7 +262,7 @@ func TestE2E_DevelopmentMerchantMasterHTTPFlow(t *testing.T) {
 
 	var storedActor model.SubjectID
 	var storedDigest, status string
-	err = db.QueryRow(ctx, `SELECT c.actor_subject_id,c.document_sha256,a.status FROM bnpl.merchant_master_consents c
+	err = db.QueryRow(ctx, `SELECT c.actor_subject_id,c.document_sha256,a.status FROM bnpl.merchant_onboarding_consents c
 		JOIN bnpl.agreements a ON a.id=c.agreement_id WHERE c.command_id=$1`, consentCommand).Scan(&storedActor, &storedDigest, &status)
 	require.NoError(t, err)
 	require.Equal(t, acceptingActor.SubjectID, storedActor)
@@ -300,4 +307,146 @@ func TestE2E_DevelopmentMerchantMasterHTTPFlow(t *testing.T) {
 	err = db.QueryRow(ctx, "SELECT (SELECT count(*) FROM bnpl.merchant_acceptance_points), (SELECT count(*) FROM bnpl.merchant_payment_links)").Scan(&points, &links)
 	require.NoError(t, err)
 	require.Zero(t, points+links, "a governing Master alone does not activate a point or issue a link")
+	verifyDevelopmentAnnexHTTP(t, ctx, db, app, client, activated.Agreement, merchant, actor, acceptingActor)
+}
+
+func verifyDevelopmentAnnexHTTP(
+	t *testing.T,
+	ctx context.Context,
+	db *pgxpool.Pool,
+	app *bootstrap.App,
+	client onboardingHTTP,
+	master model.Agreement,
+	merchant model.ExternalMerchantID,
+	admin permission.AuthContext,
+	signer permission.AuthContext,
+) {
+	t.Helper()
+
+	point := model.MerchantAcceptancePointID(uuid.New())
+	_, err := db.Exec(ctx, `
+		INSERT INTO bnpl.merchant_acceptance_points (id,merchant_profile_id,external_merchant_id,
+		  external_sales_channel_id,sales_channel_kind,sales_channel_status,reference_version,destination_revision,observed_at)
+		VALUES ($1,$2,$3,'synthetic-annex-channel','social_media','active','1','synthetic-destination',now())`,
+		point,
+		*master.MerchantProfileID,
+		merchant,
+	)
+	require.NoError(t, err)
+	var plan model.FinancingPlanID
+	var version model.FinancingPlanVersionID
+	err = db.QueryRow(ctx, `
+		SELECT p.id, v.id FROM bnpl.financing_plans p JOIN bnpl.financing_plan_versions v
+		  ON v.plan_id=p.id AND v.version=p.current_version
+		WHERE p.status='active' AND v.published_at IS NOT NULL ORDER BY p.code LIMIT 1`,
+	).Scan(&plan, &version)
+	require.NoError(t, err)
+	grant := localFakeProviderActor(permission.MerchantFinancingEligibilitiesManageAny, permission.MerchantPurchaseChannelEligibilitiesManageAny)
+	client.post("/admin/merchant/onboarding-points/eligibility", onboardingCommand(grant), map[string]any{
+		"merchant_id": merchant, "point_id": point, "plan_id": plan, "plan_version_id": version, "status": "approved",
+	}, http.StatusOK)
+
+	seedAnnexPointPolicy(t, ctx, app, point, merchantcommission.FamilyCode, `{"default_rate_bps":123,"channel_rates":{},"currency":"IRR"}`)
+	seedAnnexPointPolicy(t, ctx, app, point, merchantsettlement.FamilyCode,
+		`{"installments":[{"month_offset":1,"day_of_month":5,"share_bps":10000}],"business_day_adjustment":"none"}`,
+	)
+
+	template, err := app.UseCases.Agreement.CreateTemplate(ctx, agreementuc.CreateTemplateInput{
+		CommandID: uuid.New(), Code: "point_annex_e2e", AgreementType: model.AcceptancePointCommercialAnnexAgreementType,
+		Name: "Synthetic point Annex", Actor: admin.SubjectID,
+	})
+	require.NoError(t, err)
+	body, err := app.UseCases.Agreement.CreateVersion(ctx, agreementuc.CreateVersionInput{
+		CommandID: uuid.New(), TemplateID: template.ID, Actor: admin.SubjectID,
+		HTMLBody: "<html lang=\"fa\" dir=\"rtl\"><body><h1>پیوست آزمایشی نقطهٔ پذیرش</h1><p>{{.Party.name}}</p></body></html>",
+	})
+	require.NoError(t, err)
+	_, err = app.UseCases.Agreement.PublishVersion(ctx, agreementuc.PublishVersionInput{
+		CommandID: uuid.New(), TemplateID: template.ID, Version: body.Version, Actor: admin.SubjectID,
+	})
+	require.NoError(t, err)
+	_, err = app.UseCases.Agreement.ActivateTemplate(ctx, agreementuc.ActivateTemplateInput{
+		CommandID: uuid.New(), TemplateID: template.ID, Version: body.Version, Actor: admin.SubjectID,
+	})
+	require.NoError(t, err)
+
+	const reservePath = "/admin/agreements/point-annexes"
+	req := map[string]any{
+		"merchant_profile_id": master.MerchantProfileID, "point_id": point, "master_id": master.ID,
+		"plan_id": plan, "plan_version_id": version, "expected_approval_revision": 1, "template_code": template.Code,
+	}
+	var annex struct {
+		Data struct {
+			ID              model.AgreementID         `json:"id"`
+			TemplateID      model.AgreementTemplateID `json:"template_id"`
+			TemplateVersion int                       `json:"template_version"`
+			SHA             string                    `json:"document_sha256"`
+			Status          string                    `json:"status"`
+			DocumentPath    string                    `json:"document_path"`
+		}
+	}
+	client.decode(client.post(reservePath, onboardingCommand(admin), req, http.StatusOK), &annex)
+	adminPath := reservePath + "/" + annex.Data.ID.String()
+	client.decode(client.post(adminPath+"/issue", onboardingCommand(admin), nil, http.StatusOK), &annex)
+	require.Equal(t, string(model.PendingAcceptanceAgreementStatus), annex.Data.Status)
+	require.Len(t, annex.Data.SHA, 64)
+	scope := model.MerchantOutletScope{Kind: model.AllMerchantOutlets}
+	reader := onboardingWorkspaceHeaders(localFakeProviderActor(permission.AgreementsReadMerchant), merchant, scope)
+	pdf := callFakePartnerCheckout(t, client.router, fakePartnerRequest{
+		method: http.MethodGet, path: annex.Data.DocumentPath, headers: reader, status: http.StatusOK,
+	})
+	require.True(t, bytes.HasPrefix(pdf.Body.Bytes(), []byte("%PDF-")))
+	require.Equal(t, annex.Data.SHA, fmt.Sprintf("%x", sha256.Sum256(pdf.Body.Bytes())))
+
+	acceptPath := "/merchant/point-annexes/" + annex.Data.ID.String() + "/accept"
+	ack := map[string]any{
+		"accepted": true, "template_id": annex.Data.TemplateID, "template_version": annex.Data.TemplateVersion,
+		"document_sha256": annex.Data.SHA,
+	}
+	other := localFakeProviderActor(permission.AgreementsAcceptMerchant)
+	client.post(acceptPath, withNewCommand(onboardingWorkspaceHeaders(other, merchant, scope)), ack, http.StatusForbidden)
+
+	consentID := uuid.New()
+	consentHeaders := withHeader(onboardingWorkspaceHeaders(signer, merchant, scope), header.IdempotencyKey, consentID.String())
+	client.post(acceptPath, consentHeaders, ack, http.StatusOK)
+	approve := map[string]any{"consent_command_id": consentID}
+	self := admin
+	self.SubjectID = signer.SubjectID
+	client.post(adminPath+"/activate", onboardingCommand(self), approve, http.StatusForbidden)
+	client.decode(client.post(adminPath+"/activate", onboardingCommand(admin), approve, http.StatusOK), &annex)
+	require.Equal(t, string(model.ActiveAgreementStatus), annex.Data.Status)
+	var pointStatus string
+	var linkCount int
+	err = db.QueryRow(ctx, `SELECT status,(SELECT count(*) FROM bnpl.merchant_payment_links)
+		FROM bnpl.merchant_acceptance_points WHERE id=$1`, point).Scan(&pointStatus, &linkCount)
+	require.NoError(t, err)
+	require.Equal(t, "pending_readiness", pointStatus)
+	require.Zero(t, linkCount)
+}
+
+func seedAnnexPointPolicy(
+	t *testing.T, ctx context.Context, app *bootstrap.App, point model.MerchantAcceptancePointID, family, configuration string,
+) {
+	t.Helper()
+
+	policies := app.UseCases.PolicyManagement
+	definition, version := uuid.New(), uuid.New()
+	maker, checker := uuid.New(), uuid.New()
+	_, err := policies.CreatePolicy(ctx, policymanagementuc.DefinitionInput{
+		ID: definition, Family: family, Code: "annex_" + strings.ReplaceAll(definition.String(), "-", "")[:16], Name: "Annex E2E",
+	}, maker)
+	require.NoError(t, err)
+	v, err := policies.CreateVersion(ctx, definition, policymanagementuc.VersionInput{
+		ID: version, Version: 1, Configuration: json.RawMessage(configuration),
+	}, maker)
+	require.NoError(t, err)
+	_, err = policies.Publish(ctx, definition, version, policymanagementuc.PublishInput{
+		CommandID: uuid.New(), ExpectedRevision: v.Revision, Reason: "Isolated Annex E2E",
+	}, checker)
+	require.NoError(t, err)
+	_, err = policies.Activate(ctx, policymanagementuc.AssignmentInput{
+		ID: uuid.New(), Scope: dynamicpolicy.AcceptancePointScope, SubjectID: point.String(), VersionID: version,
+		Priority: 1, ValidFrom: app.Infrastructure.Clock.Now(), Reason: "Isolated Annex E2E",
+	}, checker)
+	require.NoError(t, err)
 }

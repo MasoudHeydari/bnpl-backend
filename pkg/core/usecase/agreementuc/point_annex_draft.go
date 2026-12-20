@@ -177,6 +177,11 @@ func (uc *UseCase) reservePointAnnexDraft(
 		return model.Agreement{}, err
 	}
 
+	snapshot, err := json.Marshal(terms)
+	if err != nil {
+		return model.Agreement{}, fmt.Errorf("%s: encode terms: %w", op, err)
+	}
+
 	template, err := q.GetTemplateByCode(ctx, in.TemplateCode)
 	if err != nil {
 		return model.Agreement{}, err
@@ -213,7 +218,8 @@ func (uc *UseCase) reservePointAnnexDraft(
 		AgreementType: draft.AgreementType, PartyType: draft.PartyType, Status: draft.Status, ChangeKind: draft.ChangeKind,
 		AcceptancePointID: draft.AcceptancePointID, MasterAgreementID: draft.MasterAgreementID, MerchantProfileID: draft.MerchantProfileID,
 		TemplateID: template.ID, TemplateVersion: version.Version,
-		PartySnapshot: master.PartySnapshot, TermsSnapshot: terms, RequiredAcceptanceCount: 1, CreatedBy: actor, CreatedAt: now,
+		PartySnapshot: master.PartySnapshot, TermsSnapshot: snapshot, RequiredAcceptanceCount: 1, CreatedBy: actor, CreatedAt: now,
+		GuaranteedLimitCurrency: terms.Currency,
 	})
 }
 
@@ -227,40 +233,39 @@ func pointAnnexDraftTerms(
 	point model.MerchantAcceptancePoint,
 	master model.Agreement,
 	now time.Time,
-) (json.RawMessage, error) {
-	const op = "agreementuc.pointAnnexDraftTerms"
+) (pointAnnexDraftSnapshot, error) {
 
 	grant, err := points.LatestEligibility(ctx, in.Scope)
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
-		return nil, cerr.Conflict(model.ErrPointTermsNotCovered)
+		return pointAnnexDraftSnapshot{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	if err != nil {
-		return nil, err
+		return pointAnnexDraftSnapshot{}, err
 	}
 
 	if grant.Scope != in.Scope || !grant.Status.IsApproved() || grant.Revision != in.ExpectedApproval {
-		return nil, cerr.Conflict(model.ErrPointTermsNotCovered)
+		return pointAnnexDraftSnapshot{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	planQ := sources.Plans.Tx(tx)
 	plan, err := planQ.LockByID(ctx, in.Scope.PlanID)
 	if err != nil {
-		return nil, err
+		return pointAnnexDraftSnapshot{}, err
 	}
 
 	version, err := planQ.GetVersion(ctx, in.Scope.PlanID, in.Scope.PlanVersionID)
 	if err != nil {
-		return nil, err
+		return pointAnnexDraftSnapshot{}, err
 	}
 
 	if plan.Status != model.ActiveFinancingPlanStatus || plan.CurrentVersion != version.Version || !version.IsPublished() {
-		return nil, cerr.Conflict(model.ErrPointTermsNotCovered)
+		return pointAnnexDraftSnapshot{}, cerr.Conflict(model.ErrPointTermsNotCovered)
 	}
 
 	current, _, err := sources.Policies.CurrentPointFinancialTerms(ctx, tx, point, plan.Code)
 	if err != nil {
-		return nil, err
+		return pointAnnexDraftSnapshot{}, err
 	}
 
 	check := model.PointCommercialCheck{
@@ -274,13 +279,8 @@ func pointAnnexDraftTerms(
 	}
 	terms, err := draft.FreezePointAnnexTerms(check, plan)
 	if err != nil {
-		return nil, cerr.Conflict(err)
+		return pointAnnexDraftSnapshot{}, cerr.Conflict(err)
 	}
 
-	snapshot, err := json.Marshal(pointAnnexDraftSnapshot{MerchantAgreementTerms: terms, ApprovalRevision: grant.Revision})
-	if err != nil {
-		return nil, fmt.Errorf("%s: encode terms: %w", op, err)
-	}
-
-	return snapshot, nil
+	return pointAnnexDraftSnapshot{MerchantAgreementTerms: terms, ApprovalRevision: grant.Revision}, nil
 }

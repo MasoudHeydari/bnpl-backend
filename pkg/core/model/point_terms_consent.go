@@ -54,17 +54,22 @@ type PointTermsConsentDraft struct {
 	AcknowledgedAt    time.Time
 }
 
-// MerchantMasterConsent is the append-only acknowledgment of an issued
-// Merchant Master. It is not a formal signature and does not activate terms.
-type MerchantMasterConsent struct {
+// MerchantOnboardingConsent is the append-only acknowledgment of an issued
+// V1 agreement. It is not a formal signature and does not activate terms.
+type MerchantOnboardingConsent struct {
 	CommandID         uuid.UUID
 	Agreement         PointOfferAgreementFreeze
 	MerchantProfileID MerchantProfileID
+	AcceptancePointID MerchantAcceptancePointID
+	MasterAgreementID AgreementID
 	Actor             SubjectID
 	Tenant            TenantID
 	Context           ContextID
 	AcknowledgedAt    time.Time
 }
+
+// MerchantMasterConsent is a Merchant-wide consent with no point linkage.
+type MerchantMasterConsent = MerchantOnboardingConsent
 
 // PreparePointTermsConsent binds an explicit acknowledgment to the exact
 // issued version, using actor and profile already established by BNPL's

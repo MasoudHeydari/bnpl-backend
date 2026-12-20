@@ -9,11 +9,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
-func (q txQueryer) AppendMerchantMasterConsent(ctx context.Context, consent model.MerchantMasterConsent) error {
-	const op = "agreementrp.AppendMerchantMasterConsent"
+func (q txQueryer) AppendMerchantOnboardingConsent(ctx context.Context, consent model.MerchantOnboardingConsent) error {
+	const op = "agreementrp.AppendMerchantOnboardingConsent"
 
 	affected, err := q.Exec(ctx, `
-		INSERT INTO merchant_master_consents (
+		INSERT INTO merchant_onboarding_consents (
 			command_id, agreement_id, merchant_profile_id, template_id, template_version,
 			document_sha256, actor_subject_id, actor_tenant_id, actor_context_id, acknowledged_at
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
@@ -26,7 +26,7 @@ func (q txQueryer) AppendMerchantMasterConsent(ctx context.Context, consent mode
 		return fmt.Errorf("%s: %w", op, postgres.MapError(err))
 	}
 	if affected != 1 {
-		return cerr.Conflict(fmt.Errorf("%s: merchant master already acknowledged", op))
+		return cerr.Conflict(fmt.Errorf("%s: merchant agreement already acknowledged", op))
 	}
 
 	return nil
