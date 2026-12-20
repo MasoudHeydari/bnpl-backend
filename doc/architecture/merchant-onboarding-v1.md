@@ -199,8 +199,17 @@ The baseline now also ties an internal point-attributed checkout record to
 the exact link version, Merchant profile and Acceptance Point. A point row is
 unavailable and may not bind a Decision, Contract or confirmation attempt.
 The existing Outlet checkout repository does not read or advance point rows.
-These constraints do not authorize public issuance or outletless checkout;
-those paths still need point-specific authorization and commitment checks.
+The internal Payment Link preparation command now creates a version 1 root
+under the Merchant lifecycle lock using the exact Acceptance Point and both
+Merchant identifiers. A retry with the same Merchant and key replays only
+the same point's root; a different point cannot reuse that key. A suspended
+or terminated point cannot prepare or rotate a link. Rotation keeps the
+same source and logical root, applies the usual grace period, and replays
+only the same active version. Revocation can still invalidate the exact root
+after suspension without touching an originated checkout or an Outlet link.
+Neither the command results nor the outlet-facing repository expose the token.
+Preparation does not authorize public issuance or operational checkout;
+those paths require point-specific activation and commitment evidence.
 
 ## Point checkout offer evidence
 

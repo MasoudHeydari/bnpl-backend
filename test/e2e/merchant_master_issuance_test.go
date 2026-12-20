@@ -435,22 +435,22 @@ func verifyClosedPointCheckout(
 ) {
 	t.Helper()
 
-	// Isolated fixture uses a point-bound shadow checkout, not an Outlet or
-	// actual payment link issuance. Its status stays unavailable.
-	source := model.PointCheckoutSource{
-		SessionID: model.CheckoutSessionID(uuid.New()), CustomerID: model.CustomerID(uuid.New()), EvaluationGeneration: 1,
-		MerchantProfileID: *master.MerchantProfileID, AcceptancePointID: point, PaymentLinkVersionID: model.MerchantPaymentLinkID(uuid.New()),
+	// The real preparation command persists the outlet-free link. The shadow
+	// checkout still cannot create a financial obligation.
+	scope := model.MerchantPointPaymentLinkScope{
+		MerchantProfileID: *master.MerchantProfileID, ExternalMerchantID: merchant, AcceptancePointID: point,
 	}
-	_, err := db.Exec(ctx, `
-		INSERT INTO bnpl.merchant_payment_links (
-		  id,root_link_id,version,merchant_profile_id,external_merchant_id,merchant_acceptance_point_id,public_token,status,valid_from)
-		VALUES ($1,$1,1,$2,$3,$4,gen_random_uuid()::text,'active',now())`,
-		source.PaymentLinkVersionID,
-		source.MerchantProfileID,
-		merchant,
-		point,
+	link, err := app.UseCases.MerchantPaymentLink.PreparePointLink(
+		ctx,
+		merchantacceptancepointrp.New(),
+		scope,
+		uuid.NewString(),
 	)
 	require.NoError(t, err)
+	source := model.PointCheckoutSource{
+		SessionID: model.CheckoutSessionID(uuid.New()), CustomerID: model.CustomerID(uuid.New()), EvaluationGeneration: 1,
+		MerchantProfileID: scope.MerchantProfileID, AcceptancePointID: point, PaymentLinkVersionID: link.ID,
+	}
 	_, err = db.Exec(ctx, `
 		WITH owner AS (INSERT INTO bnpl.credit_owners(national_code) VALUES ('7149036318') RETURNING id)
 		INSERT INTO bnpl.customer_profiles (id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)

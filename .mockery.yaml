@@ -160,6 +160,7 @@ packages:
       MerchantPaymentLinkConnQueryer:
       MerchantPaymentLinkQueryer:
       MerchantPaymentLinkTxQueryer:
+      MerchantPointPaymentLinkTxQueryer:
       Migrations:
       MigrationsConnQueryer:
       MigrationsQueryer:
