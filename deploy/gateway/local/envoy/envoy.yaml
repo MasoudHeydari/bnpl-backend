@@ -451,7 +451,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_requirements
                           match:
@@ -490,7 +490,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_case_read
                           match:
@@ -529,7 +529,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_case_policy
                           match:
@@ -568,7 +568,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_case_edit
                           match:
@@ -607,7 +607,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_case_action
                           match:
@@ -646,7 +646,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_case_consent
                           match:
@@ -685,7 +685,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_invite_signer
                           match:
@@ -724,7 +724,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_owner_read
                           match:
@@ -763,7 +763,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_owner_phone
                           match:
@@ -802,7 +802,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_owner_inquiry
                           match:
@@ -841,7 +841,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_owner_account
                           match:
@@ -880,7 +880,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_owner_contract
                           match:
@@ -919,7 +919,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_owner_tax_selection
                           match:
@@ -958,7 +958,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_manager_action
                           match:
@@ -997,7 +997,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_signer_read
                           match:
@@ -1036,7 +1036,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_signer_phone
                           match:
@@ -1075,7 +1075,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_signer_civil
                           match:
@@ -1114,7 +1114,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_signer_sign
                           match:
@@ -1153,7 +1153,7 @@ static_resources:
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                             - header:
                                 key: "x-internal-signup-proxy-proof"
-                                value: "__DPAY_GATEWAY_TRUST_PROOF__"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         # Historical/operational and legal-review routes keep their JWT rule.
                         - name: merchant_onboarding_protected

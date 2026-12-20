@@ -109,8 +109,30 @@ func applyLocal(listeners, clusters *yaml.Node, cfg localEnvironment) error {
 		"host == "+fmt.Sprintf("%q", cfg.ShortLinkHosts[0]),
 		1,
 	)
-	if err := localCORS(byName(hosts, "platform_services"), cfg.CORSOrigins, cfg.OnboardingOrigins); err != nil {
+	platform := byName(hosts, "platform_services")
+	if err := localCORS(platform, cfg.CORSOrigins, cfg.OnboardingOrigins); err != nil {
 		return err
+	}
+
+	// Override only the signup proof header on Merchant onboarding routes.
+	for _, route := range field(platform, "routes").Content {
+		headers := field(route, "request_headers_to_add")
+		cluster := pick(route, "route", "cluster")
+		if headers == nil || cluster == nil || cluster.Value != "merchant_service" {
+			continue
+		}
+
+		for _, entry := range headers.Content {
+			key := pick(entry, "header", "key")
+			if key != nil && key.Value == "x-internal-signup-proxy-proof" {
+				value := pick(entry, "header", "value")
+				if value == nil || value.Value != "__DPAY_GATEWAY_TRUST_PROOF__" {
+					return fmt.Errorf("%s: canonical Merchant signup proof missing", op)
+				}
+
+				value.Value = "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
+			}
+		}
 	}
 
 	for _, change := range []struct {

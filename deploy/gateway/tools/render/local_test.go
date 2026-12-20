@@ -78,6 +78,18 @@ func TestLocalOverlayKeepsCanonicalSecurityAndRouteOrder(t *testing.T) {
 					continue
 				}
 
+				if name == "request_headers_to_add" {
+					for _, entry := range overlay.Content {
+						key := pick(entry, "header", "key")
+						if key != nil && key.Value == "x-internal-signup-proxy-proof" {
+							require.Equal(t, "merchant_service", pick(route, "route", "cluster").Value)
+							proof := pick(entry, "header", "value")
+							require.Equal(t, "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__", proof.Value)
+							proof.Value = "__DPAY_GATEWAY_TRUST_PROOF__"
+						}
+					}
+				}
+
 				require.Equal(t, nodeValue(t, canonical), nodeValue(t, overlay))
 			}
 		}

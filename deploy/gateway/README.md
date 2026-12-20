@@ -116,6 +116,11 @@ On the public `POST /api/v1/merchant-onboarding/phone-challenges`, Envoy
 strips client-supplied identity and internal headers. Only the selected route
 sets `x-internal-signup-proxy-proof` (from the runtime `GATEWAY_TRUST_PROOF`)
 and `x-internal-signup-client-ip` (trusted downstream address without the port).
+On Local only, set `IDENTITY_TRUSTED_GATEWAY_PROOF` in the Compose runtime
+env file (`deploy/.env`) from the secure source shared with Merchant. This
+overrides only the signup proof header on Merchant onboarding routes. When
+unset, Local retains the existing `GATEWAY_TRUST_PROOF` behavior. Never pass
+the real proof to the image build or store it in a rendered template.
 No frontend token is required. Content-Type, Idempotency-Key, Origin, Cookie,
 and Set-Cookie retain their existing behavior.
 

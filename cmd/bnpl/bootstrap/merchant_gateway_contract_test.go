@@ -574,7 +574,12 @@ func TestMerchantSelfDeclarationGatewayContract(t *testing.T) {
 										headers[header.Header.Key] = header.Header.Value
 									}
 
-									require.Equal(t, "__DPAY_GATEWAY_TRUST_PROOF__", headers["x-internal-signup-proxy-proof"])
+									expectedProof := "__DPAY_GATEWAY_TRUST_PROOF__"
+									if env.name == "local" {
+										expectedProof = "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
+									}
+
+									require.Equal(t, expectedProof, headers["x-internal-signup-proxy-proof"])
 									require.Equal(t, "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%", headers["x-internal-signup-client-ip"])
 									cors, ok := route.FilterOverrides[corsFilter].(map[string]any)
 									require.True(t, ok)

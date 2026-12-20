@@ -28,6 +28,7 @@ IMAGE = "docker.arvancloud.ir/envoyproxy/envoy:v1.40.2"
 ISSUER = "https://fixture.invalid/issuer"
 AUDIENCE = "fixture-validation-audience"
 PROOF = "fixture-validation-proof"
+SIGNUP_PROOF = "fixture+signup/proof="
 SUBJECT = "8b000001-0000-4000-8000-000000000001"
 PERMISSION = "bnpl:checkoutsessions:start:self"
 PATH = "/api/v1/payment/links/mpl_synthetic/checkout/sessions"
@@ -79,7 +80,7 @@ def local_config(source, keyset, port, upstream):
         "__DPAY_JWT_AUDIENCE__": AUDIENCE,
         "__DPAY_GATEWAY_TRUST_PROOF__": PROOF,
         "__REQUIRED_PAYMENT_LINK_RESOLVE_PROXY_PROOF__": "fixture-link-proof",
-        "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__": "fixture-signup-proof",
+        "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__": SIGNUP_PROOF,
     }.items():
         rendered = rendered.replace(marker, value)
     parsed = yaml.safe_load(rendered)
@@ -164,7 +165,7 @@ def check_registration_cors(port, source):
     for origin in denied:
         assert registration_preflight(port, origin)[1] is None, origin
 
-def check_registration_forwarding(port, upstream):
+def check_registration_forwarding(port, upstream, expected_proof):
     origin = "http://localhost:3000"
     for spoof in (False, True):
         key = str(uuid.uuid4())
@@ -198,7 +199,7 @@ def check_registration_forwarding(port, upstream):
         path, headers, body = upstream.requests.pop()
         assert path == REGISTRATION_UPSTREAM
         assert body == b"{}"
-        assert headers.get_all("x-internal-signup-proxy-proof") == [PROOF]
+        assert headers.get_all("x-internal-signup-proxy-proof") == [expected_proof]
         assert headers.get_all("x-internal-signup-client-ip") == ["127.0.0.1"]
         assert {name.lower() for name in headers if name.lower().startswith(("x-auth-", "x-internal-"))} == {
             "x-internal-signup-proxy-proof", "x-internal-signup-client-ip",
@@ -243,7 +244,8 @@ def smoke(source, keyset, jwt, directory, upstream):
         assert request(port, "invalid.jwt.signature") == 401
         check_registration_cors(port, source)
         assert not upstream.requests
-        check_registration_forwarding(port, upstream)
+        env = source.relative_to(GATEWAY).parts[0]
+        check_registration_forwarding(port, upstream, SIGNUP_PROOF if env == "local" else PROOF)
         for spoof in (False, True):
             assert request(port, jwt, spoof=spoof) == 204
             assert len(upstream.requests) == 1
