@@ -1,3 +1,5 @@
+-- HTTP reason phrases are not exposed as a native Envoy access-log operator.
+-- Derive the standard phrase from the final HTTP :status pseudo-header.
 local http_status_text = {
   ["100"] = "Continue",
   ["101"] = "Switching Protocols",
@@ -62,7 +64,7 @@ local http_status_text = {
   ["511"] = "Network Authentication Required",
 }
 
-function envoy_on_response(response_handle)
+local function set_response_log_status(response_handle)
   local namespace = "envoy.filters.http.lua"
   local metadata = response_handle:streamInfo():dynamicMetadata()
   local headers = response_handle:headers()

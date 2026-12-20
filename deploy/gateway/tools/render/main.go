@@ -283,7 +283,7 @@ func (s sources) filter(spec filterSpec) (*yaml.Node, error) {
 			return nil, err
 		}
 
-	case "envoy.filters.http.lua":
+	case "envoy.filters.http.lua", "bnpl.filters.http.development_body_log":
 		if len(spec.Lua) == 0 || len(spec.Providers)+len(spec.Rules) != 0 {
 			return nil, fmt.Errorf("%s: %s: invalid Lua composition", op, spec.Base)
 		}
@@ -386,7 +386,7 @@ func (s sources) listener(spec listenerSpec) (*yaml.Node, error) {
 	case valName == nil:
 		return nil, fmt.Errorf("%s: %s: missing listener name", op, spec.Base)
 
-	case valName.Value == "https_listener" && spec.AccessLog != "common/access-logging.yaml":
+	case valName.Value == "https_listener" && spec.AccessLog != "common/logging/access-log.yaml":
 		return nil, fmt.Errorf("%s: %s: public listener must use shared access logging", op, spec.Base)
 
 	case valName.Value == "private_oidc_edge" && spec.AccessLog != "":

@@ -1312,6 +1312,137 @@ static_resources:
                                 key: "content-type"
                                 value: "application/json"
                 http_filters:
+                  - name: bnpl.filters.http.development_body_log
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          -- Development only. The entrypoint selects all public requests (*), one path, or off.
+                          local body_log_path = "__DPAY_DEV_LOG_BODY_PATH__"
+                          local body_log_limit = 4096
+                          local body_log_namespace = "bnpl.dev_body_log"
+
+                          local function utf8_text(value)
+                            local size = #value
+                            local i = 1
+                            while i <= size do
+                              local first = string.byte(value, i)
+                              if first < 0x80 then
+                                i = i + 1
+                              else
+                                local count, min, max
+                                if first >= 0xC2 and first <= 0xDF then
+                                  count, min, max = 1, 0x80, 0xBF
+                                elseif first >= 0xE0 and first <= 0xEF then
+                                  count, min, max = 2, first == 0xE0 and 0xA0 or 0x80, first == 0xED and 0x9F or 0xBF
+                                elseif first >= 0xF0 and first <= 0xF4 then
+                                  count, min, max = 3, first == 0xF0 and 0x90 or 0x80, first == 0xF4 and 0x8F or 0xBF
+                                else
+                                  return false
+                                end
+
+                                local second = string.byte(value, i + 1) or 0
+                                if second < min or second > max then
+                                  return false
+                                end
+
+                                for j = 2, count do
+                                  local next_byte = string.byte(value, i + j) or 0
+                                  if next_byte < 0x80 or next_byte > 0xBF then
+                                    return false
+                                  end
+                                end
+
+                                i = i + count + 1
+                              end
+                            end
+
+                            return true
+                          end
+
+                          local function capture_log_body(handle, headers, field)
+                            local content_type = string.lower(headers:get("content-type") or "")
+                            local media_type = string.match(content_type, "^%s*([^;%s]+)") or ""
+                            local encoding = string.lower(headers:get("content-encoding") or "identity")
+                            local is_text = string.match(media_type, "^text/") ~= nil
+                                or media_type == "application/json"
+                                or media_type == "application/xml"
+                                or media_type == "application/x-www-form-urlencoded"
+                                or string.match(media_type, "^application/[^/]+%+json$") ~= nil
+                                or string.match(media_type, "^application/[^/]+%+xml$") ~= nil
+
+                            -- Inspect chunks without buffering the HTTP stream. Reacquire metadata
+                            -- after yielding because Envoy invalidates previous Lua wrappers.
+                            local parts = {}
+                            local size = 0
+                            for chunk in handle:bodyChunks() do
+                              local length = chunk:length()
+                              if length > body_log_limit - size then
+                                handle:streamInfo():dynamicMetadata():set(body_log_namespace, field .. "_omitted", "too_large")
+                                return
+                              end
+
+                              if length > 0 then
+                                parts[#parts + 1] = chunk:getBytes(0, length)
+                                size = size + length
+                              end
+                            end
+
+                            if size > 0 then
+                              local data = table.concat(parts)
+                              local format = "utf8"
+                              if encoding ~= "identity" or not is_text or not utf8_text(data) then
+                                data = handle:base64Escape(data)
+                                format = "base64"
+                              end
+
+                              local metadata = handle:streamInfo():dynamicMetadata()
+                              metadata:set(body_log_namespace, field, data)
+                              metadata:set(body_log_namespace, field .. "_encoding", format)
+                            end
+                          end
+
+                          local function body_logging_enabled()
+                            return body_log_path == "*" or string.sub(body_log_path, 1, 1) == "/"
+                          end
+
+                          function envoy_on_request(handle)
+                            local headers = handle:headers()
+                            local target = headers:get(":path")
+                            local authority = headers:get(":authority")
+                            local scheme = headers:get(":scheme")
+                            if target ~= nil and authority ~= nil and scheme ~= nil then
+                              -- Read the client target before any route rewrites; keep the query intact.
+                              handle:streamInfo():dynamicMetadata():set(
+                                body_log_namespace,
+                                "client_url",
+                                scheme .. "://" .. authority .. target
+                              )
+                            end
+
+                            if not body_logging_enabled() then
+                              return
+                            end
+
+                            local path = string.match(target or "", "^[^?]*")
+                            if body_log_path ~= "*" and path ~= body_log_path then
+                              return
+                            end
+
+                            handle:streamInfo():dynamicMetadata():set(body_log_namespace, "selected", true)
+                            capture_log_body(handle, headers, "request_body")
+                          end
+
+                          function envoy_on_response(handle)
+                            if not body_logging_enabled() then
+                              return
+                            end
+
+                            local metadata = handle:streamInfo():dynamicMetadata():get(body_log_namespace)
+                            if metadata ~= nil and metadata["selected"] == true then
+                              capture_log_body(handle, handle:headers(), "response_body")
+                            end
+                          end
                   - name: envoy.filters.http.cors
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.Cors
@@ -1788,108 +1919,7 @@ static_resources:
                           -- Customer Reference Service using the authenticated mobile.
                           -- Header name stays in the x-auth-* family (gateway-injected
                           -- principal claim), not a client-supplied customer_* field.
-                          -- Access logs contain only fixed route labels, never request-derived suffixes.
-                          local access_log_exact_paths = {
-                            ["/healthz"] = true,
-                            ["/healthz/live"] = true,
-                            ["/healthz/ready"] = true,
-                            ["/swagger/auth-api.yaml"] = true,
-                            ["/identity/swagger/auth-api.yaml"] = true,
-                            ["/identity/swagger"] = true,
-                            ["/identity/openapi"] = true,
-                            ["/.well-known/jwks.json"] = true,
-                            ["/api/v1/admin/agreements/generate"] = true,
-                          }
-
-                          local access_log_route_families = {
-                            "/api/v1/admin/merchant/purchasechanneleligibilities",
-                            "/api/v1/admin/merchant/financingeligibilities",
-                            "/api/v1/admin/merchant/participations",
-                            "/api/v1/admin/signingauthorities",
-                            "/api/v1/admin/agreementtemplates",
-                            "/api/v1/admin/business/partners",
-                            "/api/v1/admin/agreements",
-                            "/api/v1/admin/policies",
-                            "/api/v1/admin/policy",
-                            "/api/v1/customer-credit",
-                            "/api/v1/repayment-batches",
-                            "/api/v1/payout-destinations",
-                            "/api/v1/installments",
-                            "/api/v1/contracts",
-                            "/api/v1/payments",
-                            "/api/v1/partner",
-                            "/api/v1/merchant",
-                            "/bnpl/swagger",
-                            "/merchant/swagger",
-                            "/geography/countries",
-                          }
-
-                          local function access_log_has_prefix(path, prefix)
-                            return path == prefix or string.sub(path, 1, #prefix + 1) == prefix .. "/"
-                          end
-
-                          local function set_safe_access_log_path(request_handle, headers)
-                            local path = string.match(headers:get(":path") or "", "^[^?]*")
-                            path = string.gsub(path, "%%(%x%x)", function(byte)
-                              return string.char(tonumber(byte, 16))
-                            end)
-                            local host = string.lower(headers:get(":authority") or "")
-                            host = string.gsub(host, ":%d+$", "")
-
-                            local metadata = request_handle:streamInfo():dynamicMetadata()
-                            -- Unknown/ambiguous targets and pre-Lua rejections use the reduced logger.
-                            if string.sub(path, 1, 1) ~= "/" or string.find(path, "[%%?#%c\\]")
-                                or string.find(path, "//", 1, true) or string.find(path, "/./", 1, true)
-                                or string.find(path, "/../", 1, true) or string.match(path, "/%.%.?$") then
-                              return
-                            end
-
-                            local label = nil
-                            if host == "dpay.ir" then
-                              label = "/[REDACTED]"
-                            elseif access_log_has_prefix(path, "/oidc")
-                                or access_log_has_prefix(path, "/merchants/onboarding")
-                                or access_log_has_prefix(path, "/api/v1/payment-sessions")
-                                or access_log_has_prefix(path, "/api/v1/payment-callbacks") then
-                              return
-                            else
-                              local family = string.match(path, "^/api/v%d+/([^/]+)")
-                              if family == "merchant-onboarding" or family == "merchant-guest"
-                                  or family == "merchant-signup" or family == "auth"
-                                  or family == "subjects" or family == "sessions" or family == "memberships" then
-                                return
-                              end
-
-                              if string.find(path, "/payment/links", 1, true)
-                                  or string.find(path, "/mpl_", 1, true) then
-                                label = "/payment/links/[REDACTED]"
-                              elseif string.find(path, "/checkout-sessions", 1, true)
-                                  or string.find(path, "/cs_", 1, true) then
-                                label = "/checkout-sessions/[REDACTED]"
-                              elseif access_log_exact_paths[path] then
-                                label = path
-                              else
-                                for _, prefix in ipairs(access_log_route_families) do
-                                  if access_log_has_prefix(path, prefix) then
-                                    label = path == prefix and prefix or prefix .. "/[REDACTED]"
-                                    break
-                                  end
-                                end
-                              end
-                            end
-
-                            if label ~= nil then
-                              metadata:set("bnpl.safe_access_log", "path", label)
-                              metadata:set("bnpl.safe_access_log", "general", true)
-                            end
-                          end
-
-                          function envoy_on_request(request_handle)
-                            -- Request bodies are not read or logged: they carry passwords, OTP codes
-                            -- and identity numbers, and buffering them breaks document uploads.
-                            local headers = request_handle:headers()
-                            set_safe_access_log_path(request_handle, headers)
-
+                          local function forward_verified_principal(request_handle, headers)
                             -- Caller-supplied trusted headers are never forwarded.
                             remove_trusted_headers(headers)
 
@@ -2038,7 +2068,100 @@ static_resources:
                               permissions
                             )
                           end
+                          -- Access logs contain only fixed route labels, never request-derived suffixes.
+                          local access_log_exact_paths = {
+                            ["/healthz"] = true,
+                            ["/healthz/live"] = true,
+                            ["/healthz/ready"] = true,
+                            ["/swagger/auth-api.yaml"] = true,
+                            ["/identity/swagger/auth-api.yaml"] = true,
+                            ["/identity/swagger"] = true,
+                            ["/identity/openapi"] = true,
+                            ["/.well-known/jwks.json"] = true,
+                            ["/api/v1/admin/agreements/generate"] = true,
+                          }
 
+                          local access_log_route_families = {
+                            "/api/v1/admin/merchant/purchasechanneleligibilities",
+                            "/api/v1/admin/merchant/financingeligibilities",
+                            "/api/v1/admin/merchant/participations",
+                            "/api/v1/admin/signingauthorities",
+                            "/api/v1/admin/agreementtemplates",
+                            "/api/v1/admin/business/partners",
+                            "/api/v1/admin/agreements",
+                            "/api/v1/admin/policies",
+                            "/api/v1/admin/policy",
+                            "/api/v1/customer-credit",
+                            "/api/v1/repayment-batches",
+                            "/api/v1/payout-destinations",
+                            "/api/v1/installments",
+                            "/api/v1/contracts",
+                            "/api/v1/payments",
+                            "/api/v1/partner",
+                            "/api/v1/merchant",
+                            "/bnpl/swagger",
+                            "/merchant/swagger",
+                            "/geography/countries",
+                          }
+
+                          local function access_log_has_prefix(path, prefix)
+                            return path == prefix or string.sub(path, 1, #prefix + 1) == prefix .. "/"
+                          end
+
+                          local function set_safe_access_log_path(request_handle, headers)
+                            local path = string.match(headers:get(":path") or "", "^[^?]*")
+                            path = string.gsub(path, "%%(%x%x)", function(byte)
+                              return string.char(tonumber(byte, 16))
+                            end)
+                            local host = string.lower(headers:get(":authority") or "")
+                            host = string.gsub(host, ":%d+$", "")
+
+                            local metadata = request_handle:streamInfo():dynamicMetadata()
+                            -- Leave the logged path unset for unknown or ambiguous targets.
+                            if string.sub(path, 1, 1) ~= "/" or string.find(path, "[%%?#%c\\]")
+                                or string.find(path, "//", 1, true) or string.find(path, "/./", 1, true)
+                                or string.find(path, "/../", 1, true) or string.match(path, "/%.%.?$") then
+                              return
+                            end
+
+                            local label = nil
+                            if host == "dpay.ir" then
+                              label = "/[REDACTED]"
+                            elseif access_log_has_prefix(path, "/oidc")
+                                or access_log_has_prefix(path, "/merchants/onboarding")
+                                or access_log_has_prefix(path, "/api/v1/payment-sessions")
+                                or access_log_has_prefix(path, "/api/v1/payment-callbacks") then
+                              return
+                            else
+                              local family = string.match(path, "^/api/v%d+/([^/]+)")
+                              if family == "merchant-onboarding" or family == "merchant-guest"
+                                  or family == "merchant-signup" or family == "auth"
+                                  or family == "subjects" or family == "sessions" or family == "memberships" then
+                                return
+                              end
+
+                              if string.find(path, "/payment/links", 1, true)
+                                  or string.find(path, "/mpl_", 1, true) then
+                                label = "/payment/links/[REDACTED]"
+                              elseif string.find(path, "/checkout-sessions", 1, true)
+                                  or string.find(path, "/cs_", 1, true) then
+                                label = "/checkout-sessions/[REDACTED]"
+                              elseif access_log_exact_paths[path] then
+                                label = path
+                              else
+                                for _, prefix in ipairs(access_log_route_families) do
+                                  if access_log_has_prefix(path, prefix) then
+                                    label = path == prefix and prefix or prefix .. "/[REDACTED]"
+                                    break
+                                  end
+                                end
+                              end
+                            end
+
+                            if label ~= nil then
+                              metadata:set("bnpl.safe_access_log", "path", label)
+                            end
+                          end
                           -- HTTP reason phrases are not exposed as a native Envoy access-log operator.
                           -- Derive the standard phrase from the final HTTP :status pseudo-header.
                           local http_status_text = {
@@ -2105,27 +2228,29 @@ static_resources:
                             ["511"] = "Network Authentication Required",
                           }
 
-                          function envoy_on_response(response_handle)
+                          local function set_response_log_status(response_handle)
                             local namespace = "envoy.filters.http.lua"
                             local metadata = response_handle:streamInfo():dynamicMetadata()
                             local headers = response_handle:headers()
                             local status = headers:get(":status")
                             metadata:set(namespace, "response_status_text", http_status_text[status] or "Unknown")
                           end
+                          function envoy_on_request(request_handle)
+                            local headers = request_handle:headers()
+                            set_safe_access_log_path(request_handle, headers)
+                            forward_verified_principal(request_handle, headers)
+                          end
+
+                          function envoy_on_response(response_handle)
+                            set_response_log_status(response_handle)
+                          end
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
                 access_log:
+                  # Emit one diagnostic record even for local replies and requests rejected
+                  # before Lua runs. Only the path field depends on safe route metadata.
                   - name: envoy.access_loggers.stdout
-                    filter:
-                      metadata_filter:
-                        matcher:
-                          filter: bnpl.safe_access_log
-                          path:
-                            - key: general
-                          value:
-                            bool_match: true
-                        match_if_key_not_found: false
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
                       log_format:
@@ -2134,9 +2259,24 @@ static_resources:
                           # Request
                           method: "%REQ(:METHOD)%"
                           path: "%DYNAMIC_METADATA(bnpl.safe_access_log:path)%"
+                          client_url: "%DYNAMIC_METADATA(bnpl.dev_body_log:client_url)%"
                           protocol: "%PROTOCOL%"
                           scheme: "%REQ(:SCHEME)%"
+                          authority: "%REQ(:AUTHORITY)%"
+                          # CORS / content negotiation
+                          origin: "%REQ(ORIGIN)%"
+                          access_control_request_method: "%REQ(ACCESS-CONTROL-REQUEST-METHOD)%"
+                          access_control_request_headers: "%REQ(ACCESS-CONTROL-REQUEST-HEADERS)%"
+                          access_control_allow_origin: "%RESP(ACCESS-CONTROL-ALLOW-ORIGIN)%"
+                          access_control_allow_methods: "%RESP(ACCESS-CONTROL-ALLOW-METHODS)%"
+                          access_control_allow_headers: "%RESP(ACCESS-CONTROL-ALLOW-HEADERS)%"
+                          access_control_allow_credentials: "%RESP(ACCESS-CONTROL-ALLOW-CREDENTIALS)%"
+                          accept: "%REQ(ACCEPT)%"
+                          accept_language: "%REQ(ACCEPT-LANGUAGE)%"
+                          request_content_type: "%REQ(CONTENT-TYPE)%"
+                          response_content_type: "%RESP(CONTENT-TYPE)%"
                           # TLS / connection
+                          requested_server_name: "%REQUESTED_SERVER_NAME%"
                           downstream_tls_version: "%DOWNSTREAM_TLS_VERSION%"
                           downstream_tls_cipher: "%DOWNSTREAM_TLS_CIPHER%"
                           # Request identity / tracing
@@ -2144,6 +2284,7 @@ static_resources:
                           trace_id: "%REQ(X-TRACE-ID)%"
                           correlation_id: "%REQ(X-CORRELATION-ID)%"
                           # Client information
+                          user_agent: "%REQ(USER-AGENT)%"
                           downstream_remote_address: "%DOWNSTREAM_REMOTE_ADDRESS%"
                           downstream_direct_remote_address: "%DOWNSTREAM_DIRECT_REMOTE_ADDRESS%"
                           downstream_local_address: "%DOWNSTREAM_LOCAL_ADDRESS%"
@@ -2164,6 +2305,13 @@ static_resources:
                           request_tx_duration_ms: "%REQUEST_TX_DURATION%"
                           response_duration_ms: "%RESPONSE_DURATION%"
                           response_tx_duration_ms: "%RESPONSE_TX_DURATION%"
+                          # Development payloads: readable UTF-8 or reversible base64.
+                          request_body: "%DYNAMIC_METADATA(bnpl.dev_body_log:request_body)%"
+                          response_body: "%DYNAMIC_METADATA(bnpl.dev_body_log:response_body)%"
+                          request_body_encoding: "%DYNAMIC_METADATA(bnpl.dev_body_log:request_body_encoding)%"
+                          response_body_encoding: "%DYNAMIC_METADATA(bnpl.dev_body_log:response_body_encoding)%"
+                          request_body_omitted: "%DYNAMIC_METADATA(bnpl.dev_body_log:request_body_omitted)%"
+                          response_body_omitted: "%DYNAMIC_METADATA(bnpl.dev_body_log:response_body_omitted)%"
                           # Payload size
                           request_body_bytes: "%BYTES_RECEIVED%"
                           response_body_bytes: "%BYTES_SENT%"
@@ -2179,28 +2327,6 @@ static_resources:
                           # Connection / stream identifiers
                           connection_id: "%CONNECTION_ID%"
                           stream_id: "%STREAM_ID%"
-                  - name: envoy.access_loggers.stdout
-                    filter:
-                      metadata_filter:
-                        matcher:
-                          filter: bnpl.safe_access_log
-                          path:
-                            - key: general
-                          value:
-                            bool_match: false
-                        match_if_key_not_found: true
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
-                      log_format:
-                        json_format:
-                          timestamp: "%START_TIME%"
-                          method: "%REQ(:METHOD)%"
-                          route_name: "%ROUTE_NAME%"
-                          upstream_cluster: "%UPSTREAM_CLUSTER%"
-                          response_code: "%RESPONSE_CODE%"
-                          request_id: "%REQ(X-REQUEST-ID)%"
-                          duration_ms: "%DURATION%"
-                          response_flags: "%RESPONSE_FLAGS%"
                 local_reply_config:
                   mappers:
                     - filter:

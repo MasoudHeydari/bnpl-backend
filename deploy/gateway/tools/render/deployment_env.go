@@ -29,7 +29,8 @@ var internalHostPattern = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-
 func readDeploymentEnv(path, name string) (map[string]string, error) {
 	const op = "render.readDeploymentEnv"
 
-	allowed := map[string]bool{}
+	// Compose passes this optional runtime-only setting to the Dev entrypoint.
+	allowed := map[string]bool{"ENVOY_DEV_LOG_BODY_PATH": true}
 	if name == "local" {
 		allowed["COMPOSE_PUBLISH_HOST"] = true
 		allowed["GATEWAY_PUBLIC_PORT"] = true

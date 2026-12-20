@@ -13,7 +13,7 @@ The external platform-infra renderer remains authoritative for platform-owned sn
 
 Use block style for nonempty YAML mappings in source fragments. The renderer also expands inline objects and lists of objects; scalar-only lists and `{}` may stay compact.
 
-To change a route or JWT rule, edit its owner's fragment and keep specific matches, public exceptions and denials before applicable broad matches. If it must be noncontiguous, add another ordered fragment. Change upstream addresses only in the owning cluster fragment. For logging edits use common/access-logging.yaml and common/lua; preserve sanitized-only paths and restricted logging when metadata is not available. Never put deployment credentials into source files.
+To change a route or JWT rule, edit its owner's fragment and keep specific matches, public exceptions and denials before applicable broad matches. If it must be noncontiguous, add another ordered fragment. Change upstream addresses only in the owning cluster fragment. Access logging lives in `config/common/logging/`: JSON fields in `access-log.yaml`, and path and response metadata in the Lua fragments alongside it. The shared public listener emits one detailed JSON record even when sanitized path metadata is unavailable (the path is then null). Never put deployment credentials into source files.
 
 ## Commands
 
@@ -120,3 +120,29 @@ preflight, upstream rewrites, protected review routes and the preview denial.
 This verifies Gateway behavior only: Merchant rollout flags and browser
 cookie delivery are separate deployment checks. Do not weaken cookie
 security or replace backend session checks to make cross-site flows work.
+
+### Development request and response bodies
+
+The Local and Hamravesh Development deployments set
+`ENVOY_DEV_LOG_BODY_PATH=*`, which covers every request on the public HTTP
+listener, including direct replies from its HTTP filters. Set an exact path
+to narrow capture or `off` to disable it. This is a Local gateway `.env`
+setting or a Hamravesh Development App environment setting. The standalone
+entrypoint and private OIDC listener do not enable capture by default.
+
+Access records include `request_body` and `response_body`. These are UTF-8
+strings where the payload is text, and reversible base64 strings for binary,
+compressed, or invalid UTF-8 payloads. The corresponding `*_body_encoding`
+field identifies the representation. Empty bodies or traffic rejected before
+HTTP decoding stay null. Payloads larger than 4 KiB are not saved and are
+marked `too_large`. Capture does not buffer or rewrite the proxied stream.
+
+The `client_url` field shows the incoming scheme, authority, path and query
+before route rewrites. To pretty-print JSON bodies in a terminal without
+changing stored logs, use:
+
+```bash
+docker logs -f --tail 0 bnpl-envoy 2>/dev/null |
+  jq -R 'def decode: . as $raw | try fromjson catch $raw;
+         fromjson? | .request_body |= decode | .response_body |= decode'
+```

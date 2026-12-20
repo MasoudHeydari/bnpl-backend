@@ -363,10 +363,15 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 			// claim- or caller-supplied workspace as authorization.
 			requestStart := strings.Index(lua, "function envoy_on_request(request_handle)")
 			require.GreaterOrEqual(t, requestStart, 0)
-			requestLua := lua[requestStart:]
-			strip := strings.Index(requestLua, "remove_trusted_headers(headers)")
+			require.Contains(t, lua[requestStart:], "forward_verified_principal(request_handle, headers)")
+			principalStart := strings.Index(lua, "local function forward_verified_principal(request_handle, headers)")
+			require.GreaterOrEqual(t, principalStart, 0)
+			require.Greater(t, requestStart, principalStart)
+
+			principalLua := lua[principalStart:requestStart]
+			strip := strings.Index(principalLua, "remove_trusted_headers(headers)")
 			require.GreaterOrEqual(t, strip, 0)
-			require.Greater(t, strings.Index(requestLua, "if metadata == nil then"), strip)
+			require.Greater(t, strings.Index(principalLua, "if metadata == nil then"), strip)
 
 			foundHost := false
 			for _, host := range manager.TypedConfig.RouteConfig.VirtualHosts {

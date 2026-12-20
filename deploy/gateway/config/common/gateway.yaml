@@ -11,9 +11,12 @@ clusters:
 - services/location/clusters-01.hamravesh.yaml
 - services/identity/clusters-03.hamravesh.yaml
 listeners:
-- access_log: common/access-logging.yaml
+- access_log: common/logging/access-log.yaml
   base: common/listeners/public-listener.deployment-base.yaml
   filters:
+  - base: common/logging/filter.yaml
+    lua:
+    - common/logging/body.lua
   - base: common/cors/filter.yaml
   - base: common/jwt/filter.yaml
     providers:
@@ -32,9 +35,11 @@ listeners:
     lua:
     - common/lua/trusted-header-helpers.lua
     - common/lua/invalid-principal.hamravesh.lua
-    - common/lua/safe-route-labels.lua
-    - common/lua/request-and-logging.hamravesh.lua
-    - common/lua/response-status.hamravesh.lua
+    - common/lua/verified-principal.hamravesh.lua
+    - common/logging/safe-route-labels.lua
+    - common/logging/request-path.lua
+    - common/logging/response-status.lua
+    - common/lua/request.lua
   - base: common/listeners/router.yaml
   local_replies: common/local-replies.yaml
   manager:

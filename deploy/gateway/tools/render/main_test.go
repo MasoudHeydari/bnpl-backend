@@ -43,12 +43,36 @@ func TestEnvironmentManifests(t *testing.T) {
 			network := field(field(listeners.Content[0], "filter_chains").Content[0], "filters").Content[0]
 			hcm := field(network, "typed_config")
 			filters := field(hcm, "http_filters").Content
-			require.Equal(t, "envoy.filters.http.jwt_authn", field(filters[1], "name").Value)
-			require.Len(t, field(field(filters[1], "typed_config"), "rules").Content, tc.rules)
+			require.Equal(t, "bnpl.filters.http.development_body_log", field(filters[0], "name").Value)
+			bodyLua := field(field(field(filters[0], "typed_config"), "default_source_code"), "inline_string")
+			require.Contains(t, bodyLua.Value, `"__DPAY_DEV_LOG_BODY_PATH__"`)
+			require.Contains(t, bodyLua.Value, "handle:bodyChunks()")
+			require.Equal(t, "envoy.filters.http.jwt_authn", field(filters[2], "name").Value)
+			require.Len(t, field(field(filters[2], "typed_config"), "rules").Content, tc.rules)
 			require.Equal(t, "envoy.filters.http.router", field(filters[len(filters)-1], "name").Value)
-			lua := field(field(field(filters[2], "typed_config"), "default_source_code"), "inline_string")
+			lua := field(field(field(filters[3], "typed_config"), "default_source_code"), "inline_string")
 			require.True(t, strings.Contains(lua.Value, "set_safe_access_log_path"))
-			require.Len(t, field(hcm, "access_log").Content, 2)
+			accessLogs := field(hcm, "access_log").Content
+			require.Len(t, accessLogs, 1)
+			accessLog := accessLogs[0]
+			require.Equal(t, "envoy.access_loggers.stdout", field(accessLog, "name").Value)
+			require.Nil(t, field(accessLog, "filter"))
+			format := field(field(field(accessLog, "typed_config"), "log_format"), "json_format")
+			for key, want := range map[string]string{
+				"client_url":                        "%DYNAMIC_METADATA(bnpl.dev_body_log:client_url)%",
+				"path":                              "%DYNAMIC_METADATA(bnpl.safe_access_log:path)%",
+				"request_body":                      "%DYNAMIC_METADATA(bnpl.dev_body_log:request_body)%",
+				"response_body":                     "%DYNAMIC_METADATA(bnpl.dev_body_log:response_body)%",
+				"response_code_details":             "%RESPONSE_CODE_DETAILS%",
+				"upstream_transport_failure_reason": "%UPSTREAM_TRANSPORT_FAILURE_REASON%",
+				"upstream_host":                     "%UPSTREAM_HOST%",
+				"upstream_request_attempt_count":    "%UPSTREAM_REQUEST_ATTEMPT_COUNT%",
+				"access_control_request_headers":    "%REQ(ACCESS-CONTROL-REQUEST-HEADERS)%",
+				"access_control_allow_origin":       "%RESP(ACCESS-CONTROL-ALLOW-ORIGIN)%",
+			} {
+				require.NotNil(t, field(format, key), key)
+				require.Equal(t, want, field(format, key).Value, key)
+			}
 		})
 	}
 }

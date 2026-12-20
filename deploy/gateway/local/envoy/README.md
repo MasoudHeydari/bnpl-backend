@@ -78,5 +78,7 @@ Use these queries in Grafana Explore with the Local Loki data source:
 
 Runtime logs are shipped for normal log levels. Debug/trace runtime output
 is kept on the console because it may include sensitive request details.
-The existing safe access log format is unchanged. Envoy does not depend on
-Alloy or Loki being available; Docker logs remain visible if either stops.
+Access logs include the incoming client URL and Development body fields.
+See [the terminal `jq` command](../../README.md#development-request-and-response-bodies)
+to display JSON request and response bodies without escaping. Envoy does not
+depend on Alloy or Loki being available; Docker logs remain visible if either stops.
