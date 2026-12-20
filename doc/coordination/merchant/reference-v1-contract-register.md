@@ -1,5 +1,33 @@
 # Merchant & Outlet Reference v1: handoff and freeze register
 
+## Current commercial read contract
+
+The supplied frozen commercial `merchant_reference.proto` supersedes the
+commercial Proto in the historical review package below. It adds
+`GetSalesChannel` and `ListSalesChannels`, and optional Merchant type, base
+registration status and physical outlet presence to `GetMerchant`.
+Legal Reference, Workspace and Participation are unchanged.
+
+- Older responses remain valid for legacy consumers. Absent outlet presence
+  is not false. An unknown enum, a known value and an absent optional field
+  are distinct. Merchant ACTIVE is not proof of registration or BNPL eligibility.
+- Channel identity and ownership must match the request. Website/Social
+  destinations must match the channel type. Platform codes are Merchant-owned
+  strings. Pagination preserves the provider's opaque cursor, order and each
+  known channel status, including retired records; an empty page is valid.
+- The channel version is independent of Merchant record version. New Merchant
+  readiness facts do not change the legacy version fingerprint. Observation
+  time is not a freshness guarantee. Replacing a destination requires a new
+  channel ID; a display-only edit does not invalidate the same binding.
+- Invalid request/page token, missing Merchant/channel, workload authentication
+  and permissions, unavailable dependency, malformed/unknown facts and an old
+  server without the new method are separate outcomes. There is no successful
+  fallback and no authorization to sell credit.
+- Local contract, Fake and gRPC tests verify the consumer only. No hosted
+  provider rollout, workload grants, live mTLS or checkout was verified.
+
+## Historical Merchant and Outlet review package
+
 Provider: Merchant Service. Consumer: BNPL. Immutable source: [`dd273a567b5735abc965449395cb92479fbd43f3`](https://github.com/pinto-team/parstis_super_app/commit/dd273a567b5735abc965449395cb92479fbd43f3). Source, verification examples and tool provenance are recorded [here](../../integration/merchant/official-reference-v1/README.fa.md).
 
 | Milestone | Evidence/status |

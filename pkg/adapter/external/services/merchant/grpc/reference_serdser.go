@@ -55,6 +55,9 @@ func toMerchantRef(
 		CommercialStatus:     state,
 		AggregateVersion:     record.GetMerchantVersion(),
 		ObservedAt:           observed,
+		MerchantType:         toMerchantType(record.MerchantType),
+		BaseRegistration:     toBaseRegistration(record.BaseRegistrationStatus),
+		HasPhysicalOutlet:    cloneBool(record.HasPhysicalOutlet),
 	}, nil
 }
 

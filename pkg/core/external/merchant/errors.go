@@ -28,3 +28,18 @@ var ErrDependencyUnavailable = errors.New("merchant Reference dependency unavail
 
 // ErrProtocolFailure is a missing RPC, mismatched error status, or upstream protocol failure.
 var ErrProtocolFailure = errors.New("merchant Reference protocol failure")
+
+// ErrSalesChannelNotFound distinguishes an absent channel from an absent Merchant.
+var ErrSalesChannelNotFound = errors.New("merchant sales channel not found")
+
+// ErrSalesChannelRPCUnavailable indicates a provider without the new read RPC.
+var ErrSalesChannelRPCUnavailable = errors.New("merchant sales channel RPC not implemented")
+
+// ErrReferenceFactsUnknown indicates unknown facts rather than a negative grant.
+var ErrReferenceFactsUnknown = errors.New("merchant reference facts unknown")
+
+// ErrWorkloadUnauthenticated identifies missing or invalid workload authentication.
+var ErrWorkloadUnauthenticated = errors.New("merchant workload authentication failed")
+
+// ErrWorkloadPermissionDenied identifies an authenticated but unauthorized workload.
+var ErrWorkloadPermissionDenied = errors.New("merchant workload missing permission")

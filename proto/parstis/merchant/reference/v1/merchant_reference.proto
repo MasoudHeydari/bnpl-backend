@@ -15,6 +15,10 @@ service MerchantReferenceService {
   rpc GetMerchant(GetMerchantRequest) returns (GetMerchantResponse);
   rpc GetOutlet(GetOutletRequest) returns (GetOutletResponse);
   rpc ListOutlets(ListOutletsRequest) returns (ListOutletsResponse);
+  // A channel is scoped to the requested Merchant and the caller's read grant.
+  rpc GetSalesChannel(GetSalesChannelRequest) returns (GetSalesChannelResponse);
+  // All registered channel states; an empty result is valid for an existing Merchant.
+  rpc ListSalesChannels(ListSalesChannelsRequest) returns (ListSalesChannelsResponse);
 }
 
 message GetMerchantRequest {
@@ -33,8 +37,15 @@ message MerchantReference {
   string contracting_subject_id = 2;
   string trade_name = 3;
   MerchantOperationalStatus operational_status = 4;
-  // Positive Merchant record version; unrelated to Outlet and legal versions.
+  // Positive Merchant record version. A contracting party change advances it.
+  // Outlet and legal-only changes do not advance it.
   int64 merchant_version = 5;
+  // Absence means unknown or an older server. Never infer an affirmative fact.
+  optional MerchantType merchant_type = 6;
+  // Completion of base registration, not operational or BNPL status.
+  optional BaseRegistrationStatus base_registration_status = 7;
+  // An in-person sales location not permanently closed. Absent is not false.
+  optional bool has_physical_outlet = 8;
 }
 
 enum MerchantOperationalStatus {
@@ -106,4 +117,82 @@ enum VirtualPresenceAttestation {
   VIRTUAL_PRESENCE_ATTESTATION_NOT_APPLICABLE = 1;
   VIRTUAL_PRESENCE_ATTESTATION_NOT_ATTESTED = 2;
   VIRTUAL_PRESENCE_ATTESTATION_ATTESTED = 3;
+}
+
+// Merchant-owned reference facts. This contract does not represent BNPL eligibility.
+enum MerchantType {
+  MERCHANT_TYPE_UNSPECIFIED = 0;
+  MERCHANT_TYPE_INDIVIDUAL = 1;
+  MERCHANT_TYPE_LEGAL_ENTITY = 2;
+}
+
+enum BaseRegistrationStatus {
+  BASE_REGISTRATION_STATUS_UNSPECIFIED = 0;
+  BASE_REGISTRATION_STATUS_NOT_COMPLETED = 1;
+  BASE_REGISTRATION_STATUS_COMPLETED = 2;
+}
+
+message GetSalesChannelRequest {
+  string merchant_id = 1;
+  string sales_channel_id = 2;
+}
+
+message GetSalesChannelResponse {
+  SalesChannelReference sales_channel = 1;
+  google.protobuf.Timestamp observed_at = 2;
+}
+
+message ListSalesChannelsRequest {
+  string merchant_id = 1;
+  // Zero selects 50; accepted explicit values are 1 through 100.
+  uint32 page_size = 2;
+  // Empty on the first page. A token does not grant authority.
+  string page_token = 3;
+}
+
+message ListSalesChannelsResponse {
+  repeated SalesChannelReference sales_channels = 1;
+  string next_page_token = 2;
+  google.protobuf.Timestamp observed_at = 3;
+}
+
+enum SalesChannelType {
+  SALES_CHANNEL_TYPE_UNSPECIFIED = 0;
+  SALES_CHANNEL_TYPE_WEBSITE = 1;
+  SALES_CHANNEL_TYPE_SOCIAL_ACCOUNT = 2;
+}
+
+enum SalesChannelStatus {
+  SALES_CHANNEL_STATUS_UNSPECIFIED = 0;
+  SALES_CHANNEL_STATUS_ACTIVE = 1;
+  SALES_CHANNEL_STATUS_INACTIVE = 2;
+  SALES_CHANNEL_STATUS_RETIRED = 3;
+}
+
+message SalesChannelReference {
+  // Never reused or reassigned. The replacement is created and this ID is
+  // retired in one Merchant transaction; neither takes effect on its own.
+  string sales_channel_id = 1;
+  string merchant_id = 2;
+  // Must agree with the corresponding destination variant.
+  SalesChannelType type = 3;
+  optional string display_name = 4;
+  // Channel's own state, not an authorization or effective Merchant status.
+  SalesChannelStatus status = 5;
+  // Positive revision of this row only. Display updates advance this version.
+  int64 channel_version = 6;
+  oneof destination {
+    WebsiteSalesChannel website = 7;
+    SocialAccountSalesChannel social_account = 8;
+  }
+}
+
+message WebsiteSalesChannel {
+  string public_url = 1;
+}
+
+message SocialAccountSalesChannel {
+  // Stable Merchant catalog slug; not an assertion of verified ownership.
+  string platform_code = 1;
+  string account_handle = 2;
 }

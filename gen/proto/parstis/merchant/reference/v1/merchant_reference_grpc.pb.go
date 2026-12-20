@@ -19,9 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	MerchantReferenceService_GetMerchant_FullMethodName = "/parstis.merchant.reference.v1.MerchantReferenceService/GetMerchant"
-	MerchantReferenceService_GetOutlet_FullMethodName   = "/parstis.merchant.reference.v1.MerchantReferenceService/GetOutlet"
-	MerchantReferenceService_ListOutlets_FullMethodName = "/parstis.merchant.reference.v1.MerchantReferenceService/ListOutlets"
+	MerchantReferenceService_GetMerchant_FullMethodName       = "/parstis.merchant.reference.v1.MerchantReferenceService/GetMerchant"
+	MerchantReferenceService_GetOutlet_FullMethodName         = "/parstis.merchant.reference.v1.MerchantReferenceService/GetOutlet"
+	MerchantReferenceService_ListOutlets_FullMethodName       = "/parstis.merchant.reference.v1.MerchantReferenceService/ListOutlets"
+	MerchantReferenceService_GetSalesChannel_FullMethodName   = "/parstis.merchant.reference.v1.MerchantReferenceService/GetSalesChannel"
+	MerchantReferenceService_ListSalesChannels_FullMethodName = "/parstis.merchant.reference.v1.MerchantReferenceService/ListSalesChannels"
 )
 
 // MerchantReferenceServiceClient is the client API for MerchantReferenceService service.
@@ -34,6 +36,10 @@ type MerchantReferenceServiceClient interface {
 	GetMerchant(ctx context.Context, in *GetMerchantRequest, opts ...grpc.CallOption) (*GetMerchantResponse, error)
 	GetOutlet(ctx context.Context, in *GetOutletRequest, opts ...grpc.CallOption) (*GetOutletResponse, error)
 	ListOutlets(ctx context.Context, in *ListOutletsRequest, opts ...grpc.CallOption) (*ListOutletsResponse, error)
+	// A channel is scoped to the requested Merchant and the caller's read grant.
+	GetSalesChannel(ctx context.Context, in *GetSalesChannelRequest, opts ...grpc.CallOption) (*GetSalesChannelResponse, error)
+	// All registered channel states; an empty result is valid for an existing Merchant.
+	ListSalesChannels(ctx context.Context, in *ListSalesChannelsRequest, opts ...grpc.CallOption) (*ListSalesChannelsResponse, error)
 }
 
 type merchantReferenceServiceClient struct {
@@ -74,6 +80,26 @@ func (c *merchantReferenceServiceClient) ListOutlets(ctx context.Context, in *Li
 	return out, nil
 }
 
+func (c *merchantReferenceServiceClient) GetSalesChannel(ctx context.Context, in *GetSalesChannelRequest, opts ...grpc.CallOption) (*GetSalesChannelResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSalesChannelResponse)
+	err := c.cc.Invoke(ctx, MerchantReferenceService_GetSalesChannel_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *merchantReferenceServiceClient) ListSalesChannels(ctx context.Context, in *ListSalesChannelsRequest, opts ...grpc.CallOption) (*ListSalesChannelsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSalesChannelsResponse)
+	err := c.cc.Invoke(ctx, MerchantReferenceService_ListSalesChannels_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MerchantReferenceServiceServer is the server API for MerchantReferenceService service.
 // All implementations must embed UnimplementedMerchantReferenceServiceServer
 // for forward compatibility.
@@ -84,6 +110,10 @@ type MerchantReferenceServiceServer interface {
 	GetMerchant(context.Context, *GetMerchantRequest) (*GetMerchantResponse, error)
 	GetOutlet(context.Context, *GetOutletRequest) (*GetOutletResponse, error)
 	ListOutlets(context.Context, *ListOutletsRequest) (*ListOutletsResponse, error)
+	// A channel is scoped to the requested Merchant and the caller's read grant.
+	GetSalesChannel(context.Context, *GetSalesChannelRequest) (*GetSalesChannelResponse, error)
+	// All registered channel states; an empty result is valid for an existing Merchant.
+	ListSalesChannels(context.Context, *ListSalesChannelsRequest) (*ListSalesChannelsResponse, error)
 	mustEmbedUnimplementedMerchantReferenceServiceServer()
 }
 
@@ -102,6 +132,12 @@ func (UnimplementedMerchantReferenceServiceServer) GetOutlet(context.Context, *G
 }
 func (UnimplementedMerchantReferenceServiceServer) ListOutlets(context.Context, *ListOutletsRequest) (*ListOutletsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListOutlets not implemented")
+}
+func (UnimplementedMerchantReferenceServiceServer) GetSalesChannel(context.Context, *GetSalesChannelRequest) (*GetSalesChannelResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSalesChannel not implemented")
+}
+func (UnimplementedMerchantReferenceServiceServer) ListSalesChannels(context.Context, *ListSalesChannelsRequest) (*ListSalesChannelsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSalesChannels not implemented")
 }
 func (UnimplementedMerchantReferenceServiceServer) mustEmbedUnimplementedMerchantReferenceServiceServer() {
 }
@@ -179,6 +215,42 @@ func _MerchantReferenceService_ListOutlets_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MerchantReferenceService_GetSalesChannel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSalesChannelRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MerchantReferenceServiceServer).GetSalesChannel(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MerchantReferenceService_GetSalesChannel_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MerchantReferenceServiceServer).GetSalesChannel(ctx, req.(*GetSalesChannelRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MerchantReferenceService_ListSalesChannels_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSalesChannelsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MerchantReferenceServiceServer).ListSalesChannels(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MerchantReferenceService_ListSalesChannels_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MerchantReferenceServiceServer).ListSalesChannels(ctx, req.(*ListSalesChannelsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // MerchantReferenceService_ServiceDesc is the grpc.ServiceDesc for MerchantReferenceService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -197,6 +269,14 @@ var MerchantReferenceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListOutlets",
 			Handler:    _MerchantReferenceService_ListOutlets_Handler,
+		},
+		{
+			MethodName: "GetSalesChannel",
+			Handler:    _MerchantReferenceService_GetSalesChannel_Handler,
+		},
+		{
+			MethodName: "ListSalesChannels",
+			Handler:    _MerchantReferenceService_ListSalesChannels_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

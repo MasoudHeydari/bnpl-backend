@@ -45,7 +45,7 @@ func newMerchantFake(path string) (MerchantClients, error) {
 		return MerchantClients{}, err
 	}
 
-	return MerchantClients{Reference: client, LegalReference: client}, nil
+	return MerchantClients{Reference: client, SalesChannels: client, LegalReference: client}, nil
 }
 
 func newCreditAssessmentFake(path string, clk clock.Clock) (creditassessment.Client, error) {

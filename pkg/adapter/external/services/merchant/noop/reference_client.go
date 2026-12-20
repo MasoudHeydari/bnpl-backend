@@ -35,3 +35,22 @@ func (*ReferenceClient) ListMerchantOutlets(
 ) (merchant.ListOutletsResult, error) {
 	return merchant.ListOutletsResult{}, merchant.ErrBlocked
 }
+
+var _ merchant.SalesChannelReferenceClient = (*ReferenceClient)(nil)
+
+func (*ReferenceClient) GetSalesChannel(
+	context.Context,
+	model.ExternalMerchantID,
+	model.ExternalSalesChannelID,
+) (merchant.SalesChannelReference, error) {
+	return merchant.SalesChannelReference{}, merchant.ErrBlocked
+}
+
+func (*ReferenceClient) ListSalesChannels(
+	context.Context,
+	model.ExternalMerchantID,
+	uint32,
+	string,
+) (merchant.ListSalesChannelsResult, error) {
+	return merchant.ListSalesChannelsResult{}, merchant.ErrBlocked
+}

@@ -82,6 +82,7 @@ type SalesChannelStatus string
 const (
 	ActiveSalesChannel   SalesChannelStatus = "active"
 	InactiveSalesChannel SalesChannelStatus = "inactive"
+	RetiredSalesChannel  SalesChannelStatus = "retired"
 )
 
 // SalesChannelSnapshot is the minimum trusted Merchant observation needed for

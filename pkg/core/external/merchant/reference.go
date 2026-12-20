@@ -38,6 +38,9 @@ type MerchantRef struct {
 	TradeName            string
 	CommercialStatus     OperationalStatus
 	AggregateVersion     int64
+	MerchantType         *MerchantType
+	BaseRegistration     *BaseRegistrationStatus
+	HasPhysicalOutlet    *bool
 }
 
 // ReferenceVersions carries independent source versions. A consumer may read

@@ -26,6 +26,7 @@ var referenceErrors = map[referenceErrorKey]error{
 	{codes.PermissionDenied, "ACCESS_DENIED"}:                  merchant.ErrWorkloadUnauthorized,
 	{codes.NotFound, "MERCHANT_NOT_FOUND"}:                     merchant.ErrReferenceNotFound,
 	{codes.NotFound, "OUTLET_NOT_FOUND"}:                       merchant.ErrReferenceNotFound,
+	{codes.NotFound, "SALES_CHANNEL_NOT_FOUND"}:                merchant.ErrSalesChannelNotFound,
 	{codes.FailedPrecondition, "CONTRACTING_SUBJECT_MISMATCH"}: merchant.ErrContractingSubjectMismatch,
 	{codes.FailedPrecondition, "LEGAL_DATA_NOT_VERIFIED"}:      merchant.ErrLegalDataNotVerified,
 	{codes.Unavailable, "DEPENDENCY_UNAVAILABLE"}:              merchant.ErrDependencyUnavailable,

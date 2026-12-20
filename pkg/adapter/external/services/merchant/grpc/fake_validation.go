@@ -79,6 +79,39 @@ func validateFakeReply(method string, wire []byte) error {
 		_, err := toListOutletsResult(&response, id, 100, "")
 		return err
 
+	case pb.MerchantReferenceService_GetSalesChannel_FullMethodName:
+		var response pb.GetSalesChannelResponse
+		if err := proto.Unmarshal(wire, &response); err != nil {
+			return err
+		}
+
+		id, err := model.ParseExternalMerchantID(response.GetSalesChannel().GetMerchantId())
+		if err != nil {
+			return err
+		}
+
+		_, err = toSalesChannelRef(response.GetSalesChannel(), id, "", response.GetObservedAt())
+		return err
+
+	case pb.MerchantReferenceService_ListSalesChannels_FullMethodName:
+		var response pb.ListSalesChannelsResponse
+		if err := proto.Unmarshal(wire, &response); err != nil {
+			return err
+		}
+
+		var id model.ExternalMerchantID
+		if channels := response.GetSalesChannels(); len(channels) > 0 {
+			parsed, err := model.ParseExternalMerchantID(channels[0].GetMerchantId())
+			if err != nil {
+				return err
+			}
+
+			id = parsed
+		}
+
+		_, err := toListSalesChannelsResult(&response, id, 100, "")
+		return err
+
 	case pb.MerchantLegalReferenceService_GetMerchantLegalReference_FullMethodName:
 		var response pb.GetMerchantLegalReferenceResponse
 		if err := proto.Unmarshal(wire, &response); err != nil {
