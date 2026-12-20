@@ -1962,11 +1962,17 @@ CREATE TABLE agreements (
     CONSTRAINT fk_agreements_merchant_master_scope FOREIGN KEY (master_agreement_id, merchant_profile_id, master_agreement_type)
         REFERENCES agreements (id, merchant_profile_id, agreement_type),
     -- An initial Master may govern only after the separate activation guard.
-    -- The point Annex remains draft-only; active Master never authorizes sales.
+    -- A point Annex can be issued, but remains non-governing until separately enabled.
     CONSTRAINT chk_agreements_onboarding_draft_only CHECK (
         agreement_type NOT IN ('merchant_master', 'acceptance_point_commercial_annex')
         OR (status = 'draft' AND governing_since IS NULL AND document_storage_key = ''
             AND document_sha256 = '' AND generation_command_id IS NULL)
+        OR (agreement_type = 'acceptance_point_commercial_annex' AND generation_command_id IS NULL
+            AND governing_since IS NULL AND superseded_at IS NULL AND last_decision_id IS NULL
+            AND change_kind = 'initial' AND predecessor_id IS NULL AND required_acceptance_count = 1
+            AND status IN ('draft', 'pending_acceptance')
+            AND document_storage_key = 'agreements/' || id::text || '/issued.pdf'
+            AND document_sha256 ~ '^[0-9a-f]{64}$' AND document_content_type = 'application/pdf')
         OR (agreement_type = 'merchant_master' AND generation_command_id IS NOT NULL
             AND governing_since IS NULL AND superseded_at IS NULL AND last_decision_id IS NULL
             AND change_kind = 'initial' AND predecessor_id IS NULL
@@ -2248,6 +2254,11 @@ BEGIN
             RAISE EXCEPTION 'agreement must start before activation' USING ERRCODE = '23514';
         END IF;
 
+        IF NEW.agreement_type = 'acceptance_point_commercial_annex'
+           AND (NEW.status <> 'draft' OR NEW.document_storage_key <> '') THEN
+            RAISE EXCEPTION 'point Annex must start as a draft without a document' USING ERRCODE = '23514';
+        END IF;
+
         IF NEW.agreement_type = 'merchant_master' AND NEW.generation_command_id IS NOT NULL THEN
             IF NEW.status <> 'draft' OR NEW.document_storage_key <> '' OR NEW.document_sha256 <> '' THEN
                 RAISE EXCEPTION 'master agreement must start as a reservation without a document' USING ERRCODE = '23514';
@@ -2275,12 +2286,13 @@ BEGIN
     END IF;
 
     IF OLD.status <> 'draft' OR OLD.document_storage_key <> ''
+       OR OLD.agreement_type = 'acceptance_point_commercial_annex'
        OR (to_jsonb(OLD) ->> 'generation_command_id') IS NOT NULL THEN
         IF (to_jsonb(NEW) - ARRAY['status', 'updated_at', 'last_decision_id', 'governing_since', 'superseded_at',
-                                  'document_storage_key', 'document_sha256', 'document_content_type'])
+                                  'document_storage_key', 'document_sha256', 'document_content_type', 'master_agreement_type'])
            IS DISTINCT FROM
            (to_jsonb(OLD) - ARRAY['status', 'updated_at', 'last_decision_id', 'governing_since', 'superseded_at',
-                                  'document_storage_key', 'document_sha256', 'document_content_type']) THEN
+                                  'document_storage_key', 'document_sha256', 'document_content_type', 'master_agreement_type']) THEN
             RAISE EXCEPTION 'issued agreement legal material is immutable' USING ERRCODE = '23514';
         END IF;
     END IF;
@@ -2289,6 +2301,47 @@ BEGIN
        AND (NEW.document_storage_key, NEW.document_sha256, NEW.document_content_type)
             IS DISTINCT FROM (OLD.document_storage_key, OLD.document_sha256, OLD.document_content_type) THEN
         RAISE EXCEPTION 'issued agreement PDF reference is immutable' USING ERRCODE = '23514';
+    END IF;
+
+    IF NEW.agreement_type = 'acceptance_point_commercial_annex'
+       AND (NEW.document_storage_key IS DISTINCT FROM OLD.document_storage_key OR NEW.status = 'pending_acceptance') THEN
+        IF jsonb_typeof(NEW.terms_snapshot->'merchant_terms') IS DISTINCT FROM 'array'
+           OR jsonb_array_length(NEW.terms_snapshot->'merchant_terms') <> 1
+           OR NEW.terms_snapshot #>> '{merchant_terms,0,purchase_channel}' IS DISTINCT FROM 'payment_link'
+           OR NOT EXISTS (
+                SELECT 1 FROM bnpl.agreements m
+                WHERE m.id = NEW.master_agreement_id AND m.merchant_profile_id = NEW.merchant_profile_id
+                  AND m.agreement_type = 'merchant_master' AND m.status = 'active' AND m.governing_since <= NEW.updated_at
+                  AND m.superseded_at IS NULL AND (m.valid_from IS NULL OR m.valid_from <= NEW.updated_at)
+                  AND (m.valid_to IS NULL OR m.valid_to > NEW.updated_at)
+                  AND NEW.party_snapshot = m.party_snapshot
+           )
+           OR (SELECT COALESCE(e.to_status, p.status)
+                FROM bnpl.merchant_acceptance_points p
+                LEFT JOIN LATERAL (
+                    SELECT x.to_status FROM bnpl.merchant_acceptance_point_lifecycle x
+                    WHERE x.acceptance_point_id = p.id ORDER BY x.revision DESC LIMIT 1
+                ) e ON true
+                WHERE p.id = NEW.acceptance_point_id AND p.merchant_profile_id = NEW.merchant_profile_id
+           ) IS DISTINCT FROM 'pending_readiness'
+           OR NOT EXISTS (
+                SELECT 1 FROM bnpl.financing_plans p
+                JOIN bnpl.financing_plan_versions v ON v.plan_id = p.id AND v.version = p.current_version
+                JOIN LATERAL (
+                    SELECT h.revision, h.status FROM bnpl.merchant_point_eligibility_history h
+                    WHERE h.acceptance_point_id = NEW.acceptance_point_id AND h.merchant_profile_id = NEW.merchant_profile_id
+                      AND h.financing_plan_id = p.id AND h.financing_plan_version_id = v.id AND h.channel = 'payment_link'
+                    ORDER BY h.revision DESC LIMIT 1
+                ) grant_history ON true
+                WHERE p.id::text = NEW.terms_snapshot #>> '{merchant_terms,0,plan_id}'
+                  AND v.id::text = NEW.terms_snapshot #>> '{merchant_terms,0,plan_version_id}'
+                  AND p.status = 'active' AND v.published_at <= NEW.updated_at
+                  AND grant_history.status = 'approved'
+                  AND grant_history.revision::text = NEW.terms_snapshot->>'point_approval_revision'
+           ) THEN
+            RAISE EXCEPTION 'point Annex issuance requires current exact Master and point eligibility'
+                USING ERRCODE = '23514', CONSTRAINT = 'point_annex_issuance_evidence';
+        END IF;
     END IF;
 
     IF OLD.status <> NEW.status AND NOT (

@@ -92,10 +92,10 @@ func TestMerchantOnboardingAgreementDraftIsolation(t *testing.T) {
 	_, err = f.runtime.Pool.Exec(
 		f.ctx,
 		`UPDATE agreements SET status = 'pending_acceptance', document_storage_key = 'test-only',
-		document_sha256 = repeat('0', 64) WHERE id = $1`,
+		document_sha256 = repeat('0', 64), document_content_type='application/pdf' WHERE id = $1`,
 		annexA.ID,
 	)
-	requireConstraint(t, err, "23514", "chk_agreements_onboarding_draft_only")
+	requireConstraint(t, err, "23514", "point_annex_issuance_evidence")
 }
 
 func insertAgreementScopePoint(t *testing.T, f *securityFixture, owner model.MerchantProfile) model.MerchantAcceptancePointID {

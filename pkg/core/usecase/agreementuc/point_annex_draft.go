@@ -19,6 +19,11 @@ import (
 
 const pointAnnexDraftOperation = "agreement.point_annex.reserve_draft.v1"
 
+type pointAnnexDraftSnapshot struct {
+	model.MerchantAgreementTerms
+	ApprovalRevision int64 `json:"point_approval_revision"`
+}
+
 // PointAnnexPolicies evaluates only the exact point-scoped commercial policies
 // and holds their revision fences until the transaction finishes.
 type PointAnnexPolicies interface {
@@ -272,10 +277,7 @@ func pointAnnexDraftTerms(
 		return nil, cerr.Conflict(err)
 	}
 
-	snapshot, err := json.Marshal(struct {
-		model.MerchantAgreementTerms
-		ApprovalRevision int64 `json:"point_approval_revision"`
-	}{terms, grant.Revision})
+	snapshot, err := json.Marshal(pointAnnexDraftSnapshot{MerchantAgreementTerms: terms, ApprovalRevision: grant.Revision})
 	if err != nil {
 		return nil, fmt.Errorf("%s: encode terms: %w", op, err)
 	}

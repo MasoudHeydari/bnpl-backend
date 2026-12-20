@@ -28,12 +28,13 @@ const legalAnnexHTML = `<section dir="rtl" lang="fa" style="page-break-before:al
 {{end}}</p>
 <p>از: {{if .Record.ValidFrom}}{{.Record.ValidFrom}}{{else}}تاریخ فعال&#8204;سازی{{end}}
  • تا: {{if .Record.ValidTo}}{{.Record.ValidTo}}{{else}}بدون تاریخ پایان تعیین&#8204;شده{{end}}
-{{if .Master}} • پذیرش صریح پذیرنده باید جداگانه ثبت شود.{{else}} • تعداد امضای لازم: {{.Record.RequiredAcceptanceCount}}{{end}}</p>
+{{if or .Master .PointID}} • پذیرش صریح پذیرنده باید جداگانه ثبت شود.{{else}} • تعداد امضای لازم: {{.Record.RequiredAcceptanceCount}}{{end}}</p>
 {{if .Guarantee}}
 <p>نوع پوشش: تعهدات اعتبار سازمانی؛ سقف تعهد {{.Guarantee.LimitMinor}} واحد خرد {{.Guarantee.Currency}}.</p>
 {{else if .Master}}
 <p>این قرارداد اصلی در سطح پذیرنده است. شرایط مالی و تسویه در پیوست مستقل هر نقطهٔ پذیرش تعیین می‌شود.</p>
 {{else}}
+{{if .PointID}}<p>نقطهٔ پذیرش: {{.PointID}} • شناسهٔ قرارداد اصلی: {{.MasterID}}.</p>{{end}}
 <p>ارز قرارداد: {{.Merchant.Currency}}.</p>
 {{range .Merchant.Rows}}
 <h3>طرح {{.PlanCode}}، نسخهٔ {{.PlanVersion}}، کانال {{.Channel}}</h3>
@@ -62,6 +63,8 @@ func appendAuthoritativeAnnex(input string, agreement model.Agreement, record re
 		Guarantee *model.GuaranteeAgreementTerms
 		Merchant  *model.MerchantAgreementTerms
 		Master    bool
+		PointID   string
+		MasterID  string
 	}{Record: record, Parties: parties}
 
 	switch agreement.AgreementType {
@@ -93,6 +96,21 @@ func appendAuthoritativeAnnex(input string, agreement model.Agreement, record re
 		}
 
 		data.Master = true
+
+	case model.AcceptancePointCommercialAnnexAgreementType:
+		if agreement.AcceptancePointID == nil || agreement.MasterAgreementID == nil ||
+			agreement.AcceptancePointID.IsZero() || agreement.MasterAgreementID.IsZero() {
+			return "", fmt.Errorf("%s: Annex must identify its point and Master", op)
+		}
+
+		var terms pointAnnexDraftSnapshot
+		if json.Unmarshal(agreement.TermsSnapshot, &terms) != nil || terms.Validate() != nil ||
+			terms.ApprovalRevision < 1 || len(terms.Rows) != 1 || terms.Rows[0].Channel != model.PaymentLinkPurchaseChannel {
+			return "", fmt.Errorf("%s: Annex legal snapshot is incomplete", op)
+		}
+
+		data.PointID, data.MasterID = agreement.AcceptancePointID.String(), agreement.MasterAgreementID.String()
+		data.Merchant = &terms.MerchantAgreementTerms
 
 	default:
 		terms, err := agreement.MerchantTerms()

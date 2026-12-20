@@ -69,14 +69,17 @@ func TestReservePointAnnexDraftFreezesApprovedScope(t *testing.T) {
 		{Sequence: 2, DueKind: model.MonthsAfterPurchaseFinancingDue, Months: 1},
 	}})
 	require.NoError(t, err)
-	plans.EXPECT().Tx(fakeTx{}).Return(planQ).Once()
-	planQ.EXPECT().LockByID(ctx, scope.PlanID).Return(model.FinancingPlan{
-		ID: scope.PlanID, Code: "test_plan", Status: model.ActiveFinancingPlanStatus, CurrentVersion: 1,
-	}, nil).Once()
-	planQ.EXPECT().GetVersion(ctx, scope.PlanID, scope.PlanVersionID).Return(model.FinancingPlanVersion{
-		ID: scope.PlanVersionID, PlanID: scope.PlanID, Version: 1, InstallmentCount: 2, InitialPaymentRequired: true,
-		ScheduleJSON: schedule, PublishedAt: &h.now,
-	}, nil).Once()
+	bindPlan := func() {
+		plans.EXPECT().Tx(fakeTx{}).Return(planQ).Once()
+		planQ.EXPECT().LockByID(ctx, scope.PlanID).Return(model.FinancingPlan{
+			ID: scope.PlanID, Code: "test_plan", Status: model.ActiveFinancingPlanStatus, CurrentVersion: 1,
+		}, nil).Once()
+		planQ.EXPECT().GetVersion(ctx, scope.PlanID, scope.PlanVersionID).Return(model.FinancingPlanVersion{
+			ID: scope.PlanVersionID, PlanID: scope.PlanID, Version: 1, InstallmentCount: 2, InitialPaymentRequired: true,
+			ScheduleJSON: schedule, PublishedAt: &h.now,
+		}, nil).Once()
+	}
+	bindPlan()
 	policies.terms = model.PointFinancialTerms{
 		AcceptancePointID: point.ID, Currency: model.IRRCurrency, CommissionBPS: 200,
 		CommissionPolicy:   model.AgreementPolicyRef{ID: "point-commission", Version: "1"},
@@ -118,6 +121,35 @@ func TestReservePointAnnexDraftFreezesApprovedScope(t *testing.T) {
 	requireCode(t, err, cerr.CodeConflict)
 	require.Len(t, h.agreements.agreements, 2)
 	require.Equal(t, 1, policies.calls)
+
+	issue := IssuePointAnnexInput{CommandID: uuid.New(), DraftID: out.ID}
+	bind(model.ApprovedEligibilityStatus, 1)
+	bindPlan()
+	bind(model.RevokedEligibilityStatus, 2)
+	_, err = h.uc.IssuePointAnnex(ctx, sources, issue)
+	requireCode(t, err, cerr.CodeConflict)
+	require.Empty(t, h.agreements.agreements[out.ID].DocumentSHA256)
+	require.Len(t, h.renderer.calls, 1, "the artifact stays unissued if approval changed during rendering")
+	require.Contains(t, h.renderer.calls[0], input.MasterID.String())
+	require.Contains(t, h.renderer.calls[0], point.ID.String())
+
+	bind(model.ApprovedEligibilityStatus, 1)
+	bindPlan()
+	bind(model.ApprovedEligibilityStatus, 1)
+	bindPlan()
+	issued, err := h.uc.IssuePointAnnex(ctx, sources, issue)
+	require.NoError(t, err)
+	require.Equal(t, model.PendingAcceptanceAgreementStatus, issued.Agreement.Status)
+	require.NotEmpty(t, issued.Agreement.DocumentSHA256)
+	require.Nil(t, issued.Agreement.GoverningSince)
+	require.Nil(t, issued.Acceptance)
+	require.Nil(t, issued.Decision)
+	replayed, err := h.uc.IssuePointAnnex(ctx, sources, issue)
+	require.NoError(t, err)
+	require.True(t, replayed.Replayed)
+	require.Equal(t, issued.Agreement.DocumentStorageKey, replayed.Agreement.DocumentStorageKey)
+	require.Equal(t, issued.Agreement.DocumentSHA256, replayed.Agreement.DocumentSHA256)
+	require.Len(t, h.renderer.calls, 1)
 }
 
 type pointAnnexPoliciesFixture struct {

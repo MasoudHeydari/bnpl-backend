@@ -215,7 +215,81 @@ func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
 
 	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET status = 'active' WHERE id = $1", master.ID)
 	requireConstraint(t, err, "23514", "")
+	testPointAnnexIssuanceEvidence(t, f, owner, master.ID)
+}
 
+func testPointAnnexIssuanceEvidence(t *testing.T, f *securityFixture, owner model.MerchantProfile, masterID model.AgreementID) {
+	t.Helper()
+
+	_, err := f.runtime.Pool.Exec(f.ctx, `
+		WITH d AS (
+		  INSERT INTO decisions (type,target_type,target_id,outcome,reason_codes,policy_id,policy_version,
+		    jurisdiction,actor_type,actor_id,decided_at)
+		  VALUES ('eligibility','agreement',$1,'approved',ARRAY['AGREEMENT_ACTIVATED'],'agreement','v1',
+		    'IR','admin',gen_random_uuid(),now()) RETURNING id, decided_at
+		)
+		UPDATE agreements SET status='active',last_decision_id=d.id,governing_since=d.decided_at,updated_at=d.decided_at
+		FROM d WHERE agreements.id=$1`, masterID)
+	require.NoError(t, err)
+
+	point := insertAgreementScopePoint(t, f, owner)
+	templateID := insertOnboardingAgreementTemplate(t, f, model.AcceptancePointCommercialAnnexAgreementType)
+	var plan, version uuid.UUID
+	err = f.admin.QueryRow(f.ctx, `
+		INSERT INTO bnpl.financing_plans (code,name,credit_kind,status,current_version,created_at,updated_at)
+		SELECT 'point_annex_test','Annex test',code,'active',1,now(),now()
+		FROM bnpl.credit_kinds ORDER BY code LIMIT 1 RETURNING id`,
+	).Scan(&plan)
+	require.NoError(t, err)
+	err = f.admin.QueryRow(f.ctx, `
+		INSERT INTO bnpl.financing_plan_versions (plan_id,version,installment_count,initial_payment_required,schedule,
+		  created_by,created_at,published_by,published_at)
+		VALUES ($1,1,1,false,'{}',gen_random_uuid(),now(),gen_random_uuid(),now()) RETURNING id`,
+		plan,
+	).Scan(&version)
+	require.NoError(t, err)
+
+	var annex model.AgreementID
+	err = f.runtime.Pool.QueryRow(f.ctx, `
+		INSERT INTO agreements (agreement_type,template_id,template_version,party_type,merchant_profile_id,
+		  acceptance_point_id,master_agreement_id,status,party_snapshot,terms_snapshot,created_by)
+		SELECT 'acceptance_point_commercial_annex',$1,1,'merchant',merchant_profile_id,$2,id,'draft',party_snapshot,
+		  jsonb_build_object('point_approval_revision',1,'merchant_terms',jsonb_build_array(
+		    jsonb_build_object('plan_id',$4::uuid,'plan_version_id',$5::uuid,'purchase_channel','payment_link'))),
+		  gen_random_uuid() FROM agreements WHERE id=$3 RETURNING id`,
+		templateID,
+		point,
+		masterID,
+		plan,
+		version,
+	).Scan(&annex)
+	require.NoError(t, err)
+
+	issue := func() error {
+		_, err := f.runtime.Pool.Exec(f.ctx, `
+			UPDATE agreements SET status='pending_acceptance',updated_at=now(),
+			  document_storage_key='agreements/'||id||'/issued.pdf',
+			  document_content_type='application/pdf',document_sha256=repeat('a',64)
+			WHERE id=$1`, annex)
+		return err
+	}
+	requireConstraint(t, issue(), "23514", "point_annex_issuance_evidence")
+	_, err = f.runtime.Pool.Exec(f.ctx, `
+		INSERT INTO merchant_point_eligibility_history (acceptance_point_id,merchant_profile_id,financing_plan_id,
+		  financing_plan_version_id,channel,revision,status,actor_subject_id,command_id,occurred_at)
+		VALUES ($1,$2,$3,$4,'payment_link',1,'approved',gen_random_uuid(),gen_random_uuid(),now())`,
+		point,
+		owner.ID,
+		plan,
+		version,
+	)
+	require.NoError(t, err)
+	require.NoError(t, issue())
+
+	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET status='active',governing_since=now() WHERE id=$1", annex)
+	requireConstraint(t, err, "23514", "")
+	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET terms_snapshot='{}' WHERE id=$1", annex)
+	requireConstraint(t, err, "23514", "")
 }
 
 func insertMasterIssuanceDraft(t *testing.T, f *securityFixture, owner model.MerchantProfile, seal bool) model.MerchantOnboardingDraftID {
