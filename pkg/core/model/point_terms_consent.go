@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -9,6 +10,28 @@ import (
 
 // ErrPointTermsConsentRequired rejects missing consent or a mismatched document.
 var ErrPointTermsConsentRequired = errors.New("explicit consent to the exact point agreement is required")
+
+// ErrPointConsentActorMismatch indicates that another workspace member is not
+// authorized to acknowledge documents for the individual contracting party.
+var ErrPointConsentActorMismatch = errors.New("only the verified contracting party can acknowledge this agreement")
+
+// PointContractingParty returns the frozen legal snapshot only to the exact
+// individual contracting subject. Callers must also verify current provider
+// evidence before writing a new acknowledgment.
+func (a Agreement) PointContractingParty(actor SubjectID) (AgreementPartySnapshot, error) {
+	var party AgreementPartySnapshot
+	if !a.AgreementType.IsMerchantOnboardingV1() || json.Unmarshal(a.PartySnapshot, &party) != nil ||
+		party.Validate() != nil || party.Counterparty.MerchantLegal == nil ||
+		party.Counterparty.MerchantLegal.Kind != "individual" {
+		return AgreementPartySnapshot{}, ErrPointTermsConsentRequired
+	}
+
+	if actor.IsZero() || party.Counterparty.MerchantLegal.SubjectID != actor.AsExternalSubjectID() {
+		return AgreementPartySnapshot{}, ErrPointConsentActorMismatch
+	}
+
+	return party, nil
+}
 
 // PointTermsAcknowledgment is what the client saw and explicitly accepted.
 // The actor, workspace and time must never come from the client.
@@ -71,6 +94,16 @@ func (a Agreement) PreparePointTermsConsent(
 		return PointTermsConsentDraft{}, ErrPointTermsConsentRequired
 	}
 
+	party, err := a.PointContractingParty(actor)
+	if err != nil {
+		return PointTermsConsentDraft{}, err
+	}
+
+	legal := party.Counterparty.MerchantLegal
+	if legal.VerifiedAt.After(at) || (legal.ValidUntil != nil && !at.Before(*legal.ValidUntil)) {
+		return PointTermsConsentDraft{}, ErrPointTermsConsentRequired
+	}
+
 	draft := PointTermsConsentDraft{
 		Agreement: stored, MerchantProfileID: authorizedProfile, Actor: actor, AcknowledgedAt: at.UTC(),
 	}
@@ -84,6 +117,15 @@ func (a Agreement) PreparePointTermsConsent(
 
 	if point == nil || master == nil || !freezePointOfferAgreement(*master).valid() ||
 		a.ValidateAnnexAuthorityAt(*point, *master, at) != nil {
+		return PointTermsConsentDraft{}, ErrPointTermsConsentRequired
+	}
+
+	masterParty, err := master.PointContractingParty(actor)
+	if err != nil {
+		return PointTermsConsentDraft{}, err
+	}
+
+	if masterParty.Counterparty.MerchantLegal.MerchantID != legal.MerchantID {
 		return PointTermsConsentDraft{}, ErrPointTermsConsentRequired
 	}
 

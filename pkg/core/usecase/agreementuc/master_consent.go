@@ -2,6 +2,7 @@ package agreementuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -60,13 +61,6 @@ func (a *MerchantAccess) RecordMerchantMasterConsent(
 	intent := masterConsentIntent{Merchant: merchantID, Profile: profile, Actor: auth.SubjectID,
 		Tenant: auth.TenantID, Context: auth.ContextID, Ack: ack}
 	receipts := a.uc.commandReceipts
-	saved, found, err := commandreceipt.Read[model.MerchantMasterConsent](
-		ctx, a.pool, receipts, commandID, masterConsentOperation, intent,
-	)
-	if err != nil || found {
-		return saved, err
-	}
-
 	// Confirm that the exact scoped issued PDF can be read and still matches
 	// its frozen digest. Object storage I/O never runs in the write transaction.
 	var issued model.Agreement
@@ -84,17 +78,40 @@ func (a *MerchantAccess) RecordMerchantMasterConsent(
 		return model.MerchantMasterConsent{}, cerr.ResourceNotFound(model.ErrPointTermsConsentRequired)
 	}
 
+	frozen, err := issued.PointContractingParty(auth.SubjectID)
+	if err != nil {
+		return model.MerchantMasterConsent{}, pointConsentError(err)
+	}
+
+	saved, found, err := commandreceipt.Read[model.MerchantMasterConsent](
+		ctx, a.pool, receipts, commandID, masterConsentOperation, intent,
+	)
+	if err != nil || found {
+		return saved, err
+	}
+
 	if _, err := issued.PreparePointTermsConsent(ack, profile, auth.SubjectID, a.uc.clock.Now(), nil, nil); err != nil {
-		return model.MerchantMasterConsent{}, cerr.Conflict(err)
+		return model.MerchantMasterConsent{}, pointConsentError(err)
 	}
 
 	if _, err := a.uc.readIssuedDocument(ctx, op, issued); err != nil {
 		return model.MerchantMasterConsent{}, err
 	}
 
+	merchantVersion, err := a.uc.generationSource.RevalidateMerchantLegalEvidence(
+		ctx, GenerateInput{AgreementType: model.MerchantMasterAgreementType, MerchantProfileID: &profile}, frozen,
+	)
+	if err != nil {
+		return model.MerchantMasterConsent{}, err
+	}
+
 	result, _, err := commandreceipt.RunInPool(
 		ctx, a.pool, receipts, commandID, masterConsentOperation, intent,
 		func(ctx context.Context, tx repo.Tx) (model.MerchantMasterConsent, error) {
+			if err := a.uc.generationSource.RequireCurrentMerchantIssuance(ctx, tx, profile, frozen, merchantVersion); err != nil {
+				return model.MerchantMasterConsent{}, err
+			}
+
 			q := a.uc.agreements.Tx(tx)
 			draft, err := a.PreparePointTermsConsentTx(ctx, tx, nil, merchantID, ack)
 			if err != nil {
@@ -123,4 +140,12 @@ func (a *MerchantAccess) RecordMerchantMasterConsent(
 	}
 
 	return result, nil
+}
+
+func pointConsentError(err error) error {
+	if errors.Is(err, model.ErrPointConsentActorMismatch) {
+		return cerr.Forbidden(err)
+	}
+
+	return cerr.Conflict(err)
 }

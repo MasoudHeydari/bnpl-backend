@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:8caa17c93944860f4f317dbbaf02dfd86e63845d3c7f7cdf500bc84bbe9228f4"
+const MigrationSHA256 = "sha256:765b1e303a873ea3fede018acb36294150dfe2bbf421d7ad44ef6c754a8f67ba"
 
 var managed = []Invariant{
 	{
@@ -214,7 +214,7 @@ var managed = []Invariant{
 	},
 	{
 		Name:           "merchant_master_consent_binding",
-		Description:    "V1 acknowledgment binds the exact pending Master and owning merchant.",
+		Description:    "V1 acknowledgment binds the exact pending Master, merchant and contracting party.",
 		Owner:          "Agreement",
 		Schema:         "bnpl",
 		Table:          "merchant_master_consents",
@@ -225,7 +225,7 @@ var managed = []Invariant{
 		Code:           "pkg/core/usecase/agreementuc",
 		EnabledState:   "O",
 		TriggerType:    7,
-		FunctionSHA256: "bd1ece4f481ca777c3bea93d87d5ded1e7ad05f769bee957ed064d4b84957df2",
+		FunctionSHA256: "952bb05dc43f9fdc40b894d76714ea31b001e4ba4ad000ad38a3f7a769ea0180",
 	},
 	{
 		Name:           "agreement_acceptance_binding",

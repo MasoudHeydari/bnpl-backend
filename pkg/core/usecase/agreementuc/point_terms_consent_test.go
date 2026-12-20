@@ -2,6 +2,7 @@ package agreementuc
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,19 @@ func TestPreparePointTermsConsentTxFencesMerchantAndAnnex(t *testing.T) {
 		TemplateID: model.AgreementTemplateID{6}, TemplateVersion: 1, DocumentSHA256: strings.Repeat("a", 64),
 		DocumentStorageKey: "synthetic/master.pdf", DocumentContentType: pdfContentType, CreatedAt: before,
 	}
+	party, err := json.Marshal(model.AgreementPartySnapshot{
+		Schema: model.AgreementSnapshotVersion, Name: "Test party",
+		Issuer: model.AgreementPartyFacts{LegalName: "Test issuer", Source: "synthetic", ExternalID: "issuer", RegistrationID: "1", SourceRevision: 1},
+		Counterparty: model.AgreementPartyFacts{
+			LegalName: "Test party", Source: "merchant_legal_reference_v1", MerchantVersion: 1,
+			MerchantLegal: &model.MerchantAgreementLegalFacts{
+				MerchantID: profile.ExternalMerchantID, SubjectID: actor.AsExternalSubjectID(), Kind: "individual",
+				NationalCode: "0100000005", LegalDataVersion: "v1", EvidenceReference: "test", VerifiedAt: before,
+			},
+		},
+	})
+	require.NoError(t, err)
+	master.PartySnapshot = party
 	annex := master
 	annex.ID, annex.TemplateID = model.AgreementID{7}, model.AgreementTemplateID{8}
 	annex.AgreementType, annex.Status, annex.GoverningSince = model.AcceptancePointCommercialAnnexAgreementType, model.PendingAcceptanceAgreementStatus, nil

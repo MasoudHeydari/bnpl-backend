@@ -83,7 +83,7 @@ func (a *MerchantAccess) PreparePointTermsConsentTx(
 	auth, _ := permission.FromContext(ctx) // Verified by authorizeMerchantWorkspace.
 	draft, err := locked.PreparePointTermsConsent(ack, profile.ID, auth.SubjectID, a.uc.clock.Now().UTC(), point, master)
 	if err != nil {
-		return model.PointTermsConsentDraft{}, cerr.Conflict(err)
+		return model.PointTermsConsentDraft{}, pointConsentError(err)
 	}
 
 	return draft, nil

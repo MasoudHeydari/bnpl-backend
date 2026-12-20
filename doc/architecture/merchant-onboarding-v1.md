@@ -116,6 +116,10 @@ Artifact integrity is separate from authorization. The internal Master command
 can issue a PDF to pending acknowledgment. Only an explicit action in the
 owning Merchant-wide workspace records a V1 consent in an append-only receipt,
 with the exact template version, PDF digest, authenticated actor and time.
+Only the verified individual contracting party can acknowledge the Master or
+Annex. A different workspace member cannot accept even with the accept
+permission. BNPL also refreshes Merchant legal facts before a new Master
+receipt; a retry only returns its already-recorded acknowledgment.
 The same command returns the original receipt; it does not edit the PDF, create
 formal signing evidence, or activate the Master. The Annex still remains
 draft-only.

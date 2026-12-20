@@ -2110,6 +2110,8 @@ BEGIN
         OR issued.document_storage_key = '' OR issued.document_content_type <> 'application/pdf'
         OR issued.template_id <> NEW.template_id OR issued.template_version <> NEW.template_version
         OR issued.document_sha256 <> NEW.document_sha256
+        OR issued.party_snapshot #>> '{counterparty,merchant_legal,kind}' IS DISTINCT FROM 'individual'
+        OR issued.party_snapshot #>> '{counterparty,merchant_legal,subject_id}' IS DISTINCT FROM NEW.actor_subject_id::text
         OR NEW.acknowledged_at < issued.created_at
         OR (issued.valid_from IS NOT NULL AND NEW.acknowledged_at < issued.valid_from)
         OR (issued.valid_to IS NOT NULL AND NEW.acknowledged_at >= issued.valid_to)

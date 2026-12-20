@@ -166,6 +166,7 @@ func TestE2E_DevelopmentMerchantMasterHTTPFlow(t *testing.T) {
 	access, err := agreementuc.NewMerchantAccess(agreements, app.Pool, app.Repos.MerchantProfile)
 	require.NoError(t, err)
 	acceptingActor := localFakeProviderActor(permission.AgreementsAcceptMerchant)
+	acceptingActor.SubjectID = model.SubjectID(ref.ContractingSubjectID.UUID())
 	acceptingCtx := permission.WithAuthContext(base, acceptingActor)
 	merchantCtx := permission.WithMerchantWorkspace(acceptingCtx, permission.MerchantWorkspace{
 		MerchantID: merchant, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
@@ -184,6 +185,9 @@ func TestE2E_DevelopmentMerchantMasterHTTPFlow(t *testing.T) {
 		"accepted": true, "template_id": ack.TemplateID, "template_version": ack.TemplateVersion, "document_sha256": ack.DocumentSHA256,
 	}
 	client.post(acceptPath, withNewCommand(readHeaders), acceptBody, http.StatusForbidden)
+	otherWorkspaceMember := localFakeProviderActor(permission.AgreementsAcceptMerchant)
+	client.post(acceptPath, withNewCommand(onboardingWorkspaceHeaders(otherWorkspaceMember, merchant, scope)), acceptBody, http.StatusForbidden)
+
 	otherMerchant := model.ExternalMerchantID(uuid.New())
 	client.post(acceptPath, withNewCommand(onboardingWorkspaceHeaders(acceptingActor, otherMerchant, scope)), acceptBody, http.StatusNotFound)
 

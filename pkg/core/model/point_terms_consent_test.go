@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,19 @@ func TestPointTermsConsentBindsExplicitAcknowledgmentToIssuedDocument(t *testing
 		TemplateID: AgreementTemplateID{5}, TemplateVersion: 1, DocumentSHA256: strings.Repeat("a", 64),
 		DocumentStorageKey: "synthetic/master.pdf", DocumentContentType: "application/pdf", CreatedAt: now.Add(-time.Hour),
 	}
+	party, err := json.Marshal(AgreementPartySnapshot{
+		Schema: AgreementSnapshotVersion, Name: "Test party",
+		Issuer: AgreementPartyFacts{LegalName: "Test issuer", Source: "synthetic", ExternalID: "issuer", RegistrationID: "1", SourceRevision: 1},
+		Counterparty: AgreementPartyFacts{
+			LegalName: "Test party", Source: "merchant_legal_reference_v1", MerchantVersion: 1,
+			MerchantLegal: &MerchantAgreementLegalFacts{
+				MerchantID: ExternalMerchantID{1}, SubjectID: actor.AsExternalSubjectID(), Kind: "individual",
+				NationalCode: "0100000005", LegalDataVersion: "v1", EvidenceReference: "test", VerifiedAt: now.Add(-time.Hour),
+			},
+		},
+	})
+	require.NoError(t, err)
+	master.PartySnapshot = party
 	masterAck := PointTermsAcknowledgment{
 		Accepted: true, AgreementID: master.ID, TemplateID: master.TemplateID,
 		TemplateVersion: master.TemplateVersion, DocumentSHA256: master.DocumentSHA256,
@@ -28,6 +42,13 @@ func TestPointTermsConsentBindsExplicitAcknowledgmentToIssuedDocument(t *testing
 	require.Equal(t, actor, draft.Actor)
 	require.Equal(t, profile, draft.MerchantProfileID)
 	require.True(t, draft.AcceptancePointID.IsZero())
+
+	_, err = master.PreparePointTermsConsent(masterAck, profile, SubjectID{9}, now, nil, nil)
+	require.ErrorIs(t, err, ErrPointConsentActorMismatch)
+	withoutVerifiedParty := master
+	withoutVerifiedParty.PartySnapshot = nil
+	_, err = withoutVerifiedParty.PreparePointTermsConsent(masterAck, profile, actor, now, nil, nil)
+	require.ErrorIs(t, err, ErrPointTermsConsentRequired)
 
 	annex := master
 	annex.ID, annex.TemplateID, annex.TemplateVersion = AgreementID{6}, AgreementTemplateID{7}, 2
@@ -44,6 +65,9 @@ func TestPointTermsConsentBindsExplicitAcknowledgmentToIssuedDocument(t *testing
 	require.Equal(t, point.ID, draft.AcceptancePointID)
 	require.Equal(t, master.ID, draft.MasterAgreementID)
 	require.Equal(t, freezePointOfferAgreement(annex), draft.Agreement)
+
+	_, err = annex.PreparePointTermsConsent(annexAck, profile, SubjectID{9}, now, &point, &master)
+	require.ErrorIs(t, err, ErrPointConsentActorMismatch)
 
 	for name, modify := range map[string]func(*Agreement, *PointTermsAcknowledgment){
 		"missing explicit acknowledgment": func(_ *Agreement, ack *PointTermsAcknowledgment) { ack.Accepted = false },
