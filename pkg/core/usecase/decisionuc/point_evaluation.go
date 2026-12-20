@@ -1,0 +1,255 @@
+package decisionuc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcustomer "github.com/parstis/bnpl-backend/pkg/core/external/customer"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/policy"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
+	"github.com/parstis/bnpl-backend/pkg/core/purchasegate"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+)
+
+// PointEvaluationSources are the existing transaction-scoped point and legal readers.
+type PointEvaluationSources struct {
+	Checkout   repo.CheckoutSession
+	Agreements *agreementuc.UseCase
+	Annex      agreementuc.PointAnnexDraftSources
+}
+
+// PointEvaluationInput identifies a prepared checkout and the fresh Customer
+// Reference observation from the authenticated subject. It is never a wire DTO.
+type PointEvaluationInput struct {
+	Source   model.PointCheckoutSource
+	Subject  model.ExternalSubjectID
+	Verified extcustomer.ResolveBySubjectOutput
+	Kind     model.CreditKind
+}
+
+// PointEvaluation is an internal eligibility assessment, not a Decision,
+// checkout confirmation or permission to spend.
+type PointEvaluation struct {
+	Policy      policy.Ref
+	Plan        model.CheckoutFinancingPlanFreeze
+	Eligibility checkout.EligibilityResult
+	Financing   checkout.FinancingResult
+}
+
+func (uc *UseCase) EvaluatePreparedPointCheckout(
+	ctx context.Context,
+	sources PointEvaluationSources,
+	input PointEvaluationInput,
+) (PointEvaluation, error) {
+	const op = "decisionuc.UseCase.EvaluatePreparedPointCheckout"
+
+	if input.Subject.IsZero() || !input.Kind.IsValid() || input.Verified.ExternalCustomerID.IsZero() ||
+		input.Verified.Status != extcustomer.ActiveStatus || input.Verified.NationalCode == nil || input.Source.CustomerID.IsZero() {
+		return PointEvaluation{}, extcustomer.VerifiedEvidenceRequired()
+	}
+
+	if sources.Checkout == nil || sources.Agreements == nil {
+		return PointEvaluation{}, cerr.InternalError(fmt.Errorf("%s: point evaluation dependencies are required", op))
+	}
+
+	var output PointEvaluation
+	err := uc.pool.Conn(
+		ctx,
+		func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(
+				ctx,
+				func(ctx context.Context, tx repo.Tx) error {
+					result, err := uc.evaluatePreparedPointCheckoutTx(ctx, tx, sources, input)
+					if err != nil {
+						return err
+					}
+
+					output = result
+
+					return nil
+				},
+			)
+		},
+	)
+	if err != nil {
+		return PointEvaluation{}, fmt.Errorf("%s: %w", op, err)
+	}
+
+	return output, nil
+}
+
+func (uc *UseCase) evaluatePreparedPointCheckoutTx(
+	ctx context.Context,
+	tx repo.Tx,
+	sources PointEvaluationSources,
+	input PointEvaluationInput,
+) (PointEvaluation, error) {
+	err := uc.managedRuntime.FenceMembership(ctx, tx)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	err = uc.newCreditUsageGuard.LockCreditOwnerForCheckout(ctx, tx, input.Subject)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	profilesQ := uc.customerProfile.Tx(tx)
+	buyer, err := profilesQ.LockByExternalSubjectID(ctx, input.Subject)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	if buyer.ID != input.Source.CustomerID || buyer.ExternalSubjectID != input.Subject ||
+		buyer.ExternalCustomerID != input.Verified.ExternalCustomerID || buyer.CreditOwnerID.IsZero() {
+		return PointEvaluation{}, extcustomer.VerifiedEvidenceRequired()
+	}
+
+	matches, err := profilesQ.MatchesNationalCode(ctx, buyer.ID, *input.Verified.NationalCode)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	if !matches {
+		return PointEvaluation{}, extcustomer.VerifiedEvidenceRequired()
+	}
+
+	checkoutsQ := sources.Checkout.Tx(tx)
+	pointCheckoutQ, ok := checkoutsQ.(repo.CheckoutSessionPointTxQueryer)
+	if !ok {
+		return PointEvaluation{}, fmt.Errorf("point checkout evaluation storage unavailable")
+	}
+
+	evidence, err := sources.Agreements.LockPointCheckoutEvidence(ctx, tx, pointCheckoutQ, sources.Annex, input.Source)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	terms, err := pointCheckoutQ.ReadLockedPointCheckoutTerms(ctx, input.Source)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	if terms.Currency != evidence.Offer.Currency {
+		return PointEvaluation{}, model.ErrPointTermsNotCovered
+	}
+
+	pointsQ := sources.Annex.Points.Tx(tx)
+	point, err := pointsQ.GetByID(ctx, input.Source.MerchantProfileID, input.Source.AcceptancePointID)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	merchantQ := uc.merchantProfile.Tx(tx)
+	merchant, err := merchantQ.GetByID(ctx, input.Source.MerchantProfileID)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	err = uc.jurisdictions.RequireOriginationEnabled(merchant.Jurisdiction)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	plansQ := sources.Annex.Plans.Tx(tx)
+	p, resolution, err := uc.managedRuntime.CurrentPointCheckoutWithPlan(
+		ctx,
+		tx,
+		plansQ,
+		buyer.CreditOwnerID,
+		input.Kind,
+		terms.AmountMinor,
+		evidence.Offer,
+	)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	return uc.assessPointCredit(
+		ctx,
+		tx,
+		input.Kind,
+		terms,
+		buyer,
+		merchant,
+		point,
+		p,
+		resolution.Freeze,
+	)
+}
+
+func (uc *UseCase) assessPointCredit(
+	ctx context.Context,
+	tx repo.Tx,
+	kind model.CreditKind,
+	terms repo.PointCheckoutTerms,
+	buyer model.CustomerProfile,
+	merchant model.MerchantProfile,
+	point model.MerchantAcceptancePoint,
+	p checkout.Policy,
+	freeze model.CheckoutFinancingPlanFreeze,
+) (PointEvaluation, error) {
+	now := uc.clock.Now().UTC()
+	accountsQ := uc.creditAccount.Tx(tx)
+	credit, hasCredit, err := loadCurrentCreditAccount(
+		ctx,
+		accountsQ,
+		buyer.ID,
+		terms.Currency,
+		now,
+		kind,
+	)
+	if err != nil {
+		return PointEvaluation{}, err
+	}
+
+	var reason string
+	err = uc.AssessCheckoutCreditUse(
+		ctx,
+		tx,
+		buyer,
+		terms.Currency,
+		now,
+	)
+	if err != nil {
+		if !cerr.IsCode(err, cerr.CodeConflict) {
+			return PointEvaluation{}, err
+		}
+
+		reason = model.CollectionsDefaultBlocksNewCreditDecisionReason
+		if _, scopeBlocked := errors.AsType[*purchasegate.BlockedError](err); scopeBlocked {
+			reason = model.CreditScopePurchaseBlockedDecisionReason
+		}
+	}
+
+	if reason == "" && kind == model.PayNextMonthCreditKind {
+		blocked, err := previousMonthlyCycleUnpaid(ctx, accountsQ, buyer.ID, terms.Currency, now)
+		if err != nil {
+			return PointEvaluation{}, err
+		}
+
+		if blocked {
+			reason = model.MonthlyPreviousCycleUnpaidDecisionReason
+		}
+	}
+
+	if reason != "" {
+		return PointEvaluation{
+			Policy: p.Ref(), Plan: freeze,
+			Eligibility: checkout.EligibilityResult{Outcome: model.DeniedDecisionOutcome, ReasonCodes: []string{reason}, Jurisdiction: buyer.Jurisdiction},
+			Financing:   checkout.FinancingResult{Outcome: model.DeniedDecisionOutcome, ReasonCodes: []string{reason}, Jurisdiction: buyer.Jurisdiction},
+		}, nil
+	}
+
+	eligibility, financing := checkout.EvaluateTerms(p, checkout.EligibilityInput{
+		Now: now, RequestedAmountMinor: terms.AmountMinor, Currency: terms.Currency,
+		CustomerProfile: buyer, MerchantProfile: merchant, AcceptancePoint: &point,
+		CreditAccount: credit, HasCreditAccount: hasCredit,
+	})
+
+	return PointEvaluation{Policy: p.Ref(), Plan: freeze, Eligibility: eligibility, Financing: financing}, nil
+}

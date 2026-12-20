@@ -114,3 +114,25 @@ WHERE id = $1 AND (status = 'active' OR (status = 'retiring' AND valid_until > c
 	_, err = postgres.QueryOne[linkRow](ctx, q.Tx, op, usableQuery, locked.ID)
 	return err
 }
+
+func (q txQueryer) ReadLockedPointCheckoutTerms(
+	ctx context.Context,
+	source model.PointCheckoutSource,
+) (repo.PointCheckoutTerms, error) {
+	const statement = "SELECT requested_amount_minor, currency FROM checkout_sessions " +
+		"WHERE id=$1 AND customer_id=$2 AND merchant_profile_id=$3 AND merchant_acceptance_point_id=$4 " +
+		"AND merchant_payment_link_id=$5 AND evaluation_generation=$6 AND expires_at > clock_timestamp()"
+
+	return postgres.QueryOne[repo.PointCheckoutTerms](
+		ctx,
+		q.Tx,
+		"read exact locked point checkout terms",
+		statement,
+		source.SessionID,
+		source.CustomerID,
+		source.MerchantProfileID,
+		source.AcceptancePointID,
+		source.PaymentLinkVersionID,
+		source.EvaluationGeneration,
+	)
+}

@@ -378,3 +378,32 @@ RETURNING
 		updatedAt,
 	)
 }
+
+func matchesNationalCode[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	customerID model.CustomerID,
+	nationalCode string,
+) (bool, error) {
+	type match struct {
+		Matches bool `db:"matches"`
+	}
+
+	const statement = `SELECT EXISTS (
+		SELECT 1 FROM customer_profiles p JOIN credit_owners o ON o.id = p.credit_owner_id
+		WHERE p.id = $1 AND o.national_code = $2
+	) AS matches`
+	row, err := postgres.QueryOne[match](
+		ctx,
+		q,
+		"match customer national code",
+		statement,
+		customerID,
+		nationalCode,
+	)
+	if err != nil {
+		return false, err
+	}
+
+	return row.Matches, nil
+}

@@ -41,6 +41,7 @@ type decisionCreator interface {
 		input decisionuc.CheckoutFinancingPreviewInput,
 	) (checkout.Policy, error)
 	Create(ctx context.Context, input decisionuc.CreateInput) (decisionuc.CreateOutput, error)
+	EvaluatePreparedPointCheckout(context.Context, decisionuc.PointEvaluationSources, decisionuc.PointEvaluationInput) (decisionuc.PointEvaluation, error)
 	RevalidateCheckoutOffer(
 		ctx context.Context,
 		input decisionuc.RevalidateCheckoutOfferInput,

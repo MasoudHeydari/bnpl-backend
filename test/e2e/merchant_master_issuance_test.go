@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
+	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -449,10 +450,12 @@ func verifyClosedPointCheckout(
 	)
 	require.NoError(t, err)
 	customer := model.CustomerID(uuid.New())
+	subject := model.ExternalSubjectID(uuid.MustParse("8b000001-0000-4000-8000-000000000001"))
+	externalCustomer := model.ExternalCustomerID(uuid.MustParse("8a000001-0000-4000-8000-000000000001"))
 	_, err = db.Exec(ctx, `
-		WITH owner AS (INSERT INTO bnpl.credit_owners(national_code) VALUES ('7149036318') RETURNING id)
+		WITH owner AS (INSERT INTO bnpl.credit_owners(national_code) VALUES ('1000000014') RETURNING id)
 		INSERT INTO bnpl.customer_profiles (id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
-		SELECT $1,gen_random_uuid(),gen_random_uuid(),id,'IR','active' FROM owner`, customer)
+		SELECT $1,$2,$3,id,'IR','active' FROM owner`, customer, subject, externalCustomer)
 	require.NoError(t, err)
 
 	command := uuid.New()
@@ -510,6 +513,43 @@ func verifyClosedPointCheckout(
 	require.Equal(t, model.RateBPS(123), evidence.Offer.CommissionBPS)
 	require.Equal(t, consentID, evidence.Legal.AnnexConsentCommandID)
 	require.NotEqual(t, consentID, evidence.Legal.MasterConsentCommandID)
+
+	makeFakeProviderPolicy(
+		t,
+		app,
+		localFakeProviderActor(),
+		localFakeProviderActor(),
+		configuredcheckout.FamilyCode,
+		"merchant_profile",
+		scope.MerchantProfileID.String(),
+		strings.Replace(fakeProviderCheckoutPolicyJSON, initialPaymentPlanCode, evidence.Offer.PlanCode, 1),
+	)
+	annexSources := agreementuc.PointAnnexDraftSources{
+		Points: merchantacceptancepointrp.New(), Plans: app.Repos.FinancingPlan,
+		Policies: app.UseCases.DevelopmentPointAnnexPolicies,
+	}
+	evaluation, err := app.UseCases.CheckoutSession.EvaluatePreparedPointCheckout(
+		ctx,
+		app.UseCases.Agreement,
+		annexSources,
+		source,
+		subject,
+		model.PayInInstallmentsCreditKind,
+	)
+	require.NoError(t, err)
+	require.Equal(t, evidence.Offer.PlanVersionID, evaluation.Plan.FinancingPlanVersionID)
+	require.Equal(t, model.DeniedDecisionOutcome, evaluation.Eligibility.Outcome)
+	require.Contains(t, evaluation.Eligibility.ReasonCodes, model.MerchantProfileNotActiveDecisionReason)
+
+	_, err = app.UseCases.CheckoutSession.EvaluatePreparedPointCheckout(
+		ctx,
+		app.UseCases.Agreement,
+		annexSources,
+		source,
+		model.ExternalSubjectID(uuid.New()),
+		model.PayInInstallmentsCreditKind,
+	)
+	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
 	assertPointDecisionAndContractSource(
 		t,
 		ctx,

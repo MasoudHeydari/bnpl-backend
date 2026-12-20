@@ -51,6 +51,9 @@ type CustomerProfileConnQueryer interface {
 
 // CustomerProfileTxQueryer exposes transaction-scoped customer profile operations.
 type CustomerProfileTxQueryer interface {
+	// MatchesNationalCode checks the exact verified legal-person binding under the customer fence.
+	MatchesNationalCode(ctx context.Context, customerID model.CustomerID, nationalCode string) (bool, error)
+
 	// GetByExternalSubjectID reads the profile without locking in the current snapshot.
 	GetByExternalSubjectID(ctx context.Context, externalSubjectID model.ExternalSubjectID) (model.CustomerProfile, error)
 

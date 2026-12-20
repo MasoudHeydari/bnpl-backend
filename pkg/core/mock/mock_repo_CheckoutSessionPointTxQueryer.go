@@ -353,3 +353,69 @@ func (_c *CheckoutSessionPointTxQueryer_PreparePointCheckout_Call) RunAndReturn(
 	_c.Call.Return(run)
 	return _c
 }
+
+// ReadLockedPointCheckoutTerms provides a mock function for the type CheckoutSessionPointTxQueryer
+func (_mock *CheckoutSessionPointTxQueryer) ReadLockedPointCheckoutTerms(context1 context.Context, pointCheckoutSource model.PointCheckoutSource) (repo.PointCheckoutTerms, error) {
+	ret := _mock.Called(context1, pointCheckoutSource)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReadLockedPointCheckoutTerms")
+	}
+
+	var r0 repo.PointCheckoutTerms
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource) (repo.PointCheckoutTerms, error)); ok {
+		return returnFunc(context1, pointCheckoutSource)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource) repo.PointCheckoutTerms); ok {
+		r0 = returnFunc(context1, pointCheckoutSource)
+	} else {
+		r0 = ret.Get(0).(repo.PointCheckoutTerms)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.PointCheckoutSource) error); ok {
+		r1 = returnFunc(context1, pointCheckoutSource)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReadLockedPointCheckoutTerms'
+type CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call struct {
+	*mock.Call
+}
+
+// ReadLockedPointCheckoutTerms is a helper method to define mock.On call
+//   - context1 context.Context
+//   - pointCheckoutSource model.PointCheckoutSource
+func (_e *CheckoutSessionPointTxQueryer_Expecter) ReadLockedPointCheckoutTerms(context1 any, pointCheckoutSource any) *CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call {
+	return &CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call{Call: _e.mock.On("ReadLockedPointCheckoutTerms", context1, pointCheckoutSource)}
+}
+
+func (_c *CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call) Run(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource)) *CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.PointCheckoutSource
+		if args[1] != nil {
+			arg1 = args[1].(model.PointCheckoutSource)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call) Return(pointCheckoutTerms repo.PointCheckoutTerms, err error) *CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call {
+	_c.Call.Return(pointCheckoutTerms, err)
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource) (repo.PointCheckoutTerms, error)) *CheckoutSessionPointTxQueryer_ReadLockedPointCheckoutTerms_Call {
+	_c.Call.Return(run)
+	return _c
+}

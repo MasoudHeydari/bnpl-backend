@@ -17,10 +17,17 @@ type CheckoutSessionPointTxQueryer interface {
 	// Callers must supply the verified merchant, customer and point separately
 	// from request data and must establish commercial authority independently.
 	LockPointOfferSource(context.Context, model.PointCheckoutSource) (model.PointCheckoutSource, error)
+	ReadLockedPointCheckoutTerms(context.Context, model.PointCheckoutSource) (PointCheckoutTerms, error)
 	PreparePointCheckout(context.Context, PointCheckoutPreparation) (model.PointCheckoutSource, error)
 	BindPointCheckoutDecision(context.Context, model.PointCheckoutDecisionSource) error
 	AttachPointCheckoutDecision(context.Context, model.PointCheckoutDecisionSource) error
 	AttachPointCheckoutContract(context.Context, model.PointCheckoutSource, model.DecisionID, model.ContractID) error
+}
+
+// PointCheckoutTerms are immutable inputs read under the existing point checkout fence.
+type PointCheckoutTerms struct {
+	AmountMinor uint64         `db:"requested_amount_minor"`
+	Currency    model.Currency `db:"currency"`
 }
 
 // PointCheckoutPreparation holds trusted inputs to an internal, unavailable checkout.

@@ -247,6 +247,78 @@ func (_c *DecisionCreator_Create_Call) RunAndReturn(run func(ctx context.Context
 	return _c
 }
 
+// EvaluatePreparedPointCheckout provides a mock function for the type DecisionCreator
+func (_mock *DecisionCreator) EvaluatePreparedPointCheckout(context1 context.Context, pointEvaluationSources decisionuc.PointEvaluationSources, pointEvaluationInput decisionuc.PointEvaluationInput) (decisionuc.PointEvaluation, error) {
+	ret := _mock.Called(context1, pointEvaluationSources, pointEvaluationInput)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EvaluatePreparedPointCheckout")
+	}
+
+	var r0 decisionuc.PointEvaluation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, decisionuc.PointEvaluationSources, decisionuc.PointEvaluationInput) (decisionuc.PointEvaluation, error)); ok {
+		return returnFunc(context1, pointEvaluationSources, pointEvaluationInput)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, decisionuc.PointEvaluationSources, decisionuc.PointEvaluationInput) decisionuc.PointEvaluation); ok {
+		r0 = returnFunc(context1, pointEvaluationSources, pointEvaluationInput)
+	} else {
+		r0 = ret.Get(0).(decisionuc.PointEvaluation)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, decisionuc.PointEvaluationSources, decisionuc.PointEvaluationInput) error); ok {
+		r1 = returnFunc(context1, pointEvaluationSources, pointEvaluationInput)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// DecisionCreator_EvaluatePreparedPointCheckout_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EvaluatePreparedPointCheckout'
+type DecisionCreator_EvaluatePreparedPointCheckout_Call struct {
+	*mock.Call
+}
+
+// EvaluatePreparedPointCheckout is a helper method to define mock.On call
+//   - context1 context.Context
+//   - pointEvaluationSources decisionuc.PointEvaluationSources
+//   - pointEvaluationInput decisionuc.PointEvaluationInput
+func (_e *DecisionCreator_Expecter) EvaluatePreparedPointCheckout(context1 any, pointEvaluationSources any, pointEvaluationInput any) *DecisionCreator_EvaluatePreparedPointCheckout_Call {
+	return &DecisionCreator_EvaluatePreparedPointCheckout_Call{Call: _e.mock.On("EvaluatePreparedPointCheckout", context1, pointEvaluationSources, pointEvaluationInput)}
+}
+
+func (_c *DecisionCreator_EvaluatePreparedPointCheckout_Call) Run(run func(context1 context.Context, pointEvaluationSources decisionuc.PointEvaluationSources, pointEvaluationInput decisionuc.PointEvaluationInput)) *DecisionCreator_EvaluatePreparedPointCheckout_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 decisionuc.PointEvaluationSources
+		if args[1] != nil {
+			arg1 = args[1].(decisionuc.PointEvaluationSources)
+		}
+		var arg2 decisionuc.PointEvaluationInput
+		if args[2] != nil {
+			arg2 = args[2].(decisionuc.PointEvaluationInput)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *DecisionCreator_EvaluatePreparedPointCheckout_Call) Return(pointEvaluation decisionuc.PointEvaluation, err error) *DecisionCreator_EvaluatePreparedPointCheckout_Call {
+	_c.Call.Return(pointEvaluation, err)
+	return _c
+}
+
+func (_c *DecisionCreator_EvaluatePreparedPointCheckout_Call) RunAndReturn(run func(context1 context.Context, pointEvaluationSources decisionuc.PointEvaluationSources, pointEvaluationInput decisionuc.PointEvaluationInput) (decisionuc.PointEvaluation, error)) *DecisionCreator_EvaluatePreparedPointCheckout_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // PreviewCheckoutFinancingPolicy provides a mock function for the type DecisionCreator
 func (_mock *DecisionCreator) PreviewCheckoutFinancingPolicy(ctx context.Context, tx repo.Tx, input decisionuc.CheckoutFinancingPreviewInput) (checkout.Policy, error) {
 	ret := _mock.Called(ctx, tx, input)

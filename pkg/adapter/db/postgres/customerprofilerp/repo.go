@@ -50,15 +50,7 @@ func (q connQueryer) ExistsByExternalCustomerID(ctx context.Context, externalCus
 
 // MatchesNationalCode checks the immutable legal-person binding.
 func (q connQueryer) MatchesNationalCode(ctx context.Context, customerID model.CustomerID, nationalCode string) (bool, error) {
-	type match struct {
-		Matches bool `db:"matches"`
-	}
-
-	row, err := postgres.QueryOne[match](ctx, q.Conn, "match customer national code", `SELECT EXISTS (
-  SELECT 1 FROM customer_profiles p JOIN credit_owners o ON o.id = p.credit_owner_id
-  WHERE p.id = $1 AND o.national_code = $2
- ) AS matches`, customerID, nationalCode)
-	return row.Matches, err
+	return matchesNationalCode(ctx, q.Conn, customerID, nationalCode)
 }
 
 // GetByExternalSubjectID returns the BNPL profile for an Identity Service subject.
@@ -73,6 +65,10 @@ func (q connQueryer) GetByExternalCustomerID(ctx context.Context, externalCustom
 
 type txQueryer struct {
 	*postgres.Tx
+}
+
+func (q txQueryer) MatchesNationalCode(ctx context.Context, customerID model.CustomerID, nationalCode string) (bool, error) {
+	return matchesNationalCode(ctx, q.Tx, customerID, nationalCode)
 }
 
 // Verify txQueryer implements the core customer profile transaction queryer contract.

@@ -270,6 +270,19 @@ pre-sale verification of the destination and its readiness for a point.
 The application must not infer availability from an outlet, merchant-wide
 defaults, or a previous settlement. Existing obligations are unaffected.
 
+## Internal point credit evaluation
+
+The prepared Checkout can now be assessed without resolving an Outlet. The
+internal evaluator refreshes the buyer through Customer Reference outside
+the transaction, then compares the verified account/person to the exact
+Checkout customer. It resolves the existing owner/group checkout policy,
+allows only the plan already pinned by the active Annex and current point
+eligibility, and runs the same financing and Shared Credit gates used for
+Outlet checkout. Outlet absence is not a reason for denial when the trusted
+source is a valid Acceptance Point. A pending Merchant still cannot obtain
+approval. The assessment writes no Decision or payment attempt; public
+offer selection and purchase admission are separate.
+
 ## Draft progress before submission
 
 Merchant participation owns a private draft per external Merchant, even when
