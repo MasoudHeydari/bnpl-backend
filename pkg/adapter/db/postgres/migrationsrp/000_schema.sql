@@ -4192,7 +4192,7 @@ BEGIN
             AND a.financing_plan_version_id = NEW.financing_plan_version_id
             AND a.requested_amount_minor = s.requested_amount_minor AND a.currency = s.currency
             AND d.type = 'contract_approval' AND d.target_type = 'checkout_key'
-            AND d.outcome IN ('approved', 'conditional')
+            AND d.outcome IN ('approved', 'conditional', 'denied')
             AND m.agreement_type = 'merchant_master' AND an.agreement_type = 'acceptance_point_commercial_annex'
             AND an.master_agreement_id = m.id AND an.acceptance_point_id = NEW.acceptance_point_id
             AND m.merchant_profile_id = NEW.merchant_profile_id AND an.merchant_profile_id = NEW.merchant_profile_id
@@ -4261,7 +4261,9 @@ BEGIN
             IS DISTINCT FROM ROW(OLD.decision_id, OLD.point_checkout_session_id))
         OR NOT EXISTS (
             SELECT 1 FROM bnpl.checkout_decision_allocations a
+            JOIN bnpl.decisions d ON d.id = a.decision_id
             WHERE a.decision_id = source.decision_id AND a.checkout_key = NEW.checkout_key
+              AND d.outcome IN ('approved', 'conditional') AND a.approved_financed_amount_minor > 0
               AND a.agreement_id = NEW.agreement_id AND a.agreement_template_id = NEW.agreement_template_id
               AND a.agreement_template_version = NEW.agreement_template_version AND a.credit_kind = NEW.credit_kind
               AND a.financing_plan_code = NEW.financing_plan_code AND a.currency = NEW.currency

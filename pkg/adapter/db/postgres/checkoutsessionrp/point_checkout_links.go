@@ -71,3 +71,37 @@ RETURNING id`
 
 	return err
 }
+
+// LockBoundPointCheckoutDecision locks the exact current evaluation generation.
+// An existing decision is an immutable historical result, not a new purchase.
+func (q txQueryer) LockBoundPointCheckoutDecision(
+	ctx context.Context,
+	s model.PointCheckoutSource,
+) (model.DecisionID, error) {
+	const statement = "SELECT decision_id FROM checkout_sessions " + exactPointSession + " FOR UPDATE"
+
+	type row struct {
+		DecisionID *model.DecisionID `db:"decision_id"`
+	}
+	stored, err := postgres.QueryOne[row](
+		ctx,
+		q.Tx,
+		"lock exact point checkout decision generation",
+		statement,
+		s.SessionID,
+		s.CustomerID,
+		s.MerchantProfileID,
+		s.AcceptancePointID,
+		s.PaymentLinkVersionID,
+		s.EvaluationGeneration,
+	)
+	if err != nil {
+		return model.DecisionID{}, err
+	}
+
+	if stored.DecisionID == nil {
+		return model.DecisionID{}, nil
+	}
+
+	return *stored.DecisionID, nil
+}

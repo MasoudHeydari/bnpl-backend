@@ -90,3 +90,17 @@ func (uc *UseCase) resolveMerchantCooperationFreeze(
 		AgreementTemplateVersion: agreement.TemplateVersion,
 	}, nil
 }
+
+func (uc *UseCase) checkoutAgreementFreeze(
+	ctx context.Context,
+	tx repo.Tx,
+	input CreateInput,
+	merchant model.MerchantProfileID,
+	at time.Time,
+) (model.CheckoutAgreementFreeze, error) {
+	if input.pointAgreement != nil {
+		return *input.pointAgreement, nil
+	}
+
+	return uc.resolveMerchantCooperationFreeze(ctx, tx, merchant, at)
+}

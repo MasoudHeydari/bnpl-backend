@@ -33,6 +33,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
 
 func TestE2E_DevelopmentMerchantMasterHTTPFlow(t *testing.T) {
@@ -550,6 +551,53 @@ func verifyClosedPointCheckout(
 		model.PayInInstallmentsCreditKind,
 	)
 	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+	// This path uses the actual policy evaluation and Decision writer. The
+	// synthetic merchant is still pending, so the result must be a denial.
+	declinedSource, err := app.UseCases.CheckoutSession.PreparePointCheckout(
+		ctx,
+		scope,
+		link.ID,
+		customer,
+		uuid.New(),
+		1000000,
+		model.IRRCurrency,
+	)
+	require.NoError(t, err)
+	createDenied := func(kind model.CreditKind, actor model.ExternalSubjectID) (decisionuc.CreateOutput, error) {
+		return app.UseCases.CheckoutSession.CreatePreparedPointCheckoutDecision(
+			ctx,
+			app.UseCases.Agreement,
+			annexSources,
+			declinedSource,
+			actor,
+			kind,
+		)
+	}
+	_, err = createDenied(model.PayInInstallmentsCreditKind, model.ExternalSubjectID(uuid.New()))
+	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+	declined, err := createDenied(model.PayInInstallmentsCreditKind, subject)
+	require.NoError(t, err)
+	require.Equal(t, decisionuc.CreateResultCreated, declined.Result)
+	require.Equal(t, model.DeniedDecisionOutcome, declined.Decision.Outcome)
+	require.Contains(t, declined.Decision.ReasonCodes, model.MerchantProfileNotActiveDecisionReason)
+	require.Nil(t, declined.InstallmentOffer)
+	require.Nil(t, declined.CheckoutAction)
+	_, err = createDenied(model.PayNextMonthCreditKind, subject)
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+
+	var persistedLink model.MerchantPaymentLinkID
+	var persistedPlan model.FinancingPlanVersionID
+	var noContract bool
+	err = db.QueryRow(ctx, `
+		SELECT d.payment_link_version_id,d.financing_plan_version_id,s.contract_id IS NULL AND s.confirmation_attempt_id IS NULL
+		FROM bnpl.checkout_point_decision_sources d
+		JOIN bnpl.checkout_sessions s ON s.id=d.checkout_session_id AND s.decision_id=d.decision_id
+		WHERE d.decision_id=$1`, declined.Decision.ID).Scan(&persistedLink, &persistedPlan, &noContract)
+	require.NoError(t, err)
+	require.Equal(t, link.ID, persistedLink)
+	require.Equal(t, evidence.Offer.PlanVersionID, persistedPlan)
+	require.True(t, noContract)
+
 	assertPointDecisionAndContractSource(
 		t,
 		ctx,
@@ -558,6 +606,27 @@ func verifyClosedPointCheckout(
 		evidence,
 		merchant,
 	)
+	// Even a direct writer with the exact declined allocation cannot create a
+	// contract. The approved fixture above supplies a valid account to ensure
+	// no unrelated foreign key or missing row masks this rejection.
+	_, err = db.Exec(ctx, `
+		INSERT INTO bnpl.contracts (
+			decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,point_checkout_session_id,
+			purchase_channel,credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,
+			agreement_template_id,agreement_template_version,currency,requested_amount_minor,
+			approved_financed_amount_minor,upfront_amount_minor,installment_count,
+			payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at
+		)
+		SELECT a.decision_id,a.checkout_key,a.customer_id,ca.id,a.merchant_profile_id,s.checkout_session_id,
+			a.purchase_channel,a.credit_kind,a.financing_plan_version_id,a.financing_plan_code,a.agreement_id,
+			a.agreement_template_id,a.agreement_template_version,a.currency,a.requested_amount_minor,
+			a.approved_financed_amount_minor,a.upfront_amount_minor,a.installment_count,
+			0,0,'payment_pending',a.expires_at
+		FROM bnpl.checkout_decision_allocations a
+		JOIN bnpl.checkout_point_decision_sources s ON s.decision_id=a.decision_id
+		JOIN bnpl.credit_accounts ca ON ca.customer_id=a.customer_id AND ca.credit_kind=a.credit_kind AND ca.currency=a.currency
+		WHERE a.decision_id=$1`, declined.Decision.ID)
+	require.ErrorContains(t, err, "contract does not match its immutable point decision source")
 
 	stale := source
 	stale.EvaluationGeneration++
@@ -576,6 +645,12 @@ func verifyClosedPointCheckout(
 	require.NoError(t, err)
 	_, err = prepare(source)
 	require.ErrorIs(t, err, model.ErrPointTermsNotCovered)
+
+	historical, err := createDenied(model.PayInInstallmentsCreditKind, subject)
+	require.NoError(t, err)
+	require.Equal(t, decisionuc.CreateResultAlreadyExists, historical.Result)
+	require.Equal(t, declined.Decision.ID, historical.Decision.ID)
+	require.Nil(t, historical.CheckoutAction)
 	var status string
 	var bound, paymentAttempt bool
 	err = db.QueryRow(ctx, `SELECT status,decision_id IS NOT NULL AND contract_id IS NOT NULL,confirmation_attempt_id IS NOT NULL

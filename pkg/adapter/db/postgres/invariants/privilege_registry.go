@@ -349,9 +349,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:71f85c5882962cd19a75272fb25639682aec588f1173dc83bd4c3bfb12c9811a"
+const PrivilegeMigrationSHA256 = "sha256:179b2ce020ec9efe7d87eba588ac3b01a04864c7e74be3ebd2f08cd723b13839"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:71f85c5882962cd19a75272fb25639682aec588f1173dc83bd4c3bfb12c9811a"
+const PermissionHistoryMigrationSHA256 = "sha256:179b2ce020ec9efe7d87eba588ac3b01a04864c7e74be3ebd2f08cd723b13839"

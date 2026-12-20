@@ -280,8 +280,11 @@ allows only the plan already pinned by the active Annex and current point
 eligibility, and runs the same financing and Shared Credit gates used for
 Outlet checkout. Outlet absence is not a reason for denial when the trusted
 source is a valid Acceptance Point. A pending Merchant still cannot obtain
-approval. The assessment writes no Decision or payment attempt; public
-offer selection and purchase admission are separate.
+approval. The assessment itself writes nothing. A separate internal command
+can persist that evaluated result, allocation, and exact decision source in
+one transaction, reusing the normal audit and installment writers. A denied
+decision may be replayed as history but cannot produce a contract. This still
+does not create a payment attempt or enable public purchase admission.
 
 ## Draft progress before submission
 

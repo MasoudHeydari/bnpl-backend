@@ -49,6 +49,10 @@ type CreateInput struct {
 	RequestedAmountMinor uint64
 	// Currency is the ISO currency for monetary amounts.
 	Currency model.Currency
+
+	// pointAgreement is set only by the internal prepared-point decision path
+	// while holding the verified offer and checkout fences.
+	pointAgreement *model.CheckoutAgreementFreeze
 }
 
 // CreateOutput returns the persisted checkout decision inquiry summary.
@@ -780,7 +784,7 @@ func (uc *UseCase) persistCheckoutDecision(
 		return err
 	}
 
-	agreementFreeze, err := uc.resolveMerchantCooperationFreeze(ctx, tx, merchantProfileID, now)
+	agreementFreeze, err := uc.checkoutAgreementFreeze(ctx, tx, input, merchantProfileID, now)
 	if err != nil {
 		return err
 	}
@@ -886,7 +890,7 @@ func (uc *UseCase) persistCheckoutDecisionWithAllocation(
 	checkoutEvidence.Facts["financed_amount_minor"] = evaluation.FinancedAmountMinor
 	selections := []policymanagementuc.EvidenceInput{checkoutEvidence}
 
-	agreementFreeze, err := uc.resolveMerchantCooperationFreeze(ctx, tx, merchantProfileID, now)
+	agreementFreeze, err := uc.checkoutAgreementFreeze(ctx, tx, input, merchantProfileID, now)
 	if err != nil {
 		return err
 	}

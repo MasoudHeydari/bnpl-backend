@@ -21,6 +21,7 @@ type CheckoutSessionPointTxQueryer interface {
 	PreparePointCheckout(context.Context, PointCheckoutPreparation) (model.PointCheckoutSource, error)
 	BindPointCheckoutDecision(context.Context, model.PointCheckoutDecisionSource) error
 	AttachPointCheckoutDecision(context.Context, model.PointCheckoutDecisionSource) error
+	LockBoundPointCheckoutDecision(context.Context, model.PointCheckoutSource) (model.DecisionID, error)
 	AttachPointCheckoutContract(context.Context, model.PointCheckoutSource, model.DecisionID, model.ContractID) error
 }
 

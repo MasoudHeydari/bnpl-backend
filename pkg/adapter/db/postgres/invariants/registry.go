@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:71f85c5882962cd19a75272fb25639682aec588f1173dc83bd4c3bfb12c9811a"
+const MigrationSHA256 = "sha256:179b2ce020ec9efe7d87eba588ac3b01a04864c7e74be3ebd2f08cd723b13839"
 
 var managed = []Invariant{
 	{
@@ -15,7 +15,7 @@ var managed = []Invariant{
 		Owner: "Checkout", Schema: "bnpl", Table: "contracts",
 		Trigger: "guard_contract_point_decision_source", Function: "guard_contract_point_decision_source", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 23,
-		FunctionSHA256: "35c783d7ade4d681041b45a85d2a8287a22ef78d44391bd9d8320c9c5e4e4d99",
+		FunctionSHA256: "5f3a41d88f34cab16fadb311ef5af70468686e88920d88e4bac115db93af21bd",
 		Guidance:       "Review the exact branchless checkout decision and contract source bindings.",
 	},
 	{
@@ -23,7 +23,7 @@ var managed = []Invariant{
 		Owner: "Checkout", Schema: "bnpl", Table: "checkout_point_decision_sources",
 		Trigger: "guard_checkout_point_decision_source", Function: "guard_checkout_point_decision_source", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 31,
-		FunctionSHA256: "7a7370407e65e63f7db92a08e6906878b3c41607ac9a1e34816e910fcb22fc95",
+		FunctionSHA256: "a73eb5dc4f3ddf9e9f0f9bb0e37c1f46caba093b14dc918b1609dccf3df9677c",
 		Guidance:       "Review the exact branchless checkout decision and contract source bindings.",
 	},
 	{

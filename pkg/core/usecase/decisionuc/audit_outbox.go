@@ -30,6 +30,7 @@ type checkoutDecisionAuditFacts struct {
 	PurchaseChannel    model.PurchaseChannel
 	PurchaseSourceID   uuid.UUID
 	MerchantOrderID    *string
+	AcceptancePointID  model.MerchantAcceptancePointID
 }
 
 // insertCheckoutDecisionAuditOutbox records the concluded checkout decision in
@@ -119,6 +120,12 @@ func buildCheckoutDecisionAuditEvent(
 		"policy_version":         decision.PolicyVersion,
 		"requested_amount_minor": output.RequestedAmountMinor,
 		"currency":               output.Currency,
+	}
+
+	if !facts.AcceptancePointID.IsZero() {
+		delete(metadata, "merchant_outlet_id")
+		delete(metadata, "external_outlet_id")
+		metadata["merchant_acceptance_point_id"] = facts.AcceptancePointID.String()
 	}
 
 	if facts.MerchantOrderID != nil {

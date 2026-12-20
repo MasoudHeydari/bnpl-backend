@@ -26,6 +26,9 @@ type PurchaseContext struct {
 	ExternalOutletID model.ExternalOutletID
 	// MerchantOrderID optionally correlates an online BNPL checkout to the merchant's own order.
 	MerchantOrderID string
+
+	// pointLinkVersion is internal attribution, never supplied by public callers.
+	pointLinkVersion model.MerchantPaymentLinkID
 }
 
 // Validate reports whether the purchase context shape is client-safe.
@@ -38,6 +41,10 @@ func (p PurchaseContext) Validate() error {
 
 // sourceID returns the single external source UUID selected by Channel.
 func (p PurchaseContext) sourceID() uuid.UUID {
+	if !p.pointLinkVersion.IsZero() {
+		return p.pointLinkVersion.UUID()
+	}
+
 	switch p.Channel {
 	case model.POSPurchaseChannel:
 		return p.ExternalPosGpsID.UUID()
