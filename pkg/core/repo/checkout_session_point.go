@@ -2,6 +2,9 @@ package repo
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
@@ -14,4 +17,19 @@ type CheckoutSessionPointTxQueryer interface {
 	// Callers must supply the verified merchant, customer and point separately
 	// from request data and must establish commercial authority independently.
 	LockPointOfferSource(context.Context, model.PointCheckoutSource) (model.PointCheckoutSource, error)
+	PreparePointCheckout(context.Context, PointCheckoutPreparation) (model.PointCheckoutSource, error)
+}
+
+// PointCheckoutPreparation holds trusted inputs to an internal, unavailable checkout.
+type PointCheckoutPreparation struct {
+	Scope       model.MerchantPointPaymentLinkScope
+	LinkID      model.MerchantPaymentLinkID
+	CustomerID  model.CustomerID
+	CommandID   uuid.UUID
+	AmountMinor uint64
+	Currency    model.Currency
+	Token       model.CheckoutSessionToken
+	ReturnURL   string
+	Now         time.Time
+	ExpiresAt   time.Time
 }

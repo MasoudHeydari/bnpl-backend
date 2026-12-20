@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -100,6 +101,72 @@ func (_c *CheckoutSessionPointTxQueryer_LockPointOfferSource_Call) Return(pointC
 }
 
 func (_c *CheckoutSessionPointTxQueryer_LockPointOfferSource_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource) (model.PointCheckoutSource, error)) *CheckoutSessionPointTxQueryer_LockPointOfferSource_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PreparePointCheckout provides a mock function for the type CheckoutSessionPointTxQueryer
+func (_mock *CheckoutSessionPointTxQueryer) PreparePointCheckout(context1 context.Context, pointCheckoutPreparation repo.PointCheckoutPreparation) (model.PointCheckoutSource, error) {
+	ret := _mock.Called(context1, pointCheckoutPreparation)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PreparePointCheckout")
+	}
+
+	var r0 model.PointCheckoutSource
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.PointCheckoutPreparation) (model.PointCheckoutSource, error)); ok {
+		return returnFunc(context1, pointCheckoutPreparation)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.PointCheckoutPreparation) model.PointCheckoutSource); ok {
+		r0 = returnFunc(context1, pointCheckoutPreparation)
+	} else {
+		r0 = ret.Get(0).(model.PointCheckoutSource)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, repo.PointCheckoutPreparation) error); ok {
+		r1 = returnFunc(context1, pointCheckoutPreparation)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutSessionPointTxQueryer_PreparePointCheckout_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PreparePointCheckout'
+type CheckoutSessionPointTxQueryer_PreparePointCheckout_Call struct {
+	*mock.Call
+}
+
+// PreparePointCheckout is a helper method to define mock.On call
+//   - context1 context.Context
+//   - pointCheckoutPreparation repo.PointCheckoutPreparation
+func (_e *CheckoutSessionPointTxQueryer_Expecter) PreparePointCheckout(context1 any, pointCheckoutPreparation any) *CheckoutSessionPointTxQueryer_PreparePointCheckout_Call {
+	return &CheckoutSessionPointTxQueryer_PreparePointCheckout_Call{Call: _e.mock.On("PreparePointCheckout", context1, pointCheckoutPreparation)}
+}
+
+func (_c *CheckoutSessionPointTxQueryer_PreparePointCheckout_Call) Run(run func(context1 context.Context, pointCheckoutPreparation repo.PointCheckoutPreparation)) *CheckoutSessionPointTxQueryer_PreparePointCheckout_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.PointCheckoutPreparation
+		if args[1] != nil {
+			arg1 = args[1].(repo.PointCheckoutPreparation)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_PreparePointCheckout_Call) Return(pointCheckoutSource model.PointCheckoutSource, err error) *CheckoutSessionPointTxQueryer_PreparePointCheckout_Call {
+	_c.Call.Return(pointCheckoutSource, err)
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_PreparePointCheckout_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutPreparation repo.PointCheckoutPreparation) (model.PointCheckoutSource, error)) *CheckoutSessionPointTxQueryer_PreparePointCheckout_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -249,8 +249,11 @@ The internal checkout preflight combines the stored session generation,
 exact point and link version, the governing documents and both consents,
 the approved plan version, and current point-specific Policy Maker terms.
 Revocation blocks new evidence even if the Annex and link remain valid.
-The test uses an isolated outlet-free shadow Checkout Session and confirms
-that it stays unavailable, with no Decision, Contract or confirmation
+The internal checkout preparation command persists an outlet-free Checkout
+Session with the exact prepared link version and verified customer. It
+generates its own return URL, rejects replacing the source or amount for
+the same command, and returns no checkout bearer token. The isolated test
+exercises that writer and confirms the session stays unavailable, with no Decision, Contract or confirmation
 attempt created. The runtime still must bind that evidence to point
 activation and immutable Decision/Contract writes. Financial Core's current
 merchant-entitlement and settlement contracts do not expose a read-only

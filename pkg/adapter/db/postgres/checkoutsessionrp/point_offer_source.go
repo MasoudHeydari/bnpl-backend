@@ -57,11 +57,28 @@ FOR UPDATE`
 		return model.PointCheckoutSource{}, fmt.Errorf("%s: lock point link: %w", op, err)
 	}
 
+	const liveQuery = "SELECT id FROM checkout_sessions WHERE id = $1 AND expires_at > clock_timestamp()"
+	type liveRow struct{ ID model.CheckoutSessionID }
+	_, err = postgres.QueryOne[liveRow](
+		ctx,
+		q.Tx,
+		op,
+		liveQuery,
+		stored.SessionID,
+	)
+	if err != nil {
+		return model.PointCheckoutSource{}, err
+	}
+
+	return stored.asPointCheckoutSource(), nil
+}
+
+func (r pointOfferSourceRow) asPointCheckoutSource() model.PointCheckoutSource {
 	return model.PointCheckoutSource{
-		SessionID: stored.SessionID, CustomerID: stored.CustomerID, EvaluationGeneration: stored.EvaluationGeneration,
-		MerchantProfileID: stored.MerchantProfileID, AcceptancePointID: stored.AcceptancePointID,
-		PaymentLinkVersionID: stored.PaymentLinkVersionID,
-	}, nil
+		SessionID: r.SessionID, CustomerID: r.CustomerID, EvaluationGeneration: r.EvaluationGeneration,
+		MerchantProfileID: r.MerchantProfileID, AcceptancePointID: r.AcceptancePointID,
+		PaymentLinkVersionID: r.PaymentLinkVersionID,
+	}
 }
 
 func (q txQueryer) lockUsablePointLink(ctx context.Context, source pointOfferSourceRow) error {

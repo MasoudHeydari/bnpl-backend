@@ -447,28 +447,35 @@ func verifyClosedPointCheckout(
 		uuid.NewString(),
 	)
 	require.NoError(t, err)
-	source := model.PointCheckoutSource{
-		SessionID: model.CheckoutSessionID(uuid.New()), CustomerID: model.CustomerID(uuid.New()), EvaluationGeneration: 1,
-		MerchantProfileID: scope.MerchantProfileID, AcceptancePointID: point, PaymentLinkVersionID: link.ID,
-	}
+	customer := model.CustomerID(uuid.New())
 	_, err = db.Exec(ctx, `
 		WITH owner AS (INSERT INTO bnpl.credit_owners(national_code) VALUES ('7149036318') RETURNING id)
 		INSERT INTO bnpl.customer_profiles (id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
-		SELECT $1,gen_random_uuid(),gen_random_uuid(),id,'IR','active' FROM owner`, source.CustomerID)
+		SELECT $1,gen_random_uuid(),gen_random_uuid(),id,'IR','active' FROM owner`, customer)
 	require.NoError(t, err)
-	_, err = db.Exec(ctx, `
-		INSERT INTO bnpl.checkout_sessions (id,public_token,origin,merchant_profile_id,merchant_acceptance_point_id,
-		  purchase_channel,merchant_payment_link_id,customer_id,return_destination,return_url,merchant_order_id,
-		  idempotency_key,requested_amount_minor,currency,status,expires_at)
-		VALUES ($1,'cs_'||repeat('a',64),'internal',$2,$3,'payment_link',$4,$5,'merchant',
-		  'https://example.test/return',gen_random_uuid()::text,gen_random_uuid()::text,1000000,'IRR','unavailable',now()+interval '5 minutes')`,
-		source.SessionID,
-		source.MerchantProfileID,
-		source.AcceptancePointID,
-		source.PaymentLinkVersionID,
-		source.CustomerID,
-	)
+
+	command := uuid.New()
+	startCheckout := func(amount uint64) (model.PointCheckoutSource, error) {
+		return app.UseCases.CheckoutSession.PreparePointCheckout(
+			ctx,
+			scope,
+			link.ID,
+			customer,
+			command,
+			amount,
+			model.Currency("IRR"),
+		)
+	}
+	source, err := startCheckout(1000000)
 	require.NoError(t, err)
+	require.Equal(t, link.ID, source.PaymentLinkVersionID)
+	require.Equal(t, point, source.AcceptancePointID)
+	require.Equal(t, customer, source.CustomerID)
+	replayed, err := startCheckout(1000000)
+	require.NoError(t, err)
+	require.Equal(t, source, replayed)
+	_, err = startCheckout(2000000)
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
 
 	prepare := func(want model.PointCheckoutSource) (agreementuc.PointCheckoutEvidence, error) {
 		var evidence agreementuc.PointCheckoutEvidence
@@ -528,6 +535,10 @@ func verifyClosedPointCheckout(
 	require.Equal(t, "unavailable", status)
 	require.False(t, advanced)
 
+	_, err = app.UseCases.MerchantPaymentLink.RevokePreparedPointLink(ctx, merchantacceptancepointrp.New(), scope, link.RootLinkID)
+	require.NoError(t, err)
+	_, err = startCheckout(1000000)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 }
 
 func seedAnnexPointPolicy(
