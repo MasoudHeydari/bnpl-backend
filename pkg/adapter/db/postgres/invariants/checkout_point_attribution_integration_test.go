@@ -68,13 +68,13 @@ func TestCheckoutPointAttribution(t *testing.T) {
 	requireConstraint(t, insert(newID(), merchant.ID, point, nil, newToken(), "external_partner", "unavailable"),
 		"23514", "chk_checkout_sessions_payment_link_fk")
 	requireConstraint(t, insert(newID(), merchant.ID, point, nil, newToken(), "internal", "open"),
-		"23514", "chk_checkout_sessions_point_not_operational")
+		"23514", "chk_checkout_sessions_point_no_payment")
 
 	id, token := newID(), newToken()
 	require.NoError(t, insert(id, merchant.ID, point, nil, token, "internal", "unavailable"))
 
 	_, err = f.runtime.Pool.Exec(f.ctx, `UPDATE bnpl.checkout_sessions SET status='open' WHERE id=$1`, id)
-	requireConstraint(t, err, "23514", "chk_checkout_sessions_point_not_operational")
+	requireConstraint(t, err, "23514", "chk_checkout_sessions_point_no_payment")
 	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
 		checkout := checkoutsessionrp.New().Conn(conn)
 		_, err := checkout.GetByID(ctx, id)

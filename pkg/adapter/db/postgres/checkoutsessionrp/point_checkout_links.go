@@ -1,0 +1,73 @@
+package checkoutsessionrp
+
+import (
+	"context"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+)
+
+type pointCheckoutLinkRow struct {
+	ID model.CheckoutSessionID `db:"id"`
+}
+
+const exactPointSession = `
+WHERE id = $1 AND customer_id = $2 AND merchant_profile_id = $3
+	AND merchant_acceptance_point_id = $4 AND merchant_payment_link_id = $5
+	AND evaluation_generation = $6 AND status = 'unavailable'
+`
+
+func (q txQueryer) AttachPointCheckoutDecision(ctx context.Context, binding model.PointCheckoutDecisionSource) error {
+	const statement = `
+UPDATE checkout_sessions SET decision_id = $7
+` + exactPointSession + `	AND (decision_id IS NULL OR decision_id = $7)
+RETURNING id`
+
+	s := binding.Checkout
+	_, err := postgres.QueryOne[pointCheckoutLinkRow](
+		ctx,
+		q.Tx,
+		"attach exact point checkout decision",
+		statement,
+		s.SessionID,
+		s.CustomerID,
+		s.MerchantProfileID,
+		s.AcceptancePointID,
+		s.PaymentLinkVersionID,
+		s.EvaluationGeneration,
+		binding.DecisionID,
+	)
+
+	return err
+}
+
+// AttachPointCheckoutContract is called within the contract writer's transaction.
+// It cannot open a public checkout or start a payment attempt.
+func (q txQueryer) AttachPointCheckoutContract(
+	ctx context.Context,
+	s model.PointCheckoutSource,
+	decision model.DecisionID,
+	contract model.ContractID,
+) error {
+	const statement = `
+UPDATE checkout_sessions SET contract_id = $8
+` + exactPointSession + `	AND decision_id = $7 AND (contract_id IS NULL OR contract_id = $8)
+RETURNING id`
+
+	_, err := postgres.QueryOne[pointCheckoutLinkRow](
+		ctx,
+		q.Tx,
+		"attach exact point checkout contract",
+		statement,
+		s.SessionID,
+		s.CustomerID,
+		s.MerchantProfileID,
+		s.AcceptancePointID,
+		s.PaymentLinkVersionID,
+		s.EvaluationGeneration,
+		decision,
+		contract,
+	)
+
+	return err
+}

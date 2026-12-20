@@ -510,7 +510,14 @@ func verifyClosedPointCheckout(
 	require.Equal(t, model.RateBPS(123), evidence.Offer.CommissionBPS)
 	require.Equal(t, consentID, evidence.Legal.AnnexConsentCommandID)
 	require.NotEqual(t, consentID, evidence.Legal.MasterConsentCommandID)
-	assertPointDecisionAndContractSource(t, ctx, db, app, evidence)
+	assertPointDecisionAndContractSource(
+		t,
+		ctx,
+		db,
+		app,
+		evidence,
+		merchant,
+	)
 
 	stale := source
 	stale.EvaluationGeneration++
@@ -530,12 +537,13 @@ func verifyClosedPointCheckout(
 	_, err = prepare(source)
 	require.ErrorIs(t, err, model.ErrPointTermsNotCovered)
 	var status string
-	var advanced bool
-	err = db.QueryRow(ctx, `SELECT status,decision_id IS NOT NULL OR contract_id IS NOT NULL OR confirmation_attempt_id IS NOT NULL
-		FROM bnpl.checkout_sessions WHERE id=$1`, source.SessionID).Scan(&status, &advanced)
+	var bound, paymentAttempt bool
+	err = db.QueryRow(ctx, `SELECT status,decision_id IS NOT NULL AND contract_id IS NOT NULL,confirmation_attempt_id IS NOT NULL
+		FROM bnpl.checkout_sessions WHERE id=$1`, source.SessionID).Scan(&status, &bound, &paymentAttempt)
 	require.NoError(t, err)
 	require.Equal(t, "unavailable", status)
-	require.False(t, advanced)
+	require.True(t, bound)
+	require.False(t, paymentAttempt)
 
 	_, err = app.UseCases.MerchantPaymentLink.RevokePreparedPointLink(ctx, merchantacceptancepointrp.New(), scope, link.RootLinkID)
 	require.NoError(t, err)
@@ -549,6 +557,7 @@ func assertPointDecisionAndContractSource(
 	db *pgxpool.Pool,
 	app *bootstrap.App,
 	evidence agreementuc.PointCheckoutEvidence,
+	merchant model.ExternalMerchantID,
 ) {
 	t.Helper()
 
@@ -638,6 +647,23 @@ func assertPointDecisionAndContractSource(
 		AgreementID: offer.Annex.ID, AgreementTemplateID: offer.Annex.TemplateID,
 		AgreementTemplateVersion: offer.Annex.TemplateVersion,
 	}
+	other, err := app.UseCases.CheckoutSession.PreparePointCheckout(
+		ctx,
+		model.MerchantPointPaymentLinkScope{
+			MerchantProfileID:  source.MerchantProfileID,
+			AcceptancePointID:  source.AcceptancePointID,
+			ExternalMerchantID: merchant,
+		},
+		source.PaymentLinkVersionID,
+		source.CustomerID,
+		uuid.New(),
+		amount,
+		offer.Currency,
+	)
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, "UPDATE bnpl.checkout_sessions SET decision_id=$1 WHERE id=$2", decision, other.SessionID)
+	require.ErrorContains(t, err, "fk_checkout_point_bound_decision")
+
 	create := func(financed uint64) error {
 		return app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -676,7 +702,8 @@ func assertPointDecisionAndContractSource(
 				require.NotNil(t, contract.PointCheckoutSessionID)
 				require.Equal(t, source.SessionID, *contract.PointCheckoutSessionID)
 
-				return nil
+				checkoutQ := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+				return checkoutQ.AttachPointCheckoutContract(ctx, source, decision, contract.ID)
 			})
 		})
 	}

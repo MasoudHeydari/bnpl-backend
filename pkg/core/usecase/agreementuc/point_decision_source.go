@@ -40,5 +40,10 @@ func (uc *UseCase) BindPointCheckoutDecision(
 		return model.PointCheckoutDecisionSource{}, fmt.Errorf("%s: %w", op, err)
 	}
 
+	err = checkout.AttachPointCheckoutDecision(ctx, source)
+	if err != nil {
+		return model.PointCheckoutDecisionSource{}, fmt.Errorf("%s: attach exact checkout decision: %w", op, err)
+	}
+
 	return source, nil
 }

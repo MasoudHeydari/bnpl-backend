@@ -197,7 +197,8 @@ The existing Outlet-scoped repository cannot resolve, display, rotate, or
 retire a point-backed link. This holds even for an all-outlets workspace.
 The baseline now also ties an internal point-attributed checkout record to
 the exact link version, Merchant profile and Acceptance Point. A point row is
-unavailable and may not bind a Decision, Contract or confirmation attempt.
+unavailable. It can bind only its own exact Decision and Contract and cannot
+enter confirmation or start payment.
 The existing Outlet checkout repository does not read or advance point rows.
 The internal Payment Link preparation command now creates a version 1 root
 under the Merchant lifecycle lock using the exact Acceptance Point and both
@@ -253,12 +254,14 @@ The internal checkout preparation command persists an outlet-free Checkout
 Session with the exact prepared link version and verified customer. It
 generates its own return URL, rejects replacing the source or amount for
 the same command, and returns no checkout bearer token. The isolated test
-exercises that writer and confirms the session stays unavailable without
-a linked Decision, Contract or confirmation attempt. Separately, the internal
+exercises that writer and confirms the session stays unavailable even after
+its own Decision and Contract are linked. Separately, the internal
 decision binder records an evaluated allocation and the original checkout
 generation in the same transaction.
 The contract repository inherits the exact checkout from that Decision.
-PostgreSQL rejects a different source, customer, plan, consent or contract
+Composite foreign keys permit the internal Checkout to link only the exact
+decision generation and the corresponding contract, instead of rejecting
+all attribution for an outlet-free Checkout. PostgreSQL rejects a different source, customer, plan, consent or contract
 financial snapshot; it does not revalidate historical contracts against
 today's policies. Point activation, public offer evaluation and live
 purchase entry points are not enabled by this storage step. Financial

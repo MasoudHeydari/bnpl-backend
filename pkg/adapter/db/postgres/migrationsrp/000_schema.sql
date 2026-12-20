@@ -3452,10 +3452,11 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
         (merchant_outlet_id IS NOT NULL AND merchant_acceptance_point_id IS NULL)
         OR (merchant_outlet_id IS NULL AND merchant_acceptance_point_id IS NOT NULL AND purchase_channel = 'payment_link')
     ),
-    -- Point attribution may be stored, but not used to originate yet.
-    CONSTRAINT chk_checkout_sessions_point_not_operational CHECK (
+    -- Internal point sessions may bind exact decision and contract evidence.
+    -- A public checkout or financial attempt still requires admission.
+    CONSTRAINT chk_checkout_sessions_point_no_payment CHECK (
         merchant_acceptance_point_id IS NULL
-        OR (status = 'unavailable' AND decision_id IS NULL AND contract_id IS NULL AND confirmation_attempt_id IS NULL)
+        OR (status = 'unavailable' AND confirmation_attempt_id IS NULL AND (contract_id IS NULL OR decision_id IS NOT NULL))
     ),
     CONSTRAINT chk_checkout_sessions_customer_phone_pair CHECK ((customer_phone_ciphertext IS NULL) = (customer_phone_key_id IS NULL)),
     CONSTRAINT chk_checkout_sessions_customer_phone_lengths CHECK ((customer_phone_ciphertext IS NULL OR char_length(customer_phone_ciphertext) BETWEEN 1 AND 1024) AND (customer_phone_key_id IS NULL OR char_length(customer_phone_key_id) BETWEEN 1 AND 128)),
@@ -3471,7 +3472,7 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT chk_checkout_sessions_evaluation_generation CHECK (evaluation_generation >= 1),
     CONSTRAINT chk_checkout_sessions_contract_link CHECK (
         (status NOT IN ('processing', 'verify_pending', 'completed', 'cancellation_pending') OR contract_id IS NOT NULL)
-        AND (status <> 'unavailable' OR contract_id IS NULL)
+        AND (status <> 'unavailable' OR contract_id IS NULL OR merchant_acceptance_point_id IS NOT NULL)
     ),
     CONSTRAINT chk_checkout_sessions_verification_window CHECK (
         (
@@ -4154,6 +4155,7 @@ CREATE TABLE checkout_point_decision_sources (
     annex_consent_command_id uuid NOT NULL REFERENCES merchant_onboarding_consents (command_id),
     CHECK (master_consent_command_id <> annex_consent_command_id),
     CONSTRAINT uq_checkout_point_decision_generation UNIQUE (checkout_session_id, evaluation_generation),
+    CONSTRAINT uq_checkout_point_exact_decision UNIQUE (decision_id, checkout_session_id, evaluation_generation),
     CONSTRAINT fk_checkout_point_decision_link
         FOREIGN KEY (payment_link_version_id, merchant_profile_id, acceptance_point_id)
         REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id)
@@ -4210,7 +4212,20 @@ BEFORE INSERT OR UPDATE OR DELETE ON checkout_point_decision_sources
 FOR EACH ROW EXECUTE FUNCTION bnpl.guard_checkout_point_decision_source ();
 
 ALTER TABLE contracts
-    ADD COLUMN point_checkout_session_id uuid REFERENCES checkout_sessions (id);
+    ADD COLUMN point_checkout_session_id uuid REFERENCES checkout_sessions (id),
+    ADD CONSTRAINT uq_point_contract_checkout_decision UNIQUE (id, point_checkout_session_id, decision_id);
+
+ALTER TABLE checkout_sessions
+    ADD COLUMN point_bound_decision_id uuid GENERATED ALWAYS AS (
+        CASE WHEN merchant_acceptance_point_id IS NOT NULL THEN decision_id END
+    ) STORED,
+    ADD COLUMN point_bound_contract_id uuid GENERATED ALWAYS AS (
+        CASE WHEN merchant_acceptance_point_id IS NOT NULL THEN contract_id END
+    ) STORED,
+    ADD CONSTRAINT fk_checkout_point_bound_decision FOREIGN KEY (point_bound_decision_id, id, evaluation_generation)
+        REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation),
+    ADD CONSTRAINT fk_checkout_point_bound_contract FOREIGN KEY (point_bound_contract_id, id, decision_id)
+        REFERENCES contracts (id, point_checkout_session_id, decision_id);
 
 CREATE OR REPLACE FUNCTION bnpl.guard_contract_point_decision_source () RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
