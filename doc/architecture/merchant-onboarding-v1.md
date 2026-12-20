@@ -196,11 +196,12 @@ test of this checker uses synthetic accepted agreements; the canonical
 schema still limits these agreement types to drafts. The checker does not
 issue, accept or activate either document.
 
-For initial signing, BNPL can now evaluate an independently reviewed Master
-grant and a distinct Annex grant tied to one exact point. A Cooperation
-grant, a grant for another point, or the Master grant itself cannot approve
-an Annex. This is an internal evaluator only; the existing administration
-and signing APIs still cannot issue or use these new grants.
+For V1, the domain can prepare an explicit acknowledgment of the exact
+issued PDF under a verified Merchant identity, without requiring the legacy
+formal Signing Authority workflow. The Master acknowledgment is merchant-wide
+and cannot serve as consent to an Annex. An Annex acknowledgment binds one
+point and its current Master. This draft is not a persisted legal receipt;
+the existing formal receipt checker must not become a V1 signing prerequisite.
 
 The existing Decision/Contract writer does
 not accept this as authority to originate purchase or settlement. The point
