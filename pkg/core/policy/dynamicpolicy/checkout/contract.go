@@ -153,8 +153,10 @@ type EligibilityInput struct {
 	CustomerProfile model.CustomerProfile
 	// MerchantProfile is the merchant profile under evaluation.
 	MerchantProfile model.MerchantProfile
-	// MerchantOutlet is the required selling point under evaluation.
-	MerchantOutlet *model.MerchantOutlet
+	// MerchantOutlet is the existing outlet selling point. Internal point
+	// evaluation must supply AcceptancePoint instead, never both.
+	MerchantOutlet  *model.MerchantOutlet
+	AcceptancePoint *model.MerchantAcceptancePoint
 	// CreditAccount is the customer's current BNPL credit-capacity snapshot.
 	CreditAccount model.CreditAccount
 	// HasCreditAccount reports whether CreditAccount is present.

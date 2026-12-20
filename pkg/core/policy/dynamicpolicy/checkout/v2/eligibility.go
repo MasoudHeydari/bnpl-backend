@@ -6,11 +6,11 @@ import (
 )
 
 // EvaluateEligibility gates a checkout request against customer/merchant/
-// outlet status, jurisdiction, currency support, merchant amount and
+// selling-point status, jurisdiction, currency support, merchant amount and
 // tenure limits, and credit-limit status.
 //
 // Financing limits are inherited from MerchantProfile; outlets do not carry
-// financial overrides. An outlet is always required.
+// financial overrides. The trusted caller identifies exactly one selling point.
 func (p policyV2) EvaluateEligibility(input checkout.EligibilityInput) checkout.EligibilityResult {
 	result := checkout.EligibilityResult{
 		Outcome:      model.DeniedDecisionOutcome,
@@ -25,22 +25,8 @@ func (p policyV2) EvaluateEligibility(input checkout.EligibilityInput) checkout.
 		return denyEligibility(result, model.MerchantProfileNotActiveDecisionReason)
 	}
 
-	if input.MerchantOutlet == nil {
-		return denyEligibility(result, model.MerchantOutletRequiredDecisionReason)
-	}
-
-	outlet := input.MerchantOutlet
-
-	if outlet.ExternalMerchantID != input.MerchantProfile.ExternalMerchantID {
-		return denyEligibility(result, model.MerchantOutletDoesNotBelongToMerchantDecisionReason)
-	}
-
-	if outlet.Status != model.ActiveOutletStatus {
-		return denyEligibility(result, model.MerchantOutletNotActiveDecisionReason)
-	}
-
-	if outlet.Jurisdiction != "" && outlet.Jurisdiction != input.CustomerProfile.Jurisdiction {
-		return denyEligibility(result, model.JurisdictionMismatchDecisionReason)
+	if reason := input.SellingPointDenialReason(); reason != "" {
+		return denyEligibility(result, reason)
 	}
 
 	if input.MerchantProfile.Jurisdiction != "" &&
