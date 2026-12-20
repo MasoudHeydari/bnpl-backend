@@ -112,6 +112,13 @@ Both rendered gateways already provide the documented self-declaration
 route/method pairs, including official signing and manager invitations.
 Public entry retains exact-origin, credentialed CORS and Merchant-owned
 session cookies; staff legal review retains its JWT provider requirements.
+On the public `POST /api/v1/merchant-onboarding/phone-challenges`, Envoy
+strips client-supplied identity and internal headers. Only the selected route
+sets `x-internal-signup-proxy-proof` (from the runtime `GATEWAY_TRUST_PROOF`)
+and `x-internal-signup-client-ip` (trusted downstream address without the port).
+No frontend token is required. Content-Type, Idempotency-Key, Origin, Cookie,
+and Set-Cookie retain their existing behavior.
+
 Signing preview is isolated-only and remains unavailable on both public
 gateways, as do internal routes and the retired guest/signup routes.
 

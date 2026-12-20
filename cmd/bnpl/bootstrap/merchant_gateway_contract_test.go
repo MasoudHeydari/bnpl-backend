@@ -567,6 +567,7 @@ func TestMerchantSelfDeclarationGatewayContract(t *testing.T) {
 										[]string{"authorization", "x-applicant-credential", "x-signup-continuation"},
 										route.RemoveHeaders,
 									)
+									require.Len(t, route.AddHeaders, 2)
 									headers := make(map[string]string)
 									for _, header := range route.AddHeaders {
 										require.Equal(t, "OVERWRITE_IF_EXISTS_OR_ADD", header.AppendAction)

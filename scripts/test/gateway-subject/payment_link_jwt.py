@@ -31,10 +31,22 @@ PROOF = "fixture-validation-proof"
 SUBJECT = "8b000001-0000-4000-8000-000000000001"
 PERMISSION = "bnpl:checkoutsessions:start:self"
 PATH = "/api/v1/payment/links/mpl_synthetic/checkout/sessions"
+REGISTRATION_PATH = "/api/v1/merchant-onboarding/phone-challenges"
+REGISTRATION_UPSTREAM = "/merchants/onboarding/phone-challenges"
+TEST_COOKIE = "registration_fixture=synthetic; Path=/; Secure; HttpOnly"
 
 class Capture(BaseHTTPRequestHandler):
     def do_POST(self):
-        self.server.requests.append((self.path, dict(self.headers.items())))
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        self.server.requests.append((self.path, self.headers, body))
+        if self.path == REGISTRATION_UPSTREAM:
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Set-Cookie", TEST_COOKIE)
+            self.end_headers()
+            self.wfile.write(b'{"code":"registration.invalid_request"}')
+            return
+
         self.send_response(204)
         self.end_headers()
 
@@ -82,6 +94,7 @@ def local_config(source, keyset, port, upstream):
     assert len(listeners) == 1
     listener = listeners[0]
     listener["address"] = {"socket_address": {"address": "127.0.0.1", "port_value": port}}
+    listener.pop("additional_addresses", None)
     for chain in listener["filter_chains"]:
         chain.pop("transport_socket", None)
         for network in chain["filters"]:
@@ -94,7 +107,7 @@ def local_config(source, keyset, port, upstream):
     for cluster in resources["clusters"]:
         name = cluster["name"]
         fixture = {"name": name, "type": "STATIC", "connect_timeout": "1s"}
-        if name == "bnpl_backend":
+        if name in ("bnpl_backend", "merchant_service"):
             fixture["load_assignment"] = {
                 "cluster_name": name,
                 "endpoints": [{"lb_endpoints": [{"endpoint": {"address": {"socket_address": {
@@ -124,7 +137,7 @@ def request(port, token=None, *, spoof=False):
 def registration_preflight(port, origin):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
     try:
-        conn.request("OPTIONS", "/api/v1/merchant-onboarding/phone-challenges", headers={
+        conn.request("OPTIONS", REGISTRATION_PATH, headers={
             "Host": "api.bnpl.test",
             "Origin": origin,
             "Access-Control-Request-Method": "POST",
@@ -150,6 +163,52 @@ def check_registration_cors(port, source):
         assert registration_preflight(port, origin) == (200, origin), origin
     for origin in denied:
         assert registration_preflight(port, origin)[1] is None, origin
+
+def check_registration_forwarding(port, upstream):
+    origin = "http://localhost:3000"
+    for spoof in (False, True):
+        key = str(uuid.uuid4())
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+        try:
+            conn.putrequest("POST", REGISTRATION_PATH, skip_host=True)
+            conn.putheader("Host", "api.bnpl.test")
+            conn.putheader("Content-Type", "application/json")
+            conn.putheader("Content-Length", "2")
+            conn.putheader("Idempotency-Key", key)
+            conn.putheader("Origin", origin)
+            conn.putheader("Cookie", "registration_fixture=synthetic")
+            if spoof:
+                for header in ("Authorization", "X-Applicant-Credential", "X-Auth-Subject-Id",
+                               "X-Auth-Unrecognized", "X-Internal-Auth-Gateway-Proof", "X-Internal-Unrecognized",
+                               "X-Internal-Signup-Proxy-Proof", "X-Internal-Signup-Client-IP"):
+                    conn.putheader(header, "untrusted")
+                conn.putheader("x-internal-signup-proxy-proof", "second-untrusted")
+                conn.putheader("x-internal-signup-client-ip", "203.0.113.10")
+                conn.putheader("X-Forwarded-For", "203.0.113.10")
+            conn.endheaders(b"{}")
+            response = conn.getresponse()
+            assert response.status == 400, response.status
+            assert response.getheader("Access-Control-Allow-Origin") == origin
+            assert response.getheader("Set-Cookie") == TEST_COOKIE
+            assert json.loads(response.read())["code"] == "registration.invalid_request"
+        finally:
+            conn.close()
+
+        assert len(upstream.requests) == 1
+        path, headers, body = upstream.requests.pop()
+        assert path == REGISTRATION_UPSTREAM
+        assert body == b"{}"
+        assert headers.get_all("x-internal-signup-proxy-proof") == [PROOF]
+        assert headers.get_all("x-internal-signup-client-ip") == ["127.0.0.1"]
+        assert {name.lower() for name in headers if name.lower().startswith(("x-auth-", "x-internal-"))} == {
+            "x-internal-signup-proxy-proof", "x-internal-signup-client-ip",
+        }
+        assert "Authorization" not in headers
+        assert "X-Applicant-Credential" not in headers
+        assert headers["Content-Type"] == "application/json"
+        assert headers["Idempotency-Key"] == key
+        assert headers["Origin"] == origin
+        assert headers["Cookie"] == "registration_fixture=synthetic"
 
 def smoke(source, keyset, jwt, directory, upstream):
     with socket.socket() as reserve:
@@ -184,10 +243,11 @@ def smoke(source, keyset, jwt, directory, upstream):
         assert request(port, "invalid.jwt.signature") == 401
         check_registration_cors(port, source)
         assert not upstream.requests
+        check_registration_forwarding(port, upstream)
         for spoof in (False, True):
             assert request(port, jwt, spoof=spoof) == 204
             assert len(upstream.requests) == 1
-            path, raw_headers = upstream.requests.pop()
+            path, raw_headers, _ = upstream.requests.pop()
             headers = {k.lower(): v for k, v in raw_headers.items()}
             assert path == PATH
             assert headers.get("x-auth-subject-id") == SUBJECT
@@ -196,7 +256,7 @@ def smoke(source, keyset, jwt, directory, upstream):
             assert "x-auth-mobile-number" not in headers
             assert "authorization" not in headers
             assert headers.get("idempotency-key") == "synthetic-smoke"
-        print(f"PASS {source.relative_to(GATEWAY)}: JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied; Merchant registration CORS verified")
+        print(f"PASS {source.relative_to(GATEWAY)}: JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied; Merchant registration CORS, cookie and two trusted upstream headers verified")
     finally:
         subprocess.run(["docker", "rm", "-f", name], check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)

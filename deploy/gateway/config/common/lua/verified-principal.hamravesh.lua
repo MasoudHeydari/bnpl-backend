@@ -2,6 +2,24 @@ local function forward_verified_principal(request_handle, headers)
   -- Caller-supplied trusted headers are never forwarded.
   remove_trusted_headers(headers)
 
+  local path = (headers:get(":path") or ""):match("^[^?]*")
+  if headers:get(":method") == "POST" and path == "/api/v1/merchant-onboarding/phone-challenges" then
+    -- This public entry has no Identity principal. The selected route adds
+    -- only its own signup proof and client IP after the request filters.
+    local internal_headers = {}
+    for name, _ in pairs(headers) do
+      if name:sub(1, 7) == "x-auth-" or name:sub(1, 11) == "x-internal-" then
+        table.insert(internal_headers, name)
+      end
+    end
+
+    for _, name in ipairs(internal_headers) do
+      headers:remove(name)
+    end
+
+    return
+  end
+
   local metadata = request_handle
     :streamInfo()
     :dynamicMetadata()
