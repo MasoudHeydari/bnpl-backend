@@ -119,7 +119,7 @@ func (q txQueryer) ReadLockedPointCheckoutTerms(
 	ctx context.Context,
 	source model.PointCheckoutSource,
 ) (repo.PointCheckoutTerms, error) {
-	const statement = "SELECT requested_amount_minor, currency FROM checkout_sessions " +
+	const statement = "SELECT requested_amount_minor, currency, contract_id, public_token, return_url FROM checkout_sessions " +
 		"WHERE id=$1 AND customer_id=$2 AND merchant_profile_id=$3 AND merchant_acceptance_point_id=$4 " +
 		"AND merchant_payment_link_id=$5 AND evaluation_generation=$6 AND expires_at > clock_timestamp()"
 

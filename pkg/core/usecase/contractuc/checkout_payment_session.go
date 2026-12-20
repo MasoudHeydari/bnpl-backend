@@ -530,6 +530,14 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 	contractRow model.Contract,
 	attempt model.PaymentAttempt,
 ) (model.Contract, model.PaymentAttempt, CheckoutPaymentOutput, error) {
+	// Internal point preparation is not authorization to start a financial
+	// operation. Previously dispatched attempts keep the existing recovery path.
+	if contractRow.PointCheckoutSessionID != nil &&
+		(attempt.FinancialSessionCreateAttemptCount == 0 ||
+			strings.TrimSpace(optionalStringValue(attempt.FinancialCollectionObligationID)) == "") {
+		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, pointCheckoutFinancialAdmissionUnavailable()
+	}
+
 	attempt, err := uc.ensureActiveCheckoutPaymentAttempt(ctx, contractRow, attempt)
 	if err != nil {
 		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err

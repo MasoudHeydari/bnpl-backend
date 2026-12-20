@@ -121,6 +121,10 @@ func (uc *UseCase) recordMerchantEntitlement(
 			return nil
 		}
 
+		if contractRow.PointCheckoutSessionID != nil {
+			return pointCheckoutFinancialAdmissionUnavailable()
+		}
+
 		decisionQ := uc.decision.Conn(conn)
 		decision, err := decisionQ.GetByID(ctx, contractRow.DecisionID)
 		if err != nil {

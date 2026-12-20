@@ -198,7 +198,7 @@ retire a point-backed link. This holds even for an all-outlets workspace.
 The baseline now also ties an internal point-attributed checkout record to
 the exact link version, Merchant profile and Acceptance Point. A point row is
 unavailable. It can bind only its own exact Decision and Contract and cannot
-enter confirmation or start payment.
+enter public confirmation or dispatch payment to Financial Core.
 The existing Outlet checkout repository does not read or advance point rows.
 The internal Payment Link preparation command now creates a version 1 root
 under the Merchant lifecycle lock using the exact Acceptance Point and both
@@ -295,8 +295,18 @@ outside the transaction. Under the checkout and Shared Credit fences, it
 checks the exact historical Decision policy, accepted plan and documents,
 offered installments and current account capacity. A denied decision cannot
 be reviewed as a contract and no Payment Attempt or Contract is written by
-review. Authoritative settlement readiness and public commitment wiring are
-separate from this local check.
+review. The internal preparation command reuses those checks in the same transaction
+that writes the contract, the frozen point quote, the installment links, and
+the exact checkout binding. A cash-based plan also writes its first local
+payment attempt; a merchant-funded plan does not. A failure rolls back the
+whole commitment. Repeating preparation for the same pending source does not
+create a second contract or attempt.
+
+No public route invokes this command. It requires an authoritative readiness
+check for the exact point and channel, with no runtime implementation yet.
+Local preparation and a frozen quote are not authorization to dispatch
+payment or record merchant entitlement. Those still require point-specific
+public confirmation and Financial Core admission.
 
 ## Draft progress before submission
 

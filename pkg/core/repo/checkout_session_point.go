@@ -28,8 +28,11 @@ type CheckoutSessionPointTxQueryer interface {
 
 // PointCheckoutTerms are immutable inputs read under the existing point checkout fence.
 type PointCheckoutTerms struct {
-	AmountMinor uint64         `db:"requested_amount_minor"`
-	Currency    model.Currency `db:"currency"`
+	AmountMinor uint64                     `db:"requested_amount_minor"`
+	Currency    model.Currency             `db:"currency"`
+	ContractID  *model.ContractID          `db:"contract_id"`
+	PublicToken model.CheckoutSessionToken `db:"public_token"`
+	ReturnURL   string                     `db:"return_url"`
 }
 
 // PointCheckoutPreparation holds trusted inputs to an internal, unavailable checkout.

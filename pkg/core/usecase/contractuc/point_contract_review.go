@@ -29,6 +29,17 @@ type PointContractReviewInput struct {
 	Subject    model.ExternalSubjectID
 }
 
+// pointContractAssessment carries write inputs obtained under the same locks
+// as the review, rather than carrying a review result across transactions.
+type pointContractAssessment struct {
+	PointContractReview
+	allocation   model.CheckoutDecisionAllocation
+	plan         checkout.ContractPlan
+	first        model.Installment
+	installments []model.Installment
+	owner        model.CreditOwnerID
+}
+
 type PointContractReviewSources struct {
 	Agreements  *agreementuc.UseCase
 	Annex       agreementuc.PointAnnexDraftSources
@@ -43,19 +54,48 @@ func (uc *UseCase) ReviewPointCheckoutContract(
 	sources PointContractReviewSources,
 	input PointContractReviewInput,
 ) (PointContractReview, error) {
-	const op = "contractuc.UseCase.ReviewPointCheckoutContract"
+	var result PointContractReview
+	err := uc.withPointContractAssessment(
+		ctx,
+		sources,
+		input,
+		nil,
+		func(_ context.Context, _ repo.Tx, assessment pointContractAssessment) error {
+			result = assessment.PointContractReview
+
+			return nil
+		},
+	)
+	if err != nil {
+		return PointContractReview{}, err
+	}
+
+	return result, nil
+}
+
+// withPointContractAssessment keeps the first-contract write under the same
+// fences as the checks. beforeTx is used only by the writer for the additional
+// financial admission check; read-only review never requires it.
+func (uc *UseCase) withPointContractAssessment(
+	ctx context.Context,
+	sources PointContractReviewSources,
+	input PointContractReviewInput,
+	beforeTx func(context.Context, model.SalesChannelSnapshot) error,
+	use func(context.Context, repo.Tx, pointContractAssessment) error,
+) error {
+	const op = "contractuc.UseCase.withPointContractAssessment"
 
 	if input.Subject.IsZero() || input.Checkout.CustomerID.IsZero() || input.DecisionID.IsZero() {
-		return PointContractReview{}, cerr.InvalidArgument(fmt.Errorf("%s: exact checkout, buyer and decision are required", op))
+		return cerr.InvalidArgument(fmt.Errorf("%s: exact checkout, buyer and decision are required", op))
 	}
 
 	if sources.Agreements == nil || sources.Annex.Points == nil || sources.ReadChannel == nil {
-		return PointContractReview{}, cerr.InternalError(fmt.Errorf("%s: point contract sources are required", op))
+		return cerr.InternalError(fmt.Errorf("%s: point contract sources are required", op))
 	}
 
 	buyer, point, err := uc.pointContractReviewParties(ctx, sources.Annex.Points, input)
 	if err != nil {
-		return PointContractReview{}, err
+		return err
 	}
 
 	channel, err := uc.PreflightNewPointCommitment(
@@ -66,40 +106,37 @@ func (uc *UseCase) ReviewPointCheckoutContract(
 		point,
 	)
 	if err != nil {
-		return PointContractReview{}, err
+		return err
 	}
 
-	var result PointContractReview
-	err = uc.pool.Conn(
-		ctx,
-		func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(
+	if beforeTx != nil {
+		if err := beforeTx(ctx, channel); err != nil {
+			return err
+		}
+	}
+
+	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			assessment, err := uc.reviewPointCheckoutContractTx(
 				ctx,
-				func(ctx context.Context, tx repo.Tx) error {
-					review, err := uc.reviewPointCheckoutContractTx(
-						ctx,
-						tx,
-						sources,
-						input,
-						buyer,
-						channel,
-					)
-					if err != nil {
-						return err
-					}
-
-					result = review
-
-					return nil
-				},
+				tx,
+				sources,
+				input,
+				buyer,
+				channel,
 			)
-		},
-	)
+			if err != nil {
+				return err
+			}
+
+			return use(ctx, tx, assessment)
+		})
+	})
 	if err != nil {
-		return PointContractReview{}, fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("%s: %w", op, err)
 	}
 
-	return result, nil
+	return nil
 }
 
 func (uc *UseCase) pointContractReviewParties(
@@ -143,104 +180,111 @@ func (uc *UseCase) reviewPointCheckoutContractTx(
 	input PointContractReviewInput,
 	verified model.CustomerProfile,
 	channel model.SalesChannelSnapshot,
-) (PointContractReview, error) {
+) (pointContractAssessment, error) {
 	err := uc.managedRuntime.FenceMembership(ctx, tx)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	err = uc.newCreditUsageGuard.LockCreditOwnerForCheckout(ctx, tx, input.Subject)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	profilesQ := uc.customerProfile.Tx(tx)
 	buyer, err := profilesQ.LockByExternalSubjectID(ctx, input.Subject)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	if buyer.ID != verified.ID || buyer.ExternalCustomerID != verified.ExternalCustomerID ||
 		buyer.CreditOwnerID != verified.CreditOwnerID || !buyer.IsActive() {
-		return PointContractReview{}, extcustomer.VerifiedEvidenceRequired()
+		return pointContractAssessment{}, extcustomer.VerifiedEvidenceRequired()
 	}
 
 	checkoutsQ := uc.checkoutSession.Tx(tx)
 	pointQ, ok := checkoutsQ.(repo.CheckoutSessionPointTxQueryer)
 	if !ok {
-		return PointContractReview{}, cerr.InternalError(fmt.Errorf("point checkout review storage unavailable"))
+		return pointContractAssessment{}, cerr.InternalError(fmt.Errorf("point checkout review storage unavailable"))
 	}
 
 	current, err := pointQ.LockBoundPointCheckoutDecision(ctx, input.Checkout)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	if current.IsZero() || current != input.DecisionID {
-		return PointContractReview{}, cerr.Conflict(fmt.Errorf("decision is not bound to this checkout generation"))
+		return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("decision is not bound to this checkout generation"))
 	}
 
 	decisionsQ := uc.decision.Tx(tx)
 	decision, err := decisionsQ.GetByID(ctx, current)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	if decision.Type != model.ContractApprovalDecisionType ||
 		(decision.Outcome != model.ApprovedDecisionOutcome && decision.Outcome != model.ConditionalDecisionOutcome) {
-		return PointContractReview{}, cerr.Conflict(fmt.Errorf("point checkout decision does not allow a contract"))
+		return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("point checkout decision does not allow a contract"))
 	}
 
 	binding, err := pointQ.GetPointCheckoutDecisionSource(ctx, current)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	if binding.DecisionID != current || binding.Checkout != input.Checkout {
-		return PointContractReview{}, cerr.Conflict(fmt.Errorf("point decision binding differs from checkout"))
+		return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("point decision binding differs from checkout"))
 	}
 
 	evidence, err := sources.Agreements.LockPointCheckoutEvidence(ctx, tx, pointQ, sources.Annex, input.Checkout)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	pointsQ := sources.Annex.Points.Tx(tx)
 	point, err := pointsQ.GetByID(ctx, input.Checkout.MerchantProfileID, input.Checkout.AcceptancePointID)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	if err := point.ValidateCurrentSalesChannel(channel); err != nil {
-		return PointContractReview{}, cerr.Conflict(fmt.Errorf("verified sales channel differs from checkout point: %w", err))
+		return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("verified sales channel differs from checkout point: %w", err))
 	}
 
 	allocationsQ := uc.checkoutDecisionAllocation.Tx(tx)
 	allocation, err := allocationsQ.LockByDecisionID(ctx, current)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	if !matchesPointContractTerms(binding, evidence, allocation) {
-		return PointContractReview{}, cerr.Conflict(fmt.Errorf("point decision allocation no longer matches exact accepted terms"))
+		return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("point decision allocation no longer matches exact accepted terms"))
 	}
 
 	merchantsQ := uc.merchantProfile.Tx(tx)
 	merchant, err := merchantsQ.GetByID(ctx, input.Checkout.MerchantProfileID)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	if !merchant.Status.IsActive() {
-		return PointContractReview{}, cerr.Conflict(fmt.Errorf("point contract merchant profile is not active"))
+		return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("point contract merchant profile is not active"))
 	}
 
 	err = uc.requireOriginationEnabledJurisdiction("contractuc.ReviewPointCheckoutContract", merchant.Jurisdiction)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
-	return uc.reviewPointContractCredit(ctx, tx, decision, binding, allocation)
+	assessment, err := uc.reviewPointContractCredit(ctx, tx, decision, binding, allocation)
+	if err != nil {
+		return pointContractAssessment{}, err
+	}
+
+	assessment.owner = buyer.CreditOwnerID
+
+	return assessment, nil
 }
 
 func matchesPointContractTerms(
@@ -272,16 +316,16 @@ func (uc *UseCase) reviewPointContractCredit(
 	decision model.Decision,
 	binding model.PointCheckoutDecisionSource,
 	allocation model.CheckoutDecisionAllocation,
-) (PointContractReview, error) {
+) (pointContractAssessment, error) {
 	selected, err := uc.managedRuntime.HistoricalCheckoutForDecision(ctx, tx, uc.checkoutPolicies, decision)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	now := uc.clock.Now().UTC()
 	err = validateAllocationForContract(binding.Checkout.CustomerID, allocation, now)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	err = uc.newCreditUsageGuard.AssertNewCreditAllowed(
@@ -292,7 +336,7 @@ func (uc *UseCase) reviewPointContractCredit(
 		now,
 	)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	guaranteeID, err := uc.newCreditUsageGuard.ResolveGuaranteeForCheckout(
@@ -303,22 +347,22 @@ func (uc *UseCase) reviewPointContractCredit(
 		now,
 	)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	if !model.SameOptionalAgreementID(allocation.GuaranteeAgreementID, guaranteeID) {
-		return PointContractReview{}, cerr.Conflict(fmt.Errorf("point decision sponsor agreement changed"))
+		return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("point decision sponsor agreement changed"))
 	}
 
 	installmentsQ := uc.installment.Tx(tx)
 	installments, err := installmentsQ.LockByDecisionID(ctx, decision.ID)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	err = validateOfferedInstallmentsForContract(installments)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	err = validateInstallmentSchedule(
@@ -327,18 +371,18 @@ func (uc *UseCase) reviewPointContractCredit(
 		allocation.ApprovedFinancedAmountMinor,
 	)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	first, ok := firstInstallment(installments)
 	if !ok {
-		return PointContractReview{}, cerr.InternalError(fmt.Errorf("first point installment is missing"))
+		return pointContractAssessment{}, cerr.InternalError(fmt.Errorf("first point installment is missing"))
 	}
 
 	chargesQ := uc.installmentCharge.Tx(tx)
 	cash, err := validateCashObligations(ctx, chargesQ, installments)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	accountQ := uc.creditAccount.Tx(tx)
@@ -350,7 +394,7 @@ func (uc *UseCase) reviewPointContractCredit(
 		allocation.CreditKind,
 	)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	err = validateFinalCheckoutCredit(
@@ -362,12 +406,12 @@ func (uc *UseCase) reviewPointContractCredit(
 		uc.clock.Now().UTC(),
 	)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	plan, err := buildContractPlan(selected, allocation, first)
 	if err != nil {
-		return PointContractReview{}, err
+		return pointContractAssessment{}, err
 	}
 
 	var payable uint64
@@ -375,20 +419,28 @@ func (uc *UseCase) reviewPointContractCredit(
 	case checkout.ActivationAfterInitialPayment:
 		payable = cash[first.ID]
 		if !plan.InitialPaymentRequired || payable == 0 {
-			return PointContractReview{}, cerr.Conflict(fmt.Errorf("point initial payment does not match frozen checkout policy"))
+			return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("point initial payment does not match frozen checkout policy"))
 		}
 
 	case checkout.ActivationAfterMerchantFunding:
 		if plan.InitialPaymentRequired {
-			return PointContractReview{}, cerr.Conflict(fmt.Errorf("point merchant funding cannot request an initial payment"))
+			return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("point merchant funding cannot request an initial payment"))
 		}
 
 	default:
-		return PointContractReview{}, cerr.InternalError(fmt.Errorf("unsupported point contract activation mode"))
+		return pointContractAssessment{}, cerr.InternalError(fmt.Errorf("unsupported point contract activation mode"))
 	}
 
-	return PointContractReview{
-		DecisionSource: binding, CreditAccount: account.ID, ActivationMode: plan.ActivationMode,
-		PayableNow: payable,
+	return pointContractAssessment{
+		PointContractReview: PointContractReview{
+			DecisionSource: binding,
+			CreditAccount:  account.ID,
+			ActivationMode: plan.ActivationMode,
+			PayableNow:     payable,
+		},
+		allocation:   allocation,
+		plan:         plan,
+		first:        first,
+		installments: installments,
 	}, nil
 }
