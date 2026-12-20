@@ -21,6 +21,7 @@ const contractColumnsBase = `
 	credit_owner_id,
 	merchant_profile_id,
 	merchant_outlet_id,
+	point_checkout_session_id,
 	purchase_channel,
 	credit_kind,
 	financing_plan_version_id,
@@ -153,6 +154,7 @@ INSERT INTO contracts (
 	credit_account_id,
 	merchant_profile_id,
 	merchant_outlet_id,
+	point_checkout_session_id,
 	purchase_channel,
 	credit_kind,
 	financing_plan_version_id,
@@ -173,7 +175,9 @@ INSERT INTO contracts (
 	created_at,
 	updated_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
+VALUES ($1, $2, $3, $4, $5, $6,
+	(SELECT checkout_session_id FROM checkout_point_decision_sources WHERE decision_id = $1),
+	$7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
 ON CONFLICT DO NOTHING
 RETURNING` + contractColumns
 

@@ -253,10 +253,16 @@ The internal checkout preparation command persists an outlet-free Checkout
 Session with the exact prepared link version and verified customer. It
 generates its own return URL, rejects replacing the source or amount for
 the same command, and returns no checkout bearer token. The isolated test
-exercises that writer and confirms the session stays unavailable, with no Decision, Contract or confirmation
-attempt created. The runtime still must bind that evidence to point
-activation and immutable Decision/Contract writes. Financial Core's current
-merchant-entitlement and settlement contracts do not expose a read-only
+exercises that writer and confirms the session stays unavailable without
+a linked Decision, Contract or confirmation attempt. Separately, the internal
+decision binder records an evaluated allocation and the original checkout
+generation in the same transaction.
+The contract repository inherits the exact checkout from that Decision.
+PostgreSQL rejects a different source, customer, plan, consent or contract
+financial snapshot; it does not revalidate historical contracts against
+today's policies. Point activation, public offer evaluation and live
+purchase entry points are not enabled by this storage step. Financial
+Core's current merchant-entitlement and settlement contracts do not expose a read-only
 pre-sale verification of the destination and its readiness for a point.
 The application must not infer availability from an outlet, merchant-wide
 defaults, or a previous settlement. Existing obligations are unaffected.

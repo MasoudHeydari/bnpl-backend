@@ -205,6 +205,9 @@ type Contract struct {
 	// MerchantOutletID optionally identifies the branch profile used for checkout.
 	MerchantOutletID *MerchantOutletID `db:"merchant_outlet_id" json:"merchant_outlet_id,omitempty"`
 
+	// PointCheckoutSessionID is set only for a contract bound to immutable point decision evidence.
+	PointCheckoutSessionID *CheckoutSessionID `db:"point_checkout_session_id" json:"-"`
+
 	// PurchaseChannel is the trusted sales channel frozen from the checkout decision allocation.
 	PurchaseChannel PurchaseChannel `db:"purchase_channel" json:"purchase_channel"`
 

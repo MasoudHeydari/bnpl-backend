@@ -7,9 +7,25 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:fd67a99db5cf3f8082965ab98025e0b9a88e973f99fc50194cca777cc826381f"
+const MigrationSHA256 = "sha256:bcaf2f2ee96648bf8a9e38baed65bccc232b3886f08f77d8a8ce4db7cc29bdc7"
 
 var managed = []Invariant{
+	{
+		Name: "guard_contract_point_decision_source", Description: "Keep the exact point checkout and legal decision evidence bound to origination.",
+		Owner: "Checkout", Schema: "bnpl", Table: "contracts",
+		Trigger: "guard_contract_point_decision_source", Function: "guard_contract_point_decision_source", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 23,
+		FunctionSHA256: "35c783d7ade4d681041b45a85d2a8287a22ef78d44391bd9d8320c9c5e4e4d99",
+		Guidance:       "Review the exact branchless checkout decision and contract source bindings.",
+	},
+	{
+		Name: "guard_checkout_point_decision_source", Description: "Keep the exact point checkout and legal decision evidence bound to origination.",
+		Owner: "Checkout", Schema: "bnpl", Table: "checkout_point_decision_sources",
+		Trigger: "guard_checkout_point_decision_source", Function: "guard_checkout_point_decision_source", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 31,
+		FunctionSHA256: "7a7370407e65e63f7db92a08e6906878b3c41607ac9a1e34816e910fcb22fc95",
+		Guidance:       "Review the exact branchless checkout decision and contract source bindings.",
+	},
 	{
 		Name: "merchant_point_eligibility_history", Description: "Point eligibility requires an exact current published plan; recorded history is immutable.",
 		Owner: "MerchantEligibility", Schema: "bnpl", Table: "merchant_point_eligibility_history",

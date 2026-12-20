@@ -18,6 +18,7 @@ type CheckoutSessionPointTxQueryer interface {
 	// from request data and must establish commercial authority independently.
 	LockPointOfferSource(context.Context, model.PointCheckoutSource) (model.PointCheckoutSource, error)
 	PreparePointCheckout(context.Context, PointCheckoutPreparation) (model.PointCheckoutSource, error)
+	BindPointCheckoutDecision(context.Context, model.PointCheckoutDecisionSource) error
 }
 
 // PointCheckoutPreparation holds trusted inputs to an internal, unavailable checkout.

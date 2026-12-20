@@ -3,6 +3,8 @@ package model
 import (
 	"fmt"
 	"slices"
+
+	"github.com/google/uuid"
 )
 
 // PointCheckoutSource binds a verified checkout to the precise link version
@@ -14,6 +16,17 @@ type PointCheckoutSource struct {
 	MerchantProfileID    MerchantProfileID
 	AcceptancePointID    MerchantAcceptancePointID
 	PaymentLinkVersionID MerchantPaymentLinkID
+}
+
+// PointCheckoutDecisionSource is the immutable connection from an evaluated
+// Decision to the exact checkout, version of the payment link, and accepted
+// commercial documents. It carries no authorization to start payment.
+type PointCheckoutDecisionSource struct {
+	DecisionID             DecisionID
+	Checkout               PointCheckoutSource
+	PlanVersionID          FinancingPlanVersionID
+	MasterConsentCommandID uuid.UUID
+	AnnexConsentCommandID  uuid.UUID
 }
 
 // PointOfferAgreementFreeze identifies the specific published document accepted

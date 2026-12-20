@@ -4139,6 +4139,133 @@ ALTER TABLE checkout_sessions
     FOREIGN KEY (merchant_payment_link_id, merchant_profile_id, merchant_acceptance_point_id)
     REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id);
 
+-- Immutable attribution for a point-backed Decision. Consent rows carry the
+-- exact accepted template revision and artifact digest, not merely an agreement type.
+CREATE TABLE checkout_point_decision_sources (
+    decision_id uuid PRIMARY KEY REFERENCES checkout_decision_allocations (decision_id),
+    checkout_session_id uuid NOT NULL REFERENCES checkout_sessions (id),
+    evaluation_generation integer NOT NULL CHECK (evaluation_generation >= 1),
+    customer_id uuid NOT NULL REFERENCES customer_profiles (id),
+    merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
+    acceptance_point_id uuid NOT NULL,
+    payment_link_version_id uuid NOT NULL,
+    financing_plan_version_id uuid NOT NULL REFERENCES financing_plan_versions (id),
+    master_consent_command_id uuid NOT NULL REFERENCES merchant_onboarding_consents (command_id),
+    annex_consent_command_id uuid NOT NULL REFERENCES merchant_onboarding_consents (command_id),
+    CHECK (master_consent_command_id <> annex_consent_command_id),
+    CONSTRAINT uq_checkout_point_decision_generation UNIQUE (checkout_session_id, evaluation_generation),
+    CONSTRAINT fk_checkout_point_decision_link
+        FOREIGN KEY (payment_link_version_id, merchant_profile_id, acceptance_point_id)
+        REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id)
+);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_checkout_point_decision_source () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        RAISE EXCEPTION 'point decision attribution is immutable'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_checkout_point_decision_source';
+    END IF;
+
+    -- Serialize binding with contract creation, without holding a mutable
+    -- policy or external-service lock while looking at historical records.
+    PERFORM id FROM bnpl.decisions WHERE id = NEW.decision_id FOR NO KEY UPDATE;
+    IF EXISTS (SELECT 1 FROM bnpl.contracts WHERE decision_id = NEW.decision_id) OR NOT EXISTS (
+        SELECT 1
+        FROM bnpl.checkout_sessions s
+        JOIN bnpl.checkout_decision_allocations a ON a.decision_id = NEW.decision_id
+        JOIN bnpl.decisions d ON d.id = a.decision_id
+        JOIN bnpl.merchant_onboarding_consents mc ON mc.command_id = NEW.master_consent_command_id
+        JOIN bnpl.merchant_onboarding_consents ac ON ac.command_id = NEW.annex_consent_command_id
+        JOIN bnpl.agreements m ON m.id = mc.agreement_id
+        JOIN bnpl.agreements an ON an.id = ac.agreement_id
+        WHERE s.id = NEW.checkout_session_id AND s.expires_at > clock_timestamp()
+            AND s.evaluation_generation = NEW.evaluation_generation
+            AND s.customer_id = NEW.customer_id AND a.customer_id = NEW.customer_id
+            AND s.merchant_profile_id = NEW.merchant_profile_id AND a.merchant_profile_id = NEW.merchant_profile_id
+            AND s.merchant_acceptance_point_id = NEW.acceptance_point_id AND s.merchant_outlet_id IS NULL
+            AND s.merchant_payment_link_id = NEW.payment_link_version_id
+            AND s.purchase_channel = 'payment_link' AND a.purchase_channel = 'payment_link'
+            AND a.merchant_outlet_id IS NULL AND a.purchase_source_id = NEW.payment_link_version_id
+            AND a.financing_plan_version_id = NEW.financing_plan_version_id
+            AND a.requested_amount_minor = s.requested_amount_minor AND a.currency = s.currency
+            AND d.type = 'contract_approval' AND d.target_type = 'checkout_key'
+            AND d.outcome IN ('approved', 'conditional')
+            AND m.agreement_type = 'merchant_master' AND an.agreement_type = 'acceptance_point_commercial_annex'
+            AND an.master_agreement_id = m.id AND an.acceptance_point_id = NEW.acceptance_point_id
+            AND m.merchant_profile_id = NEW.merchant_profile_id AND an.merchant_profile_id = NEW.merchant_profile_id
+            AND mc.merchant_profile_id = NEW.merchant_profile_id AND ac.merchant_profile_id = NEW.merchant_profile_id
+            AND a.agreement_id = an.id AND a.agreement_template_id = ac.template_id
+            AND a.agreement_template_version = ac.template_version
+    ) THEN
+        RAISE EXCEPTION 'point decision does not match the checkout, plan and accepted agreements'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_checkout_point_decision_source';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_checkout_point_decision_source
+BEFORE INSERT OR UPDATE OR DELETE ON checkout_point_decision_sources
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_checkout_point_decision_source ();
+
+ALTER TABLE contracts
+    ADD COLUMN point_checkout_session_id uuid REFERENCES checkout_sessions (id);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_contract_point_decision_source () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    source bnpl.checkout_point_decision_sources%ROWTYPE;
+    point_allocation boolean;
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.point_checkout_session_id IS NULL AND NEW.point_checkout_session_id IS NULL
+        AND OLD.decision_id = NEW.decision_id THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1 FROM bnpl.checkout_decision_allocations a
+        JOIN bnpl.merchant_payment_links l ON l.id = a.purchase_source_id
+        WHERE a.decision_id = NEW.decision_id AND a.purchase_channel = 'payment_link'
+            AND l.merchant_acceptance_point_id IS NOT NULL
+    ) INTO point_allocation;
+    IF TG_OP = 'INSERT' AND point_allocation THEN
+        PERFORM id FROM bnpl.decisions WHERE id = NEW.decision_id FOR NO KEY UPDATE;
+    END IF;
+    SELECT * INTO source FROM bnpl.checkout_point_decision_sources WHERE decision_id = NEW.decision_id;
+    IF NOT FOUND AND NOT point_allocation AND NEW.point_checkout_session_id IS NULL
+        AND (TG_OP <> 'UPDATE' OR OLD.point_checkout_session_id IS NULL) THEN
+        RETURN NEW;
+    END IF;
+
+    IF source.decision_id IS NULL OR NEW.point_checkout_session_id IS DISTINCT FROM source.checkout_session_id
+        OR NEW.customer_id IS DISTINCT FROM source.customer_id OR NEW.merchant_profile_id IS DISTINCT FROM source.merchant_profile_id
+        OR NEW.financing_plan_version_id IS DISTINCT FROM source.financing_plan_version_id
+        OR NEW.purchase_channel <> 'payment_link' OR NEW.merchant_outlet_id IS NOT NULL
+        OR (TG_OP = 'UPDATE' AND ROW(NEW.decision_id, NEW.point_checkout_session_id)
+            IS DISTINCT FROM ROW(OLD.decision_id, OLD.point_checkout_session_id))
+        OR NOT EXISTS (
+            SELECT 1 FROM bnpl.checkout_decision_allocations a
+            WHERE a.decision_id = source.decision_id AND a.checkout_key = NEW.checkout_key
+              AND a.agreement_id = NEW.agreement_id AND a.agreement_template_id = NEW.agreement_template_id
+              AND a.agreement_template_version = NEW.agreement_template_version AND a.credit_kind = NEW.credit_kind
+              AND a.financing_plan_code = NEW.financing_plan_code AND a.currency = NEW.currency
+              AND a.requested_amount_minor = NEW.requested_amount_minor
+              AND a.approved_financed_amount_minor = NEW.approved_financed_amount_minor
+              AND a.upfront_amount_minor = NEW.upfront_amount_minor AND a.installment_count = NEW.installment_count
+              AND a.guarantee_agreement_id IS NOT DISTINCT FROM NEW.guarantee_agreement_id
+        ) THEN
+        RAISE EXCEPTION 'contract does not match its immutable point decision source'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_contract_point_decision_source';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_contract_point_decision_source
+BEFORE INSERT OR UPDATE ON contracts
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_point_decision_source ();
+
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_payment_link
     ON checkout_sessions (merchant_payment_link_id)
 WHERE
@@ -6319,6 +6446,9 @@ GRANT SELECT, INSERT ON bnpl.payment_attempt_items TO bnpl;
 
 -- Payer attribution is immutable: SELECT and INSERT only.
 GRANT SELECT, INSERT ON bnpl.payment_attempt_payers TO bnpl;
+
+GRANT SELECT, INSERT ON bnpl.checkout_point_decision_sources TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_point_decision_source (), bnpl.guard_contract_point_decision_source () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.checkout_decision_allocations TO bnpl;
 
