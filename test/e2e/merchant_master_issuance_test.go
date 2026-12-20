@@ -34,6 +34,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
@@ -602,6 +603,36 @@ func verifyClosedPointCheckout(
 	require.Equal(t, link.ID, persistedLink)
 	require.Equal(t, evidence.Offer.PlanVersionID, persistedPlan)
 	require.True(t, noContract)
+
+	var pointSnapshot model.MerchantAcceptancePoint
+	err = app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		pointsQ := merchantacceptancepointrp.New().Conn(conn)
+		stored, err := pointsQ.GetByID(ctx, scope.MerchantProfileID, scope.AcceptancePointID)
+		if err != nil {
+			return err
+		}
+
+		pointSnapshot = stored
+
+		return nil
+	})
+	require.NoError(t, err)
+	_, err = app.UseCases.Contract.ReviewPointCheckoutContract(
+		ctx,
+		contractuc.PointContractReviewSources{
+			Agreements: app.UseCases.Agreement, Annex: annexSources,
+			ReadChannel: func(_ context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error) {
+				require.Equal(t, scope.ExternalMerchantID, owner)
+				require.Equal(t, pointSnapshot.SalesChannel.ID, channel)
+				observed := pointSnapshot.SalesChannel
+				observed.ObservedAt = app.Infrastructure.Clock.Now().UTC()
+
+				return observed, nil
+			},
+		},
+		contractuc.PointContractReviewInput{Checkout: declinedSource, DecisionID: declined.Decision.ID, Subject: subject},
+	)
+	require.ErrorContains(t, err, "point checkout decision does not allow a contract")
 
 	assertPointDecisionAndContractSource(
 		t,

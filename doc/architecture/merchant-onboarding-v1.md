@@ -288,6 +288,16 @@ one transaction, reusing the normal audit and installment writers. A denied
 decision may be replayed as history but cannot produce a contract. This still
 does not create a payment attempt or enable public purchase admission.
 
+## Internal point contract review
+
+The internal contract review checks fresh Customer and sales-channel evidence
+outside the transaction. Under the checkout and Shared Credit fences, it
+checks the exact historical Decision policy, accepted plan and documents,
+offered installments and current account capacity. A denied decision cannot
+be reviewed as a contract and no Payment Attempt or Contract is written by
+review. Authoritative settlement readiness and public commitment wiring are
+separate from this local check.
+
 ## Draft progress before submission
 
 Merchant participation owns a private draft per external Merchant, even when
