@@ -31,6 +31,9 @@ services:
         ${KAFKA_TOPIC_IDENTITY_OUTBOX:-identity.outbox.v1}
         ${KAFKA_TOPIC_NOTIFICATION_COMMANDS:-notification.commands.v1}
         ${KAFKA_TOPIC_NOTIFICATION_LIFECYCLE:-parstis.notification.lifecycle.v1}
+        supermarket.order.events.v1
+        supermarket.inventory.reservation.requests.v1
+        supermarket.inventory.reservation.results.v1
         ${KAFKA_CONSUMER_QUARANTINE_TOPIC:-bnpl.consumer.quarantine.v1}
         ${KAFKA_CONSUMER_TOPIC_PAYMENT_RESULTS:-financial.core.payment.results.v1}
         ${KAFKA_CONSUMER_TOPIC_INSTALLMENT_PAYMENT_RECONCILIATION_RESULTS:-financial.core.installment.payment.reconciliation.results.v1}
