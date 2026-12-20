@@ -22,6 +22,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -415,43 +417,117 @@ func verifyDevelopmentAnnexHTTP(
 	client.post(adminPath+"/activate", onboardingCommand(self), approve, http.StatusForbidden)
 	client.decode(client.post(adminPath+"/activate", onboardingCommand(admin), approve, http.StatusOK), &annex)
 	require.Equal(t, string(model.ActiveAgreementStatus), annex.Data.Status)
-	// Exercise the real stored consent records through the purchase legal
-	// fence. The synthetic source is not a Checkout Session or an admission.
-	offer := model.PointCheckoutOfferFreeze{
-		Source: model.PointCheckoutSource{
-			SessionID: model.CheckoutSessionID(uuid.New()), CustomerID: model.CustomerID(uuid.New()), EvaluationGeneration: 1,
-			MerchantProfileID: *master.MerchantProfileID, AcceptancePointID: point, PaymentLinkVersionID: model.MerchantPaymentLinkID(uuid.New()),
-		},
-		Master: model.PointOfferAgreementFreeze{
-			ID: master.ID, TemplateID: master.TemplateID, TemplateVersion: master.TemplateVersion, DocumentSHA256: master.DocumentSHA256,
-		},
-		Annex: model.PointOfferAgreementFreeze{
-			ID: annex.Data.ID, TemplateID: annex.Data.TemplateID, TemplateVersion: annex.Data.TemplateVersion, DocumentSHA256: annex.Data.SHA,
-		},
+	verifyClosedPointCheckout(t, ctx, db, app, master, point, merchant, annex.Data.ID, consentID, plan, version)
+}
+
+func verifyClosedPointCheckout(
+	t *testing.T,
+	ctx context.Context,
+	db *pgxpool.Pool,
+	app *bootstrap.App,
+	master model.Agreement,
+	point model.MerchantAcceptancePointID,
+	merchant model.ExternalMerchantID,
+	annexID model.AgreementID,
+	consentID uuid.UUID,
+	plan model.FinancingPlanID,
+	version model.FinancingPlanVersionID,
+) {
+	t.Helper()
+
+	// Isolated fixture uses a point-bound shadow checkout, not an Outlet or
+	// actual payment link issuance. Its status stays unavailable.
+	source := model.PointCheckoutSource{
+		SessionID: model.CheckoutSessionID(uuid.New()), CustomerID: model.CustomerID(uuid.New()), EvaluationGeneration: 1,
+		MerchantProfileID: *master.MerchantProfileID, AcceptancePointID: point, PaymentLinkVersionID: model.MerchantPaymentLinkID(uuid.New()),
 	}
-	err = app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			q := app.Repos.MerchantProfile.Tx(tx)
-			if _, err := q.LockByID(ctx, *master.MerchantProfileID); err != nil {
-				return err
-			}
+	_, err := db.Exec(ctx, `
+		INSERT INTO bnpl.merchant_payment_links (
+		  id,root_link_id,version,merchant_profile_id,external_merchant_id,merchant_acceptance_point_id,public_token,status,valid_from)
+		VALUES ($1,$1,1,$2,$3,$4,gen_random_uuid()::text,'active',now())`,
+		source.PaymentLinkVersionID,
+		source.MerchantProfileID,
+		merchant,
+		point,
+	)
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `
+		WITH owner AS (INSERT INTO bnpl.credit_owners(national_code) VALUES ('7149036318') RETURNING id)
+		INSERT INTO bnpl.customer_profiles (id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+		SELECT $1,gen_random_uuid(),gen_random_uuid(),id,'IR','active' FROM owner`, source.CustomerID)
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `
+		INSERT INTO bnpl.checkout_sessions (id,public_token,origin,merchant_profile_id,merchant_acceptance_point_id,
+		  purchase_channel,merchant_payment_link_id,customer_id,return_destination,return_url,merchant_order_id,
+		  idempotency_key,requested_amount_minor,currency,status,expires_at)
+		VALUES ($1,'cs_'||repeat('a',64),'internal',$2,$3,'payment_link',$4,$5,'merchant',
+		  'https://example.test/return',gen_random_uuid()::text,gen_random_uuid()::text,1000000,'IRR','unavailable',now()+interval '5 minutes')`,
+		source.SessionID,
+		source.MerchantProfileID,
+		source.AcceptancePointID,
+		source.PaymentLinkVersionID,
+		source.CustomerID,
+	)
+	require.NoError(t, err)
 
-			evidence, err := app.UseCases.Agreement.LockPointCheckoutLegalEvidence(ctx, tx, offer)
-			require.NoError(t, err)
-			require.Equal(t, consentID, evidence.AnnexConsentCommandID)
-			require.NotEqual(t, consentID, evidence.MasterConsentCommandID)
-			return nil
+	prepare := func(want model.PointCheckoutSource) (agreementuc.PointCheckoutEvidence, error) {
+		var evidence agreementuc.PointCheckoutEvidence
+		err := app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				checkout := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+				var readErr error
+				evidence, readErr = app.UseCases.Agreement.LockPointCheckoutEvidence(
+					ctx,
+					tx,
+					checkout,
+					agreementuc.PointAnnexDraftSources{
+						Points: merchantacceptancepointrp.New(), Plans: app.Repos.FinancingPlan,
+						Policies: app.UseCases.DevelopmentPointAnnexPolicies,
+					},
+					want,
+				)
+				return readErr
+			})
 		})
-	})
-	require.NoError(t, err)
+		return evidence, err
+	}
 
-	var pointStatus string
-	var linkCount int
-	err = db.QueryRow(ctx, `SELECT status,(SELECT count(*) FROM bnpl.merchant_payment_links)
-		FROM bnpl.merchant_acceptance_points WHERE id=$1`, point).Scan(&pointStatus, &linkCount)
+	evidence, err := prepare(source)
 	require.NoError(t, err)
-	require.Equal(t, "pending_readiness", pointStatus)
-	require.Zero(t, linkCount)
+	require.Equal(t, source, evidence.Offer.Source)
+	require.Equal(t, annexID, evidence.Offer.Annex.ID)
+	require.Equal(t, master.ID, evidence.Offer.Master.ID)
+	require.Equal(t, plan, evidence.Offer.PlanID)
+	require.Equal(t, version, evidence.Offer.PlanVersionID)
+	require.Equal(t, model.RateBPS(123), evidence.Offer.CommissionBPS)
+	require.Equal(t, consentID, evidence.Legal.AnnexConsentCommandID)
+	require.NotEqual(t, consentID, evidence.Legal.MasterConsentCommandID)
+
+	stale := source
+	stale.EvaluationGeneration++
+	_, err = prepare(stale)
+	require.ErrorIs(t, err, agreementuc.ErrPointCheckoutLegalEvidenceRequired)
+
+	_, err = db.Exec(ctx, `
+		INSERT INTO bnpl.merchant_point_eligibility_history (acceptance_point_id,merchant_profile_id,financing_plan_id,
+		  financing_plan_version_id,channel,status,revision,actor_subject_id,command_id,occurred_at)
+		VALUES ($1,$2,$3,$4,'payment_link','revoked',2,gen_random_uuid(),gen_random_uuid(),now())`,
+		point,
+		source.MerchantProfileID,
+		plan,
+		version,
+	)
+	require.NoError(t, err)
+	_, err = prepare(source)
+	require.ErrorIs(t, err, model.ErrPointTermsNotCovered)
+	var status string
+	var advanced bool
+	err = db.QueryRow(ctx, `SELECT status,decision_id IS NOT NULL OR contract_id IS NOT NULL OR confirmation_attempt_id IS NOT NULL
+		FROM bnpl.checkout_sessions WHERE id=$1`, source.SessionID).Scan(&status, &advanced)
+	require.NoError(t, err)
+	require.Equal(t, "unavailable", status)
+	require.False(t, advanced)
+
 }
 
 func seedAnnexPointPolicy(

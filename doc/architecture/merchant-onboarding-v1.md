@@ -236,11 +236,18 @@ an Annex acknowledgment, and neither agreement uses legacy formal signature
 acceptances. A separate administrator decision activates each agreement in
 Development; the agreement activation does not activate the sales point.
 
-The Decision/Contract writer still does not originate point purchases. The
-point checkout remains unavailable while point activation, immutable
-Decision/Contract attribution and authoritative pre-sale settlement
-readiness are not connected. This legal checker does not contact Financial
-Core or operate on already-originated obligations.
+The internal checkout preflight combines the stored session generation,
+exact point and link version, the governing documents and both consents,
+the approved plan version, and current point-specific Policy Maker terms.
+Revocation blocks new evidence even if the Annex and link remain valid.
+The test uses an isolated outlet-free shadow Checkout Session and confirms
+that it stays unavailable, with no Decision, Contract or confirmation
+attempt created. The runtime still must bind that evidence to point
+activation and immutable Decision/Contract writes. Financial Core's current
+merchant-entitlement and settlement contracts do not expose a read-only
+pre-sale verification of the destination and its readiness for a point.
+The application must not infer availability from an outlet, merchant-wide
+defaults, or a previous settlement. Existing obligations are unaffected.
 
 ## Draft progress before submission
 
