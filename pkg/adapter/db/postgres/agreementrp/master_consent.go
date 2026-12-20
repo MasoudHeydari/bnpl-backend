@@ -3,6 +3,9 @@ package agreementrp
 import (
 	"context"
 	"fmt"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -30,4 +33,35 @@ func (q txQueryer) AppendMerchantOnboardingConsent(ctx context.Context, consent 
 	}
 
 	return nil
+}
+
+func (q txQueryer) GetMerchantOnboardingConsent(ctx context.Context, id model.AgreementID) (model.MerchantOnboardingConsent, error) {
+	const op = "agreementrp.GetMerchantOnboardingConsent"
+	type consentRow struct {
+		Command   uuid.UUID                       `db:"command_id"`
+		Agreement model.AgreementID               `db:"agreement_id"`
+		Merchant  model.MerchantProfileID         `db:"merchant_profile_id"`
+		Point     model.MerchantAcceptancePointID `db:"point_id"`
+		Master    model.AgreementID               `db:"master_id"`
+		Template  model.AgreementTemplateID       `db:"template_id"`
+		Version   int                             `db:"template_version"`
+		Digest    string                          `db:"document_sha256"`
+		Actor     model.SubjectID                 `db:"actor_subject_id"`
+		Tenant    model.TenantID                  `db:"actor_tenant_id"`
+		Context   model.ContextID                 `db:"actor_context_id"`
+		At        time.Time                       `db:"acknowledged_at"`
+	}
+	const query = `SELECT c.*, COALESCE(a.acceptance_point_id,'00000000-0000-0000-0000-000000000000'::uuid) AS point_id,
+		COALESCE(a.master_agreement_id,'00000000-0000-0000-0000-000000000000'::uuid) AS master_id
+		FROM merchant_onboarding_consents c JOIN agreements a ON a.id=c.agreement_id WHERE c.agreement_id=$1`
+	r, err := postgres.QueryOne[consentRow](ctx, q.Tx, op, query, id)
+	if err != nil {
+		return model.MerchantOnboardingConsent{}, err
+	}
+
+	return model.MerchantOnboardingConsent{
+		CommandID: r.Command, MerchantProfileID: r.Merchant, AcceptancePointID: r.Point, MasterAgreementID: r.Master,
+		Agreement: model.PointOfferAgreementFreeze{ID: r.Agreement, TemplateID: r.Template, TemplateVersion: r.Version, DocumentSHA256: r.Digest},
+		Actor:     r.Actor, Tenant: r.Tenant, Context: r.Context, AcknowledgedAt: r.At.UTC(),
+	}, nil
 }

@@ -415,6 +415,36 @@ func verifyDevelopmentAnnexHTTP(
 	client.post(adminPath+"/activate", onboardingCommand(self), approve, http.StatusForbidden)
 	client.decode(client.post(adminPath+"/activate", onboardingCommand(admin), approve, http.StatusOK), &annex)
 	require.Equal(t, string(model.ActiveAgreementStatus), annex.Data.Status)
+	// Exercise the real stored consent records through the purchase legal
+	// fence. The synthetic source is not a Checkout Session or an admission.
+	offer := model.PointCheckoutOfferFreeze{
+		Source: model.PointCheckoutSource{
+			SessionID: model.CheckoutSessionID(uuid.New()), CustomerID: model.CustomerID(uuid.New()), EvaluationGeneration: 1,
+			MerchantProfileID: *master.MerchantProfileID, AcceptancePointID: point, PaymentLinkVersionID: model.MerchantPaymentLinkID(uuid.New()),
+		},
+		Master: model.PointOfferAgreementFreeze{
+			ID: master.ID, TemplateID: master.TemplateID, TemplateVersion: master.TemplateVersion, DocumentSHA256: master.DocumentSHA256,
+		},
+		Annex: model.PointOfferAgreementFreeze{
+			ID: annex.Data.ID, TemplateID: annex.Data.TemplateID, TemplateVersion: annex.Data.TemplateVersion, DocumentSHA256: annex.Data.SHA,
+		},
+	}
+	err = app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			q := app.Repos.MerchantProfile.Tx(tx)
+			if _, err := q.LockByID(ctx, *master.MerchantProfileID); err != nil {
+				return err
+			}
+
+			evidence, err := app.UseCases.Agreement.LockPointCheckoutLegalEvidence(ctx, tx, offer)
+			require.NoError(t, err)
+			require.Equal(t, consentID, evidence.AnnexConsentCommandID)
+			require.NotEqual(t, consentID, evidence.MasterConsentCommandID)
+			return nil
+		})
+	})
+	require.NoError(t, err)
+
 	var pointStatus string
 	var linkCount int
 	err = db.QueryRow(ctx, `SELECT status,(SELECT count(*) FROM bnpl.merchant_payment_links)

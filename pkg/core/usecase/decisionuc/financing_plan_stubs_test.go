@@ -417,3 +417,7 @@ func (s stubAgreement) AppendMerchantOnboardingConsent(context.Context, model.Me
 func (s stubAgreement) GetGenerationByCommandID(context.Context, uuid.UUID) (model.Agreement, error) {
 	return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
 }
+
+func (s stubAgreement) GetMerchantOnboardingConsent(context.Context, model.AgreementID) (model.MerchantOnboardingConsent, error) {
+	return model.MerchantOnboardingConsent{}, nil
+}

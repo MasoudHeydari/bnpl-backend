@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -22,8 +21,8 @@ var ErrPointCheckoutLegalEvidenceRequired = errors.New("accepted point checkout 
 // PointCheckoutLegalEvidence identifies the immutable acceptance rows without
 // exposing the signers, agreement documents or authorization evidence.
 type PointCheckoutLegalEvidence struct {
-	MasterAcceptanceIDs []model.AgreementAcceptanceID
-	AnnexAcceptanceIDs  []model.AgreementAcceptanceID
+	MasterConsentCommandID uuid.UUID
+	AnnexConsentCommandID  uuid.UUID
 }
 
 // LockPointCheckoutLegalEvidence rechecks the exact stored Master and Annex
@@ -74,17 +73,21 @@ func (uc *UseCase) LockPointCheckoutLegalEvidence(
 		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	masterIDs, err := exactPointAcceptanceIDs(ctx, agreementsQ, master)
+	masterID, err := exactPointConsent(ctx, agreementsQ, master, offer.Master, model.MerchantAcceptancePointID{}, model.AgreementID{})
 	if err != nil {
-		return PointCheckoutLegalEvidence{}, fmt.Errorf("%s: check master acceptances: %w", op, err)
+		return PointCheckoutLegalEvidence{}, fmt.Errorf("%s: check master consent: %w", op, err)
 	}
 
-	annexIDs, err := exactPointAcceptanceIDs(ctx, agreementsQ, annex)
+	annexID, err := exactPointConsent(ctx, agreementsQ, annex, offer.Annex, source.AcceptancePointID, master.ID)
 	if err != nil {
-		return PointCheckoutLegalEvidence{}, fmt.Errorf("%s: check annex acceptances: %w", op, err)
+		return PointCheckoutLegalEvidence{}, fmt.Errorf("%s: check annex consent: %w", op, err)
 	}
 
-	return PointCheckoutLegalEvidence{MasterAcceptanceIDs: masterIDs, AnnexAcceptanceIDs: annexIDs}, nil
+	if masterID == annexID {
+		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
+	}
+
+	return PointCheckoutLegalEvidence{MasterConsentCommandID: masterID, AnnexConsentCommandID: annexID}, nil
 }
 
 func pointLegalReadError(op, step string, err error) error {
@@ -112,62 +115,35 @@ func matchesPointLegalDocument(
 		agreement.GoverningSince != nil && !agreement.GoverningSince.IsZero()
 }
 
-func exactPointAcceptanceIDs(
+func exactPointConsent(
 	ctx context.Context,
 	agreementsQ repo.AgreementTxQueryer,
 	agreement model.Agreement,
-) ([]model.AgreementAcceptanceID, error) {
-	const op = "agreementuc.exactPointAcceptanceIDs"
-	acceptances, err := agreementsQ.ListAcceptances(ctx, agreement.ID)
+	frozen model.PointOfferAgreementFreeze,
+	point model.MerchantAcceptancePointID,
+	master model.AgreementID,
+) (uuid.UUID, error) {
+	const op = "agreementuc.exactPointConsent"
+	consent, err := agreementsQ.GetMerchantOnboardingConsent(ctx, agreement.ID)
 	if err != nil {
-		return nil, pointLegalReadError(op, "read immutable acceptances", err)
+		return uuid.Nil, pointLegalReadError(op, "read immutable agreement consent", err)
 	}
 
-	ids := make([]model.AgreementAcceptanceID, 0, len(acceptances))
-	signers := make(map[model.SubjectID]struct{}, len(acceptances))
-	for _, acceptance := range acceptances {
-		if !isExactPointAcceptance(agreement, acceptance) {
-			return nil, ErrPointCheckoutLegalEvidenceRequired
-		}
-
-		if _, seen := signers[acceptance.SignerSubjectID]; seen {
-			return nil, ErrPointCheckoutLegalEvidenceRequired
-		}
-
-		signers[acceptance.SignerSubjectID] = struct{}{}
-		ids = append(ids, acceptance.ID)
+	if agreement.RequiredAcceptanceCount != 1 || consent.CommandID == uuid.Nil ||
+		consent.Agreement != frozen || consent.MerchantProfileID != *agreement.MerchantProfileID ||
+		consent.AcceptancePointID != point || consent.MasterAgreementID != master ||
+		consent.Tenant.IsZero() || consent.Context.IsZero() || consent.AcknowledgedAt.IsZero() ||
+		consent.AcknowledgedAt.Before(agreement.CreatedAt) || consent.AcknowledgedAt.After(*agreement.GoverningSince) {
+		return uuid.Nil, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	if agreement.RequiredAcceptanceCount < 1 || len(ids) < agreement.RequiredAcceptanceCount {
-		return nil, ErrPointCheckoutLegalEvidenceRequired
+	party, err := agreement.PointContractingParty(consent.Actor)
+	if err != nil || party.Counterparty.MerchantLegal.VerifiedAt.After(consent.AcknowledgedAt) ||
+		(party.Counterparty.MerchantLegal.ValidUntil != nil && !consent.AcknowledgedAt.Before(*party.Counterparty.MerchantLegal.ValidUntil)) {
+		return uuid.Nil, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	return ids, nil
-}
-
-func isExactPointAcceptance(agreement model.Agreement, acceptance model.AgreementAcceptance) bool {
-	if acceptance.ID.IsZero() || acceptance.Validate() != nil ||
-		acceptance.AgreementID != agreement.ID || acceptance.DocumentSHA256 != agreement.DocumentSHA256 ||
-		acceptance.TemplateVersion != agreement.TemplateVersion ||
-		acceptance.AcceptedAt.Before(agreement.CreatedAt) || acceptance.AcceptedAt.After(*agreement.GoverningSince) {
-		return false
-	}
-
-	// Check the acknowledgment as recorded at signing. A later change of
-	// signing authority must not retroactively annul a valid receipt.
-	var evidence acceptanceEvidence
-	err := json.Unmarshal(acceptance.Evidence, &evidence)
-	if err != nil {
-		return false
-	}
-
-	return evidence.Version == 1 && evidence.AuthSource == acceptanceAuthSourceTrustedGateway &&
-		evidence.Actor == acceptance.SignerSubjectID && evidence.Subject == acceptance.SignerSubjectID &&
-		evidence.PartyType == model.MerchantAgreementPartyType && evidence.PartyID == agreement.MerchantProfileID.UUID() &&
-		evidence.AgreementID == agreement.ID && evidence.TemplateVersion == agreement.TemplateVersion &&
-		evidence.DocumentSHA256 == agreement.DocumentSHA256 && evidence.AuthorityID == acceptance.SigningAuthorityID &&
-		isPointEvidenceDigest(evidence.AuthorityEvidenceSHA256) && evidence.AcceptedAt.Equal(acceptance.AcceptedAt) &&
-		evidence.CorrelationID != uuid.Nil
+	return consent.CommandID, nil
 }
 
 func isPointEvidenceDigest(value string) bool {

@@ -304,6 +304,8 @@ type AgreementTxQueryer interface {
 	// AppendMerchantOnboardingConsent records immutable V1 acknowledgment evidence.
 	// The caller must fence the Merchant and agreement in this transaction.
 	AppendMerchantOnboardingConsent(context.Context, model.MerchantOnboardingConsent) error
+	// GetMerchantOnboardingConsent returns the single verified V1 consent for the agreement.
+	GetMerchantOnboardingConsent(context.Context, model.AgreementID) (model.MerchantOnboardingConsent, error)
 
 	// GetGenerationByCommandID returns the durable draft for a generation command.
 	GetGenerationByCommandID(context.Context, uuid.UUID) (model.Agreement, error)

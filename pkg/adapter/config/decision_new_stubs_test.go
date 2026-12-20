@@ -402,3 +402,7 @@ func (s cfgStubAgreement) AppendMerchantOnboardingConsent(context.Context, model
 func (s cfgStubAgreement) GetGenerationByCommandID(context.Context, uuid.UUID) (model.Agreement, error) {
 	return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
 }
+
+func (s cfgStubAgreement) GetMerchantOnboardingConsent(context.Context, model.AgreementID) (model.MerchantOnboardingConsent, error) {
+	return model.MerchantOnboardingConsent{}, nil
+}

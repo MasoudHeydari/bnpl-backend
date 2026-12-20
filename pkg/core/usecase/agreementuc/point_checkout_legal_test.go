@@ -16,15 +16,15 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-func TestLockPointCheckoutLegalEvidenceRequiresBothExactAcceptances(t *testing.T) {
+func TestLockPointCheckoutLegalEvidenceRequiresBothExactConsents(t *testing.T) {
 	h, offer := pointCheckoutLegalFixture(t)
 	probe := &pointLegalAgreementProbe{Agreement: h.agreements}
 	h.uc.agreements = probe
 
 	evidence, err := h.uc.LockPointCheckoutLegalEvidence(context.Background(), fakeTx{}, offer)
 	require.NoError(t, err)
-	require.Equal(t, []model.AgreementAcceptanceID{{1}}, evidence.MasterAcceptanceIDs)
-	require.Equal(t, []model.AgreementAcceptanceID{{2}}, evidence.AnnexAcceptanceIDs)
+	require.Equal(t, h.agreements.masterConsents[0].CommandID, evidence.MasterConsentCommandID)
+	require.Equal(t, h.agreements.masterConsents[1].CommandID, evidence.AnnexConsentCommandID)
 	require.Equal(t, []model.AgreementID{offer.Master.ID, offer.Annex.ID}, probe.locks)
 	require.Equal(t, []model.AgreementID{offer.Master.ID, offer.Annex.ID}, probe.receiptReads)
 }
@@ -76,37 +76,37 @@ func TestLockPointCheckoutLegalEvidenceDeniesInvalidOrStaleEvidence(t *testing.T
 		"substituted annex template revision": func(_ *harness, offer *model.PointCheckoutOfferFreeze) {
 			offer.Annex.TemplateVersion++
 		},
-		"annex acceptance missing": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
-			h.agreements.acceptances = h.agreements.acceptances[:1]
+		"annex consent missing": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
+			h.agreements.masterConsents = h.agreements.masterConsents[:1]
 		},
-		"master acceptance missing": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
-			h.agreements.acceptances = h.agreements.acceptances[1:]
+		"master consent missing": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
+			h.agreements.masterConsents = h.agreements.masterConsents[1:]
 		},
 		"receipt for mismatched digest": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
-			h.agreements.acceptances[1].DocumentSHA256 = strings.Repeat("c", 64)
+			h.agreements.masterConsents[1].Agreement.DocumentSHA256 = strings.Repeat("c", 64)
 		},
 		"receipt for different template revision": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
-			h.agreements.acceptances[1].TemplateVersion++
+			h.agreements.masterConsents[1].Agreement.TemplateVersion++
 		},
 		"receipt cannot follow activation": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
-			h.agreements.acceptances[1].AcceptedAt = h.now
+			h.agreements.masterConsents[1].AcknowledgedAt = h.now
 		},
-		"blank signed evidence": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
-			h.agreements.acceptances[1].Evidence = nil
+		"missing authentication context": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
+			h.agreements.masterConsents[1].Context = model.ContextID{}
 		},
 		"receipt points to another signer": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
-			h.agreements.acceptances[1].SignerSubjectID = model.SubjectID{9}
+			h.agreements.masterConsents[1].Actor = model.SubjectID{9}
 		},
-		"receipt changed authority": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
-			h.agreements.acceptances[1].SigningAuthorityID = model.SigningAuthorityID{9}
+		"receipt for different master": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
+			h.agreements.masterConsents[1].MasterAgreementID = model.AgreementID{9}
 		},
-		"insufficient distinct signers": func(h *harness, offer *model.PointCheckoutOfferFreeze) {
+		"same command is not independent consent": func(h *harness, _ *model.PointCheckoutOfferFreeze) {
+			h.agreements.masterConsents[1].CommandID = h.agreements.masterConsents[0].CommandID
+		},
+		"unexpected signature count": func(h *harness, offer *model.PointCheckoutOfferFreeze) {
 			annex := h.agreements.agreements[offer.Annex.ID]
 			annex.RequiredAcceptanceCount = 2
 			h.agreements.agreements[offer.Annex.ID] = annex
-			duplicate := h.agreements.acceptances[1]
-			duplicate.ID = model.AgreementAcceptanceID{3}
-			h.agreements.acceptances = append(h.agreements.acceptances, duplicate)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -179,13 +179,13 @@ func (q pointLegalAgreementProbeTx) LockByID(ctx context.Context, id model.Agree
 	return q.AgreementTxQueryer.LockByID(ctx, id)
 }
 
-func (q pointLegalAgreementProbeTx) ListAcceptances(ctx context.Context, id model.AgreementID) ([]model.AgreementAcceptance, error) {
+func (q pointLegalAgreementProbeTx) GetMerchantOnboardingConsent(ctx context.Context, id model.AgreementID) (model.MerchantOnboardingConsent, error) {
 	q.probe.receiptReads = append(q.probe.receiptReads, id)
 	if q.probe.receiptErr != nil {
-		return nil, q.probe.receiptErr
+		return model.MerchantOnboardingConsent{}, q.probe.receiptErr
 	}
 
-	return q.AgreementTxQueryer.ListAcceptances(ctx, id)
+	return q.AgreementTxQueryer.GetMerchantOnboardingConsent(ctx, id)
 }
 
 func pointCheckoutLegalFixture(t *testing.T) (*harness, model.PointCheckoutOfferFreeze) {
@@ -223,25 +223,28 @@ func pointCheckoutLegalFixture(t *testing.T) (*harness, model.PointCheckoutOffer
 			ID: annex.ID, TemplateID: annex.TemplateID, TemplateVersion: annex.TemplateVersion, DocumentSHA256: annex.DocumentSHA256,
 		},
 	}
-	signer := model.SubjectID{1}
-	authorityID := model.SigningAuthorityID{1}
+	parties, err := (&masterFixtureSource{}).ResolveParties(context.Background(), GenerateInput{})
+	require.NoError(t, err)
+	parties.Counterparty.MerchantLegal.VerifiedAt = start
+	raw, err := json.Marshal(parties)
+	require.NoError(t, err)
+	signer := model.SubjectID(parties.Counterparty.MerchantLegal.SubjectID.UUID())
 	for i, agreement := range []model.Agreement{master, annex} {
+		agreement.PartySnapshot = raw
 		h.agreements.agreements[agreement.ID] = agreement
+		consent := model.MerchantOnboardingConsent{
+			CommandID: uuid.New(), MerchantProfileID: owner, Actor: signer,
+			Agreement: model.PointOfferAgreementFreeze{
+				ID: agreement.ID, TemplateID: agreement.TemplateID,
+				TemplateVersion: agreement.TemplateVersion, DocumentSHA256: agreement.DocumentSHA256,
+			},
+			Tenant: model.TenantID{1}, Context: model.ContextID{1}, AcknowledgedAt: governing,
+		}
+		if i == 1 {
+			consent.AcceptancePointID, consent.MasterAgreementID = point, master.ID
+		}
 
-		evidence, err := json.Marshal(acceptanceEvidence{
-			Version: 1, AuthSource: acceptanceAuthSourceTrustedGateway, Actor: signer, Subject: signer,
-			PartyType: agreement.PartyType, PartyID: owner.UUID(), AgreementID: agreement.ID,
-			TemplateVersion: agreement.TemplateVersion, DocumentSHA256: agreement.DocumentSHA256,
-			AuthorityID: authorityID, AuthorityEvidenceSHA256: strings.Repeat("c", 64),
-			AcceptedAt: governing, CorrelationID: uuid.New(),
-		})
-		require.NoError(t, err)
-
-		h.agreements.acceptances = append(h.agreements.acceptances, model.AgreementAcceptance{
-			ID: model.AgreementAcceptanceID{byte(i + 1)}, AgreementID: agreement.ID, SignerSubjectID: signer,
-			SigningAuthorityID: authorityID, DocumentSHA256: agreement.DocumentSHA256, TemplateVersion: agreement.TemplateVersion,
-			AcceptedAt: governing, Evidence: evidence,
-		})
+		h.agreements.masterConsents = append(h.agreements.masterConsents, consent)
 	}
 
 	return h, offer

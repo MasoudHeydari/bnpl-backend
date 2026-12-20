@@ -228,29 +228,19 @@ dependency is not revocation. No fresh evidence is required to reconcile an
 already-originated payment.
 
 The transaction-side legal checker matches the exact Master and Annex
-artifacts frozen in the offer, then checks the immutable receipts for both,
-including distinct signers, template versions and PDF digests. A positive
-test of this checker uses synthetic accepted agreements. The canonical
-schema allows an initial Master with proven sealed provenance to reach
-pending consent. An Annex cannot be issued yet and neither document can
-become governing from the legacy acceptance path. The checker itself does
-not issue, accept or activate either document.
+artifacts frozen in the offer against two distinct, immutable V1 consent
+commands. It verifies the exact template, PDF digest, authenticated identity
+and agreement scope. Only the verified individual contracting party can
+acknowledge either document. A Master acknowledgment cannot be reused as
+an Annex acknowledgment, and neither agreement uses legacy formal signature
+acceptances. A separate administrator decision activates each agreement in
+Development; the agreement activation does not activate the sales point.
 
-For V1, the domain can prepare an explicit acknowledgment of the exact
-issued PDF under a verified Merchant identity, without requiring the legacy
-formal Signing Authority workflow. The Master acknowledgment is merchant-wide
-and cannot serve as consent to an Annex. An Annex acknowledgment binds one
-point and its current Master. The internal use case checks merchant-wide
-workspace authorization, then locks the Merchant, Master and Annex in that
-order. It does not expose a route. This draft is not a persisted legal receipt;
-the existing formal receipt checker must not become a V1 signing prerequisite.
-
-The existing Decision/Contract writer does
-not accept this as authority to originate purchase or settlement. The point
-checkout remains unavailable until BNPL implements authoritative V1
-issuance and signing, immutable Decision/Contract attribution and pre-sale
-settlement readiness. The internal checks do not expose a new API or call
-Financial Core.
+The Decision/Contract writer still does not originate point purchases. The
+point checkout remains unavailable while point activation, immutable
+Decision/Contract attribution and authoritative pre-sale settlement
+readiness are not connected. This legal checker does not contact Financial
+Core or operate on already-originated obligations.
 
 ## Draft progress before submission
 

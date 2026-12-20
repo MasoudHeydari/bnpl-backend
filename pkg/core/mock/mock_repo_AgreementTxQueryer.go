@@ -638,6 +638,72 @@ func (_c *AgreementTxQueryer_GetGenerationByCommandID_Call) RunAndReturn(run fun
 	return _c
 }
 
+// GetMerchantOnboardingConsent provides a mock function for the type AgreementTxQueryer
+func (_mock *AgreementTxQueryer) GetMerchantOnboardingConsent(context1 context.Context, agreementID model.AgreementID) (model.MerchantOnboardingConsent, error) {
+	ret := _mock.Called(context1, agreementID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetMerchantOnboardingConsent")
+	}
+
+	var r0 model.MerchantOnboardingConsent
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.AgreementID) (model.MerchantOnboardingConsent, error)); ok {
+		return returnFunc(context1, agreementID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.AgreementID) model.MerchantOnboardingConsent); ok {
+		r0 = returnFunc(context1, agreementID)
+	} else {
+		r0 = ret.Get(0).(model.MerchantOnboardingConsent)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.AgreementID) error); ok {
+		r1 = returnFunc(context1, agreementID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// AgreementTxQueryer_GetMerchantOnboardingConsent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetMerchantOnboardingConsent'
+type AgreementTxQueryer_GetMerchantOnboardingConsent_Call struct {
+	*mock.Call
+}
+
+// GetMerchantOnboardingConsent is a helper method to define mock.On call
+//   - context1 context.Context
+//   - agreementID model.AgreementID
+func (_e *AgreementTxQueryer_Expecter) GetMerchantOnboardingConsent(context1 any, agreementID any) *AgreementTxQueryer_GetMerchantOnboardingConsent_Call {
+	return &AgreementTxQueryer_GetMerchantOnboardingConsent_Call{Call: _e.mock.On("GetMerchantOnboardingConsent", context1, agreementID)}
+}
+
+func (_c *AgreementTxQueryer_GetMerchantOnboardingConsent_Call) Run(run func(context1 context.Context, agreementID model.AgreementID)) *AgreementTxQueryer_GetMerchantOnboardingConsent_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.AgreementID
+		if args[1] != nil {
+			arg1 = args[1].(model.AgreementID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *AgreementTxQueryer_GetMerchantOnboardingConsent_Call) Return(merchantOnboardingConsent model.MerchantOnboardingConsent, err error) *AgreementTxQueryer_GetMerchantOnboardingConsent_Call {
+	_c.Call.Return(merchantOnboardingConsent, err)
+	return _c
+}
+
+func (_c *AgreementTxQueryer_GetMerchantOnboardingConsent_Call) RunAndReturn(run func(context1 context.Context, agreementID model.AgreementID) (model.MerchantOnboardingConsent, error)) *AgreementTxQueryer_GetMerchantOnboardingConsent_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetTemplateByCode provides a mock function for the type AgreementTxQueryer
 func (_mock *AgreementTxQueryer) GetTemplateByCode(ctx context.Context, code string) (model.AgreementTemplate, error) {
 	ret := _mock.Called(ctx, code)
