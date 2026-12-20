@@ -7118,27 +7118,169 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/agreementrs.issueMasterRequest'
+      - description: Authenticated subject UUID from the gateway
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:agreements:manage:any
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional trace identifier
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional request identifier
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation identifier
+        in: header
+        name: X-Correlation-Id
+        type: string
       produces:
       - application/json
       responses:
         "200":
           description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/agreementrs.masterIssueEnvelope'
         "201":
           description: Created
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/agreementrs.masterIssueEnvelope'
         "400":
           description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
         "403":
           description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "404":
+          description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
         "409":
           description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
       security:
@@ -25341,15 +25483,100 @@ paths:
     get:
       description: Requires bnpl:agreements:read:merchant and merchant-wide workspace.
         Follow document_path to download the exact PDF.
+      parameters:
+      - description: Authenticated subject UUID from the gateway
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:agreements:read:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional trace identifier
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional request identifier
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation identifier
+        in: header
+        name: X-Correlation-Id
+        type: string
       produces:
       - application/json
       responses:
         "200":
           description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/agreementrs.masterListEnvelope'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
         "403":
           description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
       security:
@@ -25382,27 +25609,155 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/agreementrs.acceptMasterRequest'
+      - description: Authenticated subject UUID from the gateway
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Authenticated tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Authenticated business context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Comma-separated gateway permissions
+        example: bnpl:agreements:accept:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      - description: Optional trace identifier
+        in: header
+        name: X-Trace-Id
+        type: string
+      - description: Optional request identifier
+        in: header
+        name: X-Request-Id
+        type: string
+      - description: Optional correlation identifier
+        in: header
+        name: X-Correlation-Id
+        type: string
       produces:
       - application/json
       responses:
         "200":
           description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/agreementrs.masterReceiptEnvelope'
         "400":
           description: Bad Request
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
         "403":
           description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
         "404":
           description: Not Found
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
         "409":
           description: Conflict
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
           schema:
             $ref: '#/definitions/serdser.ErrorResponse'
       security:

@@ -109,11 +109,49 @@ func masterDocument(a model.Agreement) masterDocumentResponse {
 //	@Produce		json
 //	@Param			Idempotency-Key	header	string	true	"Stable command UUID"	format(uuid)
 //	@Param			request	body	issueMasterRequest	true	"Exact sealed draft and template"
+//	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID from the gateway"	format(uuid)
+//	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
+//	@Param			x-auth-context-id	header	string	true	"Authenticated business context UUID"	format(uuid)
+//	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:agreements:manage:any)
+//	@Param			X-Trace-Id	header	string	false	"Optional trace identifier"
+//	@Param			X-Request-Id	header	string	false	"Optional request identifier"
+//	@Param			X-Correlation-Id	header	string	false	"Optional correlation identifier"
 //	@Success		201	{object}	masterIssueEnvelope
 //	@Success		200	{object}	masterIssueEnvelope
 //	@Failure		400	{object}	serdser.ErrorResponse
 //	@Failure		403	{object}	serdser.ErrorResponse
 //	@Failure		409	{object}	serdser.ErrorResponse
+//	@Failure		401	{object}	serdser.ErrorResponse
+//	@Failure		404	{object}	serdser.ErrorResponse
+//	@Failure		500	{object}	serdser.ErrorResponse
+//	@Failure		503	{object}	serdser.ErrorResponse
+//	@Header		200	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		200	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		200	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		201	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		201	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		201	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		400	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		400	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		400	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		401	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		401	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		401	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		403	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		403	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		403	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		404	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		404	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		404	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		409	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		409	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		409	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		500	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		500	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		500	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		503	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		503	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		503	{string}	X-Correlation-Id	"Returned by the trace middleware"
 //	@Security		PermissionAuth
 //	@Router			/api/v1/admin/agreements/merchant-master/issue [post]
 func (rs developmentMasterResource) issue(c *gin.Context) {
@@ -149,8 +187,29 @@ func (rs developmentMasterResource) issue(c *gin.Context) {
 //	@Description	Requires bnpl:agreements:read:merchant and merchant-wide workspace. Follow document_path to download the exact PDF.
 //	@Tags			Merchant Master Development
 //	@Produce		json
+//	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID from the gateway"	format(uuid)
+//	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
+//	@Param			x-auth-context-id	header	string	true	"Authenticated business context UUID"	format(uuid)
+//	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:agreements:read:merchant)
+//	@Param			X-Trace-Id	header	string	false	"Optional trace identifier"
+//	@Param			X-Request-Id	header	string	false	"Optional request identifier"
+//	@Param			X-Correlation-Id	header	string	false	"Optional correlation identifier"
 //	@Success		200	{object}	masterListEnvelope
 //	@Failure		403	{object}	serdser.ErrorResponse
+//	@Failure		401	{object}	serdser.ErrorResponse
+//	@Failure		500	{object}	serdser.ErrorResponse
+//	@Header		200	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		200	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		200	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		401	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		401	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		401	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		403	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		403	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		403	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		500	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		500	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		500	{string}	X-Correlation-Id	"Returned by the trace middleware"
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/master-agreements [get]
 func (rs developmentMasterResource) list(c *gin.Context) {
@@ -183,11 +242,45 @@ func (rs developmentMasterResource) list(c *gin.Context) {
 //	@Param			id	path	string	true	"Agreement UUID"	format(uuid)
 //	@Param			Idempotency-Key	header	string	true	"Stable command UUID"	format(uuid)
 //	@Param			request	body	acceptMasterRequest	true	"Explicit acknowledgment of the exact issued PDF"
+//	@Param			x-auth-subject-id	header	string	true	"Authenticated subject UUID from the gateway"	format(uuid)
+//	@Param			x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
+//	@Param			x-auth-context-id	header	string	true	"Authenticated business context UUID"	format(uuid)
+//	@Param			x-auth-permissions	header	string	true	"Comma-separated gateway permissions"	example(bnpl:agreements:accept:merchant)
+//	@Param			X-Trace-Id	header	string	false	"Optional trace identifier"
+//	@Param			X-Request-Id	header	string	false	"Optional request identifier"
+//	@Param			X-Correlation-Id	header	string	false	"Optional correlation identifier"
 //	@Success		200	{object}	masterReceiptEnvelope
 //	@Failure		400	{object}	serdser.ErrorResponse
 //	@Failure		403	{object}	serdser.ErrorResponse
 //	@Failure		404	{object}	serdser.ErrorResponse
 //	@Failure		409	{object}	serdser.ErrorResponse
+//	@Failure		401	{object}	serdser.ErrorResponse
+//	@Failure		500	{object}	serdser.ErrorResponse
+//	@Failure		503	{object}	serdser.ErrorResponse
+//	@Header		200	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		200	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		200	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		400	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		400	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		400	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		401	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		401	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		401	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		403	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		403	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		403	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		404	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		404	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		404	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		409	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		409	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		409	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		500	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		500	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		500	{string}	X-Correlation-Id	"Returned by the trace middleware"
+//	@Header		503	{string}	X-Trace-Id	"Returned by the trace middleware"
+//	@Header		503	{string}	X-Request-Id	"Returned by the trace middleware"
+//	@Header		503	{string}	X-Correlation-Id	"Returned by the trace middleware"
 //	@Security		PermissionAuth
 //	@Router			/api/v1/merchant/master-agreements/{id}/accept [post]
 func (rs developmentMasterResource) accept(c *gin.Context) {

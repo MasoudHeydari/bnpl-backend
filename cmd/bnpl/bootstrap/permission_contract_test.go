@@ -767,6 +767,24 @@ func protectedRoutePermissions() []protectedRoutePermission {
 		},
 		{
 			Method:      http.MethodPost,
+			GinPath:     "/api/v1/admin/agreements/merchant-master/issue",
+			SwaggerPath: "/api/v1/admin/agreements/merchant-master/issue",
+			Permission:  permission.AgreementsManageAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/master-agreements",
+			SwaggerPath: "/api/v1/merchant/master-agreements",
+			Permission:  permission.AgreementsReadMerchant,
+		},
+		{
+			Method:      http.MethodPost,
+			GinPath:     "/api/v1/merchant/master-agreements/" + uuid.NewString() + "/accept",
+			SwaggerPath: "/api/v1/merchant/master-agreements/{id}/accept",
+			Permission:  permission.AgreementsAcceptMerchant,
+		},
+		{
+			Method:      http.MethodPost,
 			GinPath:     "/api/v1/admin/agreements/generate",
 			SwaggerPath: "/api/v1/admin/agreements/generate",
 			Permission:  permission.AgreementsManageAny,

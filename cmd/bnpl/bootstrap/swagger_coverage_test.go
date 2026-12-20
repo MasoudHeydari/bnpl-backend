@@ -132,6 +132,8 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 
 	requiredHeaders := []string{header.TraceID, header.RequestID, header.CorrelationID}
 	pathsWith503 := map[string]struct{}{
+		"/api/v1/admin/agreements/merchant-master/issue":              {},
+		"/api/v1/merchant/master-agreements/{id}/accept":              {},
 		"/api/v1/admin/agreementtemplates/preview":                    {},
 		"/api/v1/admin/agreements/{agreement_id}/artifact-inspection": {},
 		"/api/v1/merchant/payment/links":                              {}, // mandatory Merchant and Outlet references
