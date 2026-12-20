@@ -200,7 +200,9 @@ For V1, the domain can prepare an explicit acknowledgment of the exact
 issued PDF under a verified Merchant identity, without requiring the legacy
 formal Signing Authority workflow. The Master acknowledgment is merchant-wide
 and cannot serve as consent to an Annex. An Annex acknowledgment binds one
-point and its current Master. This draft is not a persisted legal receipt;
+point and its current Master. The internal use case checks merchant-wide
+workspace authorization, then locks the Merchant, Master and Annex in that
+order. It does not expose a route. This draft is not a persisted legal receipt;
 the existing formal receipt checker must not become a V1 signing prerequisite.
 
 The existing Decision/Contract writer does
