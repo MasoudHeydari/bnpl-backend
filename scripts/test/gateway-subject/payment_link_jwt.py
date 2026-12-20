@@ -35,8 +35,35 @@ PATH = "/api/v1/payment/links/mpl_synthetic/checkout/sessions"
 REGISTRATION_PATH = "/api/v1/merchant-onboarding/phone-challenges"
 REGISTRATION_UPSTREAM = "/merchants/onboarding/phone-challenges"
 TEST_COOKIE = "registration_fixture=synthetic; Path=/; Secure; HttpOnly"
+APPLICATIONS = "/api/v1/merchant-onboarding/applications"
+APPLICATIONS_UPSTREAM = "/merchants/onboarding/applications"
+HISTORY_COOKIE = "__Secure-registration_history=synthetic"
+CASE_COOKIE = "__Secure-registration_case=synthetic; Path=/; Secure; HttpOnly"
+APPLICATION_ID = "8b000002-0000-4000-8000-000000000002"
+
 
 class Capture(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.requests.append((self.path, self.headers, b""))
+        if self.path.startswith(APPLICATIONS_UPSTREAM + "?"):
+            if self.headers.get("Cookie") == HISTORY_COOKIE:
+                self.history_response(200, b'{"data":{"items":[]}}')
+            else:
+                self.history_response(401, b'{"code":"registration.unauthorized"}')
+            return
+        self.send_response(404)
+        self.end_headers()
+
+    def history_response(self, status, body, cookie=None):
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        # Verify the Gateway replaces an upstream cache directive.
+        self.send_header("Cache-Control", "public, max-age=60")
+        if cookie is not None:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
         self.server.requests.append((self.path, self.headers, body))
@@ -46,6 +73,10 @@ class Capture(BaseHTTPRequestHandler):
             self.send_header("Set-Cookie", TEST_COOKIE)
             self.end_headers()
             self.wfile.write(b'{"code":"registration.invalid_request"}')
+            return
+
+        if self.path == f"{APPLICATIONS_UPSTREAM}/{APPLICATION_ID}/resume":
+            self.history_response(200, b'{"data":{"resumed":true}}', CASE_COOKIE)
             return
 
         self.send_response(204)
@@ -211,6 +242,67 @@ def check_registration_forwarding(port, upstream, expected_proof):
         assert headers["Origin"] == origin
         assert headers["Cookie"] == "registration_fixture=synthetic"
 
+def check_application_history(port, upstream, expected_proof):
+    origin = "http://localhost:3000"
+    base_headers = {"Host": "api.bnpl.test", "Origin": origin}
+    suffix = "?after=one%2Btwo&page_size=15"
+    resume = f"{APPLICATIONS}/{APPLICATION_ID}/resume"
+    key = str(uuid.uuid4())
+
+    def call(method, path, headers, body=None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        try:
+            conn.request(method, path, body=body, headers={**base_headers, **headers})
+            response = conn.getresponse()
+            return response.status, response.headers, response.read()
+        finally:
+            conn.close()
+
+    def assert_forwarded(path, cookie, body, request_key=None):
+        assert len(upstream.requests) == 1
+        actual, headers, captured = upstream.requests.pop()
+        assert actual == path
+        assert captured == body
+        assert headers.get("Cookie") == cookie
+        assert headers.get("Idempotency-Key") == request_key
+        assert headers.get_all("x-internal-signup-proxy-proof") == [expected_proof]
+        assert headers.get_all("x-internal-signup-client-ip") == ["127.0.0.1"]
+        assert "Authorization" not in headers
+
+    status, headers, body = call("GET", APPLICATIONS + suffix, {"Cookie": HISTORY_COOKIE})
+    assert status == 200 and json.loads(body) == {"data": {"items": []}}, (status, body)
+    assert headers.get_all("Cache-Control") == ["no-store"]
+    assert headers.get("Access-Control-Allow-Origin") == origin
+    assert headers.get("Access-Control-Allow-Credentials") == "true"
+    assert_forwarded(APPLICATIONS_UPSTREAM + suffix, HISTORY_COOKIE, b"")
+
+    status, headers, body = call("GET", APPLICATIONS + suffix, {})
+    assert status == 401 and json.loads(body).get("code") == "registration.unauthorized", (status, body)
+    assert headers.get_all("Cache-Control") == ["no-store"]
+    assert_forwarded(APPLICATIONS_UPSTREAM + suffix, None, b"")
+
+    status, headers, _ = call("OPTIONS", resume, {
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,idempotency-key",
+    })
+    assert status == 200 and headers.get("Access-Control-Allow-Origin") == origin
+    assert not upstream.requests
+
+    status, headers, body = call("POST", resume, {
+        "Cookie": HISTORY_COOKIE, "Content-Type": "application/json", "Idempotency-Key": key,
+    }, "{}")
+    assert status == 200 and json.loads(body) == {"data": {"resumed": True}}, (status, body)
+    assert headers.get_all("Set-Cookie") == [CASE_COOKIE]
+    assert headers.get_all("Cache-Control") == ["no-store"]
+    assert headers.get("Access-Control-Allow-Credentials") == "true"
+    assert_forwarded(f"{APPLICATIONS_UPSTREAM}/{APPLICATION_ID}/resume", HISTORY_COOKIE, b"{}", key)
+
+    for method, path in (("GET", resume), ("PUT", APPLICATIONS), ("POST", resume + "/other")):
+        status, _, _ = call(method, path, {})
+        assert status == 401, (method, path, status)
+    assert not upstream.requests
+
+
 def smoke(source, keyset, jwt, directory, upstream):
     with socket.socket() as reserve:
         reserve.bind(("127.0.0.1", 0))
@@ -245,7 +337,9 @@ def smoke(source, keyset, jwt, directory, upstream):
         check_registration_cors(port, source)
         assert not upstream.requests
         env = source.relative_to(GATEWAY).parts[0]
-        check_registration_forwarding(port, upstream, SIGNUP_PROOF if env == "local" else PROOF)
+        expected_proof = SIGNUP_PROOF if env == "local" else PROOF
+        check_registration_forwarding(port, upstream, expected_proof)
+        check_application_history(port, upstream, expected_proof)
         for spoof in (False, True):
             assert request(port, jwt, spoof=spoof) == 204
             assert len(upstream.requests) == 1
@@ -258,7 +352,7 @@ def smoke(source, keyset, jwt, directory, upstream):
             assert "x-auth-mobile-number" not in headers
             assert "authorization" not in headers
             assert headers.get("idempotency-key") == "synthetic-smoke"
-        print(f"PASS {source.relative_to(GATEWAY)}: JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied; Merchant registration CORS, cookie and two trusted upstream headers verified")
+        print(f"PASS {source.relative_to(GATEWAY)}: JWT without mobile forwarded; spoofed headers stripped; no/invalid JWT denied; Merchant registration and history routing, CORS, cookies and trusted upstream headers verified")
     finally:
         subprocess.run(["docker", "rm", "-f", name], check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)

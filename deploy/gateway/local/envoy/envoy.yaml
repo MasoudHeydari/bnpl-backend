@@ -453,6 +453,96 @@ static_resources:
                                 key: "x-internal-signup-proxy-proof"
                                 value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        # History is scoped by Merchant's post-OTP cookie, not an Identity JWT.
+                        # Separate the GET list from the existing POST that creates a case.
+                        - name: registration_history_list
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(GET|OPTIONS)$"
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match:
+                                - exact: https://frontend.bnpl.test:5173
+                                - exact: http://localhost:3000
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                          response_headers_to_add:
+                            - header:
+                                key: "cache-control"
+                                value: "no-store"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                        - name: registration_history_resume
+                          match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/resume$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  safe_regex:
+                                    regex: "^(POST|OPTIONS)$"
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              # Keep in sync with Merchant's MERCHANT_BASE_REGISTRATION_PUBLIC_ORIGIN.
+                              allow_origin_string_match:
+                                - exact: https://frontend.bnpl.test:5173
+                                - exact: http://localhost:3000
+                              allow_methods: "GET, POST, PUT, OPTIONS"
+                              allow_headers: "content-type, accept, accept-language, idempotency-key, x-request-id, x-trace-id, x-correlation-id"
+                              expose_headers: "x-request-id, x-trace-id, x-correlation-id"
+                              allow_credentials: true
+                              max_age: "600"
+                              forward_not_matching_preflights: false
+                          route:
+                            cluster: "merchant_service"
+                            timeout: 30s
+                            regex_rewrite:
+                              pattern:
+                                regex: '^/api/v1/merchant-onboarding(/.*)?$'
+                              substitution: '/merchants/onboarding\1'
+                          request_headers_to_remove: [authorization, x-applicant-credential, x-signup-continuation]
+                          request_headers_to_add:
+                            - header:
+                                key: "x-internal-signup-client-ip"
+                                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - header:
+                                key: "x-internal-signup-proxy-proof"
+                                value: "__REQUIRED_MERCHANT_SIGNUP_PROXY_PROOF__"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                          response_headers_to_add:
+                            - header:
+                                key: "cache-control"
+                                value: "no-store"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - name: registration_requirements
                           match:
                             safe_regex:
@@ -1602,6 +1692,20 @@ static_resources:
                         - match:
                             safe_regex:
                               regex: '^/api/v1/merchant-onboarding/(phone-challenges(?:/[a-f0-9]+-[a-f0-9-]+/(?:resend|verify))?|applications)$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "POST"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications$'
+                            headers:
+                              - name: ":method"
+                                string_match:
+                                  exact: "GET"
+                        - match:
+                            safe_regex:
+                              regex: '^/api/v1/merchant-onboarding/applications/[a-f0-9]+-[a-f0-9-]+/resume$'
                             headers:
                               - name: ":method"
                                 string_match:

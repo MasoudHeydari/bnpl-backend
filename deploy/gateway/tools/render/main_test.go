@@ -24,8 +24,8 @@ func TestEnvironmentManifests(t *testing.T) {
 		clusters  int
 		rules     int
 	}{
-		{name: "hamravesh", listeners: 2, clusters: 8, rules: 48},
-		{name: "local", listeners: 2, clusters: 8, rules: 48},
+		{name: "hamravesh", listeners: 2, clusters: 8, rules: 50},
+		{name: "local", listeners: 2, clusters: 8, rules: 50},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := "../../config"
