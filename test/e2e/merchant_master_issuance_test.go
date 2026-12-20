@@ -12,6 +12,8 @@ import (
 	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy"
 	configuredcheckout "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout/configured"
+	collectionsv3 "github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/collections/v3"
+	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/customerfinancingfee"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantcommission"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
@@ -25,7 +27,6 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
-	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
@@ -34,6 +35,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/decisionuc"
 )
@@ -74,20 +76,17 @@ func verifyDevelopmentMerchantMasterHTTPFlow(t *testing.T, planCode string) {
 		Status: model.ActiveSalesChannel, ReferenceVersion: "1", DestinationRevision: "same", ObservedAt: selectedAt,
 	}
 
+	// Seed only a pending synthetic Merchant with a currency for later credit
+	// evaluation. No Outlet or legal consent is created here.
+	_, err = db.Exec(ctx, `
+		INSERT INTO bnpl.merchant_profiles (external_merchant_id,display_name,status,currencies,risk_tier,
+		  max_tenure_months,jurisdiction,created_at,updated_at)
+		VALUES ($1,'Synthetic merchant','pending_review','["IRR"]','high',0,'IR',$2,$2)`,
+		merchant, createdAt)
+	require.NoError(t, err)
+
 	err = app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			// These are local synthetic onboarding fixtures. No Outlet or legal
-			// consent is created here. The real issuer resolves legal data later.
-			profilesQ := app.Repos.MerchantProfile.Tx(tx)
-			_, err := profilesQ.Create(
-				ctx, merchant, "Synthetic merchant", model.PendingReviewMerchantStatus,
-				[]model.FundingModel{}, []model.SettlementModel{}, []model.Currency{},
-				model.HighRiskTier, 0, "", 0, model.IRJurisdiction, createdAt, createdAt,
-			)
-			if err != nil {
-				return err
-			}
-
 			draftsQ := drafts.Tx(tx)
 			if _, err := draftsQ.Insert(ctx, draft); err != nil {
 				return err
@@ -638,22 +637,41 @@ func verifyClosedPointCheckout(
 		return nil
 	})
 	require.NoError(t, err)
+	review := contractuc.PointContractReviewSources{
+		Agreements: app.UseCases.Agreement, Annex: annexSources,
+		ReadChannel: func(_ context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error) {
+			require.Equal(t, scope.ExternalMerchantID, owner)
+			require.Equal(t, pointSnapshot.SalesChannel.ID, channel)
+			observed := pointSnapshot.SalesChannel
+			observed.ObservedAt = app.Infrastructure.Clock.Now().UTC()
+
+			return observed, nil
+		},
+	}
 	_, err = app.UseCases.Contract.ReviewPointCheckoutContract(
 		ctx,
-		contractuc.PointContractReviewSources{
-			Agreements: app.UseCases.Agreement, Annex: annexSources,
-			ReadChannel: func(_ context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error) {
-				require.Equal(t, scope.ExternalMerchantID, owner)
-				require.Equal(t, pointSnapshot.SalesChannel.ID, channel)
-				observed := pointSnapshot.SalesChannel
-				observed.ObservedAt = app.Infrastructure.Clock.Now().UTC()
-
-				return observed, nil
-			},
-		},
+		review,
 		contractuc.PointContractReviewInput{Checkout: declinedSource, DecisionID: declined.Decision.ID, Subject: subject},
 	)
 	require.ErrorContains(t, err, "point checkout decision does not allow a contract")
+
+	deniedCommitment, err := app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(
+		ctx,
+		checkoutsessionuc.PointCommitmentSources{
+			Contracts: app.UseCases.Contract,
+			Preparation: contractuc.PointContractPreparationSources{
+				Review: review, Settlement: app.UseCases.MerchantSettlement,
+				RequireSettlementReady: func(context.Context, model.PointCheckoutSource, model.SalesChannelSnapshot) error {
+					t.Fatal("a denied Decision must not reach settlement readiness")
+					return nil
+				},
+			},
+		},
+		checkoutsessionuc.PointCommitmentInput{Checkout: declinedSource, Subject: subject, Kind: model.PayInInstallmentsCreditKind},
+	)
+	require.NoError(t, err)
+	require.Equal(t, declined.Decision.ID, deniedCommitment.Decision.Decision.ID)
+	require.Nil(t, deniedCommitment.Prepared)
 
 	assertPointDecisionAndContractSource(
 		t,
@@ -662,22 +680,12 @@ func verifyClosedPointCheckout(
 		app,
 		evidence,
 		merchant,
-		contractuc.PointContractReviewSources{
-			Agreements: app.UseCases.Agreement, Annex: annexSources,
-			ReadChannel: func(_ context.Context, owner model.ExternalMerchantID, channel model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error) {
-				require.Equal(t, scope.ExternalMerchantID, owner)
-				require.Equal(t, pointSnapshot.SalesChannel.ID, channel)
-				observed := pointSnapshot.SalesChannel
-				observed.ObservedAt = app.Infrastructure.Clock.Now().UTC()
-
-				return observed, nil
-			},
-		},
+		review,
 		subject,
-		declined.Decision,
 	)
+
 	// Even a direct writer with the exact declined allocation cannot create a
-	// contract. The approved fixture above supplies a valid account to ensure
+	// contract. The test account above ensures
 	// no unrelated foreign key or missing row masks this rejection.
 	_, err = db.Exec(ctx, `
 		INSERT INTO bnpl.contracts (
@@ -745,182 +753,53 @@ func assertPointDecisionAndContractSource(
 	merchant model.ExternalMerchantID,
 	review contractuc.PointContractReviewSources,
 	subject model.ExternalSubjectID,
-	policyFixture model.Decision,
 ) {
 	t.Helper()
 
 	offer := evidence.Offer
 	source := offer.Source
-	decision := model.DecisionID(uuid.New())
-	account := model.CreditAccountID(uuid.New())
-	key := "point-fixture-" + uuid.NewString()
 	now := time.Now().UTC()
-	expiration := now.Add(5 * time.Minute)
 	const amount = 1000000
-	// Synthetic approved amount/account in an isolated database. The command
-	// under test prepares a contract, not credit approval or payment dispatch.
+	// Only account capacity and the Merchant's local commercial state are
+	// fixtures. BNPL must make the approval and build its installments itself.
 	_, err := db.Exec(ctx, `
 		INSERT INTO bnpl.credit_accounts (id,customer_id,credit_kind,currency,status,effective_from,limit_amount_minor)
-		VALUES ($1,$2,'pay_in_installments','IRR','active',$3,5000000)`, account, source.CustomerID, now)
+		VALUES ($1,$2,'pay_in_installments','IRR','active',$3,5000000)`, uuid.New(), source.CustomerID, now)
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `UPDATE bnpl.merchant_profiles SET status='active' WHERE id=$1`, source.MerchantProfileID)
 	require.NoError(t, err)
 
-	err = app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			checkoutQ := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
-			sources := agreementuc.PointAnnexDraftSources{
-				Points: merchantacceptancepointrp.New(), Plans: app.Repos.FinancingPlan,
-				Policies: app.UseCases.DevelopmentPointAnnexPolicies,
-			}
-			_, err := app.UseCases.Agreement.LockPointCheckoutEvidence(ctx, tx, checkoutQ, sources, source)
-			if err != nil {
-				return err
-			}
-
-			_, err = tx.Exec(ctx, `
-				INSERT INTO decisions (id,type,target_type,target_id,outcome,policy_id,policy_version,jurisdiction,actor_type,decided_at)
-				VALUES ($1,'contract_approval','checkout_key',$2,'approved',$4,$5,'IR','system',$3)`,
-				decision, model.CheckoutKeyTargetID(key), now, policyFixture.PolicyID, policyFixture.PolicyVersion)
-			if err != nil {
-				return err
-			}
-
-			_, err = tx.Exec(ctx, `
-				INSERT INTO checkout_decision_allocations (
-					decision_id,checkout_key,customer_id,merchant_profile_id,purchase_channel,purchase_source_id,
-					requested_amount_minor,approved_financed_amount_minor,currency,installment_count,credit_kind,
-					financing_plan_id,financing_plan_version_id,financing_plan_code,initial_payment_required,
-					agreement_id,agreement_template_id,agreement_template_version,business_rule_id,business_rule_version,expires_at
-				) SELECT $1,$2,$3,$4,'payment_link',$5,$6,$6,'IRR',$7,'pay_in_installments',$8,$9,$10,$11,$12,$13,$14,
-				  business_rule_id,business_rule_version,$15
-				  FROM checkout_decision_allocations WHERE decision_id=$16`,
-				decision, key, source.CustomerID, source.MerchantProfileID, source.PaymentLinkVersionID, amount,
-				offer.InstallmentCount, offer.PlanID, offer.PlanVersionID, offer.PlanCode, offer.InitialPaymentRequired,
-				offer.Annex.ID, offer.Annex.TemplateID, offer.Annex.TemplateVersion, expiration, policyFixture.ID)
-			if err != nil {
-				return err
-			}
-
-			_, err = tx.Exec(ctx, "SAVEPOINT wrong_point_consent")
-			if err != nil {
-				return err
-			}
-
-			err = checkoutQ.BindPointCheckoutDecision(ctx, model.PointCheckoutDecisionSource{
-				DecisionID: decision, Checkout: source, PlanVersionID: offer.PlanVersionID,
-				MasterConsentCommandID: evidence.Legal.AnnexConsentCommandID,
-				AnnexConsentCommandID:  evidence.Legal.MasterConsentCommandID,
-			})
-			require.ErrorContains(t, err, "point decision does not match")
-			_, err = tx.Exec(ctx, "ROLLBACK TO SAVEPOINT wrong_point_consent")
-			if err != nil {
-				return err
-			}
-
-			bound, err := app.UseCases.Agreement.BindPointCheckoutDecision(ctx, tx, checkoutQ, sources, source, decision)
-			if err != nil {
-				return err
-			}
-
-			require.Equal(t, source, bound.Checkout)
-			require.Equal(t, offer.PlanVersionID, bound.PlanVersionID)
-			require.Equal(t, evidence.Legal.AnnexConsentCommandID, bound.AnnexConsentCommandID)
-			replay, err := app.UseCases.Agreement.BindPointCheckoutDecision(ctx, tx, checkoutQ, sources, source, decision)
-			require.NoError(t, err)
-			require.Equal(t, bound, replay)
-
-			return nil
-		})
-	})
-	require.NoError(t, err)
-
-	freeze := model.CheckoutAgreementFreeze{
-		AgreementID: offer.Annex.ID, AgreementTemplateID: offer.Annex.TemplateID,
-		AgreementTemplateVersion: offer.Annex.TemplateVersion,
-	}
-	other, err := app.UseCases.CheckoutSession.PreparePointCheckout(
-		ctx,
-		model.MerchantPointPaymentLinkScope{
-			MerchantProfileID:  source.MerchantProfileID,
-			AcceptancePointID:  source.AcceptancePointID,
-			ExternalMerchantID: merchant,
-		},
-		source.PaymentLinkVersionID,
-		source.CustomerID,
-		uuid.New(),
-		amount,
-		offer.Currency,
+	maker, checker := localFakeProviderActor(), localFakeProviderActor()
+	makeFakeProviderPolicy(
+		t,
+		app,
+		maker,
+		checker,
+		customerfinancingfee.FamilyCode,
+		"merchant_profile",
+		source.MerchantProfileID.String(),
+		`{"first_installment_rate_bps":0,"subsequent_installment_rate_bps":0,"currency":"IRR"}`,
 	)
+	collections, err := json.Marshal(collectionsv3.New(app.Infrastructure.Clock.BusinessLocation()).Configuration())
 	require.NoError(t, err)
-	_, err = db.Exec(ctx, "UPDATE bnpl.checkout_sessions SET decision_id=$1 WHERE id=$2", decision, other.SessionID)
-	require.ErrorContains(t, err, "fk_checkout_point_bound_decision")
+	makeFakeProviderPolicy(
+		t,
+		app,
+		maker,
+		checker,
+		collectionsv3.FamilyCode,
+		"global",
+		"*",
+		string(collections),
+	)
 
-	create := func(financed uint64) error {
-		return app.Pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-				contractsQ := contractrp.New().Tx(tx)
-				contract, created, err := contractsQ.Create(
-					ctx,
-					decision,
-					key,
-					source.CustomerID,
-					account,
-					source.MerchantProfileID,
-					nil,
-					model.PaymentLinkPurchaseChannel,
-					model.PayInInstallmentsCreditKind,
-					offer.PlanVersionID,
-					offer.PlanCode,
-					freeze,
-					offer.Currency,
-					amount,
-					financed,
-					0,
-					offer.InstallmentCount,
-					0,
-					financed,
-					model.PaymentPendingContractStatus,
-					expiration,
-					now,
-					now,
-				)
-				if err != nil {
-					return err
-				}
-
-				require.True(t, created)
-				require.Nil(t, contract.MerchantOutletID)
-
-				return nil
-			})
-		})
-	}
-	require.ErrorContains(t, create(amount-1), "contract does not match its immutable point decision source")
-
-	// Give the already configured synthetic point a locally active merchant and
-	// a frozen offer schedule. None of this represents real seller approval.
-	_, err = db.Exec(ctx, "UPDATE bnpl.merchant_profiles SET status='active' WHERE id=$1", source.MerchantProfileID)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		_, err := db.Exec(context.Background(), "UPDATE bnpl.merchant_profiles SET status='pending_review' WHERE id=$1", source.MerchantProfileID)
-		require.NoError(t, err)
-	})
-	_, err = db.Exec(ctx, `
-		INSERT INTO bnpl.installments (decision_id,customer_id,merchant_profile_id,
-		  installment_order,currency,principal_amount_minor,total_amount_minor,due_at,
-		  collections_policy_id,collections_policy_version,collections_default_after_days,status)
-		SELECT $1,$2,$3,i,'IRR',principal,principal,now() + i * interval '1 month',
-		  'fixture','1',30,'offered'
-		FROM generate_series(1,$4::integer) AS i
-		CROSS JOIN LATERAL (SELECT $5::bigint / $4 + CASE WHEN i=1 THEN $5::bigint % $4 ELSE 0 END AS principal) a`,
-		decision, source.CustomerID, source.MerchantProfileID, offer.InstallmentCount, amount)
-	require.NoError(t, err)
-
-	input := contractuc.PointContractReviewInput{Checkout: source, DecisionID: decision, Subject: subject}
+	input := checkoutsessionuc.PointCommitmentInput{Checkout: source, Subject: subject, Kind: model.PayInInstallmentsCreditKind}
 	preparation := contractuc.PointContractPreparationSources{Review: review, Settlement: app.UseCases.MerchantSettlement}
-	_, err = app.UseCases.Contract.PreparePointCheckoutContract(ctx, preparation, input)
+	commitment := checkoutsessionuc.PointCommitmentSources{Contracts: app.UseCases.Contract, Preparation: preparation}
+	_, err = app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
 	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
 	var count int
-	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.contracts WHERE decision_id=$1", decision).Scan(&count)
+	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.contracts WHERE point_checkout_session_id=$1", source.SessionID).Scan(&count)
 	require.NoError(t, err)
 	require.Zero(t, count)
 
@@ -931,6 +810,7 @@ func assertPointDecisionAndContractSource(
 
 		return nil
 	}
+	commitment.Preparation = preparation
 	if offer.InitialPaymentRequired {
 		var validReturnURL string
 		err = db.QueryRow(ctx, "SELECT return_url FROM bnpl.checkout_sessions WHERE id=$1", source.SessionID).Scan(&validReturnURL)
@@ -938,12 +818,12 @@ func assertPointDecisionAndContractSource(
 		_, err = db.Exec(ctx, "UPDATE bnpl.checkout_sessions SET return_url='invalid' WHERE id=$1", source.SessionID)
 		require.NoError(t, err)
 
-		_, err = app.UseCases.Contract.PreparePointCheckoutContract(ctx, preparation, input)
+		_, err = app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
 		require.ErrorContains(t, err, "invalid hosted payment link return destination")
 		err = db.QueryRow(ctx, `SELECT
-		    (SELECT count(*) FROM bnpl.contracts WHERE decision_id=$1) +
-		    (SELECT count(*) FROM bnpl.installments WHERE decision_id=$1 AND contract_id IS NOT NULL)`,
-			decision).Scan(&count)
+		    (SELECT count(*) FROM bnpl.contracts WHERE point_checkout_session_id=$1) +
+		    (SELECT count(*) FROM bnpl.installments WHERE decision_id=(SELECT decision_id FROM bnpl.checkout_sessions WHERE id=$1) AND contract_id IS NOT NULL)`,
+			source.SessionID).Scan(&count)
 		require.NoError(t, err)
 		require.Zero(t, count, "late attempt failure must roll back the entire first commitment")
 
@@ -951,8 +831,12 @@ func assertPointDecisionAndContractSource(
 		require.NoError(t, err)
 	}
 
-	prepared, err := app.UseCases.Contract.PreparePointCheckoutContract(ctx, preparation, input)
+	result, err := app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
 	require.NoError(t, err)
+	require.Equal(t, model.ApprovedDecisionOutcome, result.Decision.Decision.Outcome, "%v", result.Decision.Decision.ReasonCodes)
+	require.NotNil(t, result.Prepared)
+	prepared := *result.Prepared
+	decision := result.Decision.Decision.ID
 	require.Equal(t, contractuc.CreateContractResultCreated, prepared.Result)
 	storedContract := prepared.Contract
 	require.NotNil(t, storedContract.PointCheckoutSessionID)
@@ -961,13 +845,31 @@ func assertPointDecisionAndContractSource(
 	require.Equal(t, model.PaymentPendingContractStatus, storedContract.Status)
 	require.Equal(t, offer.InitialPaymentRequired, prepared.PaymentRequired)
 	require.Equal(t, !offer.InitialPaymentRequired, prepared.PaymentAttempt.ID.IsZero())
-	replay, err := app.UseCases.Contract.PreparePointCheckoutContract(ctx, preparation, input)
+	repeated, err := app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
 	require.NoError(t, err)
+	require.NotNil(t, repeated.Prepared)
+	require.Equal(t, decisionuc.CreateResultAlreadyExists, repeated.Decision.Result)
+	replay := *repeated.Prepared
 	require.Equal(t, contractuc.CreateContractResultAlreadyExists, replay.Result)
 	require.Equal(t, storedContract.ID, replay.Contract.ID)
 	require.Equal(t, prepared.PaymentAttempt.ID, replay.PaymentAttempt.ID)
 	_, err = app.UseCases.Contract.SubmitPreparedCheckoutFulfillment(ctx, prepared)
 	require.ErrorContains(t, err, "point checkout financial admission is unavailable")
+
+	other, err := app.UseCases.CheckoutSession.PreparePointCheckout(
+		ctx,
+		model.MerchantPointPaymentLinkScope{
+			MerchantProfileID: source.MerchantProfileID, AcceptancePointID: source.AcceptancePointID, ExternalMerchantID: merchant,
+		},
+		source.PaymentLinkVersionID,
+		source.CustomerID,
+		uuid.New(),
+		amount,
+		offer.Currency,
+	)
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, "UPDATE bnpl.checkout_sessions SET decision_id=$1 WHERE id=$2", decision, other.SessionID)
+	require.ErrorContains(t, err, "fk_checkout_point_bound_decision")
 
 	var checkoutStatus string
 	err = db.QueryRow(ctx, "SELECT status FROM bnpl.checkout_sessions WHERE id=$1 AND contract_id=$2 AND confirmation_attempt_id IS NULL",

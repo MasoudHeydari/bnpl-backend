@@ -302,6 +302,13 @@ payment attempt; a merchant-funded plan does not. A failure rolls back the
 whole commitment. Repeating preparation for the same pending source does not
 create a second contract or attempt.
 
+The internal commitment entry point now resolves the real BNPL credit decision
+from the checkout generation and authenticated buyer. It passes only an
+approved or conditional decision to contract preparation; the caller cannot
+supply a Decision ID. A denied decision is returned without requesting
+financial readiness. Isolated checkout tests use synthetic Merchant/account
+state, but exercise the actual decision, offer, and contract writers.
+
 No public route invokes this command. It requires an authoritative readiness
 check for the exact point and channel, with no runtime implementation yet.
 Local preparation and a frozen quote are not authorization to dispatch
