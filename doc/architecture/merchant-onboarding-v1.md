@@ -196,6 +196,12 @@ test of this checker uses synthetic accepted agreements; the canonical
 schema still limits these agreement types to drafts. The checker does not
 issue, accept or activate either document.
 
+For initial signing, BNPL can now evaluate an independently reviewed Master
+grant and a distinct Annex grant tied to one exact point. A Cooperation
+grant, a grant for another point, or the Master grant itself cannot approve
+an Annex. This is an internal evaluator only; the existing administration
+and signing APIs still cannot issue or use these new grants.
+
 The existing Decision/Contract writer does
 not accept this as authority to originate purchase or settlement. The point
 checkout remains unavailable until BNPL implements authoritative V1

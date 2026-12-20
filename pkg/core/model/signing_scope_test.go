@@ -68,3 +68,89 @@ func TestSigningAuthorityExactScopedAgreement(t *testing.T) {
 	require.False(t, authority.CanSign(model.SubjectID(uuid.New()), exact, now))
 	require.False(t, authority.CanSign(subject, exact, end))
 }
+
+func TestPointSigningAuthorityRequiresExplicitMasterOrExactAnnexGrant(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
+	before := now.Add(-time.Hour)
+	submitter, reviewer, subject := model.SubjectID{1}, model.SubjectID{2}, model.SubjectID{3}
+	profile, siblingProfile := model.MerchantProfileID{4}, model.MerchantProfileID{5}
+	point, siblingPoint := model.MerchantAcceptancePointID{6}, model.MerchantAcceptancePointID{7}
+	master := model.Agreement{
+		ID: model.AgreementID{8}, MerchantProfileID: &profile,
+		AgreementType: model.MerchantMasterAgreementType, PartyType: model.MerchantAgreementPartyType,
+		RequiredAcceptanceCount: 2,
+	}
+	annex := master
+	annex.ID = model.AgreementID{9}
+	annex.AgreementType = model.AcceptancePointCommercialAnnexAgreementType
+	annex.AcceptancePointID, annex.MasterAgreementID = &point, &master.ID
+
+	digest := strings.Repeat("a", 64)
+	authority := model.SigningAuthority{
+		SubjectID: subject, PartyID: profile.UUID(), PartyType: model.MerchantAgreementPartyType,
+		Status: model.ApprovedSigningAuthorityStatus, ValidFrom: before,
+		SubmittedBy: &submitter, ValidatedBy: &submitter, ValidatedAt: &before, ReviewedBy: &reviewer, ReviewedAt: &before,
+		EvidenceSource: "synthetic", EvidenceReference: "test", EvidenceSHA256: digest,
+		EvidenceStorageKey: model.SigningAuthorityEvidenceKey(digest),
+	}
+	type pointScope struct {
+		Version           int                              `json:"version"`
+		AgreementType     model.AgreementType              `json:"agreement_type"`
+		MinimumSigners    int                              `json:"minimum_signers,omitempty"`
+		AcceptancePointID *model.MerchantAcceptancePointID `json:"acceptance_point_id,omitempty"`
+	}
+	masterScope := pointScope{Version: 1, AgreementType: master.AgreementType, MinimumSigners: 2}
+	annexScope := pointScope{Version: 1, AgreementType: annex.AgreementType, MinimumSigners: 2, AcceptancePointID: &point}
+
+	for _, tt := range []struct {
+		name  string
+		scope pointScope
+		doc   model.Agreement
+		want  bool
+	}{
+		{name: "separately approved Master", scope: masterScope, doc: master, want: true},
+		{name: "separately approved exact Annex", scope: annexScope, doc: annex, want: true},
+		{name: "Master grant cannot sign Annex", scope: masterScope, doc: annex},
+		{name: "Annex grant cannot sign Master", scope: annexScope, doc: master},
+		{name: "cooperation grant cannot sign Master", scope: pointScope{Version: 1, AgreementType: model.MerchantCooperationAgreementType}, doc: master},
+		{name: "no merchant-wide Annex grant", scope: pointScope{Version: 1, AgreementType: annex.AgreementType}, doc: annex},
+		{name: "sibling point is not covered", scope: annexScope, doc: replacePointSigningTarget(annex, &profile, &siblingPoint)},
+		{name: "other merchant is not covered", scope: annexScope, doc: replacePointSigningTarget(annex, &siblingProfile, &point)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			candidate := authority
+			raw, err := json.Marshal(tt.scope)
+			require.NoError(t, err)
+			candidate.Scope = raw
+			require.Equal(t, tt.want, candidate.CanSignPointAgreement(subject, tt.doc, now))
+			require.False(t, candidate.CanSign(subject, tt.doc, now), "the legacy writer must not sign V1 documents")
+			if tt.want {
+				_, err = candidate.EvaluatedScope()
+				require.Error(t, err, "the existing admin API must not submit V1 grants")
+				candidate.Status = model.RevokedSigningAuthorityStatus
+				require.False(t, candidate.CanSignPointAgreement(subject, tt.doc, now))
+			}
+		})
+	}
+
+	for _, raw := range []string{
+		`{"version":1,"agreement_type":"merchant_cooperation","acceptance_point_id":null}`,
+		`{"version":1,"agreement_type":"acceptance_point_commercial_annex","acceptance_point_id":"07000000-0000-0000-0000-000000000000","acceptance_point_id":"06000000-0000-0000-0000-000000000000"}`,
+	} {
+		var scope model.SigningScope
+		require.ErrorIs(t, json.Unmarshal([]byte(raw), &scope), model.ErrInvalidSigningAuthority)
+		authority.Scope = json.RawMessage(raw)
+		require.False(t, authority.CanSignPointAgreement(subject, annex, now))
+	}
+}
+
+func replacePointSigningTarget(
+	doc model.Agreement,
+	profile *model.MerchantProfileID,
+	point *model.MerchantAcceptancePointID,
+) model.Agreement {
+	doc.MerchantProfileID, doc.AcceptancePointID = profile, point
+	return doc
+}

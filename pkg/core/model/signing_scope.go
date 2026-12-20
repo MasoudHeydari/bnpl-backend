@@ -21,10 +21,31 @@ type SigningScope struct {
 	MinimumSigners int `json:"minimum_signers,omitempty"`
 }
 
+// Keep the internal point grant off the existing administration API schema.
+type signingScopeJSON SigningScope
+
+type pointSigningScopeJSON struct {
+	signingScopeJSON
+	AcceptancePointID *MerchantAcceptancePointID `json:"acceptance_point_id,omitempty"`
+}
+
 // UnmarshalJSON rejects unknown and duplicate scope properties rather than
 // silently broadening a legal grant when an unsupported restriction is sent.
 func (s *SigningScope) UnmarshalJSON(raw []byte) error {
-	type plain SigningScope
+	if err := checkSigningScopeKeys(raw, false); err != nil {
+		return err
+	}
+
+	var parsed signingScopeJSON
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return fmt.Errorf("%w: invalid scope field", ErrInvalidSigningAuthority)
+	}
+
+	*s = SigningScope(parsed)
+	return nil
+}
+
+func checkSigningScopeKeys(raw []byte, pointAllowed bool) error {
 	keys := json.NewDecoder(bytes.NewReader(raw))
 	opening, err := keys.Token()
 	if err != nil || opening != json.Delim('{') {
@@ -46,28 +67,32 @@ func (s *SigningScope) UnmarshalJSON(raw []byte) error {
 		switch key {
 		case "version", "agreement_type", "currency", "max_amount_minor", "minimum_signers":
 
+		case "acceptance_point_id":
+			if !pointAllowed {
+				return fmt.Errorf("%w: point scope is not supported on this path", ErrInvalidSigningAuthority)
+			}
+
 		default:
 			return fmt.Errorf("%w: unsupported scope key", ErrInvalidSigningAuthority)
 		}
 
 		seen[key] = true
-		if err := keys.Decode(new(json.RawMessage)); err != nil {
+		var value json.RawMessage
+		if err := keys.Decode(&value); err != nil {
 			return fmt.Errorf("%w: invalid scope value", ErrInvalidSigningAuthority)
+		}
+
+		if key == "acceptance_point_id" && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return fmt.Errorf("%w: an explicit point scope requires a point ID", ErrInvalidSigningAuthority)
 		}
 	}
 
-	var parsed plain
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return fmt.Errorf("%w: invalid scope field", ErrInvalidSigningAuthority)
-	}
-
-	*s = SigningScope(parsed)
 	return nil
 }
 
 // Validate checks the structure and exact permitted legal agreement kind.
 func (s SigningScope) Validate(party AgreementPartyType) error {
-	if s.Version != 1 || s.MinimumSigners < 0 || s.MinimumSigners > 20 {
+	if !s.validVersionAndThreshold() {
 		return fmt.Errorf("%w: unsupported scope version or signing threshold", ErrInvalidSigningAuthority)
 	}
 
@@ -107,6 +132,10 @@ func (a SigningAuthority) EvaluatedScope() (SigningScope, error) {
 	return scope, nil
 }
 
+func (s SigningScope) validVersionAndThreshold() bool {
+	return s.Version == 1 && s.MinimumSigners >= 0 && s.MinimumSigners <= 20
+}
+
 // HasVerifiedEvidence requires the recorded source, review and immutable
 // content-addressed reference to the exact supporting version.
 func (a SigningAuthority) HasVerifiedEvidence() bool {
@@ -137,8 +166,7 @@ func (a SigningAuthority) CanSign(subject SubjectID, agreement Agreement, at tim
 		matches = agreement.BusinessPartnerID != nil && a.CoversParty(agreement.PartyType, agreement.BusinessPartnerID.UUID())
 	}
 
-	if !matches || a.SubjectID != subject || !a.IsValidAt(at) || !a.HasVerifiedEvidence() ||
-		at.Before(*a.ReviewedAt) {
+	if !matches || !a.hasCurrentSigningProof(subject, at) {
 		return false
 	}
 
@@ -154,4 +182,41 @@ func (a SigningAuthority) CanSign(subject SubjectID, agreement Agreement, at tim
 	}
 
 	return agreement.GuaranteedLimitMinor == 0
+}
+
+// CanSignPointAgreement checks an explicitly approved Merchant Master or
+// exact-point Annex grant. An existing cooperation grant grants neither.
+// This does not open the issuance, authority submission, or acceptance path.
+func (a SigningAuthority) CanSignPointAgreement(subject SubjectID, agreement Agreement, at time.Time) bool {
+	if subject.IsZero() || agreement.ID.IsZero() || !agreement.AgreementType.IsMerchantOnboardingV1() ||
+		agreement.PartyType != MerchantAgreementPartyType || agreement.MerchantProfileID == nil ||
+		agreement.MerchantProfileID.IsZero() || agreement.BusinessPartnerID != nil ||
+		!a.CoversParty(MerchantAgreementPartyType, agreement.MerchantProfileID.UUID()) ||
+		!a.hasCurrentSigningProof(subject, at) || agreement.validateOnboardingScope() != nil ||
+		agreement.GuaranteedLimitMinor != 0 || agreement.RequiredAcceptanceCount < 1 {
+		return false
+	}
+
+	if err := checkSigningScopeKeys(a.Scope, true); err != nil {
+		return false
+	}
+
+	var scope pointSigningScopeJSON
+	err := json.Unmarshal(a.Scope, &scope)
+	if err != nil || !SigningScope(scope.signingScopeJSON).validVersionAndThreshold() || scope.AgreementType != agreement.AgreementType ||
+		scope.Currency != "" || scope.MaxAmountMinor != nil ||
+		agreement.RequiredAcceptanceCount < scope.MinimumSigners {
+		return false
+	}
+
+	if agreement.AgreementType == MerchantMasterAgreementType {
+		return scope.AcceptancePointID == nil
+	}
+
+	return scope.AcceptancePointID != nil && !scope.AcceptancePointID.IsZero() &&
+		*scope.AcceptancePointID == *agreement.AcceptancePointID
+}
+
+func (a SigningAuthority) hasCurrentSigningProof(subject SubjectID, at time.Time) bool {
+	return a.SubjectID == subject && a.IsValidAt(at) && a.HasVerifiedEvidence() && !at.Before(*a.ReviewedAt)
 }
