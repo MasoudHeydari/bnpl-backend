@@ -3,6 +3,8 @@ package model
 import (
 	"errors"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // ErrPointTermsConsentRequired rejects missing consent or a mismatched document.
@@ -26,6 +28,18 @@ type PointTermsConsentDraft struct {
 	AcceptancePointID MerchantAcceptancePointID
 	MasterAgreementID AgreementID
 	Actor             SubjectID
+	AcknowledgedAt    time.Time
+}
+
+// MerchantMasterConsent is the append-only acknowledgment of an issued
+// Merchant Master. It is not a formal signature and does not activate terms.
+type MerchantMasterConsent struct {
+	CommandID         uuid.UUID
+	Agreement         PointOfferAgreementFreeze
+	MerchantProfileID MerchantProfileID
+	Actor             SubjectID
+	Tenant            TenantID
+	Context           ContextID
 	AcknowledgedAt    time.Time
 }
 

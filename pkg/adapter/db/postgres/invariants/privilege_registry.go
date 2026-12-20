@@ -147,6 +147,14 @@ var privileges = []TablePrivilegePolicy{
 	},
 	{
 		Schema:        "bnpl",
+		Table:         "merchant_master_consents",
+		Migration:     PrivilegeMigration,
+		Description:   "Append-only acknowledgment of the exact issued Merchant Master.",
+		Operations:    []Operation{SelectOperation, InsertOperation},
+		UpdateColumns: []string{},
+	},
+	{
+		Schema:        "bnpl",
 		Table:         "agreement_acceptances",
 		Migration:     PrivilegeMigration,
 		Description:   "Append-only multi-signer acceptance evidence keyed by agreement and signer.",
@@ -333,9 +341,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:3e2816feb19fed83b6dbd5ca23ef8ebdfd2da9036fa127ada79e3a5649546661"
+const PrivilegeMigrationSHA256 = "sha256:8caa17c93944860f4f317dbbaf02dfd86e63845d3c7f7cdf500bc84bbe9228f4"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:3e2816feb19fed83b6dbd5ca23ef8ebdfd2da9036fa127ada79e3a5649546661"
+const PermissionHistoryMigrationSHA256 = "sha256:8caa17c93944860f4f317dbbaf02dfd86e63845d3c7f7cdf500bc84bbe9228f4"

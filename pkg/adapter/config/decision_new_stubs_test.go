@@ -395,6 +395,10 @@ func (s cfgStubAgreement) FindGoverningHead(context.Context, model.Agreement) (m
 	return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
 }
 
+func (s cfgStubAgreement) AppendMerchantMasterConsent(context.Context, model.MerchantMasterConsent) error {
+	return fmt.Errorf("stub: append merchant master consent not supported")
+}
+
 func (s cfgStubAgreement) GetGenerationByCommandID(context.Context, uuid.UUID) (model.Agreement, error) {
 	return model.Agreement{}, cerr.ResourceNotFound(fmt.Errorf("not found"))
 }

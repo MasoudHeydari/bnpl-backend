@@ -182,6 +182,34 @@ func TestMerchantMasterIssuanceOnlyForExactSealedDraft(t *testing.T) {
 	)
 	requireConstraint(t, err, "23514", "")
 	require.ErrorContains(t, err, "V1 agreements cannot use legacy signature acceptance")
+
+	insertConsent := func(profile model.MerchantProfileID, digest string) error {
+		_, err := f.runtime.Pool.Exec(
+			f.ctx,
+			`INSERT INTO merchant_master_consents (command_id,agreement_id,merchant_profile_id,template_id,
+			 template_version,document_sha256,actor_subject_id,actor_tenant_id,actor_context_id,acknowledged_at)
+			 VALUES (gen_random_uuid(),$1,$2,$3,1,$4,gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),now())`,
+			issued.ID, profile, templateID, digest,
+		)
+		return err
+	}
+	requireConstraint(t, insertConsent(another.ID, issued.DocumentSHA256), "23514", "")
+	requireConstraint(t, insertConsent(owner.ID, strings.Repeat("b", 64)), "23514", "")
+	require.NoError(t, insertConsent(owner.ID, issued.DocumentSHA256))
+	requireConstraint(t, insertConsent(owner.ID, issued.DocumentSHA256), "23505", "merchant_master_consents_agreement_id_key")
+
+	for _, statement := range []string{
+		"UPDATE merchant_master_consents SET document_sha256 = repeat('b',64)",
+		"DELETE FROM merchant_master_consents",
+		"TRUNCATE merchant_master_consents",
+	} {
+		_, err := f.runtime.Pool.Exec(f.ctx, statement)
+		requireConstraint(t, err, "42501", "")
+	}
+
+	_, err = f.runtime.Pool.Exec(f.ctx, "UPDATE agreements SET status = 'active' WHERE id = $1", master.ID)
+	requireConstraint(t, err, "23514", "")
+
 }
 
 func insertMasterIssuanceDraft(t *testing.T, f *securityFixture, owner model.MerchantProfile, seal bool) model.MerchantOnboardingDraftID {

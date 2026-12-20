@@ -301,6 +301,10 @@ type AgreementTxQueryer interface {
 		publishedBy model.SubjectID,
 	) (model.AgreementTemplateVersion, error)
 
+	// AppendMerchantMasterConsent records immutable V1 acknowledgment evidence.
+	// The caller must fence the Merchant and agreement in this transaction.
+	AppendMerchantMasterConsent(context.Context, model.MerchantMasterConsent) error
+
 	// GetGenerationByCommandID returns the durable draft for a generation command.
 	GetGenerationByCommandID(context.Context, uuid.UUID) (model.Agreement, error)
 

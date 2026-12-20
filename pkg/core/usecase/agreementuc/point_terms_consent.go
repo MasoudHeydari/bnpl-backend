@@ -11,9 +11,9 @@ import (
 )
 
 // PreparePointTermsConsentTx validates an explicit V1 acknowledgment under
-// the verified merchant-wide workspace. A future writer must persist consent
-// in this same transaction. The current formal signing API does not use it,
-// and this method never writes or activates an agreement.
+// the verified merchant-wide workspace. Any writer must persist consent in
+// this same transaction. The formal signing API does not use it, and this
+// method never writes or activates an agreement.
 func (a *MerchantAccess) PreparePointTermsConsentTx(
 	ctx context.Context,
 	tx repo.Tx,

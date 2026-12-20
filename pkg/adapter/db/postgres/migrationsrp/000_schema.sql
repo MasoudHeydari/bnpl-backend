@@ -2080,6 +2080,47 @@ CREATE CONSTRAINT TRIGGER check_agreement_handoff AFTER UPDATE ON agreements
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 EXECUTE FUNCTION bnpl.check_agreement_handoff();
 
+-- V1 merchant acknowledgment is independent of historical formal signing.
+CREATE TABLE merchant_master_consents (
+    command_id uuid PRIMARY KEY CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    agreement_id uuid NOT NULL UNIQUE REFERENCES agreements (id),
+    merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
+    template_id uuid NOT NULL,
+    template_version integer NOT NULL,
+    document_sha256 text NOT NULL CHECK (document_sha256 ~ '^[0-9a-f]{64}$'),
+    actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_tenant_id uuid NOT NULL CHECK (actor_tenant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    actor_context_id uuid NOT NULL CHECK (actor_context_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    acknowledged_at timestamptz NOT NULL,
+    FOREIGN KEY (template_id, template_version) REFERENCES agreement_template_versions (template_id, version)
+);
+
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_master_consent() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    issued bnpl.agreements%ROWTYPE;
+BEGIN
+    SELECT * INTO issued FROM bnpl.agreements WHERE id = NEW.agreement_id FOR SHARE;
+    IF NOT FOUND OR issued.agreement_type <> 'merchant_master'
+        OR issued.party_type <> 'merchant'
+        OR issued.merchant_profile_id IS DISTINCT FROM NEW.merchant_profile_id
+        OR issued.acceptance_point_id IS NOT NULL OR issued.master_agreement_id IS NOT NULL
+        OR issued.status <> 'pending_acceptance'
+        OR issued.governing_since IS NOT NULL OR issued.superseded_at IS NOT NULL
+        OR issued.document_storage_key = '' OR issued.document_content_type <> 'application/pdf'
+        OR issued.template_id <> NEW.template_id OR issued.template_version <> NEW.template_version
+        OR issued.document_sha256 <> NEW.document_sha256
+        OR NEW.acknowledged_at < issued.created_at
+        OR (issued.valid_from IS NOT NULL AND NEW.acknowledged_at < issued.valid_from)
+        OR (issued.valid_to IS NOT NULL AND NEW.acknowledged_at >= issued.valid_to)
+    THEN RAISE EXCEPTION 'consent requires the exact pending merchant master' USING ERRCODE = '23514'; END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_merchant_master_consent BEFORE INSERT ON merchant_master_consents
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_master_consent();
+
 -- Multi-signer acceptances: one row per authorized signer on an agreement.
 CREATE TABLE agreement_acceptances (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
@@ -6050,8 +6091,9 @@ GRANT UPDATE (
 ) ON bnpl.agreements TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.agreement_acceptances TO bnpl;
+GRANT SELECT, INSERT ON bnpl.merchant_master_consents TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record (), bnpl.guard_agreement_acceptance_insert () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record (), bnpl.guard_agreement_acceptance_insert (), bnpl.guard_merchant_master_consent () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_reference_versions TO bnpl;
 GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint, reference_version, reference_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;

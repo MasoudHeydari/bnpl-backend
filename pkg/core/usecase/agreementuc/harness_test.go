@@ -58,12 +58,13 @@ func conflict() error { return cerr.Conflict(errors.New("conflict")) }
 // ---- agreement repository ----
 
 type fakeAgreements struct {
-	mu          sync.Mutex
-	templates   map[model.AgreementTemplateID]model.AgreementTemplate
-	versions    []model.AgreementTemplateVersion
-	agreements  map[model.AgreementID]model.Agreement
-	acceptances []model.AgreementAcceptance
-	updatedDocs int
+	mu             sync.Mutex
+	templates      map[model.AgreementTemplateID]model.AgreementTemplate
+	versions       []model.AgreementTemplateVersion
+	agreements     map[model.AgreementID]model.Agreement
+	acceptances    []model.AgreementAcceptance
+	masterConsents []model.MerchantMasterConsent
+	updatedDocs    int
 }
 
 func newFakeAgreements() *fakeAgreements {
@@ -78,6 +79,19 @@ func (f *fakeAgreements) Conn(repo.Conn) repo.AgreementConnQueryer { return agre
 func (f *fakeAgreements) Tx(repo.Tx) repo.AgreementTxQueryer { return agreementQ{f} }
 
 type agreementQ struct{ s *fakeAgreements }
+
+func (q agreementQ) AppendMerchantMasterConsent(_ context.Context, consent model.MerchantMasterConsent) error {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+
+	for _, saved := range q.s.masterConsents {
+		if saved.Agreement.ID == consent.Agreement.ID {
+			return conflict()
+		}
+	}
+	q.s.masterConsents = append(q.s.masterConsents, consent)
+	return nil
+}
 
 func (q agreementQ) GetTemplateByID(_ context.Context, id model.AgreementTemplateID) (model.AgreementTemplate, error) {
 	template, ok := q.s.templates[id]

@@ -33,7 +33,7 @@ A new local point is pending readiness, even when Merchant reports ACTIVE.
 | 3. Point lifecycle | `pkg/core/usecase/merchantparticipationuc` and outlet lifecycle show local lifecycle patterns. An upstream channel status is a separate dimension; it cannot activate the point or clear a local suspension. Local suspension, return to readiness and termination are recorded as a scoped append-only history. Authorized command entry points, cross-service signals and activation are pending. |
 | 4. Commercial terms | The merchant commission, settlement and financing/channel eligibility consumers already use Policy Maker and versioned governing terms. The existing commission and settlement policy families can select an exact point assignment, without fallback, and an internal verifier checks accepted ranges and exact plan/channel approvals. Eligibility persistence and checkout wiring remain pending. |
 | 5. Onboarding draft | `merchantparticipationuc/submit.go` already implements workspace-scoped command receipts and open-request handling. A persisted private draft now uses the same workspace boundary and command receipts, with scoped channel selection and optimistic revisions. The versioned snapshot can be sealed immutably; public route and review lifecycle wiring are pending. Do not collect Merchant-owned data or invent provider fields. |
-| 6. Issuance and acceptance | The internal Master command reuses the immutable PDF and command receipt pipeline from `pkg/core/usecase/agreementuc/generate.go`, proving an exact sealed draft and current verified contracting person. It is not a public generation or acceptance route. `accept.go` and SQL retain Signing Authority for the existing agreement types and reject V1 on that path. Current V1 consent preparation does not persist consent. |
+| 6. Issuance and acceptance | The internal Master command reuses the immutable PDF and command receipt pipeline from `pkg/core/usecase/agreementuc/generate.go`, proving an exact sealed draft and current verified contracting person. It is not a public generation or acceptance route. `accept.go` and SQL retain Signing Authority for the existing agreement types and reject V1 on that path. Internal Master acknowledgment records the exact PDF, merchant, authenticated actor and command in an append-only receipt. It does not activate the agreement or expose public consent or Annex issuance. |
 | 7. Checkout without an Outlet | `merchantpaymentlinkuc/create.go` and `checkoutsessionuc/create_payment_link.go` carry Outlet through link identity, replay and session attribution; `merchantadmission/guard.go` rechecks at commitment. Add a distinct point attribution through offer and contract, preserving exact comparison and trusted workspace scope. Making Outlet nullable alone silently weakens composite FKs; use an explicit exclusive source constraint and scoped FKs instead. |
 | 8. Automatic activation | Internal readiness diagnostics separate Merchant and Acceptance Point blockers. A current-looking channel observation can establish continuity, not provider freshness or authority; local suspension still denies participation. Legal acceptance, workspace authority, Financial Core readiness and origination are explicitly unresolved. This diagnostic cannot activate a point or authorize a purchase. |
 | 9. Financial and historical compatibility | `merchantsettlementuc/activation.go` freezes origination terms and replay does not recompute them from current Merchant state. Add point attribution before that freeze without rewriting old obligations. The PostgreSQL regression proves that terminating a point does not interrupt an already dispatched POS payout for the same Merchant: reconciliation keeps the original Financial Core key, entitlement, identities, amount and frozen settlement policy. It does not assert settlement of new point sales. |
@@ -108,10 +108,13 @@ and Merchant Master. Recovery rejects a reserved artifact if either reference
 differs and never re-renders over that artifact. The new identifiers are
 omitted in legacy reservations, so their artifact fingerprints stay unchanged.
 
-This is an artifact integrity check, not authorization to issue or accept a
-Master or Annex. The new types remain draft-only until the accepted evidence
-contract can establish who acted, which immutable document they accepted and
-which Merchant and Acceptance Point they were authorized to represent.
+Artifact integrity is separate from authorization. The internal Master command
+can issue a PDF to pending acknowledgment. Only an explicit action in the
+owning Merchant-wide workspace records a V1 consent in an append-only receipt,
+with the exact template version, PDF digest, authenticated actor and time.
+The same command returns the original receipt; it does not edit the PDF, create
+formal signing evidence, or activate the Master. The Annex still remains
+draft-only.
 
 ## Point participation history
 

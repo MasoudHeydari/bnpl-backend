@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -132,4 +134,77 @@ func TestE2E_MerchantMasterIssuesStoredPDFWithoutConsent(t *testing.T) {
 	).Scan(&consents, &outlets, &governing)
 	require.NoError(t, err)
 	require.Zero(t, consents+outlets+governing)
+
+	var acknowledgments int
+	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.merchant_master_consents WHERE agreement_id=$1", issued.Agreement.ID).Scan(&acknowledgments)
+	require.NoError(t, err)
+	require.Zero(t, acknowledgments, "issuing an exact PDF must not imply consent")
+
+	access, err := agreementuc.NewMerchantAccess(agreements, app.Pool, app.Repos.MerchantProfile)
+	require.NoError(t, err)
+	acceptingActor := localFakeProviderActor(permission.AgreementsAcceptMerchant)
+	acceptingCtx := permission.WithAuthContext(base, acceptingActor)
+	merchantCtx := permission.WithMerchantWorkspace(acceptingCtx, permission.MerchantWorkspace{
+		MerchantID: merchant, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+	})
+	selectedCtx := permission.WithMerchantWorkspace(acceptingCtx, permission.MerchantWorkspace{
+		MerchantID: merchant, Scope: model.MerchantOutletScope{Kind: model.SelectedMerchantOutlets},
+	})
+	ack := model.PointTermsAcknowledgment{
+		Accepted: true, AgreementID: issued.Agreement.ID, TemplateID: tmpl.ID,
+		TemplateVersion: version.Version, DocumentSHA256: document.SHA256,
+	}
+	consentCommand := uuid.New()
+
+	_, err = access.RecordMerchantMasterConsent(selectedCtx, merchant, consentCommand, ack)
+	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+
+	unaccepted := ack
+	unaccepted.Accepted = false
+	_, err = access.RecordMerchantMasterConsent(merchantCtx, merchant, consentCommand, unaccepted)
+	require.True(t, cerr.IsCode(err, cerr.CodeInvalidArgument), "%v", err)
+
+	stale := ack
+	stale.DocumentSHA256 = strings.Repeat("a", 64)
+	_, err = access.RecordMerchantMasterConsent(merchantCtx, merchant, consentCommand, stale)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	type result struct {
+		receipt model.MerchantMasterConsent
+		err     error
+	}
+
+	got := make(chan result, 2)
+	for range 2 {
+		go func() {
+			r, e := access.RecordMerchantMasterConsent(merchantCtx, merchant, consentCommand, ack)
+			got <- result{r, e}
+		}()
+	}
+	first, second := <-got, <-got
+	require.NoError(t, first.err)
+	require.NoError(t, second.err)
+	require.Equal(t, first.receipt, second.receipt)
+	require.Equal(t, consentCommand, first.receipt.CommandID)
+	require.Equal(t, ack.DocumentSHA256, first.receipt.Agreement.DocumentSHA256)
+	require.Equal(t, acceptingActor.SubjectID, first.receipt.Actor)
+
+	otherActor := acceptingActor
+	otherActor.ContextID = model.ContextID(uuid.New())
+	differentContext := permission.WithAuthContext(merchantCtx, otherActor)
+	_, err = access.RecordMerchantMasterConsent(differentContext, merchant, consentCommand, ack)
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+	_, err = access.RecordMerchantMasterConsent(merchantCtx, merchant, consentCommand, stale)
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+	_, err = access.RecordMerchantMasterConsent(merchantCtx, merchant, uuid.New(), ack)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	var storedActor model.SubjectID
+	var storedDigest, status string
+	err = db.QueryRow(ctx, `SELECT c.actor_subject_id,c.document_sha256,a.status FROM bnpl.merchant_master_consents c
+		JOIN bnpl.agreements a ON a.id=c.agreement_id WHERE c.command_id=$1`, consentCommand).Scan(&storedActor, &storedDigest, &status)
+	require.NoError(t, err)
+	require.Equal(t, acceptingActor.SubjectID, storedActor)
+	require.Equal(t, document.SHA256, storedDigest)
+	require.Equal(t, string(model.PendingAcceptanceAgreementStatus), status)
 }

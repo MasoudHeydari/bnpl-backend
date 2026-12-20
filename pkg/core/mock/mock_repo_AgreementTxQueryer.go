@@ -41,6 +41,63 @@ func (_m *AgreementTxQueryer) EXPECT() *AgreementTxQueryer_Expecter {
 	return &AgreementTxQueryer_Expecter{mock: &_m.Mock}
 }
 
+// AppendMerchantMasterConsent provides a mock function for the type AgreementTxQueryer
+func (_mock *AgreementTxQueryer) AppendMerchantMasterConsent(context1 context.Context, merchantMasterConsent model.MerchantMasterConsent) error {
+	ret := _mock.Called(context1, merchantMasterConsent)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AppendMerchantMasterConsent")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantMasterConsent) error); ok {
+		r0 = returnFunc(context1, merchantMasterConsent)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// AgreementTxQueryer_AppendMerchantMasterConsent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AppendMerchantMasterConsent'
+type AgreementTxQueryer_AppendMerchantMasterConsent_Call struct {
+	*mock.Call
+}
+
+// AppendMerchantMasterConsent is a helper method to define mock.On call
+//   - context1 context.Context
+//   - merchantMasterConsent model.MerchantMasterConsent
+func (_e *AgreementTxQueryer_Expecter) AppendMerchantMasterConsent(context1 any, merchantMasterConsent any) *AgreementTxQueryer_AppendMerchantMasterConsent_Call {
+	return &AgreementTxQueryer_AppendMerchantMasterConsent_Call{Call: _e.mock.On("AppendMerchantMasterConsent", context1, merchantMasterConsent)}
+}
+
+func (_c *AgreementTxQueryer_AppendMerchantMasterConsent_Call) Run(run func(context1 context.Context, merchantMasterConsent model.MerchantMasterConsent)) *AgreementTxQueryer_AppendMerchantMasterConsent_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantMasterConsent
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantMasterConsent)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *AgreementTxQueryer_AppendMerchantMasterConsent_Call) Return(err error) *AgreementTxQueryer_AppendMerchantMasterConsent_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *AgreementTxQueryer_AppendMerchantMasterConsent_Call) RunAndReturn(run func(context1 context.Context, merchantMasterConsent model.MerchantMasterConsent) error) *AgreementTxQueryer_AppendMerchantMasterConsent_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Create provides a mock function for the type AgreementTxQueryer
 func (_mock *AgreementTxQueryer) Create(ctx context.Context, params repo.CreateAgreementParams) (model.Agreement, error) {
 	ret := _mock.Called(ctx, params)

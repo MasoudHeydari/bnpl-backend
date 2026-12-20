@@ -16,8 +16,8 @@ import (
 // The merchant identity always comes from trusted authentication. An agreement
 // that belongs to another merchant, or that was never offered to the merchant
 // (draft), is reported as not found so merchants can never probe each other's
-// agreements. Acceptance still requires an approved SigningAuthority; this
-// type only adds the ownership scope in front of it.
+// agreements. Formal acceptance uses the approved SigningAuthority flow.
+// V1 Master acknowledgment records separate evidence and does not sign.
 type MerchantAccess struct {
 	uc              *UseCase
 	pool            repo.Pool
