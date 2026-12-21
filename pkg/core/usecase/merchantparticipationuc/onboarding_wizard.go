@@ -16,9 +16,18 @@ import (
 // OnboardingWizardReader is the single read model for resumable point-based
 // onboarding. It does not alter the Outlet-based participation status.
 type OnboardingWizardReader struct {
-	pool repo.Pool
-	clk  clock.Clock
-	read func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time) (repo.OnboardingWizardSnapshot, error)
+	pool    repo.Pool
+	clk     clock.Clock
+	read    func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time) (repo.OnboardingWizardSnapshot, error)
+	preview func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error
+}
+
+// UsePreviewIssuanceEvaluator binds the same publication policy used by Point
+// Payment Link issuance. A missing evaluator fails closed.
+func (u *OnboardingWizardReader) UsePreviewIssuanceEvaluator(
+	preview func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error,
+) {
+	u.preview = preview
 }
 
 func NewOnboardingWizardReader(
@@ -36,17 +45,20 @@ func NewOnboardingWizardReader(
 }
 
 type OnboardingWizardStatus struct {
-	CurrentStage             string                        `json:"current_stage"`
-	CompletedStages          []string                      `json:"completed_stages"`
-	Draft                    *repo.OnboardingWizardDraft   `json:"draft"`
-	Profile                  *repo.OnboardingWizardProfile `json:"merchant_profile"`
-	Master                   *OnboardingWizardDocument     `json:"master_agreement"`
-	Points                   []OnboardingWizardPoint       `json:"acceptance_points"`
-	Readiness                OnboardingWizardReadiness     `json:"readiness"`
-	Blockers                 []StatusBlocker               `json:"blockers"`
-	NextActions              []string                      `json:"next_actions"`
-	AgreementDocumentsAccess string                        `json:"agreement_documents_access" enums:"available,restricted"`
-	CanIssuePaymentLink      bool                          `json:"can_issue_payment_link"`
+	CurrentStage               string                        `json:"current_stage"`
+	CompletedStages            []string                      `json:"completed_stages"`
+	Draft                      *repo.OnboardingWizardDraft   `json:"draft"`
+	Profile                    *repo.OnboardingWizardProfile `json:"merchant_profile"`
+	Master                     *OnboardingWizardDocument     `json:"master_agreement"`
+	Points                     []OnboardingWizardPoint       `json:"acceptance_points"`
+	Readiness                  OnboardingWizardReadiness     `json:"readiness"`
+	Blockers                   []StatusBlocker               `json:"blockers"`
+	NextActions                []string                      `json:"next_actions"`
+	AgreementDocumentsAccess   string                        `json:"agreement_documents_access" enums:"available,restricted"`
+	CanIssuePaymentLink        bool                          `json:"can_issue_payment_link"`
+	CanIssuePreviewPaymentLink bool                          `json:"can_issue_preview_payment_link"`
+	PurchaseAvailable          bool                          `json:"purchase_available"`
+	NewCommitmentAllowed       bool                          `json:"new_commitment_allowed"`
 }
 
 type OnboardingWizardDocument struct {
@@ -99,6 +111,7 @@ func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthCo
 	}
 
 	out := projectOnboardingWizard(facts, at)
+	u.applyPreviewIssuanceCapability(ctx, auth, &out)
 	out.AgreementDocumentsAccess = "available"
 	if out.CurrentStage == "point_activation_pending" && !auth.HasAnyPermission(permission.MerchantParticipationsSubmitMerchant) {
 		out.NextActions = []string{}
@@ -293,6 +306,8 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 	out.complete("annex_effective")
 	if point.Status == model.ActiveAcceptancePointStatus {
 		out.complete("point_activated")
+		out.PurchaseAvailable = false
+		out.NewCommitmentAllowed = false
 		out.stopAt("payment_link_pending", string(merchantadmission.PointReadinessOriginationClosed), "")
 		return
 	}
@@ -339,4 +354,45 @@ func wizardMerchantFromAuth(
 	}
 
 	return merchant, nil
+}
+
+func (u *OnboardingWizardReader) applyPreviewIssuanceCapability(
+	ctx context.Context,
+	auth permission.AuthContext,
+	out *OnboardingWizardStatus,
+) {
+	out.CanIssuePaymentLink = false
+	out.CanIssuePreviewPaymentLink = false
+	out.PurchaseAvailable = false
+	out.NewCommitmentAllowed = false
+
+	if out.CurrentStage != "payment_link_pending" {
+		return
+	}
+
+	if u.preview == nil {
+		out.addBlocker("PREVIEW_PAYMENT_LINK_UNAVAILABLE")
+		return
+	}
+
+	var selected *OnboardingWizardPoint
+	for i := range out.Points {
+		if out.Points[i].Selected {
+			selected = &out.Points[i]
+			break
+		}
+	}
+
+	if selected == nil || selected.Status != model.ActiveAcceptancePointStatus || selected.LifecycleRevision <= 0 {
+		out.addBlocker("PREVIEW_PAYMENT_LINK_UNAVAILABLE")
+		return
+	}
+
+	if err := u.preview(ctx, auth, selected.ID, selected.LifecycleRevision); err != nil {
+		out.addBlocker("PREVIEW_PAYMENT_LINK_UNAVAILABLE")
+		return
+	}
+
+	out.CanIssuePreviewPaymentLink = true
+	out.NextActions = []string{"issue_preview_payment_link"}
 }

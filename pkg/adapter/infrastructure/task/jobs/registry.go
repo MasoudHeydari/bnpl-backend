@@ -136,7 +136,7 @@ func (r Registry) Resolve(handler string) (coretask.Job, error) {
 		return installmentjob.Expiry(r.logger, r.installmentlifecycleuc), nil
 
 	case "contract_payment_pending_expiry":
-		return contractjob.PaymentPendingExpiry(r.logger, r.contractuc), nil
+		return contractjob.PaymentPendingExpiry(r.logger, r.contractuc, r.checkoutsessionuc), nil
 
 	case "checkout_session_expiry":
 		return checkoutsessionjob.Expiry(r.logger, r.checkoutsessionuc), nil

@@ -705,6 +705,7 @@ var mutableE2ETables = []string{
 	"decisions",
 	"default_episode_triggers",
 	"default_episodes",
+	"financial_command_executions",
 	"installment_charges",
 	"installments",
 	"integration_inbox",

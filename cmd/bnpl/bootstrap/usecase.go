@@ -8,6 +8,7 @@ import (
 	"github.com/parstis/bnpl-backend/internal/buildprofile"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
@@ -431,7 +432,14 @@ func (a *App) NewUseCases() (UseCases, error) {
 			return UseCases{}, fmt.Errorf("%s: configured point settlement provider requires the official Financial Core client", op)
 		}
 
-		pointSettlementLifecycle, err = merchantsettlementuc.NewPointLifecycle(a.Pool, commandreceiptrp.New(), client, code)
+		pointSettlementLifecycle, err = merchantsettlementuc.NewPointLifecycle(
+			a.Pool,
+			commandreceiptrp.New(),
+			financialcommandexecutionrp.New(),
+			a.Infrastructure.Clock,
+			client,
+			code,
+		)
 		if err != nil {
 			return UseCases{}, fmt.Errorf("%s: configure point settlement: %w", op, err)
 		}
@@ -594,6 +602,8 @@ func (a *App) NewUseCases() (UseCases, error) {
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize contract use case: %w", op, err)
 	}
+
+	contractUseCase.UseFinancialCommandExecutions(financialcommandexecutionrp.New())
 
 	customerPhoneBox, err := a.Config.Usecases.CheckoutSession.NewCustomerPhoneBox()
 	if err != nil {

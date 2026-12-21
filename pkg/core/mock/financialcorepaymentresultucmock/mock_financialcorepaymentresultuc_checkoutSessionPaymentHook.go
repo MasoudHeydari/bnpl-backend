@@ -246,3 +246,72 @@ func (_c *CheckoutSessionPaymentHook_ApplyPaymentSucceeded_Call) RunAndReturn(ru
 	_c.Call.Return(run)
 	return _c
 }
+
+// ApplyPointUpfrontPaymentTerminalFailure provides a mock function for the type CheckoutSessionPaymentHook
+func (_mock *CheckoutSessionPaymentHook) ApplyPointUpfrontPaymentTerminalFailure(ctx context.Context, tx repo.Tx, contractID model.ContractID, now time.Time) error {
+	ret := _mock.Called(ctx, tx, contractID, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ApplyPointUpfrontPaymentTerminalFailure")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, model.ContractID, time.Time) error); ok {
+		r0 = returnFunc(ctx, tx, contractID, now)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ApplyPointUpfrontPaymentTerminalFailure'
+type CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call struct {
+	*mock.Call
+}
+
+// ApplyPointUpfrontPaymentTerminalFailure is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tx repo.Tx
+//   - contractID model.ContractID
+//   - now time.Time
+func (_e *CheckoutSessionPaymentHook_Expecter) ApplyPointUpfrontPaymentTerminalFailure(ctx any, tx any, contractID any, now any) *CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call {
+	return &CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call{Call: _e.mock.On("ApplyPointUpfrontPaymentTerminalFailure", ctx, tx, contractID, now)}
+}
+
+func (_c *CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call) Run(run func(ctx context.Context, tx repo.Tx, contractID model.ContractID, now time.Time)) *CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 repo.Tx
+		if args[1] != nil {
+			arg1 = args[1].(repo.Tx)
+		}
+		var arg2 model.ContractID
+		if args[2] != nil {
+			arg2 = args[2].(model.ContractID)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call) Return(err error) *CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call) RunAndReturn(run func(ctx context.Context, tx repo.Tx, contractID model.ContractID, now time.Time) error) *CheckoutSessionPaymentHook_ApplyPointUpfrontPaymentTerminalFailure_Call {
+	_c.Call.Return(run)
+	return _c
+}

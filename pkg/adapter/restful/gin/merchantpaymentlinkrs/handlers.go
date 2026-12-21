@@ -3,6 +3,7 @@ package merchantpaymentlinkrs
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -182,9 +183,21 @@ func (rs *resource) List(c *gin.Context) {
 		return
 	}
 
+	var pointID *model.MerchantAcceptancePointID
+	if raw := strings.TrimSpace(c.Query("point_id")); raw != "" {
+		parsed, parseErr := model.ParseMerchantAcceptancePointID(raw)
+		if parseErr != nil {
+			serdser.SerErr(c, cerr.InvalidArgument(fmt.Errorf("invalid point_id: %w", parseErr)))
+			return
+		}
+
+		pointID = &parsed
+	}
+
 	output, err := rs.paymentLink.List(c.Request.Context(), merchantpaymentlinkuc.ListInput{
 		ExternalMerchantID: workspace.MerchantID,
 		OutletScope:        workspace.Scope,
+		PointID:            pointID,
 	})
 	if err != nil {
 		serdser.SerErr(c, err)
@@ -366,6 +379,9 @@ func (rs *resource) Rotate(c *gin.Context) {
 		serdser.SuccessCodeMerchantPaymentLinkRotated,
 		serdser.SuccessMessageMerchantPaymentLinkRotated,
 		rotateResponse{
+			PreviewOnly:        output.PreviewOnly,
+			PointID:            output.PointID,
+			ActivationRevision: output.ActivationRevision,
 			LinkID:             output.LinkID,
 			RootLinkID:         output.RootLinkID,
 			ExternalMerchantID: output.ExternalMerchantID,

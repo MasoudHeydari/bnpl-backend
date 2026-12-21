@@ -317,6 +317,27 @@ WHERE financial_payment_intent_id = $1
 	)
 }
 
+// LockAllByContractID locks every payment attempt for a contract in id order.
+func LockAllByContractID[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	contractID model.ContractID,
+) ([]model.PaymentAttempt, error) {
+	const query = `SELECT` + paymentAttemptColumns + `
+FROM payment_attempts
+WHERE contract_id = $1
+ORDER BY id
+FOR UPDATE`
+
+	return postgres.QueryAll[model.PaymentAttempt](
+		ctx,
+		q,
+		"lock payment attempts by contract id",
+		query,
+		contractID,
+	)
+}
+
 // GetByContractIDAndPurpose returns the payment attempt for a contract purpose.
 func GetByContractIDAndPurpose[Q postgres.Queryer](
 	ctx context.Context,

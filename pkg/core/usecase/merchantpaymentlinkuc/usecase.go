@@ -145,6 +145,7 @@ type UseCase struct {
 	rateLimitEnforcing bool
 	random             io.Reader
 	cfg                Config
+	pointIssuance      PointLinkIssuanceSources
 }
 
 // New constructs a merchant payment-link use case.

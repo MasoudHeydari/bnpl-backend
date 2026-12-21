@@ -50,6 +50,10 @@ func (q fakeProfileTx) GetByMerchantID(
 	return profile, nil
 }
 
+func (q fakeProfileTx) LockByMerchantID(ctx context.Context, merchantID model.ExternalMerchantID) (model.MerchantProfile, error) {
+	return q.GetByMerchantID(ctx, merchantID)
+}
+
 func (q fakeProfileTx) LockByID(_ context.Context, id model.MerchantProfileID) (model.MerchantProfile, error) {
 	q.parent.mu.Lock()
 	defer q.parent.mu.Unlock()
@@ -116,6 +120,7 @@ type fakeLinks struct {
 	staleOutletProjection bool
 	mu                    sync.Mutex
 	links                 []model.MerchantPaymentLink
+	pointLinks            []model.ManagedMerchantPaymentLink
 	deliveries            []model.MerchantPaymentLinkIssuanceDelivery
 }
 
@@ -193,6 +198,278 @@ func (f *fakeLinks) ListByMerchant(
 	}
 
 	return out, nil
+}
+
+func managedFromOutlet(link model.MerchantPaymentLink) model.ManagedMerchantPaymentLink {
+	outletID := link.MerchantOutletID
+	externalOutletID := link.ExternalOutletID
+	return model.ManagedMerchantPaymentLink{
+		ID: link.ID, RootLinkID: link.RootLinkID, PreviousLinkID: link.PreviousLinkID,
+		MerchantProfileID: link.MerchantProfileID, MerchantOutletID: &outletID,
+		ExternalMerchantID: link.ExternalMerchantID, ExternalOutletID: &externalOutletID,
+		PurchaseChannel: link.PurchaseChannel, Version: link.Version, Status: link.Status,
+		ValidFrom: link.ValidFrom, ValidUntil: link.ValidUntil, CreatedAt: link.CreatedAt, UpdatedAt: link.UpdatedAt,
+	}
+}
+
+func (f *fakeLinks) GetManagedByID(ctx context.Context, id model.MerchantPaymentLinkID) (model.ManagedMerchantPaymentLink, error) {
+	f.mu.Lock()
+	for _, link := range f.pointLinks {
+		if link.ID == id {
+			f.mu.Unlock()
+			return link, nil
+		}
+	}
+
+	f.mu.Unlock()
+
+	link, err := f.GetByID(ctx, id)
+	if err != nil {
+		return model.ManagedMerchantPaymentLink{}, err
+	}
+
+	return managedFromOutlet(link), nil
+}
+
+func (f *fakeLinks) LockManagedByID(ctx context.Context, id model.MerchantPaymentLinkID) (model.ManagedMerchantPaymentLink, error) {
+	return f.GetManagedByID(ctx, id)
+}
+
+func (f *fakeLinks) ListManagedByMerchant(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	scope model.MerchantOutletScope,
+	pointID *model.MerchantAcceptancePointID,
+) ([]model.ManagedMerchantPaymentLink, error) {
+	out := make([]model.ManagedMerchantPaymentLink, 0)
+	if pointID == nil {
+		links, err := f.ListByMerchant(ctx, merchantID, scope)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, link := range links {
+			out = append(out, managedFromOutlet(link))
+		}
+	}
+
+	if scope.IsAllOutlets() {
+		f.mu.Lock()
+		for _, link := range f.pointLinks {
+			if link.ExternalMerchantID != merchantID {
+				continue
+			}
+
+			if link.Status != model.ActiveMerchantPaymentLinkStatus && link.Status != model.RetiringMerchantPaymentLinkStatus {
+				continue
+			}
+
+			if pointID != nil && (link.MerchantAcceptancePointID == nil || *link.MerchantAcceptancePointID != *pointID) {
+				continue
+			}
+
+			out = append(out, link)
+		}
+
+		f.mu.Unlock()
+	}
+
+	return out, nil
+}
+
+func (f *fakeLinks) ListManagedHistoryByRoot(
+	ctx context.Context,
+	rootID model.MerchantPaymentLinkID,
+) ([]model.ManagedMerchantPaymentLink, error) {
+	f.mu.Lock()
+	pointHistory := make([]model.ManagedMerchantPaymentLink, 0)
+	for _, link := range f.pointLinks {
+		if link.RootLinkID == rootID {
+			pointHistory = append(pointHistory, link)
+		}
+	}
+
+	f.mu.Unlock()
+
+	if len(pointHistory) > 0 {
+		return pointHistory, nil
+	}
+
+	links, err := f.ListHistoryByRoot(ctx, rootID)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]model.ManagedMerchantPaymentLink, 0, len(links))
+	for _, link := range links {
+		out = append(out, managedFromOutlet(link))
+	}
+
+	return out, nil
+}
+
+func (f *fakeLinks) CreatePointRoot(
+	context.Context,
+	model.MerchantPointPaymentLinkScope,
+	model.MerchantPaymentLinkID,
+	string,
+	time.Time,
+) (model.MerchantPointPaymentLink, error) {
+	return model.MerchantPointPaymentLink{}, notFound()
+}
+
+func (f *fakeLinks) InsertPointSuccessor(
+	context.Context,
+	model.MerchantPointPaymentLinkScope,
+	model.MerchantPointPaymentLink,
+	model.MerchantPaymentLinkID,
+	string,
+	time.Time,
+) (model.MerchantPointPaymentLink, error) {
+	return model.MerchantPointPaymentLink{}, notFound()
+}
+
+func (f *fakeLinks) pointVersion(scope model.MerchantPointPaymentLinkScope, id model.MerchantPaymentLinkID) (int, model.ManagedMerchantPaymentLink, error) {
+	for i, link := range f.pointLinks {
+		if link.ID != id && link.RootLinkID != id {
+			continue
+		}
+
+		if link.MerchantProfileID != scope.MerchantProfileID || link.ExternalMerchantID != scope.ExternalMerchantID ||
+			link.MerchantAcceptancePointID == nil || *link.MerchantAcceptancePointID != scope.AcceptancePointID {
+			return 0, model.ManagedMerchantPaymentLink{}, notFound()
+		}
+
+		return i, link, nil
+	}
+
+	return 0, model.ManagedMerchantPaymentLink{}, notFound()
+}
+
+func (f *fakeLinks) LockPointVersion(
+	_ context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	id model.MerchantPaymentLinkID,
+) (model.MerchantPointPaymentLink, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	_, link, err := f.pointVersion(scope, id)
+	if err != nil {
+		return model.MerchantPointPaymentLink{}, err
+	}
+
+	return model.MerchantPointPaymentLink{
+		ID: link.ID, RootLinkID: link.RootLinkID, Version: link.Version, Status: link.Status, ValidUntil: link.ValidUntil,
+	}, nil
+}
+
+func (f *fakeLinks) LockPointLiveVersions(
+	_ context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	rootID model.MerchantPaymentLinkID,
+) ([]model.MerchantPointPaymentLink, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	out := make([]model.MerchantPointPaymentLink, 0)
+	for _, link := range f.pointLinks {
+		if link.RootLinkID != rootID {
+			continue
+		}
+
+		if link.MerchantProfileID != scope.MerchantProfileID || link.MerchantAcceptancePointID == nil ||
+			*link.MerchantAcceptancePointID != scope.AcceptancePointID {
+			continue
+		}
+
+		if link.Status != model.ActiveMerchantPaymentLinkStatus && link.Status != model.RetiringMerchantPaymentLinkStatus {
+			continue
+		}
+
+		out = append(out, model.MerchantPointPaymentLink{
+			ID: link.ID, RootLinkID: link.RootLinkID, Version: link.Version, Status: link.Status, ValidUntil: link.ValidUntil,
+		})
+	}
+
+	return out, nil
+}
+
+func (f *fakeLinks) TransitionPointVersion(
+	_ context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	id model.MerchantPaymentLinkID,
+	from model.MerchantPaymentLinkStatus,
+	to model.MerchantPaymentLinkStatus,
+	validUntil *time.Time,
+	now time.Time,
+) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	i, link, err := f.pointVersion(scope, id)
+	if err != nil {
+		return err
+	}
+
+	if link.Status != from {
+		return notFound()
+	}
+
+	link.Status = to
+	link.ValidUntil = validUntil
+	link.UpdatedAt = now
+	f.pointLinks[i] = link
+	return nil
+}
+
+func (f *fakeLinks) RevokePointRoot(
+	_ context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	rootID model.MerchantPaymentLinkID,
+	now time.Time,
+) ([]model.MerchantPaymentLinkID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	revoked := make([]model.MerchantPaymentLinkID, 0)
+	found := false
+	for i, link := range f.pointLinks {
+		if link.RootLinkID != rootID {
+			continue
+		}
+
+		if link.MerchantProfileID != scope.MerchantProfileID || link.ExternalMerchantID != scope.ExternalMerchantID ||
+			link.MerchantAcceptancePointID == nil || *link.MerchantAcceptancePointID != scope.AcceptancePointID {
+			return nil, notFound()
+		}
+
+		found = true
+		switch link.Status {
+		case model.ActiveMerchantPaymentLinkStatus, model.RetiringMerchantPaymentLinkStatus:
+			link.Status = model.RevokedMerchantPaymentLinkStatus
+			link.UpdatedAt = now
+			f.pointLinks[i] = link
+			revoked = append(revoked, link.ID)
+
+		case model.RevokedMerchantPaymentLinkStatus:
+			revoked = append(revoked, link.ID)
+		}
+	}
+
+	if !found {
+		return nil, notFound()
+	}
+
+	return revoked, nil
+}
+
+func (f *fakeLinks) ClaimDuePointRetiring(
+	context.Context,
+	time.Time,
+	int,
+) ([]model.ManagedMerchantPaymentLink, error) {
+	return []model.ManagedMerchantPaymentLink{}, nil
 }
 
 func (f *fakeLinks) ListHistoryByRoot(

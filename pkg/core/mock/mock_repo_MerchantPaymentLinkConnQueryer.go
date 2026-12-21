@@ -380,6 +380,72 @@ func (_c *MerchantPaymentLinkConnQueryer_GetIssuanceDeliveryByRootIdempotencyKey
 	return _c
 }
 
+// GetManagedByID provides a mock function for the type MerchantPaymentLinkConnQueryer
+func (_mock *MerchantPaymentLinkConnQueryer) GetManagedByID(ctx context.Context, id model.MerchantPaymentLinkID) (model.ManagedMerchantPaymentLink, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetManagedByID")
+	}
+
+	var r0 model.ManagedMerchantPaymentLink
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantPaymentLinkID) (model.ManagedMerchantPaymentLink, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantPaymentLinkID) model.ManagedMerchantPaymentLink); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Get(0).(model.ManagedMerchantPaymentLink)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantPaymentLinkID) error); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantPaymentLinkConnQueryer_GetManagedByID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetManagedByID'
+type MerchantPaymentLinkConnQueryer_GetManagedByID_Call struct {
+	*mock.Call
+}
+
+// GetManagedByID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id model.MerchantPaymentLinkID
+func (_e *MerchantPaymentLinkConnQueryer_Expecter) GetManagedByID(ctx any, id any) *MerchantPaymentLinkConnQueryer_GetManagedByID_Call {
+	return &MerchantPaymentLinkConnQueryer_GetManagedByID_Call{Call: _e.mock.On("GetManagedByID", ctx, id)}
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_GetManagedByID_Call) Run(run func(ctx context.Context, id model.MerchantPaymentLinkID)) *MerchantPaymentLinkConnQueryer_GetManagedByID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantPaymentLinkID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantPaymentLinkID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_GetManagedByID_Call) Return(managedMerchantPaymentLink model.ManagedMerchantPaymentLink, err error) *MerchantPaymentLinkConnQueryer_GetManagedByID_Call {
+	_c.Call.Return(managedMerchantPaymentLink, err)
+	return _c
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_GetManagedByID_Call) RunAndReturn(run func(ctx context.Context, id model.MerchantPaymentLinkID) (model.ManagedMerchantPaymentLink, error)) *MerchantPaymentLinkConnQueryer_GetManagedByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListByMerchant provides a mock function for the type MerchantPaymentLinkConnQueryer
 func (_mock *MerchantPaymentLinkConnQueryer) ListByMerchant(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope) ([]model.MerchantPaymentLink, error) {
 	ret := _mock.Called(ctx, merchantID, scope)
@@ -518,6 +584,154 @@ func (_c *MerchantPaymentLinkConnQueryer_ListHistoryByRoot_Call) Return(merchant
 }
 
 func (_c *MerchantPaymentLinkConnQueryer_ListHistoryByRoot_Call) RunAndReturn(run func(ctx context.Context, rootID model.MerchantPaymentLinkID) ([]model.MerchantPaymentLink, error)) *MerchantPaymentLinkConnQueryer_ListHistoryByRoot_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListManagedByMerchant provides a mock function for the type MerchantPaymentLinkConnQueryer
+func (_mock *MerchantPaymentLinkConnQueryer) ListManagedByMerchant(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope, pointID *model.MerchantAcceptancePointID) ([]model.ManagedMerchantPaymentLink, error) {
+	ret := _mock.Called(ctx, merchantID, scope, pointID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListManagedByMerchant")
+	}
+
+	var r0 []model.ManagedMerchantPaymentLink
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, *model.MerchantAcceptancePointID) ([]model.ManagedMerchantPaymentLink, error)); ok {
+		return returnFunc(ctx, merchantID, scope, pointID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, *model.MerchantAcceptancePointID) []model.ManagedMerchantPaymentLink); ok {
+		r0 = returnFunc(ctx, merchantID, scope, pointID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.ManagedMerchantPaymentLink)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ExternalMerchantID, model.MerchantOutletScope, *model.MerchantAcceptancePointID) error); ok {
+		r1 = returnFunc(ctx, merchantID, scope, pointID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListManagedByMerchant'
+type MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call struct {
+	*mock.Call
+}
+
+// ListManagedByMerchant is a helper method to define mock.On call
+//   - ctx context.Context
+//   - merchantID model.ExternalMerchantID
+//   - scope model.MerchantOutletScope
+//   - pointID *model.MerchantAcceptancePointID
+func (_e *MerchantPaymentLinkConnQueryer_Expecter) ListManagedByMerchant(ctx any, merchantID any, scope any, pointID any) *MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call {
+	return &MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call{Call: _e.mock.On("ListManagedByMerchant", ctx, merchantID, scope, pointID)}
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call) Run(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope, pointID *model.MerchantAcceptancePointID)) *MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ExternalMerchantID
+		if args[1] != nil {
+			arg1 = args[1].(model.ExternalMerchantID)
+		}
+		var arg2 model.MerchantOutletScope
+		if args[2] != nil {
+			arg2 = args[2].(model.MerchantOutletScope)
+		}
+		var arg3 *model.MerchantAcceptancePointID
+		if args[3] != nil {
+			arg3 = args[3].(*model.MerchantAcceptancePointID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call) Return(managedMerchantPaymentLinks []model.ManagedMerchantPaymentLink, err error) *MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call {
+	_c.Call.Return(managedMerchantPaymentLinks, err)
+	return _c
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call) RunAndReturn(run func(ctx context.Context, merchantID model.ExternalMerchantID, scope model.MerchantOutletScope, pointID *model.MerchantAcceptancePointID) ([]model.ManagedMerchantPaymentLink, error)) *MerchantPaymentLinkConnQueryer_ListManagedByMerchant_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListManagedHistoryByRoot provides a mock function for the type MerchantPaymentLinkConnQueryer
+func (_mock *MerchantPaymentLinkConnQueryer) ListManagedHistoryByRoot(ctx context.Context, rootID model.MerchantPaymentLinkID) ([]model.ManagedMerchantPaymentLink, error) {
+	ret := _mock.Called(ctx, rootID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListManagedHistoryByRoot")
+	}
+
+	var r0 []model.ManagedMerchantPaymentLink
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantPaymentLinkID) ([]model.ManagedMerchantPaymentLink, error)); ok {
+		return returnFunc(ctx, rootID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.MerchantPaymentLinkID) []model.ManagedMerchantPaymentLink); ok {
+		r0 = returnFunc(ctx, rootID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.ManagedMerchantPaymentLink)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.MerchantPaymentLinkID) error); ok {
+		r1 = returnFunc(ctx, rootID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListManagedHistoryByRoot'
+type MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call struct {
+	*mock.Call
+}
+
+// ListManagedHistoryByRoot is a helper method to define mock.On call
+//   - ctx context.Context
+//   - rootID model.MerchantPaymentLinkID
+func (_e *MerchantPaymentLinkConnQueryer_Expecter) ListManagedHistoryByRoot(ctx any, rootID any) *MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call {
+	return &MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call{Call: _e.mock.On("ListManagedHistoryByRoot", ctx, rootID)}
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call) Run(run func(ctx context.Context, rootID model.MerchantPaymentLinkID)) *MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.MerchantPaymentLinkID
+		if args[1] != nil {
+			arg1 = args[1].(model.MerchantPaymentLinkID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call) Return(managedMerchantPaymentLinks []model.ManagedMerchantPaymentLink, err error) *MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call {
+	_c.Call.Return(managedMerchantPaymentLinks, err)
+	return _c
+}
+
+func (_c *MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call) RunAndReturn(run func(ctx context.Context, rootID model.MerchantPaymentLinkID) ([]model.ManagedMerchantPaymentLink, error)) *MerchantPaymentLinkConnQueryer_ListManagedHistoryByRoot_Call {
 	_c.Call.Return(run)
 	return _c
 }

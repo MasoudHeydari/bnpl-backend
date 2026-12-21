@@ -686,6 +686,62 @@ CREATE TABLE IF NOT EXISTS admin_command_receipts (
     result jsonb NOT NULL CHECK (jsonb_typeof(result) IN ('object','array'))
 );
 
+-- Durable exclusive execution for Financial Core commands. Identity and
+-- immutable inputs are stored before any network call. A lease and generation
+-- fence concurrent workers; receipts remain the authoritative local result.
+CREATE TABLE IF NOT EXISTS financial_command_executions (
+    command_id uuid PRIMARY KEY CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    operation text NOT NULL CHECK (operation ~ '^[a-z][a-z0-9._]{0,95}$'),
+    fingerprint text NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
+    immutable_input jsonb NOT NULL CHECK (jsonb_typeof(immutable_input) = 'object'),
+    status text NOT NULL CHECK (status IN ('pending', 'dispatching', 'succeeded', 'unresolved')),
+    generation bigint NOT NULL DEFAULT 0 CHECK (generation >= 0),
+    lease_token uuid NULL,
+    lease_until timestamptz NULL,
+    result jsonb NULL CHECK (result IS NULL OR jsonb_typeof(result) IN ('object', 'array')),
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    CONSTRAINT chk_financial_command_executions_lease_pair CHECK ((lease_token IS NULL) = (lease_until IS NULL)),
+    CONSTRAINT chk_financial_command_executions_succeeded_result CHECK (status <> 'succeeded' OR result IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_financial_command_executions_lease
+    ON financial_command_executions (lease_until, command_id)
+    WHERE lease_until IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION bnpl.guard_financial_command_execution() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, bnpl
+AS $body$
+BEGIN
+    IF TG_OP = 'UPDATE' AND (
+        NEW.command_id IS DISTINCT FROM OLD.command_id
+        OR NEW.operation IS DISTINCT FROM OLD.operation
+        OR NEW.fingerprint IS DISTINCT FROM OLD.fingerprint
+        OR NEW.immutable_input IS DISTINCT FROM OLD.immutable_input
+        OR NEW.created_at IS DISTINCT FROM OLD.created_at
+    ) THEN
+        RAISE EXCEPTION 'financial command identity is immutable' USING ERRCODE = '23514';
+    END IF;
+
+    IF TG_OP = 'UPDATE' AND OLD.status = 'succeeded' AND NEW.status IS DISTINCT FROM 'succeeded' THEN
+        RAISE EXCEPTION 'succeeded financial command cannot be reopened' USING ERRCODE = '23514';
+    END IF;
+
+    IF TG_OP = 'UPDATE' AND OLD.result IS NOT NULL AND NEW.result IS DISTINCT FROM OLD.result THEN
+        RAISE EXCEPTION 'financial command result is immutable' USING ERRCODE = '23514';
+    END IF;
+
+    RETURN NEW;
+END;
+$body$;
+
+DROP TRIGGER IF EXISTS guard_financial_command_execution ON financial_command_executions;
+CREATE TRIGGER guard_financial_command_execution
+BEFORE UPDATE ON financial_command_executions
+FOR EACH ROW
+EXECUTE FUNCTION bnpl.guard_financial_command_execution();
+
 CREATE TABLE IF NOT EXISTS policy_versions (
     id uuid PRIMARY KEY,
     policy_id uuid NOT NULL REFERENCES policies (id),
@@ -4172,7 +4228,7 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
         OR (merchant_outlet_id IS NULL AND external_outlet_id IS NULL AND merchant_acceptance_point_id IS NOT NULL)
     ),
     CONSTRAINT chk_payment_links_point_publication CHECK (point_activation_revision IS NULL OR (
-        merchant_acceptance_point_id IS NOT NULL AND point_activation_revision > 0 AND version = 1
+        merchant_acceptance_point_id IS NOT NULL AND point_activation_revision > 0 AND version >= 1
     )),
     CONSTRAINT chk_merchant_payment_links_version CHECK (version > 0),
     CONSTRAINT chk_merchant_payment_links_purchase_channel CHECK (purchase_channel = 'payment_link'),
@@ -4232,6 +4288,16 @@ BEGIN
                     AND NEW.valid_from >= latest.occurred_at
             ) THEN
                 RAISE EXCEPTION 'point payment link requires the current active revision'
+                    USING ERRCODE = '23514', CONSTRAINT = 'guard_point_payment_link_publication';
+            END IF;
+
+            IF NEW.version > 1 AND NOT EXISTS (
+                SELECT 1 FROM bnpl.merchant_payment_links root
+                WHERE root.id = NEW.root_link_id
+                    AND root.merchant_acceptance_point_id = NEW.merchant_acceptance_point_id
+                    AND root.point_activation_revision = NEW.point_activation_revision
+            ) THEN
+                RAISE EXCEPTION 'published link successor must keep the original point and activation revision'
                     USING ERRCODE = '23514', CONSTRAINT = 'guard_point_payment_link_publication';
             END IF;
         ELSIF NEW.merchant_acceptance_point_id IS NOT NULL AND NEW.version > 1 AND EXISTS (
@@ -6610,6 +6676,8 @@ GRANT SELECT, INSERT ON bnpl.policies TO bnpl;
 GRANT SELECT ON bnpl.policy_family_revisions TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_command_receipts TO bnpl;
 GRANT SELECT, INSERT ON bnpl.admin_command_receipts TO bnpl;
+GRANT SELECT, INSERT, UPDATE ON bnpl.financial_command_executions TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_financial_command_execution() TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_versions TO bnpl;
 GRANT UPDATE (configuration, conditions, revision, updated_at, updated_by, published_at, published_by) ON bnpl.policy_versions TO bnpl;
 GRANT SELECT, INSERT ON bnpl.decision_reasons TO bnpl;

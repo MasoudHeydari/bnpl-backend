@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:2d6b770f7b5011dc2b9a6275584df1b4bf5fdcbb31681af96f97db9af6c1fcf3"
+const MigrationSHA256 = "sha256:5e1d506b6c990d39e3854725a977d5c78d876b8c1b685441b3b1991b9668e047"
 
 var managed = []Invariant{
 	{
@@ -80,7 +80,15 @@ var managed = []Invariant{
 		Function: "enforce_merchant_payment_link_lifecycle", Migration: Migration,
 		Guidance: "Inspect Payment Link source and lifecycle invariants; restore with a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantpaymentlinkuc", EnabledState: "O",
-		TriggerType: 23, Deferred: false, FunctionSHA256: "3a127a12de0064bb65ddb38bfc43e44f9bcaf0a8dcc79b4c547c8bec369abbfd",
+		TriggerType: 23, Deferred: false, FunctionSHA256: "9673ccc15260b7d6042652b7c0ecacb8a751ae76eb5fb349653422a4108909be",
+	},
+	{
+		Name: "guard_financial_command_execution", Description: "Financial command identity and succeeded results are immutable; a succeeded command cannot be reopened.", Owner: "FinancialCommand",
+		Schema: "bnpl", Table: "financial_command_executions", Trigger: "guard_financial_command_execution",
+		Function: "guard_financial_command_execution", Migration: Migration,
+		Guidance: "Inspect exclusive financial command execution state; restore with a reviewed migration.",
+		Code:     "pkg/adapter/db/postgres/financialcommandexecutionrp", EnabledState: "O",
+		TriggerType: 19, Deferred: false, FunctionSHA256: "d4ab6ac861ab5da426cfb41968219a34ec0e55de88923defe75e3ce1f34fff71",
 	},
 	{
 		Name: "guard_contract_merchant_financial_binding", Description: "Financial recognition is bound to the previously frozen quote.", Owner: "MerchantSettlement",

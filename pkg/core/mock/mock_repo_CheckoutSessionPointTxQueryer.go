@@ -428,6 +428,72 @@ func (_c *CheckoutSessionPointTxQueryer_LockPointOfferSource_Call) RunAndReturn(
 	return _c
 }
 
+// LockPublishedPointCheckoutByContractID provides a mock function for the type CheckoutSessionPointTxQueryer
+func (_mock *CheckoutSessionPointTxQueryer) LockPublishedPointCheckoutByContractID(context1 context.Context, contractID model.ContractID) (repo.PointCheckoutSourceLock, error) {
+	ret := _mock.Called(context1, contractID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockPublishedPointCheckoutByContractID")
+	}
+
+	var r0 repo.PointCheckoutSourceLock
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID) (repo.PointCheckoutSourceLock, error)); ok {
+		return returnFunc(context1, contractID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID) repo.PointCheckoutSourceLock); ok {
+		r0 = returnFunc(context1, contractID)
+	} else {
+		r0 = ret.Get(0).(repo.PointCheckoutSourceLock)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID) error); ok {
+		r1 = returnFunc(context1, contractID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockPublishedPointCheckoutByContractID'
+type CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call struct {
+	*mock.Call
+}
+
+// LockPublishedPointCheckoutByContractID is a helper method to define mock.On call
+//   - context1 context.Context
+//   - contractID model.ContractID
+func (_e *CheckoutSessionPointTxQueryer_Expecter) LockPublishedPointCheckoutByContractID(context1 any, contractID any) *CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call {
+	return &CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call{Call: _e.mock.On("LockPublishedPointCheckoutByContractID", context1, contractID)}
+}
+
+func (_c *CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call) Run(run func(context1 context.Context, contractID model.ContractID)) *CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].(model.ContractID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call) Return(pointCheckoutSourceLock repo.PointCheckoutSourceLock, err error) *CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call {
+	_c.Call.Return(pointCheckoutSourceLock, err)
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call) RunAndReturn(run func(context1 context.Context, contractID model.ContractID) (repo.PointCheckoutSourceLock, error)) *CheckoutSessionPointTxQueryer_LockPublishedPointCheckoutByContractID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // PreparePointCheckout provides a mock function for the type CheckoutSessionPointTxQueryer
 func (_mock *CheckoutSessionPointTxQueryer) PreparePointCheckout(context1 context.Context, pointCheckoutPreparation repo.PointCheckoutPreparation) (model.PointCheckoutSource, error) {
 	ret := _mock.Called(context1, pointCheckoutPreparation)
@@ -622,6 +688,72 @@ func (_c *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call) Return
 }
 
 func (_c *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource) (repo.PointCheckoutCommitmentLink, error)) *CheckoutSessionPointTxQueryer_ReadPointCheckoutCommitment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReadPointFinancialConfirmationByContract provides a mock function for the type CheckoutSessionPointTxQueryer
+func (_mock *CheckoutSessionPointTxQueryer) ReadPointFinancialConfirmationByContract(context1 context.Context, contractID model.ContractID) (model.PointCheckoutFinancialConfirmation, error) {
+	ret := _mock.Called(context1, contractID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReadPointFinancialConfirmationByContract")
+	}
+
+	var r0 model.PointCheckoutFinancialConfirmation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID) (model.PointCheckoutFinancialConfirmation, error)); ok {
+		return returnFunc(context1, contractID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID) model.PointCheckoutFinancialConfirmation); ok {
+		r0 = returnFunc(context1, contractID)
+	} else {
+		r0 = ret.Get(0).(model.PointCheckoutFinancialConfirmation)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID) error); ok {
+		r1 = returnFunc(context1, contractID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReadPointFinancialConfirmationByContract'
+type CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call struct {
+	*mock.Call
+}
+
+// ReadPointFinancialConfirmationByContract is a helper method to define mock.On call
+//   - context1 context.Context
+//   - contractID model.ContractID
+func (_e *CheckoutSessionPointTxQueryer_Expecter) ReadPointFinancialConfirmationByContract(context1 any, contractID any) *CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call {
+	return &CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call{Call: _e.mock.On("ReadPointFinancialConfirmationByContract", context1, contractID)}
+}
+
+func (_c *CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call) Run(run func(context1 context.Context, contractID model.ContractID)) *CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].(model.ContractID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call) Return(pointCheckoutFinancialConfirmation model.PointCheckoutFinancialConfirmation, err error) *CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call {
+	_c.Call.Return(pointCheckoutFinancialConfirmation, err)
+	return _c
+}
+
+func (_c *CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call) RunAndReturn(run func(context1 context.Context, contractID model.ContractID) (model.PointCheckoutFinancialConfirmation, error)) *CheckoutSessionPointTxQueryer_ReadPointFinancialConfirmationByContract_Call {
 	_c.Call.Return(run)
 	return _c
 }

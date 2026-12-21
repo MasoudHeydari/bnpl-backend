@@ -148,6 +148,51 @@ type MerchantPaymentLink struct {
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at,omitempty"`
 }
 
+// ManagedMerchantPaymentLink is the merchant-management projection of one
+// Outlet or published Acceptance Point version. Public tokens are omitted.
+type ManagedMerchantPaymentLink struct {
+	ID                        MerchantPaymentLinkID
+	RootLinkID                MerchantPaymentLinkID
+	PreviousLinkID            *MerchantPaymentLinkID
+	MerchantProfileID         MerchantProfileID
+	MerchantOutletID          *MerchantOutletID
+	MerchantAcceptancePointID *MerchantAcceptancePointID
+	PointActivationRevision   *int64
+	ExternalMerchantID        ExternalMerchantID
+	ExternalOutletID          *ExternalOutletID
+	PurchaseChannel           PurchaseChannel
+	Version                   int64
+	Status                    MerchantPaymentLinkStatus
+	ValidFrom                 time.Time
+	ValidUntil                *time.Time
+	CreatedAt                 time.Time
+	UpdatedAt                 time.Time
+}
+
+// IsPoint reports whether the version is bound to an Acceptance Point.
+func (l ManagedMerchantPaymentLink) IsPoint() bool {
+	return l.MerchantAcceptancePointID != nil && !l.MerchantAcceptancePointID.IsZero()
+}
+
+// IsPublishedPoint reports whether the version is an explicit published Point link.
+func (l ManagedMerchantPaymentLink) IsPublishedPoint() bool {
+	return l.IsPoint() && l.PointActivationRevision != nil && *l.PointActivationRevision > 0
+}
+
+// IsAcceptableAt reports whether the managed version is within its lifecycle window.
+func (l ManagedMerchantPaymentLink) IsAcceptableAt(now time.Time) bool {
+	switch l.Status {
+	case ActiveMerchantPaymentLinkStatus:
+		return true
+
+	case RetiringMerchantPaymentLinkStatus:
+		return l.ValidUntil != nil && now.Before(*l.ValidUntil)
+
+	default:
+		return false
+	}
+}
+
 // IsAcceptableAt reports whether the link version may start checkout at now:
 // it is active, or retiring and now is before ValidUntil.
 func (l MerchantPaymentLink) IsAcceptableAt(now time.Time) bool {

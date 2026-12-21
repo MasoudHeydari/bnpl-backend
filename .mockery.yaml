@@ -25,6 +25,7 @@ packages:
       BusinessPartnerQueryer:
       BusinessPartnerTxQueryer:
       CommandReceipts:
+      FinancialCommandExecutions:
       CreditOwner:
       CreditOwnerConnQueryer:
       CreditOwnerQueryer:

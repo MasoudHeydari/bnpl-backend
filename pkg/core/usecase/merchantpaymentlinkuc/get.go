@@ -27,17 +27,17 @@ func (uc *UseCase) Get(ctx context.Context, input GetInput) (GetOutput, error) {
 		func(ctx context.Context, conn repo.Conn) error {
 			linkQ := uc.paymentLink.Conn(conn)
 
-			link, err := linkQ.GetByID(ctx, input.LinkID)
+			link, err := linkQ.GetManagedByID(ctx, input.LinkID)
 			if err != nil {
 				return mapLinkNotFound(fmt.Errorf("%s: load link: %w", op, err))
 			}
 
-			err = authorizeOutlet(input.ExternalMerchantID, input.OutletScope, link)
+			err = authorizeManagedLink(input.ExternalMerchantID, input.OutletScope, link)
 			if err != nil {
 				return err
 			}
 
-			output = GetOutput{Link: toLinkView(link, uc.clock.Now().UTC())}
+			output = GetOutput{Link: toManagedLinkView(link, uc.clock.Now().UTC())}
 
 			return nil
 		},

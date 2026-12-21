@@ -424,3 +424,22 @@ func TestPointEntitlementConcurrentActivationReusesBoundRecognition(t *testing.T
 	require.True(t, got.AlreadyBound)
 	require.True(t, financialRecognitionMatches(bound, got))
 }
+
+func TestValidateMerchantFundingRecognitionTimeRejectsMissingTimestamp(t *testing.T) {
+	t.Parallel()
+
+	err := validateMerchantFundingRecognitionTime(time.Time{}, time.Unix(1, 0).UTC())
+	require.Error(t, err)
+}
+
+func TestRecordPointEntitlementRequiresDurableExecutionStore(t *testing.T) {
+	t.Parallel()
+
+	sessionID := model.CheckoutSessionID{2}
+	_, err := (&UseCase{}).recordMerchantEntitlementWithFinancialCore(
+		t.Context(),
+		model.Contract{ID: model.ContractID{1}, PointCheckoutSessionID: &sessionID},
+		extcheckoutpayment.RecordMerchantEntitlementInput{SourceID: "contract-1"},
+	)
+	require.Error(t, err)
+}

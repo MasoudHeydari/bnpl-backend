@@ -131,6 +131,9 @@ func TestOnboardingWizardProjectsExactCurrentPointAndDocument(t *testing.T) {
 	require.Contains(t, out.Blockers, StatusBlocker{Code: "POINT_ORIGINATION_NOT_ENABLED"})
 	require.Equal(t, model.PendingReviewMerchantStatus, out.Profile.Status)
 	require.False(t, out.CanIssuePaymentLink)
+	require.False(t, out.CanIssuePreviewPaymentLink)
+	require.False(t, out.PurchaseAvailable)
+	require.False(t, out.NewCommitmentAllowed)
 	require.False(t, out.Readiness.OperationalReady)
 }
 
@@ -196,4 +199,97 @@ func TestWizardStatusDoesNotExposeDocumentsWithoutSeparateReadGrant(t *testing.T
 	require.NoError(t, err)
 	require.Nil(t, out.Master)
 	require.Equal(t, "master_issuance_pending", out.CurrentStage)
+}
+
+func TestOnboardingWizardPreviewCapabilityUsesIssuancePolicy(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(1000, 0)
+	governing := now.Add(-time.Hour)
+	masterID := model.AgreementID{1}
+	planVersion := model.FinancingPlanVersionID{2}
+	pointID := model.MerchantAcceptancePointID{1}
+	facts := repo.OnboardingWizardSnapshot{
+		Draft: &repo.OnboardingWizardDraft{ID: model.MerchantOnboardingDraftID{1}, Revision: 2, Channel: "social", Sealed: true},
+		Profile: &repo.OnboardingWizardProfile{
+			ID: model.MerchantProfileID{1}, Status: model.PendingReviewMerchantStatus,
+			CommercialStatus: model.ActiveMerchantCommercialStatus,
+		},
+		Master: &repo.OnboardingWizardDocument{
+			ID: masterID, Digest: "current-master", Status: model.ActiveAgreementStatus,
+			Acknowledged: true, GoverningSince: &governing,
+		},
+		Points: []repo.OnboardingWizardPoint{
+			{
+				ID: pointID, Selected: true, Status: model.ActiveAcceptancePointStatus, LifecycleRevision: 4,
+				Eligibility: []repo.OnboardingWizardEligibility{{PlanVersionID: planVersion, Current: true, Status: model.ApprovedEligibilityStatus, Revision: 2}},
+				Annexes: []repo.OnboardingWizardDocument{{
+					ID: model.AgreementID{3}, Digest: "annex", Status: model.ActiveAgreementStatus, Acknowledged: true,
+					GoverningSince: &governing, MasterID: &masterID, PlanVersionID: &planVersion, ApprovalRevision: 2,
+				}},
+			},
+			{ID: model.MerchantAcceptancePointID{9}, Selected: false, Status: model.PendingReadinessAcceptancePointStatus, LifecycleRevision: 1},
+		},
+	}
+
+	newReader := func(preview func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error) *OnboardingWizardReader {
+		pool := mock.NewPool(t)
+		conn := mock.NewConn(t)
+		pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).
+			RunAndReturn(func(ctx context.Context, handler repo.ConnHandler) error {
+				return handler(ctx, conn)
+			}).Once()
+		r, err := NewOnboardingWizardReader(
+			pool, adapterclock.NewFixed(now, time.UTC),
+			func(context.Context, repo.Conn, model.ExternalMerchantID, time.Time) (repo.OnboardingWizardSnapshot, error) {
+				return facts, nil
+			},
+		)
+		require.NoError(t, err)
+		r.UsePreviewIssuanceEvaluator(preview)
+		return r
+	}
+
+	auth := permission.AuthContext{
+		SubjectID: model.SubjectID{2}, Permissions: []string{
+			permission.MerchantParticipationsReadMerchant.Code, permission.AgreementsReadMerchant.Code,
+			permission.MerchantPaymentLinksManageMerchant.Code,
+		},
+	}
+	ctx := permission.WithMerchantWorkspace(t.Context(), permission.MerchantWorkspace{
+		MerchantID: model.ExternalMerchantID{1}, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+	})
+
+	available := newReader(func(_ context.Context, _ permission.AuthContext, id model.MerchantAcceptancePointID, revision int64) error {
+		require.Equal(t, pointID, id)
+		require.EqualValues(t, 4, revision)
+		return nil
+	})
+	out, err := available.Get(ctx, auth)
+	require.NoError(t, err)
+	require.Equal(t, "payment_link_pending", out.CurrentStage)
+	require.True(t, out.CanIssuePreviewPaymentLink)
+	require.False(t, out.CanIssuePaymentLink)
+	require.False(t, out.PurchaseAvailable)
+	require.False(t, out.NewCommitmentAllowed)
+	require.Equal(t, []string{"issue_preview_payment_link"}, out.NextActions)
+
+	blocked := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
+		return cerr.Conflict(nil)
+	})
+	out, err = blocked.Get(ctx, auth)
+	require.NoError(t, err)
+	require.False(t, out.CanIssuePreviewPaymentLink)
+	require.Contains(t, out.Blockers, StatusBlocker{Code: "PREVIEW_PAYMENT_LINK_UNAVAILABLE"})
+	require.False(t, out.NewCommitmentAllowed)
+
+	facts.Points[0].Status = model.SuspendedAcceptancePointStatus
+	suspended := newReader(func(context.Context, permission.AuthContext, model.MerchantAcceptancePointID, int64) error {
+		t.Fatal("suspended points must not evaluate preview issuance")
+		return nil
+	})
+	out, err = suspended.Get(ctx, auth)
+	require.NoError(t, err)
+	require.False(t, out.CanIssuePreviewPaymentLink)
+	require.False(t, out.NewCommitmentAllowed)
 }

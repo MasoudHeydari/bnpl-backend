@@ -30,6 +30,26 @@ func (uc *UseCase) Revoke(ctx context.Context, input RevokeInput) (RevokeOutput,
 				ctx,
 				func(ctx context.Context, tx repo.Tx) error {
 					linkQ := uc.paymentLink.Tx(tx)
+					managed, err := linkQ.GetManagedByID(ctx, input.LinkID)
+					if err != nil {
+						return mapLinkNotFound(fmt.Errorf("%s: load link attribution: %w", op, err))
+					}
+
+					err = authorizeManagedLink(input.ExternalMerchantID, input.OutletScope, managed)
+					if err != nil {
+						return err
+					}
+
+					if managed.IsPublishedPoint() {
+						revoked, revokeErr := uc.revokePublishedPointLink(ctx, tx, managed)
+						if revokeErr != nil {
+							return revokeErr
+						}
+
+						output = revoked
+						return nil
+					}
+
 					seed, err := linkQ.GetByID(ctx, input.LinkID)
 					if err != nil {
 						return mapLinkNotFound(fmt.Errorf("%s: load link attribution: %w", op, err))

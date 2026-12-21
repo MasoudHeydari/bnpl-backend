@@ -1,0 +1,48 @@
+package repo
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// FinancialCommandExecution is the durable exclusive-execution record for one
+// Financial Core command identity. It is not a successful receipt.
+type FinancialCommandExecution struct {
+	CommandID      uuid.UUID       `db:"command_id"`
+	Operation      string          `db:"operation"`
+	Fingerprint    string          `db:"fingerprint"`
+	ImmutableInput json.RawMessage `db:"immutable_input"`
+	Status         string          `db:"status"`
+	Generation     int64           `db:"generation"`
+	LeaseToken     *uuid.UUID      `db:"lease_token"`
+	LeaseUntil     *time.Time      `db:"lease_until"`
+	Result         json.RawMessage `db:"result"`
+	CreatedAt      time.Time       `db:"created_at"`
+	UpdatedAt      time.Time       `db:"updated_at"`
+}
+
+const (
+	// FinancialCommandPending means identity is stored and dispatch has not started.
+	FinancialCommandPending = "pending"
+	// FinancialCommandDispatching means a worker started the external call.
+	FinancialCommandDispatching = "dispatching"
+	// FinancialCommandSucceeded means an authoritative local result is stored.
+	FinancialCommandSucceeded = "succeeded"
+	// FinancialCommandUnresolved means an ambiguous settlement outcome is retained.
+	FinancialCommandUnresolved = "unresolved"
+)
+
+// FinancialCommandExecutions coordinates exclusive execution across processes.
+// Network calls must happen outside any transaction or row lock.
+type FinancialCommandExecutions interface {
+	Ensure(context.Context, Tx, FinancialCommandExecution) (FinancialCommandExecution, error)
+	Lock(context.Context, Tx, uuid.UUID) (FinancialCommandExecution, error)
+	Claim(context.Context, Tx, uuid.UUID, uuid.UUID, time.Time, time.Duration) (FinancialCommandExecution, bool, error)
+	MarkDispatching(context.Context, Tx, uuid.UUID, int64, uuid.UUID, time.Time) error
+	MarkSucceeded(context.Context, Tx, uuid.UUID, json.RawMessage, time.Time) error
+	MarkUnresolved(context.Context, Tx, uuid.UUID, time.Time) error
+	ReleaseLease(context.Context, Tx, uuid.UUID, int64, uuid.UUID, time.Time) error
+}

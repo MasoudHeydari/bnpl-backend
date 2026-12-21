@@ -8,7 +8,7 @@ import (
 )
 
 // History returns all versions of a logical payment link, newest first. Public
-// tokens are never included.
+// tokens are never included. Historical visibility is not purchase authority.
 func (uc *UseCase) History(ctx context.Context, input HistoryInput) (HistoryOutput, error) {
 	const op = "merchantpaymentlinkuc.UseCase.History"
 
@@ -27,17 +27,17 @@ func (uc *UseCase) History(ctx context.Context, input HistoryInput) (HistoryOutp
 		func(ctx context.Context, conn repo.Conn) error {
 			linkQ := uc.paymentLink.Conn(conn)
 
-			seed, err := linkQ.GetByID(ctx, input.LinkID)
+			seed, err := linkQ.GetManagedByID(ctx, input.LinkID)
 			if err != nil {
 				return mapLinkNotFound(fmt.Errorf("%s: load link: %w", op, err))
 			}
 
-			err = authorizeOutlet(input.ExternalMerchantID, input.OutletScope, seed)
+			err = authorizeManagedLink(input.ExternalMerchantID, input.OutletScope, seed)
 			if err != nil {
 				return err
 			}
 
-			links, err := linkQ.ListHistoryByRoot(ctx, seed.RootLinkID)
+			links, err := linkQ.ListManagedHistoryByRoot(ctx, seed.RootLinkID)
 			if err != nil {
 				return fmt.Errorf("%s: list history: %w", op, err)
 			}
@@ -45,12 +45,12 @@ func (uc *UseCase) History(ctx context.Context, input HistoryInput) (HistoryOutp
 			items := make([]LinkView, 0, len(links))
 			now := uc.clock.Now().UTC()
 			for _, link := range links {
-				err = authorizeChainVersion(seed, link)
+				err = authorizeManagedChain(seed, link)
 				if err != nil {
 					return err
 				}
 
-				items = append(items, toLinkView(link, now))
+				items = append(items, toManagedLinkView(link, now))
 			}
 
 			output = HistoryOutput{Items: items}

@@ -110,6 +110,16 @@ type UseCase struct {
 	// merchantSettlement freezes the contract's commercial terms and guards
 	// cancellation while settlement is in flight.
 	merchantSettlement MerchantSettlementPlanner
+
+	// financialExecutions coordinates exclusive Point entitlement recording.
+	// Outlet entitlement recording keeps the existing Financial Core replay path.
+	financialExecutions repo.FinancialCommandExecutions
+}
+
+// UseFinancialCommandExecutions binds durable exclusive execution for Point
+// Merchant Entitlement recording. A missing store fails closed on that path.
+func (uc *UseCase) UseFinancialCommandExecutions(store repo.FinancialCommandExecutions) {
+	uc.financialExecutions = store
 }
 
 // New constructs the checkout contract use case with payment-attempt persistence,

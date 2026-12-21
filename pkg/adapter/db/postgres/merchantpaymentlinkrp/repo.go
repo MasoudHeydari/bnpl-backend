@@ -94,6 +94,26 @@ func (q connQueryer) ListHistoryByRoot(ctx context.Context, rootID model.Merchan
 	return ListHistoryByRoot(ctx, q.Conn, rootID)
 }
 
+func (q connQueryer) GetManagedByID(ctx context.Context, id model.MerchantPaymentLinkID) (model.ManagedMerchantPaymentLink, error) {
+	return GetManagedByID(ctx, q.Conn, id)
+}
+
+func (q connQueryer) ListManagedByMerchant(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	scope model.MerchantOutletScope,
+	pointID *model.MerchantAcceptancePointID,
+) ([]model.ManagedMerchantPaymentLink, error) {
+	return ListManagedByMerchant(ctx, q.Conn, merchantID, scope, pointID)
+}
+
+func (q connQueryer) ListManagedHistoryByRoot(
+	ctx context.Context,
+	rootID model.MerchantPaymentLinkID,
+) ([]model.ManagedMerchantPaymentLink, error) {
+	return ListManagedHistoryByRoot(ctx, q.Conn, rootID)
+}
+
 func (q connQueryer) GetIssuanceDeliveryByRootIdempotencyKey(
 	ctx context.Context,
 	rootID model.MerchantPaymentLinkID,
@@ -138,6 +158,30 @@ func (q txQueryer) ListByMerchant(
 
 func (q txQueryer) ListHistoryByRoot(ctx context.Context, rootID model.MerchantPaymentLinkID) ([]model.MerchantPaymentLink, error) {
 	return ListHistoryByRoot(ctx, q.Tx, rootID)
+}
+
+func (q txQueryer) GetManagedByID(ctx context.Context, id model.MerchantPaymentLinkID) (model.ManagedMerchantPaymentLink, error) {
+	return GetManagedByID(ctx, q.Tx, id)
+}
+
+func (q txQueryer) ListManagedByMerchant(
+	ctx context.Context,
+	merchantID model.ExternalMerchantID,
+	scope model.MerchantOutletScope,
+	pointID *model.MerchantAcceptancePointID,
+) ([]model.ManagedMerchantPaymentLink, error) {
+	return ListManagedByMerchant(ctx, q.Tx, merchantID, scope, pointID)
+}
+
+func (q txQueryer) ListManagedHistoryByRoot(
+	ctx context.Context,
+	rootID model.MerchantPaymentLinkID,
+) ([]model.ManagedMerchantPaymentLink, error) {
+	return ListManagedHistoryByRoot(ctx, q.Tx, rootID)
+}
+
+func (q txQueryer) LockManagedByID(ctx context.Context, id model.MerchantPaymentLinkID) (model.ManagedMerchantPaymentLink, error) {
+	return LockManagedByID(ctx, q.Tx, id)
 }
 
 func (q txQueryer) GetIssuanceDeliveryByRootIdempotencyKey(
@@ -210,6 +254,14 @@ func (q txQueryer) ClaimDueRetiring(
 	limit int,
 ) ([]model.MerchantPaymentLink, error) {
 	return ClaimDueRetiring(ctx, q.Tx, now, limit)
+}
+
+func (q txQueryer) ClaimDuePointRetiring(
+	ctx context.Context,
+	now time.Time,
+	limit int,
+) ([]model.ManagedMerchantPaymentLink, error) {
+	return ClaimDuePointRetiring(ctx, q.Tx, now, limit)
 }
 
 func (q txQueryer) CreateIssuanceDelivery(

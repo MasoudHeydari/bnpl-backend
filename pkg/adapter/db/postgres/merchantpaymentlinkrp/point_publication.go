@@ -81,6 +81,50 @@ RETURNING ` + publishedPointLinkColumns
 	return row.publication(), nil
 }
 
+// CreatePublishedPointSuccessor inserts the next published version for the same
+// Point and activation revision. It never rebinds the destination or Point.
+func (*Repo) CreatePublishedPointSuccessor(
+	ctx context.Context,
+	tx repo.Tx,
+	scope model.MerchantPointPaymentLinkScope,
+	revision int64,
+	previous model.PublishedMerchantPointPaymentLink,
+	id model.MerchantPaymentLinkID,
+	token string,
+	now time.Time,
+) (model.PublishedMerchantPointPaymentLink, error) {
+	const op = "merchantpaymentlinkrp.CreatePublishedPointSuccessor"
+	const statement = `
+INSERT INTO merchant_payment_links (
+	id, root_link_id, previous_link_id, version, merchant_profile_id, external_merchant_id,
+	merchant_acceptance_point_id, point_activation_revision, public_token,
+	status, valid_from, created_at, updated_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10, $10, $10)
+RETURNING ` + publishedPointLinkColumns
+
+	row, err := postgres.QueryOne[publishedPointLinkRow](
+		ctx,
+		postgres.MustTx(tx),
+		op,
+		statement,
+		id,
+		previous.Link.RootLinkID,
+		previous.Link.ID,
+		previous.Link.Version+1,
+		scope.MerchantProfileID,
+		scope.ExternalMerchantID,
+		scope.AcceptancePointID,
+		revision,
+		token,
+		now.UTC(),
+	)
+	if err != nil {
+		return model.PublishedMerchantPointPaymentLink{}, err
+	}
+
+	return row.publication(), nil
+}
+
 // GetPublishedPointLinkByToken reads an eligible publication without exposing
 // the token. Legacy outlet links and prepared Point links never resolve here.
 func (*Repo) GetPublishedPointLinkByToken(

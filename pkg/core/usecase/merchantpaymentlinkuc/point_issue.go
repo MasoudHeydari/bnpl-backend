@@ -30,11 +30,21 @@ type IssuePointLinkOutput struct {
 // PointLinkIssuanceSources verifies authorizations and Merchant facts for an
 // informational link. Financial readiness is checked only before confirmation.
 type PointLinkIssuanceSources struct {
-	LockEvidence      func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope) (agreementuc.PointLinkPublicationEvidence, error)
-	ObserveProviders  func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint) (merchantadmission.PointActivationObservation, error)
-	RefreshLegal      func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) (agreementuc.PointActivationLegalObservation, error)
-	RequireLegal      func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence, agreementuc.PointActivationLegalObservation) error
-	CreateRoot        func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
+	LockEvidence     func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope) (agreementuc.PointLinkPublicationEvidence, error)
+	ObserveProviders func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint) (merchantadmission.PointActivationObservation, error)
+	RefreshLegal     func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) (agreementuc.PointActivationLegalObservation, error)
+	RequireLegal     func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence, agreementuc.PointActivationLegalObservation) error
+	CreateRoot       func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
+	CreateSuccessor  func(
+		context.Context,
+		repo.Tx,
+		model.MerchantPointPaymentLinkScope,
+		int64,
+		model.PublishedMerchantPointPaymentLink,
+		model.MerchantPaymentLinkID,
+		string,
+		time.Time,
+	) (model.PublishedMerchantPointPaymentLink, error)
 	ReadDeliveryToken func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, time.Time) (string, error)
 	ReadPublication   func(context.Context, repo.Tx, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
 }
@@ -53,9 +63,7 @@ func (uc *UseCase) IssuePointLink(
 		return IssuePointLinkOutput{}, err
 	}
 
-	if sources.LockEvidence == nil || sources.ObserveProviders == nil ||
-		sources.RefreshLegal == nil || sources.RequireLegal == nil || sources.CreateRoot == nil ||
-		sources.ReadDeliveryToken == nil || sources.ReadPublication == nil {
+	if !sources.configured() {
 		return IssuePointLinkOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: point checkout publication is not configured", op))
 	}
 

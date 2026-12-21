@@ -5,6 +5,8 @@ package invariants
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -214,6 +217,18 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	require.EqualValues(t, 1, publication.Link.Version)
 	require.Equal(t, now, publication.ValidFrom.UTC())
 
+	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		managed, err := links.Conn(conn).GetManagedByID(ctx, id)
+		require.NoError(t, err)
+		require.True(t, managed.IsPublishedPoint())
+		listed, err := links.Conn(conn).ListManagedByMerchant(
+			ctx, owner.ExternalMerchantID, model.MerchantOutletScope{Kind: model.AllMerchantOutlets}, &pointID,
+		)
+		require.NoError(t, err)
+		require.NotEmpty(t, listed)
+		return nil
+	}))
+
 	_, err = f.runtime.Pool.Exec(f.ctx, `
 		UPDATE merchant_payment_links SET point_activation_revision = NULL WHERE id = $1`, id,
 	)
@@ -344,6 +359,12 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	}
 
 	transition(model.SuspendedAcceptancePointStatus)
+	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		history, err := links.Conn(conn).ListManagedHistoryByRoot(ctx, publication.Link.RootLinkID)
+		require.NoError(t, err)
+		require.NotEmpty(t, history, "historical visibility survives point suspension")
+		return nil
+	}))
 	verifySuspendedPointFinancialConfirmation(t, financialConfirmation, withTx)
 	err = withTx(func(ctx context.Context, tx repo.Tx) error {
 		q := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
@@ -369,14 +390,211 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 		uuid.NewString(),
 	)
 	require.Error(t, err, "historical active events cannot authorize a fresh root")
-	_, err = create(
+	freshToken := uuid.NewString()
+	freshID := model.MerchantPaymentLinkID(uuid.New())
+	fresh, err := create(
 		scope,
 		nextRevision,
 		time.Now().UTC(),
-		model.MerchantPaymentLinkID(uuid.New()),
-		uuid.NewString(),
+		freshID,
+		freshToken,
 	)
 	require.NoError(t, err)
+
+	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		managed, getErr := links.Conn(conn).GetManagedByID(ctx, fresh.Link.ID)
+		require.NoError(t, getErr)
+		require.True(t, managed.IsPublishedPoint())
+		return nil
+	}))
+	successorID := model.MerchantPaymentLinkID(uuid.New())
+	rotatedAt := time.Now().UTC().Truncate(time.Microsecond)
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		pointLinksQ := links.Tx(tx).(repo.MerchantPointPaymentLinkTxQueryer)
+		if _, err := pointLinksQ.LockPointVersion(ctx, scope, fresh.Link.RootLinkID); err != nil {
+			return err
+		}
+
+		deadline := rotatedAt
+		if err := pointLinksQ.TransitionPointVersion(
+			ctx, scope, fresh.Link.ID, model.ActiveMerchantPaymentLinkStatus,
+			model.RetiringMerchantPaymentLinkStatus, &deadline, rotatedAt,
+		); err != nil {
+			return err
+		}
+
+		if err := pointLinksQ.TransitionPointVersion(
+			ctx, scope, fresh.Link.ID, model.RetiringMerchantPaymentLinkStatus,
+			model.ExpiredMerchantPaymentLinkStatus, nil, rotatedAt,
+		); err != nil {
+			return err
+		}
+
+		_, err := links.CreatePublishedPointSuccessor(
+			ctx, tx, scope, nextRevision, fresh, successorID, uuid.NewString(), rotatedAt,
+		)
+		return err
+	}))
+	_, err = read(freshToken, time.Now().UTC())
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err, "rotated token cannot start a new purchase")
+
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		pointLinksQ := links.Tx(tx).(repo.MerchantPointPaymentLinkTxQueryer)
+		revoked, err := pointLinksQ.RevokePointRoot(ctx, scope, fresh.Link.RootLinkID, time.Now().UTC())
+		require.NoError(t, err)
+		require.NotEmpty(t, revoked)
+		again, err := pointLinksQ.RevokePointRoot(ctx, scope, fresh.Link.RootLinkID, time.Now().UTC())
+		require.NoError(t, err)
+		require.Equal(t, revoked, again)
+		return err
+	}))
+	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		history, histErr := links.Conn(conn).ListManagedHistoryByRoot(ctx, fresh.Link.RootLinkID)
+		require.NoError(t, histErr)
+		require.GreaterOrEqual(t, len(history), 2)
+		return nil
+	}))
+
+	verifyConfirmedPointTerminalUpfrontFailureRecovery(t, f, financialConfirmation, withTx)
+	verifyConcurrentPublishedPointRotateAndRevoke(t, f, links, scope, nextRevision, withTx)
+}
+
+func verifyConcurrentPublishedPointRotateAndRevoke(
+	t *testing.T,
+	f *securityFixture,
+	links *merchantpaymentlinkrp.Repo,
+	scope model.MerchantPointPaymentLinkScope,
+	revision int64,
+	withTx func(repo.TxHandler) error,
+) {
+	t.Helper()
+
+	rootToken := uuid.NewString()
+	rootID := model.MerchantPaymentLinkID(uuid.New())
+	var root model.PublishedMerchantPointPaymentLink
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		var createErr error
+		root, createErr = links.CreatePublishedPointRoot(
+			ctx,
+			tx,
+			scope,
+			revision,
+			rootID,
+			rootToken,
+			time.Now().UTC(),
+		)
+		return createErr
+	}))
+
+	successorID := model.MerchantPaymentLinkID(uuid.New())
+	successorToken := uuid.NewString()
+	var wg sync.WaitGroup
+	rotateErr := make(chan error, 1)
+	revokeErr := make(chan error, 1)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		rotateErr <- withTx(func(ctx context.Context, tx repo.Tx) error {
+			pointLinksQ := links.Tx(tx).(repo.MerchantPointPaymentLinkTxQueryer)
+			if _, lockErr := pointLinksQ.LockPointVersion(ctx, scope, root.Link.RootLinkID); lockErr != nil {
+				return lockErr
+			}
+
+			versions, lockErr := pointLinksQ.LockPointLiveVersions(ctx, scope, root.Link.RootLinkID)
+			if lockErr != nil {
+				return lockErr
+			}
+
+			var active model.MerchantPointPaymentLink
+			for _, version := range versions {
+				if version.Status == model.ActiveMerchantPaymentLinkStatus {
+					active = version
+				}
+			}
+
+			if active.ID.IsZero() {
+				return cerr.Conflict(fmt.Errorf("published point root has no active version"))
+			}
+
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			if transitionErr := pointLinksQ.TransitionPointVersion(
+				ctx,
+				scope,
+				active.ID,
+				model.ActiveMerchantPaymentLinkStatus,
+				model.RetiringMerchantPaymentLinkStatus,
+				&now,
+				now,
+			); transitionErr != nil {
+				return transitionErr
+			}
+
+			if transitionErr := pointLinksQ.TransitionPointVersion(
+				ctx,
+				scope,
+				active.ID,
+				model.RetiringMerchantPaymentLinkStatus,
+				model.ExpiredMerchantPaymentLinkStatus,
+				nil,
+				now,
+			); transitionErr != nil {
+				return transitionErr
+			}
+
+			_, successorErr := links.CreatePublishedPointSuccessor(
+				ctx,
+				tx,
+				scope,
+				revision,
+				root,
+				successorID,
+				successorToken,
+				now,
+			)
+			return successorErr
+		})
+	}()
+	go func() {
+		defer wg.Done()
+		revokeErr <- withTx(func(ctx context.Context, tx repo.Tx) error {
+			pointLinksQ := links.Tx(tx).(repo.MerchantPointPaymentLinkTxQueryer)
+			if _, lockErr := pointLinksQ.LockPointVersion(ctx, scope, root.Link.RootLinkID); lockErr != nil {
+				return lockErr
+			}
+
+			if _, lockErr := pointLinksQ.LockPointLiveVersions(ctx, scope, root.Link.RootLinkID); lockErr != nil {
+				return lockErr
+			}
+
+			_, revokeRootErr := pointLinksQ.RevokePointRoot(ctx, scope, root.Link.RootLinkID, time.Now().UTC())
+			return revokeRootErr
+		})
+	}()
+	wg.Wait()
+	rotateResult := <-rotateErr
+	revokeResult := <-revokeErr
+	require.NoError(t, revokeResult)
+
+	var activeCount int
+	require.NoError(t, f.runtime.Pool.QueryRow(f.ctx, `
+		SELECT count(*) FROM merchant_payment_links
+		WHERE root_link_id=$1 AND status='active'`, root.Link.RootLinkID).Scan(&activeCount))
+	require.LessOrEqual(t, activeCount, 1)
+	if rotateResult == nil {
+		require.Equal(t, 0, activeCount, "revoke after a winning rotation must retire the successor")
+	}
+
+	require.NoError(t, f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		_, rootReadErr := links.GetPublishedPointLinkByToken(ctx, conn, rootToken, time.Now().UTC())
+		require.Error(t, rootReadErr, "original token remained usable after concurrent rotate/revoke")
+
+		if rotateResult == nil {
+			_, successorReadErr := links.GetPublishedPointLinkByToken(ctx, conn, successorToken, time.Now().UTC())
+			require.Error(t, successorReadErr, "successor token remained usable after concurrent revoke")
+		}
+
+		return nil
+	}))
 }
 
 func verifyPublishedPointCheckoutPreparation(
@@ -479,4 +697,146 @@ func verifyPublishedPointCheckoutPreparation(
 	require.True(t, noAttempt, "preparation has no payment authority")
 
 	return input
+}
+
+func verifyConfirmedPointTerminalUpfrontFailureRecovery(
+	t *testing.T,
+	f *securityFixture,
+	claim model.PointCheckoutFinancialConfirmation,
+	withTx func(repo.TxHandler) error,
+) {
+	t.Helper()
+
+	contracts := contractrp.New()
+	var listed []model.ContractID
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, 25)
+		if err != nil {
+			return err
+		}
+
+		listed = ids
+		return nil
+	}))
+	require.NotContains(t, listed, claim.ContractID, "confirmed pending contracts without unsuccessful payment evidence stay ineligible")
+
+	installmentID := model.InstallmentID(uuid.New())
+	attemptID := model.PaymentAttemptID(uuid.New())
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO installments (
+				id, decision_id, contract_id, customer_id, merchant_profile_id, installment_order, currency,
+				principal_amount_minor, total_amount_minor, due_at, status, collections_policy_id,
+				collections_policy_version, collections_default_after_days
+			) SELECT $1,decision_id,id,customer_id,merchant_profile_id,1,'IRR',100,100,now(),'offered',
+				'collections_default','v3',90 FROM contracts WHERE id=$2`,
+			installmentID,
+			claim.ContractID,
+		)
+		if err != nil {
+			return err
+		}
+
+		_, err = tx.Exec(ctx, `
+			INSERT INTO payment_attempts (
+				id,contract_id,installment_id,amount_minor,currency,purpose,success_return_url,failure_return_url,
+				cancel_return_url,state,channel,idempotency_key,request_fingerprint
+			) VALUES($1,$2,$3,100,'IRR','checkout_first_installment',
+				'https://checkout.test','https://checkout.test','https://checkout.test','created','gateway',
+				'point-terminal-fixture','sha256:' || repeat('b',64))`,
+			attemptID,
+			claim.ContractID,
+			installmentID,
+		)
+		if err != nil {
+			return err
+		}
+
+		_, err = tx.Exec(ctx, `
+			INSERT INTO payment_attempt_items(payment_attempt_id,item_type,source_id,amount_minor,effect)
+			VALUES($1,'principal',$2,100,'debit')`,
+			attemptID,
+			installmentID,
+		)
+		return err
+	}))
+
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, 25)
+		if err != nil {
+			return err
+		}
+
+		listed = ids
+		return nil
+	}))
+	require.NotContains(t, listed, claim.ContractID, "unresolved created attempts are not terminal evidence")
+
+	_, err := f.runtime.Pool.Exec(f.ctx, `
+		UPDATE payment_attempts
+		SET state='failed', failed_at=clock_timestamp(), failure_code='provider_failed',
+			financial_outcome_resolved=true, updated_at=clock_timestamp()
+		WHERE id=$1`, attemptID)
+	require.NoError(t, err)
+
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, 25)
+		if err != nil {
+			return err
+		}
+
+		listed = ids
+		return nil
+	}))
+	require.Contains(t, listed, claim.ContractID)
+
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		canceled, cancelErr := contracts.Tx(tx).MarkCanceledFromPaymentPending(ctx, claim.ContractID, now, now)
+		if cancelErr != nil {
+			return cancelErr
+		}
+
+		require.Equal(t, model.CanceledContractStatus, canceled.Status)
+		return nil
+	}))
+
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, 25)
+		if err != nil {
+			return err
+		}
+
+		listed = ids
+		return nil
+	}))
+	require.NotContains(t, listed, claim.ContractID)
+
+	nextDecision := model.DecisionID(uuid.New())
+	nextContract := model.ContractID(uuid.New())
+	_, err = f.runtime.Pool.Exec(f.ctx, `
+		INSERT INTO decisions(id,type,target_type,target_id,outcome,policy_id,policy_version,jurisdiction,actor_type,expires_at,decided_at)
+		SELECT $1,type,target_type,target_id,outcome,policy_id,policy_version,jurisdiction,actor_type,expires_at,decided_at
+		FROM decisions WHERE id=$2`,
+		nextDecision,
+		claim.DecisionID,
+	)
+	require.NoError(t, err)
+	_, err = f.runtime.Pool.Exec(f.ctx, `
+		INSERT INTO contracts(
+			id,decision_id,checkout_key,customer_id,credit_account_id,merchant_profile_id,purchase_channel,
+			credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,
+			currency,requested_amount_minor,approved_financed_amount_minor,installment_count,
+			payable_now_amount_minor,remaining_principal_amount_minor,status,expires_at
+		) SELECT $1,$2,$3,customer_id,credit_account_id,merchant_profile_id,'online',
+			credit_kind,financing_plan_version_id,financing_plan_code,agreement_id,agreement_template_id,agreement_template_version,
+			currency,requested_amount_minor,approved_financed_amount_minor,installment_count,
+			payable_now_amount_minor,remaining_principal_amount_minor,'payment_pending',expires_at
+		FROM contracts WHERE id=$4`,
+		nextContract,
+		nextDecision,
+		"subsequent-"+nextContract.String(),
+		claim.ContractID,
+	)
+	require.NoError(t, err, "canceling the unsuccessful pending contract must release the Credit Owner purchase gate")
 }

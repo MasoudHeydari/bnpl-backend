@@ -230,6 +230,14 @@ type ContractTxQueryer interface {
 		limit int,
 	) ([]model.ContractID, error)
 
+	// ListConfirmedPointTerminalUpfrontFailureContractIDs returns confirmed
+	// Point contracts still payment_pending after an authoritative failed or
+	// canceled upfront payment. The predicate is applied before LIMIT.
+	ListConfirmedPointTerminalUpfrontFailureContractIDs(
+		ctx context.Context,
+		limit int,
+	) ([]model.ContractID, error)
+
 	// MarkExpired transitions a payment_pending contract to expired.
 	MarkExpired(
 		ctx context.Context,

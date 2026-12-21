@@ -50,9 +50,12 @@ func (a *App) pointPaymentLinkOptions() merchantpaymentlinkrs.RegisterOptions {
 		RefreshLegal:      agreements.RefreshActivePointLegal,
 		RequireLegal:      agreements.RequireCurrentActivePointLegal,
 		CreateRoot:        links.CreatePublishedPointRoot,
+		CreateSuccessor:   links.CreatePublishedPointSuccessor,
 		ReadDeliveryToken: links.ReadPublishedPointTokenForDelivery,
 		ReadPublication:   links.GetPublishedPointLinkByTokenTx,
 	}
+
+	a.UseCases.MerchantPaymentLink.UsePointIssuanceSources(sources)
 
 	return merchantpaymentlinkrs.RegisterOptions{
 		IssuePointLink: func(ctx context.Context, input merchantpaymentlinkuc.IssuePointLinkInput) (merchantpaymentlinkuc.IssuePointLinkOutput, error) {

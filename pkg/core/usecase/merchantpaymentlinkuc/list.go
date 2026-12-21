@@ -8,7 +8,8 @@ import (
 )
 
 // List returns the merchant's current (active or retiring) payment link
-// versions. An empty list is success.
+// versions. An empty list is success. Published Point links are included only
+// for a merchant-wide workspace.
 func (uc *UseCase) List(ctx context.Context, input ListInput) (ListOutput, error) {
 	const op = "merchantpaymentlinkuc.UseCase.List"
 
@@ -20,6 +21,10 @@ func (uc *UseCase) List(ctx context.Context, input ListInput) (ListOutput, error
 		return ListOutput{}, linkOwnershipError(fmt.Errorf("%s: invalid merchant outlet scope", op))
 	}
 
+	if input.PointID != nil && !input.OutletScope.IsAllOutlets() {
+		return ListOutput{}, linkOwnershipError(fmt.Errorf("%s: point payment links require merchant-wide scope", op))
+	}
+
 	var output ListOutput
 
 	err := uc.pool.Conn(
@@ -27,7 +32,7 @@ func (uc *UseCase) List(ctx context.Context, input ListInput) (ListOutput, error
 		func(ctx context.Context, conn repo.Conn) error {
 			linkQ := uc.paymentLink.Conn(conn)
 
-			links, err := linkQ.ListByMerchant(ctx, input.ExternalMerchantID, input.OutletScope)
+			links, err := linkQ.ListManagedByMerchant(ctx, input.ExternalMerchantID, input.OutletScope, input.PointID)
 			if err != nil {
 				return fmt.Errorf("%s: list links: %w", op, err)
 			}
@@ -35,7 +40,12 @@ func (uc *UseCase) List(ctx context.Context, input ListInput) (ListOutput, error
 			items := make([]LinkView, 0, len(links))
 			now := uc.clock.Now().UTC()
 			for _, link := range links {
-				items = append(items, toLinkView(link, now))
+				err = authorizeManagedLink(input.ExternalMerchantID, input.OutletScope, link)
+				if err != nil {
+					return err
+				}
+
+				items = append(items, toManagedLinkView(link, now))
 			}
 
 			output = ListOutput{Items: items}

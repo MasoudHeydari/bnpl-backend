@@ -92,7 +92,12 @@ var privileges = []TablePrivilegePolicy{
 		Description: "Immutable committed administrative command results.",
 		Operations:  []Operation{SelectOperation, InsertOperation},
 	},
+	{Schema: "bnpl", Table: "financial_command_executions", Migration: PrivilegeMigration,
+		Description: "Durable exclusive execution leases and immutable Financial Core command identity.",
+		Operations:  []Operation{SelectOperation, InsertOperation, UpdateOperation},
+	},
 	{Schema: "bnpl", Table: "policy_command_receipts", Migration: PrivilegeMigration, Description: "Immutable successful policy command receipts.", Operations: []Operation{SelectOperation, InsertOperation}},
+
 	{Schema: "bnpl", Table: "policy_versions", Migration: PrivilegeMigration, Description: "Draft editing and publication; published content is guarded by a trigger.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"configuration", "conditions", "revision", "updated_at", "updated_by", "published_at", "published_by"}},
 	{Schema: "bnpl", Table: "decision_reasons", Migration: PrivilegeMigration, Description: "Append-only structured business decision evidence.", Operations: []Operation{SelectOperation, InsertOperation}},
 	{Schema: "bnpl", Table: "policy_assignments", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"updated_at", "valid_until"}},
@@ -354,9 +359,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:2d6b770f7b5011dc2b9a6275584df1b4bf5fdcbb31681af96f97db9af6c1fcf3"
+const PrivilegeMigrationSHA256 = "sha256:5e1d506b6c990d39e3854725a977d5c78d876b8c1b685441b3b1991b9668e047"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:2d6b770f7b5011dc2b9a6275584df1b4bf5fdcbb31681af96f97db9af6c1fcf3"
+const PermissionHistoryMigrationSHA256 = "sha256:5e1d506b6c990d39e3854725a977d5c78d876b8c1b685441b3b1991b9668e047"

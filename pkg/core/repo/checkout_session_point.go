@@ -25,6 +25,21 @@ type CheckoutSessionPointTxQueryer interface {
 	LockBoundPointCheckoutDecision(context.Context, model.PointCheckoutSource) (model.DecisionID, error)
 	ReadPointCheckoutCommitment(context.Context, model.PointCheckoutSource) (PointCheckoutCommitmentLink, error)
 	AttachPointCheckoutContract(context.Context, model.PointCheckoutSource, model.DecisionID, model.ContractID, model.SettlementDestinationReference) error
+	// LockPublishedPointCheckoutByContractID locks the published Point session
+	// bound to an already identified contract. Outlet sessions are excluded.
+	LockPublishedPointCheckoutByContractID(context.Context, model.ContractID) (PointCheckoutSourceLock, error)
+	// ReadPointFinancialConfirmationByContract returns the durable claim for a
+	// contract. Historical reads remain valid after revocation or suspension.
+	ReadPointFinancialConfirmationByContract(context.Context, model.ContractID) (model.PointCheckoutFinancialConfirmation, error)
+}
+
+// PointCheckoutSourceLock is the locked published Point session identity for a
+// contract. Status remains unavailable by schema; buyer-facing status is
+// projected from the contract.
+type PointCheckoutSourceLock struct {
+	Source     model.PointCheckoutSource
+	ContractID model.ContractID
+	DecisionID model.DecisionID
 }
 
 // PointCheckoutCommitmentLink exposes exact internal bindings, never tokens.

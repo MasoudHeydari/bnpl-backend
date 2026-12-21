@@ -59,23 +59,6 @@ func newLinkID() model.MerchantPaymentLinkID {
 	return model.MerchantPaymentLinkID(uuid.New())
 }
 
-func toLinkView(link model.MerchantPaymentLink, now time.Time) LinkView {
-	return LinkView{
-		LinkID:             link.ID,
-		RootLinkID:         link.RootLinkID,
-		ExternalMerchantID: link.ExternalMerchantID,
-		ExternalOutletID:   link.ExternalOutletID,
-		PurchaseChannel:    link.PurchaseChannel,
-		Version:            link.Version,
-		Status:             link.Status,
-		LifecycleUsable:    link.IsAcceptableAt(now),
-		ValidFrom:          link.ValidFrom,
-		ValidUntil:         link.ValidUntil,
-		CreatedAt:          link.CreatedAt,
-		UpdatedAt:          link.UpdatedAt,
-	}
-}
-
 func mapLinkNotFound(err error) error {
 	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 		return linkNotFoundError(err)

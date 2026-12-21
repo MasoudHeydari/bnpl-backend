@@ -35,6 +35,28 @@ type MerchantPaymentLinkQueryer interface {
 		rootID model.MerchantPaymentLinkID,
 	) ([]model.MerchantPaymentLink, error)
 
+	// GetManagedByID returns one Outlet or published Point version for merchant
+	// management. Prepared unpublished Point links are excluded.
+	GetManagedByID(
+		ctx context.Context,
+		id model.MerchantPaymentLinkID,
+	) (model.ManagedMerchantPaymentLink, error)
+
+	// ListManagedByMerchant returns current Outlet versions in scope and, when
+	// the workspace is merchant-wide, published Point versions.
+	ListManagedByMerchant(
+		ctx context.Context,
+		merchantID model.ExternalMerchantID,
+		scope model.MerchantOutletScope,
+		pointID *model.MerchantAcceptancePointID,
+	) ([]model.ManagedMerchantPaymentLink, error)
+
+	// ListManagedHistoryByRoot returns every version of a managed root.
+	ListManagedHistoryByRoot(
+		ctx context.Context,
+		rootID model.MerchantPaymentLinkID,
+	) ([]model.ManagedMerchantPaymentLink, error)
+
 	GetIssuanceDeliveryByRootIdempotencyKey(
 		ctx context.Context,
 		rootID model.MerchantPaymentLinkID,
@@ -65,6 +87,12 @@ type MerchantPaymentLinkTxQueryer interface {
 		ctx context.Context,
 		id model.MerchantPaymentLinkID,
 	) (model.MerchantPaymentLink, error)
+
+	// LockManagedByID locks one Outlet or published Point version for management.
+	LockManagedByID(
+		ctx context.Context,
+		id model.MerchantPaymentLinkID,
+	) (model.ManagedMerchantPaymentLink, error)
 
 	LockActiveByRoot(
 		ctx context.Context,
@@ -111,6 +139,13 @@ type MerchantPaymentLinkTxQueryer interface {
 		now time.Time,
 		limit int,
 	) ([]model.MerchantPaymentLink, error)
+
+	// ClaimDuePointRetiring locks published Point versions whose grace elapsed.
+	ClaimDuePointRetiring(
+		ctx context.Context,
+		now time.Time,
+		limit int,
+	) ([]model.ManagedMerchantPaymentLink, error)
 
 	CreateIssuanceDelivery(
 		ctx context.Context,

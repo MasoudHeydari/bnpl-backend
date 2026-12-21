@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/event/paymentapplication"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -480,7 +481,8 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 	}
 
 	if contractRow.Status != model.PaymentPendingContractStatus &&
-		contractRow.Status != model.ExpiredContractStatus {
+		contractRow.Status != model.ExpiredContractStatus &&
+		(contractRow.Status != model.CanceledContractStatus || contractRow.PointCheckoutSessionID == nil) {
 		return uc.persistUnmatchedTerminalCheckoutResult(
 			ctx,
 			inboxQ,
@@ -560,11 +562,23 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 
 	if input.PaymentStatus == model.FailedFinancialPaymentResultStatus &&
 		attempt.State == model.FailedPaymentAttemptState {
-		// The payment_pending Contract stays in place so a later Confirm can
-		// mint one replacement PaymentAttempt. Canceling it would force a new
-		// Contract for the same checkout.
-		if err := uc.checkoutSessionUC.ApplyPaymentRetryableFailure(ctx, tx, contractRow.ID, now); err != nil {
-			return err
+		// Outlet checkout keeps the payment_pending Contract so a later Confirm
+		// can mint one replacement PaymentAttempt. Point checkout instead
+		// terminates the unsuccessful purchase when Financial Core already
+		// reported a definitive failed outcome.
+		if err := uc.applyCheckoutTerminalFailure(ctx, tx, contractRow, now); err != nil {
+			return uc.persistPointTerminalFailureConflict(
+				ctx,
+				inboxQ,
+				outboxQ,
+				inboxID,
+				input,
+				attempt,
+				contractRow,
+				now,
+				output,
+				err,
+			)
 		}
 
 		return uc.finishTerminalInbox(
@@ -579,8 +593,19 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 
 	if input.PaymentStatus == model.CanceledFinancialPaymentResultStatus &&
 		attempt.State == model.CanceledPaymentAttemptState {
-		if err := uc.checkoutSessionUC.ApplyPaymentRetryableFailure(ctx, tx, contractRow.ID, now); err != nil {
-			return err
+		if err := uc.applyCheckoutTerminalFailure(ctx, tx, contractRow, now); err != nil {
+			return uc.persistPointTerminalFailureConflict(
+				ctx,
+				inboxQ,
+				outboxQ,
+				inboxID,
+				input,
+				attempt,
+				contractRow,
+				now,
+				output,
+				err,
+			)
 		}
 
 		return uc.finishTerminalInbox(
@@ -733,10 +758,22 @@ func (uc *UseCase) finishCheckoutTerminalPaymentResult(
 		)
 	}
 
-	// PaymentAttempt FAILED/CANCELED is not CheckoutSession FAILED. Reopen the
-	// handoff (and bump evaluation generation) so the customer may Confirm again.
-	if err := uc.checkoutSessionUC.ApplyPaymentRetryableFailure(ctx, tx, contractRow.ID, now); err != nil {
-		return err
+	// Outlet PaymentAttempt FAILED/CANCELED is not CheckoutSession FAILED.
+	// Reopen the handoff so the customer may Confirm again. A confirmed Point
+	// purchase is terminated instead; replay cannot mint another attempt.
+	if err := uc.applyCheckoutTerminalFailure(ctx, tx, contractRow, now); err != nil {
+		return uc.persistPointTerminalFailureConflict(
+			ctx,
+			inboxQ,
+			outboxQ,
+			inboxID,
+			input,
+			enrichedAttempt,
+			contractRow,
+			now,
+			output,
+			err,
+		)
 	}
 
 	if _, err := inboxQ.MarkProcessed(ctx, inboxID, now, now); err != nil {
@@ -1221,6 +1258,50 @@ const (
 	missingPaymentIntentFailureCode    = "missing_payment_intent"
 	missingPaymentIntentFailureMessage = "succeeded financial core payment result is missing financial payment intent id"
 )
+
+func (uc *UseCase) applyCheckoutTerminalFailure(
+	ctx context.Context,
+	tx repo.Tx,
+	contractRow model.Contract,
+	now time.Time,
+) error {
+	if contractRow.PointCheckoutSessionID != nil {
+		return uc.checkoutSessionUC.ApplyPointUpfrontPaymentTerminalFailure(ctx, tx, contractRow.ID, now)
+	}
+
+	return uc.checkoutSessionUC.ApplyPaymentRetryableFailure(ctx, tx, contractRow.ID, now)
+}
+
+func (uc *UseCase) persistPointTerminalFailureConflict(
+	ctx context.Context,
+	inboxQ repo.InboxTxQueryer,
+	outboxQ repo.OutboxTxQueryer,
+	inboxID model.InboxID,
+	input ProcessInput,
+	attempt model.PaymentAttempt,
+	contractRow model.Contract,
+	now time.Time,
+	output *ProcessOutput,
+	err error,
+) error {
+	if contractRow.PointCheckoutSessionID != nil && cerr.IsCode(err, cerr.CodeConflict) {
+		return uc.persistUnmatchedTerminalCheckoutResult(
+			ctx,
+			inboxQ,
+			outboxQ,
+			inboxID,
+			input,
+			"conflicting_point_upfront_failure",
+			"definitive unsuccessful upfront payment conflicts with local financial evidence",
+			&attempt,
+			contractRow.ID,
+			now,
+			output,
+		)
+	}
+
+	return err
+}
 
 func stringPtr(value string) *string {
 	return &value

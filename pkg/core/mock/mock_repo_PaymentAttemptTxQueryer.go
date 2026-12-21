@@ -2031,6 +2031,74 @@ func (_c *PaymentAttemptTxQueryer_ListInstallmentIDsWithNonTerminalAttempts_Call
 	return _c
 }
 
+// LockAllByContractID provides a mock function for the type PaymentAttemptTxQueryer
+func (_mock *PaymentAttemptTxQueryer) LockAllByContractID(ctx context.Context, contractID model.ContractID) ([]model.PaymentAttempt, error) {
+	ret := _mock.Called(ctx, contractID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockAllByContractID")
+	}
+
+	var r0 []model.PaymentAttempt
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID) ([]model.PaymentAttempt, error)); ok {
+		return returnFunc(ctx, contractID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID) []model.PaymentAttempt); ok {
+		r0 = returnFunc(ctx, contractID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.PaymentAttempt)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, model.ContractID) error); ok {
+		r1 = returnFunc(ctx, contractID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// PaymentAttemptTxQueryer_LockAllByContractID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockAllByContractID'
+type PaymentAttemptTxQueryer_LockAllByContractID_Call struct {
+	*mock.Call
+}
+
+// LockAllByContractID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - contractID model.ContractID
+func (_e *PaymentAttemptTxQueryer_Expecter) LockAllByContractID(ctx any, contractID any) *PaymentAttemptTxQueryer_LockAllByContractID_Call {
+	return &PaymentAttemptTxQueryer_LockAllByContractID_Call{Call: _e.mock.On("LockAllByContractID", ctx, contractID)}
+}
+
+func (_c *PaymentAttemptTxQueryer_LockAllByContractID_Call) Run(run func(ctx context.Context, contractID model.ContractID)) *PaymentAttemptTxQueryer_LockAllByContractID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].(model.ContractID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_LockAllByContractID_Call) Return(paymentAttempts []model.PaymentAttempt, err error) *PaymentAttemptTxQueryer_LockAllByContractID_Call {
+	_c.Call.Return(paymentAttempts, err)
+	return _c
+}
+
+func (_c *PaymentAttemptTxQueryer_LockAllByContractID_Call) RunAndReturn(run func(ctx context.Context, contractID model.ContractID) ([]model.PaymentAttempt, error)) *PaymentAttemptTxQueryer_LockAllByContractID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // LockByID provides a mock function for the type PaymentAttemptTxQueryer
 func (_mock *PaymentAttemptTxQueryer) LockByID(ctx context.Context, id model.PaymentAttemptID) (model.PaymentAttempt, error) {
 	ret := _mock.Called(ctx, id)

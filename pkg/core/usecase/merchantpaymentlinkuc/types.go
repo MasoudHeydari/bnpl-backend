@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
 )
 
 // CreateInput describes creation of a new logical payment link (version 1).
@@ -43,6 +44,9 @@ type LinkView struct {
 	RootLinkID         model.MerchantPaymentLinkID
 	ExternalMerchantID model.ExternalMerchantID
 	ExternalOutletID   model.ExternalOutletID
+	PointID            *model.MerchantAcceptancePointID
+	ActivationRevision int64
+	PreviewOnly        bool
 	PurchaseChannel    model.PurchaseChannel
 	Version            int64
 	Status             model.MerchantPaymentLinkStatus
@@ -63,6 +67,7 @@ type GetOutput struct {
 type ListInput struct {
 	ExternalMerchantID model.ExternalMerchantID
 	OutletScope        model.MerchantOutletScope
+	PointID            *model.MerchantAcceptancePointID
 }
 
 // ListOutput is the merchant-facing current link collection.
@@ -72,6 +77,7 @@ type ListOutput struct {
 
 // RotateInput describes rotation of the active version of a logical link.
 type RotateInput struct {
+	Auth               permission.AuthContext
 	ExternalMerchantID model.ExternalMerchantID
 	OutletScope        model.MerchantOutletScope
 	LinkID             model.MerchantPaymentLinkID
@@ -91,6 +97,9 @@ type RotateOutput struct {
 	LinkID             model.MerchantPaymentLinkID
 	RootLinkID         model.MerchantPaymentLinkID
 	ExternalMerchantID model.ExternalMerchantID
+	PointID            *model.MerchantAcceptancePointID
+	ActivationRevision int64
+	PreviewOnly        bool
 	Version            int64
 	Status             model.MerchantPaymentLinkStatus
 	PublicToken        string

@@ -6,7 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/policy/dynamicpolicy/checkout"
@@ -254,7 +257,7 @@ func (uc *UseCase) recordMerchantEntitlement(
 		return merchantEntitlementRecord{}, cerr.InternalError(fmt.Errorf("%s: merchant transaction fee: %w", op, err))
 	}
 
-	result, err := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, extcheckoutpayment.RecordMerchantEntitlementInput{
+	input := extcheckoutpayment.RecordMerchantEntitlementInput{
 		SourceType:                        financialSourceType,
 		SourceID:                          contractRow.ID.String(),
 		SourceVersion:                     financialSourceVersion(),
@@ -267,7 +270,9 @@ func (uc *UseCase) recordMerchantEntitlement(
 		CollectedCashPaymentIntentID:      collectedCashPaymentIntentID,
 		MerchantTransactionFeeAmountMinor: merchantFeeMinor,
 		SettlementDestination:             destination,
-	})
+	}
+
+	result, err := uc.recordMerchantEntitlementWithFinancialCore(ctx, contractRow, input)
 	if err != nil {
 		return merchantEntitlementRecord{}, err
 	}
@@ -280,7 +285,7 @@ func (uc *UseCase) recordMerchantEntitlement(
 	}
 
 	recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
-	if plan.ActivationMode == checkout.ActivationAfterMerchantFunding {
+	if plan.ActivationMode == checkout.ActivationAfterMerchantFunding || contractRow.PointCheckoutSessionID != nil {
 		err = validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt)
 		if err != nil {
 			return merchantEntitlementRecord{}, financialCoreCheckoutPaymentUnavailableError(
@@ -315,6 +320,41 @@ func validateMerchantFundingRecognitionTime(recognizedAt, createdAt time.Time) e
 	}
 
 	return nil
+}
+
+func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
+	ctx context.Context,
+	contractRow model.Contract,
+	input extcheckoutpayment.RecordMerchantEntitlementInput,
+) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
+	const op = "contractuc.UseCase.recordMerchantEntitlementWithFinancialCore"
+
+	if contractRow.PointCheckoutSessionID == nil {
+		return uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
+	}
+
+	if uc.financialExecutions == nil {
+		return extcheckoutpayment.RecordMerchantEntitlementResult{}, cerr.ServiceUnavailable(
+			fmt.Errorf("%s: durable point entitlement execution is not configured", op),
+		)
+	}
+
+	commandID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-entitlement.v1:"+contractRow.ID.String()))
+	return commandreceipt.RunExclusive(
+		ctx,
+		uc.pool,
+		uc.financialExecutions,
+		commandreceipt.ExecutionRequest{
+			CommandID: commandID,
+			Operation: "merchant_entitlement.record",
+			Intent:    input,
+			Policy:    commandreceipt.ReplayExactIdempotent,
+			Now:       uc.clock.Now().UTC(),
+		},
+		func(ctx context.Context) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
+			return uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
+		},
+	)
 }
 
 func contractStatusAllowed(status model.ContractStatus, allowed []model.ContractStatus) bool {

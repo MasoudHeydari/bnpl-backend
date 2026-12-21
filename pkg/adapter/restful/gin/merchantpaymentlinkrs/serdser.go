@@ -32,18 +32,21 @@ type rotateRequest struct {
 }
 
 type linkResponse struct {
-	LifecycleUsable    bool                            `json:"lifecycle_usable" example:"true"`
-	LinkID             model.MerchantPaymentLinkID     `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	RootLinkID         model.MerchantPaymentLinkID     `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	ExternalMerchantID model.ExternalMerchantID        `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	ExternalOutletID   model.ExternalOutletID          `json:"external_outlet_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	PurchaseChannel    model.PurchaseChannel           `json:"purchase_channel" example:"payment_link"`
-	Version            int64                           `json:"version" example:"1"`
-	Status             model.MerchantPaymentLinkStatus `json:"status" example:"active"`
-	ValidFrom          time.Time                       `json:"valid_from" example:"2026-08-09T12:00:00Z"`
-	ValidUntil         *time.Time                      `json:"valid_until,omitempty" example:"2026-08-09T13:00:00Z"`
-	CreatedAt          time.Time                       `json:"created_at" example:"2026-08-09T12:00:00Z"`
-	UpdatedAt          time.Time                       `json:"updated_at" example:"2026-08-09T12:00:00Z"`
+	LifecycleUsable    bool                             `json:"lifecycle_usable" example:"true"`
+	PreviewOnly        bool                             `json:"preview_only,omitempty" example:"true"`
+	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	ExternalMerchantID model.ExternalMerchantID         `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	ExternalOutletID   *model.ExternalOutletID          `json:"external_outlet_id,omitempty" swaggertype:"string" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	ActivationRevision int64                            `json:"activation_revision,omitempty" minimum:"1" example:"1"`
+	PurchaseChannel    model.PurchaseChannel            `json:"purchase_channel" example:"payment_link"`
+	Version            int64                            `json:"version" example:"1"`
+	Status             model.MerchantPaymentLinkStatus  `json:"status" example:"active"`
+	ValidFrom          time.Time                        `json:"valid_from" example:"2026-08-09T12:00:00Z"`
+	ValidUntil         *time.Time                       `json:"valid_until,omitempty" example:"2026-08-09T13:00:00Z"`
+	CreatedAt          time.Time                        `json:"created_at" example:"2026-08-09T12:00:00Z"`
+	UpdatedAt          time.Time                        `json:"updated_at" example:"2026-08-09T12:00:00Z"`
 }
 
 type createResponse struct {
@@ -70,16 +73,19 @@ type retiringLinkResponse struct {
 }
 
 type rotateResponse struct {
-	LinkID             model.MerchantPaymentLinkID     `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	RootLinkID         model.MerchantPaymentLinkID     `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	ExternalMerchantID model.ExternalMerchantID        `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	Version            int64                           `json:"version" example:"2"`
-	Status             model.MerchantPaymentLinkStatus `json:"status" example:"active"`
-	PublicToken        string                          `json:"public_token" example:"mpl_example"`
-	ValidFrom          time.Time                       `json:"valid_from" example:"2026-08-09T12:00:00Z"`
-	Retiring           *retiringLinkResponse           `json:"retiring,omitempty"`
-	ExpiresAt          time.Time                       `json:"token_replayable_until" example:"2026-08-10T12:00:00Z"`
-	Replayed           bool                            `json:"replayed" example:"false"`
+	PreviewOnly        bool                             `json:"preview_only,omitempty" example:"true"`
+	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	ActivationRevision int64                            `json:"activation_revision,omitempty" minimum:"1" example:"1"`
+	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	ExternalMerchantID model.ExternalMerchantID         `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	Version            int64                            `json:"version" example:"2"`
+	Status             model.MerchantPaymentLinkStatus  `json:"status" example:"active"`
+	PublicToken        string                           `json:"public_token" example:"mpl_example"`
+	ValidFrom          time.Time                        `json:"valid_from" example:"2026-08-09T12:00:00Z"`
+	Retiring           *retiringLinkResponse            `json:"retiring,omitempty"`
+	ExpiresAt          time.Time                        `json:"token_replayable_until" example:"2026-08-10T12:00:00Z"`
+	Replayed           bool                             `json:"replayed" example:"false"`
 }
 
 type revokeResponse struct {
@@ -147,11 +153,13 @@ func gracePeriod(req rotateRequest) (*time.Duration, bool) {
 }
 
 func toLinkResponse(view merchantpaymentlinkuc.LinkView) linkResponse {
-	return linkResponse{
+	resp := linkResponse{
 		LinkID:             view.LinkID,
 		RootLinkID:         view.RootLinkID,
 		ExternalMerchantID: view.ExternalMerchantID,
-		ExternalOutletID:   view.ExternalOutletID,
+		PointID:            view.PointID,
+		ActivationRevision: view.ActivationRevision,
+		PreviewOnly:        view.PreviewOnly,
 		PurchaseChannel:    view.PurchaseChannel,
 		Version:            view.Version,
 		Status:             view.Status,
@@ -161,6 +169,12 @@ func toLinkResponse(view merchantpaymentlinkuc.LinkView) linkResponse {
 		CreatedAt:          view.CreatedAt,
 		UpdatedAt:          view.UpdatedAt,
 	}
+	if !view.ExternalOutletID.IsZero() {
+		outletID := view.ExternalOutletID
+		resp.ExternalOutletID = &outletID
+	}
+
+	return resp
 }
 
 type createInputs struct {
@@ -267,7 +281,10 @@ func toRotateInput(c *gin.Context) (merchantpaymentlinkuc.RotateInput, bool) {
 		return merchantpaymentlinkuc.RotateInput{}, false
 	}
 
+	auth, _ := permission.FromContext(c.Request.Context())
+
 	return merchantpaymentlinkuc.RotateInput{
+		Auth:               auth,
 		ExternalMerchantID: workspace.MerchantID,
 		OutletScope:        workspace.Scope,
 		LinkID:             linkID,

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -27,21 +28,32 @@ const (
 type PointLifecycle struct {
 	pool         repo.Pool
 	receipts     repo.CommandReceipts
+	executions   repo.FinancialCommandExecutions
+	clock        clock.Clock
 	client       extmerchantsettlement.PointClient
 	providerCode string
 }
 
 // NewPointLifecycle requires a separately approved settlement provider code;
 // the checkout collection provider is not a suitable default.
-func NewPointLifecycle(pool repo.Pool, receipts repo.CommandReceipts, client extmerchantsettlement.PointClient, providerCode string) (*PointLifecycle, error) {
+func NewPointLifecycle(
+	pool repo.Pool,
+	receipts repo.CommandReceipts,
+	executions repo.FinancialCommandExecutions,
+	clk clock.Clock,
+	client extmerchantsettlement.PointClient,
+	providerCode string,
+) (*PointLifecycle, error) {
 	const op = "merchantsettlementuc.NewPointLifecycle"
 
-	if nilDependency(pool) || nilDependency(receipts) || nilDependency(client) ||
-		providerCode == "" || strings.TrimSpace(providerCode) != providerCode {
+	if nilDependency(pool) || nilDependency(receipts) || nilDependency(executions) || nilDependency(clk) ||
+		nilDependency(client) || providerCode == "" || strings.TrimSpace(providerCode) != providerCode {
 		return nil, fmt.Errorf("%s: complete durable settlement dependency and approved routing configuration are required", op)
 	}
 
-	return &PointLifecycle{pool: pool, receipts: receipts, client: client, providerCode: providerCode}, nil
+	return &PointLifecycle{
+		pool: pool, receipts: receipts, executions: executions, clock: clk, client: client, providerCode: providerCode,
+	}, nil
 }
 
 // PointJournalKey pairs the first durable command with its independently
@@ -245,7 +257,19 @@ func runPointCommand[T, I any](
 		return saved, err
 	}
 
-	result, err := send(ctx)
+	result, err := commandreceipt.RunExclusive(
+		ctx,
+		w.pool,
+		w.executions,
+		commandreceipt.ExecutionRequest{
+			CommandID: key.CommandID,
+			Operation: operation,
+			Intent:    intent,
+			Policy:    commandreceipt.NeverReplayAmbiguous,
+			Now:       w.clock.Now().UTC(),
+		},
+		send,
+	)
 	if err != nil {
 		return zero, err
 	}

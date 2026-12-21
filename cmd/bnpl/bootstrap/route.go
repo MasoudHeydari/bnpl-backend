@@ -63,6 +63,11 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 		if err != nil {
 			return fmt.Errorf("%s: initialize onboarding status: %w", op, err)
 		}
+
+		_ = a.pointPaymentLinkOptions()
+		if a.UseCases.MerchantPaymentLink != nil {
+			wizardStatus.UsePreviewIssuanceEvaluator(a.UseCases.MerchantPaymentLink.EvaluatePointPreviewIssuance)
+		}
 	}
 
 	if err := routes.Register(

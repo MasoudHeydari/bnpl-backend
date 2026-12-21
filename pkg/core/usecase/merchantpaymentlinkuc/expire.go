@@ -3,7 +3,9 @@ package merchantpaymentlinkuc
 import (
 	"context"
 	"fmt"
+	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -42,6 +44,12 @@ func (uc *UseCase) ExpireDue(ctx context.Context, input ExpireDueInput) (ExpireD
 						output.ExpiredCount++
 					}
 
+					expiredPoints, pointErr := uc.expireDuePublishedPointLinks(ctx, tx, now, limit)
+					if pointErr != nil {
+						return pointErr
+					}
+
+					output.ExpiredCount += expiredPoints
 					return nil
 				},
 			)
@@ -52,4 +60,50 @@ func (uc *UseCase) ExpireDue(ctx context.Context, input ExpireDueInput) (ExpireD
 	}
 
 	return output, nil
+}
+
+func (uc *UseCase) expireDuePublishedPointLinks(
+	ctx context.Context,
+	tx repo.Tx,
+	now time.Time,
+	limit int,
+) (int, error) {
+	linksQ := uc.paymentLink.Tx(tx)
+	pointLinksQ, ok := linksQ.(repo.MerchantPointPaymentLinkTxQueryer)
+	if !ok {
+		return 0, nil
+	}
+
+	due, err := linksQ.ClaimDuePointRetiring(ctx, now, limit)
+	if err != nil {
+		return 0, err
+	}
+
+	expired := 0
+	for _, row := range due {
+		if row.MerchantAcceptancePointID == nil {
+			continue
+		}
+
+		scope := model.MerchantPointPaymentLinkScope{
+			MerchantProfileID:  row.MerchantProfileID,
+			ExternalMerchantID: row.ExternalMerchantID,
+			AcceptancePointID:  *row.MerchantAcceptancePointID,
+		}
+		if err := pointLinksQ.TransitionPointVersion(
+			ctx,
+			scope,
+			row.ID,
+			model.RetiringMerchantPaymentLinkStatus,
+			model.ExpiredMerchantPaymentLinkStatus,
+			nil,
+			now,
+		); err != nil {
+			return expired, err
+		}
+
+		expired++
+	}
+
+	return expired, nil
 }

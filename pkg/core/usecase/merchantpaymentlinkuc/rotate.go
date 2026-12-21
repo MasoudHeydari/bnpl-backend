@@ -40,6 +40,25 @@ func (uc *UseCase) Rotate(ctx context.Context, input RotateInput) (RotateOutput,
 		return RotateOutput{}, err
 	}
 
+	var managed model.ManagedMerchantPaymentLink
+	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		linkQ := uc.paymentLink.Conn(conn)
+		loaded, loadErr := linkQ.GetManagedByID(ctx, input.LinkID)
+		if loadErr != nil {
+			return mapLinkNotFound(fmt.Errorf("%s: load link attribution: %w", op, loadErr))
+		}
+
+		managed = loaded
+		return authorizeManagedLink(input.ExternalMerchantID, input.OutletScope, managed)
+	})
+	if err != nil {
+		return RotateOutput{}, err
+	}
+
+	if managed.IsPublishedPoint() {
+		return uc.rotatePublishedPointLink(ctx, input, managed, grace)
+	}
+
 	var output RotateOutput
 
 	err = uc.pool.Conn(

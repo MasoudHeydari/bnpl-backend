@@ -1,0 +1,238 @@
+package financialcommandexecutionrp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+// Repo persists financial command execution rows.
+type Repo struct{}
+
+var _ repo.FinancialCommandExecutions = (*Repo)(nil)
+
+// New constructs the durable execution repository.
+func New() *Repo { return &Repo{} }
+
+const executionColumns = `command_id, operation, fingerprint, immutable_input, status,
+	generation, lease_token, lease_until, result, created_at, updated_at`
+
+// Ensure persists the immutable command identity, or returns the stored row when
+// the same command_id is retried with the same operation and fingerprint.
+func (r *Repo) Ensure(ctx context.Context, tx repo.Tx, row repo.FinancialCommandExecution) (repo.FinancialCommandExecution, error) {
+	const op = "financialcommandexecutionrp.Repo.Ensure"
+
+	const insert = `
+INSERT INTO financial_command_executions (
+	command_id, operation, fingerprint, immutable_input, status, generation, created_at, updated_at
+) VALUES ($1, $2, $3, $4::jsonb, 'pending', 0, $5, $5)
+ON CONFLICT (command_id) DO NOTHING`
+
+	if _, err := postgres.MustTx(tx).Exec(
+		ctx,
+		insert,
+		row.CommandID,
+		row.Operation,
+		row.Fingerprint,
+		string(row.ImmutableInput),
+		row.CreatedAt.UTC(),
+	); err != nil {
+		return repo.FinancialCommandExecution{}, fmt.Errorf("%s: persist command identity: %w", op, postgres.MapError(err))
+	}
+
+	stored, err := r.Lock(ctx, tx, row.CommandID)
+	if err != nil {
+		return repo.FinancialCommandExecution{}, err
+	}
+
+	if stored.Operation != row.Operation || stored.Fingerprint != row.Fingerprint {
+		return repo.FinancialCommandExecution{}, cerr.IdempotencyConflict(fmt.Errorf("%s: command_id was already used for a different command", op))
+	}
+
+	return stored, nil
+}
+
+// Lock loads a financial command execution row for update.
+func (r *Repo) Lock(ctx context.Context, tx repo.Tx, id uuid.UUID) (repo.FinancialCommandExecution, error) {
+	const query = `SELECT ` + executionColumns + `
+FROM financial_command_executions
+WHERE command_id = $1
+FOR UPDATE`
+
+	return postgres.QueryOne[repo.FinancialCommandExecution](
+		ctx,
+		postgres.MustTx(tx),
+		"lock financial command execution",
+		query,
+		id,
+	)
+}
+
+// Claim takes a durable lease when the command is not succeeded and no other
+// unexpired owner holds the row. The boolean is true only for the winning worker.
+func (r *Repo) Claim(
+	ctx context.Context,
+	tx repo.Tx,
+	id uuid.UUID,
+	leaseToken uuid.UUID,
+	now time.Time,
+	lease time.Duration,
+) (repo.FinancialCommandExecution, bool, error) {
+	const op = "financialcommandexecutionrp.Repo.Claim"
+
+	stored, err := r.Lock(ctx, tx, id)
+	if err != nil {
+		return repo.FinancialCommandExecution{}, false, err
+	}
+
+	if stored.Status == repo.FinancialCommandSucceeded {
+		return stored, false, nil
+	}
+
+	if stored.LeaseUntil != nil && stored.LeaseUntil.After(now.UTC()) &&
+		(stored.LeaseToken == nil || *stored.LeaseToken != leaseToken) {
+		return stored, false, nil
+	}
+
+	until := now.UTC().Add(lease)
+	const claim = `
+UPDATE financial_command_executions
+SET generation = generation + 1,
+    lease_token = $2,
+    lease_until = $3,
+    updated_at = $4
+WHERE command_id = $1
+RETURNING ` + executionColumns
+
+	claimed, err := postgres.QueryOne[repo.FinancialCommandExecution](
+		ctx,
+		postgres.MustTx(tx),
+		op,
+		claim,
+		id,
+		leaseToken,
+		until,
+		now.UTC(),
+	)
+	if err != nil {
+		return repo.FinancialCommandExecution{}, false, fmt.Errorf("%s: claim execution lease: %w", op, err)
+	}
+
+	return claimed, true, nil
+}
+
+// MarkDispatching records that the current lease owner is about to send the
+// external command. A mismatched generation or lease token is a conflict.
+func (r *Repo) MarkDispatching(
+	ctx context.Context,
+	tx repo.Tx,
+	id uuid.UUID,
+	generation int64,
+	leaseToken uuid.UUID,
+	now time.Time,
+) error {
+	const op = "financialcommandexecutionrp.Repo.MarkDispatching"
+	const statement = `
+UPDATE financial_command_executions
+SET status = 'dispatching', updated_at = $4
+WHERE command_id = $1 AND generation = $2 AND lease_token = $3 AND status IN ('pending', 'dispatching')`
+
+	affected, err := postgres.MustTx(tx).Exec(ctx, statement, id, generation, leaseToken, now.UTC())
+	if err != nil {
+		return fmt.Errorf("%s: mark dispatching: %w", op, postgres.MapError(err))
+	}
+
+	if affected != 1 {
+		return cerr.Conflict(fmt.Errorf("%s: execution ownership changed", op))
+	}
+
+	return nil
+}
+
+// MarkSucceeded stores the first authoritative result and closes the lease.
+// A later matching result is accepted; a conflicting stored result is rejected.
+func (r *Repo) MarkSucceeded(
+	ctx context.Context,
+	tx repo.Tx,
+	id uuid.UUID,
+	result json.RawMessage,
+	now time.Time,
+) error {
+	const op = "financialcommandexecutionrp.Repo.MarkSucceeded"
+	const statement = `
+UPDATE financial_command_executions
+SET status = 'succeeded',
+    result = COALESCE(result, $2::jsonb),
+    lease_token = NULL,
+    lease_until = NULL,
+    updated_at = $3
+WHERE command_id = $1 AND (status <> 'succeeded' OR result = $2::jsonb)`
+
+	affected, err := postgres.MustTx(tx).Exec(ctx, statement, id, string(result), now.UTC())
+	if err != nil {
+		return fmt.Errorf("%s: persist authoritative result: %w", op, postgres.MapError(err))
+	}
+
+	if affected != 1 {
+		stored, lockErr := r.Lock(ctx, tx, id)
+		if lockErr != nil {
+			return lockErr
+		}
+
+		if stored.Status == repo.FinancialCommandSucceeded && string(stored.Result) == string(result) {
+			return nil
+		}
+
+		return cerr.Conflict(fmt.Errorf("%s: conflicting financial command result", op))
+	}
+
+	return nil
+}
+
+// MarkUnresolved retains an ambiguous settlement command without resending it.
+func (r *Repo) MarkUnresolved(ctx context.Context, tx repo.Tx, id uuid.UUID, now time.Time) error {
+	const op = "financialcommandexecutionrp.Repo.MarkUnresolved"
+	const statement = `
+UPDATE financial_command_executions
+SET status = 'unresolved',
+    lease_token = NULL,
+    lease_until = NULL,
+    updated_at = $2
+WHERE command_id = $1 AND status <> 'succeeded'`
+
+	if _, err := postgres.MustTx(tx).Exec(ctx, statement, id, now.UTC()); err != nil {
+		return fmt.Errorf("%s: retain unresolved settlement state: %w", op, postgres.MapError(err))
+	}
+
+	return nil
+}
+
+// ReleaseLease clears the current owner's lease after a retryable failure so a
+// later worker can claim the same command.
+func (r *Repo) ReleaseLease(
+	ctx context.Context,
+	tx repo.Tx,
+	id uuid.UUID,
+	generation int64,
+	leaseToken uuid.UUID,
+	now time.Time,
+) error {
+	const op = "financialcommandexecutionrp.Repo.ReleaseLease"
+	const statement = `
+UPDATE financial_command_executions
+SET lease_token = NULL, lease_until = NULL, updated_at = $4
+WHERE command_id = $1 AND generation = $2 AND lease_token = $3 AND status <> 'succeeded'`
+
+	if _, err := postgres.MustTx(tx).Exec(ctx, statement, id, generation, leaseToken, now.UTC()); err != nil {
+		return fmt.Errorf("%s: release execution lease: %w", op, postgres.MapError(err))
+	}
+
+	return nil
+}

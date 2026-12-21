@@ -16,6 +16,7 @@ import (
 	"github.com/parstis/bnpl-backend/cmd/bnpl/bootstrap"
 	"github.com/parstis/bnpl-backend/pkg/adapter/config"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
 	extcontractcancellationnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/contractcancellation/noop"
 	extsettlementnoop "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/merchantsettlement/noop"
 	notificationfake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/notification/fake"
@@ -409,6 +410,7 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		hostedExpiry,
 	)
 	require.NoError(t, err)
+	contractUC.UseFinancialCommandExecutions(financialcommandexecutionrp.New())
 
 	lifecycle, err := checkoutsessionuc.NewLifecycleOutbox(
 		repos.MerchantProfile,

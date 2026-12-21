@@ -427,6 +427,9 @@ type PaymentAttemptTxQueryer interface {
 
 	// HasBlockingAttemptForContract reports whether the contract has a blocking payment attempt.
 	HasBlockingAttemptForContract(ctx context.Context, contractID model.ContractID) (bool, error)
+
+	// LockAllByContractID locks every payment attempt for a contract in id order.
+	LockAllByContractID(ctx context.Context, contractID model.ContractID) ([]model.PaymentAttempt, error)
 }
 
 // PaymentAttempt persists local BNPL repayment orchestration records.

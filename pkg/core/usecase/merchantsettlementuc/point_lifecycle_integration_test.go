@@ -6,9 +6,10 @@ import (
 	"testing"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
 )
 
 func TestPointSettlementDurableReplayPostgreSQL(t *testing.T) {
 	f := newPGSettlementFixture(t, settlementTwoMonths)
-	verifyPointSettlementLifecycle(t, f.pool, commandreceiptrp.New())
+	verifyPointSettlementLifecycle(t, f.pool, commandreceiptrp.New(), financialcommandexecutionrp.New())
 }

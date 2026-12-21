@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -15,13 +16,14 @@ import (
 )
 
 type pointTestPeer struct {
+	failFirst     bool
 	positionCalls []extmerchantsettlement.NewPositionCommand
 	requests      []extmerchantsettlement.SettlementCommand
 }
 
 func (p *pointTestPeer) ActivateNewPosition(_ context.Context, in extmerchantsettlement.NewPositionCommand) (extmerchantsettlement.SettlementPosition, error) {
 	p.positionCalls = append(p.positionCalls, in)
-	if len(p.positionCalls) == 1 {
+	if p.failFirst && len(p.positionCalls) == 1 {
 		return extmerchantsettlement.SettlementPosition{}, context.DeadlineExceeded
 	}
 
@@ -30,7 +32,7 @@ func (p *pointTestPeer) ActivateNewPosition(_ context.Context, in extmerchantset
 
 func (p *pointTestPeer) RequestSettlement(_ context.Context, in extmerchantsettlement.SettlementCommand) (extmerchantsettlement.SettlementAcceptance, error) {
 	p.requests = append(p.requests, in)
-	if len(p.requests) == 1 {
+	if p.failFirst && len(p.requests) == 1 {
 		return extmerchantsettlement.SettlementAcceptance{}, context.DeadlineExceeded
 	}
 
@@ -64,16 +66,53 @@ func TestPointSettlementRequiresPositionReceiptAndReplaysExactCommands(t *testin
 	t.Parallel()
 
 	h := newHarness(t, settlementAzarFifth)
-	verifyPointSettlementLifecycle(t, h.useCase(defaultSettings("worker")).pool, pointTestReceipts{})
+	verifyPointSettlementLifecycle(t, h.useCase(defaultSettings("worker")).pool, pointTestReceipts{}, NewMemoryExecutions())
 }
 
-func verifyPointSettlementLifecycle(t *testing.T, pool repo.Pool, receipts repo.CommandReceipts) {
+func TestPointSettlementTimeoutDoesNotReplayAmbiguousCommand(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t, settlementAzarFifth)
+	peer := &pointTestPeer{failFirst: true}
+	executions := NewMemoryExecutions()
+	worker, err := NewPointLifecycle(
+		h.useCase(defaultSettings("worker")).pool,
+		pointTestReceipts{},
+		executions,
+		adapterclock.NewFixed(time.Unix(1000, 0), time.UTC),
+		peer,
+		"confirmed-payout-provider",
+	)
+	require.NoError(t, err)
+
+	posJournal := PointJournalKey{CommandID: uuid.New(), ReceiptID: uuid.New()}
+	position := PointPositionIntent{
+		Journal: posJournal,
+		Command: extmerchantsettlement.NewPositionCommand{
+			RequestID: posJournal.CommandID, PositionID: uuid.New(),
+			MerchantID: model.ExternalMerchantID(uuid.New()), EntitlementID: "entitlement",
+		},
+	}
+	_, err = worker.ActivateNewPosition(context.Background(), position)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	_, err = worker.ActivateNewPosition(context.Background(), position)
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
+	require.Len(t, peer.positionCalls, 1)
+}
+
+func verifyPointSettlementLifecycle(
+	t *testing.T,
+	pool repo.Pool,
+	receipts repo.CommandReceipts,
+	executions repo.FinancialCommandExecutions,
+) {
 	t.Helper()
 
 	ctx := context.Background()
 	peer := &pointTestPeer{}
+	clk := adapterclock.NewFixed(time.Unix(1000, 0), time.UTC)
 	newWorker := func(provider string) *PointLifecycle {
-		worker, err := NewPointLifecycle(pool, receipts, peer, provider)
+		worker, err := NewPointLifecycle(pool, receipts, executions, clk, peer, provider)
 		require.NoError(t, err)
 
 		return worker
@@ -97,17 +136,22 @@ func verifyPointSettlementLifecycle(t *testing.T, pool repo.Pool, receipts repo.
 	_, err := worker.RequestSettlement(ctx, intent)
 	require.Error(t, err)
 	require.Empty(t, peer.requests)
-	_, err = worker.ActivateNewPosition(ctx, position)
-	require.ErrorIs(t, err, context.DeadlineExceeded)
 
-	restarted := newWorker("confirmed-payout-provider")
-	acceptedPosition, err := restarted.ActivateNewPosition(ctx, position)
+	acceptedPosition, err := worker.ActivateNewPosition(ctx, position)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, acceptedPosition.Version)
-	require.Equal(t, peer.positionCalls[0], peer.positionCalls[1])
+	require.Len(t, peer.positionCalls, 1)
 
-	_, err = restarted.RequestSettlement(ctx, intent)
-	require.ErrorIs(t, err, context.DeadlineExceeded)
+	restarted := newWorker("confirmed-payout-provider")
+	replayedPosition, err := restarted.ActivateNewPosition(ctx, position)
+	require.NoError(t, err)
+	require.Equal(t, acceptedPosition, replayedPosition)
+	require.Len(t, peer.positionCalls, 1)
+
+	accepted, err := restarted.RequestSettlement(ctx, intent)
+	require.NoError(t, err)
+	require.Equal(t, "payout", accepted.PayoutID)
+	require.Len(t, peer.requests, 1)
 
 	changed := intent
 	changed.Destination.Version++
@@ -120,14 +164,8 @@ func verifyPointSettlementLifecycle(t *testing.T, pool repo.Pool, receipts repo.
 	require.Error(t, err)
 	require.Len(t, peer.requests, 1)
 
-	accepted, err := restarted.RequestSettlement(ctx, intent)
-	require.NoError(t, err)
-	require.Equal(t, "payout", accepted.PayoutID)
-	require.Equal(t, peer.requests[0], peer.requests[1])
-	require.Equal(t, intent.Destination, peer.requests[1].Destination)
-
 	replayed, err := newWorker("confirmed-payout-provider").RequestSettlement(ctx, intent)
 	require.NoError(t, err)
 	require.Equal(t, accepted, replayed)
-	require.Len(t, peer.requests, 2)
+	require.Len(t, peer.requests, 1)
 }

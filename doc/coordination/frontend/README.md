@@ -37,6 +37,8 @@ Catalog عمومی اینترنت نیست، ولی Workspace معتبر با Pe
 است و تاریخچه از فهرست Participation می‌آید. مراحل و شواهد بیرونی نامعلوم
 را موفق نمایش ندهید. قبل از عرضه، مجوزهای Workspace واقعی، ساختار REST
 نهایی و رفتار UI در وضعیت‌های بدون پروفایل و انتظار تأیید را آزمون کنید.
+[قرارداد پیاده‌سازی پنل](../../frontend/merchant-bnpl-enablement.fa.md)،
+[راهنمای Wizard بدون شعبه](../../frontend/merchant-bnpl-activation-frontend.fa.md)،
 [راهنمای پنل](../../frontend/bnpl-frontend.fa.md) و [GATEWAY-001](../gateway/README.md#gateway-001).
 
 ### مرحلهٔ دوم لینک پرداخت: درخواست صدور و پاسخ عمومی

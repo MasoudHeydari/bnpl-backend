@@ -224,28 +224,29 @@ type harness struct {
 	conn *mock.Conn
 	tx   *mock.Tx
 
-	sessionTx    *mock.CheckoutSessionTxQueryer
-	merchantTx   *mock.MerchantProfileTxQueryer
-	merchantCQ   *mock.MerchantProfileConnQueryer
-	branchTx     *mock.MerchantOutletTxQueryer
-	branchCQ     *mock.MerchantOutletConnQueryer
-	customerTx   *mock.CustomerProfileTxQueryer
-	customerCQ   *mock.CustomerProfileConnQueryer
-	sessionCQ    *mock.CheckoutSessionConnQueryer
-	decisionCQ   *mock.DecisionConnQueryer
-	decisionTx   *mock.DecisionTxQueryer
-	allocationCQ *mock.CheckoutDecisionAllocationConnQueryer
-	installCQ    *mock.InstallmentConnQueryer
-	chargeCQ     *mock.InstallmentChargeConnQueryer
-	outboxTx     *mock.OutboxTxQueryer
-	contractTx   *mock.ContractTxQueryer
-	contractCQ   *mock.ContractConnQueryer
-	attemptTx    *mock.PaymentAttemptTxQueryer
-	attemptCQ    *mock.PaymentAttemptConnQueryer
-	installTx    *mock.InstallmentTxQueryer
-	chargeTx     *mock.InstallmentChargeTxQueryer
-	contracts    *fakeContractCreator
-	decisions    *fakeDecisionCreator
+	sessionTx      *mock.CheckoutSessionTxQueryer
+	pointSessionTx *mock.CheckoutSessionPointTxQueryer
+	merchantTx     *mock.MerchantProfileTxQueryer
+	merchantCQ     *mock.MerchantProfileConnQueryer
+	branchTx       *mock.MerchantOutletTxQueryer
+	branchCQ       *mock.MerchantOutletConnQueryer
+	customerTx     *mock.CustomerProfileTxQueryer
+	customerCQ     *mock.CustomerProfileConnQueryer
+	sessionCQ      *mock.CheckoutSessionConnQueryer
+	decisionCQ     *mock.DecisionConnQueryer
+	decisionTx     *mock.DecisionTxQueryer
+	allocationCQ   *mock.CheckoutDecisionAllocationConnQueryer
+	installCQ      *mock.InstallmentConnQueryer
+	chargeCQ       *mock.InstallmentChargeConnQueryer
+	outboxTx       *mock.OutboxTxQueryer
+	contractTx     *mock.ContractTxQueryer
+	contractCQ     *mock.ContractConnQueryer
+	attemptTx      *mock.PaymentAttemptTxQueryer
+	attemptCQ      *mock.PaymentAttemptConnQueryer
+	installTx      *mock.InstallmentTxQueryer
+	chargeTx       *mock.InstallmentChargeTxQueryer
+	contracts      *fakeContractCreator
+	decisions      *fakeDecisionCreator
 
 	identity             *mock.CustomerResolver
 	identityErr          error
@@ -301,33 +302,34 @@ func newHarness(t *testing.T) *harness {
 	)
 
 	h := &harness{
-		t:            t,
-		ctx:          context.Background(),
-		now:          now,
-		pool:         mock.NewPool(t),
-		conn:         mock.NewConn(t),
-		tx:           mock.NewTx(t),
-		sessionTx:    mock.NewCheckoutSessionTxQueryer(t),
-		merchantTx:   mock.NewMerchantProfileTxQueryer(t),
-		merchantCQ:   mock.NewMerchantProfileConnQueryer(t),
-		branchTx:     mock.NewMerchantOutletTxQueryer(t),
-		branchCQ:     mock.NewMerchantOutletConnQueryer(t),
-		customerTx:   mock.NewCustomerProfileTxQueryer(t),
-		customerCQ:   mock.NewCustomerProfileConnQueryer(t),
-		sessionCQ:    mock.NewCheckoutSessionConnQueryer(t),
-		decisionCQ:   mock.NewDecisionConnQueryer(t),
-		decisionTx:   mock.NewDecisionTxQueryer(t),
-		allocationCQ: mock.NewCheckoutDecisionAllocationConnQueryer(t),
-		installCQ:    mock.NewInstallmentConnQueryer(t),
-		chargeCQ:     mock.NewInstallmentChargeConnQueryer(t),
-		outboxTx:     mock.NewOutboxTxQueryer(t),
-		contractTx:   mock.NewContractTxQueryer(t),
-		contractCQ:   mock.NewContractConnQueryer(t),
-		attemptTx:    mock.NewPaymentAttemptTxQueryer(t),
-		attemptCQ:    mock.NewPaymentAttemptConnQueryer(t),
-		installTx:    mock.NewInstallmentTxQueryer(t),
-		chargeTx:     mock.NewInstallmentChargeTxQueryer(t),
-		contracts:    &fakeContractCreator{},
+		t:              t,
+		ctx:            context.Background(),
+		now:            now,
+		pool:           mock.NewPool(t),
+		conn:           mock.NewConn(t),
+		tx:             mock.NewTx(t),
+		sessionTx:      mock.NewCheckoutSessionTxQueryer(t),
+		pointSessionTx: mock.NewCheckoutSessionPointTxQueryer(t),
+		merchantTx:     mock.NewMerchantProfileTxQueryer(t),
+		merchantCQ:     mock.NewMerchantProfileConnQueryer(t),
+		branchTx:       mock.NewMerchantOutletTxQueryer(t),
+		branchCQ:       mock.NewMerchantOutletConnQueryer(t),
+		customerTx:     mock.NewCustomerProfileTxQueryer(t),
+		customerCQ:     mock.NewCustomerProfileConnQueryer(t),
+		sessionCQ:      mock.NewCheckoutSessionConnQueryer(t),
+		decisionCQ:     mock.NewDecisionConnQueryer(t),
+		decisionTx:     mock.NewDecisionTxQueryer(t),
+		allocationCQ:   mock.NewCheckoutDecisionAllocationConnQueryer(t),
+		installCQ:      mock.NewInstallmentConnQueryer(t),
+		chargeCQ:       mock.NewInstallmentChargeConnQueryer(t),
+		outboxTx:       mock.NewOutboxTxQueryer(t),
+		contractTx:     mock.NewContractTxQueryer(t),
+		contractCQ:     mock.NewContractConnQueryer(t),
+		attemptTx:      mock.NewPaymentAttemptTxQueryer(t),
+		attemptCQ:      mock.NewPaymentAttemptConnQueryer(t),
+		installTx:      mock.NewInstallmentTxQueryer(t),
+		chargeTx:       mock.NewInstallmentChargeTxQueryer(t),
+		contracts:      &fakeContractCreator{},
 		decisions: &fakeDecisionCreator{
 			revalidateOutput: decisionuc.RevalidateCheckoutOfferOutput{StillHonorable: true},
 		},
@@ -414,7 +416,10 @@ func newHarness(t *testing.T) *harness {
 	installRepo := mock.NewInstallment(t)
 	chargeRepo := mock.NewInstallmentCharge(t)
 
-	sessionRepo.EXPECT().Tx(h.tx).Return(h.sessionTx).Maybe()
+	sessionRepo.EXPECT().Tx(h.tx).Return(harnessCheckoutSessionTx{
+		CheckoutSessionTxQueryer:      h.sessionTx,
+		CheckoutSessionPointTxQueryer: h.pointSessionTx,
+	}).Maybe()
 	sessionRepo.EXPECT().Conn(h.conn).Return(h.sessionCQ).Maybe()
 	merchantRepo.EXPECT().Tx(h.tx).Return(h.merchantTx).Maybe()
 	merchantRepo.EXPECT().Conn(h.conn).Return(h.merchantCQ).Maybe()
@@ -1196,6 +1201,11 @@ func (allowCheckoutReference) ListMerchantOutlets(
 	string,
 ) (extmerchant.ListOutletsResult, error) {
 	return extmerchant.ListOutletsResult{}, nil
+}
+
+type harnessCheckoutSessionTx struct {
+	*mock.CheckoutSessionTxQueryer
+	*mock.CheckoutSessionPointTxQueryer
 }
 
 func (h *harness) expectHostedPreviewMerchant() {

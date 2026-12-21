@@ -49,10 +49,13 @@ func TestE2E_DevelopmentMerchantOnboardingStatusResumesFromServer(t *testing.T) 
 
 	type wizardState struct {
 		Data struct {
-			CurrentStage        string          `json:"current_stage"`
-			MerchantProfile     json.RawMessage `json:"merchant_profile"`
-			Draft               json.RawMessage `json:"draft"`
-			CanIssuePaymentLink *bool           `json:"can_issue_payment_link"`
+			CurrentStage               string          `json:"current_stage"`
+			MerchantProfile            json.RawMessage `json:"merchant_profile"`
+			Draft                      json.RawMessage `json:"draft"`
+			CanIssuePaymentLink        *bool           `json:"can_issue_payment_link"`
+			CanIssuePreviewPaymentLink *bool           `json:"can_issue_preview_payment_link"`
+			PurchaseAvailable          *bool           `json:"purchase_available"`
+			NewCommitmentAllowed       *bool           `json:"new_commitment_allowed"`
 		} `json:"data"`
 	}
 	var empty wizardState
@@ -62,6 +65,12 @@ func TestE2E_DevelopmentMerchantOnboardingStatusResumesFromServer(t *testing.T) 
 	require.Equal(t, "open_draft", empty.Data.CurrentStage)
 	require.NotNil(t, empty.Data.CanIssuePaymentLink)
 	require.False(t, *empty.Data.CanIssuePaymentLink)
+	require.NotNil(t, empty.Data.CanIssuePreviewPaymentLink)
+	require.False(t, *empty.Data.CanIssuePreviewPaymentLink)
+	require.NotNil(t, empty.Data.PurchaseAvailable)
+	require.False(t, *empty.Data.PurchaseAvailable)
+	require.NotNil(t, empty.Data.NewCommitmentAllowed)
+	require.False(t, *empty.Data.NewCommitmentAllowed)
 
 	var outcome struct {
 		Data struct {

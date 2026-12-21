@@ -729,3 +729,10 @@ func (q txQueryer) HasBlockingAttemptForContract(
 ) (bool, error) {
 	return HasBlockingAttemptForContract(ctx, q.Tx, contractID)
 }
+
+func (q txQueryer) LockAllByContractID(
+	ctx context.Context,
+	contractID model.ContractID,
+) ([]model.PaymentAttempt, error) {
+	return LockAllByContractID(ctx, q.Tx, contractID)
+}
