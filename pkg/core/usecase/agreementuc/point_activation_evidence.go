@@ -34,7 +34,19 @@ func (uc *UseCase) LockPointActivationEvidence(
 	sources PointAnnexDraftSources,
 	scope model.MerchantPointPaymentLinkScope,
 ) (PointActivationEvidence, error) {
-	const op = "agreementuc.UseCase.LockPointActivationEvidence"
+	return uc.lockPointLocalEvidence(ctx, tx, sources, scope, model.PendingReadinessAcceptancePointStatus)
+}
+
+// lockPointLocalEvidence shares exact local approval and receipt checks. The
+// required lifecycle state is chosen by the trusted caller, not an HTTP input.
+func (uc *UseCase) lockPointLocalEvidence(
+	ctx context.Context,
+	tx repo.Tx,
+	sources PointAnnexDraftSources,
+	scope model.MerchantPointPaymentLinkScope,
+	requiredStatus model.MerchantAcceptancePointStatus,
+) (PointActivationEvidence, error) {
+	const op = "agreementuc.UseCase.lockPointLocalEvidence"
 
 	if tx == nil || sources.Points == nil || sources.Plans == nil || sources.Policies == nil {
 		return PointActivationEvidence{}, cerr.InternalError(fmt.Errorf("%s: point activation evidence sources are required", op))
@@ -64,9 +76,9 @@ func (uc *UseCase) LockPointActivationEvidence(
 	}
 
 	point := terms.check.Point
-	if point.Status != model.PendingReadinessAcceptancePointStatus ||
+	if point.Status != requiredStatus ||
 		point.SalesChannel.ValidateBinding(scope.ExternalMerchantID, point.SalesChannel.ID) != nil {
-		return PointActivationEvidence{}, cerr.Conflict(fmt.Errorf("%s: point is not awaiting activation", op))
+		return PointActivationEvidence{}, cerr.Conflict(fmt.Errorf("%s: point lifecycle does not allow this command", op))
 	}
 
 	if _, err := terms.annex.RequirePointCommercialTerms(terms.check); err != nil {
