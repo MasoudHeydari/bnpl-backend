@@ -664,6 +664,8 @@ external:
     payment_return_url: ${FINANCIAL_CORE_PAYMENT_RETURN_URL}
     # Local/simulated FC requires exactly sandbox_payment. Leave empty for FC-owned defaults.
     checkout_payment_provider_code: ${EXTERNAL_FINANCIAL_CORE_CHECKOUT_PAYMENT_PROVIDER_CODE}
+    # Official Point settlement provider approved by FC. Empty leaves Point payout unavailable.
+    point_settlement_provider_code: ${EXTERNAL_FINANCIAL_CORE_POINT_SETTLEMENT_PROVIDER_CODE}
 
     merchant_settlement:
       # noop (default) reports settlement as unsupported; grpc requires the

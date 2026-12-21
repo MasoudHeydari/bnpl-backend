@@ -11,46 +11,16 @@ import (
 	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
-	"github.com/parstis/bnpl-backend/pkg/core/model"
+	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 )
 
-// NewPositionCommand is the FC wire-boundary command for an explicitly new position.
-// Its IDs must already be durable; this adapter never generates or recovers them.
-type NewPositionCommand struct {
-	RequestID     uuid.UUID
-	PositionID    uuid.UUID
-	EntitlementID string
-	MerchantID    model.ExternalMerchantID
-}
+// These aliases preserve the adapter-facing command names.
+type NewPositionCommand = extmerchantsettlement.NewPositionCommand
+type SettlementPosition = extmerchantsettlement.SettlementPosition
+type SettlementCommand = extmerchantsettlement.SettlementCommand
+type SettlementAcceptance = extmerchantsettlement.SettlementAcceptance
 
-// SettlementPosition is the FC acceptance reference, not a current eligibility check.
-type SettlementPosition struct {
-	ID      uuid.UUID
-	Version int64
-}
-
-// SettlementCommand contains the exact persisted FC write facts for one attempt.
-// Retries must reuse the entire command, including RequestID and ProviderCode.
-type SettlementCommand struct {
-	RequestID     uuid.UUID
-	EntitlementID string
-	MerchantID    model.ExternalMerchantID
-	AmountMinor   int64
-	Currency      model.Currency
-	SourceType    string
-	SourceID      string
-	SourceVersion int64
-	Position      SettlementPosition
-	Destination   model.SettlementDestinationReference
-	ProviderCode  string
-}
-
-// SettlementAcceptance identifies the accepted request, not the result of a bank payout.
-type SettlementAcceptance struct {
-	AllocationID    string
-	PayoutID        string
-	PayoutAttemptID string
-}
+var _ extmerchantsettlement.PointClient = (*Client)(nil)
 
 // ActivateNewPosition submits only an explicitly new position. A missing reference
 // to an existing position must be resolved by the caller, not by calling this RPC.

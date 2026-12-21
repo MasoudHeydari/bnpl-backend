@@ -12,6 +12,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/observer"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
+	extmerchantsettlement "github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement"
 	corelog "github.com/parstis/bnpl-backend/pkg/core/log"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -185,6 +186,10 @@ type UseCases struct {
 
 	// MerchantSettlement assesses merchant commission and pays settlement.
 	MerchantSettlement *merchantsettlementuc.UseCase
+
+	// PointSettlementLifecycle is configured independently of the legacy
+	// worker. Its presence does not authorize a position or payout.
+	PointSettlementLifecycle *merchantsettlementuc.PointLifecycle
 
 	// MerchantSettlementReader serves read-only merchant commission and
 	// settlement plan queries for the admin and merchant HTTP APIs.
@@ -417,6 +422,19 @@ func (a *App) NewUseCases() (UseCases, error) {
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: construct merchant settlement use case: %w", op, err)
+	}
+
+	var pointSettlementLifecycle *merchantsettlementuc.PointLifecycle
+	if code := a.Config.External.FinancialCore.PointSettlementProviderCode; code != "" {
+		client, ok := a.External.CheckoutPaymentClient.(extmerchantsettlement.PointClient)
+		if !ok {
+			return UseCases{}, fmt.Errorf("%s: configured point settlement provider requires the official Financial Core client", op)
+		}
+
+		pointSettlementLifecycle, err = merchantsettlementuc.NewPointLifecycle(a.Pool, commandreceiptrp.New(), client, code)
+		if err != nil {
+			return UseCases{}, fmt.Errorf("%s: configure point settlement: %w", op, err)
+		}
 	}
 
 	decisionUseCase, err := a.Config.NewDecisionUseCase(
@@ -1250,6 +1268,7 @@ func (a *App) NewUseCases() (UseCases, error) {
 		RepaymentReminder:                  repaymentReminderUseCase,
 		Collections:                        collectionsUseCase,
 		MerchantSettlement:                 merchantSettlementUseCase,
+		PointSettlementLifecycle:           pointSettlementLifecycle,
 		MerchantSettlementReader:           merchantSettlementReader,
 	}, nil
 }

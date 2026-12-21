@@ -84,6 +84,13 @@ external:
   financial_core:     # noop | grpc; payment_return_url (HTTPS); checkout_payment_provider_code (local FC: sandbox_payment)
 ```
 
+Point settlement has a separate, empty-by-default
+`EXTERNAL_FINANCIAL_CORE_POINT_SETTLEMENT_PROVIDER_CODE`. Set it only to an
+FC-approved payout provider for this environment and only with the gRPC
+Financial Core adapter. This config wires the official command lifecycle; it
+does not authorize a new position, permit fallback to legacy settlement, or
+assert payout finality.
+
 ### Version validation
 
 | Section | In YAML | Read by Go | Validated |

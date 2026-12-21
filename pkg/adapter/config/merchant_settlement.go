@@ -91,6 +91,12 @@ func (c *Config) validateMerchantSettlement() error {
 	}
 
 	financialCore := c.External.FinancialCore
+	if code := financialCore.PointSettlementProviderCode; code != "" {
+		if strings.TrimSpace(code) != code || strings.TrimSpace(financialCore.Provider) != "grpc" {
+			return fmt.Errorf("%s: point_settlement_provider_code requires an exact approved code and the grpc provider", op)
+		}
+	}
+
 	if err := financialCore.MerchantSettlement.Validate(financialCore.Provider); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}

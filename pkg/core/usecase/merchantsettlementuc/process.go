@@ -262,7 +262,8 @@ func (uc *UseCase) prepareExecution(
 				entitlementID = strings.TrimSpace(*contract.FinancialMerchantEntitlementID)
 			}
 
-			if !planAllowsPayout(plan.Status) || !contractAllowsPayout(contract.Status) || entitlementID == "" {
+			if contract.PointCheckoutSessionID != nil ||
+				!planAllowsPayout(plan.Status) || !contractAllowsPayout(contract.Status) || entitlementID == "" {
 				_, err = installmentQ.UpdateStatus(
 					ctx,
 					installment.ID,
@@ -646,7 +647,7 @@ func (uc *UseCase) reconciliationTarget(
 					return err
 				}
 
-				if !contractAllowsPayout(contract.Status) {
+				if contract.PointCheckoutSessionID != nil || !contractAllowsPayout(contract.Status) {
 					return nil
 				}
 			}
