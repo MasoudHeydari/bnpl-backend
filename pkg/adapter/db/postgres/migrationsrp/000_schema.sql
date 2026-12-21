@@ -1327,6 +1327,8 @@ CREATE TABLE merchant_acceptance_point_lifecycle (
     actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     command_id uuid NOT NULL CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at) AND occurred_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
+    -- Immutable exact evidence is present only on a successful activation event.
+    activation_evidence jsonb,
     CONSTRAINT pk_acceptance_point_lifecycle PRIMARY KEY (acceptance_point_id, revision),
     CONSTRAINT uq_acceptance_point_lifecycle_command UNIQUE (command_id),
     CONSTRAINT uq_acceptance_point_lifecycle_predecessor UNIQUE (acceptance_point_id, revision, to_status),
@@ -1337,8 +1339,12 @@ CREATE TABLE merchant_acceptance_point_lifecycle (
         REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision, to_status),
     CONSTRAINT chk_acceptance_point_lifecycle_initial CHECK (revision <> 1 OR from_status = 'pending_readiness'),
     CONSTRAINT chk_acceptance_point_lifecycle_transition CHECK (
-        (from_status = 'pending_readiness' AND to_status IN ('suspended', 'terminated'))
-        OR (from_status = 'suspended' AND to_status IN ('pending_readiness', 'terminated'))
+        (from_status = 'pending_readiness' AND to_status = 'active'
+            AND jsonb_typeof(activation_evidence) IS NOT DISTINCT FROM 'object')
+        OR (activation_evidence IS NULL AND (
+            (from_status IN ('pending_readiness', 'active') AND to_status IN ('suspended', 'terminated'))
+            OR (from_status = 'suspended' AND to_status IN ('pending_readiness', 'terminated'))
+        ))
     )
 );
 
@@ -1378,9 +1384,9 @@ BEGIN
     IF TG_OP <> 'INSERT' THEN
         RAISE EXCEPTION 'point eligibility history is immutable' USING ERRCODE = '23514';
     END IF;
+    -- The same profile lock fences approval, revocation and point activation.
+    PERFORM 1 FROM merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
     IF NEW.status = 'approved' THEN
-        -- The same profile lock is used for point lifecycle changes.
-        PERFORM 1 FROM merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
         IF (SELECT COALESCE(
                 (SELECT e.to_status FROM merchant_acceptance_point_lifecycle e
                  WHERE e.acceptance_point_id = p.id ORDER BY e.revision DESC LIMIT 1),
@@ -2216,6 +2222,121 @@ $body$;
 
 CREATE TRIGGER guard_merchant_onboarding_consent BEFORE INSERT ON merchant_onboarding_consents
 FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_onboarding_consent();
+
+-- A new local activation is tied to exact, currently effective consent and
+-- independently approved point terms. The external observations are evidence,
+-- not administrative approval and not a reservation at Financial Core.
+CREATE OR REPLACE FUNCTION bnpl.guard_merchant_acceptance_point_lifecycle() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+DECLARE
+    proof jsonb;
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        RAISE EXCEPTION 'point lifecycle history is immutable'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
+    END IF;
+    IF NEW.to_status <> 'active' OR NEW.activation_evidence IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    proof := NEW.activation_evidence;
+    PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
+    IF NOT COALESCE(
+        jsonb_typeof(proof->'merchant_reference_version') = 'number'
+        AND proof->>'merchant_reference_version' ~ '^[1-9][0-9]{0,18}$'
+        AND (proof->>'merchant_observed_at')::timestamptz > TIMESTAMPTZ '0001-01-01 00:00:00+00'
+        AND (proof->>'merchant_observed_at')::timestamptz <= NEW.occurred_at + INTERVAL '1 microsecond'
+        AND proof #>> '{settlement_destination,ID}' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND proof #>> '{settlement_destination,ID}' <> '00000000-0000-0000-0000-000000000000'
+        AND jsonb_typeof(proof #> '{settlement_destination,Version}') = 'number'
+        AND proof #>> '{settlement_destination,Version}' ~ '^[1-9][0-9]{0,18}$'
+        AND (proof #>> '{settlement_destination,ObservedAt}')::timestamptz > TIMESTAMPTZ '0001-01-01 00:00:00+00'
+        AND (proof #>> '{settlement_destination,ObservedAt}')::timestamptz <= NEW.occurred_at + INTERVAL '1 microsecond',
+        false
+    ) OR NOT EXISTS (
+        SELECT 1
+        FROM bnpl.merchant_acceptance_points point
+        JOIN bnpl.merchant_profiles profile ON profile.id = point.merchant_profile_id
+        JOIN bnpl.merchant_onboarding_consents mc ON mc.command_id::text = proof->>'master_consent_command_id'
+        JOIN bnpl.merchant_onboarding_consents ac ON ac.command_id::text = proof->>'annex_consent_command_id'
+        JOIN bnpl.agreements master ON master.id = mc.agreement_id
+        JOIN bnpl.agreements annex ON annex.id = ac.agreement_id
+        JOIN bnpl.financing_plan_versions version ON version.id::text = proof->>'plan_version_id'
+        JOIN bnpl.financing_plans plan ON plan.id = version.plan_id AND plan.current_version = version.version
+        JOIN LATERAL (
+            SELECT h.revision, h.status
+            FROM bnpl.merchant_point_eligibility_history h
+            WHERE h.acceptance_point_id = point.id AND h.merchant_profile_id = profile.id
+              AND h.financing_plan_id = plan.id AND h.financing_plan_version_id = version.id AND h.channel = 'payment_link'
+            ORDER BY h.revision DESC LIMIT 1
+        ) approval ON true
+        WHERE point.id = NEW.acceptance_point_id AND point.merchant_profile_id = NEW.merchant_profile_id
+          AND profile.status IN ('pending_review', 'active')
+          AND (proof->>'merchant_reference_version')::numeric >= profile.aggregate_version
+          AND point.external_merchant_id::text = proof #>> '{channel,ExternalMerchantID}'
+          AND point.external_sales_channel_id = proof #>> '{channel,ID}'
+          AND point.sales_channel_kind = proof #>> '{channel,Kind}'
+          AND point.destination_revision = proof #>> '{channel,DestinationRevision}'
+          AND proof #>> '{channel,Status}' = 'active' AND proof #>> '{channel,ReferenceVersion}' <> ''
+          AND (proof #>> '{channel,ObservedAt}')::timestamptz >= point.observed_at
+          AND (proof #>> '{channel,ObservedAt}')::timestamptz <= NEW.occurred_at + INTERVAL '1 microsecond'
+          AND master.id::text = proof #>> '{master,ID}' AND annex.id::text = proof #>> '{annex,ID}'
+          AND master.agreement_type = 'merchant_master' AND annex.agreement_type = 'acceptance_point_commercial_annex'
+          AND master.merchant_profile_id = profile.id AND annex.merchant_profile_id = profile.id
+          AND master.acceptance_point_id IS NULL AND annex.acceptance_point_id = point.id
+          AND annex.master_agreement_id = master.id AND annex.party_snapshot = master.party_snapshot
+          AND mc.merchant_profile_id = profile.id AND ac.merchant_profile_id = profile.id
+          AND mc.actor_subject_id = ac.actor_subject_id
+          AND mc.template_id = master.template_id AND mc.template_version = master.template_version
+          AND mc.document_sha256 = master.document_sha256
+          AND ac.template_id = annex.template_id AND ac.template_version = annex.template_version
+          AND ac.document_sha256 = annex.document_sha256
+          AND mc.template_id::text = proof #>> '{master,TemplateID}'
+          AND to_jsonb(mc.template_version) = proof #> '{master,TemplateVersion}'
+          AND mc.document_sha256 = proof #>> '{master,DocumentSHA256}'
+          AND ac.template_id::text = proof #>> '{annex,TemplateID}'
+          AND to_jsonb(ac.template_version) = proof #> '{annex,TemplateVersion}'
+          AND ac.document_sha256 = proof #>> '{annex,DocumentSHA256}'
+          AND mc.acknowledged_at <= NEW.occurred_at AND ac.acknowledged_at <= NEW.occurred_at
+          AND master.status = 'active' AND annex.status = 'active'
+          AND master.governing_since <= NEW.occurred_at AND annex.governing_since <= NEW.occurred_at
+          AND master.superseded_at IS NULL AND annex.superseded_at IS NULL
+          AND (master.valid_from IS NULL OR master.valid_from <= NEW.occurred_at)
+          AND (annex.valid_from IS NULL OR annex.valid_from <= NEW.occurred_at)
+          AND (master.valid_to IS NULL OR master.valid_to > NEW.occurred_at)
+          AND (annex.valid_to IS NULL OR annex.valid_to > NEW.occurred_at)
+          AND plan.status = 'active' AND version.published_at <= NEW.occurred_at
+          AND approval.status = 'approved' AND to_jsonb(approval.revision) = proof->'approval_revision'
+          AND approval.revision::text = annex.terms_snapshot->>'point_approval_revision'
+          AND plan.id::text = annex.terms_snapshot #>> '{merchant_terms,0,plan_id}'
+          AND version.id::text = annex.terms_snapshot #>> '{merchant_terms,0,plan_version_id}'
+          AND annex.terms_snapshot #>> '{merchant_terms,0,purchase_channel}' = 'payment_link'
+        FOR SHARE OF master, annex, plan
+    ) OR EXISTS (
+        SELECT 1
+        FROM (VALUES ('merchant_commission', proof->'commission_policy'),
+                     ('merchant_settlement', proof->'settlement_policy')) AS ref(family, policy)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM bnpl.policy_assignments assignment
+            JOIN bnpl.policy_versions version ON version.id = assignment.managed_version_id
+            WHERE assignment.subject_type = 'merchant_acceptance_point'
+              AND assignment.subject_id = NEW.acceptance_point_id::text
+              AND assignment.policy_family = ref.family AND assignment.policy_id = ref.policy->>'id'
+              AND assignment.policy_version = ref.policy->>'version'
+              AND assignment.valid_from <= NEW.occurred_at
+              AND (assignment.valid_until IS NULL OR assignment.valid_until > NEW.occurred_at)
+              AND version.published_at <= NEW.occurred_at
+        )
+    ) THEN
+        RAISE EXCEPTION 'point activation requires exact approved and accepted evidence'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_merchant_acceptance_point_lifecycle BEFORE INSERT OR UPDATE OR DELETE
+ON merchant_acceptance_point_lifecycle FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_acceptance_point_lifecycle();
 
 -- Multi-signer acceptances: one row per authorized signer on an agreement.
 CREATE TABLE agreement_acceptances (
@@ -6449,7 +6570,7 @@ GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms () TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points, bnpl.merchant_acceptance_point_lifecycle TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_point_eligibility_history TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_eligibility () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_eligibility (), bnpl.guard_merchant_acceptance_point_lifecycle () TO bnpl;
 
 GRANT UPDATE (
     display_name, external_subject_id, status, commercial_status, aggregate_version, reference_sync_after, updated_at,

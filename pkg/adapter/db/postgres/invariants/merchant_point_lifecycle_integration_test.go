@@ -4,6 +4,7 @@ package invariants
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
@@ -85,6 +87,43 @@ func TestAcceptancePointLifecycleHistory(t *testing.T) {
 	competing.To = model.TerminatedAcceptancePointStatus
 	requireConstraint(t, write(competing), "23505", "pk_acceptance_point_lifecycle")
 	require.Equal(t, int64(2), read(id).LifecycleRevision)
+
+	// Even a structurally complete active event cannot reference made-up
+	// local approvals or consent IDs, and leaves pending status intact.
+	pending := read(id)
+	fakeDocument := func() model.PointOfferAgreementFreeze {
+		return model.PointOfferAgreementFreeze{
+			ID: model.AgreementID(uuid.New()), TemplateID: model.AgreementTemplateID(uuid.New()),
+			TemplateVersion: 1, DocumentSHA256: strings.Repeat("a", 64),
+		}
+	}
+	proof := model.PointActivationEvidence{
+		Master: fakeDocument(), Annex: fakeDocument(),
+		MasterConsentCommandID: uuid.New(), AnnexConsentCommandID: uuid.New(),
+		PlanVersionID: model.FinancingPlanVersionID(uuid.New()), ApprovalRevision: 1,
+		MerchantReferenceVersion: 2, MerchantObservedAt: pending.SalesChannel.ObservedAt,
+		Channel: pending.SalesChannel,
+		SettlementDestination: model.SettlementDestinationReference{
+			ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 2, ObservedAt: pending.SalesChannel.ObservedAt,
+		},
+		CommissionPolicy: model.AgreementPolicyRef{ID: "wrong-point-commission", Version: "1"},
+		SettlementPolicy: model.AgreementPolicyRef{ID: "wrong-point-settlement", Version: "1"},
+	}
+	activation, err := pending.NewActivation(proof, suspend.Actor, uuid.New(), pending.SalesChannel.ObservedAt.Add(time.Second))
+	require.NoError(t, err)
+	requireConstraint(t, write(activation), "23514", "guard_merchant_acceptance_point_lifecycle")
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, read(id).Status)
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, read(anotherID).Status)
+
+	err = f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			_, err := store.ReadCurrentActivation(ctx, tx, model.MerchantPointPaymentLinkScope{
+				AcceptancePointID: id, MerchantProfileID: owner.ID, ExternalMerchantID: owner.ExternalMerchantID,
+			})
+			return err
+		})
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 
 	_, err = f.runtime.Pool.Exec(f.ctx, "DELETE FROM merchant_acceptance_point_lifecycle WHERE acceptance_point_id = $1", id)
 	requireConstraint(t, err, "42501", "")
