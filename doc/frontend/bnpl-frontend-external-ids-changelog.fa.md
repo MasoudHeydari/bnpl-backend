@@ -13,7 +13,7 @@
 | `purchase_context.pos_gps_id` | `purchase_context.external_pos_gps_id` | `POST /checkout-decisions` (Request و Response) |
 | `purchase_context.online_store_id` | `purchase_context.external_outlet_id` | همان |
 | `merchant_id` در پروفایل Merchant | `external_merchant_id` | `GET /merchant` و پاسخ Terminal |
-| `branch_id` در Branch | `external_outlet_id` | `GET /merchant/branches` |
+| `branch_id` در Branch | `outlet_id` | `GET /merchant/outlets` |
 | `online_store_id` در Partner Create | `external_outlet_id` | `POST /partner/checkout-sessions` (Backend پارتنر؛ Browser نه) |
 | `merchant_id` در Webhook checkout | `external_merchant_id` | Envelope رویدادهای `bnpl.checkout.*.v1` |
 

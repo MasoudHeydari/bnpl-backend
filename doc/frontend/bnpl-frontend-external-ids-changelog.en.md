@@ -13,7 +13,7 @@ IDs that belong to an **external system** now use an `external_` prefix on the p
 | `purchase_context.pos_gps_id` | `purchase_context.external_pos_gps_id` | `POST /checkout-decisions` request/response |
 | `purchase_context.online_store_id` | `purchase_context.external_outlet_id` | same |
 | Merchant profile `merchant_id` | `external_merchant_id` | `GET /merchant`, terminal responses |
-| Branch `branch_id` | `external_outlet_id` | `GET /merchant/branches` |
+| Branch `branch_id` | `outlet_id` | `GET /merchant/outlets` |
 | Partner Create `online_store_id` | `external_outlet_id` | `POST /partner/checkout-sessions` (merchant server, not browser) |
 | Checkout webhook `merchant_id` | `external_merchant_id` | `bnpl.checkout.*.v1` envelopes |
 

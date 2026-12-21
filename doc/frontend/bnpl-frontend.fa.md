@@ -297,7 +297,7 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 | `GET /contracts` | Keyset | `limit` (پیش‌فرض ۲۰، حداکثر ۱۰۰)، `after_id` + `after_created_at`؛ نزولی |
 | `GET /payments` | Keyset | همان؛ نزولی |
 | `GET /installments` | Keyset | `limit`، `after_id` + `after_due_at`؛ صعودی |
-| `GET /merchant/branches` | `pagination=keyset` یا `pagination=page` | Keyset: `limit` و `after_id` + `after_created_at`؛ Page: `page` و `limit` |
+| `GET /merchant/outlets` | `pagination=keyset` یا `pagination=page` | Keyset: `limit` و `after_id` + `after_created_at`؛ Page: `page` و `limit` |
 | `GET /merchant/sales` | همان | همان |
 
 اطلاعات صفحه‌بندی در **`meta.pagination`** است، نه لزوماً در `data`. برای Keyset از `has_next` و `keyset.next_after_id` به همراه `next_after_created_at` یا `next_after_due_at` استفاده کنید. Cursor را از ردیف آخر حدس نزنید. در Page mode از `pagination.page.current_page`، `total_pages`، `total_items` و `page_size` استفاده کنید. فهرست خالی با HTTP 200 طبیعی است.
@@ -365,7 +365,7 @@ Permission جاری، Scope سراسری و در اتصال هدف، شاهد م
 | Method | Path | Permission |
 | --- | --- | --- |
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` |
-| `GET` | `/api/v1/merchant/branches` | `bnpl:outlets:read:merchant` |
+| `GET` | `/api/v1/merchant/outlets` | `bnpl:outlets:read:merchant` |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` |
 | `GET` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` |
 | `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant`؛ `Idempotency-Key` و بدنهٔ `{"channel":"online"}` یا `{"channel":"pos"}` الزامی و بدون پیش‌فرض |

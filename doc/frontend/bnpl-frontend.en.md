@@ -482,7 +482,7 @@ SMS reminders point at `https://<SHORT_LINK_PUBLIC_HOST>/s/<CODE>`, which BNPL a
 | `GET /contracts` | Keyset | `limit` (default 20, max 100), `after_id` + `after_created_at`; descending created time |
 | `GET /payments` | Keyset | Same pair; descending created time |
 | `GET /installments` | Keyset | `limit`, `after_id` + `after_due_at`; ascending due time |
-| `GET /merchant/branches` | `pagination=keyset` default or `pagination=page` | Keyset: `limit` + `after_id` + `after_created_at`; page: `page` + `limit` |
+| `GET /merchant/outlets` | `pagination=keyset` default or `pagination=page` | Keyset: `limit` + `after_id` + `after_created_at`; page: `page` + `limit` |
 | `GET /merchant/sales` | Same as branches | Same options |
 
 For keyset lists inspect `meta.pagination.keyset.next_after_id` and `next_after_created_at` or `next_after_due_at`. Continue only when `meta.pagination.has_next=true`. Do not assume `meta.pagination` is embedded inside `data`; do not synthesize timestamps from the last row. For page mode use `meta.pagination.page` and its `current_page`, `total_pages`, `total_items` and `page_size`.
@@ -557,7 +557,7 @@ These are **gateway-authenticated merchant dashboard routes**, **not** the termi
 | Method | Path | Permission | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/merchant` | `bnpl:merchantprofile:read:merchant` | Merchant profile (`external_merchant_id`, currencies/limits/status) |
-| `GET` | `/api/v1/merchant/branches` | `bnpl:outlets:read:merchant` | Physical and online branches (`external_outlet_id`) |
+| `GET` | `/api/v1/merchant/outlets` | `bnpl:outlets:read:merchant` | Physical and online branches (`outlet_id`) |
 | `GET` | `/api/v1/merchant/sales` | `bnpl:contracts:read:merchant` | Successful historical BNPL sales in the authorized outlet scope |
 | `GET` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:read:merchant` | Terminal list and credential metadata; **never plaintext key** |
 | `POST` | `/api/v1/merchant/outlets/{outlet_id}/terminal` | `bnpl:merchantterminals:manage:merchant` | Provision one terminal for the outlet; `Idempotency-Key` and JSON `{"channel":"online"}` or `{"channel":"pos"}` required. No default. `201`/`200` |
