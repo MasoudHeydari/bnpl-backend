@@ -41,6 +41,13 @@ message RecordMerchantEntitlementRequest {
   string customer_id = 6;
   MerchantEntitlementEconomics economics = 4;
   optional string collected_cash_payment_intent_id = 5;
+  // Required for a rollout-enrolled workload/merchant. FC validates and freezes this exact revision.
+  MerchantSettlementDestinationReference settlement_destination = 7;
+}
+
+message MerchantSettlementDestinationReference {
+  string destination_id = 1;
+  int64 destination_version = 2;
 }
 
 message RecordMerchantEntitlementResponse {

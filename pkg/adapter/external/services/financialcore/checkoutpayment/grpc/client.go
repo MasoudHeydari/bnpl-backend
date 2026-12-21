@@ -285,6 +285,10 @@ func (c *Client) RecordMerchantEntitlement(
 ) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
 	const op = "grpc.Client.RecordMerchantEntitlement"
 
+	if input.SettlementDestination != nil && !input.SettlementDestination.IsValid() {
+		return extcheckoutpayment.RecordMerchantEntitlementResult{}, cerr.InvalidArgument(fmt.Errorf("%s: incomplete settlement destination", op))
+	}
+
 	callCtx, cancel := context.WithTimeout(ctx, 100*time.Second)
 	defer cancel()
 
@@ -773,6 +777,13 @@ func MerchantEntitlementRequest(input extcheckoutpayment.RecordMerchantEntitleme
 			MerchantPayableAmountMinor:        input.MerchantPayableAmountMinor,
 			MerchantTransactionFeeAmountMinor: input.MerchantTransactionFeeAmountMinor,
 		},
+	}
+
+	if destination := input.SettlementDestination; destination != nil {
+		req.SettlementDestination = &merchantentitlementv1.MerchantSettlementDestinationReference{
+			DestinationId:      destination.ID.String(),
+			DestinationVersion: destination.Version,
+		}
 	}
 
 	if input.CollectedCashPaymentIntentID != "" {

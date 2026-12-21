@@ -3,6 +3,8 @@ package checkoutpayment
 import (
 	"context"
 	"time"
+
+	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
 // PaymentStatus identifies the Financial Core checkout payment status.
@@ -217,6 +219,8 @@ type RecordMerchantEntitlementInput struct {
 	MerchantPayableAmountMinor        int64
 	CollectedCashPaymentIntentID      string
 	MerchantTransactionFeeAmountMinor int64
+	// SettlementDestination is required for point checkout. Legacy callers omit it.
+	SettlementDestination *model.SettlementDestinationReference
 }
 
 // RecordMerchantEntitlementResult identifies the durable FC merchant entitlement.
