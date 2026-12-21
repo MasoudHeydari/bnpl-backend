@@ -1,5 +1,5 @@
-// The local overlay changes deployment values only; routes, auth, filter
-// ordering and logging are assembled once from the Hamravesh manifest.
+// The Local overlay reuses the canonical route and filter policy while
+// adapting it to the Local HTTPS listener and upstreams.
 package main
 
 import (
@@ -18,6 +18,7 @@ type localEndpoint struct {
 
 type localEnvironment struct {
 	PublicAddress     string                   `yaml:"public_address"`
+	OIDCHost          string                   `yaml:"oidc_host"`
 	PublicPort        int                      `yaml:"public_port"`
 	Certificate       string                   `yaml:"certificate"`
 	PrivateKey        string                   `yaml:"private_key"`
@@ -111,6 +112,10 @@ func applyLocal(listeners, clusters *yaml.Node, cfg localEnvironment) error {
 	)
 	platform := byName(hosts, "platform_services")
 	if err := localCORS(platform, cfg.CORSOrigins, cfg.OnboardingOrigins); err != nil {
+		return err
+	}
+
+	if err := applyLocalOIDC(hosts, cfg.OIDCHost, cfg.PublicPort); err != nil {
 		return err
 	}
 

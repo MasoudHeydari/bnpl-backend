@@ -332,7 +332,11 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 				require.NotContains(t, publicHost.Domains, "dvers.ir")
 				require.NotContains(t, publicHost.Domains, "dvers.ir:443")
 			}
-			require.Equal(t, 1, dversHosts)
+			if strings.Contains(configCase.path, "/local/") {
+				require.Zero(t, dversHosts)
+			} else {
+				require.Equal(t, 1, dversHosts)
+			}
 
 			jwtIndex, luaIndex, routerIndex := -1, -1, -1
 			for i, filter := range manager.TypedConfig.HTTPFilters {

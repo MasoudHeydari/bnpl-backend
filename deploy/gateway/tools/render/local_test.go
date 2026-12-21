@@ -67,9 +67,15 @@ func TestLocalOverlayKeepsCanonicalSecurityAndRouteOrder(t *testing.T) {
 	for _, host := range []string{"bnpl_short_links", "platform_services"} {
 		prodRoutes := field(byName(prodHosts, host), "routes")
 		localRoutes := field(byName(hosts, host), "routes")
-		require.Len(t, localRoutes.Content, len(prodRoutes.Content))
+		remaining := localRoutes.Content
+		if host == "platform_services" {
+			sharedOIDC := field(byName(prodHosts, "oidc_issuer"), "routes")
+			remaining = remaining[len(sharedOIDC.Content)-1:]
+		}
+
+		require.Len(t, remaining, len(prodRoutes.Content))
 		for i, route := range prodRoutes.Content {
-			live := localRoutes.Content[i]
+			live := remaining[i]
 			for _, name := range []string{"match", "route", "direct_response", "request_headers_to_add", "request_headers_to_remove"} {
 				canonical := field(route, name)
 				overlay := field(live, name)

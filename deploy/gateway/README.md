@@ -160,10 +160,11 @@ docker logs -f --tail 0 bnpl-envoy 2>/dev/null |
 
 ### Dvers OIDC on the HTTPS Gateway
 
-Local and Hamravesh always render the Dvers OIDC routes. No feature flag or
-additional environment variable is required. The HTTPS listener serves only
-the existing Dvers path/method allowlist on `dvers.ir` (or `dvers.ir:443`).
-Other authorities retain the public 404 for `/oidc/*`.
+Local and Hamravesh render the OIDC route allowlist without a feature flag.
+Local serves the exact routes alongside BNPL on the existing mkcert hostname,
+`api.bnpl.test`, on the configured HTTPS port (default `8443`). The Local
+authority is never copied from Hamravesh. Hamravesh's separate `dvers.ir` host
+is unchanged. Unrelated Local hosts and unlisted OIDC paths still get 404.
 
 Envoy preserves the path and query and forwards to the environment's existing
 `identity_service` cluster. It does not expose or forward to the private
@@ -174,3 +175,18 @@ Before deploying to the intended environment, confirm the certificate covers
 the issuer domain, Discovery returns 200 with the matching `issuer` and
 `authorization_endpoint`, and the frontend client and callback are registered.
 Verify from the frontend runtime and browser without disabling TLS validation.
+
+
+For the current office LAN, add `192.168.1.106 api.bnpl.test` to the frontend
+machine's hosts file (use the current gateway IP if it changes) and trust only
+the public mkcert CA certificate. Never transfer its private key. Identity
+must provide a LAN profile publishing `https://api.bnpl.test:8443/oidc` as the
+issuer (adjust the port if configured differently), and register the exact
+frontend client and callback. Check upstream Discovery first. Once it
+publishes the expected URLs, build and recreate only the Local gateway:
+
+```bash
+make -C deploy/gateway/local image
+make -C deploy local-recreate SERVICE=envoy
+curl --cacert /path/to/rootCA.pem https://api.bnpl.test:8443/oidc/.well-known/openid-configuration
+```

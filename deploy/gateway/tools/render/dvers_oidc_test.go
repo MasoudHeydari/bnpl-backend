@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestDversOIDCHTTPSRequiresNoFlag(t *testing.T) {
@@ -17,6 +18,12 @@ func TestDversOIDCHTTPSRequiresNoFlag(t *testing.T) {
 
 			https := pick(httpManager(byName(listeners, "https_listener")), "route_config", "virtual_hosts")
 			host := byName(https, "oidc_issuer")
+			if env == "local" {
+				require.Nil(t, host)
+				requireLocalOIDCRoutes(t, https, private, "api.bnpl.test:8443")
+				return
+			}
+
 			require.Equal(t, []any{"dvers.ir", "dvers.ir:443"}, nodeValue(t, field(host, "domains")))
 			require.Equal(t, true, nodeValue(t,
 				pick(host, "typed_per_filter_config", "bnpl.filters.http.development_body_log", "disabled")))
@@ -29,4 +36,24 @@ func TestDversOIDCHTTPSRequiresNoFlag(t *testing.T) {
 			require.Equal(t, "404", pick(fallback, "direct_response", "status").Value)
 		})
 	}
+}
+
+func requireLocalOIDCRoutes(t *testing.T, hosts, private *yaml.Node, authority string) {
+	t.Helper()
+
+	platform := field(byName(hosts, "platform_services"), "routes")
+	privHost := byName(pick(httpManager(private), "route_config", "virtual_hosts"), "oidc_issuer")
+	canonical := field(privHost, "routes").Content
+	for i, original := range canonical[:len(canonical)-1] {
+		local := platform.Content[i]
+		require.Equal(t, nodeValue(t, field(original, "route")), nodeValue(t, field(local, "route")))
+		require.Equal(t, nodeValue(t, pick(original, "match", "path")), nodeValue(t, pick(local, "match", "path")))
+		headers := pick(local, "match", "headers").Content
+		require.Len(t, headers, 2)
+		require.Equal(t, ":authority", field(headers[1], "name").Value)
+		require.Equal(t, authority, pick(headers[1], "string_match", "exact").Value)
+		require.Equal(t, true, nodeValue(t, pick(local, "typed_per_filter_config",
+			"bnpl.filters.http.development_body_log", "disabled")))
+	}
+	require.Equal(t, "404", pick(byName(platform, "oidc_private_only"), "direct_response", "status").Value)
 }
