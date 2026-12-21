@@ -30580,6 +30580,139 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/merchant/onboarding/status": {
+            "get": {
+                "security": [
+                    {
+                        "PermissionAuth": []
+                    }
+                ],
+                "description": "Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. This local view does not confirm external settlement or enable sales.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Merchant Onboarding Development"
+                ],
+                "summary": "Get point-based Merchant onboarding status (Development only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted subject UUID",
+                        "name": "x-auth-subject-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted tenant UUID",
+                        "name": "x-auth-tenant-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Trusted context UUID",
+                        "name": "x-auth-context-id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "bnpl:merchant:participations:read:merchant",
+                        "description": "Trusted permissions",
+                        "name": "x-auth-permissions",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/merchantparticipationrs.onboardingWizardStatusEnvelope"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/serdser.ErrorResponse"
+                        },
+                        "headers": {
+                            "X-Correlation-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Request-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            },
+                            "X-Trace-Id": {
+                                "type": "string",
+                                "description": "Returned by the trace middleware"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/merchant/outlets": {
             "get": {
                 "security": [
@@ -43594,6 +43727,17 @@ const docTemplate = `{
                 }
             }
         },
+        "merchantparticipationrs.onboardingWizardStatusEnvelope": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardStatus"
+                },
+                "meta": {
+                    "$ref": "#/definitions/serdser.SuccessMetaNoPagination"
+                }
+            }
+        },
         "merchantparticipationrs.participationStatusRequest": {
             "type": "object",
             "properties": {
@@ -43894,6 +44038,146 @@ const docTemplate = `{
                 },
                 "status": {
                     "$ref": "#/definitions/model.EligibilityStatus"
+                }
+            }
+        },
+        "merchantparticipationuc.OnboardingWizardDocument": {
+            "type": "object",
+            "properties": {
+                "acknowledged": {
+                    "type": "boolean"
+                },
+                "approval_revision": {
+                    "type": "integer"
+                },
+                "document_sha256": {
+                    "type": "string"
+                },
+                "effective": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "master_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.AgreementStatus"
+                },
+                "template_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "template_version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "merchantparticipationuc.OnboardingWizardPoint": {
+            "type": "object",
+            "properties": {
+                "annexes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardDocument"
+                    }
+                },
+                "eligibility": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/repo.OnboardingWizardEligibility"
+                    }
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "lifecycle_revision": {
+                    "type": "integer"
+                },
+                "sales_channel_id": {
+                    "type": "string"
+                },
+                "selected": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.MerchantAcceptancePointStatus"
+                }
+            }
+        },
+        "merchantparticipationuc.OnboardingWizardReadiness": {
+            "type": "object",
+            "properties": {
+                "commercial_terms": {
+                    "type": "string",
+                    "enum": [
+                        "unconfirmed",
+                        "snapshot_available"
+                    ]
+                },
+                "operational_ready": {
+                    "type": "boolean"
+                },
+                "settlement_readiness": {
+                    "type": "string",
+                    "enum": [
+                        "unknown"
+                    ]
+                }
+            }
+        },
+        "merchantparticipationuc.OnboardingWizardStatus": {
+            "type": "object",
+            "properties": {
+                "acceptance_points": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardPoint"
+                    }
+                },
+                "blockers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/merchantparticipationuc.StatusBlocker"
+                    }
+                },
+                "can_issue_payment_link": {
+                    "type": "boolean"
+                },
+                "completed_stages": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "current_stage": {
+                    "type": "string"
+                },
+                "draft": {
+                    "$ref": "#/definitions/repo.OnboardingWizardDraft"
+                },
+                "master_agreement": {
+                    "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardDocument"
+                },
+                "merchant_profile": {
+                    "$ref": "#/definitions/repo.OnboardingWizardProfile"
+                },
+                "next_actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "readiness": {
+                    "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardReadiness"
                 }
             }
         },
@@ -45787,6 +46071,36 @@ const docTemplate = `{
                 "IRJurisdiction"
             ]
         },
+        "model.MerchantAcceptancePointStatus": {
+            "type": "string",
+            "enum": [
+                "suspended",
+                "terminated",
+                "pending_readiness"
+            ],
+            "x-enum-varnames": [
+                "SuspendedAcceptancePointStatus",
+                "TerminatedAcceptancePointStatus",
+                "PendingReadinessAcceptancePointStatus"
+            ]
+        },
+        "model.MerchantCommercialStatus": {
+            "type": "string",
+            "enum": [
+                "",
+                "ACTIVE",
+                "INACTIVE",
+                "SUSPENDED",
+                "CLOSED"
+            ],
+            "x-enum-varnames": [
+                "UnspecifiedMerchantCommercialStatus",
+                "ActiveMerchantCommercialStatus",
+                "InactiveMerchantCommercialStatus",
+                "SuspendedMerchantCommercialStatus",
+                "ClosedMerchantCommercialStatus"
+            ]
+        },
         "model.MerchantCommercialTerms": {
             "type": "object",
             "properties": {
@@ -46834,6 +47148,64 @@ const docTemplate = `{
                 },
                 "meta": {
                     "$ref": "#/definitions/serdser.SuccessMeta"
+                }
+            }
+        },
+        "repo.OnboardingWizardDraft": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "sales_channel_id": {
+                    "type": "string"
+                },
+                "sealed": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "repo.OnboardingWizardEligibility": {
+            "type": "object",
+            "properties": {
+                "current": {
+                    "type": "boolean"
+                },
+                "plan_code": {
+                    "type": "string"
+                },
+                "plan_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "plan_version_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.EligibilityStatus"
+                }
+            }
+        },
+        "repo.OnboardingWizardProfile": {
+            "type": "object",
+            "properties": {
+                "commercial_status": {
+                    "$ref": "#/definitions/model.MerchantCommercialStatus"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "status": {
+                    "$ref": "#/definitions/model.MerchantStatus"
                 }
             }
         },

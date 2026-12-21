@@ -3454,6 +3454,13 @@ definitions:
     - draft_id
     - expected_revision
     type: object
+  merchantparticipationrs.onboardingWizardStatusEnvelope:
+    properties:
+      data:
+        $ref: '#/definitions/merchantparticipationuc.OnboardingWizardStatus'
+      meta:
+        $ref: '#/definitions/serdser.SuccessMetaNoPagination'
+    type: object
   merchantparticipationrs.participationStatusRequest:
     properties:
       outlet_id:
@@ -3667,6 +3674,100 @@ definitions:
         type: string
       status:
         $ref: '#/definitions/model.EligibilityStatus'
+    type: object
+  merchantparticipationuc.OnboardingWizardDocument:
+    properties:
+      acknowledged:
+        type: boolean
+      approval_revision:
+        type: integer
+      document_sha256:
+        type: string
+      effective:
+        type: boolean
+      id:
+        format: uuid
+        type: string
+      master_id:
+        format: uuid
+        type: string
+      plan_version_id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.AgreementStatus'
+      template_id:
+        format: uuid
+        type: string
+      template_version:
+        type: integer
+    type: object
+  merchantparticipationuc.OnboardingWizardPoint:
+    properties:
+      annexes:
+        items:
+          $ref: '#/definitions/merchantparticipationuc.OnboardingWizardDocument'
+        type: array
+      eligibility:
+        items:
+          $ref: '#/definitions/repo.OnboardingWizardEligibility'
+        type: array
+      id:
+        format: uuid
+        type: string
+      lifecycle_revision:
+        type: integer
+      sales_channel_id:
+        type: string
+      selected:
+        type: boolean
+      status:
+        $ref: '#/definitions/model.MerchantAcceptancePointStatus'
+    type: object
+  merchantparticipationuc.OnboardingWizardReadiness:
+    properties:
+      commercial_terms:
+        enum:
+        - unconfirmed
+        - snapshot_available
+        type: string
+      operational_ready:
+        type: boolean
+      settlement_readiness:
+        enum:
+        - unknown
+        type: string
+    type: object
+  merchantparticipationuc.OnboardingWizardStatus:
+    properties:
+      acceptance_points:
+        items:
+          $ref: '#/definitions/merchantparticipationuc.OnboardingWizardPoint'
+        type: array
+      blockers:
+        items:
+          $ref: '#/definitions/merchantparticipationuc.StatusBlocker'
+        type: array
+      can_issue_payment_link:
+        type: boolean
+      completed_stages:
+        items:
+          type: string
+        type: array
+      current_stage:
+        type: string
+      draft:
+        $ref: '#/definitions/repo.OnboardingWizardDraft'
+      master_agreement:
+        $ref: '#/definitions/merchantparticipationuc.OnboardingWizardDocument'
+      merchant_profile:
+        $ref: '#/definitions/repo.OnboardingWizardProfile'
+      next_actions:
+        items:
+          type: string
+        type: array
+      readiness:
+        $ref: '#/definitions/merchantparticipationuc.OnboardingWizardReadiness'
     type: object
   merchantparticipationuc.ParticipationSummary:
     properties:
@@ -4979,6 +5080,30 @@ definitions:
     type: string
     x-enum-varnames:
     - IRJurisdiction
+  model.MerchantAcceptancePointStatus:
+    enum:
+    - suspended
+    - terminated
+    - pending_readiness
+    type: string
+    x-enum-varnames:
+    - SuspendedAcceptancePointStatus
+    - TerminatedAcceptancePointStatus
+    - PendingReadinessAcceptancePointStatus
+  model.MerchantCommercialStatus:
+    enum:
+    - ""
+    - ACTIVE
+    - INACTIVE
+    - SUSPENDED
+    - CLOSED
+    type: string
+    x-enum-varnames:
+    - UnspecifiedMerchantCommercialStatus
+    - ActiveMerchantCommercialStatus
+    - InactiveMerchantCommercialStatus
+    - SuspendedMerchantCommercialStatus
+    - ClosedMerchantCommercialStatus
   model.MerchantCommercialTerms:
     properties:
       currencies:
@@ -5711,6 +5836,45 @@ definitions:
         $ref: '#/definitions/repaymentbatchrs.StartBatchSchema'
       meta:
         $ref: '#/definitions/serdser.SuccessMeta'
+    type: object
+  repo.OnboardingWizardDraft:
+    properties:
+      id:
+        format: uuid
+        type: string
+      revision:
+        type: integer
+      sales_channel_id:
+        type: string
+      sealed:
+        type: boolean
+    type: object
+  repo.OnboardingWizardEligibility:
+    properties:
+      current:
+        type: boolean
+      plan_code:
+        type: string
+      plan_id:
+        format: uuid
+        type: string
+      plan_version_id:
+        format: uuid
+        type: string
+      revision:
+        type: integer
+      status:
+        $ref: '#/definitions/model.EligibilityStatus'
+    type: object
+  repo.OnboardingWizardProfile:
+    properties:
+      commercial_status:
+        $ref: '#/definitions/model.MerchantCommercialStatus'
+      id:
+        format: uuid
+        type: string
+      status:
+        $ref: '#/definitions/model.MerchantStatus'
     type: object
   serdser.CursorInfo:
     properties:
@@ -27473,6 +27637,100 @@ paths:
       security:
       - PermissionAuth: []
       summary: Seal the exact Merchant draft revision (Development only)
+      tags:
+      - Merchant Onboarding Development
+  /api/v1/merchant/onboarding/status:
+    get:
+      description: Requires bnpl:merchant:participations:read:merchant and a verified
+        ALL_OUTLETS workspace. This local view does not confirm external settlement
+        or enable sales.
+      parameters:
+      - description: Trusted subject UUID
+        format: uuid
+        in: header
+        name: x-auth-subject-id
+        required: true
+        type: string
+      - description: Trusted tenant UUID
+        format: uuid
+        in: header
+        name: x-auth-tenant-id
+        required: true
+        type: string
+      - description: Trusted context UUID
+        format: uuid
+        in: header
+        name: x-auth-context-id
+        required: true
+        type: string
+      - description: Trusted permissions
+        example: bnpl:merchant:participations:read:merchant
+        in: header
+        name: x-auth-permissions
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/merchantparticipationrs.onboardingWizardStatusEnvelope'
+        "401":
+          description: Unauthorized
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "403":
+          description: Forbidden
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          headers:
+            X-Correlation-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Request-Id:
+              description: Returned by the trace middleware
+              type: string
+            X-Trace-Id:
+              description: Returned by the trace middleware
+              type: string
+          schema:
+            $ref: '#/definitions/serdser.ErrorResponse'
+      security:
+      - PermissionAuth: []
+      summary: Get point-based Merchant onboarding status (Development only)
       tags:
       - Merchant Onboarding Development
   /api/v1/merchant/outlets:
