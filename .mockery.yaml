@@ -262,6 +262,16 @@ packages:
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc:
     interfaces:
+      pointConfirmationReader:
+        config:
+          dir: "pkg/core/mock/checkoutsessionucmock"
+          pkgname: "checkoutsessionucmock"
+          structname: PointConfirmationReader
+      publishedPointBuyerSessionReader:
+        config:
+          dir: "pkg/core/mock/checkoutsessionucmock"
+          pkgname: "checkoutsessionucmock"
+          structname: PublishedPointBuyerSessionReader
       contractCreator:
         config:
           dir: "pkg/core/mock/checkoutsessionucmock"
@@ -304,6 +314,21 @@ packages:
 
   github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc:
     interfaces:
+      pointFinancialConfirmationWriter:
+        config:
+          dir: "pkg/core/mock/contractucmock"
+          pkgname: "contractucmock"
+          structname: PointFinancialConfirmationWriter
+      pointFinancialConfirmationReader:
+        config:
+          dir: "pkg/core/mock/contractucmock"
+          pkgname: "contractucmock"
+          structname: PointFinancialConfirmationReader
+      pointPreConfirmationExpiryChecker:
+        config:
+          dir: "pkg/core/mock/contractucmock"
+          pkgname: "contractucmock"
+          structname: PointPreConfirmationExpiryChecker
       MerchantAdmission:
         config:
           dir: "pkg/core/mock/contractucmock"
@@ -607,6 +632,9 @@ packages:
 
   github.com/parstis/bnpl-backend/pkg/core/external/merchantsettlement:
     interfaces:
+      PointClient:
+        config:
+          structname: MerchantPointSettlementClient
       Client:
         config:
           structname: MerchantSettlementClient
