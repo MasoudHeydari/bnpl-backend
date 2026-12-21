@@ -34,8 +34,8 @@ type PointLinkIssuanceSources struct {
 	RequireCheckoutReady func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) error
 	LockEvidence         func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope) (agreementuc.PointLinkPublicationEvidence, error)
 	ObserveProviders     func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint, model.PointActivationEvidence) (merchantadmission.PointActivationObservation, error)
-	RefreshLegal         func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointActivationEvidence) (agreementuc.PointActivationLegalObservation, error)
-	RequireLegal         func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointActivationEvidence, agreementuc.PointActivationLegalObservation) error
+	RefreshLegal         func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) (agreementuc.PointActivationLegalObservation, error)
+	RequireLegal         func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence, agreementuc.PointActivationLegalObservation) error
 	CreateRoot           func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
 	ReadDeliveryToken    func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, time.Time) (string, error)
 	ReadPublication      func(context.Context, repo.Tx, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
@@ -66,7 +66,8 @@ func (uc *UseCase) IssuePointLink(
 	var local agreementuc.PointLinkPublicationEvidence
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			profile, err := uc.merchantProfile.Tx(tx).LockByMerchantID(ctx, workspace.MerchantID)
+			profilesQ := uc.merchantProfile.Tx(tx)
+			profile, err := profilesQ.LockByMerchantID(ctx, workspace.MerchantID)
 			if err != nil {
 				return err
 			}
@@ -87,7 +88,7 @@ func (uc *UseCase) IssuePointLink(
 		return IssuePointLinkOutput{}, fmt.Errorf("%s: refresh point provider facts: %w", op, err)
 	}
 
-	legal, err := sources.RefreshLegal(ctx, scope, local.Local)
+	legal, err := sources.RefreshLegal(ctx, scope, local)
 	if err != nil {
 		return IssuePointLinkOutput{}, fmt.Errorf("%s: refresh point contracting party: %w", op, err)
 	}
@@ -110,7 +111,7 @@ func (uc *UseCase) IssuePointLink(
 				return paymentLinkCreateNotAllowedError(fmt.Errorf("%s: activation evidence changed", op))
 			}
 
-			if err := sources.RequireLegal(ctx, tx, scope, current.Local, legal); err != nil {
+			if err := sources.RequireLegal(ctx, tx, scope, current, legal); err != nil {
 				return err
 			}
 

@@ -7,6 +7,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantsettlementuc"
 )
 
@@ -29,13 +30,20 @@ func (uc *UseCase) PreparePointCheckoutContract(
 	sources PointContractPreparationSources,
 	input PointContractReviewInput,
 ) (CreateContractOutput, error) {
-	return uc.preparePointCheckoutContract(ctx, sources, input, nil)
+	return uc.preparePointCheckoutContract(
+		ctx,
+		sources,
+		input,
+		0,
+		nil,
+	)
 }
 
 func (uc *UseCase) preparePointCheckoutContract(
 	ctx context.Context,
 	sources PointContractPreparationSources,
 	input PointContractReviewInput,
+	activationRevision int64,
 	confirm func(context.Context, repo.Tx, CreateContractOutput) error,
 ) (CreateContractOutput, error) {
 	const op = "contractuc.UseCase.PreparePointCheckoutContract"
@@ -46,11 +54,25 @@ func (uc *UseCase) preparePointCheckoutContract(
 
 	var result CreateContractOutput
 	var destination model.SettlementDestinationReference
+	var legal agreementuc.PointActivationLegalObservation
+	var scope model.MerchantPointPaymentLinkScope
 	err := uc.withPointContractAssessment(
 		ctx,
 		sources.Review,
 		input,
 		func(ctx context.Context, channel model.SalesChannelSnapshot) error {
+			if activationRevision > 0 {
+				scope = model.MerchantPointPaymentLinkScope{
+					MerchantProfileID: input.Checkout.MerchantProfileID, ExternalMerchantID: channel.ExternalMerchantID,
+					AcceptancePointID: input.Checkout.AcceptancePointID,
+				}
+				var err error
+				legal, err = uc.refreshFirstPointConfirmationLegal(ctx, sources.Review, scope, activationRevision)
+				if err != nil {
+					return err
+				}
+			}
+
 			observed, err := sources.ReadSettlementDestination(ctx, channel.ExternalMerchantID)
 			if err != nil {
 				return err
@@ -65,6 +87,24 @@ func (uc *UseCase) preparePointCheckoutContract(
 			return nil
 		},
 		func(ctx context.Context, tx repo.Tx, assessment pointContractAssessment) error {
+			if activationRevision > 0 {
+				active := assessment.activatedEvidence
+				if active == nil || active.Local.Point.LifecycleRevision != activationRevision {
+					return pointCheckoutFinancialAdmissionUnavailable()
+				}
+
+				err := sources.Review.Agreements.RequireCurrentActivePointLegal(
+					ctx,
+					tx,
+					scope,
+					*active,
+					legal,
+				)
+				if err != nil {
+					return err
+				}
+			}
+
 			if !pointActivationDestinationMatches(assessment.activatedDestination, destination) {
 				return cerr.Conflict(fmt.Errorf("%s: settlement destination changed since point activation", op))
 			}
@@ -99,6 +139,33 @@ func (uc *UseCase) preparePointCheckoutContract(
 	uc.observePreparedContract(ctx, result.Contract, result.Result)
 
 	return result, nil
+}
+
+// refreshFirstPointConfirmationLegal captures local publication evidence in a
+// short transaction before reusing the authoritative legal reader outside it.
+func (uc *UseCase) refreshFirstPointConfirmationLegal(
+	ctx context.Context,
+	sources PointContractReviewSources,
+	scope model.MerchantPointPaymentLinkScope,
+	revision int64,
+) (agreementuc.PointActivationLegalObservation, error) {
+	var local agreementuc.PointLinkPublicationEvidence
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			var lockErr error
+			local, lockErr = sources.Agreements.LockPointLinkPublicationEvidence(ctx, tx, sources.Annex, scope, sources.ReadActivation)
+			return lockErr
+		})
+	})
+	if err != nil {
+		return agreementuc.PointActivationLegalObservation{}, err
+	}
+
+	if local.Local.Point.LifecycleRevision != revision {
+		return agreementuc.PointActivationLegalObservation{}, pointCheckoutFinancialAdmissionUnavailable()
+	}
+
+	return sources.Agreements.RefreshActivePointLegal(ctx, scope, local)
 }
 
 func (uc *UseCase) persistPreparedPointContract(

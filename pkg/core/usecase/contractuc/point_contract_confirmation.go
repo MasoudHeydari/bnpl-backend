@@ -38,35 +38,41 @@ func (uc *UseCase) PreparePointCheckoutForConfirmation(
 		return CreateContractOutput{}, pointCheckoutFinancialAdmissionUnavailable()
 	}
 
-	return uc.preparePointCheckoutContract(ctx, sources, input, func(ctx context.Context, tx repo.Tx, prepared CreateContractOutput) error {
-		pointQ, ok := uc.checkoutSession.Tx(tx).(repo.CheckoutSessionPointTxQueryer)
-		if !ok {
-			return pointCheckoutFinancialAdmissionUnavailable()
-		}
+	return uc.preparePointCheckoutContract(
+		ctx,
+		sources,
+		input,
+		activationRevision,
+		func(ctx context.Context, tx repo.Tx, prepared CreateContractOutput) error {
+			pointQ, ok := uc.checkoutSession.Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+			if !ok {
+				return pointCheckoutFinancialAdmissionUnavailable()
+			}
 
-		binding, err := pointQ.ReadPointCheckoutCommitment(ctx, input.Checkout)
-		if err != nil {
+			binding, err := pointQ.ReadPointCheckoutCommitment(ctx, input.Checkout)
+			if err != nil {
+				return err
+			}
+
+			destination := binding.SettlementDestination()
+			if binding.ContractID == nil || *binding.ContractID != prepared.Contract.ID ||
+				binding.DecisionID == nil || *binding.DecisionID != input.DecisionID || !destination.IsValid() {
+				return cerr.InternalError(fmt.Errorf("%s: persisted checkout does not match financial confirmation", op))
+			}
+
+			_, err = writer.ClaimPointFinancialConfirmation(ctx, tx, model.PointCheckoutFinancialConfirmation{
+				Source:             input.Checkout,
+				BuyerSubjectID:     input.Subject,
+				ActivationRevision: activationRevision,
+				DecisionID:         input.DecisionID,
+				ContractID:         prepared.Contract.ID,
+				Destination:        destination,
+				CommandID:          commandID,
+			})
+
 			return err
-		}
-
-		destination := binding.SettlementDestination()
-		if binding.ContractID == nil || *binding.ContractID != prepared.Contract.ID ||
-			binding.DecisionID == nil || *binding.DecisionID != input.DecisionID || !destination.IsValid() {
-			return cerr.InternalError(fmt.Errorf("%s: persisted checkout does not match financial confirmation", op))
-		}
-
-		_, err = writer.ClaimPointFinancialConfirmation(ctx, tx, model.PointCheckoutFinancialConfirmation{
-			Source:             input.Checkout,
-			BuyerSubjectID:     input.Subject,
-			ActivationRevision: activationRevision,
-			DecisionID:         input.DecisionID,
-			ContractID:         prepared.Contract.ID,
-			Destination:        destination,
-			CommandID:          commandID,
-		})
-
-		return err
-	})
+		},
+	)
 }
 
 // SubmitPointCheckoutConfirmation reloads the committed contract and attempt

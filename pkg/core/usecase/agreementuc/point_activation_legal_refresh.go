@@ -43,6 +43,7 @@ type pointActivationLegalFence struct {
 	annex         model.PointOfferAgreementFreeze
 	consents      PointCheckoutLegalEvidence
 	pointRevision int64
+	pointStatus   model.MerchantAcceptancePointStatus
 	planVersion   model.FinancingPlanVersionID
 	approval      int64
 }
@@ -56,9 +57,38 @@ func (uc *UseCase) RefreshPointActivationLegal(
 	scope model.MerchantPointPaymentLinkScope,
 	evidence PointActivationEvidence,
 ) (PointActivationLegalObservation, error) {
-	const op = "agreementuc.UseCase.RefreshPointActivationLegal"
+	return uc.refreshPointLegal(ctx, scope, evidence, model.PendingReadinessAcceptancePointStatus)
+}
 
-	fence, err := makePointActivationLegalFence(scope, evidence)
+// RefreshActivePointLegal revalidates the frozen contracting party for a
+// live publication or first financial confirmation, never an activation request.
+func (uc *UseCase) RefreshActivePointLegal(
+	ctx context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	evidence PointLinkPublicationEvidence,
+) (PointActivationLegalObservation, error) {
+	proof, err := uc.refreshPointLegal(ctx, scope, evidence.Local, model.ActiveAcceptancePointStatus)
+	if err != nil {
+		return PointActivationLegalObservation{}, err
+	}
+
+	if evidence.Activation.MerchantReferenceVersion <= 0 ||
+		proof.MerchantVersion() < evidence.Activation.MerchantReferenceVersion {
+		return PointActivationLegalObservation{}, cerr.Conflict(ErrPointCheckoutLegalEvidenceRequired)
+	}
+
+	return proof, nil
+}
+
+func (uc *UseCase) refreshPointLegal(
+	ctx context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	evidence PointActivationEvidence,
+	status model.MerchantAcceptancePointStatus,
+) (PointActivationLegalObservation, error) {
+	const op = "agreementuc.UseCase.refreshPointLegal"
+
+	fence, err := makePointActivationLegalFence(scope, evidence, status)
 	if err != nil {
 		return PointActivationLegalObservation{}, err
 	}
@@ -104,13 +134,55 @@ func (uc *UseCase) RequireCurrentPointActivationLegal(
 	evidence PointActivationEvidence,
 	proof PointActivationLegalObservation,
 ) error {
-	const op = "agreementuc.UseCase.RequireCurrentPointActivationLegal"
+	return uc.requireCurrentPointLegal(
+		ctx,
+		tx,
+		scope,
+		evidence,
+		proof,
+		model.PendingReadinessAcceptancePointStatus,
+	)
+}
+
+// RequireCurrentActivePointLegal checks the active point's command-local proof
+// while the caller still holds the point and governing agreement fences.
+func (uc *UseCase) RequireCurrentActivePointLegal(
+	ctx context.Context,
+	tx repo.Tx,
+	scope model.MerchantPointPaymentLinkScope,
+	evidence PointLinkPublicationEvidence,
+	proof PointActivationLegalObservation,
+) error {
+	if evidence.Activation.MerchantReferenceVersion <= 0 ||
+		proof.MerchantVersion() < evidence.Activation.MerchantReferenceVersion {
+		return cerr.Conflict(ErrPointCheckoutLegalEvidenceRequired)
+	}
+
+	return uc.requireCurrentPointLegal(
+		ctx,
+		tx,
+		scope,
+		evidence.Local,
+		proof,
+		model.ActiveAcceptancePointStatus,
+	)
+}
+
+func (uc *UseCase) requireCurrentPointLegal(
+	ctx context.Context,
+	tx repo.Tx,
+	scope model.MerchantPointPaymentLinkScope,
+	evidence PointActivationEvidence,
+	proof PointActivationLegalObservation,
+	status model.MerchantAcceptancePointStatus,
+) error {
+	const op = "agreementuc.UseCase.requireCurrentPointLegal"
 
 	if tx == nil {
 		return cerr.InternalError(fmt.Errorf("%s: activation transaction is required", op))
 	}
 
-	fence, err := makePointActivationLegalFence(scope, evidence)
+	fence, err := makePointActivationLegalFence(scope, evidence, status)
 	if err != nil {
 		return err
 	}
@@ -143,13 +215,15 @@ func (uc *UseCase) RequireCurrentPointActivationLegal(
 }
 
 func makePointActivationLegalFence(
-	scope model.MerchantPointPaymentLinkScope, evidence PointActivationEvidence,
+	scope model.MerchantPointPaymentLinkScope,
+	evidence PointActivationEvidence,
+	status model.MerchantAcceptancePointStatus,
 ) (pointActivationLegalFence, error) {
 	point := evidence.Point
 	if scope.MerchantProfileID.IsZero() || scope.ExternalMerchantID.IsZero() || scope.AcceptancePointID.IsZero() ||
 		point.ID != scope.AcceptancePointID || point.MerchantProfileID != scope.MerchantProfileID ||
 		point.SalesChannel.ExternalMerchantID != scope.ExternalMerchantID ||
-		point.Status != model.PendingReadinessAcceptancePointStatus ||
+		point.Status != status || (status == model.ActiveAcceptancePointStatus && point.LifecycleRevision <= 0) ||
 		evidence.Master.ID.IsZero() || evidence.Annex.ID.IsZero() || evidence.Master.ID == evidence.Annex.ID ||
 		evidence.Legal.MasterConsentCommandID == uuid.Nil || evidence.Legal.AnnexConsentCommandID == uuid.Nil ||
 		evidence.Legal.MasterConsentCommandID == evidence.Legal.AnnexConsentCommandID ||
@@ -159,7 +233,7 @@ func makePointActivationLegalFence(
 
 	return pointActivationLegalFence{
 		scope: scope, master: evidence.Master, annex: evidence.Annex, consents: evidence.Legal,
-		pointRevision: point.LifecycleRevision, planVersion: evidence.PlanVersionID, approval: evidence.ApprovalRevision,
+		pointRevision: point.LifecycleRevision, pointStatus: point.Status, planVersion: evidence.PlanVersionID, approval: evidence.ApprovalRevision,
 	}, nil
 }
 

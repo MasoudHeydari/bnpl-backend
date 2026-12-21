@@ -39,6 +39,7 @@ type pointContractAssessment struct {
 	installments         []model.Installment
 	owner                model.CreditOwnerID
 	activatedDestination *model.SettlementDestinationReference
+	activatedEvidence    *agreementuc.PointLinkPublicationEvidence
 }
 
 type PointContractReviewSources struct {
@@ -271,6 +272,7 @@ func (uc *UseCase) reviewPointCheckoutContractTx(
 	}
 
 	var activatedDestination *model.SettlementDestinationReference
+	var activatedEvidence *agreementuc.PointLinkPublicationEvidence
 	if point.Status == model.ActiveAcceptancePointStatus {
 		scope := model.MerchantPointPaymentLinkScope{
 			MerchantProfileID: merchant.ID, ExternalMerchantID: merchant.ExternalMerchantID, AcceptancePointID: point.ID,
@@ -281,6 +283,7 @@ func (uc *UseCase) reviewPointCheckoutContractTx(
 		}
 
 		activatedDestination = &active.Activation.SettlementDestination
+		activatedEvidence = &active
 	} else if !merchant.Status.IsActive() {
 		// Shadow preparation keeps its original local profile rule.
 		return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("point contract merchant profile is not active"))
@@ -299,6 +302,7 @@ func (uc *UseCase) reviewPointCheckoutContractTx(
 	assessment.owner = buyer.CreditOwnerID
 
 	assessment.activatedDestination = activatedDestination
+	assessment.activatedEvidence = activatedEvidence
 
 	return assessment, nil
 }

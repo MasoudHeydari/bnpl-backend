@@ -60,6 +60,50 @@ func TestPointActivationLegalRefreshOutsideTransactionAndExactRelock(t *testing.
 	require.Equal(t, 1, probe.fenceCalls)
 }
 
+func TestActivePointLegalRefreshUsesExactPublicationLifecycle(t *testing.T) {
+	h, scope, pending, probe := newPointActivationLegalFixture(t)
+	ctx := t.Context()
+	active := PointLinkPublicationEvidence{Local: pending}
+	active.Local.Point.Status = model.ActiveAcceptancePointStatus
+	active.Local.Point.LifecycleRevision = 3
+	active.Activation.MerchantReferenceVersion = 11
+
+	proof, err := h.uc.RefreshActivePointLegal(ctx, scope, active)
+	require.NoError(t, err)
+	require.EqualValues(t, 12, proof.MerchantVersion())
+	require.Equal(t, 1, probe.refreshCalls)
+	require.NoError(t, h.uc.RequireCurrentActivePointLegal(ctx, fakeTx{}, scope, active, proof))
+
+	_, err = h.uc.RefreshPointActivationLegal(ctx, scope, active.Local)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	pending.Point.LifecycleRevision = active.Local.Point.LifecycleRevision
+	err = h.uc.RequireCurrentPointActivationLegal(ctx, fakeTx{}, scope, pending, proof)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	resumed := active
+	resumed.Local.Point.LifecycleRevision++
+	err = h.uc.RequireCurrentActivePointLegal(ctx, fakeTx{}, scope, resumed, proof)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	suspended := active
+	suspended.Local.Point.Status = model.SuspendedAcceptancePointStatus
+	_, err = h.uc.RefreshActivePointLegal(ctx, scope, suspended)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	require.Equal(t, 1, probe.refreshCalls, "wrong local states must be rejected before provider use")
+	require.Equal(t, 1, probe.fenceCalls, "another lifecycle cannot reuse the proof")
+
+	oldRevision := active
+	oldRevision.Activation.MerchantReferenceVersion = 13
+	_, err = h.uc.RefreshActivePointLegal(ctx, scope, oldRevision)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	probe.refreshErr = cerr.ServiceUnavailable(errors.New("legal reference intentionally unavailable"))
+	proof, err = h.uc.RefreshActivePointLegal(ctx, scope, active)
+	require.ErrorIs(t, err, probe.refreshErr)
+	require.Zero(t, proof.MerchantVersion())
+}
+
 func TestPointActivationLegalDeniesMixedMissingAndStaleAuthority(t *testing.T) {
 	t.Run("documents do not freeze the same party", func(t *testing.T) {
 		h, scope, evidence, probe := newPointActivationLegalFixture(t)
