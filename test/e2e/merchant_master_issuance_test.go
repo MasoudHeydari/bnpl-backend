@@ -457,6 +457,7 @@ func verifyDevelopmentAnnexHTTP(
 	client.post(adminPath+"/activate", onboardingCommand(self), approve, http.StatusForbidden)
 	client.decode(client.post(adminPath+"/activate", onboardingCommand(admin), approve, http.StatusOK), &annex)
 	require.Equal(t, string(model.ActiveAgreementStatus), annex.Data.Status)
+	verifyWizardDocumentDiscovery(t, client, merchant, master.ID, point, annex.Data.ID, annex.Data.SHA)
 	verifyClosedPointCheckout(t, ctx, db, app, master, point, merchant, annex.Data.ID, consentID, plan, version)
 }
 
