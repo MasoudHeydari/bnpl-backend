@@ -44,14 +44,17 @@ type PointCheckoutTerms struct {
 
 // PointCheckoutPreparation holds trusted inputs to an internal, unavailable checkout.
 type PointCheckoutPreparation struct {
-	Scope       model.MerchantPointPaymentLinkScope
-	LinkID      model.MerchantPaymentLinkID
-	CustomerID  model.CustomerID
-	CommandID   uuid.UUID
-	AmountMinor uint64
-	Currency    model.Currency
-	Token       model.CheckoutSessionToken
-	ReturnURL   string
-	Now         time.Time
-	ExpiresAt   time.Time
+	// SourceLinkToken resolves the exact point version inside the transaction
+	// when Scope and LinkID have not already been resolved by a trusted caller.
+	SourceLinkToken string
+	Scope           model.MerchantPointPaymentLinkScope
+	LinkID          model.MerchantPaymentLinkID
+	CustomerID      model.CustomerID
+	CommandID       uuid.UUID
+	AmountMinor     uint64
+	Currency        model.Currency
+	Token           model.CheckoutSessionToken
+	ReturnURL       string
+	Now             time.Time
+	ExpiresAt       time.Time
 }

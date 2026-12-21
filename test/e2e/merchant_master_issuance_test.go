@@ -485,18 +485,37 @@ func verifyClosedPointCheckout(
 		SELECT $1,$2,$3,id,'IR','active' FROM owner`, customer, subject, externalCustomer)
 	require.NoError(t, err)
 
+	// Operator-issued fixture token remains internal; the buyer command
+	// supplies no merchant, outlet or local customer identifiers.
+	var pointToken string
+	err = db.QueryRow(ctx, "SELECT public_token FROM bnpl.merchant_payment_links WHERE id=$1", link.ID).Scan(&pointToken)
+	require.NoError(t, err)
 	command := uuid.New()
 	startCheckout := func(amount uint64) (model.PointCheckoutSource, error) {
-		return app.UseCases.CheckoutSession.PreparePointCheckout(
-			ctx,
-			scope,
-			link.ID,
-			customer,
-			command,
-			amount,
-			model.Currency("IRR"),
-		)
+		return app.UseCases.CheckoutSession.PreparePointCheckoutFromLink(ctx, checkoutsessionuc.PointCheckoutFromLinkInput{
+			LinkToken: pointToken, Subject: subject, CommandID: command,
+			AmountMinor: amount, Currency: model.IRRCurrency,
+		})
 	}
+	_, err = app.UseCases.CheckoutSession.PreparePointCheckoutFromLink(ctx, checkoutsessionuc.PointCheckoutFromLinkInput{
+		LinkToken: "invalid-token", Subject: subject, CommandID: uuid.New(),
+		AmountMinor: 1000000, Currency: model.IRRCurrency,
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	// A deactivated local buyer must not prepare a session even when the
+	// provider knows the authenticated subject and its active person link.
+	_, err = db.Exec(ctx, "UPDATE bnpl.customer_profiles SET status='deactivated' WHERE id=$1", customer)
+	require.NoError(t, err)
+	_, err = startCheckout(1000000)
+	require.Error(t, err)
+	var existing int
+	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.checkout_sessions WHERE merchant_payment_link_id=$1", link.ID).Scan(&existing)
+	require.NoError(t, err)
+	require.Zero(t, existing)
+	_, err = db.Exec(ctx, "UPDATE bnpl.customer_profiles SET status='active' WHERE id=$1", customer)
+	require.NoError(t, err)
+
 	source, err := startCheckout(1000000)
 	require.NoError(t, err)
 	require.Equal(t, link.ID, source.PaymentLinkVersionID)

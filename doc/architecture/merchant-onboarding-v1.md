@@ -209,6 +209,12 @@ same source and logical root, applies the usual grace period, and replays
 only the same active version. Revocation can still invalidate the exact root
 after suspension without touching an originated checkout or an Outlet link.
 Neither the command results nor the outlet-facing repository expose the token.
+The authenticated internal start command can resolve a bearer link directly
+to its point version, with no client-supplied Merchant, Outlet or customer
+profile ID. It uses fresh Customer Reference evidence and checks that it matches
+the local Subject, Customer and verified legal person while the profile is
+locked. The write rechecks the exact link under the Merchant lifecycle lock.
+It returns source identifiers only, never either bearer token.
 Preparation does not authorize public issuance or operational checkout;
 those paths require point-specific activation and commitment evidence.
 

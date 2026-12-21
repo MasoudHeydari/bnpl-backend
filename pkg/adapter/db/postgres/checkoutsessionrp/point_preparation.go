@@ -14,6 +14,23 @@ import (
 func (q txQueryer) PreparePointCheckout(ctx context.Context, in repo.PointCheckoutPreparation) (model.PointCheckoutSource, error) {
 	const op = "checkoutsessionrp.PreparePointCheckout"
 
+	if in.SourceLinkToken != "" {
+		if in.Scope != (model.MerchantPointPaymentLinkScope{}) || !in.LinkID.IsZero() {
+			return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: ambiguous point link source", op))
+		}
+
+		binding, err := q.resolvePointPreparationLink(ctx, in.SourceLinkToken)
+		if err != nil {
+			return model.PointCheckoutSource{}, err
+		}
+
+		in.Scope = model.MerchantPointPaymentLinkScope{
+			MerchantProfileID: binding.MerchantProfileID, ExternalMerchantID: binding.ExternalMerchantID,
+			AcceptancePointID: binding.AcceptancePointID,
+		}
+		in.LinkID = binding.ID
+	}
+
 	profilesQ := merchantprofilerp.New().Tx(q.Tx)
 	profile, err := profilesQ.LockByID(ctx, in.Scope.MerchantProfileID)
 	if err != nil {
@@ -107,4 +124,23 @@ RETURNING id, customer_id, evaluation_generation, merchant_profile_id, merchant_
 	}
 
 	return created.asPointCheckoutSource(), nil
+}
+
+type pointPreparationLinkRow struct {
+	ID                 model.MerchantPaymentLinkID     `db:"id"`
+	MerchantProfileID  model.MerchantProfileID         `db:"merchant_profile_id"`
+	ExternalMerchantID model.ExternalMerchantID        `db:"external_merchant_id"`
+	AcceptancePointID  model.MerchantAcceptancePointID `db:"merchant_acceptance_point_id"`
+}
+
+// Resolve identity first without taking the link lock. The shared writer then
+// locks the merchant and rechecks the exact version under its lifecycle fence.
+func (q txQueryer) resolvePointPreparationLink(ctx context.Context, token string) (pointPreparationLinkRow, error) {
+	const statement = `
+SELECT id, merchant_profile_id, external_merchant_id, merchant_acceptance_point_id
+FROM merchant_payment_links
+WHERE public_token=$1 AND merchant_acceptance_point_id IS NOT NULL
+	AND merchant_outlet_id IS NULL AND external_outlet_id IS NULL
+	AND purchase_channel='payment_link'`
+	return postgres.QueryOne[pointPreparationLinkRow](ctx, q.Tx, "resolve internal point link", statement, token)
 }
