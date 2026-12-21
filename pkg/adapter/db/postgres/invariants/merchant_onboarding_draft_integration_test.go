@@ -9,9 +9,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/commandreceiptrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
@@ -29,7 +31,7 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	individual, registered := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration
 	reference := &onboardingDraftReference{
 		merchant: merchant.MerchantRef{
-			MerchantID: owner, AggregateVersion: 3, ObservedAt: now,
+			MerchantID: owner, AggregateVersion: 3, ObservedAt: now, TradeName: "Pending social merchant",
 			MerchantType: &individual, BaseRegistration: &registered,
 		},
 		channel: merchant.SalesChannelReference{
@@ -41,6 +43,7 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	uc, err := merchantparticipationuc.NewOnboardingDrafts(
 		f.runtime,
 		merchantonboardingdraftrp.New(),
+		merchantprofilerp.New(),
 		commandreceiptrp.New(),
 		adapterclock.NewFixed(now, time.UTC),
 		reference,
@@ -126,6 +129,11 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	_, err = uc.SealInitial(ctx, seal)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 
+	var profiles int
+	err = f.runtime.Pool.QueryRow(f.ctx, "SELECT count(*) FROM merchant_profiles WHERE external_merchant_id=$1", owner).Scan(&profiles)
+	require.NoError(t, err)
+	require.Zero(t, profiles, "an ineligible seal does not create a profile")
+
 	reference.merchant.HasPhysicalOutlet = &no
 	sealed, err := uc.SealInitial(ctx, seal)
 	require.NoError(t, err)
@@ -141,6 +149,43 @@ func TestMerchantOnboardingDraftResumeScopeAndRevision(t *testing.T) {
 	require.Equal(t, sealed, replayedSeal)
 	require.Equal(t, merchantReads, reference.merchantReads)
 	require.Equal(t, channelReads, reference.channelReads)
+
+	// Multiple independent retries of the exact sealed revision converge,
+	// without rereading Merchant, modifying the seal or duplicating a profile.
+	var retries errgroup.Group
+	for range 8 {
+		retries.Go(func() error {
+			retry := seal
+			retry.CommandID = uuid.New()
+			resumed, err := uc.SealInitial(ctx, retry)
+			if err != nil {
+				return err
+			}
+
+			if resumed.ID != sealed.ID || resumed.SealedAt == nil || !resumed.SealedAt.Equal(*sealed.SealedAt) {
+				return model.ErrOnboardingDraftChanged
+			}
+
+			return nil
+		})
+	}
+	require.NoError(t, retries.Wait())
+	require.Equal(t, merchantReads, reference.merchantReads)
+	require.Equal(t, channelReads, reference.channelReads)
+
+	var displayName string
+	var profileStatus model.MerchantStatus
+	var maxAmount uint64
+	err = f.runtime.Pool.QueryRow(f.ctx, `
+		SELECT display_name,status,max_amount_minor FROM merchant_profiles WHERE external_merchant_id=$1`, owner,
+	).Scan(&displayName, &profileStatus, &maxAmount)
+	require.NoError(t, err)
+	require.Equal(t, "Pending social merchant", displayName)
+	require.Equal(t, model.PendingReviewMerchantStatus, profileStatus)
+	require.Zero(t, maxAmount)
+	err = f.runtime.Pool.QueryRow(f.ctx, "SELECT count(*) FROM merchant_profiles WHERE external_merchant_id=$1", owner).Scan(&profiles)
+	require.NoError(t, err)
+	require.Equal(t, 1, profiles)
 
 	stale.CommandID = uuid.New()
 	stale.ExpectedRevision = 2

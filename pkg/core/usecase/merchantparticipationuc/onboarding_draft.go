@@ -3,6 +3,7 @@ package merchantparticipationuc
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -30,6 +31,7 @@ type OnboardingReference interface {
 type OnboardingDrafts struct {
 	pool      repo.Pool
 	drafts    repo.MerchantOnboardingDraft
+	profiles  repo.MerchantOnboardingProfileWriter
 	receipts  repo.CommandReceipts
 	clock     clock.Clock
 	reference OnboardingReference
@@ -39,17 +41,18 @@ type OnboardingDrafts struct {
 func NewOnboardingDrafts(
 	pool repo.Pool,
 	drafts repo.MerchantOnboardingDraft,
+	profiles repo.MerchantOnboardingProfileWriter,
 	receipts repo.CommandReceipts,
 	clk clock.Clock,
 	reference OnboardingReference,
 ) (*OnboardingDrafts, error) {
 	const op = "merchantparticipationuc.NewOnboardingDrafts"
 
-	if pool == nil || drafts == nil || receipts == nil || clk == nil || reference == nil {
-		return nil, fmt.Errorf("%s: pool, draft repository, receipts, clock and Merchant reference are required", op)
+	if pool == nil || drafts == nil || profiles == nil || receipts == nil || clk == nil || reference == nil {
+		return nil, fmt.Errorf("%s: pool, draft and profile repositories, receipts, clock and Merchant reference are required", op)
 	}
 
-	return &OnboardingDrafts{pool: pool, drafts: drafts, receipts: receipts, clock: clk, reference: reference}, nil
+	return &OnboardingDrafts{pool: pool, drafts: drafts, profiles: profiles, receipts: receipts, clock: clk, reference: reference}, nil
 }
 
 // Open creates or resumes private progress. The original command replays its
@@ -193,8 +196,10 @@ type SealOnboardingDraft struct {
 	ExpectedRevision int64
 }
 
-// SealInitial freezes the exact versioned submission evidence. It does not
-// enter the legacy Outlet review lane or imply participation/credit approval.
+// SealInitial freezes the exact submission and ensures a pending BNPL profile
+// in the same transaction. An exact sealed revision can be resumed with a
+// fresh command without refreshing or changing the sealed evidence. It never
+// enters the Outlet review lane or implies participation or credit approval.
 func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDraft) (model.MerchantOnboardingDraft, error) {
 	const op = "merchantparticipationuc.OnboardingDrafts.SealInitial"
 	owner, err := merchantFromAuth(ctx, op, in.Auth, permission.MerchantParticipationsSubmitMerchant)
@@ -217,23 +222,40 @@ func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDra
 		return prior, err
 	}
 
-	prefetched, err := u.requireUnsealedRevision(ctx, in.Auth, in.DraftID, in.ExpectedRevision)
+	prefetched, err := u.Read(ctx, in.Auth)
 	if err != nil {
 		return model.MerchantOnboardingDraft{}, err
 	}
 
-	if prefetched.Selection == nil {
-		return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrInvalidOnboardingDraft)
+	if prefetched.ID != in.DraftID || prefetched.Revision != in.ExpectedRevision {
+		return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
 	}
 
-	registration, err := u.observeRegistration(ctx, owner)
-	if err != nil {
-		return model.MerchantOnboardingDraft{}, err
-	}
+	var snapshot model.MerchantOnboardingSubmissionSnapshot
+	displayName := owner.String()
+	if prefetched.SealedAt == nil {
+		if prefetched.Selection == nil {
+			return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrInvalidOnboardingDraft)
+		}
 
-	channel, err := u.observeChannel(ctx, owner, prefetched.Selection.ID)
-	if err != nil {
-		return model.MerchantOnboardingDraft{}, err
+		registration, tradeName, err := u.observeRegistration(ctx, owner)
+		if err != nil {
+			return model.MerchantOnboardingDraft{}, err
+		}
+
+		if tradeName != "" {
+			displayName = tradeName
+		}
+
+		channel, err := u.observeChannel(ctx, owner, prefetched.Selection.ID)
+		if err != nil {
+			return model.MerchantOnboardingDraft{}, err
+		}
+
+		snapshot, err = prefetched.PrepareInitialSubmission(in.ExpectedRevision, registration, channel)
+		if err != nil {
+			return model.MerchantOnboardingDraft{}, cerr.Conflict(err)
+		}
 	}
 
 	draft, _, err := commandreceipt.RunInPool(
@@ -250,17 +272,39 @@ func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDra
 				return model.MerchantOnboardingDraft{}, err
 			}
 
-			if current.ID != in.DraftID || current.SealedAt != nil || current.Selection == nil ||
-				*current.Selection != *prefetched.Selection {
+			if current.ID != in.DraftID || current.Revision != in.ExpectedRevision {
 				return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
 			}
 
-			snapshot, err := current.PrepareInitialSubmission(in.ExpectedRevision, registration, channel)
-			if err != nil {
-				return model.MerchantOnboardingDraft{}, cerr.Conflict(err)
+			now := u.clock.Now()
+			if current.SealedAt == nil {
+				if prefetched.SealedAt != nil || current.Selection == nil ||
+					*current.Selection != *prefetched.Selection {
+					return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
+				}
+
+				current, err = draftsQ.Seal(ctx, snapshot, in.Auth.SubjectID, now)
+				if cerr.IsCode(err, cerr.CodeConflict) {
+					// The draft may have been sealed by a concurrent command.
+					current, err = draftsQ.GetByMerchant(ctx, owner)
+				}
+
+				if err != nil {
+					return model.MerchantOnboardingDraft{}, err
+				}
 			}
 
-			return draftsQ.Seal(ctx, snapshot, in.Auth.SubjectID, u.clock.Now())
+			if current.ID != in.DraftID || current.Revision != in.ExpectedRevision ||
+				current.SealedAt == nil || current.Submission == nil || current.Submission.Merchant != owner {
+				return model.MerchantOnboardingDraft{}, cerr.Conflict(model.ErrOnboardingDraftChanged)
+			}
+
+			err = u.profiles.EnsurePendingOnboardingProfile(ctx, tx, owner, displayName, now)
+			if err != nil {
+				return model.MerchantOnboardingDraft{}, fmt.Errorf("%s: ensure pending merchant profile: %w", op, err)
+			}
+
+			return current, nil
 		},
 	)
 	return draft, err
@@ -309,16 +353,16 @@ func (u *OnboardingDrafts) observeChannel(
 	return snapshot, nil
 }
 
-func (u *OnboardingDrafts) observeRegistration(ctx context.Context, owner model.ExternalMerchantID) (model.InitialMerchantRegistrationFacts, error) {
+func (u *OnboardingDrafts) observeRegistration(ctx context.Context, owner model.ExternalMerchantID) (model.InitialMerchantRegistrationFacts, string, error) {
 	const op = "merchantparticipationuc.OnboardingDrafts.observeRegistration"
 
 	ref, err := u.reference.GetMerchant(ctx, owner)
 	if err != nil {
-		return model.InitialMerchantRegistrationFacts{}, commercialReferenceError(err)
+		return model.InitialMerchantRegistrationFacts{}, "", commercialReferenceError(err)
 	}
 
 	if ref.MerchantID != owner || ref.AggregateVersion <= 0 || ref.ObservedAt.IsZero() || ref.ObservedAt.After(u.clock.Now()) {
-		return model.InitialMerchantRegistrationFacts{}, commercialReferenceError(fmt.Errorf("%s: invalid registration facts: %w", op, merchant.ErrProtocolFailure))
+		return model.InitialMerchantRegistrationFacts{}, "", commercialReferenceError(fmt.Errorf("%s: invalid registration facts: %w", op, merchant.ErrProtocolFailure))
 	}
 
 	facts := model.InitialMerchantRegistrationFacts{
@@ -335,5 +379,5 @@ func (u *OnboardingDrafts) observeRegistration(ctx context.Context, owner model.
 		facts.BaseRegistered = &registered
 	}
 
-	return facts, nil
+	return facts, strings.TrimSpace(ref.TradeName), nil
 }

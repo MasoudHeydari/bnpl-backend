@@ -87,6 +87,18 @@ type MerchantProfile interface {
 	Tx(Tx) MerchantProfileTxQueryer
 }
 
+// MerchantOnboardingProfileWriter creates a capability-free profile for a
+// sealed Merchant draft. An existing profile is left unchanged.
+type MerchantOnboardingProfileWriter interface {
+	EnsurePendingOnboardingProfile(
+		ctx context.Context,
+		tx Tx,
+		owner model.ExternalMerchantID,
+		displayName string,
+		at time.Time,
+	) error
+}
+
 // MerchantParticipationStatusWriter updates only BNPL-owned participation state.
 // The caller holds the merchant profile lock and records the Decision and receipt.
 type MerchantParticipationStatusWriter interface {

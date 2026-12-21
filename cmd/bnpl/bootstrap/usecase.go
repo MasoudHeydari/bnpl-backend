@@ -1200,7 +1200,12 @@ func (a *App) NewUseCases() (UseCases, error) {
 		}
 
 		onboardingDrafts, err = merchantparticipationuc.NewOnboardingDrafts(
-			a.Pool, merchantonboardingdraftrp.New(), commandreceiptrp.New(), a.Infrastructure.Clock, reference,
+			a.Pool,
+			merchantonboardingdraftrp.New(),
+			merchantprofilerp.New(),
+			commandreceiptrp.New(),
+			a.Infrastructure.Clock,
+			reference,
 		)
 		if err != nil {
 			return UseCases{}, fmt.Errorf("%s: construct development onboarding drafts: %w", op, err)

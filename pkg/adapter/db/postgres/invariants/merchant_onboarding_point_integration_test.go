@@ -39,7 +39,12 @@ func TestBindOnboardingPointRequiresExactSealAndStaysPending(t *testing.T) {
 		},
 	}
 	uc, err := merchantparticipationuc.NewOnboardingDrafts(
-		f.runtime, merchantonboardingdraftrp.New(), commandreceiptrp.New(), adapterclock.NewFixed(now, time.UTC), ref,
+		f.runtime,
+		merchantonboardingdraftrp.New(),
+		merchantprofilerp.New(),
+		commandreceiptrp.New(),
+		adapterclock.NewFixed(now, time.UTC),
+		ref,
 	)
 	require.NoError(t, err)
 

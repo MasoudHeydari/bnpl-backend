@@ -3,7 +3,6 @@
 package e2e_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
-	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.T) {
@@ -66,27 +64,27 @@ func TestE2E_DevelopmentMerchantOnboardingDraftUsesMerchantReference(t *testing.
 	client.decode(client.post(path+"/seal", sealHeaders, seal, http.StatusOK), &draft)
 	require.True(t, draft.Data.Sealed)
 	client.post(path+"/seal", sealHeaders, seal, http.StatusOK)
+	client.post(path+"/seal", withNewCommand(headers), seal, http.StatusOK)
+	client.post(path+"/seal", withNewCommand(other), seal, http.StatusNotFound)
+
+	var profileStatus model.MerchantStatus
+	var fundingModels, settlementModels, currencies string
+	var limit uint64
+	err = db.QueryRow(t.Context(), `
+		SELECT status, funding_models::text, settlement_models::text, currencies::text, max_amount_minor
+		FROM bnpl.merchant_profiles WHERE external_merchant_id=$1`, social,
+	).Scan(&profileStatus, &fundingModels, &settlementModels, &currencies, &limit)
+	require.NoError(t, err)
+	require.Equal(t, model.PendingReviewMerchantStatus, profileStatus)
+	require.JSONEq(t, "[]", fundingModels)
+	require.JSONEq(t, "[]", settlementModels)
+	require.JSONEq(t, "[]", currencies)
+	require.Zero(t, limit)
 
 	admin := localFakeProviderActor(permission.MerchantParticipationsManageAny)
 	const bindPath = "/admin/merchant/onboarding-points/bind"
 	bindBody := map[string]any{"merchant_id": social, "draft_id": draft.Data.ID, "draft_revision": draft.Data.Revision}
 	client.post(bindPath, onboardingCommand(actor), bindBody, http.StatusForbidden)
-	client.post(bindPath, onboardingCommand(admin), bindBody, http.StatusNotFound)
-
-	// A pre-existing pending BNPL profile is not authorization to approve sales.
-	now := app.Infrastructure.Clock.Now().UTC()
-	err = app.Pool.Conn(t.Context(), func(ctx context.Context, conn repo.Conn) error {
-		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			q := app.Repos.MerchantProfile.Tx(tx)
-			_, err := q.Create(
-				ctx, social, "Synthetic Social Shop", model.PendingReviewMerchantStatus,
-				[]model.FundingModel{}, []model.SettlementModel{}, []model.Currency{},
-				model.HighRiskTier, 0, "", 0, model.IRJurisdiction, now, now,
-			)
-			return err
-		})
-	})
-	require.NoError(t, err)
 
 	var point struct {
 		Data struct {
