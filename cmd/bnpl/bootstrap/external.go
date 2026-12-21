@@ -57,6 +57,9 @@ type External struct {
 	// admission and lifecycle materialization.
 	MerchantReferenceClient extmerchant.ReferenceClient
 
+	// MerchantSalesChannels reads verified sales-channel facts for point checkout.
+	MerchantSalesChannels extmerchant.SalesChannelReferenceClient
+
 	// MerchantLegalReferenceClient uses the restricted legal RPC.
 	MerchantLegalReferenceClient extmerchant.LegalReferenceClient
 
@@ -185,6 +188,7 @@ func (a *App) NewExternal() (_ External, err error) {
 	}
 
 	external.MerchantReferenceClient = merchantClients.Reference
+	external.MerchantSalesChannels = merchantClients.SalesChannels
 	external.MerchantLegalReferenceClient = merchantClients.LegalReference
 
 	if merchantCloser != nil {

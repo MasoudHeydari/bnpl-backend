@@ -13,7 +13,6 @@ import (
 // PointContractPreparationSources are supplied by the trusted internal caller,
 // not by a request DTO. ReadSettlementDestination needs authoritative pre-sale
 // evidence for the verified merchant; channel admission is checked separately.
-// No runtime provider is wired until its official wire contract is imported.
 type PointContractPreparationSources struct {
 	Review                    PointContractReviewSources
 	Settlement                *merchantsettlementuc.UseCase
