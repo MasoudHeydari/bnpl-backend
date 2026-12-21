@@ -243,7 +243,7 @@ func (rs developmentOnboardingResource) selectChannel(c *gin.Context) {
 // seal serves the trusted Development workspace.
 //
 //	@Summary Seal the exact Merchant draft revision (Development only)
-//	@Description Requires bnpl:merchant:participations:submit:merchant and a verified merchant-wide workspace. Does not approve participation or enable sales.
+//	@Description Requires bnpl:merchant:participations:submit:merchant and a verified merchant-wide workspace. Ensures the Merchant has a BNPL profile, creating it as pending_review only if missing. A fresh key for the exact sealed revision can resume profile creation. Does not approve participation or enable sales.
 //	@Tags Merchant Onboarding Development
 //	@Produce json
 //	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)

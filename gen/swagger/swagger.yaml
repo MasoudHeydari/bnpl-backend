@@ -27486,7 +27486,9 @@ paths:
       consumes:
       - application/json
       description: Requires bnpl:merchant:participations:submit:merchant and a verified
-        merchant-wide workspace. Does not approve participation or enable sales.
+        merchant-wide workspace. Ensures the Merchant has a BNPL profile, creating
+        it as pending_review only if missing. A fresh key for the exact sealed revision
+        can resume profile creation. Does not approve participation or enable sales.
       parameters:
       - description: Trusted subject UUID
         format: uuid
