@@ -2235,12 +2235,12 @@ BEGIN
         RAISE EXCEPTION 'point lifecycle history is immutable'
             USING ERRCODE = '23514', CONSTRAINT = 'guard_merchant_acceptance_point_lifecycle';
     END IF;
+    PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
     IF NEW.to_status <> 'active' OR NEW.activation_evidence IS NULL THEN
         RETURN NEW;
     END IF;
 
     proof := NEW.activation_evidence;
-    PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
     IF NOT COALESCE(
         jsonb_typeof(proof->'merchant_reference_version') = 'number'
         AND proof->>'merchant_reference_version' ~ '^[1-9][0-9]{0,18}$'
@@ -4123,6 +4123,9 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     merchant_profile_id uuid NOT NULL,
     merchant_outlet_id uuid NULL,
     merchant_acceptance_point_id uuid NULL,
+    -- Publication is explicit and immutable; prepared links carry no activation revision.
+    point_activation_revision bigint NULL,
+    point_activation_status text GENERATED ALWAYS AS ('active') STORED,
     external_merchant_id uuid NOT NULL,
     external_outlet_id uuid NULL,
     -- Trusted checkout channel stamped for sessions created from this link.
@@ -4157,6 +4160,9 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
         REFERENCES merchant_payment_links (id, version, merchant_outlet_id),
     CONSTRAINT fk_payment_links_point_owner FOREIGN KEY (merchant_acceptance_point_id, merchant_profile_id, external_merchant_id)
         REFERENCES merchant_acceptance_points (id, merchant_profile_id, external_merchant_id),
+    CONSTRAINT fk_payment_links_point_activation FOREIGN KEY
+        (merchant_acceptance_point_id, point_activation_revision, point_activation_status)
+        REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision, to_status),
     CONSTRAINT fk_payment_links_point_root FOREIGN KEY (root_link_id, root_version, merchant_acceptance_point_id)
         REFERENCES merchant_payment_links (id, version, merchant_acceptance_point_id),
     CONSTRAINT fk_merchant_payment_links_previous FOREIGN KEY (previous_link_id, root_link_id, previous_version)
@@ -4165,6 +4171,9 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
         (merchant_outlet_id IS NOT NULL AND external_outlet_id IS NOT NULL AND merchant_acceptance_point_id IS NULL)
         OR (merchant_outlet_id IS NULL AND external_outlet_id IS NULL AND merchant_acceptance_point_id IS NOT NULL)
     ),
+    CONSTRAINT chk_payment_links_point_publication CHECK (point_activation_revision IS NULL OR (
+        merchant_acceptance_point_id IS NOT NULL AND point_activation_revision > 0 AND version = 1
+    )),
     CONSTRAINT chk_merchant_payment_links_version CHECK (version > 0),
     CONSTRAINT chk_merchant_payment_links_purchase_channel CHECK (purchase_channel = 'payment_link'),
     CONSTRAINT chk_merchant_payment_links_status CHECK (status IN ('active', 'retiring', 'expired', 'revoked')),
@@ -4204,11 +4213,43 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, bnpl
 AS $body$
 BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.point_activation_revision IS NOT NULL THEN
+            -- Serialize with lifecycle and eligibility commands using the same profile fence.
+            PERFORM 1 FROM bnpl.merchant_profiles WHERE id = NEW.merchant_profile_id FOR NO KEY UPDATE;
+            IF NEW.status <> 'active' OR NOT EXISTS (
+                SELECT 1
+                FROM bnpl.merchant_acceptance_points point
+                JOIN LATERAL (
+                    SELECT e.revision, e.to_status, e.occurred_at
+                    FROM bnpl.merchant_acceptance_point_lifecycle e
+                    WHERE e.acceptance_point_id = point.id AND e.merchant_profile_id = point.merchant_profile_id
+                    ORDER BY e.revision DESC LIMIT 1
+                ) latest ON latest.to_status = 'active' AND latest.revision = NEW.point_activation_revision
+                WHERE point.id = NEW.merchant_acceptance_point_id
+                    AND point.merchant_profile_id = NEW.merchant_profile_id
+                    AND point.external_merchant_id = NEW.external_merchant_id
+                    AND NEW.valid_from >= latest.occurred_at
+            ) THEN
+                RAISE EXCEPTION 'point payment link requires the current active revision'
+                    USING ERRCODE = '23514', CONSTRAINT = 'guard_point_payment_link_publication';
+            END IF;
+        ELSIF NEW.merchant_acceptance_point_id IS NOT NULL AND NEW.version > 1 AND EXISTS (
+            SELECT 1 FROM bnpl.merchant_payment_links root
+            WHERE root.id = NEW.root_link_id AND root.point_activation_revision IS NOT NULL
+        ) THEN
+            RAISE EXCEPTION 'prepared link cannot extend a published root'
+                USING ERRCODE = '23514', CONSTRAINT = 'guard_point_payment_link_publication';
+        END IF;
+
+        RETURN NEW;
+    END IF;
+
     IF ROW (NEW.id, NEW.root_link_id, NEW.previous_link_id, NEW.version, NEW.merchant_profile_id,
-        NEW.merchant_outlet_id, NEW.merchant_acceptance_point_id, NEW.external_merchant_id, NEW.external_outlet_id,
+        NEW.merchant_outlet_id, NEW.merchant_acceptance_point_id, NEW.point_activation_revision, NEW.external_merchant_id, NEW.external_outlet_id,
         NEW.purchase_channel, NEW.public_token, NEW.valid_from, NEW.created_at)
         IS DISTINCT FROM ROW (OLD.id, OLD.root_link_id, OLD.previous_link_id, OLD.version, OLD.merchant_profile_id,
-        OLD.merchant_outlet_id, OLD.merchant_acceptance_point_id, OLD.external_merchant_id, OLD.external_outlet_id,
+        OLD.merchant_outlet_id, OLD.merchant_acceptance_point_id, OLD.point_activation_revision, OLD.external_merchant_id, OLD.external_outlet_id,
         OLD.purchase_channel, OLD.public_token, OLD.valid_from, OLD.created_at) THEN
         RAISE EXCEPTION 'payment link version identity is immutable' USING ERRCODE = '23514';
     END IF;
@@ -4225,7 +4266,7 @@ END;
 $body$;
 
 CREATE TRIGGER enforce_merchant_payment_link_lifecycle
-    BEFORE UPDATE ON merchant_payment_links
+    BEFORE INSERT OR UPDATE ON merchant_payment_links
     FOR EACH ROW
     EXECUTE FUNCTION bnpl.enforce_merchant_payment_link_lifecycle ();
 

@@ -7,7 +7,7 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:3ee1f5ae3175dde38b7dc9d0ecfdb6e328335352d3e0012f76f36ad24a7d90e5"
+const MigrationSHA256 = "sha256:67ab8038f1b9d8139d359cf1bf47b8e359b8d13382a4bcd0c6539ef50840bed7"
 
 var managed = []Invariant{
 	{
@@ -15,7 +15,7 @@ var managed = []Invariant{
 		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_acceptance_point_lifecycle",
 		Trigger: "guard_merchant_acceptance_point_lifecycle", Function: "guard_merchant_acceptance_point_lifecycle", Migration: Migration,
 		Code: "pkg/adapter/db/postgres/merchantacceptancepointrp", EnabledState: "O", TriggerType: 31,
-		FunctionSHA256: "cd2c9dd998c7f8120aa8206bafb3cbe18a0497b5098669ba226a67d27c728045",
+		FunctionSHA256: "9b49000925aed6510ef610f226815206de988286a50c76bf02780b905b89d60d",
 		Guidance:       "Restore the reviewed acceptance point activation and append-only lifecycle guard.",
 	},
 	{
@@ -67,12 +67,12 @@ var managed = []Invariant{
 		TriggerType: 23, FunctionSHA256: "3f458d5e51868d525d12bf9f777c24db657ee23fe39761fd74b0e1199b261bfa",
 	},
 	{
-		Name: "enforce_merchant_payment_link_lifecycle", Description: "Source version identity is immutable and terminal links never reactivate.", Owner: "MerchantPaymentLink",
+		Name: "enforce_merchant_payment_link_lifecycle", Description: "Link identity and Point publication are immutable; publication requires the current active revision.", Owner: "MerchantPaymentLink",
 		Schema: "bnpl", Table: "merchant_payment_links", Trigger: "enforce_merchant_payment_link_lifecycle",
 		Function: "enforce_merchant_payment_link_lifecycle", Migration: Migration,
 		Guidance: "Inspect Payment Link source and lifecycle invariants; restore with a reviewed migration.",
 		Code:     "pkg/core/usecase/merchantpaymentlinkuc", EnabledState: "O",
-		TriggerType: 19, Deferred: false, FunctionSHA256: "56c71ff17f2665c9c6f463ba5dab9c4ccfb15446ba996fcb318e3220060da1c7",
+		TriggerType: 23, Deferred: false, FunctionSHA256: "3a127a12de0064bb65ddb38bfc43e44f9bcaf0a8dcc79b4c547c8bec369abbfd",
 	},
 	{
 		Name: "guard_contract_merchant_financial_binding", Description: "Financial recognition is bound to the previously frozen quote.", Owner: "MerchantSettlement",
