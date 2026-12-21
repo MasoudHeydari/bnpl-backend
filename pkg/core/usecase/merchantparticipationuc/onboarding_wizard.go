@@ -35,16 +35,17 @@ func NewOnboardingWizardReader(
 }
 
 type OnboardingWizardStatus struct {
-	CurrentStage        string                        `json:"current_stage"`
-	CompletedStages     []string                      `json:"completed_stages"`
-	Draft               *repo.OnboardingWizardDraft   `json:"draft"`
-	Profile             *repo.OnboardingWizardProfile `json:"merchant_profile"`
-	Master              *OnboardingWizardDocument     `json:"master_agreement"`
-	Points              []OnboardingWizardPoint       `json:"acceptance_points"`
-	Readiness           OnboardingWizardReadiness     `json:"readiness"`
-	Blockers            []StatusBlocker               `json:"blockers"`
-	NextActions         []string                      `json:"next_actions"`
-	CanIssuePaymentLink bool                          `json:"can_issue_payment_link"`
+	CurrentStage             string                        `json:"current_stage"`
+	CompletedStages          []string                      `json:"completed_stages"`
+	Draft                    *repo.OnboardingWizardDraft   `json:"draft"`
+	Profile                  *repo.OnboardingWizardProfile `json:"merchant_profile"`
+	Master                   *OnboardingWizardDocument     `json:"master_agreement"`
+	Points                   []OnboardingWizardPoint       `json:"acceptance_points"`
+	Readiness                OnboardingWizardReadiness     `json:"readiness"`
+	Blockers                 []StatusBlocker               `json:"blockers"`
+	NextActions              []string                      `json:"next_actions"`
+	AgreementDocumentsAccess string                        `json:"agreement_documents_access" enums:"available,restricted"`
+	CanIssuePaymentLink      bool                          `json:"can_issue_payment_link"`
 }
 
 type OnboardingWizardDocument struct {
@@ -96,7 +97,22 @@ func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthCo
 		return OnboardingWizardStatus{}, fmt.Errorf("%s: load wizard status: %w", op, err)
 	}
 
-	return projectOnboardingWizard(facts, at), nil
+	out := projectOnboardingWizard(facts, at)
+	out.AgreementDocumentsAccess = "available"
+	if !auth.HasAnyPermission(permission.AgreementsReadMerchant) {
+		out.AgreementDocumentsAccess = "restricted"
+		out.Master = nil
+		for i := range out.Points {
+			out.Points[i].Annexes = []OnboardingWizardDocument{}
+		}
+
+		if out.CurrentStage == "master_acceptance" || out.CurrentStage == "annex_acceptance" {
+			out.NextActions = []string{}
+			out.addBlocker("AGREEMENT_READ_PERMISSION_REQUIRED")
+		}
+	}
+
+	return out, nil
 }
 
 func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) OnboardingWizardStatus {
@@ -110,7 +126,7 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 			CommercialTerms: "unconfirmed", SettlementReadiness: "unknown",
 		},
 	}
-	if facts.Master != nil {
+	if facts.Master != nil && facts.Master.Status != model.DraftAgreementStatus && facts.Master.Digest != "" {
 		doc := wizardDocument(*facts.Master, at)
 		out.Master = &doc
 	}
@@ -123,7 +139,9 @@ func projectOnboardingWizard(facts repo.OnboardingWizardSnapshot, at time.Time) 
 			Annexes: []OnboardingWizardDocument{},
 		}
 		for _, raw := range p.Annexes {
-			point.Annexes = append(point.Annexes, wizardDocument(raw, at))
+			if raw.Status != model.DraftAgreementStatus && raw.Digest != "" {
+				point.Annexes = append(point.Annexes, wizardDocument(raw, at))
+			}
 		}
 
 		if p.Selected {

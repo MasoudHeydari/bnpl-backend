@@ -123,3 +123,67 @@ func TestOnboardingWizardProjectsExactCurrentPointAndDocument(t *testing.T) {
 	require.Equal(t, "unknown", out.Readiness.SettlementReadiness)
 	require.Contains(t, out.Blockers, StatusBlocker{Code: "POINT_ORIGINATION_NOT_ENABLED"})
 }
+
+func TestWizardStatusDoesNotExposeDocumentsWithoutSeparateReadGrant(t *testing.T) {
+	t.Parallel()
+	pool := mock.NewPool(t)
+	conn := mock.NewConn(t)
+	owner := model.ExternalMerchantID{1}
+	pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.ConnHandler) error {
+			return handler(ctx, conn)
+		}).Times(3)
+	facts := repo.OnboardingWizardSnapshot{
+		Draft:   &repo.OnboardingWizardDraft{ID: model.MerchantOnboardingDraftID{1}, Revision: 2, Channel: "social", Sealed: true},
+		Profile: &repo.OnboardingWizardProfile{ID: model.MerchantProfileID{1}, Status: model.PendingReviewMerchantStatus},
+		Master: &repo.OnboardingWizardDocument{
+			ID: model.AgreementID{1}, Digest: "offered", Status: model.PendingAcceptanceAgreementStatus,
+		},
+		Points: []repo.OnboardingWizardPoint{
+			{
+				ID: model.MerchantAcceptancePointID{1},
+				Annexes: []repo.OnboardingWizardDocument{
+					{ID: model.AgreementID{2}, Status: model.DraftAgreementStatus, Digest: "unoffered"},
+					{ID: model.AgreementID{3}, Status: model.PendingAcceptanceAgreementStatus, Digest: "offered"},
+				},
+			},
+		},
+	}
+	r, err := NewOnboardingWizardReader(
+		pool, adapterclock.NewFixed(time.Unix(100, 0), time.UTC),
+		func(_ context.Context, _ repo.Conn, _ model.ExternalMerchantID, _ time.Time) (repo.OnboardingWizardSnapshot, error) {
+			return facts, nil
+		},
+	)
+	require.NoError(t, err)
+	auth := permission.AuthContext{
+		SubjectID: model.SubjectID{2}, Permissions: []string{permission.MerchantParticipationsReadMerchant.Code},
+	}
+	ctx := permission.WithMerchantWorkspace(t.Context(), permission.MerchantWorkspace{
+		MerchantID: owner, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+	})
+
+	out, err := r.Get(ctx, auth)
+	require.NoError(t, err)
+	require.Equal(t, "master_acceptance", out.CurrentStage)
+	require.Nil(t, out.Master)
+	require.Equal(t, "restricted", out.AgreementDocumentsAccess)
+	require.Empty(t, out.Points[0].Annexes)
+	require.Empty(t, out.NextActions)
+	require.Contains(t, out.Blockers, StatusBlocker{Code: "AGREEMENT_READ_PERMISSION_REQUIRED"})
+
+	auth.Permissions = append(auth.Permissions, permission.AgreementsReadMerchant.Code)
+	out, err = r.Get(ctx, auth)
+	require.NoError(t, err)
+	require.NotNil(t, out.Master)
+	require.Equal(t, "available", out.AgreementDocumentsAccess)
+	require.Len(t, out.Points[0].Annexes, 1)
+	require.Equal(t, model.AgreementID{3}, out.Points[0].Annexes[0].ID)
+	require.Equal(t, []string{"review_master_for_acceptance"}, out.NextActions)
+
+	facts.Master.Status = model.DraftAgreementStatus
+	out, err = r.Get(ctx, auth)
+	require.NoError(t, err)
+	require.Nil(t, out.Master)
+	require.Equal(t, "master_issuance_pending", out.CurrentStage)
+}

@@ -43,6 +43,7 @@ type onboardingWizardStatusEnvelope struct {
 //
 //	@Summary Get point-based Merchant onboarding status (Development only)
 //	@Description Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. This local view does not confirm external settlement or enable sales.
+//	@Description Offered agreement metadata also requires bnpl:agreements:read:merchant; unoffered drafts are never returned.
 //	@Tags Merchant Onboarding Development
 //	@Produce json
 //	@Param x-auth-subject-id header string true "Trusted subject UUID" format(uuid)
