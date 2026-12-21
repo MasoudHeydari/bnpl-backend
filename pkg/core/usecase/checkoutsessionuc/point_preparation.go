@@ -67,19 +67,67 @@ func (uc *UseCase) PreparePointCheckoutFromLink(
 		return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid point checkout input", op))
 	}
 
-	resolved, err := uc.resolvePaymentLinkCustomer(ctx, input.Subject)
+	return uc.preparePointCheckoutWithBuyer(ctx, input.Subject, repo.PointCheckoutPreparation{
+		SourceLinkToken: input.LinkToken, CommandID: input.CommandID, AmountMinor: input.AmountMinor, Currency: input.Currency,
+	})
+}
+
+// PreparePublishedPointCheckoutFromLink verifies a public Point token and
+// buyer, then rechecks the exact published activation under the local write
+// fence. This prepares internal evidence only; it returns no checkout token
+// and never creates a financial obligation or starts a payment.
+func (uc *UseCase) PreparePublishedPointCheckoutFromLink(
+	ctx context.Context,
+	input PointCheckoutFromLinkInput,
+	readPublication func(context.Context, string) (model.PublishedMerchantPointPaymentLink, error),
+) (model.PointCheckoutSource, error) {
+	const op = "checkoutsessionuc.UseCase.PreparePublishedPointCheckoutFromLink"
+
+	if err := merchantpaymentlink.ValidatePublicTokenFormat(input.LinkToken); err != nil {
+		return model.PointCheckoutSource{}, cerr.ResourceNotFound(fmt.Errorf("%s: point link not found", op))
+	}
+
+	if input.Subject.IsZero() || input.CommandID == uuid.Nil || input.AmountMinor == 0 ||
+		input.AmountMinor > math.MaxInt64 || !input.Currency.IsValid() {
+		return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid point checkout input", op))
+	}
+
+	if readPublication == nil {
+		return model.PointCheckoutSource{}, cerr.ServiceUnavailable(fmt.Errorf("%s: public point checkout is not configured", op))
+	}
+
+	link, err := readPublication(ctx, input.LinkToken)
+	if err != nil {
+		return model.PointCheckoutSource{}, err
+	}
+
+	if link.ActivationRevision <= 0 || link.Link.ID.IsZero() || link.Scope.MerchantProfileID.IsZero() ||
+		link.Scope.ExternalMerchantID.IsZero() || link.Scope.AcceptancePointID.IsZero() {
+		return model.PointCheckoutSource{}, cerr.ResourceNotFound(fmt.Errorf("%s: point publication is invalid", op))
+	}
+
+	return uc.preparePointCheckoutWithBuyer(ctx, input.Subject, repo.PointCheckoutPreparation{
+		Scope: link.Scope, LinkID: link.Link.ID, PublishedActivationRevision: link.ActivationRevision,
+		CommandID: input.CommandID, AmountMinor: input.AmountMinor, Currency: input.Currency,
+	})
+}
+
+func (uc *UseCase) preparePointCheckoutWithBuyer(
+	ctx context.Context,
+	subject model.ExternalSubjectID,
+	input repo.PointCheckoutPreparation,
+) (model.PointCheckoutSource, error) {
+	resolved, err := uc.resolvePaymentLinkCustomer(ctx, subject)
 	if err != nil {
 		return model.PointCheckoutSource{}, err
 	}
 
 	return uc.preparePointCheckout(
 		ctx,
-		repo.PointCheckoutPreparation{
-			SourceLinkToken: input.LinkToken, CommandID: input.CommandID, AmountMinor: input.AmountMinor, Currency: input.Currency,
-		},
+		input,
 		func(ctx context.Context, tx repo.Tx) (model.CustomerID, error) {
 			profilesQ := uc.customerProfile.Tx(tx)
-			buyer, err := profilesQ.LockByExternalSubjectID(ctx, input.Subject)
+			buyer, err := profilesQ.LockByExternalSubjectID(ctx, subject)
 			if err != nil {
 				if cerr.IsCode(err, cerr.CodeResourceNotFound) {
 					return model.CustomerID{}, extcustomer.VerifiedEvidenceRequired()
@@ -88,7 +136,7 @@ func (uc *UseCase) PreparePointCheckoutFromLink(
 				return model.CustomerID{}, err
 			}
 
-			if !buyer.IsActive() || buyer.ExternalSubjectID != input.Subject ||
+			if !buyer.IsActive() || buyer.ExternalSubjectID != subject ||
 				buyer.ExternalCustomerID != resolved.ExternalCustomerID || buyer.CreditOwnerID.IsZero() {
 				return model.CustomerID{}, extcustomer.VerifiedEvidenceRequired()
 			}

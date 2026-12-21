@@ -52,7 +52,7 @@ FOR UPDATE`
 		return model.PointCheckoutSource{}, fmt.Errorf("%s: lock merchant lifecycle: %w", op, err)
 	}
 
-	err = q.lockUsablePointLink(ctx, stored)
+	err = q.lockUsablePointLink(ctx, stored, nil)
 	if err != nil {
 		return model.PointCheckoutSource{}, fmt.Errorf("%s: lock point link: %w", op, err)
 	}
@@ -81,7 +81,11 @@ func (r pointOfferSourceRow) asPointCheckoutSource() model.PointCheckoutSource {
 	}
 }
 
-func (q txQueryer) lockUsablePointLink(ctx context.Context, source pointOfferSourceRow) error {
+func (q txQueryer) lockUsablePointLink(
+	ctx context.Context,
+	source pointOfferSourceRow,
+	requiredPublicationRevision *int64,
+) error {
 	const op = "checkoutsessionrp.txQueryer.lockUsablePointLink"
 	const query = `
 SELECT l.id
@@ -89,22 +93,27 @@ FROM merchant_payment_links l
 JOIN merchant_acceptance_points p ON p.id = l.merchant_acceptance_point_id
 	AND p.merchant_profile_id = l.merchant_profile_id
 LEFT JOIN LATERAL (
-	SELECT e.to_status FROM merchant_acceptance_point_lifecycle e
+	SELECT e.to_status, e.revision FROM merchant_acceptance_point_lifecycle e
 	WHERE e.acceptance_point_id = p.id ORDER BY e.revision DESC LIMIT 1
 ) lifecycle ON true
 WHERE l.id = $1 AND p.id = $2 AND p.merchant_profile_id = $3
-	AND COALESCE(lifecycle.to_status, p.status) = 'pending_readiness'
+	AND ($4::bigint IS NULL OR COALESCE(l.point_activation_revision, 0) = $4)
+	AND (
+		(l.point_activation_revision IS NULL AND COALESCE(lifecycle.to_status, p.status) = 'pending_readiness')
+		OR (l.point_activation_revision = lifecycle.revision AND lifecycle.to_status = 'active')
+	)
 FOR UPDATE OF l`
 	const usableQuery = `
 SELECT id FROM merchant_payment_links
-WHERE id = $1 AND (status = 'active' OR (status = 'retiring' AND valid_until > clock_timestamp()))`
+WHERE id = $1 AND valid_from <= clock_timestamp()
+ AND (status = 'active' OR (status = 'retiring' AND valid_until > clock_timestamp()))`
 
 	type linkRow struct {
 		ID model.MerchantPaymentLinkID `db:"id"`
 	}
 
 	locked, err := postgres.QueryOne[linkRow](
-		ctx, q.Tx, op, query, source.PaymentLinkVersionID, source.AcceptancePointID, source.MerchantProfileID,
+		ctx, q.Tx, op, query, source.PaymentLinkVersionID, source.AcceptancePointID, source.MerchantProfileID, requiredPublicationRevision,
 	)
 	if err != nil {
 		return err

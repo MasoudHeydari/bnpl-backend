@@ -14,6 +14,11 @@ import (
 func (q txQueryer) PreparePointCheckout(ctx context.Context, in repo.PointCheckoutPreparation) (model.PointCheckoutSource, error) {
 	const op = "checkoutsessionrp.PreparePointCheckout"
 
+	if in.PublishedActivationRevision < 0 ||
+		(in.PublishedActivationRevision > 0 && (in.SourceLinkToken != "" || in.LinkID.IsZero())) {
+		return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: explicit published link binding is required", op))
+	}
+
 	if in.SourceLinkToken != "" {
 		if in.Scope != (model.MerchantPointPaymentLinkScope{}) || !in.LinkID.IsZero() {
 			return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: ambiguous point link source", op))
@@ -45,7 +50,7 @@ func (q txQueryer) PreparePointCheckout(ctx context.Context, in repo.PointChecko
 		MerchantProfileID:    in.Scope.MerchantProfileID,
 		AcceptancePointID:    in.Scope.AcceptancePointID,
 		PaymentLinkVersionID: in.LinkID,
-	})
+	}, &in.PublishedActivationRevision)
 	if err != nil {
 		return model.PointCheckoutSource{}, err
 	}
@@ -65,6 +70,10 @@ WHERE merchant_profile_id = $1 AND idempotency_key = $2 AND merchant_acceptance_
 	}
 
 	key := "point-preparation:" + in.CommandID.String()
+	if in.PublishedActivationRevision > 0 {
+		key = "point-publication-preparation:" + in.CommandID.String()
+	}
+
 	prior, err := postgres.QueryOne[priorPreparation](ctx,
 		q.Tx,
 		op,
@@ -139,7 +148,7 @@ func (q txQueryer) resolvePointPreparationLink(ctx context.Context, token string
 	const statement = `
 SELECT id, merchant_profile_id, external_merchant_id, merchant_acceptance_point_id
 FROM merchant_payment_links
-WHERE public_token=$1 AND merchant_acceptance_point_id IS NOT NULL
+WHERE public_token=$1 AND merchant_acceptance_point_id IS NOT NULL AND point_activation_revision IS NULL
 	AND merchant_outlet_id IS NULL AND external_outlet_id IS NULL
 	AND purchase_channel='payment_link'`
 	return postgres.QueryOne[pointPreparationLinkRow](ctx, q.Tx, "resolve internal point link", statement, token)

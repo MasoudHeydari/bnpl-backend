@@ -4,12 +4,14 @@ package invariants
 
 import (
 	"context"
+	"crypto/rand"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -259,6 +261,8 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	readPublication, err := read(token, now)
 	require.NoError(t, err)
 	require.Equal(t, publication, readPublication)
+
+	preparation := verifyPublishedPointCheckoutPreparation(t, f, publication, shadowID)
 	_, err = read(shadowToken, now)
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 	_, err = read(token, now.Add(-time.Microsecond))
@@ -332,6 +336,12 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	}
 
 	transition(model.SuspendedAcceptancePointStatus)
+	err = withTx(func(ctx context.Context, tx repo.Tx) error {
+		q := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+		_, err := q.PreparePointCheckout(ctx, preparation)
+		return err
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err, "suspension fences new or replayed preparation")
 	_, err = read(token, now)
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 	_, err = delivery(scope, activation, id)
@@ -358,4 +368,74 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 		uuid.NewString(),
 	)
 	require.NoError(t, err)
+}
+
+func verifyPublishedPointCheckoutPreparation(
+	t *testing.T,
+	f *securityFixture,
+	publication model.PublishedMerchantPointPaymentLink,
+	shadowID model.MerchantPaymentLinkID,
+) repo.PointCheckoutPreparation {
+	t.Helper()
+
+	customer := model.CustomerID(uuid.New())
+	_, err := f.admin.Exec(f.ctx, `
+		WITH owner AS (INSERT INTO bnpl.credit_owners(national_code) VALUES ('7149036318') RETURNING id)
+		INSERT INTO bnpl.customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
+		SELECT $1,$2,$3,id,'IR','active' FROM owner`, customer, uuid.New(), uuid.New())
+	require.NoError(t, err)
+	token, err := model.GenerateCheckoutSessionToken(rand.Reader)
+	require.NoError(t, err)
+
+	now := time.Now().UTC()
+	input := repo.PointCheckoutPreparation{
+		Scope: publication.Scope, LinkID: publication.Link.ID, PublishedActivationRevision: publication.ActivationRevision,
+		CustomerID: customer, CommandID: uuid.New(), AmountMinor: 5_000_000, Currency: model.IRRCurrency,
+		Token: token, ReturnURL: "https://checkout.test/checkout/" + string(token), Now: now, ExpiresAt: now.Add(time.Minute),
+	}
+	prepare := func(in repo.PointCheckoutPreparation) (source model.PointCheckoutSource, err error) {
+		err = f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				q := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
+				var prepareErr error
+				source, prepareErr = q.PreparePointCheckout(ctx, in)
+				if prepareErr != nil {
+					return prepareErr
+				}
+
+				_, prepareErr = q.LockPointOfferSource(ctx, source)
+				return prepareErr
+			})
+		})
+		return source, err
+	}
+
+	created, err := prepare(input)
+	require.NoError(t, err)
+	require.Equal(t, publication.Link.ID, created.PaymentLinkVersionID)
+	require.Equal(t, publication.Scope.AcceptancePointID, created.AcceptancePointID)
+	require.Equal(t, customer, created.CustomerID)
+	replayed, err := prepare(input)
+	require.NoError(t, err)
+	require.Equal(t, created, replayed)
+
+	for _, change := range []func(*repo.PointCheckoutPreparation){
+		func(in *repo.PointCheckoutPreparation) { in.PublishedActivationRevision = 0 },
+		func(in *repo.PointCheckoutPreparation) { in.PublishedActivationRevision++ },
+		func(in *repo.PointCheckoutPreparation) { in.LinkID = shadowID },
+	} {
+		mismatch := input
+		change(&mismatch)
+		_, err := prepare(mismatch)
+		require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+	}
+
+	var status string
+	var noAttempt bool
+	err = f.runtime.Pool.QueryRow(f.ctx, "SELECT status, confirmation_attempt_id IS NULL FROM checkout_sessions WHERE id=$1", created.SessionID).Scan(&status, &noAttempt)
+	require.NoError(t, err)
+	require.Equal(t, "unavailable", status)
+	require.True(t, noAttempt, "preparation has no payment authority")
+
+	return input
 }

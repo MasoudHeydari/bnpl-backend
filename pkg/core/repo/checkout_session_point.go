@@ -61,14 +61,17 @@ type PointCheckoutPreparation struct {
 	// SourceLinkToken resolves the exact point version inside the transaction
 	// when Scope and LinkID have not already been resolved by a trusted caller.
 	SourceLinkToken string
-	Scope           model.MerchantPointPaymentLinkScope
-	LinkID          model.MerchantPaymentLinkID
-	CustomerID      model.CustomerID
-	CommandID       uuid.UUID
-	AmountMinor     uint64
-	Currency        model.Currency
-	Token           model.CheckoutSessionToken
-	ReturnURL       string
-	Now             time.Time
-	ExpiresAt       time.Time
+	// PublishedActivationRevision is positive only for an explicitly published
+	// link resolved by a trusted caller. Zero remains the internal shadow lane.
+	PublishedActivationRevision int64
+	Scope                       model.MerchantPointPaymentLinkScope
+	LinkID                      model.MerchantPaymentLinkID
+	CustomerID                  model.CustomerID
+	CommandID                   uuid.UUID
+	AmountMinor                 uint64
+	Currency                    model.Currency
+	Token                       model.CheckoutSessionToken
+	ReturnURL                   string
+	Now                         time.Time
+	ExpiresAt                   time.Time
 }
