@@ -328,6 +328,23 @@ Local preparation and a frozen quote are not authorization to dispatch
 payment or record merchant entitlement. Those still require point-specific
 public confirmation and Financial Core admission.
 
+### Financial Core destination binding
+
+The internal contract preparation reads Financial Core readiness by external
+Merchant ID, separately from the exact Merchant sales-channel check and
+before opening the write transaction. An absent, incomplete or future-dated
+observation cannot authorize preparation. The first successful preparation
+attaches the payout destination ID, version and observation time to the
+checkout in the same transaction as the contract binding. PostgreSQL rejects
+partial bindings and later substitution. Durable recovery returns that
+original pair without asking providers for current readiness.
+
+The observation is not a reservation. Operational dispatch remains closed
+until the official Financial Core wire contracts are imported and the same
+frozen pair can be sent when recording the entitlement and requesting
+settlement. A provider rejection of that pair must not trigger rebinding or
+selection of a replacement destination.
+
 ## Draft progress before submission
 
 Merchant participation owns a private draft per external Merchant, even when

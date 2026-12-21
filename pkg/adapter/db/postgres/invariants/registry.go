@@ -7,9 +7,17 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:8c757541be07a9c376e2236b53f5e4e3b1a24092610ce6b96be73694e2d687da"
+const MigrationSHA256 = "sha256:10cfd17f83e0c782b363ce5455fc82ec6fb83804e47465aa924b304e5de58b65"
 
 var managed = []Invariant{
+	{
+		Name: "guard_checkout_point_settlement_destination", Description: "Keep the exact payout destination bound to an existing point checkout commitment.",
+		Owner: "Checkout", Schema: "bnpl", Table: "checkout_sessions",
+		Trigger: "guard_checkout_point_settlement_destination", Function: "guard_checkout_point_settlement_destination", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 19,
+		FunctionSHA256: "24cf38da46b2806e02be665ab32276f803f60550b2eb2840f96154faddb90ca7",
+		Guidance:       "Restore the reviewed immutable payout destination guard.",
+	},
 	{
 		Name: "guard_contract_point_decision_source", Description: "Keep the exact point checkout and legal decision evidence bound to origination.",
 		Owner: "Checkout", Schema: "bnpl", Table: "contracts",

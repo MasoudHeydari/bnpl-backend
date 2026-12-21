@@ -41,7 +41,7 @@ func (uc *UseCase) PreparePointCheckoutCommitment(
 	const op = "checkoutsessionuc.UseCase.PreparePointCheckoutCommitment"
 
 	preparation := sources.Preparation
-	if sources.Contracts == nil || preparation.Settlement == nil || preparation.RequireSettlementReady == nil {
+	if sources.Contracts == nil || preparation.Settlement == nil || preparation.ReadSettlementDestination == nil {
 		return PointCommitmentOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: point checkout financial admission is not configured", op))
 	}
 

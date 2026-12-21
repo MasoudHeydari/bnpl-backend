@@ -40,16 +40,16 @@ func (_m *CheckoutSessionPointTxQueryer) EXPECT() *CheckoutSessionPointTxQueryer
 }
 
 // AttachPointCheckoutContract provides a mock function for the type CheckoutSessionPointTxQueryer
-func (_mock *CheckoutSessionPointTxQueryer) AttachPointCheckoutContract(context1 context.Context, pointCheckoutSource model.PointCheckoutSource, decisionID model.DecisionID, contractID model.ContractID) error {
-	ret := _mock.Called(context1, pointCheckoutSource, decisionID, contractID)
+func (_mock *CheckoutSessionPointTxQueryer) AttachPointCheckoutContract(context1 context.Context, pointCheckoutSource model.PointCheckoutSource, decisionID model.DecisionID, contractID model.ContractID, settlementDestinationReference model.SettlementDestinationReference) error {
+	ret := _mock.Called(context1, pointCheckoutSource, decisionID, contractID, settlementDestinationReference)
 
 	if len(ret) == 0 {
 		panic("no return value specified for AttachPointCheckoutContract")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource, model.DecisionID, model.ContractID) error); ok {
-		r0 = returnFunc(context1, pointCheckoutSource, decisionID, contractID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.PointCheckoutSource, model.DecisionID, model.ContractID, model.SettlementDestinationReference) error); ok {
+		r0 = returnFunc(context1, pointCheckoutSource, decisionID, contractID, settlementDestinationReference)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -66,11 +66,12 @@ type CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call struct {
 //   - pointCheckoutSource model.PointCheckoutSource
 //   - decisionID model.DecisionID
 //   - contractID model.ContractID
-func (_e *CheckoutSessionPointTxQueryer_Expecter) AttachPointCheckoutContract(context1 any, pointCheckoutSource any, decisionID any, contractID any) *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call {
-	return &CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call{Call: _e.mock.On("AttachPointCheckoutContract", context1, pointCheckoutSource, decisionID, contractID)}
+//   - settlementDestinationReference model.SettlementDestinationReference
+func (_e *CheckoutSessionPointTxQueryer_Expecter) AttachPointCheckoutContract(context1 any, pointCheckoutSource any, decisionID any, contractID any, settlementDestinationReference any) *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call {
+	return &CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call{Call: _e.mock.On("AttachPointCheckoutContract", context1, pointCheckoutSource, decisionID, contractID, settlementDestinationReference)}
 }
 
-func (_c *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call) Run(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource, decisionID model.DecisionID, contractID model.ContractID)) *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call {
+func (_c *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call) Run(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource, decisionID model.DecisionID, contractID model.ContractID, settlementDestinationReference model.SettlementDestinationReference)) *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -88,11 +89,16 @@ func (_c *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call) Run(ru
 		if args[3] != nil {
 			arg3 = args[3].(model.ContractID)
 		}
+		var arg4 model.SettlementDestinationReference
+		if args[4] != nil {
+			arg4 = args[4].(model.SettlementDestinationReference)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -103,7 +109,7 @@ func (_c *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call) Return
 	return _c
 }
 
-func (_c *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource, decisionID model.DecisionID, contractID model.ContractID) error) *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call {
+func (_c *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call) RunAndReturn(run func(context1 context.Context, pointCheckoutSource model.PointCheckoutSource, decisionID model.DecisionID, contractID model.ContractID, settlementDestinationReference model.SettlementDestinationReference) error) *CheckoutSessionPointTxQueryer_AttachPointCheckoutContract_Call {
 	_c.Call.Return(run)
 	return _c
 }

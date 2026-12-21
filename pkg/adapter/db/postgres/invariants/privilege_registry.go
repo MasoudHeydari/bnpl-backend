@@ -199,7 +199,7 @@ var privileges = []TablePrivilegePolicy{
 	{Schema: "bnpl", Table: "payment_attempt_items", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{}},
 	{Schema: "bnpl", Table: "checkout_decision_allocations", Migration: PrivilegeMigration, Description: "Minimal UPDATE(id) compatibility exception for existing SELECT FOR UPDATE; no repository key mutation.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"decision_id"}},
 	{Schema: "bnpl", Table: "merchant_return_destinations", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"enabled", "return_url", "updated_at"}},
-	{Schema: "bnpl", Table: "checkout_sessions", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"canceled_at", "cancellation_pending_at", "cancellation_reason", "completed_at", "completion_method", "confirmation_attempt_id", "contract_id", "customer_id", "decision_id", "evaluation_generation", "expires_at", "merchant_verified_at", "merchant_verified_terminal_id", "preferred_credit_kind", "selected_credit_kind", "status", "updated_at", "verification_deadline_at", "verification_pending_at", "verification_policy_version"}},
+	{Schema: "bnpl", Table: "checkout_sessions", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"canceled_at", "cancellation_pending_at", "cancellation_reason", "completed_at", "completion_method", "confirmation_attempt_id", "contract_id", "customer_id", "decision_id", "evaluation_generation", "expires_at", "merchant_verified_at", "merchant_verified_terminal_id", "preferred_credit_kind", "selected_credit_kind", "settlement_destination_id", "settlement_destination_observed_at", "settlement_destination_version", "status", "updated_at", "verification_deadline_at", "verification_pending_at", "verification_policy_version"}},
 	{Schema: "bnpl", Table: "otp_challenges", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"attempt_count", "context_version", "expires_at", "issue_id", "next_issue_at", "notification_accepted_at", "notification_request_id", "send_count", "updated_at", "verified_at", "verifier"}},
 	{Schema: "bnpl", Table: "otp_rate_limits", Migration: PrivilegeMigration, Description: "Reviewed business SQL; immutable financial identity is not writable.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"send_count", "updated_at", "window_started_at"}},
 	{Schema: "bnpl", Table: "merchant_terminals", Migration: PrivilegeMigration, Description: "UPDATE(id) permits locking and a key-preserving id=id write to serialize permission replacements, including repeatable-read snapshots.", Operations: []Operation{SelectOperation, InsertOperation}, UpdateColumns: []string{"id"}},
@@ -349,9 +349,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:8c757541be07a9c376e2236b53f5e4e3b1a24092610ce6b96be73694e2d687da"
+const PrivilegeMigrationSHA256 = "sha256:10cfd17f83e0c782b363ce5455fc82ec6fb83804e47465aa924b304e5de58b65"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:8c757541be07a9c376e2236b53f5e4e3b1a24092610ce6b96be73694e2d687da"
+const PermissionHistoryMigrationSHA256 = "sha256:10cfd17f83e0c782b363ce5455fc82ec6fb83804e47465aa924b304e5de58b65"

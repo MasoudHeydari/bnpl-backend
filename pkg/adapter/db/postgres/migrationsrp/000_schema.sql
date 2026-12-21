@@ -4227,6 +4227,40 @@ ALTER TABLE checkout_sessions
     ADD CONSTRAINT fk_checkout_point_bound_contract FOREIGN KEY (point_bound_contract_id, id, decision_id)
         REFERENCES contracts (id, point_checkout_session_id, decision_id);
 
+-- Capture the exact FC payout destination atomically with the internal point
+-- commitment; this is not availability evidence for a new purchase.
+ALTER TABLE checkout_sessions
+    ADD COLUMN settlement_destination_id uuid,
+    ADD COLUMN settlement_destination_version bigint,
+    ADD COLUMN settlement_destination_observed_at timestamptz,
+    ADD CONSTRAINT chk_checkout_point_settlement_destination CHECK (
+        CASE WHEN point_bound_contract_id IS NOT NULL THEN
+            num_nonnulls(settlement_destination_id, settlement_destination_version, settlement_destination_observed_at) = 3
+            AND settlement_destination_id <> '00000000-0000-0000-0000-000000000000'::uuid
+            AND settlement_destination_version > 0 AND isfinite(settlement_destination_observed_at)
+        ELSE
+            num_nonnulls(settlement_destination_id, settlement_destination_version, settlement_destination_observed_at) = 0
+        END
+    );
+
+CREATE FUNCTION bnpl.guard_checkout_point_settlement_destination () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF OLD.settlement_destination_id IS NOT NULL AND
+        ROW(NEW.contract_id, NEW.settlement_destination_id, NEW.settlement_destination_version, NEW.settlement_destination_observed_at)
+        IS DISTINCT FROM
+        ROW(OLD.contract_id, OLD.settlement_destination_id, OLD.settlement_destination_version, OLD.settlement_destination_observed_at) THEN
+        RAISE EXCEPTION 'point checkout settlement destination is immutable'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_checkout_point_settlement_destination';
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_checkout_point_settlement_destination
+BEFORE UPDATE ON checkout_sessions
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_checkout_point_settlement_destination ();
+
 CREATE OR REPLACE FUNCTION bnpl.guard_contract_point_decision_source () RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
 DECLARE
@@ -6473,7 +6507,7 @@ GRANT SELECT, INSERT ON bnpl.payment_attempt_items TO bnpl;
 GRANT SELECT, INSERT ON bnpl.payment_attempt_payers TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.checkout_point_decision_sources TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_point_decision_source (), bnpl.guard_contract_point_decision_source () TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_point_decision_source (), bnpl.guard_contract_point_decision_source (), bnpl.guard_checkout_point_settlement_destination () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.checkout_decision_allocations TO bnpl;
 
@@ -6485,7 +6519,7 @@ GRANT UPDATE (enabled, return_url, updated_at) ON bnpl.merchant_return_destinati
 
 GRANT SELECT, INSERT ON bnpl.checkout_sessions TO bnpl;
 
-GRANT UPDATE (canceled_at, cancellation_pending_at, cancellation_reason, completed_at, completion_method, confirmation_attempt_id, contract_id, customer_id, decision_id, evaluation_generation, expires_at, merchant_verified_at, merchant_verified_terminal_id, preferred_credit_kind, selected_credit_kind, status, updated_at, verification_deadline_at, verification_pending_at, verification_policy_version) ON bnpl.checkout_sessions TO bnpl;
+GRANT UPDATE (canceled_at, cancellation_pending_at, cancellation_reason, completed_at, completion_method, confirmation_attempt_id, contract_id, customer_id, decision_id, evaluation_generation, expires_at, merchant_verified_at, merchant_verified_terminal_id, preferred_credit_kind, selected_credit_kind, settlement_destination_id, settlement_destination_observed_at, settlement_destination_version, status, updated_at, verification_deadline_at, verification_pending_at, verification_policy_version) ON bnpl.checkout_sessions TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.otp_challenges TO bnpl;
 

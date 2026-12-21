@@ -11,13 +11,13 @@ import (
 )
 
 // PointContractPreparationSources are supplied by the trusted internal caller,
-// not by a request DTO. RequireSettlementReady needs authoritative pre-sale
-// evidence for this exact source/channel; no runtime provider is wired until
-// Financial Core publishes that contract.
+// not by a request DTO. ReadSettlementDestination needs authoritative pre-sale
+// evidence for the verified merchant; channel admission is checked separately.
+// No runtime provider is wired until its official wire contract is imported.
 type PointContractPreparationSources struct {
-	Review                 PointContractReviewSources
-	Settlement             *merchantsettlementuc.UseCase
-	RequireSettlementReady func(context.Context, model.PointCheckoutSource, model.SalesChannelSnapshot) error
+	Review                    PointContractReviewSources
+	Settlement                *merchantsettlementuc.UseCase
+	ReadSettlementDestination func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error)
 }
 
 // PreparePointCheckoutContract creates the first point-bound contract, freezes
@@ -32,20 +32,39 @@ func (uc *UseCase) PreparePointCheckoutContract(
 ) (CreateContractOutput, error) {
 	const op = "contractuc.UseCase.PreparePointCheckoutContract"
 
-	if sources.Settlement == nil || sources.RequireSettlementReady == nil {
+	if sources.Settlement == nil || sources.ReadSettlementDestination == nil {
 		return CreateContractOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: authoritative point settlement readiness is not configured", op))
 	}
 
 	var result CreateContractOutput
+	var destination model.SettlementDestinationReference
 	err := uc.withPointContractAssessment(
 		ctx,
 		sources.Review,
 		input,
 		func(ctx context.Context, channel model.SalesChannelSnapshot) error {
-			return sources.RequireSettlementReady(ctx, input.Checkout, channel)
+			observed, err := sources.ReadSettlementDestination(ctx, channel.ExternalMerchantID)
+			if err != nil {
+				return err
+			}
+
+			if !observed.IsValid() || observed.ObservedAt.After(uc.clock.Now().UTC()) {
+				return cerr.ServiceUnavailable(fmt.Errorf("%s: invalid settlement destination observation", op))
+			}
+
+			destination = observed
+
+			return nil
 		},
 		func(ctx context.Context, tx repo.Tx, assessment pointContractAssessment) error {
-			prepared, err := uc.persistPreparedPointContract(ctx, tx, sources, input, assessment)
+			prepared, err := uc.persistPreparedPointContract(
+				ctx,
+				tx,
+				sources,
+				input,
+				assessment,
+				destination,
+			)
 			if err != nil {
 				return err
 			}
@@ -70,6 +89,7 @@ func (uc *UseCase) persistPreparedPointContract(
 	sources PointContractPreparationSources,
 	input PointContractReviewInput,
 	assessment pointContractAssessment,
+	destination model.SettlementDestinationReference,
 ) (CreateContractOutput, error) {
 	const op = "contractuc.UseCase.persistPreparedPointContract"
 
@@ -206,7 +226,13 @@ func (uc *UseCase) persistPreparedPointContract(
 		}
 	}
 
-	err = pointQ.AttachPointCheckoutContract(ctx, input.Checkout, a.DecisionID, contract.ID)
+	err = pointQ.AttachPointCheckoutContract(
+		ctx,
+		input.Checkout,
+		a.DecisionID,
+		contract.ID,
+		destination,
+	)
 	if err != nil {
 		return CreateContractOutput{}, err
 	}

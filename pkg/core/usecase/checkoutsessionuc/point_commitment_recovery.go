@@ -12,10 +12,11 @@ import (
 // PointCommitmentProgress describes durable local progress of the internal
 // checkout. It contains no token, provider URL, risk data or payment authority.
 type PointCommitmentProgress struct {
-	DecisionID     model.DecisionID
-	Outcome        model.DecisionOutcome
-	ContractID     model.ContractID
-	ContractStatus model.ContractStatus
+	DecisionID            model.DecisionID
+	Outcome               model.DecisionOutcome
+	ContractID            model.ContractID
+	ContractStatus        model.ContractStatus
+	SettlementDestination model.SettlementDestinationReference
 }
 
 // ResumePointCheckoutCommitment is a trusted internal confirmation boundary.
@@ -165,7 +166,13 @@ func (uc *UseCase) readPointCommitmentProgressTx(
 		return PointCommitmentProgress{}, cerr.InternalError(fmt.Errorf("%s: inconsistent durable point checkout commitment", op))
 	}
 
+	destination := binding.SettlementDestination()
+	if !destination.IsValid() {
+		return PointCommitmentProgress{}, cerr.InternalError(fmt.Errorf("%s: missing durable point settlement destination", op))
+	}
+
 	progress.ContractID, progress.ContractStatus = contract.ID, contract.Status
+	progress.SettlementDestination = destination
 
 	return progress, nil
 }

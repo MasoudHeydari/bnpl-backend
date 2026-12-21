@@ -24,13 +24,27 @@ type CheckoutSessionPointTxQueryer interface {
 	AttachPointCheckoutDecision(context.Context, model.PointCheckoutDecisionSource) error
 	LockBoundPointCheckoutDecision(context.Context, model.PointCheckoutSource) (model.DecisionID, error)
 	ReadPointCheckoutCommitment(context.Context, model.PointCheckoutSource) (PointCheckoutCommitmentLink, error)
-	AttachPointCheckoutContract(context.Context, model.PointCheckoutSource, model.DecisionID, model.ContractID) error
+	AttachPointCheckoutContract(context.Context, model.PointCheckoutSource, model.DecisionID, model.ContractID, model.SettlementDestinationReference) error
 }
 
 // PointCheckoutCommitmentLink exposes exact internal bindings, never tokens.
 type PointCheckoutCommitmentLink struct {
-	DecisionID *model.DecisionID `db:"decision_id"`
-	ContractID *model.ContractID `db:"contract_id"`
+	DecisionID            *model.DecisionID                      `db:"decision_id"`
+	ContractID            *model.ContractID                      `db:"contract_id"`
+	DestinationID         *model.ExternalSettlementDestinationID `db:"settlement_destination_id"`
+	DestinationVersion    *int64                                 `db:"settlement_destination_version"`
+	DestinationObservedAt *time.Time                             `db:"settlement_destination_observed_at"`
+}
+
+// SettlementDestination returns the exact persisted observation, if complete.
+func (l PointCheckoutCommitmentLink) SettlementDestination() model.SettlementDestinationReference {
+	if l.DestinationID == nil || l.DestinationVersion == nil || l.DestinationObservedAt == nil {
+		return model.SettlementDestinationReference{}
+	}
+
+	return model.SettlementDestinationReference{
+		ID: *l.DestinationID, Version: *l.DestinationVersion, ObservedAt: l.DestinationObservedAt.UTC(),
+	}
 }
 
 // PointCheckoutTerms are immutable inputs read under the existing point checkout fence.

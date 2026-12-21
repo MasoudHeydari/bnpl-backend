@@ -49,10 +49,12 @@ func (q txQueryer) AttachPointCheckoutContract(
 	s model.PointCheckoutSource,
 	decision model.DecisionID,
 	contract model.ContractID,
+	destination model.SettlementDestinationReference,
 ) error {
 	const statement = `
-UPDATE checkout_sessions SET contract_id = $8
-` + exactPointSession + `	AND decision_id = $7 AND (contract_id IS NULL OR contract_id = $8)
+UPDATE checkout_sessions SET contract_id = $8, settlement_destination_id = $9,
+ settlement_destination_version = $10, settlement_destination_observed_at = $11
+` + exactPointSession + `	AND decision_id = $7 AND contract_id IS NULL
 RETURNING id`
 
 	_, err := postgres.QueryOne[pointCheckoutLinkRow](
@@ -68,6 +70,9 @@ RETURNING id`
 		s.EvaluationGeneration,
 		decision,
 		contract,
+		destination.ID,
+		destination.Version,
+		destination.ObservedAt,
 	)
 
 	return err
@@ -113,7 +118,8 @@ func (q txQueryer) ReadPointCheckoutCommitment(
 	ctx context.Context,
 	source model.PointCheckoutSource,
 ) (repo.PointCheckoutCommitmentLink, error) {
-	const statement = "SELECT decision_id, contract_id FROM checkout_sessions " +
+	const statement = "SELECT decision_id, contract_id, settlement_destination_id, settlement_destination_version, " +
+		"settlement_destination_observed_at FROM checkout_sessions " +
 		exactPointSession + " AND origin = 'internal' AND confirmation_attempt_id IS NULL FOR UPDATE"
 
 	return postgres.QueryOne[repo.PointCheckoutCommitmentLink](

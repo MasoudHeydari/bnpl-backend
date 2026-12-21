@@ -680,9 +680,9 @@ func verifyClosedPointCheckout(
 			Contracts: app.UseCases.Contract,
 			Preparation: contractuc.PointContractPreparationSources{
 				Review: review, Settlement: app.UseCases.MerchantSettlement,
-				RequireSettlementReady: func(context.Context, model.PointCheckoutSource, model.SalesChannelSnapshot) error {
+				ReadSettlementDestination: func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
 					t.Fatal("a denied Decision must not reach settlement readiness")
-					return nil
+					return model.SettlementDestinationReference{}, nil
 				},
 			},
 		},
@@ -855,14 +855,26 @@ func assertPointDecisionAndContractSource(
 	require.NoError(t, err)
 	require.Zero(t, count)
 
-	preparation.RequireSettlementReady = func(_ context.Context, checkout model.PointCheckoutSource, snapshot model.SalesChannelSnapshot) error {
-		require.Equal(t, source, checkout)
-		require.Equal(t, merchant, snapshot.ExternalMerchantID)
-		require.Equal(t, "synthetic-destination", snapshot.DestinationRevision)
+	destination := model.SettlementDestinationReference{
+		ID:         model.ExternalSettlementDestinationID{1},
+		Version:    2,
+		ObservedAt: app.Infrastructure.Clock.Now().UTC().Truncate(time.Microsecond),
+	}
+	observed := model.SettlementDestinationReference{}
+	observations := 0
+	preparation.ReadSettlementDestination = func(_ context.Context, owner model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+		require.Equal(t, merchant, owner)
+		observations++
 
-		return nil
+		return observed, nil
 	}
 	commitment.Preparation = preparation
+	_, err = app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
+	require.ErrorContains(t, err, "invalid settlement destination observation")
+	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.contracts WHERE point_checkout_session_id=$1", source.SessionID).Scan(&count)
+	require.NoError(t, err)
+	require.Zero(t, count)
+	observed = destination
 	if offer.InitialPaymentRequired {
 		var validReturnURL string
 		err = db.QueryRow(ctx, "SELECT return_url FROM bnpl.checkout_sessions WHERE id=$1", source.SessionID).Scan(&validReturnURL)
@@ -889,6 +901,16 @@ func assertPointDecisionAndContractSource(
 	require.NoError(t, err)
 	require.Equal(t, model.ApprovedDecisionOutcome, progress.Outcome)
 
+	require.Equal(t, destination, progress.SettlementDestination)
+
+	// A replacement destination observed by FC is not adopted by this checkout.
+	observed.Version = 3
+	beforeReplay := observations
+	recovered, err := app.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, commitment, input)
+	require.NoError(t, err)
+	require.Equal(t, progress, recovered)
+	require.Equal(t, beforeReplay, observations, "durable recovery must not call readiness")
+
 	result, err := app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
 	require.NoError(t, err)
 	require.Equal(t, model.ApprovedDecisionOutcome, result.Decision.Decision.Outcome, "%v", result.Decision.Decision.ReasonCodes)
@@ -913,6 +935,13 @@ func assertPointDecisionAndContractSource(
 	require.Equal(t, contractuc.CreateContractResultAlreadyExists, replay.Result)
 	require.Equal(t, storedContract.ID, replay.Contract.ID)
 	require.Equal(t, prepared.PaymentAttempt.ID, replay.PaymentAttempt.ID)
+	var retainedVersion int64
+	err = db.QueryRow(ctx, "SELECT settlement_destination_version FROM bnpl.checkout_sessions WHERE id=$1", source.SessionID).Scan(&retainedVersion)
+	require.NoError(t, err)
+	require.Equal(t, destination.Version, retainedVersion)
+	_, err = db.Exec(ctx, "UPDATE bnpl.checkout_sessions SET settlement_destination_version=3 WHERE id=$1", source.SessionID)
+	require.ErrorContains(t, err, "point checkout settlement destination is immutable")
+
 	_, err = app.UseCases.Contract.SubmitPreparedCheckoutFulfillment(ctx, prepared)
 	require.ErrorContains(t, err, "point checkout financial admission is unavailable")
 
