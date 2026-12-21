@@ -103,3 +103,55 @@ func TestObservePointActivationRejectsUnboundEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestObservePointLinkPublicationCannotReplaceDestination(t *testing.T) {
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	scope := model.MerchantPointPaymentLinkScope{
+		MerchantProfileID: model.MerchantProfileID{1}, ExternalMerchantID: model.ExternalMerchantID{2},
+		AcceptancePointID: model.MerchantAcceptancePointID{3},
+	}
+	channel := model.SalesChannelSnapshot{
+		ID: "social", ExternalMerchantID: scope.ExternalMerchantID, Kind: model.SocialMediaSalesChannel,
+		Status: model.ActiveSalesChannel, ReferenceVersion: "1", DestinationRevision: "same-channel",
+		ObservedAt: now.Add(-time.Minute),
+	}
+	point := model.MerchantAcceptancePoint{
+		ID: scope.AcceptancePointID, MerchantProfileID: scope.MerchantProfileID, LifecycleRevision: 3,
+		Status: model.ActiveAcceptancePointStatus, SalesChannel: channel,
+	}
+	destination := model.SettlementDestinationReference{
+		ID: model.ExternalSettlementDestinationID{4}, Version: 2, ObservedAt: now.Add(-time.Second),
+	}
+	activation := model.PointActivationEvidence{
+		Channel: channel, MerchantReferenceVersion: 4, MerchantObservedAt: channel.ObservedAt,
+		SettlementDestination: destination,
+	}
+	individual, registered := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration
+	read := func() (PointActivationObservation, error) {
+		return ObservePointLinkPublication(t.Context(), scope, point, activation,
+			func(_ context.Context, owner model.ExternalMerchantID) (merchant.MerchantRef, error) {
+				return merchant.MerchantRef{
+					MerchantID: owner, ContractingSubjectID: model.ExternalSubjectID{5},
+					CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 4, ObservedAt: now,
+					MerchantType: &individual, BaseRegistration: &registered,
+				}, nil
+			},
+			func(_ context.Context, _ model.ExternalMerchantID, _ model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error) {
+				return channel, nil
+			},
+			func(_ context.Context, _ model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+				return destination, nil
+			},
+			func() time.Time { return now },
+		)
+	}
+	out, err := read()
+	require.NoError(t, err)
+	require.NoError(t, out.ValidatePublicationFor(scope, point, activation, now))
+	require.Error(t, out.ValidateFor(scope, point, now), "a publication proof cannot be used to activate a point")
+
+	destination.Version++
+	out, err = read()
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	require.Empty(t, out)
+}
