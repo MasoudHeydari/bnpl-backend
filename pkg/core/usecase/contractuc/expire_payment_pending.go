@@ -190,7 +190,15 @@ func (uc *UseCase) expirePaymentPendingContract(
 	// and merchant-funding policies. Never release that gate merely because local
 	// wall-clock expiry elapsed while an externally submitted payment or FC
 	// merchant-funding recognition has an unknown outcome.
-	safeToExpire, err := uc.paymentPendingContractSafeToExpire(ctx, paymentAttemptQ, decisionQ, contractRow, tx)
+	var (
+		safeToExpire bool
+		err          error
+	)
+	if contractRow.PointCheckoutSessionID != nil {
+		safeToExpire, err = canExpireUnconfirmedPointContract(ctx, contractQ, contractRow.ID)
+	} else {
+		safeToExpire, err = uc.paymentPendingContractSafeToExpire(ctx, paymentAttemptQ, decisionQ, contractRow, tx)
+	}
 	if err != nil {
 		return expirePaymentPendingCounts{}, false, err
 	}
@@ -331,6 +339,28 @@ func (uc *UseCase) paymentPendingContractSafeToExpire(
 	default:
 		return false, fmt.Errorf("unknown checkout payment attempt state %q", attempt.State)
 	}
+}
+
+// Point preparation can exist in either payment mode before the buyer claims
+// financial confirmation. Unlike legacy dispatch, that local-only work may
+// expire. Use the same exact proof in the queue and inside the locked writer.
+type pointPreConfirmationExpiryChecker interface {
+	CanExpireUnconfirmedPointContract(context.Context, model.ContractID) (bool, error)
+}
+
+func canExpireUnconfirmedPointContract(
+	ctx context.Context,
+	contractQ repo.ContractTxQueryer,
+	id model.ContractID,
+) (bool, error) {
+	const op = "contractuc.canExpireUnconfirmedPointContract"
+
+	checker, ok := contractQ.(pointPreConfirmationExpiryChecker)
+	if !ok {
+		return false, cerr.InternalError(fmt.Errorf("%s: cannot prove point expiry safety", op))
+	}
+
+	return checker.CanExpireUnconfirmedPointContract(ctx, id)
 }
 
 type paymentAttemptExpiryTransition struct {

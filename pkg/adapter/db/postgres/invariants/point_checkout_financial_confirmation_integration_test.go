@@ -61,6 +61,7 @@ func verifyPointFinancialConfirmation(
 	_, err = claim(in)
 	require.ErrorContains(t, err, "exact live published commitment", "preparation alone is not financial authority")
 	seedPointFinancialCommitment(t, f, in, proof, withTx)
+	verifyPointExpiryCandidate(t, in, withTx)
 
 	for name, edit := range map[string]func(*model.PointCheckoutFinancialConfirmation){
 		"wrong checkout buyer": func(in *model.PointCheckoutFinancialConfirmation) {
@@ -134,6 +135,8 @@ func verifyPointFinancialConfirmation(
 		return err
 	})
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	verifyPointExpiryBatchWithOlderClaim(t, f, preparation, proof, expected, withTx)
 
 	return expected
 }

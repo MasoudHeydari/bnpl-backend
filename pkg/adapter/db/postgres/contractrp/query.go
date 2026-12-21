@@ -833,7 +833,8 @@ WHERE c.status = $1
       ELSE c.expires_at
     END + ($2::bigint * interval '1 microsecond')
   ) <= $3
-ORDER BY c.expires_at ASC, c.created_at ASC
+  AND ` + pointPreConfirmationExpiryPredicate + `
+ORDER BY c.expires_at ASC, c.created_at ASC, c.id ASC
 LIMIT $4
 FOR UPDATE SKIP LOCKED
 `
@@ -1155,7 +1156,8 @@ WHERE c.status = $1
       ELSE c.expires_at
     END + ($2::bigint * interval '1 microsecond')
   ) <= $3
-ORDER BY c.expires_at ASC, c.created_at ASC
+  AND ` + pointPreConfirmationExpiryPredicate + `
+ORDER BY c.expires_at ASC, c.created_at ASC, c.id ASC
 LIMIT $4
 `
 
