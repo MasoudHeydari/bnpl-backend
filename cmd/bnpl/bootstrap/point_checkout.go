@@ -6,6 +6,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
@@ -92,4 +93,28 @@ func (a *App) readPointCheckoutSalesChannel(
 	}
 
 	return snapshot, nil
+}
+
+// ReadPointActivationObservation connects the provider checks to the configured
+// application adapters. It is an internal read, not an activation command.
+func (a *App) ReadPointActivationObservation(
+	ctx context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	point model.MerchantAcceptancePoint,
+) (merchantadmission.PointActivationObservation, error) {
+	reader, ok := a.External.CheckoutPaymentClient.(pointSettlementReadinessReader)
+	if !ok {
+		return merchantadmission.PointActivationObservation{}, cerr.ServiceUnavailable(
+			fmt.Errorf("bootstrap.App.ReadPointActivationObservation: FC settlement readiness is not configured"),
+		)
+	}
+
+	return merchantadmission.ObservePointActivation(
+		ctx,
+		scope,
+		point,
+		a.readPointCheckoutSalesChannel,
+		reader.ReadSettlementDestination,
+		a.Infrastructure.Clock.Now,
+	)
 }
