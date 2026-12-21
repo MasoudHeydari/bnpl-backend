@@ -30587,7 +30587,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. This local view does not confirm external settlement or enable sales.",
+                "description": "Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. This local view does not confirm external settlement or enable sales.\nOffered agreement metadata also requires bnpl:agreements:read:merchant; unoffered drafts are never returned.",
                 "produces": [
                     "application/json"
                 ],
@@ -44143,6 +44143,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/merchantparticipationuc.OnboardingWizardPoint"
                     }
                 },
+                "agreement_documents_access": {
+                    "type": "string",
+                    "enum": [
+                        "available",
+                        "restricted"
+                    ]
+                },
                 "blockers": {
                     "type": "array",
                     "items": {
@@ -46074,14 +46081,14 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
+                "pending_readiness",
                 "suspended",
-                "terminated",
-                "pending_readiness"
+                "terminated"
             ],
             "x-enum-varnames": [
+                "PendingReadinessAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus",
-                "PendingReadinessAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {

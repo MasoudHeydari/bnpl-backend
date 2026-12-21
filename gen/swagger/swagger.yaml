@@ -3744,6 +3744,11 @@ definitions:
         items:
           $ref: '#/definitions/merchantparticipationuc.OnboardingWizardPoint'
         type: array
+      agreement_documents_access:
+        enum:
+        - available
+        - restricted
+        type: string
       blockers:
         items:
           $ref: '#/definitions/merchantparticipationuc.StatusBlocker'
@@ -5082,14 +5087,14 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
+    - pending_readiness
     - suspended
     - terminated
-    - pending_readiness
     type: string
     x-enum-varnames:
+    - PendingReadinessAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
-    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -27641,9 +27646,9 @@ paths:
       - Merchant Onboarding Development
   /api/v1/merchant/onboarding/status:
     get:
-      description: Requires bnpl:merchant:participations:read:merchant and a verified
-        ALL_OUTLETS workspace. This local view does not confirm external settlement
-        or enable sales.
+      description: |-
+        Requires bnpl:merchant:participations:read:merchant and a verified ALL_OUTLETS workspace. This local view does not confirm external settlement or enable sales.
+        Offered agreement metadata also requires bnpl:agreements:read:merchant; unoffered drafts are never returned.
       parameters:
       - description: Trusted subject UUID
         format: uuid
