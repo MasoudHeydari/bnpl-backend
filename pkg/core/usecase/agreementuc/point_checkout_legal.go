@@ -36,33 +36,52 @@ func (uc *UseCase) LockPointCheckoutLegalEvidence(
 	tx repo.Tx,
 	offer model.PointCheckoutOfferFreeze,
 ) (PointCheckoutLegalEvidence, error) {
-	const op = "agreementuc.UseCase.LockPointCheckoutLegalEvidence"
 	source := offer.Source
 	if source.SessionID.IsZero() || source.CustomerID.IsZero() ||
-		source.EvaluationGeneration <= 0 || source.MerchantProfileID.IsZero() ||
-		source.AcceptancePointID.IsZero() || source.PaymentLinkVersionID.IsZero() ||
-		offer.Master.ID.IsZero() || offer.Annex.ID.IsZero() || offer.Master.ID == offer.Annex.ID {
+		source.EvaluationGeneration <= 0 || source.PaymentLinkVersionID.IsZero() {
+		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
+	}
+
+	return uc.lockPointLegalEvidence(
+		ctx, tx, source.MerchantProfileID, source.AcceptancePointID, offer.Master, offer.Annex,
+	)
+}
+
+// lockPointLegalEvidence shares the exact two-receipt fence with activation.
+// Its caller must lock the owning Merchant profile before locking documents.
+func (uc *UseCase) lockPointLegalEvidence(
+	ctx context.Context,
+	tx repo.Tx,
+	profileID model.MerchantProfileID,
+	pointID model.MerchantAcceptancePointID,
+	masterDocument model.PointOfferAgreementFreeze,
+	annexDocument model.PointOfferAgreementFreeze,
+) (PointCheckoutLegalEvidence, error) {
+	const op = "agreementuc.UseCase.lockPointLegalEvidence"
+
+	if profileID.IsZero() || pointID.IsZero() || masterDocument.ID.IsZero() ||
+		annexDocument.ID.IsZero() || masterDocument.ID == annexDocument.ID {
 		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
 	agreementsQ := uc.agreements.Tx(tx)
-	master, err := agreementsQ.LockByID(ctx, offer.Master.ID)
+	master, err := agreementsQ.LockByID(ctx, masterDocument.ID)
 	if err != nil {
 		return PointCheckoutLegalEvidence{}, pointLegalReadError(op, "lock exact master", err)
 	}
 
-	if !matchesPointLegalDocument(master, offer.Master, source.MerchantProfileID, model.MerchantMasterAgreementType) ||
+	if !matchesPointLegalDocument(master, masterDocument, profileID, model.MerchantMasterAgreementType) ||
 		master.AcceptancePointID != nil || master.MasterAgreementID != nil {
 		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	annex, err := agreementsQ.LockByID(ctx, offer.Annex.ID)
+	annex, err := agreementsQ.LockByID(ctx, annexDocument.ID)
 	if err != nil {
 		return PointCheckoutLegalEvidence{}, pointLegalReadError(op, "lock exact annex", err)
 	}
 
-	if !matchesPointLegalDocument(annex, offer.Annex, source.MerchantProfileID, model.AcceptancePointCommercialAnnexAgreementType) ||
-		annex.AcceptancePointID == nil || *annex.AcceptancePointID != source.AcceptancePointID ||
+	if !matchesPointLegalDocument(annex, annexDocument, profileID, model.AcceptancePointCommercialAnnexAgreementType) ||
+		annex.AcceptancePointID == nil || *annex.AcceptancePointID != pointID ||
 		annex.MasterAgreementID == nil || *annex.MasterAgreementID != master.ID {
 		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
@@ -73,12 +92,12 @@ func (uc *UseCase) LockPointCheckoutLegalEvidence(
 		return PointCheckoutLegalEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
-	masterID, err := exactPointConsent(ctx, agreementsQ, master, offer.Master, model.MerchantAcceptancePointID{}, model.AgreementID{})
+	masterID, err := exactPointConsent(ctx, agreementsQ, master, masterDocument, model.MerchantAcceptancePointID{}, model.AgreementID{})
 	if err != nil {
 		return PointCheckoutLegalEvidence{}, fmt.Errorf("%s: check master consent: %w", op, err)
 	}
 
-	annexID, err := exactPointConsent(ctx, agreementsQ, annex, offer.Annex, source.AcceptancePointID, master.ID)
+	annexID, err := exactPointConsent(ctx, agreementsQ, annex, annexDocument, pointID, master.ID)
 	if err != nil {
 		return PointCheckoutLegalEvidence{}, fmt.Errorf("%s: check annex consent: %w", op, err)
 	}

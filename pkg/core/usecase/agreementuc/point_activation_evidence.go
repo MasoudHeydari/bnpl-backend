@@ -1,0 +1,91 @@
+package agreementuc
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/policymanagementuc"
+)
+
+// PointActivationEvidence identifies the local approvals and documents which a
+// point activation command must fence. It is not approval to sell: workspace,
+// current provider evidence and the local lifecycle write are separate.
+type PointActivationEvidence struct {
+	Point             model.MerchantAcceptancePoint
+	Master            model.PointOfferAgreementFreeze
+	Annex             model.PointOfferAgreementFreeze
+	Legal             PointCheckoutLegalEvidence
+	PlanVersionID     model.FinancingPlanVersionID
+	ApprovalRevision  int64
+	FinancialPolicies []policymanagementuc.EvidenceInput
+}
+
+// LockPointActivationEvidence proves the local legal and commercial conditions
+// for the exact merchant and point in the caller's transaction. No buyer,
+// payment link, checkout session or remote I/O is needed. It writes nothing.
+func (uc *UseCase) LockPointActivationEvidence(
+	ctx context.Context,
+	tx repo.Tx,
+	sources PointAnnexDraftSources,
+	scope model.MerchantPointPaymentLinkScope,
+) (PointActivationEvidence, error) {
+	const op = "agreementuc.UseCase.LockPointActivationEvidence"
+
+	if tx == nil || sources.Points == nil || sources.Plans == nil || sources.Policies == nil {
+		return PointActivationEvidence{}, cerr.InternalError(fmt.Errorf("%s: point activation evidence sources are required", op))
+	}
+
+	if scope.MerchantProfileID.IsZero() || scope.ExternalMerchantID.IsZero() || scope.AcceptancePointID.IsZero() {
+		return PointActivationEvidence{}, cerr.InvalidArgument(fmt.Errorf("%s: exact owner and point are required", op))
+	}
+
+	profile, err := uc.merchantProfiles.Tx(tx).LockByID(ctx, scope.MerchantProfileID)
+	if err != nil {
+		return PointActivationEvidence{}, fmt.Errorf("%s: lock merchant scope: %w", op, err)
+	}
+
+	if profile.ID != scope.MerchantProfileID || profile.ExternalMerchantID != scope.ExternalMerchantID {
+		return PointActivationEvidence{}, cerr.ResourceNotFound(fmt.Errorf("%s: point owner does not match", op))
+	}
+
+	if !profile.Status.IsValid() || profile.Status.IsTerminal() || profile.Status == model.SuspendedMerchantStatus ||
+		profile.Status == model.DeactivatedMerchantStatus || profile.CommercialStatus != model.ActiveMerchantCommercialStatus {
+		return PointActivationEvidence{}, cerr.Conflict(fmt.Errorf("%s: merchant cannot activate the point", op))
+	}
+
+	terms, err := uc.lockPointCommercialInputs(ctx, tx, sources, profile.ID, scope.AcceptancePointID)
+	if err != nil {
+		return PointActivationEvidence{}, err
+	}
+
+	point := terms.check.Point
+	if point.Status != model.PendingReadinessAcceptancePointStatus ||
+		point.SalesChannel.ValidateBinding(scope.ExternalMerchantID, point.SalesChannel.ID) != nil {
+		return PointActivationEvidence{}, cerr.Conflict(fmt.Errorf("%s: point is not awaiting activation", op))
+	}
+
+	if _, err := terms.annex.RequirePointCommercialTerms(terms.check); err != nil {
+		return PointActivationEvidence{}, err
+	}
+
+	master := freezeActivationDocument(terms.check.Master)
+	annex := freezeActivationDocument(terms.annex)
+	legal, err := uc.lockPointLegalEvidence(ctx, tx, profile.ID, point.ID, master, annex)
+	if err != nil {
+		return PointActivationEvidence{}, err
+	}
+
+	return PointActivationEvidence{
+		Point: point, Master: master, Annex: annex, Legal: legal,
+		PlanVersionID: terms.check.Plan.ID, ApprovalRevision: terms.approvalRevision, FinancialPolicies: terms.policies,
+	}, nil
+}
+
+func freezeActivationDocument(a model.Agreement) model.PointOfferAgreementFreeze {
+	return model.PointOfferAgreementFreeze{
+		ID: a.ID, TemplateID: a.TemplateID, TemplateVersion: a.TemplateVersion, DocumentSHA256: a.DocumentSHA256,
+	}
+}

@@ -44,73 +44,113 @@ func (uc *UseCase) LockPointCheckoutEvidence(
 		return PointCheckoutEvidence{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
+	terms, err := uc.lockPointCommercialInputs(ctx, tx, sources, source.MerchantProfileID, source.AcceptancePointID)
+	if err != nil {
+		return PointCheckoutEvidence{}, err
+	}
+
+	offer, err := terms.annex.PreparePointCheckoutOffer(source, terms.check)
+	if err != nil {
+		return PointCheckoutEvidence{}, err
+	}
+
+	legal, err := uc.LockPointCheckoutLegalEvidence(ctx, tx, offer)
+	if err != nil {
+		return PointCheckoutEvidence{}, err
+	}
+
+	return PointCheckoutEvidence{Offer: offer, Legal: legal, FinancialPolicies: terms.policies}, nil
+}
+
+type pointCommercialInputs struct {
+	annex            model.Agreement
+	check            model.PointCommercialCheck
+	approvalRevision int64
+	policies         []policymanagementuc.EvidenceInput
+}
+
+// lockPointCommercialInputs loads current approved facts without requiring
+// there to be a customer, a payment link or a checkout session yet.
+func (uc *UseCase) lockPointCommercialInputs(
+	ctx context.Context,
+	tx repo.Tx,
+	sources PointAnnexDraftSources,
+	profileID model.MerchantProfileID,
+	pointID model.MerchantAcceptancePointID,
+) (pointCommercialInputs, error) {
+	const op = "agreementuc.UseCase.lockPointCommercialInputs"
+
 	q := uc.agreements.Tx(tx)
 	annexHead, err := q.FindGoverningHead(ctx, model.Agreement{
 		AgreementType:     model.AcceptancePointCommercialAnnexAgreementType,
-		MerchantProfileID: &source.MerchantProfileID, AcceptancePointID: &source.AcceptancePointID,
+		MerchantProfileID: &profileID, AcceptancePointID: &pointID,
 	})
 	if err != nil {
-		return PointCheckoutEvidence{}, pointLegalReadError(op, "find governing Annex", err)
+		return pointCommercialInputs{}, pointLegalReadError(op, "find governing Annex", err)
 	}
 
 	if annexHead.MasterAgreementID == nil || annexHead.MasterAgreementID.IsZero() {
-		return PointCheckoutEvidence{}, ErrPointCheckoutLegalEvidenceRequired
+		return pointCommercialInputs{}, ErrPointCheckoutLegalEvidenceRequired
 	}
 
 	master, err := q.LockByID(ctx, *annexHead.MasterAgreementID)
 	if err != nil {
-		return PointCheckoutEvidence{}, pointLegalReadError(op, "lock governing Master", err)
+		return pointCommercialInputs{}, pointLegalReadError(op, "lock governing Master", err)
 	}
 
 	annex, err := q.LockByID(ctx, annexHead.ID)
 	if err != nil {
-		return PointCheckoutEvidence{}, pointLegalReadError(op, "lock governing Annex", err)
+		return pointCommercialInputs{}, pointLegalReadError(op, "lock governing Annex", err)
 	}
 
 	pointQ := sources.Points.Tx(tx)
-	point, err := pointQ.GetByID(ctx, source.MerchantProfileID, source.AcceptancePointID)
+	point, err := pointQ.GetByID(ctx, profileID, pointID)
 	if err != nil {
-		return PointCheckoutEvidence{}, err
+		return pointCommercialInputs{}, err
+	}
+
+	if point.ID != pointID || point.MerchantProfileID != profileID {
+		return pointCommercialInputs{}, model.ErrPointTermsNotCovered
 	}
 
 	var frozen pointAnnexDraftSnapshot
 	if err := json.Unmarshal(annex.TermsSnapshot, &frozen); err != nil || frozen.Validate() != nil ||
 		len(frozen.Rows) != 1 || frozen.ApprovalRevision < 1 {
-		return PointCheckoutEvidence{}, model.ErrPointTermsNotCovered
+		return pointCommercialInputs{}, model.ErrPointTermsNotCovered
 	}
 
 	row := frozen.Rows[0]
 	eligibility := model.PointEligibilityScope{
-		MerchantProfileID: source.MerchantProfileID, AcceptancePointID: source.AcceptancePointID,
+		MerchantProfileID: profileID, AcceptancePointID: pointID,
 		PlanID: row.PlanID, PlanVersionID: row.PlanVersionID,
 	}
 	grant, err := pointQ.LatestEligibility(ctx, eligibility)
 	if err != nil {
-		return PointCheckoutEvidence{}, pointLegalReadError(op, "load exact eligibility", err)
+		return pointCommercialInputs{}, pointLegalReadError(op, "load exact eligibility", err)
 	}
 
 	if grant.Scope != eligibility || !grant.Status.IsApproved() || grant.Revision != frozen.ApprovalRevision {
-		return PointCheckoutEvidence{}, model.ErrPointTermsNotCovered
+		return pointCommercialInputs{}, model.ErrPointTermsNotCovered
 	}
 
 	planQ := sources.Plans.Tx(tx)
 	plan, err := planQ.LockByID(ctx, row.PlanID)
 	if err != nil {
-		return PointCheckoutEvidence{}, err
+		return pointCommercialInputs{}, err
 	}
 
 	version, err := planQ.GetVersion(ctx, plan.ID, row.PlanVersionID)
 	if err != nil {
-		return PointCheckoutEvidence{}, err
+		return pointCommercialInputs{}, err
 	}
 
 	if plan.Status != model.ActiveFinancingPlanStatus || plan.CurrentVersion != version.Version || !version.IsPublished() {
-		return PointCheckoutEvidence{}, model.ErrPointTermsNotCovered
+		return pointCommercialInputs{}, model.ErrPointTermsNotCovered
 	}
 
 	current, selected, err := sources.Policies.CurrentPointFinancialTerms(ctx, tx, point, plan.Code)
 	if err != nil {
-		return PointCheckoutEvidence{}, err
+		return pointCommercialInputs{}, err
 	}
 
 	check := model.PointCommercialCheck{
@@ -124,15 +164,5 @@ func (uc *UseCase) LockPointCheckoutEvidence(
 			Channel: model.PaymentLinkPurchaseChannel, Status: grant.Status,
 		},
 	}
-	offer, err := annex.PreparePointCheckoutOffer(source, check)
-	if err != nil {
-		return PointCheckoutEvidence{}, err
-	}
-
-	legal, err := uc.LockPointCheckoutLegalEvidence(ctx, tx, offer)
-	if err != nil {
-		return PointCheckoutEvidence{}, err
-	}
-
-	return PointCheckoutEvidence{Offer: offer, Legal: legal, FinancialPolicies: selected}, nil
+	return pointCommercialInputs{annex: annex, check: check, approvalRevision: grant.Revision, policies: selected}, nil
 }
