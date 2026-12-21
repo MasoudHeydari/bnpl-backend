@@ -138,10 +138,11 @@ func TestSwaggerDocumentsTraceHeadersAndRealisticFailures(t *testing.T) {
 
 	requiredHeaders := []string{header.TraceID, header.RequestID, header.CorrelationID}
 	pathsWith503 := map[string]struct{}{
-		"/api/v1/admin/agreements/point-annexes":               {},
-		"/api/v1/admin/agreements/point-annexes/{id}/issue":    {},
-		"/api/v1/merchant/point-annexes/{id}/accept":           {},
-		"/api/v1/admin/agreements/point-annexes/{id}/activate": {},
+		"/api/v1/merchant/onboarding/points/{point_id}/activate": {},
+		"/api/v1/admin/agreements/point-annexes":                 {},
+		"/api/v1/admin/agreements/point-annexes/{id}/issue":      {},
+		"/api/v1/merchant/point-annexes/{id}/accept":             {},
+		"/api/v1/admin/agreements/point-annexes/{id}/activate":   {},
 
 		"/api/v1/admin/agreements/merchant-master/{id}/activate":      {},
 		"/api/v1/admin/merchant/onboarding-points/bind":               {},

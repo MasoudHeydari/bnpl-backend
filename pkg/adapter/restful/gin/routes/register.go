@@ -135,6 +135,7 @@ func Register(
 	merchantparticipationrs.RegisterDevelopmentOnboarding(v1, opts.DevelopmentOnboardingDrafts)
 	merchantparticipationrs.RegisterDevelopmentPointBinding(v1, opts.DevelopmentOnboardingDrafts, opts.DevelopmentOnboardingPoints)
 	merchantparticipationrs.RegisterOnboardingWizardStatus(v1, opts.OnboardingWizardStatus)
+	merchantparticipationrs.RegisterDevelopmentPointActivation(v1, opts.AutoPointActivation)
 	merchanteligibilityrs.Register(v1, opts.MerchantEligibility)
 	merchantcommercialtermsrs.Register(v1, opts.MerchantCommercialTerms)
 	agreementrs.Register(v1, opts.Agreement, opts.MerchantAgreement)

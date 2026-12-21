@@ -117,6 +117,13 @@ func TestE2E_DevelopmentMerchantOnboardingStatusResumesFromServer(t *testing.T) 
 	require.Contains(t, string(resumed.Data.MerchantProfile), "pending_review")
 	require.NotNil(t, resumed.Data.CanIssuePaymentLink)
 	require.False(t, *resumed.Data.CanIssuePaymentLink)
+
+	// Automatic activation verifies the exact owned Point and does not turn a
+	// sealed application or a read grant into sales authority.
+	activation := "/merchant/onboarding/points/" + uuid.NewString() + "/activate"
+	readOnly := onboardingWorkspaceHeaders(localFakeProviderActor(permission.MerchantParticipationsReadMerchant), merchant, wide)
+	client.post(activation, withNewCommand(readOnly), map[string]any{"expected_revision": 0}, http.StatusForbidden)
+	client.post(activation, withNewCommand(headers), map[string]any{"expected_revision": 0}, http.StatusNotFound)
 	var again wizardState
 	client.decode(get(headers, http.StatusOK), &again)
 	require.Equal(t, resumed, again)

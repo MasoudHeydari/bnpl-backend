@@ -95,6 +95,7 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 			DevelopmentOnboardingDrafts: a.UseCases.DevelopmentOnboardingDrafts,
 			DevelopmentOnboardingPoints: developmentPoints,
 			OnboardingWizardStatus:      wizardStatus,
+			AutoPointActivation:         a.AutoActivateMerchantPoint,
 			MerchantSettlement:          a.UseCases.MerchantSettlementReader,
 			CreditAllocation:            a.UseCases.CreditAllocation,
 			CreditAllocationOptions:     creditallocationrs.RegisterOptions{ImportMaxItems: a.Config.Usecases.CreditAllocation.EffectiveMaxItems(), ImportMaxBodyBytes: a.Config.Usecases.CreditAllocation.EffectiveMaxBodyBytes()},

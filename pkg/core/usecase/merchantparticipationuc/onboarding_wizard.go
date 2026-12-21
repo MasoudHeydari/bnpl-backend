@@ -100,6 +100,11 @@ func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthCo
 
 	out := projectOnboardingWizard(facts, at)
 	out.AgreementDocumentsAccess = "available"
+	if out.CurrentStage == "point_activation_pending" && !auth.HasAnyPermission(permission.MerchantParticipationsSubmitMerchant) {
+		out.NextActions = []string{}
+		out.addBlocker("POINT_ACTIVATION_PERMISSION_REQUIRED")
+	}
+
 	if !auth.HasAnyPermission(permission.AgreementsReadMerchant) {
 		out.AgreementDocumentsAccess = "restricted"
 		out.Master = nil
@@ -230,7 +235,7 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 
 	point := out.Points[selected]
 	out.complete("acceptance_point_bound")
-	if point.Status != model.PendingReadinessAcceptancePointStatus {
+	if point.Status != model.PendingReadinessAcceptancePointStatus && point.Status != model.ActiveAcceptancePointStatus {
 		out.stopAt("acceptance_point_blocked", string(merchantadmission.PointReadinessLocalDenied), "")
 		return
 	}
@@ -286,8 +291,13 @@ func deriveWizardStage(out *OnboardingWizardStatus, selected int) {
 	}
 
 	out.complete("annex_effective")
-	out.stopAt("operational_readiness_pending", string(merchantadmission.PointReadinessOriginationClosed), "")
-	out.addBlocker(string(merchantadmission.PointReadinessSettlementUnknown))
+	if point.Status == model.ActiveAcceptancePointStatus {
+		out.complete("point_activated")
+		out.stopAt("payment_link_pending", string(merchantadmission.PointReadinessOriginationClosed), "")
+		return
+	}
+
+	out.stopAt("point_activation_pending", string(merchantadmission.PointReadinessSettlementUnknown), "activate_point")
 	out.addBlocker(string(merchantadmission.PointReadinessChannelUnknown))
 	out.addBlocker(string(merchantadmission.PointReadinessTermsUncovered))
 	if out.Profile.CommercialStatus != model.ActiveMerchantCommercialStatus {

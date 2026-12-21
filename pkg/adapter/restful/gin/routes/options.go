@@ -79,6 +79,7 @@ type RegisterOptions struct {
 	DevelopmentOnboardingDrafts *merchantparticipationuc.OnboardingDrafts
 	DevelopmentOnboardingPoints merchantparticipationrs.DevelopmentPointRepositories
 	OnboardingWizardStatus      *merchantparticipationuc.OnboardingWizardReader
+	AutoPointActivation         merchantparticipationrs.AutoPointActivation
 
 	// MerchantSettlement configures the admin and merchant commission and
 	// settlement plan read routes. A nil reader registers no routes.
