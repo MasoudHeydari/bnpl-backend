@@ -18,6 +18,7 @@ import (
 	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
 	merchantentitlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantentitlement/v1"
 	paymentv1 "github.com/parstis/bnpl-backend/gen/proto/financial/payment/v1"
+	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/payoutdestination/v1"
 	adaptergrpc "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"
@@ -49,6 +50,7 @@ type Client struct {
 	client                     paymentv1.CheckoutPaymentServiceClient
 	collectionObligationClient collectionobligationv1.CollectionObligationServiceClient
 	merchantEntitlementClient  merchantentitlementv1.MerchantEntitlementServiceClient
+	payoutReadinessClient      payoutdestinationv1.MerchantSettlementReadinessServiceClient
 	timeout                    time.Duration
 	breaker                    circuitbreaker.CircuitBreaker
 	logger                     log.Logger
@@ -90,6 +92,7 @@ func New(
 		client:                     paymentv1.NewCheckoutPaymentServiceClient(conn),
 		collectionObligationClient: collectionobligationv1.NewCollectionObligationServiceClient(conn),
 		merchantEntitlementClient:  merchantentitlementv1.NewMerchantEntitlementServiceClient(conn),
+		payoutReadinessClient:      payoutdestinationv1.NewMerchantSettlementReadinessServiceClient(conn),
 		timeout:                    timeout,
 		breaker:                    breaker,
 		logger:                     logger,

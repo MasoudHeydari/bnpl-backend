@@ -60,6 +60,10 @@ INTEGRATION_TEST_ENV = $(if $(strip $(INTEGRATION_CONTAINER_ENGINE)),INTEGRATION
 .PHONY: all
 all: build
 
+FC_PAYOUT_READINESS_PROTO := parstis/financial/payoutdestination/v1/merchant_settlement_readiness.proto
+FC_PAYOUT_READINESS_GO := github.com/parstis/bnpl-backend/gen/proto/parstis/financial/payoutdestination/v1
+PROTO_GO_MAPS := $(MERCHANT_REFERENCE_GO_MAPS) M$(FC_PAYOUT_READINESS_PROTO)=$(FC_PAYOUT_READINESS_GO)
+
 # -----------------------------------------------------------------------------
 # Build / Run
 # -----------------------------------------------------------------------------
@@ -172,9 +176,9 @@ proto: mkdir-gen
 		--proto_path=$(PROTO_DIR) \
 		--proto_path=/usr/include \
 		--go_out=$(PROTO_GEN_DIR) \
-		--go_opt=paths=source_relative $(foreach m,$(MERCHANT_REFERENCE_GO_MAPS),--go_opt=$(m)) \
+		--go_opt=paths=source_relative $(foreach m,$(PROTO_GO_MAPS),--go_opt=$(m)) \
 		--go-grpc_out=$(PROTO_GEN_DIR) \
-		--go-grpc_opt=paths=source_relative $(foreach m,$(MERCHANT_REFERENCE_GO_MAPS),--go-grpc_opt=$(m)) \
+		--go-grpc_opt=paths=source_relative $(foreach m,$(PROTO_GO_MAPS),--go-grpc_opt=$(m)) \
 		$(PROTO_FILES)
 
 .PHONY: mock
