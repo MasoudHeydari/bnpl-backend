@@ -68,3 +68,46 @@ func (uc *UseCase) PreparePointCheckoutForConfirmation(
 		return err
 	})
 }
+
+// SubmitPointCheckoutConfirmation reloads the committed contract and attempt
+// before invoking the existing financial fulfillment. A new destination is
+// never selected on replay.
+func (uc *UseCase) SubmitPointCheckoutConfirmation(
+	ctx context.Context,
+	claim model.PointCheckoutFinancialConfirmation,
+) (CreateContractOutput, error) {
+	var prepared CreateContractOutput
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			contract, err := uc.contract.Tx(tx).GetByID(ctx, claim.ContractID)
+			if err != nil {
+				return err
+			}
+
+			if !pointConfirmationMatchesContract(claim, contract) {
+				return pointCheckoutFinancialAdmissionUnavailable()
+			}
+
+			prepared = CreateContractOutput{
+				Result: CreateContractResultAlreadyExists, Contract: contract,
+				PaymentRequired: contract.FinancingInitialPayment,
+			}
+			if prepared.PaymentRequired && contract.Status == model.PaymentPendingContractStatus {
+				prepared.PaymentAttempt, err = uc.paymentAttempt.Tx(tx).GetByContractIDAndPurposeWithItems(
+					ctx, contract.ID, model.CheckoutFirstInstallmentFinancialCorePaymentPurpose,
+				)
+			}
+
+			return err
+		})
+	})
+	if err != nil {
+		return CreateContractOutput{}, err
+	}
+
+	if prepared.PaymentRequired && prepared.Contract.Status != model.PaymentPendingContractStatus {
+		return prepared, nil
+	}
+
+	return uc.SubmitPreparedCheckoutFulfillment(ctx, prepared)
+}

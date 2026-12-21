@@ -72,11 +72,8 @@ func (uc *UseCase) readPointCommitmentProgress(
 ) (PointCommitmentProgress, error) {
 	const op = "checkoutsessionuc.UseCase.readPointCommitmentProgress"
 
-	if input.Subject.IsZero() || !input.Kind.IsValid() || input.Checkout.SessionID.IsZero() ||
-		input.Checkout.CustomerID.IsZero() || input.Checkout.EvaluationGeneration <= 0 ||
-		input.Checkout.AcceptancePointID.IsZero() || input.Checkout.PaymentLinkVersionID.IsZero() ||
-		input.Checkout.MerchantProfileID.IsZero() {
-		return PointCommitmentProgress{}, cerr.InvalidArgument(fmt.Errorf("%s: exact subject, source and credit kind are required", op))
+	if err := validatePointCommitmentInput(input); err != nil {
+		return PointCommitmentProgress{}, err
 	}
 
 	var progress PointCommitmentProgress
@@ -175,4 +172,15 @@ func (uc *UseCase) readPointCommitmentProgressTx(
 	progress.SettlementDestination = destination
 
 	return progress, nil
+}
+
+func validatePointCommitmentInput(input PointCommitmentInput) error {
+	if input.Subject.IsZero() || !input.Kind.IsValid() || input.Checkout.SessionID.IsZero() ||
+		input.Checkout.CustomerID.IsZero() || input.Checkout.EvaluationGeneration <= 0 ||
+		input.Checkout.AcceptancePointID.IsZero() || input.Checkout.PaymentLinkVersionID.IsZero() ||
+		input.Checkout.MerchantProfileID.IsZero() {
+		return cerr.InvalidArgument(fmt.Errorf("exact subject, source and credit kind are required"))
+	}
+
+	return nil
 }

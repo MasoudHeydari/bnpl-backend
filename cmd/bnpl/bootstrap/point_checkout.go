@@ -43,6 +43,15 @@ func (a *App) ResumePointCheckoutCommitment(
 	return a.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, a.runtimePointCheckoutSources(), input)
 }
 
+// ConfirmPublishedPointCheckout connects trusted buyer confirmation to the
+// existing checkout/payment adapters. It is not a public HTTP route.
+func (a *App) ConfirmPublishedPointCheckout(
+	ctx context.Context,
+	input checkoutsessionuc.PointConfirmationInput,
+) (checkoutsessionuc.PointConfirmationOutput, error) {
+	return a.UseCases.CheckoutSession.ConfirmPublishedPointCheckout(ctx, a.runtimePointCheckoutSources(), input)
+}
+
 func (a *App) pointCheckoutCommitmentSources() (checkoutsessionuc.PointCommitmentSources, error) {
 	sources := a.runtimePointCheckoutSources()
 	if sources.Preparation.ReadSettlementDestination == nil {
