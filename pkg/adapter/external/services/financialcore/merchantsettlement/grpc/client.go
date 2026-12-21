@@ -12,7 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	merchantsettlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantsettlement/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/circuitbreaker"

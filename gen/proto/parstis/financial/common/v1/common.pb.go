@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v3.21.12
-// source: financial/common/v1/common.proto
+// source: parstis/financial/common/v1/common.proto
 
 package financialcommonv1
 
@@ -34,7 +34,7 @@ type Money struct {
 
 func (x *Money) Reset() {
 	*x = Money{}
-	mi := &file_financial_common_v1_common_proto_msgTypes[0]
+	mi := &file_parstis_financial_common_v1_common_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46,7 +46,7 @@ func (x *Money) String() string {
 func (*Money) ProtoMessage() {}
 
 func (x *Money) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_common_v1_common_proto_msgTypes[0]
+	mi := &file_parstis_financial_common_v1_common_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59,7 +59,7 @@ func (x *Money) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Money.ProtoReflect.Descriptor instead.
 func (*Money) Descriptor() ([]byte, []int) {
-	return file_financial_common_v1_common_proto_rawDescGZIP(), []int{0}
+	return file_parstis_financial_common_v1_common_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *Money) GetAmountMinor() int64 {
@@ -89,7 +89,7 @@ type BusinessSourceReference struct {
 
 func (x *BusinessSourceReference) Reset() {
 	*x = BusinessSourceReference{}
-	mi := &file_financial_common_v1_common_proto_msgTypes[1]
+	mi := &file_parstis_financial_common_v1_common_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -101,7 +101,7 @@ func (x *BusinessSourceReference) String() string {
 func (*BusinessSourceReference) ProtoMessage() {}
 
 func (x *BusinessSourceReference) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_common_v1_common_proto_msgTypes[1]
+	mi := &file_parstis_financial_common_v1_common_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -114,7 +114,7 @@ func (x *BusinessSourceReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BusinessSourceReference.ProtoReflect.Descriptor instead.
 func (*BusinessSourceReference) Descriptor() ([]byte, []int) {
-	return file_financial_common_v1_common_proto_rawDescGZIP(), []int{1}
+	return file_parstis_financial_common_v1_common_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *BusinessSourceReference) GetType() string {
@@ -149,7 +149,7 @@ type PaymentReturnUrls struct {
 
 func (x *PaymentReturnUrls) Reset() {
 	*x = PaymentReturnUrls{}
-	mi := &file_financial_common_v1_common_proto_msgTypes[2]
+	mi := &file_parstis_financial_common_v1_common_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -161,7 +161,7 @@ func (x *PaymentReturnUrls) String() string {
 func (*PaymentReturnUrls) ProtoMessage() {}
 
 func (x *PaymentReturnUrls) ProtoReflect() protoreflect.Message {
-	mi := &file_financial_common_v1_common_proto_msgTypes[2]
+	mi := &file_parstis_financial_common_v1_common_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -174,7 +174,7 @@ func (x *PaymentReturnUrls) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PaymentReturnUrls.ProtoReflect.Descriptor instead.
 func (*PaymentReturnUrls) Descriptor() ([]byte, []int) {
-	return file_financial_common_v1_common_proto_rawDescGZIP(), []int{2}
+	return file_parstis_financial_common_v1_common_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *PaymentReturnUrls) GetSuccessUrl() string {
@@ -198,11 +198,11 @@ func (x *PaymentReturnUrls) GetCancelUrl() string {
 	return ""
 }
 
-var File_financial_common_v1_common_proto protoreflect.FileDescriptor
+var File_parstis_financial_common_v1_common_proto protoreflect.FileDescriptor
 
-const file_financial_common_v1_common_proto_rawDesc = "" +
+const file_parstis_financial_common_v1_common_proto_rawDesc = "" +
 	"\n" +
-	" financial/common/v1/common.proto\x12\x1bparstis.financial.common.v1\"F\n" +
+	"(parstis/financial/common/v1/common.proto\x12\x1bparstis.financial.common.v1\"F\n" +
 	"\x05Money\x12!\n" +
 	"\famount_minor\x18\x01 \x01(\x03R\vamountMinor\x12\x1a\n" +
 	"\bcurrency\x18\x02 \x01(\tR\bcurrency\"h\n" +
@@ -218,27 +218,28 @@ const file_financial_common_v1_common_proto_rawDesc = "" +
 	"\vfailure_url\x18\x02 \x01(\tR\n" +
 	"failureUrl\x12\x1d\n" +
 	"\n" +
-	"cancel_url\x18\x03 \x01(\tR\tcancelUrlBQZOgithub.com/parstis/bnpl-backend/gen/proto/financial/common/v1;financialcommonv1b\x06proto3"
+	"cancel_url\x18\x03 \x01(\tR\tcancelUrlBB\n" +
+	"(ir.parstis.financial.contracts.common.v1B\x14FinancialCommonProtoP\x01b\x06proto3"
 
 var (
-	file_financial_common_v1_common_proto_rawDescOnce sync.Once
-	file_financial_common_v1_common_proto_rawDescData []byte
+	file_parstis_financial_common_v1_common_proto_rawDescOnce sync.Once
+	file_parstis_financial_common_v1_common_proto_rawDescData []byte
 )
 
-func file_financial_common_v1_common_proto_rawDescGZIP() []byte {
-	file_financial_common_v1_common_proto_rawDescOnce.Do(func() {
-		file_financial_common_v1_common_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_financial_common_v1_common_proto_rawDesc), len(file_financial_common_v1_common_proto_rawDesc)))
+func file_parstis_financial_common_v1_common_proto_rawDescGZIP() []byte {
+	file_parstis_financial_common_v1_common_proto_rawDescOnce.Do(func() {
+		file_parstis_financial_common_v1_common_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_parstis_financial_common_v1_common_proto_rawDesc), len(file_parstis_financial_common_v1_common_proto_rawDesc)))
 	})
-	return file_financial_common_v1_common_proto_rawDescData
+	return file_parstis_financial_common_v1_common_proto_rawDescData
 }
 
-var file_financial_common_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
-var file_financial_common_v1_common_proto_goTypes = []any{
+var file_parstis_financial_common_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_parstis_financial_common_v1_common_proto_goTypes = []any{
 	(*Money)(nil),                   // 0: parstis.financial.common.v1.Money
 	(*BusinessSourceReference)(nil), // 1: parstis.financial.common.v1.BusinessSourceReference
 	(*PaymentReturnUrls)(nil),       // 2: parstis.financial.common.v1.PaymentReturnUrls
 }
-var file_financial_common_v1_common_proto_depIdxs = []int32{
+var file_parstis_financial_common_v1_common_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
 	0, // [0:0] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
@@ -246,27 +247,27 @@ var file_financial_common_v1_common_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for field type_name
 }
 
-func init() { file_financial_common_v1_common_proto_init() }
-func file_financial_common_v1_common_proto_init() {
-	if File_financial_common_v1_common_proto != nil {
+func init() { file_parstis_financial_common_v1_common_proto_init() }
+func file_parstis_financial_common_v1_common_proto_init() {
+	if File_parstis_financial_common_v1_common_proto != nil {
 		return
 	}
-	file_financial_common_v1_common_proto_msgTypes[1].OneofWrappers = []any{}
+	file_parstis_financial_common_v1_common_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_financial_common_v1_common_proto_rawDesc), len(file_financial_common_v1_common_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_parstis_financial_common_v1_common_proto_rawDesc), len(file_parstis_financial_common_v1_common_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_financial_common_v1_common_proto_goTypes,
-		DependencyIndexes: file_financial_common_v1_common_proto_depIdxs,
-		MessageInfos:      file_financial_common_v1_common_proto_msgTypes,
+		GoTypes:           file_parstis_financial_common_v1_common_proto_goTypes,
+		DependencyIndexes: file_parstis_financial_common_v1_common_proto_depIdxs,
+		MessageInfos:      file_parstis_financial_common_v1_common_proto_msgTypes,
 	}.Build()
-	File_financial_common_v1_common_proto = out.File
-	file_financial_common_v1_common_proto_goTypes = nil
-	file_financial_common_v1_common_proto_depIdxs = nil
+	File_parstis_financial_common_v1_common_proto = out.File
+	file_parstis_financial_common_v1_common_proto_goTypes = nil
+	file_parstis_financial_common_v1_common_proto_depIdxs = nil
 }

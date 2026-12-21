@@ -7,7 +7,7 @@
 package merchantsettlementv1
 
 import (
-	v1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+	v1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -535,7 +535,7 @@ var File_financial_merchantsettlement_v1_merchant_settlement_proto protoreflect.
 
 const file_financial_merchantsettlement_v1_merchant_settlement_proto_rawDesc = "" +
 	"\n" +
-	"9financial/merchantsettlement/v1/merchant_settlement.proto\x12'parstis.financial.merchantsettlement.v1\x1a financial/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xeb\x02\n" +
+	"9financial/merchantsettlement/v1/merchant_settlement.proto\x12'parstis.financial.merchantsettlement.v1\x1a(parstis/financial/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xeb\x02\n" +
 	" ExecuteMerchantSettlementRequest\x12L\n" +
 	"\x06source\x18\x01 \x01(\v24.parstis.financial.common.v1.BusinessSourceReferenceR\x06source\x12'\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\x12\x1f\n" +

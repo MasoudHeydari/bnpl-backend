@@ -62,7 +62,11 @@ all: build
 
 FC_PAYOUT_READINESS_PROTO := parstis/financial/payoutdestination/v1/merchant_settlement_readiness.proto
 FC_PAYOUT_READINESS_GO := github.com/parstis/bnpl-backend/gen/proto/parstis/financial/payoutdestination/v1
-PROTO_GO_MAPS := $(MERCHANT_REFERENCE_GO_MAPS) M$(FC_PAYOUT_READINESS_PROTO)=$(FC_PAYOUT_READINESS_GO)
+FC_COMMON_PROTO := parstis/financial/common/v1/common.proto
+FC_BUSINESS_SETTLEMENT_PROTO := parstis/financial/businesssettlement/v1/business_settlement.proto
+PROTO_GO_MAPS := $(MERCHANT_REFERENCE_GO_MAPS) M$(FC_PAYOUT_READINESS_PROTO)=$(FC_PAYOUT_READINESS_GO) \
+  M$(FC_COMMON_PROTO)=github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1\;financialcommonv1 \
+  M$(FC_BUSINESS_SETTLEMENT_PROTO)=github.com/parstis/bnpl-backend/gen/proto/parstis/financial/businesssettlement/v1
 
 # -----------------------------------------------------------------------------
 # Build / Run

@@ -7,7 +7,7 @@
 package paymentv1
 
 import (
-	v1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+	v1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -723,7 +723,7 @@ var File_financial_payment_v1_checkout_payment_proto protoreflect.FileDescriptor
 
 const file_financial_payment_v1_checkout_payment_proto_rawDesc = "" +
 	"\n" +
-	"+financial/payment/v1/checkout_payment.proto\x12\x1cparstis.financial.payment.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a financial/common/v1/common.proto\"J\n" +
+	"+financial/payment/v1/checkout_payment.proto\x12\x1cparstis.financial.payment.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a(parstis/financial/common/v1/common.proto\"J\n" +
 	"\x0eFinancialParty\x12\x1d\n" +
 	"\n" +
 	"party_type\x18\x01 \x01(\tR\tpartyType\x12\x19\n" +

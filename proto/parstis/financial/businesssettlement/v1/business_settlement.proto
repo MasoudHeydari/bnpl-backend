@@ -1,0 +1,63 @@
+syntax = "proto3";
+package parstis.financial.businesssettlement.v1;
+option java_multiple_files = true;
+option java_package = "ir.parstis.financial.contracts.businesssettlement.v1";
+option java_outer_classname = "BusinessSettlementProto";
+import "parstis/financial/common/v1/common.proto";
+
+// Authenticated service ingress. No customer bearer, scope, wallet, bank details or provider-send grant.
+// Existing approval replay and first-command acceptance are separate RPCs; neither can unrestrict a position.
+service BusinessSettlementService {
+  // BNPL-first NEW-position lifecycle; no historical conversion or customer bearer authority.
+  rpc ActivateNewPosition(ActivateNewPositionRequest) returns (ActivateNewPositionResponse);
+  // Accepts a first owner command against existing local eligibility; commit is not bank finality.
+  rpc RequestSettlement(RequestSettlementRequest) returns (RequestApprovedSettlementResponse);
+  rpc RequestApprovedSettlement(RequestApprovedSettlementRequest) returns (RequestApprovedSettlementResponse);
+}
+message RequestApprovedSettlementRequest {
+  string merchant_entitlement_id = 1;
+  string merchant_id = 2;
+  parstis.financial.common.v1.Money amount = 3;
+  // Exact immutable approval is also the retry identity. Changed facts conflict; never resend UNKNOWN.
+  string approval_id = 4;
+  int64 approval_version = 5;
+  string approval_sha256 = 6;
+}
+// Acceptance receipt only: none of these fields means bank payout completed.
+message RequestApprovedSettlementResponse {
+  string allocation_id = 1;
+  string payout_id = 2;
+  string payout_attempt_id = 3;
+}
+
+// No customer bearer, scope or caller identity. Source fields are assertions checked against storage.
+message RequestSettlementRequest {
+  string request_id = 1;
+  string merchant_entitlement_id = 2;
+  string merchant_id = 3;
+  parstis.financial.common.v1.Money amount = 4;
+  string source_type = 5;
+  string source_id = 6;
+  int64 source_version = 7;
+  string position_id = 8;
+  int64 position_version = 9;
+  string destination_id = 10;
+  int64 destination_version = 11;
+  string provider_code = 12;
+  // Currently unsupported: any nonempty value is rejected, never ignored or treated as direct routing.
+  string settlement_group_id = 13;
+}
+
+message ActivateNewPositionRequest {
+  string request_id = 1;
+  string position_id = 2;
+  string merchant_entitlement_id = 3;
+  string merchant_id = 4;
+  int64 expected_position_version = 5;
+}
+// Immutable acceptance receipt, not a promise of current eligibility or bank payout.
+message ActivateNewPositionResponse {
+  string request_id = 1;
+  string position_id = 2;
+  int64 accepted_position_version = 3;
+}

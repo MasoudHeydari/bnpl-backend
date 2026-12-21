@@ -4,7 +4,7 @@ package parstis.financial.merchantsettlement.v1;
 
 option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/merchantsettlement/v1;merchantsettlementv1";
 
-import "financial/common/v1/common.proto";
+import "parstis/financial/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
 // Proposed Merchant Settlement boundary.

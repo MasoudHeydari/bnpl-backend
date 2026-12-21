@@ -2,7 +2,9 @@ syntax = "proto3";
 
 package parstis.financial.common.v1;
 
-option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1;financialcommonv1";
+option java_multiple_files = true;
+option java_package = "ir.parstis.financial.contracts.common.v1";
+option java_outer_classname = "FinancialCommonProto";
 
 // Stable public Financial wire primitives only.
 // FinancialScope, operation statuses, request envelopes, and economics stay

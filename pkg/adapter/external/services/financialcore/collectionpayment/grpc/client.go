@@ -23,7 +23,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/trace"
 
 	collectionpb "github.com/parstis/bnpl-backend/gen/proto/financial/collectionpayment/v1"
-	commonpb "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+	commonpb "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	"github.com/parstis/bnpl-backend/pkg/core/collectionpayment"
 	external "github.com/parstis/bnpl-backend/pkg/core/external/collectionpayment"
 )

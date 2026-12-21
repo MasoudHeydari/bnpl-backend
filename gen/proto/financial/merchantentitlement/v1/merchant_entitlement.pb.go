@@ -7,7 +7,7 @@
 package merchantentitlementv1
 
 import (
-	v1 "github.com/parstis/bnpl-backend/gen/proto/financial/common/v1"
+	v1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -440,7 +440,7 @@ var File_financial_merchantentitlement_v1_merchant_entitlement_proto protoreflec
 
 const file_financial_merchantentitlement_v1_merchant_entitlement_proto_rawDesc = "" +
 	"\n" +
-	";financial/merchantentitlement/v1/merchant_entitlement.proto\x12(parstis.financial.merchantentitlement.v1\x1a financial/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc6\x02\n" +
+	";financial/merchantentitlement/v1/merchant_entitlement.proto\x12(parstis.financial.merchantentitlement.v1\x1a(parstis/financial/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc6\x02\n" +
 	"\x1cMerchantEntitlementEconomics\x12\x1a\n" +
 	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12=\n" +
 	"\x1bcollected_cash_amount_minor\x18\x02 \x01(\x03R\x18collectedCashAmountMinor\x126\n" +

@@ -4,7 +4,7 @@ package parstis.financial.merchantentitlement.v1;
 
 option go_package = "github.com/parstis/bnpl-backend/gen/proto/financial/merchantentitlement/v1;merchantentitlementv1";
 
-import "financial/common/v1/common.proto";
+import "parstis/financial/common/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
 // Generic Merchant Entitlement financial boundary.
