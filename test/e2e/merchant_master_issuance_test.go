@@ -31,6 +31,8 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantonboardingdraftrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/header"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
+	extmerchant "github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/permission"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -355,13 +357,22 @@ func verifyDevelopmentAnnexHTTP(
 	t.Helper()
 
 	point := model.MerchantAcceptancePointID(uuid.New())
-	_, err := db.Exec(ctx, `
+	channel, err := testPointCheckoutChannel(merchant, app.Infrastructure.Clock.Now().UTC()).BindingSnapshot()
+	require.NoError(t, err)
+
+	_, err = db.Exec(ctx, `
 		INSERT INTO bnpl.merchant_acceptance_points (id,merchant_profile_id,external_merchant_id,
 		  external_sales_channel_id,sales_channel_kind,sales_channel_status,reference_version,destination_revision,observed_at)
-		VALUES ($1,$2,$3,'synthetic-annex-channel','social_media','active','1','synthetic-destination',now())`,
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
 		point,
 		*master.MerchantProfileID,
 		merchant,
+		channel.ID,
+		channel.Kind,
+		channel.Status,
+		channel.ReferenceVersion,
+		channel.DestinationRevision,
+		channel.ObservedAt,
 	)
 	require.NoError(t, err)
 	var plan model.FinancingPlanID
@@ -699,7 +710,6 @@ func verifyClosedPointCheckout(
 		app,
 		evidence,
 		merchant,
-		review,
 		subject,
 	)
 
@@ -803,7 +813,6 @@ func assertPointDecisionAndContractSource(
 	app *bootstrap.App,
 	evidence agreementuc.PointCheckoutEvidence,
 	merchant model.ExternalMerchantID,
-	review contractuc.PointContractReviewSources,
 	subject model.ExternalSubjectID,
 ) {
 	t.Helper()
@@ -846,9 +855,7 @@ func assertPointDecisionAndContractSource(
 	)
 
 	input := checkoutsessionuc.PointCommitmentInput{Checkout: source, Subject: subject, Kind: model.PayInInstallmentsCreditKind}
-	preparation := contractuc.PointContractPreparationSources{Review: review, Settlement: app.UseCases.MerchantSettlement}
-	commitment := checkoutsessionuc.PointCommitmentSources{Contracts: app.UseCases.Contract, Preparation: preparation}
-	_, err = app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
+	_, err = app.PreparePointCheckoutCommitment(ctx, input)
 	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
 	var count int
 	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.contracts WHERE point_checkout_session_id=$1", source.SessionID).Scan(&count)
@@ -862,14 +869,27 @@ func assertPointDecisionAndContractSource(
 	}
 	observed := model.SettlementDestinationReference{}
 	observations := 0
-	preparation.ReadSettlementDestination = func(_ context.Context, owner model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
-		require.Equal(t, merchant, owner)
-		observations++
+	originalCheckout := app.External.CheckoutPaymentClient
+	originalChannels := app.External.MerchantSalesChannels
+	defer func() {
+		app.External.CheckoutPaymentClient = originalCheckout
+		app.External.MerchantSalesChannels = originalChannels
+	}()
 
-		return observed, nil
+	app.External.MerchantSalesChannels = pointCheckoutMerchantFixture{
+		SalesChannelReferenceClient: originalChannels,
+		reference:                   testPointCheckoutChannel(merchant, app.Infrastructure.Clock.Now().UTC()),
 	}
-	commitment.Preparation = preparation
-	_, err = app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
+	app.External.CheckoutPaymentClient = pointCheckoutFCFixture{
+		Client: originalCheckout,
+		read: func(_ context.Context, owner model.ExternalMerchantID) (model.SettlementDestinationReference, error) {
+			require.Equal(t, merchant, owner)
+			observations++
+
+			return observed, nil
+		},
+	}
+	_, err = app.PreparePointCheckoutCommitment(ctx, input)
 	require.ErrorContains(t, err, "invalid settlement destination observation")
 	err = db.QueryRow(ctx, "SELECT count(*) FROM bnpl.contracts WHERE point_checkout_session_id=$1", source.SessionID).Scan(&count)
 	require.NoError(t, err)
@@ -882,7 +902,7 @@ func assertPointDecisionAndContractSource(
 		_, err = db.Exec(ctx, "UPDATE bnpl.checkout_sessions SET return_url='invalid' WHERE id=$1", source.SessionID)
 		require.NoError(t, err)
 
-		_, err = app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
+		_, err = app.PreparePointCheckoutCommitment(ctx, input)
 		require.ErrorContains(t, err, "invalid hosted payment link return destination")
 		err = db.QueryRow(ctx, `SELECT
 		    (SELECT count(*) FROM bnpl.contracts WHERE point_checkout_session_id=$1) +
@@ -897,7 +917,7 @@ func assertPointDecisionAndContractSource(
 
 	// Recover an interrupted preparation through the normal guarded writer,
 	// then verify that another preparation reuses the already bound result.
-	progress, err := app.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, commitment, input)
+	progress, err := app.ResumePointCheckoutCommitment(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, model.ApprovedDecisionOutcome, progress.Outcome)
 
@@ -906,12 +926,12 @@ func assertPointDecisionAndContractSource(
 	// A replacement destination observed by FC is not adopted by this checkout.
 	observed.Version = 3
 	beforeReplay := observations
-	recovered, err := app.UseCases.CheckoutSession.ResumePointCheckoutCommitment(ctx, commitment, input)
+	recovered, err := app.ResumePointCheckoutCommitment(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, progress, recovered)
 	require.Equal(t, beforeReplay, observations, "durable recovery must not call readiness")
 
-	result, err := app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
+	result, err := app.PreparePointCheckoutCommitment(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, model.ApprovedDecisionOutcome, result.Decision.Decision.Outcome, "%v", result.Decision.Decision.ReasonCodes)
 	require.NotNil(t, result.Prepared)
@@ -927,7 +947,7 @@ func assertPointDecisionAndContractSource(
 	require.Equal(t, model.PaymentPendingContractStatus, storedContract.Status)
 	require.Equal(t, offer.InitialPaymentRequired, prepared.PaymentRequired)
 	require.Equal(t, !offer.InitialPaymentRequired, prepared.PaymentAttempt.ID.IsZero())
-	repeated, err := app.UseCases.CheckoutSession.PreparePointCheckoutCommitment(ctx, commitment, input)
+	repeated, err := app.PreparePointCheckoutCommitment(ctx, input)
 	require.NoError(t, err)
 	require.NotNil(t, repeated.Prepared)
 	require.Equal(t, decisionuc.CreateResultAlreadyExists, repeated.Decision.Result)
@@ -1013,4 +1033,38 @@ func seedAnnexPointPolicy(
 		Priority: 1, ValidFrom: app.Infrastructure.Clock.Now(), Reason: "Isolated Annex E2E",
 	}, checker)
 	require.NoError(t, err)
+}
+
+func testPointCheckoutChannel(merchant model.ExternalMerchantID, observedAt time.Time) extmerchant.SalesChannelReference {
+	return extmerchant.SalesChannelReference{
+		ID: "synthetic-annex-channel", MerchantID: merchant, Kind: model.SocialMediaSalesChannel,
+		Status: model.ActiveSalesChannel, Version: 1, ObservedAt: observedAt,
+		Social: &extmerchant.SocialDestination{PlatformCode: "instagram", AccountHandle: "bnpl-e2e"},
+	}
+}
+
+type pointCheckoutMerchantFixture struct {
+	extmerchant.SalesChannelReferenceClient
+	reference extmerchant.SalesChannelReference
+}
+
+func (f pointCheckoutMerchantFixture) GetSalesChannel(
+	_ context.Context, merchant model.ExternalMerchantID, channel model.ExternalSalesChannelID,
+) (extmerchant.SalesChannelReference, error) {
+	if f.reference.MerchantID != merchant || f.reference.ID != channel {
+		return extmerchant.SalesChannelReference{}, fmt.Errorf("unexpected Merchant or channel in checkout fixture")
+	}
+
+	return f.reference, nil
+}
+
+type pointCheckoutFCFixture struct {
+	extcheckoutpayment.Client
+	read func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error)
+}
+
+func (f pointCheckoutFCFixture) ReadSettlementDestination(
+	ctx context.Context, merchant model.ExternalMerchantID,
+) (model.SettlementDestinationReference, error) {
+	return f.read(ctx, merchant)
 }
