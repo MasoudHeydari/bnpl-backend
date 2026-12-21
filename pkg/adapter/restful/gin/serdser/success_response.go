@@ -34,7 +34,8 @@ const (
 	SuccessCodeMerchantOnboardingPointBound    SuccessCode = "MERCHANT_ONBOARDING_POINT_BOUND"
 	SuccessCodeMerchantPointEligibilityDecided SuccessCode = "MERCHANT_POINT_ELIGIBILITY_DECIDED"
 	// SuccessCodeMerchantOnboardingDraft indicates private draft progress was returned.
-	SuccessCodeMerchantOnboardingDraft SuccessCode = "MERCHANT_ONBOARDING_DRAFT_RETURNED"
+	SuccessCodeMerchantOnboardingDraft  SuccessCode = "MERCHANT_ONBOARDING_DRAFT_RETURNED"
+	SuccessCodeMerchantOnboardingStatus SuccessCode = "MERCHANT_ONBOARDING_STATUS_RETURNED"
 	// SuccessCodeMerchantParticipationSubmitted indicates a participation request was submitted.
 	SuccessCodeMerchantParticipationSubmitted SuccessCode = "MERCHANT_PARTICIPATION_SUBMITTED"
 	// SuccessCodeMerchantParticipationRetrieved indicates a participation read succeeded.
@@ -638,6 +639,7 @@ var (
 	SuccessMessageMerchantOnboardingPointBound    = SuccessMessageKey{value: "success.merchant_onboarding_point_bound"}
 	SuccessMessageMerchantPointEligibilityDecided = SuccessMessageKey{value: "success.merchant_point_eligibility_decided"}
 	SuccessMessageMerchantOnboardingDraft         = SuccessMessageKey{value: "success.merchant_onboarding_draft_returned"}
+	SuccessMessageMerchantOnboardingStatus        = SuccessMessageKey{value: "success.merchant_onboarding_status_returned"}
 	SuccessMessageMerchantParticipationRetrieved  = SuccessMessageKey{value: "success.merchant_participation_retrieved"}
 	SuccessMessageMerchantParticipationReviewed   = SuccessMessageKey{value: "success.merchant_participation_reviewed"}
 	SuccessMessageMerchantEligibilityRequested    = SuccessMessageKey{value: "success.merchant_eligibility_requested"}

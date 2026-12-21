@@ -17,6 +17,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/swaggerrs"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/agreementuc"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/merchantparticipationuc"
 )
 
 // RegisterRoutes registers the HTTP routes for App on the owned Gin engine.
@@ -43,12 +44,23 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 
 	var developmentMasterDrafts repo.MerchantOnboardingDraft
 	var developmentPoints merchantparticipationrs.DevelopmentPointRepositories
+	var wizardStatus *merchantparticipationuc.OnboardingWizardReader
 	if buildprofile.IsDevelopment() {
 		developmentMasterDrafts = merchantonboardingdraftrp.New()
 		developmentPoints = merchantparticipationrs.DevelopmentPointRepositories{
 			Profiles: a.Repos.MerchantProfile,
 			Points:   merchantacceptancepointrp.New(),
 			Plans:    a.Repos.FinancingPlan,
+		}
+	}
+
+	if buildprofile.IsDevelopment() && a.UseCases.DevelopmentOnboardingDrafts != nil {
+		var err error
+		wizardStatus, err = merchantparticipationuc.NewOnboardingWizardReader(
+			a.Pool, a.Infrastructure.Clock, merchantonboardingdraftrp.ReadWizardSnapshot,
+		)
+		if err != nil {
+			return fmt.Errorf("%s: initialize onboarding status: %w", op, err)
 		}
 	}
 
@@ -82,6 +94,7 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 			},
 			DevelopmentOnboardingDrafts: a.UseCases.DevelopmentOnboardingDrafts,
 			DevelopmentOnboardingPoints: developmentPoints,
+			OnboardingWizardStatus:      wizardStatus,
 			MerchantSettlement:          a.UseCases.MerchantSettlementReader,
 			CreditAllocation:            a.UseCases.CreditAllocation,
 			CreditAllocationOptions:     creditallocationrs.RegisterOptions{ImportMaxItems: a.Config.Usecases.CreditAllocation.EffectiveMaxItems(), ImportMaxBodyBytes: a.Config.Usecases.CreditAllocation.EffectiveMaxBodyBytes()},

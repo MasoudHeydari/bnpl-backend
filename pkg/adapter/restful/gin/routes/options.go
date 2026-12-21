@@ -78,6 +78,7 @@ type RegisterOptions struct {
 	// DevelopmentOnboardingDrafts enables private V1 draft commands.
 	DevelopmentOnboardingDrafts *merchantparticipationuc.OnboardingDrafts
 	DevelopmentOnboardingPoints merchantparticipationrs.DevelopmentPointRepositories
+	OnboardingWizardStatus      *merchantparticipationuc.OnboardingWizardReader
 
 	// MerchantSettlement configures the admin and merchant commission and
 	// settlement plan read routes. A nil reader registers no routes.

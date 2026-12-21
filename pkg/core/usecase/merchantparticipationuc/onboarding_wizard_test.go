@@ -1,0 +1,125 @@
+package merchantparticipationuc
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	testifymock "github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/mock"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/permission"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+func TestOnboardingWizardOnlyReadsTrustedWorkspace(t *testing.T) {
+	t.Parallel()
+	pool := mock.NewPool(t)
+	conn := mock.NewConn(t)
+	owner := model.ExternalMerchantID{1}
+	pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).
+		RunAndReturn(func(ctx context.Context, handler repo.ConnHandler) error {
+			return handler(ctx, conn)
+		}).Once()
+	r, err := NewOnboardingWizardReader(
+		pool, adapterclock.NewFixed(time.Unix(100, 0), time.UTC),
+		func(_ context.Context, q repo.Conn, scoped model.ExternalMerchantID, at time.Time) (repo.OnboardingWizardSnapshot, error) {
+			require.Same(t, conn, q)
+			require.Equal(t, owner, scoped)
+			require.Equal(t, time.Unix(100, 0).UTC(), at)
+			return repo.OnboardingWizardSnapshot{}, nil
+		},
+	)
+	require.NoError(t, err)
+	auth := permission.AuthContext{
+		SubjectID: model.SubjectID{2}, Permissions: []string{permission.MerchantParticipationsReadMerchant.Code},
+	}
+	ctx := permission.WithMerchantWorkspace(t.Context(), permission.MerchantWorkspace{
+		MerchantID: owner, Scope: model.MerchantOutletScope{Kind: model.AllMerchantOutlets},
+	})
+	limited := permission.WithMerchantWorkspace(t.Context(), permission.MerchantWorkspace{
+		MerchantID: owner, Scope: model.MerchantOutletScope{Kind: model.SelectedMerchantOutlets},
+	})
+
+	_, err = r.Get(t.Context(), auth)
+	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+	_, err = r.Get(limited, auth)
+	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+	withoutGrant := auth
+	withoutGrant.Permissions = nil
+	_, err = r.Get(ctx, withoutGrant)
+	require.True(t, cerr.IsCode(err, cerr.CodeForbidden), "%v", err)
+	_, err = r.Get(ctx, permission.AuthContext{})
+	require.True(t, cerr.IsCode(err, cerr.CodeUnauthorized), "%v", err)
+
+	out, err := r.Get(ctx, auth)
+	require.NoError(t, err)
+	require.Equal(t, "open_draft", out.CurrentStage)
+	require.Equal(t, []string{"open_draft"}, out.NextActions)
+	require.NotNil(t, out.Points)
+	require.NotNil(t, out.CompletedStages)
+	require.False(t, out.CanIssuePaymentLink)
+}
+
+func TestOnboardingWizardProjectsExactCurrentPointAndDocument(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1000, 0)
+	governing := now.Add(-time.Hour)
+	masterID := model.AgreementID{1}
+	planVersion := model.FinancingPlanVersionID{2}
+	facts := repo.OnboardingWizardSnapshot{
+		Draft: &repo.OnboardingWizardDraft{ID: model.MerchantOnboardingDraftID{1}, Revision: 2, Channel: "social", Sealed: true},
+		Profile: &repo.OnboardingWizardProfile{
+			ID: model.MerchantProfileID{1}, Status: model.PendingReviewMerchantStatus,
+			CommercialStatus: model.ActiveMerchantCommercialStatus,
+		},
+		Master: &repo.OnboardingWizardDocument{
+			ID: masterID, Digest: "current-master", Status: model.PendingAcceptanceAgreementStatus,
+		},
+		Points: []repo.OnboardingWizardPoint{
+			{
+				ID: model.MerchantAcceptancePointID{1}, Selected: true, Status: model.PendingReadinessAcceptancePointStatus,
+				Eligibility: []repo.OnboardingWizardEligibility{{PlanVersionID: planVersion, Current: true, Status: model.ApprovedEligibilityStatus, Revision: 2}},
+				Annexes: []repo.OnboardingWizardDocument{
+					{ID: model.AgreementID{3}, Digest: "old-annex", Status: model.PendingAcceptanceAgreementStatus,
+						MasterID: &masterID, PlanVersionID: &planVersion, ApprovalRevision: 1},
+				},
+			},
+		},
+	}
+	out := projectOnboardingWizard(facts, now)
+	require.Equal(t, "master_acceptance", out.CurrentStage)
+	require.Equal(t, []string{"review_master_for_acceptance"}, out.NextActions)
+	require.Equal(t, facts.Points[0].Annexes[0].ID, out.Points[0].Annexes[0].ID)
+
+	facts.Master.Acknowledged = true
+	out = projectOnboardingWizard(facts, now)
+	require.Equal(t, "master_activation_pending", out.CurrentStage)
+	require.Empty(t, out.NextActions)
+
+	facts.Master.Status = model.ActiveAgreementStatus
+	facts.Master.GoverningSince = &governing
+	out = projectOnboardingWizard(facts, now)
+	require.Equal(t, "annex_issuance_pending", out.CurrentStage, "old approval revision is not valid for this point")
+	require.Equal(t, "unconfirmed", out.Readiness.CommercialTerms)
+
+	doc := &facts.Points[0].Annexes[0]
+	doc.ApprovalRevision = 2
+	out = projectOnboardingWizard(facts, now)
+	require.Equal(t, "annex_acceptance", out.CurrentStage)
+	require.Equal(t, "snapshot_available", out.Readiness.CommercialTerms)
+
+	doc.Acknowledged = true
+	doc.Status = model.ActiveAgreementStatus
+	doc.GoverningSince = &governing
+	out = projectOnboardingWizard(facts, now)
+	require.Equal(t, "operational_readiness_pending", out.CurrentStage)
+	require.False(t, out.CanIssuePaymentLink)
+	require.False(t, out.Readiness.OperationalReady)
+	require.Equal(t, "unknown", out.Readiness.SettlementReadiness)
+	require.Contains(t, out.Blockers, StatusBlocker{Code: "POINT_ORIGINATION_NOT_ENABLED"})
+}
