@@ -1,3 +1,7 @@
+name: oidc_issuer
+domains:
+  - dvers.ir
+  - dvers.ir:443
 # Authorization codes may appear in the URL, and tokens and OTPs in bodies.
 # Disable the development capture filter for this entire authority.
 typed_per_filter_config:

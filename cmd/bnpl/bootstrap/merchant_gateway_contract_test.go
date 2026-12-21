@@ -224,6 +224,7 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal(data, &config))
 			var names []string
 			publicIndex := -1
+			var privateDversRoutes any
 			for i, listener := range config.StaticResources.Listeners {
 				names = append(names, listener.Name)
 				switch listener.Name {
@@ -260,6 +261,7 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 					require.Empty(t, fallback.Route.Cluster)
 
 					devHost := private.RouteConfig.VirtualHosts[1]
+					privateDversRoutes = devHost.Routes
 					require.Equal(t, "oidc_issuer", devHost.Name)
 					require.Equal(t, []string{"dvers.ir", "dvers.ir:443"}, devHost.Domains)
 
@@ -315,10 +317,22 @@ func TestMerchantGatewayRoutingAndJWTContract(t *testing.T) {
 			require.Equal(t, 1, len(chains[0].Filters))
 			manager := chains[0].Filters[0]
 			require.Equal(t, hcmFilter, manager.Name)
+			require.NotNil(t, privateDversRoutes)
+			dversHosts := 0
 			for _, publicHost := range manager.TypedConfig.RouteConfig.VirtualHosts {
+				require.NotContains(t, publicHost.Domains, "oidc-login.example.test")
+				require.NotContains(t, publicHost.Domains, "oidc-login.example.test:443")
+				if publicHost.Name == "oidc_issuer" {
+					dversHosts++
+					require.Equal(t, []string{"dvers.ir", "dvers.ir:443"}, publicHost.Domains)
+					require.Equal(t, privateDversRoutes, publicHost.Routes)
+					continue
+				}
+
 				require.NotContains(t, publicHost.Domains, "dvers.ir")
 				require.NotContains(t, publicHost.Domains, "dvers.ir:443")
 			}
+			require.Equal(t, 1, dversHosts)
 
 			jwtIndex, luaIndex, routerIndex := -1, -1, -1
 			for i, filter := range manager.TypedConfig.HTTPFilters {

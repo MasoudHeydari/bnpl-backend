@@ -49,6 +49,9 @@ listeners:
   - base: services/bnpl/short-link-host.hamravesh.yaml
     routes:
     - services/bnpl/short-link-routes-01.hamravesh.yaml
+  - base: services/dvers/https-oidc-host-policy.yaml
+    routes:
+    - services/dvers/private-oidc-routes.yaml
   - base: common/cors/platform-services.hamravesh.yaml
     routes:
     - common/routes-01.hamravesh.yaml

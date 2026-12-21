@@ -539,16 +539,6 @@ func renderWithEnv(root, name, envFile string) ([]byte, error) {
 		}
 	}
 
-	switch value := settings["GATEWAY_DVERS_OIDC_ENABLED"]; value {
-	case "", "false":
-	case "true":
-		if err := src.addDversOIDCHost(listeners); err != nil {
-			return nil, err
-		}
-	default:
-		return nil, fmt.Errorf("%s: GATEWAY_DVERS_OIDC_ENABLED must be true or false", op)
-	}
-
 	statically := fresh(yaml.MappingNode)
 	if err := insert(statically, "listeners", listeners); err != nil {
 		return nil, err

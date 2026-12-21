@@ -7,7 +7,7 @@ The external platform-infra renderer remains authoritative for platform-owned sn
 ## Sources and order
 
 - config/common contains bootstrap/admin, shared listener and filter settings, CORS policy, JWT provider settings, secure logging, shared Lua, gateway health/fallback and local replies.
-- config/services contains the existing BNPL, Merchant, Identity, Financial Core, Customer, Location and Dvers routes, authentication exceptions and clusters applicable to each owner. Identity owns the separate loopback-only OIDC listener, which must not gain an access logger. It serves two exact authorities, one for the existing pilot and one for the Hamravesh development issuer. Dvers owns its routes in config/services/dvers and deliberately reuses identity_service, as specified by the development configuration; it adds no workload or cluster. The pilot retains its dedicated cluster. The public listener and its safe logging are unchanged.
+- config/services contains the existing BNPL, Merchant, Identity, Financial Core, Customer, Location and Dvers routes, authentication exceptions and clusters applicable to each owner. Identity owns the separate loopback-only OIDC listener, which must not gain an access logger. It serves two exact authorities, one for the existing pilot and one for the Hamravesh development issuer. Dvers owns its routes in config/services/dvers and deliberately reuses identity_service, as specified by the development configuration; it adds no workload or cluster. The pilot retains its dedicated cluster. The HTTPS listener also serves the Dvers allowlist on its exact authority, with URL and body capture disabled there.
 - config/environments/local.yaml and config/environments/hamravesh.yaml select the same config/common/gateway.yaml manifest using the same profile schema. Only environment-specific settings belong in profiles. Listeners, virtual hosts, routes, JWT rules and filters follow the common manifest order without alphabetical sorting. Ordered header operations inside fragments are retained.
 - tools/render uses the existing Go module and YAML nodes. Mapping fragments may contribute only disjoint keys; route, filter and cluster fragments are concatenated in order. Embedded Lua is assembled into a single string in the generated file, with no external Lua files at runtime.
 
@@ -160,22 +160,17 @@ docker logs -f --tail 0 bnpl-envoy 2>/dev/null |
 
 ### Dvers OIDC on the HTTPS Gateway
 
-The default configuration still returns 404 on the public listener for
-`/oidc/*`. When the operator of the intended environment confirms that
-`dvers.ir` is its issuer authority and that the HTTPS certificate covers it,
-set `GATEWAY_DVERS_OIDC_ENABLED=true` in that gateway's environment file and
-render with the matching Local or Hamravesh Makefile. This is a render-time
-setting, not an entrypoint variable.
+Local and Hamravesh always render the Dvers OIDC routes. No feature flag or
+additional environment variable is required. The HTTPS listener serves only
+the existing Dvers path/method allowlist on `dvers.ir` (or `dvers.ir:443`).
+Other authorities retain the public 404 for `/oidc/*`.
 
-The opt-in serves only the existing Dvers path/method allowlist on the exact
-`dvers.ir` authority. It preserves the path and query and forwards to that
-environment's existing `identity_service` cluster. It neither exposes nor
-forwards traffic to port 8081, and leaves the pilot and other authorities
-unchanged. The Dvers virtual host disables raw URL and body capture; keep
-Envoy runtime logging at `info` or higher severity for login traffic.
+Envoy preserves the path and query and forwards to the environment's existing
+`identity_service` cluster. It does not expose or forward to the private
+listener on port 8081. Raw URL and body capture is disabled for Dvers; keep
+Envoy's runtime logging at `info` or higher severity for login traffic.
 
-Before publishing, confirm that Discovery returns 200, that its exact
-`issuer` and `authorization_endpoint` point to this environment, and that the
-frontend's existing client and callback are registered. Verify from the
-frontend runtime and browser without disabling TLS validation. Leave the
-option off until those prerequisites are confirmed.
+Before deploying to the intended environment, confirm the certificate covers
+the issuer domain, Discovery returns 200 with the matching `issuer` and
+`authorization_endpoint`, and the frontend client and callback are registered.
+Verify from the frontend runtime and browser without disabling TLS validation.
