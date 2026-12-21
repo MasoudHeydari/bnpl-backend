@@ -15,9 +15,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	collectionobligationv1 "github.com/parstis/bnpl-backend/gen/proto/financial/collectionobligation/v1"
-	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	merchantentitlementv1 "github.com/parstis/bnpl-backend/gen/proto/financial/merchantentitlement/v1"
 	paymentv1 "github.com/parstis/bnpl-backend/gen/proto/financial/payment/v1"
+	businesssettlementv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/businesssettlement/v1"
+	financialcommonv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/common/v1"
 	payoutdestinationv1 "github.com/parstis/bnpl-backend/gen/proto/parstis/financial/payoutdestination/v1"
 	adaptergrpc "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/grpcclient"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -51,6 +52,7 @@ type Client struct {
 	collectionObligationClient collectionobligationv1.CollectionObligationServiceClient
 	merchantEntitlementClient  merchantentitlementv1.MerchantEntitlementServiceClient
 	payoutReadinessClient      payoutdestinationv1.MerchantSettlementReadinessServiceClient
+	businessSettlementClient   businesssettlementv1.BusinessSettlementServiceClient
 	timeout                    time.Duration
 	breaker                    circuitbreaker.CircuitBreaker
 	logger                     log.Logger
@@ -93,6 +95,7 @@ func New(
 		collectionObligationClient: collectionobligationv1.NewCollectionObligationServiceClient(conn),
 		merchantEntitlementClient:  merchantentitlementv1.NewMerchantEntitlementServiceClient(conn),
 		payoutReadinessClient:      payoutdestinationv1.NewMerchantSettlementReadinessServiceClient(conn),
+		businessSettlementClient:   businesssettlementv1.NewBusinessSettlementServiceClient(conn),
 		timeout:                    timeout,
 		breaker:                    breaker,
 		logger:                     logger,
