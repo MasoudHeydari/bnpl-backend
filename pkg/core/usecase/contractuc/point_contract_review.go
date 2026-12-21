@@ -33,17 +33,19 @@ type PointContractReviewInput struct {
 // as the review, rather than carrying a review result across transactions.
 type pointContractAssessment struct {
 	PointContractReview
-	allocation   model.CheckoutDecisionAllocation
-	plan         checkout.ContractPlan
-	first        model.Installment
-	installments []model.Installment
-	owner        model.CreditOwnerID
+	allocation           model.CheckoutDecisionAllocation
+	plan                 checkout.ContractPlan
+	first                model.Installment
+	installments         []model.Installment
+	owner                model.CreditOwnerID
+	activatedDestination *model.SettlementDestinationReference
 }
 
 type PointContractReviewSources struct {
-	Agreements  *agreementuc.UseCase
-	Annex       agreementuc.PointAnnexDraftSources
-	ReadChannel PointChannelReader
+	Agreements     *agreementuc.UseCase
+	Annex          agreementuc.PointAnnexDraftSources
+	ReadChannel    PointChannelReader
+	ReadActivation func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope) (model.PointActivationEvidence, error)
 }
 
 // ReviewPointCheckoutContract refreshes Customer and Merchant evidence outside
@@ -268,7 +270,19 @@ func (uc *UseCase) reviewPointCheckoutContractTx(
 		return pointContractAssessment{}, err
 	}
 
-	if !merchant.Status.IsActive() {
+	var activatedDestination *model.SettlementDestinationReference
+	if point.Status == model.ActiveAcceptancePointStatus {
+		scope := model.MerchantPointPaymentLinkScope{
+			MerchantProfileID: merchant.ID, ExternalMerchantID: merchant.ExternalMerchantID, AcceptancePointID: point.ID,
+		}
+		active, err := sources.Agreements.LockPointLinkPublicationEvidence(ctx, tx, sources.Annex, scope, sources.ReadActivation)
+		if err != nil {
+			return pointContractAssessment{}, err
+		}
+
+		activatedDestination = &active.Activation.SettlementDestination
+	} else if !merchant.Status.IsActive() {
+		// Shadow preparation keeps its original local profile rule.
 		return pointContractAssessment{}, cerr.Conflict(fmt.Errorf("point contract merchant profile is not active"))
 	}
 
@@ -283,6 +297,8 @@ func (uc *UseCase) reviewPointCheckoutContractTx(
 	}
 
 	assessment.owner = buyer.CreditOwnerID
+
+	assessment.activatedDestination = activatedDestination
 
 	return assessment, nil
 }

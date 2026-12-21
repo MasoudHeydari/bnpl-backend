@@ -56,6 +56,10 @@ func (uc *UseCase) PreparePointCheckoutContract(
 			return nil
 		},
 		func(ctx context.Context, tx repo.Tx, assessment pointContractAssessment) error {
+			if !pointActivationDestinationMatches(assessment.activatedDestination, destination) {
+				return cerr.Conflict(fmt.Errorf("%s: settlement destination changed since point activation", op))
+			}
+
 			prepared, err := uc.persistPreparedPointContract(
 				ctx,
 				tx,
@@ -286,4 +290,11 @@ func pointCheckoutFinancialAdmissionUnavailable() error {
 	const op = "contractuc.pointCheckoutFinancialAdmissionUnavailable"
 
 	return cerr.ServiceUnavailable(fmt.Errorf("%s: point checkout financial admission is unavailable", op))
+}
+
+// pointActivationDestinationMatches keeps legacy internal preparations on the
+// existing read path, while a live publication can never retarget the Point.
+func pointActivationDestinationMatches(pinned *model.SettlementDestinationReference, observed model.SettlementDestinationReference) bool {
+	return pinned == nil || pinned.IsValid() && observed.IsValid() &&
+		pinned.ID == observed.ID && pinned.Version == observed.Version && !observed.ObservedAt.Before(pinned.ObservedAt)
 }

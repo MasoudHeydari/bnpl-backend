@@ -66,7 +66,8 @@ func (a *App) runtimePointCheckoutSources() checkoutsessionuc.PointCommitmentSou
 					Plans:    a.Repos.FinancingPlan,
 					Policies: a.UseCases.DevelopmentPointAnnexPolicies,
 				},
-				ReadChannel: a.readPointCheckoutSalesChannel,
+				ReadChannel:    a.readPointCheckoutSalesChannel,
+				ReadActivation: merchantacceptancepointrp.New().ReadCurrentActivation,
 			},
 		},
 	}

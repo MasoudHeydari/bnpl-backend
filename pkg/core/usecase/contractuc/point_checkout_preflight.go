@@ -43,7 +43,7 @@ func (uc *UseCase) PreflightNewPointCommitment(
 	if source.SessionID.IsZero() || source.EvaluationGeneration <= 0 || source.PaymentLinkVersionID.IsZero() ||
 		point.ID.IsZero() || point.MerchantProfileID.IsZero() ||
 		source.AcceptancePointID != point.ID || source.MerchantProfileID != point.MerchantProfileID ||
-		point.Status != model.PendingReadinessAcceptancePointStatus ||
+		(point.Status != model.PendingReadinessAcceptancePointStatus && point.Status != model.ActiveAcceptancePointStatus) ||
 		point.SalesChannel.ValidateBinding(point.SalesChannel.ExternalMerchantID, point.SalesChannel.ID) != nil {
 		return model.SalesChannelSnapshot{}, fmt.Errorf("%s: mismatched point source: %w", op, merchantadmission.ErrDenied)
 	}
