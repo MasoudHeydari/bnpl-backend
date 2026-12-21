@@ -50,6 +50,7 @@ packages:
       MerchantParticipationRequestQueryer:
       MerchantParticipationRequestTxQueryer:
       MerchantParticipationStatusWriter:
+      MerchantOnboardingProfileWriter:
       MerchantPurchaseChannelEligibility:
       MerchantPurchaseChannelEligibilityConnQueryer:
       MerchantPurchaseChannelEligibilityQueryer:
