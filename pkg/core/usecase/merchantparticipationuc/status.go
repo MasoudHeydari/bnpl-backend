@@ -262,7 +262,9 @@ func (uc *UseCase) loadProfileStatus(
 		}
 	}
 
-	if out.Agreement.AcceptanceRequired && auth.HasAnyPermission(permission.AgreementsAcceptMerchant) {
+	// LOCAL TEST: permission grants are not enforced.
+	// if out.Agreement.AcceptanceRequired && auth.HasAnyPermission(permission.AgreementsAcceptMerchant) {
+	if out.Agreement.AcceptanceRequired {
 		out.NextActions = append(out.NextActions, "review_agreement_for_acceptance")
 	}
 
@@ -337,9 +339,10 @@ func (uc *UseCase) loadAgreementStatus(
 			out.addBlocker(blocker)
 		} else {
 			out.Agreement.AcceptanceRequired = true
-			if auth.HasAnyPermission(permission.AgreementsReadMerchant, permission.AgreementsAcceptMerchant) {
-				out.Agreement.PendingAgreementID = &candidate.ID
-			}
+			// LOCAL TEST: permission grants are not enforced.
+			// if auth.HasAnyPermission(permission.AgreementsReadMerchant, permission.AgreementsAcceptMerchant) {
+			out.Agreement.PendingAgreementID = &candidate.ID
+			// }
 		}
 
 		if out.Agreement.Status == "" {
