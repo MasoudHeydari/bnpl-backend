@@ -202,7 +202,7 @@ type SealOnboardingDraft struct {
 // enters the Outlet review lane or implies participation or credit approval.
 func (u *OnboardingDrafts) SealInitial(ctx context.Context, in SealOnboardingDraft) (model.MerchantOnboardingDraft, error) {
 	const op = "merchantparticipationuc.OnboardingDrafts.SealInitial"
-	owner, err := merchantFromAuth(ctx, op, in.Auth, permission.MerchantParticipationsSubmitMerchant)
+	owner, err := wizardMerchantFromAuth(ctx, op, in.Auth, permission.MerchantParticipationsSubmitMerchant)
 	if err != nil {
 		return model.MerchantOnboardingDraft{}, err
 	}

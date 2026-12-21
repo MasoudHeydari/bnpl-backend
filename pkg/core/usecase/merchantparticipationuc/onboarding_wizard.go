@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/merchantadmission"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -81,7 +82,7 @@ type OnboardingWizardReadiness struct {
 func (u *OnboardingWizardReader) Get(ctx context.Context, auth permission.AuthContext) (OnboardingWizardStatus, error) {
 	const op = "merchantparticipationuc.OnboardingWizardReader.Get"
 
-	owner, err := merchantFromAuth(ctx, op, auth, permission.MerchantParticipationsReadMerchant)
+	owner, err := wizardMerchantFromAuth(ctx, op, auth, permission.MerchantParticipationsReadMerchant)
 	if err != nil {
 		return OnboardingWizardStatus{}, err
 	}
@@ -308,4 +309,24 @@ func (out *OnboardingWizardStatus) addBlocker(code string) {
 
 func (out *OnboardingWizardStatus) complete(stage string) {
 	out.CompletedStages = append(out.CompletedStages, stage)
+}
+
+// wizardMerchantFromAuth keeps the self-service grant mandatory at the use-case
+// boundary, in addition to the shared middleware and workspace validation.
+func wizardMerchantFromAuth(
+	ctx context.Context,
+	op string,
+	auth permission.AuthContext,
+	required permission.Permission,
+) (model.ExternalMerchantID, error) {
+	merchant, err := merchantFromAuth(ctx, op, auth, required)
+	if err != nil {
+		return model.ExternalMerchantID{}, err
+	}
+
+	if !auth.HasAnyPermission(required) {
+		return model.ExternalMerchantID{}, cerr.Forbidden(fmt.Errorf("%s: merchant onboarding permission is required", op))
+	}
+
+	return merchant, nil
 }
