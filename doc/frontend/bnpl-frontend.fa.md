@@ -306,6 +306,8 @@ online هر دو از **Partner Checkout Session** + **Hosted Checkout** است�
 
 ### پذیرندهٔ جدید: مشاهدهٔ محصولات، ثبت درخواست و پیگیری
 
+برای پذیرندهٔ بدون شعبه و گردش Draft / Master / Point در توسعه، [راهنمای مستقل Wizard فعال‌سازی BNPL](merchant-bnpl-activation-frontend.fa.md) را ببینید. گردش زیر مربوط به Participation مبتنی بر Outlet است.
+
 ثبت حقوقی و تجاری از مسیر Merchant آغاز می‌شود. در BNPL احراز هویت،
 Permission عملیات و Workspace معتبر هر کدام جدا لازم‌اند. مرورگر نباید
 هدرهای مورد اعتماد Actor یا Workspace را خودش به‌عنوان مدرک دسترسی بسازد.
