@@ -388,3 +388,39 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 	_, err := uc.recordMerchantEntitlement(ctx, contractID, model.PaymentPendingContractStatus)
 	require.ErrorIs(t, err, fcErr)
 }
+
+func TestPointEntitlementConcurrentActivationReusesBoundRecognition(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	pool := mock.NewPool(t)
+	conn := mock.NewConn(t)
+	contracts := mock.NewContract(t)
+	contractQ := mock.NewContractConnQueryer(t)
+	contractID := model.ContractID{1}
+	sessionID := model.CheckoutSessionID{2}
+	entitlementID := "fc-existing-entitlement"
+	bound := model.Contract{
+		ID:                             contractID,
+		Status:                         model.ActiveContractStatus,
+		PointCheckoutSessionID:         &sessionID,
+		FinancialMerchantEntitlementID: &entitlementID,
+		FinancialReceivableID:          &entitlementID,
+	}
+
+	pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(
+		func(ctx context.Context, handler repo.ConnHandler) error {
+			return handler(ctx, conn)
+		},
+	).Once()
+	contracts.EXPECT().Conn(conn).Return(contractQ).Once()
+	contractQ.EXPECT().GetByID(ctx, contractID).Return(bound, nil).Once()
+
+	// No provider or other repositories: a competing activation has already
+	// committed the original Financial Core identifiers.
+	uc := &UseCase{pool: pool, contract: contracts}
+	got, err := uc.recordMerchantEntitlement(ctx, contractID, model.PaymentPendingContractStatus)
+	require.NoError(t, err)
+	require.True(t, got.AlreadyBound)
+	require.True(t, financialRecognitionMatches(bound, got))
+}

@@ -55,6 +55,10 @@ func (uc *UseCase) ensureCheckoutPaymentAttemptInTx(
 			return existing, nil
 		}
 
+		if contractRow.PointCheckoutSessionID != nil {
+			return model.PaymentAttempt{}, checkoutPaymentAttemptTerminalStateError(existing.State)
+		}
+
 		// A terminal failed/canceled checkout payment may be retried with a new
 		// Financial Core idempotency identity. The allocation row is locked by the
 		// caller, and the database also permits only one active attempt per
@@ -184,6 +188,12 @@ func (uc *UseCase) ensureActiveCheckoutPaymentAttempt(
 		return attempt, nil
 	}
 
+	// A Point confirmation authorizes its original attempt only. Terminal
+	// attempts cannot be replaced by replaying the same buyer command.
+	if contractRow.PointCheckoutSessionID != nil {
+		return model.PaymentAttempt{}, checkoutPaymentAttemptTerminalStateError(attempt.State)
+	}
+
 	now := uc.clock.Now().UTC()
 	if !contractRow.AllowsCheckoutPaymentInitiationAt(now) {
 		if !contractRow.Status.AllowsCustomerPaymentContinuation() {
@@ -260,6 +270,10 @@ func (uc *UseCase) replaceTerminalCheckoutPaymentAttempt(
 			if current.State != model.FailedPaymentAttemptState && current.State != model.CanceledPaymentAttemptState {
 				replaced = current
 				return nil
+			}
+
+			if lockedContract.PointCheckoutSessionID != nil {
+				return checkoutPaymentAttemptTerminalStateError(current.State)
 			}
 
 			created, createErr := attemptQ.CreateCheckoutWithItems(

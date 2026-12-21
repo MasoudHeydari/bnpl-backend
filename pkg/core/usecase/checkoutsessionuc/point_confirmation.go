@@ -68,33 +68,44 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 		}
 
 		decision, evalErr := uc.CreatePreparedPointCheckoutDecision(
-			ctx, preparation.Review.Agreements, preparation.Review.Annex,
-			input.Commitment.Checkout, input.Commitment.Subject, input.Commitment.Kind,
-		)
-		if evalErr != nil {
-			return PointConfirmationOutput{}, evalErr
-		}
-
-		if decision.Decision.Outcome == model.DeniedDecisionOutcome {
-			return PointConfirmationOutput{Outcome: decision.Decision.Outcome}, nil
-		}
-
-		_, prepareErr := sources.Contracts.PreparePointCheckoutForConfirmation(
 			ctx,
-			preparation,
-			contractuc.PointContractReviewInput{
-				Checkout: input.Commitment.Checkout, Subject: input.Commitment.Subject, DecisionID: decision.Decision.ID,
-			},
-			input.ActivationRevision,
-			input.CommandID,
+			preparation.Review.Agreements,
+			preparation.Review.Annex,
+			input.Commitment.Checkout,
+			input.Commitment.Subject,
+			input.Commitment.Kind,
 		)
+		var prepareErr error
 
+		switch {
+		case evalErr != nil:
+			prepareErr = evalErr
+
+		case decision.Decision.Outcome != model.DeniedDecisionOutcome:
+			_, prepareErr = sources.Contracts.PreparePointCheckoutForConfirmation(
+				ctx,
+				preparation,
+				contractuc.PointContractReviewInput{
+					Checkout: input.Commitment.Checkout, Subject: input.Commitment.Subject, DecisionID: decision.Decision.ID,
+				},
+				input.ActivationRevision,
+				input.CommandID,
+			)
+		}
+
+		// During an external read another confirmer can finish the exact
+		// command. Re-read the commit even when preparation or evaluation
+		// failed; never discard an already committed claim on that basis.
 		progress, claim, err = uc.readPointConfirmation(ctx, read, input)
 		if err != nil {
 			return PointConfirmationOutput{}, err
 		}
 
 		if claim == nil {
+			if progress.Outcome == model.DeniedDecisionOutcome {
+				return PointConfirmationOutput{Outcome: progress.Outcome}, nil
+			}
+
 			if prepareErr != nil {
 				return PointConfirmationOutput{}, prepareErr
 			}
@@ -166,6 +177,7 @@ func matchesPointConfirmationReplay(
 		found.BuyerSubjectID == input.Commitment.Subject &&
 		found.ContractID == progress.ContractID &&
 		found.DecisionID == progress.DecisionID &&
+		!found.ClaimedAt.IsZero() &&
 		found.Destination.IsValid() &&
 		found.Destination.ID == progress.SettlementDestination.ID &&
 		found.Destination.Version == progress.SettlementDestination.Version &&

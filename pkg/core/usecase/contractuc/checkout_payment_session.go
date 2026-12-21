@@ -530,6 +530,8 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 	contractRow model.Contract,
 	attempt model.PaymentAttempt,
 ) (model.Contract, model.PaymentAttempt, CheckoutPaymentOutput, error) {
+	const op = "contractuc.UseCase.ensureCheckoutPaymentSession"
+
 	// Local preparation alone cannot authorize a Point payment. Existing
 	// financial work stays on its recovery path; before new dispatch, read the
 	// historical confirmation from the committed checkout.
@@ -648,6 +650,18 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 	sessionSubmittedConcurrently := false
 	err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			// A Point command cannot reserve new provider work using stale
+			// contract state or a deadline checked before waiting on a lock.
+			var lockedPointContract model.Contract
+			if contractRow.PointCheckoutSessionID != nil {
+				contractQ := uc.contract.Tx(tx)
+				var lockErr error
+				lockedPointContract, lockErr = contractQ.LockByID(ctx, contractRow.ID)
+				if lockErr != nil {
+					return lockErr
+				}
+			}
+
 			paymentAttemptQ := uc.paymentAttempt.Tx(tx)
 			locked, lockErr := paymentAttemptQ.LockByID(ctx, attempt.ID)
 			if lockErr != nil {
@@ -661,6 +675,21 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 				sessionSubmittedConcurrently = true
 
 				return nil
+			}
+
+			if contractRow.PointCheckoutSessionID != nil {
+				now = uc.clock.Now().UTC()
+				if !lockedPointContract.AllowsCheckoutPaymentInitiationAt(now) {
+					if !lockedPointContract.Status.AllowsCustomerPaymentContinuation() {
+						return contractStateCannotAcceptCheckoutPaymentSessionError(lockedPointContract.Status)
+					}
+
+					return checkoutPaymentSessionExpiredError(fmt.Errorf(
+						"%s: Point payment deadline passed at %s",
+						op,
+						lockedPointContract.EffectivePaymentDeadline().UTC(),
+					))
+				}
 			}
 
 			if !locked.CanReserveFinancialSessionCreate() {

@@ -111,7 +111,16 @@ func (uc *UseCase) recordMerchantEntitlement(
 			return err
 		}
 
-		if !contractStatusAllowed(contractRow.Status, allowedStatuses) {
+		// A Point replay can have observed payment_pending just before the
+		// concurrent confirmer committed the original recognition. Only an
+		// already-bound active contract can take that replay path; never
+		// dispatch an additional entitlement request here.
+		pointActivationWon := contractRow.PointCheckoutSessionID != nil &&
+			contractRow.Status == model.ActiveContractStatus &&
+			contractStatusAllowed(model.PaymentPendingContractStatus, allowedStatuses) &&
+			contractHasFinancialRecognition(contractRow)
+
+		if !pointActivationWon && !contractStatusAllowed(contractRow.Status, allowedStatuses) {
 			return cerr.Conflict(
 				fmt.Errorf("%s: contract status does not allow merchant entitlement recording", op),
 				map[string]any{"contract_id": contractID, "status": contractRow.Status},

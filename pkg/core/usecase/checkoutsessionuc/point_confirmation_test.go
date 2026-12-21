@@ -27,6 +27,7 @@ func TestPointConfirmationReplayRejectsDifferentIntent(t *testing.T) {
 		CommandID: uuid.New(), ActivationRevision: 2, BuyerSubjectID: model.ExternalSubjectID{1},
 		Source:     model.PointCheckoutSource{SessionID: model.CheckoutSessionID{2}, EvaluationGeneration: 1},
 		ContractID: model.ContractID{3}, DecisionID: model.DecisionID{4},
+		ClaimedAt: time.Unix(2, 0).UTC(),
 		Destination: model.SettlementDestinationReference{
 			ID: model.ExternalSettlementDestinationID{5}, Version: 2, ObservedAt: time.Unix(1, 0).UTC(),
 		},
@@ -49,6 +50,9 @@ func TestPointConfirmationReplayRejectsDifferentIntent(t *testing.T) {
 	newPublication := input
 	newPublication.ActivationRevision++
 	require.False(t, matchesPointConfirmationReplay(claim, newPublication, progress))
+	missingClaimAt := claim
+	missingClaimAt.ClaimedAt = time.Time{}
+	require.False(t, matchesPointConfirmationReplay(missingClaimAt, input, progress))
 	retargeted := progress
 	retargeted.SettlementDestination.Version++
 	require.False(t, matchesPointConfirmationReplay(claim, input, retargeted))
