@@ -100,6 +100,7 @@ func (uc *UseCase) recordMerchantEntitlement(
 		merchant    model.MerchantProfile
 		first       model.Installment
 		selected    checkout.Policy
+		destination *model.SettlementDestinationReference
 	)
 
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
@@ -122,7 +123,10 @@ func (uc *UseCase) recordMerchantEntitlement(
 		}
 
 		if contractRow.PointCheckoutSessionID != nil {
-			return pointCheckoutFinancialAdmissionUnavailable()
+			destination, err = uc.pointEntitlementDestination(ctx, conn, contractRow)
+			if err != nil {
+				return err
+			}
 		}
 
 		decisionQ := uc.decision.Conn(conn)
@@ -253,6 +257,7 @@ func (uc *UseCase) recordMerchantEntitlement(
 		MerchantPayableAmountMinor:        merchantPayableMinor,
 		CollectedCashPaymentIntentID:      collectedCashPaymentIntentID,
 		MerchantTransactionFeeAmountMinor: merchantFeeMinor,
+		SettlementDestination:             destination,
 	})
 	if err != nil {
 		return merchantEntitlementRecord{}, err

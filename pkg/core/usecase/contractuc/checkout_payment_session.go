@@ -530,12 +530,20 @@ func (uc *UseCase) ensureCheckoutPaymentSession(
 	contractRow model.Contract,
 	attempt model.PaymentAttempt,
 ) (model.Contract, model.PaymentAttempt, CheckoutPaymentOutput, error) {
-	// Internal point preparation is not authorization to start a financial
-	// operation. Previously dispatched attempts keep the existing recovery path.
+	// Local preparation alone cannot authorize a Point payment. Existing
+	// financial work stays on its recovery path; before new dispatch, read the
+	// historical confirmation from the committed checkout.
 	if contractRow.PointCheckoutSessionID != nil &&
 		(attempt.FinancialSessionCreateAttemptCount == 0 ||
 			strings.TrimSpace(optionalStringValue(attempt.FinancialCollectionObligationID)) == "") {
-		return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, pointCheckoutFinancialAdmissionUnavailable()
+		err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			_, claimErr := uc.pointEntitlementDestination(ctx, conn, contractRow)
+
+			return claimErr
+		})
+		if err != nil {
+			return model.Contract{}, model.PaymentAttempt{}, CheckoutPaymentOutput{}, err
+		}
 	}
 
 	attempt, err := uc.ensureActiveCheckoutPaymentAttempt(ctx, contractRow, attempt)

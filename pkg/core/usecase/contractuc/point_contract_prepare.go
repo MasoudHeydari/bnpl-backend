@@ -29,6 +29,15 @@ func (uc *UseCase) PreparePointCheckoutContract(
 	sources PointContractPreparationSources,
 	input PointContractReviewInput,
 ) (CreateContractOutput, error) {
+	return uc.preparePointCheckoutContract(ctx, sources, input, nil)
+}
+
+func (uc *UseCase) preparePointCheckoutContract(
+	ctx context.Context,
+	sources PointContractPreparationSources,
+	input PointContractReviewInput,
+	confirm func(context.Context, repo.Tx, CreateContractOutput) error,
+) (CreateContractOutput, error) {
 	const op = "contractuc.UseCase.PreparePointCheckoutContract"
 
 	if sources.Settlement == nil || sources.ReadSettlementDestination == nil {
@@ -70,6 +79,12 @@ func (uc *UseCase) PreparePointCheckoutContract(
 			)
 			if err != nil {
 				return err
+			}
+
+			if confirm != nil {
+				if err := confirm(ctx, tx, prepared); err != nil {
+					return err
+				}
 			}
 
 			result = prepared
@@ -284,8 +299,8 @@ func (uc *UseCase) replayPreparedPointContract(
 	return result, nil
 }
 
-// Point preparation has no public confirmation saga yet. A local pending row
-// or a frozen quote must never serve as an admission to Financial Core.
+// A local pending row or frozen quote is not admission to Financial Core.
+// Point financial work requires a separately committed confirmation claim.
 func pointCheckoutFinancialAdmissionUnavailable() error {
 	const op = "contractuc.pointCheckoutFinancialAdmissionUnavailable"
 
