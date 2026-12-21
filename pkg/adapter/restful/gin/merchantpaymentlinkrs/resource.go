@@ -1,6 +1,8 @@
 package merchantpaymentlinkrs
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/middleware"
@@ -9,11 +11,16 @@ import (
 )
 
 type resource struct {
-	paymentLink *merchantpaymentlinkuc.UseCase
+	paymentLink    *merchantpaymentlinkuc.UseCase
+	issuePointLink func(context.Context, merchantpaymentlinkuc.IssuePointLinkInput) (merchantpaymentlinkuc.IssuePointLinkOutput, error)
 }
 
 // RegisterOptions configures merchant payment-link route registration.
-type RegisterOptions struct{}
+type RegisterOptions struct {
+	// IssuePointLink is the separately wired outlet-free publication path.
+	// An absent callback never falls back to writing an Outlet-based link.
+	IssuePointLink func(context.Context, merchantpaymentlinkuc.IssuePointLinkInput) (merchantpaymentlinkuc.IssuePointLinkOutput, error)
+}
 
 // RegisterMerchant attaches merchant payment-link lifecycle routes to router.
 //
@@ -21,13 +28,13 @@ type RegisterOptions struct{}
 func RegisterMerchant(
 	router *gin.RouterGroup,
 	paymentLink *merchantpaymentlinkuc.UseCase,
-	_ RegisterOptions,
+	opts RegisterOptions,
 ) {
 	if paymentLink == nil {
 		return
 	}
 
-	rs := &resource{paymentLink: paymentLink}
+	rs := &resource{paymentLink: paymentLink, issuePointLink: opts.IssuePointLink}
 	authMW := middleware.AuthContext()
 	requireRead := authMW.RequireAny(permission.MerchantPaymentLinksReadMerchant)
 	requireManage := authMW.RequireAny(permission.MerchantPaymentLinksManageMerchant)

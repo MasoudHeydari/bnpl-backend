@@ -21,7 +21,7 @@ import (
 
 type resolvePublicResponse struct {
 	ExternalMerchantID  model.ExternalMerchantID        `json:"external_merchant_id" format:"uuid"`
-	ExternalOutletID    model.ExternalOutletID          `json:"external_outlet_id" format:"uuid"`
+	ExternalOutletID    *model.ExternalOutletID         `json:"external_outlet_id,omitempty" format:"uuid"`
 	MerchantDisplayName string                          `json:"merchant_display_name"`
 	OutletDisplayName   string                          `json:"outlet_display_name,omitempty"`
 	PurchaseChannel     model.PurchaseChannel           `json:"purchase_channel" enums:"payment_link"`
@@ -118,9 +118,14 @@ func singleHeaderValue(c *gin.Context, name string) string {
 }
 
 func toResolvePublicResponse(output merchantpaymentlinkuc.ResolvePublicOutput) resolvePublicResponse {
+	var outlet *model.ExternalOutletID
+	if !output.ExternalOutletID.IsZero() {
+		outlet = &output.ExternalOutletID
+	}
+
 	return resolvePublicResponse{
 		ExternalMerchantID:  output.ExternalMerchantID,
-		ExternalOutletID:    output.ExternalOutletID,
+		ExternalOutletID:    outlet,
 		MerchantDisplayName: output.MerchantDisplayName,
 		OutletDisplayName:   output.OutletDisplayName,
 		PurchaseChannel:     output.PurchaseChannel,

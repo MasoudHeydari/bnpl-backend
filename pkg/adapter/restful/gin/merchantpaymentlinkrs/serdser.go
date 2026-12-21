@@ -22,7 +22,9 @@ const cacheControlNoStore = "no-store"
 const maxGraceSeconds = int64(math.MaxInt64 / int64(time.Second))
 
 type createRequest struct {
-	ExternalOutletID model.ExternalOutletID `json:"external_outlet_id" binding:"required" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	ExternalOutletID           *model.ExternalOutletID          `json:"external_outlet_id,omitempty" swaggertype:"string" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	PointID                    *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	ExpectedActivationRevision *int64                           `json:"expected_activation_revision,omitempty" minimum:"1" example:"1"`
 }
 
 type rotateRequest struct {
@@ -45,17 +47,19 @@ type linkResponse struct {
 }
 
 type createResponse struct {
-	LinkID             model.MerchantPaymentLinkID     `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	RootLinkID         model.MerchantPaymentLinkID     `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
-	ExternalMerchantID model.ExternalMerchantID        `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	ExternalOutletID   model.ExternalOutletID          `json:"external_outlet_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
-	PurchaseChannel    model.PurchaseChannel           `json:"purchase_channel" example:"payment_link"`
-	Version            int64                           `json:"version" example:"1"`
-	Status             model.MerchantPaymentLinkStatus `json:"status" example:"active"`
-	PublicToken        string                          `json:"public_token" example:"mpl_example"`
-	ValidFrom          time.Time                       `json:"valid_from" example:"2026-08-09T12:00:00Z"`
-	ExpiresAt          time.Time                       `json:"token_replayable_until" example:"2026-08-10T12:00:00Z"`
-	Replayed           bool                            `json:"replayed" example:"false"`
+	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
+	ActivationRevision int64                            `json:"activation_revision,omitempty" minimum:"1" example:"1"`
+	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	RootLinkID         model.MerchantPaymentLinkID      `json:"root_link_id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`
+	ExternalMerchantID model.ExternalMerchantID         `json:"external_merchant_id" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	ExternalOutletID   *model.ExternalOutletID          `json:"external_outlet_id,omitempty" swaggertype:"string" example:"8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c" format:"uuid"`
+	PurchaseChannel    model.PurchaseChannel            `json:"purchase_channel" example:"payment_link"`
+	Version            int64                            `json:"version" example:"1"`
+	Status             model.MerchantPaymentLinkStatus  `json:"status" example:"active"`
+	PublicToken        string                           `json:"public_token" example:"mpl_example"`
+	ValidFrom          time.Time                        `json:"valid_from" example:"2026-08-09T12:00:00Z"`
+	ExpiresAt          time.Time                        `json:"token_replayable_until" example:"2026-08-10T12:00:00Z"`
+	Replayed           bool                             `json:"replayed" example:"false"`
 }
 
 type retiringLinkResponse struct {
@@ -158,28 +162,78 @@ func toLinkResponse(view merchantpaymentlinkuc.LinkView) linkResponse {
 	}
 }
 
-func toCreateInput(c *gin.Context) (merchantpaymentlinkuc.CreateInput, bool) {
+type createInputs struct {
+	outlet merchantpaymentlinkuc.CreateInput
+	point  *merchantpaymentlinkuc.IssuePointLinkInput
+}
+
+func toCreateInput(c *gin.Context) (createInputs, bool) {
+	const op = "merchantpaymentlinkrs.toCreateInput"
+
 	workspace, ok := authenticatedWorkspace(c)
 	if !ok {
-		return merchantpaymentlinkuc.CreateInput{}, false
+		return createInputs{}, false
 	}
 
 	key, ok := idempotencyKey(c)
 	if !ok {
-		return merchantpaymentlinkuc.CreateInput{}, false
+		return createInputs{}, false
 	}
 
 	var req createRequest
 	if !serdser.Bind(c, &req, binding.JSON) {
-		return merchantpaymentlinkuc.CreateInput{}, false
+		return createInputs{}, false
 	}
 
-	return merchantpaymentlinkuc.CreateInput{
-		ExternalMerchantID: workspace.MerchantID,
-		OutletScope:        workspace.Scope,
-		ExternalOutletID:   req.ExternalOutletID,
-		IdempotencyKey:     key,
-	}, true
+	if req.PointID == nil {
+		if req.ExpectedActivationRevision != nil {
+			serdser.SerValidationErr(c, "point_id", "validation.required")
+			return createInputs{}, false
+		}
+
+		if req.ExternalOutletID == nil || req.ExternalOutletID.IsZero() {
+			serdser.SerValidationErr(c, "external_outlet_id", "validation.required")
+			return createInputs{}, false
+		}
+
+		return createInputs{outlet: merchantpaymentlinkuc.CreateInput{
+			ExternalMerchantID: workspace.MerchantID,
+			OutletScope:        workspace.Scope,
+			ExternalOutletID:   *req.ExternalOutletID,
+			IdempotencyKey:     key,
+		}}, true
+	}
+
+	if len(c.Request.Header.Values(header.IdempotencyKey)) != 1 {
+		serdser.SerValidationErr(c, header.IdempotencyKey, "validation.request_payload_invalid")
+		return createInputs{}, false
+	}
+
+	if req.ExternalOutletID != nil || req.PointID.IsZero() {
+		serdser.SerValidationErr(c, "point_id", "validation.request_payload_invalid")
+		return createInputs{}, false
+	}
+
+	if req.ExpectedActivationRevision == nil || *req.ExpectedActivationRevision <= 0 {
+		serdser.SerValidationErr(c, "expected_activation_revision", "validation.request_payload_invalid")
+		return createInputs{}, false
+	}
+
+	auth, ok := permission.FromContext(c.Request.Context())
+	if !ok || auth.SubjectID.IsZero() {
+		serdser.SerErr(c, cerr.Unauthorized(fmt.Errorf("%s: authenticated merchant actor is required", op)))
+		return createInputs{}, false
+	}
+
+	if !workspace.Scope.IsAllOutlets() || auth.TenantID.IsZero() || auth.ContextID.IsZero() ||
+		!auth.HasAnyPermission(permission.MerchantPaymentLinksManageMerchant) {
+		serdser.SerErr(c, cerr.Forbidden(fmt.Errorf("%s: authorized merchant-wide workspace is required", op)))
+		return createInputs{}, false
+	}
+
+	return createInputs{point: &merchantpaymentlinkuc.IssuePointLinkInput{
+		Auth: auth, PointID: *req.PointID, ExpectedActivationRevision: *req.ExpectedActivationRevision, IdempotencyKey: key,
+	}}, true
 }
 
 func toRotateInput(c *gin.Context) (merchantpaymentlinkuc.RotateInput, bool) {

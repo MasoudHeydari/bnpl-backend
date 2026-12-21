@@ -52,7 +52,17 @@ func (uc *UseCase) ResolvePublic(
 	ctx context.Context,
 	input ResolvePublicInput,
 ) (ResolvePublicOutput, error) {
-	const op = "merchantpaymentlinkuc.UseCase.ResolvePublic"
+	return uc.ResolvePublicIncludingPoint(ctx, input, nil)
+}
+
+// ResolvePublicIncludingPoint resolves either a legacy outlet or explicit
+// Point publication using the same single client and token rate limit.
+func (uc *UseCase) ResolvePublicIncludingPoint(
+	ctx context.Context,
+	input ResolvePublicInput,
+	readPoint func(context.Context, repo.Conn, string, time.Time) (model.PublishedMerchantPointPaymentLink, error),
+) (ResolvePublicOutput, error) {
+	const op = "merchantpaymentlinkuc.UseCase.ResolvePublicIncludingPoint"
 
 	if err := uc.enforceResolveClientRateLimit(ctx, input.TrustedClientKey); err != nil {
 		return ResolvePublicOutput{}, err
@@ -60,7 +70,22 @@ func (uc *UseCase) ResolvePublic(
 
 	link, err := uc.loadUsableLink(ctx, input.PublicToken, op)
 	if err != nil {
-		return ResolvePublicOutput{}, err
+		if readPoint == nil || !cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			return ResolvePublicOutput{}, err
+		}
+
+		point, err := uc.resolvePublishedPointAfterClientLimit(ctx, input.PublicToken, readPoint)
+		if err != nil {
+			return ResolvePublicOutput{}, err
+		}
+
+		return ResolvePublicOutput{
+			ExternalMerchantID:  point.Publication.Scope.ExternalMerchantID,
+			MerchantDisplayName: point.MerchantDisplayName,
+			PurchaseChannel:     model.PaymentLinkPurchaseChannel,
+			LinkStatus:          point.Publication.Link.Status,
+			ValidUntil:          point.Publication.Link.ValidUntil,
+		}, nil
 	}
 
 	if err := uc.enforceResolveTokenRateLimit(ctx, input.PublicToken); err != nil {

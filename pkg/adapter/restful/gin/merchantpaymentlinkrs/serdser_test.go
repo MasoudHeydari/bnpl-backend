@@ -35,8 +35,8 @@ func TestMerchantIssuanceDecodersKeepWorkspaceScope(t *testing.T) {
 	c.Request.Header.Set("Idempotency-Key", "request")
 	create, ok := toCreateInput(c)
 	require.True(t, ok)
-	require.Equal(t, workspace.MerchantID, create.ExternalMerchantID)
-	require.Equal(t, workspace.Scope, create.OutletScope)
+	require.Equal(t, workspace.MerchantID, create.outlet.ExternalMerchantID)
+	require.Equal(t, workspace.Scope, create.outlet.OutletScope)
 
 	c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"grace_period_seconds":0}`))
 	c.Request = c.Request.WithContext(permission.WithMerchantWorkspace(c.Request.Context(), workspace))

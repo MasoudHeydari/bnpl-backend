@@ -3862,15 +3862,24 @@ definitions:
     type: object
   merchantpaymentlinkrs.CreateRequestSchema:
     properties:
+      expected_activation_revision:
+        example: 1
+        minimum: 1
+        type: integer
       external_outlet_id:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
         format: uuid
         type: string
-    required:
-    - external_outlet_id
+      point_id:
+        format: uuid
+        type: string
     type: object
   merchantpaymentlinkrs.CreateResponseSchema:
     properties:
+      activation_revision:
+        example: 1
+        minimum: 1
+        type: integer
       external_merchant_id:
         example: 8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c
         format: uuid
@@ -3881,6 +3890,9 @@ definitions:
         type: string
       id:
         example: 7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b
+        format: uuid
+        type: string
+      point_id:
         format: uuid
         type: string
       public_token:
@@ -5111,16 +5123,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
-    - pending_readiness
     - active
     - suspended
     - terminated
+    - pending_readiness
     type: string
     x-enum-varnames:
-    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
+    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -29484,13 +29496,13 @@ paths:
       consumes:
       - application/json
       description: |-
-        Creates an active payment link bound to an authorized outlet presence for the authenticated merchant.
-        x-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).
+        Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.
+        Merchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope and full checkout readiness.
         Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.
-        Idempotent per merchant and Idempotency-Key within the replay window; current outlet authorization applies to replay.
+        Idempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.
       parameters:
-      - description: Stable authenticated subject identifier issued by Identity Service
-          (merchant_profiles.external_merchant_id)
+      - description: Authenticated Identity Service actor UUID; merchant ownership
+          comes from the trusted workspace
         format: uuid
         in: header
         name: x-auth-subject-id
@@ -29532,7 +29544,7 @@ paths:
         in: header
         name: X-Correlation-Id
         type: string
-      - description: Outlet + presence binding
+      - description: 'Exactly one binding: external_outlet_id, or point_id and expected_activation_revision'
         in: body
         name: body
         required: true
@@ -32194,7 +32206,8 @@ paths:
       consumes:
       - application/json
       description: JWT customer confirms the selected evaluation generation without
-        OTP. Reconfirmation returns the updated Offer and no payment continuation.
+        OTP. Point checkout requests also require a stable Idempotency-Key. Reconfirmation
+        returns the updated Offer and no payment continuation.
       parameters:
       - description: Public payment-link token
         in: path
@@ -32241,6 +32254,10 @@ paths:
       - description: Optional; reused when present otherwise generated. Always returned.
         in: header
         name: X-Correlation-Id
+        type: string
+      - description: Required for Point checkout; reuse on retry
+        in: header
+        name: Idempotency-Key
         type: string
       - description: Confirm payload
         in: body
@@ -32622,7 +32639,8 @@ paths:
       consumes:
       - application/json
       description: New commitments recheck the exact source link; authorized previous
-        operations retain recovery.
+        operations retain recovery. Point checkout requests also require a stable
+        Idempotency-Key.
       parameters:
       - description: Checkout session public token (cs_...)
         in: path
@@ -32635,6 +32653,10 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/paymentlinkrs.confirmRequest'
+      - description: Required for Point checkout; reuse on retry
+        in: header
+        name: Idempotency-Key
+        type: string
       - description: Authenticated Identity Service subject UUID
         format: uuid
         in: header

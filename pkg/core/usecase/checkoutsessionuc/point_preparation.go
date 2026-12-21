@@ -32,11 +32,13 @@ func (uc *UseCase) PreparePointCheckout(
 		return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid point checkout input", op), nil)
 	}
 
-	return uc.preparePointCheckout(
+	result, _, err := uc.preparePointCheckout(
 		ctx,
 		repo.PointCheckoutPreparation{Scope: scope, LinkID: link, CustomerID: customer, CommandID: command, AmountMinor: amount, Currency: currency},
 		nil,
 	)
+
+	return result, err
 }
 
 // PointCheckoutFromLinkInput contains the exact bearer link and a subject
@@ -67,9 +69,11 @@ func (uc *UseCase) PreparePointCheckoutFromLink(
 		return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid point checkout input", op))
 	}
 
-	return uc.preparePointCheckoutWithBuyer(ctx, input.Subject, repo.PointCheckoutPreparation{
+	result, _, err := uc.preparePointCheckoutWithBuyer(ctx, input.Subject, repo.PointCheckoutPreparation{
 		SourceLinkToken: input.LinkToken, CommandID: input.CommandID, AmountMinor: input.AmountMinor, Currency: input.Currency,
 	})
+
+	return result, err
 }
 
 // PreparePublishedPointCheckoutFromLink verifies a public Point token and
@@ -81,29 +85,39 @@ func (uc *UseCase) PreparePublishedPointCheckoutFromLink(
 	input PointCheckoutFromLinkInput,
 	readPublication func(context.Context, string) (model.PublishedMerchantPointPaymentLink, error),
 ) (model.PointCheckoutSource, error) {
+	result, _, err := uc.preparePublishedPointCheckoutFromLink(ctx, input, readPublication)
+
+	return result, err
+}
+
+func (uc *UseCase) preparePublishedPointCheckoutFromLink(
+	ctx context.Context,
+	input PointCheckoutFromLinkInput,
+	readPublication func(context.Context, string) (model.PublishedMerchantPointPaymentLink, error),
+) (model.PointCheckoutSource, model.CheckoutSessionToken, error) {
 	const op = "checkoutsessionuc.UseCase.PreparePublishedPointCheckoutFromLink"
 
 	if err := merchantpaymentlink.ValidatePublicTokenFormat(input.LinkToken); err != nil {
-		return model.PointCheckoutSource{}, cerr.ResourceNotFound(fmt.Errorf("%s: point link not found", op))
+		return model.PointCheckoutSource{}, "", cerr.ResourceNotFound(fmt.Errorf("%s: point link not found", op))
 	}
 
 	if input.Subject.IsZero() || input.CommandID == uuid.Nil || input.AmountMinor == 0 ||
 		input.AmountMinor > math.MaxInt64 || !input.Currency.IsValid() {
-		return model.PointCheckoutSource{}, cerr.InvalidArgument(fmt.Errorf("%s: invalid point checkout input", op))
+		return model.PointCheckoutSource{}, "", cerr.InvalidArgument(fmt.Errorf("%s: invalid point checkout input", op))
 	}
 
 	if readPublication == nil {
-		return model.PointCheckoutSource{}, cerr.ServiceUnavailable(fmt.Errorf("%s: public point checkout is not configured", op))
+		return model.PointCheckoutSource{}, "", cerr.ServiceUnavailable(fmt.Errorf("%s: public point checkout is not configured", op))
 	}
 
 	link, err := readPublication(ctx, input.LinkToken)
 	if err != nil {
-		return model.PointCheckoutSource{}, err
+		return model.PointCheckoutSource{}, "", err
 	}
 
 	if link.ActivationRevision <= 0 || link.Link.ID.IsZero() || link.Scope.MerchantProfileID.IsZero() ||
 		link.Scope.ExternalMerchantID.IsZero() || link.Scope.AcceptancePointID.IsZero() {
-		return model.PointCheckoutSource{}, cerr.ResourceNotFound(fmt.Errorf("%s: point publication is invalid", op))
+		return model.PointCheckoutSource{}, "", cerr.ResourceNotFound(fmt.Errorf("%s: point publication is invalid", op))
 	}
 
 	return uc.preparePointCheckoutWithBuyer(ctx, input.Subject, repo.PointCheckoutPreparation{
@@ -116,10 +130,10 @@ func (uc *UseCase) preparePointCheckoutWithBuyer(
 	ctx context.Context,
 	subject model.ExternalSubjectID,
 	input repo.PointCheckoutPreparation,
-) (model.PointCheckoutSource, error) {
+) (model.PointCheckoutSource, model.CheckoutSessionToken, error) {
 	resolved, err := uc.resolvePaymentLinkCustomer(ctx, subject)
 	if err != nil {
-		return model.PointCheckoutSource{}, err
+		return model.PointCheckoutSource{}, "", err
 	}
 
 	return uc.preparePointCheckout(
@@ -159,17 +173,17 @@ func (uc *UseCase) preparePointCheckout(
 	ctx context.Context,
 	input repo.PointCheckoutPreparation,
 	resolveBuyer func(context.Context, repo.Tx) (model.CustomerID, error),
-) (model.PointCheckoutSource, error) {
+) (model.PointCheckoutSource, model.CheckoutSessionToken, error) {
 	const op = "checkoutsessionuc.UseCase.preparePointCheckout"
 
 	token, err := model.GenerateCheckoutSessionToken(uc.random)
 	if err != nil {
-		return model.PointCheckoutSource{}, fmt.Errorf("%s: generate checkout token: %w", op, err)
+		return model.PointCheckoutSource{}, "", fmt.Errorf("%s: generate checkout token: %w", op, err)
 	}
 
 	returnURL := uc.checkoutURLs.Checkout(token)
 	if returnURL == "" {
-		return model.PointCheckoutSource{}, cerr.InternalError(fmt.Errorf("%s: checkout public origin is not configured", op))
+		return model.PointCheckoutSource{}, "", cerr.InternalError(fmt.Errorf("%s: checkout public origin is not configured", op))
 	}
 
 	var result model.PointCheckoutSource
@@ -212,8 +226,8 @@ func (uc *UseCase) preparePointCheckout(
 		},
 	)
 	if err != nil {
-		return model.PointCheckoutSource{}, fmt.Errorf("%s: %w", op, err)
+		return model.PointCheckoutSource{}, "", fmt.Errorf("%s: %w", op, err)
 	}
 
-	return result, nil
+	return result, token, nil
 }

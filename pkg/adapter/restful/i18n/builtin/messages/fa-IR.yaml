@@ -332,6 +332,7 @@ error.payment_link_grace_period_too_long: "بازه مهلت از حداکثر �
 error.payment_link_not_found: "لینک پرداخت یافت نشد."
 error.payment_link_ownership_mismatch: "لینک پرداخت متعلق به پذیرنده احراز هویت‌شده نیست."
 error.payment_link_create_not_allowed: "ایجاد لینک پرداخت برای این حضور مجاز نیست."
+error.point_payment_link_checkout_not_ready: "صدور لینک پرداخت برای این نقطهٔ پذیرش هنوز آماده نیست."
 error.merchant_is_not_active_for_payment_link: "برای ایجاد لینک پرداخت، پذیرنده باید فعال باشد."
 error.merchant_outlet_is_not_active_for_payment_link: "برای ایجاد لینک پرداخت، شعبه باید فعال باشد."
 error.payment_link_idempotency_conflict: "این کلید ایدمپوتنسی قبلاً برای درخواست دیگری استفاده شده است."

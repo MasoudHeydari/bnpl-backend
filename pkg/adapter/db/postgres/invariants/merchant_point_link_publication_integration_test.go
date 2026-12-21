@@ -262,7 +262,7 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, publication, readPublication)
 
-	preparation := verifyPublishedPointCheckoutPreparation(t, f, publication, shadowID)
+	preparation := verifyPublishedPointCheckoutPreparation(t, f, publication, shadowID, token)
 	financialConfirmation := verifyPointFinancialConfirmation(
 		t,
 		f,
@@ -384,14 +384,16 @@ func verifyPublishedPointCheckoutPreparation(
 	f *securityFixture,
 	publication model.PublishedMerchantPointPaymentLink,
 	shadowID model.MerchantPaymentLinkID,
+	linkToken string,
 ) repo.PointCheckoutPreparation {
 	t.Helper()
 
 	customer := model.CustomerID(uuid.New())
+	subject := model.ExternalSubjectID(uuid.New())
 	_, err := f.admin.Exec(f.ctx, `
 		WITH owner AS (INSERT INTO bnpl.credit_owners(national_code) VALUES ('7149036318') RETURNING id)
 		INSERT INTO bnpl.customer_profiles(id,external_subject_id,external_customer_id,credit_owner_id,jurisdiction,status)
-		SELECT $1,$2,$3,id,'IR','active' FROM owner`, customer, uuid.New(), uuid.New())
+		SELECT $1,$2,$3,id,'IR','active' FROM owner`, customer, subject, uuid.New())
 	require.NoError(t, err)
 	token, err := model.GenerateCheckoutSessionToken(rand.Reader)
 	require.NoError(t, err)
@@ -427,6 +429,36 @@ func verifyPublishedPointCheckoutPreparation(
 	replayed, err := prepare(input)
 	require.NoError(t, err)
 	require.Equal(t, created, replayed)
+
+	reader := checkoutsessionrp.New()
+	owned := repo.PublishedPointBuyerSessionQuery{SessionToken: token, Subject: subject, LinkToken: linkToken, At: now}
+	readSession := func(in repo.PublishedPointBuyerSessionQuery) (repo.PublishedPointBuyerSession, error) {
+		var session repo.PublishedPointBuyerSession
+		err := f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			var err error
+			session, err = reader.ReadPublishedPointBuyerSession(ctx, conn, in)
+
+			return err
+		})
+
+		return session, err
+	}
+	read, err := readSession(owned)
+	require.NoError(t, err)
+	require.Equal(t, created, read.Source)
+	require.Equal(t, publication.ActivationRevision, read.ActivationRevision)
+	require.True(t, read.SourceUsable)
+	require.False(t, read.FinancialClaim)
+
+	wrongBuyer := owned
+	wrongBuyer.Subject = model.ExternalSubjectID(uuid.New())
+	_, err = readSession(wrongBuyer)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	wrongLink := owned
+	wrongLink.LinkToken = uuid.NewString()
+	_, err = readSession(wrongLink)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 
 	for _, change := range []func(*repo.PointCheckoutPreparation){
 		func(in *repo.PointCheckoutPreparation) { in.PublishedActivationRevision = 0 },

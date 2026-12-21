@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/restful/gin/serdser"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
@@ -52,7 +53,12 @@ func (rs *resource) ResolvePublic(c *gin.Context) {
 		return
 	}
 
-	output, err := rs.paymentLink.ResolvePublic(c.Request.Context(), input)
+	resolve := rs.resolvePointAware
+	if resolve == nil {
+		resolve = rs.paymentLink.ResolvePublic
+	}
+
+	output, err := resolve(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
 		return
@@ -130,16 +136,17 @@ func (rs *resource) CreateCheckoutSession(c *gin.Context) {
 	}
 
 	link, err := rs.paymentLink.LoadUsableByPublicToken(c.Request.Context(), c.Param("token"))
-	if err != nil {
-		serdser.SerErr(c, err)
-		return
+	var output checkoutsessionuc.CreateFromPaymentLinkOutput
+	if err == nil {
+		input.Link = link
+		output, err = rs.checkoutSession.CreateFromPaymentLink(c.Request.Context(), input)
+	} else if rs.pointCheckout != nil && cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		output, err = rs.createPointCheckout(c, input)
 	}
 
-	input.Link = link
-
-	output, err := rs.checkoutSession.CreateFromPaymentLink(c.Request.Context(), input)
 	if err != nil {
 		serdser.SerErr(c, err)
+
 		return
 	}
 
@@ -195,6 +202,10 @@ func (rs *resource) CreateCheckoutSession(c *gin.Context) {
 //	@Security		PermissionAuth
 //	@Router			/api/v1/payment/links/{token}/checkout/sessions/{session_token} [get]
 func (rs *resource) GetCheckoutSession(c *gin.Context) {
+	if rs.tryGetPointCheckout(c) {
+		return
+	}
+
 	input, ok := toGetCheckoutSessionInput(c, rs)
 	if !ok {
 		return
@@ -263,6 +274,10 @@ func (rs *resource) GetCheckoutSession(c *gin.Context) {
 //	@Security		PermissionAuth
 //	@Router			/api/v1/payment/links/{token}/checkout/sessions/{session_token}/selection [put]
 func (rs *resource) SelectSelection(c *gin.Context) {
+	if rs.trySelectPointCheckout(c) {
+		return
+	}
+
 	input, ok := toSelectSelectionInput(c, rs)
 	if !ok {
 		return
@@ -286,7 +301,7 @@ func (rs *resource) SelectSelection(c *gin.Context) {
 // Confirm handles POST .../checkout/sessions/{session_token}/confirm.
 //
 //	@Summary		Confirm payment-link checkout
-//	@Description	JWT customer confirms the selected evaluation generation without OTP. Reconfirmation returns the updated Offer and no payment continuation.
+//	@Description	JWT customer confirms the selected evaluation generation without OTP. Point checkout requests also require a stable Idempotency-Key. Reconfirmation returns the updated Offer and no payment continuation.
 //	@Tags			Payment Links
 //	@Accept			json
 //	@Produce		json
@@ -299,6 +314,7 @@ func (rs *resource) SelectSelection(c *gin.Context) {
 //	@Param			X-Trace-Id				header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Request-Id			header		string					false	"Optional; reused when present otherwise generated. Always returned."
 //	@Param			X-Correlation-Id		header		string					false	"Optional; reused when present otherwise generated. Always returned."
+//	@Param			Idempotency-Key		header	string	false	"Required for Point checkout; reuse on retry"
 //	@Param			body					body		confirmRequest			true	"Confirm payload"
 //	@Success		200						{object}	ConfirmSuccessSchema	"Checkout confirmed"
 //	@Failure		400						{object}	serdser.ErrorResponse
@@ -331,6 +347,10 @@ func (rs *resource) SelectSelection(c *gin.Context) {
 //	@Security		PermissionAuth
 //	@Router			/api/v1/payment/links/{token}/checkout/sessions/{session_token}/confirm [post]
 func (rs *resource) Confirm(c *gin.Context) {
+	if rs.tryConfirmPointCheckout(c) {
+		return
+	}
+
 	input, ok := toConfirmInput(c, rs)
 	if !ok {
 		return

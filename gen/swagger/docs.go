@@ -33094,7 +33094,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates an active payment link bound to an authorized outlet presence for the authenticated merchant.\nx-auth-subject-id is the stable Identity Service subject ID (merchant_profiles.external_merchant_id).\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; current outlet authorization applies to replay.",
+                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope and full checkout readiness.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.",
                 "consumes": [
                     "application/json"
                 ],
@@ -33109,7 +33109,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "format": "uuid",
-                        "description": "Stable authenticated subject identifier issued by Identity Service (merchant_profiles.external_merchant_id)",
+                        "description": "Authenticated Identity Service actor UUID; merchant ownership comes from the trusted workspace",
                         "name": "x-auth-subject-id",
                         "in": "header",
                         "required": true
@@ -33164,7 +33164,7 @@ const docTemplate = `{
                         "in": "header"
                     },
                     {
-                        "description": "Outlet + presence binding",
+                        "description": "Exactly one binding: external_outlet_id, or point_id and expected_activation_revision",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -36438,7 +36438,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "New commitments recheck the exact source link; authorized previous operations retain recovery.",
+                "description": "New commitments recheck the exact source link; authorized previous operations retain recovery. Point checkout requests also require a stable Idempotency-Key.",
                 "consumes": [
                     "application/json"
                 ],
@@ -36465,6 +36465,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/paymentlinkrs.confirmRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Required for Point checkout; reuse on retry",
+                        "name": "Idempotency-Key",
+                        "in": "header"
                     },
                     {
                         "type": "string",
@@ -37409,7 +37415,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "JWT customer confirms the selected evaluation generation without OTP. Reconfirmation returns the updated Offer and no payment continuation.",
+                "description": "JWT customer confirms the selected evaluation generation without OTP. Point checkout requests also require a stable Idempotency-Key. Reconfirmation returns the updated Offer and no payment continuation.",
                 "consumes": [
                     "application/json"
                 ],
@@ -37483,6 +37489,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Optional; reused when present otherwise generated. Always returned.",
                         "name": "X-Correlation-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Required for Point checkout; reuse on retry",
+                        "name": "Idempotency-Key",
                         "in": "header"
                     },
                     {
@@ -44563,20 +44575,31 @@ const docTemplate = `{
         },
         "merchantpaymentlinkrs.CreateRequestSchema": {
             "type": "object",
-            "required": [
-                "external_outlet_id"
-            ],
             "properties": {
+                "expected_activation_revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 1
+                },
                 "external_outlet_id": {
                     "type": "string",
                     "format": "uuid",
                     "example": "8e1a2b3c-4d5e-4f6a-8b7c-9d0e1f2a3b4c"
+                },
+                "point_id": {
+                    "type": "string",
+                    "format": "uuid"
                 }
             }
         },
         "merchantpaymentlinkrs.CreateResponseSchema": {
             "type": "object",
             "properties": {
+                "activation_revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 1
+                },
                 "external_merchant_id": {
                     "type": "string",
                     "format": "uuid",
@@ -44591,6 +44614,10 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid",
                     "example": "7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b"
+                },
+                "point_id": {
+                    "type": "string",
+                    "format": "uuid"
                 },
                 "public_token": {
                     "type": "string",
@@ -46359,16 +46386,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
-                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated"
+                "terminated",
+                "pending_readiness"
             ],
             "x-enum-varnames": [
-                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus",
+                "PendingReadinessAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {

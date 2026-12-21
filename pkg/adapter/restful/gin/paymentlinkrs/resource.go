@@ -28,12 +28,17 @@ type paymentLinkCheckout interface {
 }
 
 type resource struct {
-	paymentLink     paymentLinks
-	checkoutSession paymentLinkCheckout
+	paymentLink       paymentLinks
+	checkoutSession   paymentLinkCheckout
+	pointCheckout     PointBuyerCheckout
+	resolvePointAware func(context.Context, merchantpaymentlinkuc.ResolvePublicInput) (merchantpaymentlinkuc.ResolvePublicOutput, error)
 }
 
 // RegisterOptions configures payment-link customer route registration.
-type RegisterOptions struct{}
+type RegisterOptions struct {
+	PointCheckout     PointBuyerCheckout
+	ResolvePointAware func(context.Context, merchantpaymentlinkuc.ResolvePublicInput) (merchantpaymentlinkuc.ResolvePublicOutput, error)
+}
 
 // RegisterPublic attaches the unauthenticated payment-link resolve route.
 //
@@ -41,13 +46,18 @@ type RegisterOptions struct{}
 func RegisterPublic(
 	router *gin.RouterGroup,
 	paymentLink *merchantpaymentlinkuc.UseCase,
-	_ RegisterOptions,
+	opts RegisterOptions,
 ) {
 	if paymentLink == nil {
 		return
 	}
 
-	rs := &resource{paymentLink: paymentLink}
+	resolve := opts.ResolvePointAware
+	if resolve == nil {
+		resolve = paymentLink.ResolvePublic
+	}
+
+	rs := &resource{paymentLink: paymentLink, resolvePointAware: resolve}
 	links := router.Group("/payment/links", middleware.PaymentLinkHardening())
 	links.GET("/:token", rs.ResolvePublic)
 }
@@ -59,7 +69,7 @@ func RegisterCustomer(
 	router *gin.RouterGroup,
 	paymentLink *merchantpaymentlinkuc.UseCase,
 	checkoutSession *checkoutsessionuc.UseCase,
-	_ RegisterOptions,
+	opts RegisterOptions,
 ) {
 	if paymentLink == nil || checkoutSession == nil {
 		return
@@ -68,6 +78,7 @@ func RegisterCustomer(
 	rs := &resource{
 		paymentLink:     paymentLink,
 		checkoutSession: checkoutSession,
+		pointCheckout:   opts.PointCheckout,
 	}
 	authMW := middleware.AuthContext()
 	requireRead := authMW.RequireAny(permission.CheckoutSessionsReadSelf)

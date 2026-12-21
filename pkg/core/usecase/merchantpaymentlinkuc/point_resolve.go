@@ -36,13 +36,22 @@ func (uc *UseCase) ResolvePublishedPoint(
 		return PublishedPointResolution{}, err
 	}
 
-	if err := merchantpaymentlink.ValidatePublicTokenFormat(input.PublicToken); err != nil {
+	return uc.resolvePublishedPointAfterClientLimit(ctx, input.PublicToken, readPublication)
+}
+
+func (uc *UseCase) resolvePublishedPointAfterClientLimit(
+	ctx context.Context,
+	publicToken string,
+	readPublication func(context.Context, repo.Conn, string, time.Time) (model.PublishedMerchantPointPaymentLink, error),
+) (PublishedPointResolution, error) {
+	const op = "merchantpaymentlinkuc.UseCase.resolvePublishedPointAfterClientLimit"
+	if err := merchantpaymentlink.ValidatePublicTokenFormat(publicToken); err != nil {
 		return PublishedPointResolution{}, linkNotFoundError(fmt.Errorf("%s: link token is invalid", op))
 	}
 
 	var out PublishedPointResolution
 	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-		published, err := readPublication(ctx, conn, input.PublicToken, uc.clock.Now().UTC())
+		published, err := readPublication(ctx, conn, publicToken, uc.clock.Now().UTC())
 		if err != nil {
 			return err
 		}
@@ -53,7 +62,8 @@ func (uc *UseCase) ResolvePublishedPoint(
 			return linkNotUsableError(fmt.Errorf("%s: point publication has invalid attribution", op))
 		}
 
-		profile, err := uc.merchantProfile.Conn(conn).GetByID(ctx, scope.MerchantProfileID)
+		profileQ := uc.merchantProfile.Conn(conn)
+		profile, err := profileQ.GetByID(ctx, scope.MerchantProfileID)
 		if err != nil {
 			return err
 		}
@@ -71,7 +81,7 @@ func (uc *UseCase) ResolvePublishedPoint(
 		return PublishedPointResolution{}, fmt.Errorf("%s: resolve point publication: %w", op, err)
 	}
 
-	if err := uc.enforceResolveTokenRateLimit(ctx, input.PublicToken); err != nil {
+	if err := uc.enforceResolveTokenRateLimit(ctx, publicToken); err != nil {
 		return PublishedPointResolution{}, err
 	}
 

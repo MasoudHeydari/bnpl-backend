@@ -77,12 +77,13 @@ func (rs *resource) SelectContinuation(c *gin.Context) {
 // ConfirmContinuation accepts terms or recovers an already-owned checkout.
 //
 //	@Summary		Confirm or recover an existing Payment Link checkout
-//	@Description	New commitments recheck the exact source link; authorized previous operations retain recovery.
+//	@Description	New commitments recheck the exact source link; authorized previous operations retain recovery. Point checkout requests also require a stable Idempotency-Key.
 //	@Tags		Payment Links
 //	@Accept		json
 //	@Produce		json
 //	@Param		session_token	path	string		true	"Checkout session public token (cs_...)"
 //	@Param		body		body	confirmRequest	true	"Current offer generation"
+//	@Param		Idempotency-Key	header	string	false	"Required for Point checkout; reuse on retry"
 //	@Param		x-auth-subject-id	header	string	true	"Authenticated Identity Service subject UUID"	format(uuid)
 //	@Param		x-auth-tenant-id	header	string	true	"Authenticated tenant UUID"	format(uuid)
 //	@Param		x-auth-context-id	header	string	true	"Authenticated business-context UUID"	format(uuid)
