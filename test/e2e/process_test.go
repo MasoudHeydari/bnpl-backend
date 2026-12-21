@@ -683,6 +683,7 @@ var mutableE2ETables = []string{
 	"business_partner_memberships",
 	"business_partners",
 	"checkout_point_decision_sources",
+	"point_checkout_financial_confirmations",
 	"checkout_decision_allocations",
 	"checkout_sessions",
 	"collections_case_events",

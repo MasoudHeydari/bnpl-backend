@@ -263,6 +263,14 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	require.Equal(t, publication, readPublication)
 
 	preparation := verifyPublishedPointCheckoutPreparation(t, f, publication, shadowID)
+	financialConfirmation := verifyPointFinancialConfirmation(
+		t,
+		f,
+		preparation,
+		proof,
+		shadowID,
+		withTx,
+	)
 	_, err = read(shadowToken, now)
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 	_, err = read(token, now.Add(-time.Microsecond))
@@ -336,6 +344,7 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	}
 
 	transition(model.SuspendedAcceptancePointStatus)
+	verifySuspendedPointFinancialConfirmation(t, financialConfirmation, withTx)
 	err = withTx(func(ctx context.Context, tx repo.Tx) error {
 		q := checkoutsessionrp.New().Tx(tx).(repo.CheckoutSessionPointTxQueryer)
 		_, err := q.PreparePointCheckout(ctx, preparation)

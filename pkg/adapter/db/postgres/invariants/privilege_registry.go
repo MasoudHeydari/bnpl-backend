@@ -33,6 +33,11 @@ func PrivilegeRegistry() []TablePrivilegePolicy {
 const PrivilegeMigration = "000_schema.sql"
 
 var privileges = []TablePrivilegePolicy{
+	{
+		Schema: "bnpl", Table: "point_checkout_financial_confirmations", Migration: PrivilegeMigration,
+		Description: "Append-only scoped financial confirmation, with no mutable operation or provider state.",
+		Operations:  []Operation{SelectOperation, InsertOperation},
+	},
 	{Schema: "bnpl", Table: "checkout_point_decision_sources", Migration: PrivilegeMigration,
 		Description: "Immutable checkout point, link version, plan and exact accepted agreements.",
 		Operations:  []Operation{SelectOperation, InsertOperation}},
@@ -349,9 +354,9 @@ var privileges = []TablePrivilegePolicy{
 }
 
 // PrivilegeMigrationSHA256 fingerprints the reviewed baseline privilege grants.
-const PrivilegeMigrationSHA256 = "sha256:67ab8038f1b9d8139d359cf1bf47b8e359b8d13382a4bcd0c6539ef50840bed7"
+const PrivilegeMigrationSHA256 = "sha256:2d6b770f7b5011dc2b9a6275584df1b4bf5fdcbb31681af96f97db9af6c1fcf3"
 
 const PermissionHistoryMigration = "000_schema.sql"
 
 // PermissionHistoryMigrationSHA256 pins the canonical baseline and grant definitions.
-const PermissionHistoryMigrationSHA256 = "sha256:67ab8038f1b9d8139d359cf1bf47b8e359b8d13382a4bcd0c6539ef50840bed7"
+const PermissionHistoryMigrationSHA256 = "sha256:2d6b770f7b5011dc2b9a6275584df1b4bf5fdcbb31681af96f97db9af6c1fcf3"

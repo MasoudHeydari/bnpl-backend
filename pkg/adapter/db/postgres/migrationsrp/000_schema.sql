@@ -4479,6 +4479,115 @@ CREATE TRIGGER guard_contract_point_decision_source
 BEFORE INSERT OR UPDATE ON contracts
 FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_point_decision_source ();
 
+-- A durable, independent authorization to start one financial checkout.
+-- Recording it does not change legacy confirmation attempts or dispatch work.
+CREATE TABLE point_checkout_financial_confirmations (
+    checkout_session_id uuid PRIMARY KEY REFERENCES checkout_sessions (id),
+    customer_id uuid NOT NULL REFERENCES customer_profiles (id),
+    evaluation_generation integer NOT NULL CHECK (evaluation_generation > 0),
+    merchant_profile_id uuid NOT NULL REFERENCES merchant_profiles (id),
+    acceptance_point_id uuid NOT NULL,
+    payment_link_id uuid NOT NULL,
+    buyer_subject_id uuid NOT NULL CHECK (buyer_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    activation_revision bigint NOT NULL CHECK (activation_revision > 0),
+    decision_id uuid NOT NULL,
+    contract_id uuid NOT NULL UNIQUE,
+    destination_id uuid NOT NULL CHECK (destination_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    destination_version bigint NOT NULL CHECK (destination_version > 0),
+    destination_observed_at timestamptz NOT NULL CHECK (isfinite(destination_observed_at)
+        AND destination_observed_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
+    command_id uuid NOT NULL UNIQUE CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    claimed_at timestamptz NOT NULL CHECK (isfinite(claimed_at)),
+    CONSTRAINT fk_point_financial_confirmation_decision FOREIGN KEY (decision_id, checkout_session_id, evaluation_generation)
+        REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation),
+    CONSTRAINT fk_point_financial_confirmation_contract FOREIGN KEY (contract_id, checkout_session_id, decision_id)
+        REFERENCES contracts (id, point_checkout_session_id, decision_id),
+    CONSTRAINT fk_point_financial_confirmation_link FOREIGN KEY (payment_link_id, merchant_profile_id, acceptance_point_id)
+        REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id),
+    CONSTRAINT fk_point_financial_confirmation_activation FOREIGN KEY (acceptance_point_id, activation_revision)
+        REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision)
+);
+
+CREATE FUNCTION bnpl.guard_point_checkout_financial_confirmation () RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        RAISE EXCEPTION 'point checkout financial confirmation is immutable'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_point_checkout_financial_confirmation';
+    END IF;
+
+    -- Match the checkout writer's session -> merchant -> link lock order.
+    -- The Merchant fence serializes activation, suspension and scoped revoke.
+    PERFORM 1 FROM bnpl.checkout_sessions s WHERE s.id = NEW.checkout_session_id
+        AND s.merchant_profile_id = NEW.merchant_profile_id AND s.customer_id = NEW.customer_id FOR NO KEY UPDATE;
+    PERFORM 1 FROM bnpl.merchant_profiles p WHERE p.id = NEW.merchant_profile_id FOR NO KEY UPDATE;
+    PERFORM 1 FROM bnpl.merchant_payment_links l WHERE l.id = NEW.payment_link_id
+        AND l.merchant_profile_id = NEW.merchant_profile_id AND l.merchant_acceptance_point_id = NEW.acceptance_point_id FOR NO KEY UPDATE;
+    PERFORM 1 FROM bnpl.contracts c WHERE c.id = NEW.contract_id
+        AND c.point_checkout_session_id = NEW.checkout_session_id AND c.customer_id = NEW.customer_id FOR NO KEY UPDATE;
+    NEW.claimed_at := clock_timestamp();
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM bnpl.checkout_sessions s
+        JOIN bnpl.customer_profiles buyer ON buyer.id = s.customer_id
+        JOIN bnpl.merchant_payment_links l ON l.id = s.merchant_payment_link_id
+        JOIN bnpl.checkout_point_decision_sources source ON source.decision_id = s.decision_id
+        JOIN bnpl.checkout_decision_allocations allocation ON allocation.decision_id = source.decision_id
+        JOIN bnpl.decisions d ON d.id = source.decision_id
+        JOIN bnpl.contracts c ON c.id = s.contract_id
+        JOIN LATERAL (
+            SELECT e.revision, e.to_status, e.activation_evidence, e.occurred_at
+            FROM bnpl.merchant_acceptance_point_lifecycle e
+            WHERE e.acceptance_point_id = NEW.acceptance_point_id AND e.merchant_profile_id = NEW.merchant_profile_id
+            ORDER BY e.revision DESC LIMIT 1
+        ) latest ON latest.to_status = 'active' AND latest.revision = NEW.activation_revision
+        WHERE s.id = NEW.checkout_session_id AND s.customer_id = NEW.customer_id
+            AND s.evaluation_generation = NEW.evaluation_generation
+            AND s.merchant_profile_id = NEW.merchant_profile_id AND s.merchant_acceptance_point_id = NEW.acceptance_point_id
+            AND s.merchant_outlet_id IS NULL AND s.purchase_channel = 'payment_link' AND s.origin = 'internal'
+            AND s.idempotency_key ~ '^point-publication-preparation:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+            AND s.status = 'unavailable' AND s.confirmation_attempt_id IS NULL
+            AND s.expires_at > NEW.claimed_at
+            AND s.decision_id = NEW.decision_id AND s.contract_id = NEW.contract_id
+            AND s.settlement_destination_id = NEW.destination_id
+            AND s.settlement_destination_version = NEW.destination_version
+            AND s.settlement_destination_observed_at = NEW.destination_observed_at
+            AND NEW.destination_observed_at <= NEW.claimed_at
+            AND buyer.external_subject_id = NEW.buyer_subject_id AND buyer.status = 'active'
+            AND l.id = NEW.payment_link_id AND l.point_activation_revision = NEW.activation_revision
+            AND l.merchant_profile_id = NEW.merchant_profile_id AND l.merchant_acceptance_point_id = NEW.acceptance_point_id
+            AND l.valid_from >= latest.occurred_at AND l.valid_from <= NEW.claimed_at
+            AND (l.status = 'active' OR (l.status = 'retiring' AND l.valid_until > NEW.claimed_at))
+            AND source.checkout_session_id = s.id AND source.evaluation_generation = s.evaluation_generation
+            AND source.customer_id = buyer.id AND source.merchant_profile_id = s.merchant_profile_id
+            AND source.acceptance_point_id = s.merchant_acceptance_point_id AND source.payment_link_version_id = l.id
+            AND source.financing_plan_version_id::text = latest.activation_evidence->>'plan_version_id'
+            AND source.master_consent_command_id::text = latest.activation_evidence->>'master_consent_command_id'
+            AND source.annex_consent_command_id::text = latest.activation_evidence->>'annex_consent_command_id'
+            AND NEW.destination_id::text = latest.activation_evidence #>> '{settlement_destination,ID}'
+            AND NEW.destination_version::text = latest.activation_evidence #>> '{settlement_destination,Version}'
+            AND allocation.expires_at > NEW.claimed_at AND allocation.approved_financed_amount_minor > 0
+            AND d.type = 'contract_approval' AND d.target_type = 'checkout_key' AND d.outcome IN ('approved', 'conditional')
+            AND (d.expires_at IS NULL OR d.expires_at > NEW.claimed_at)
+            AND c.status = 'payment_pending' AND c.expires_at > NEW.claimed_at
+            AND c.point_checkout_session_id = s.id AND c.customer_id = buyer.id
+            AND c.merchant_profile_id = s.merchant_profile_id AND c.decision_id = source.decision_id
+            AND c.financial_invoice_id IS NULL AND c.financial_merchant_entitlement_id IS NULL
+            AND c.financial_payment_intent_id IS NULL
+    ) THEN
+        RAISE EXCEPTION 'point checkout financial confirmation requires the exact live published commitment'
+            USING ERRCODE = '23514', CONSTRAINT = 'guard_point_checkout_financial_confirmation';
+    END IF;
+
+    RETURN NEW;
+END;
+$body$;
+
+CREATE TRIGGER guard_point_checkout_financial_confirmation
+BEFORE INSERT OR UPDATE OR DELETE ON point_checkout_financial_confirmations
+FOR EACH ROW EXECUTE FUNCTION bnpl.guard_point_checkout_financial_confirmation ();
+
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_payment_link
     ON checkout_sessions (merchant_payment_link_id)
 WHERE
@@ -6669,6 +6778,8 @@ GRANT SELECT, INSERT ON bnpl.payment_attempt_items TO bnpl;
 GRANT SELECT, INSERT ON bnpl.payment_attempt_payers TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.checkout_point_decision_sources TO bnpl;
+GRANT SELECT, INSERT ON bnpl.point_checkout_financial_confirmations TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_point_checkout_financial_confirmation () TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_point_decision_source (), bnpl.guard_contract_point_decision_source (), bnpl.guard_checkout_point_settlement_destination () TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.checkout_decision_allocations TO bnpl;

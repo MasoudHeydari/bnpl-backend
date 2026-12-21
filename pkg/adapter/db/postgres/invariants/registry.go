@@ -7,9 +7,17 @@ const Migration = "000_schema.sql"
 const policyRevisionTrigger = "bump_managed_policy_assignment_revision"
 
 // MigrationSHA256 fingerprints the reviewed baseline schema SQL.
-const MigrationSHA256 = "sha256:67ab8038f1b9d8139d359cf1bf47b8e359b8d13382a4bcd0c6539ef50840bed7"
+const MigrationSHA256 = "sha256:2d6b770f7b5011dc2b9a6275584df1b4bf5fdcbb31681af96f97db9af6c1fcf3"
 
 var managed = []Invariant{
+	{
+		Name: "guard_point_checkout_financial_confirmation", Description: "Append-only financial confirmation requires the exact live published commitment.",
+		Owner: "Checkout", Schema: "bnpl", Table: "point_checkout_financial_confirmations",
+		Trigger: "guard_point_checkout_financial_confirmation", Function: "guard_point_checkout_financial_confirmation", Migration: Migration,
+		Code: "pkg/adapter/db/postgres/checkoutsessionrp", EnabledState: "O", TriggerType: 31,
+		FunctionSHA256: "c0430c3934f746f7f3c26b36571609b678b1b3a9d433a1ba872e5ded33125960",
+		Guidance:       "Restore the reviewed live publication, exact attribution and immutable confirmation guard.",
+	},
 	{
 		Name: "merchant_acceptance_point_lifecycle", Description: "Point activation binds the exact consent, eligibility, policies and provider observations; lifecycle history is immutable.",
 		Owner: "MerchantParticipation", Schema: "bnpl", Table: "merchant_acceptance_point_lifecycle",
