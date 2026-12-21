@@ -29,7 +29,7 @@ func developmentOnlyMerchantOnboardingPath(path string) bool {
 		"/api/v1/merchant/onboarding-draft/seal", "/api/v1/admin/merchant/onboarding-points/bind",
 		"/api/v1/admin/merchant/onboarding-points/eligibility", "/api/v1/admin/agreements/merchant-master/{id}/activate",
 		"/api/v1/admin/agreements/merchant-master/issue", "/api/v1/merchant/master-agreements",
-		"/api/v1/merchant/master-agreements/{id}/accept":
+		"/api/v1/merchant/master-agreements/{id}/accept", "/api/v1/merchant/onboarding/status":
 		return true
 
 	default:
@@ -785,6 +785,12 @@ func protectedRoutePermissions() []protectedRoutePermission {
 			GinPath:     "/api/v1/admin/agreements",
 			SwaggerPath: "/api/v1/admin/agreements",
 			Permission:  permission.AgreementsReadAny,
+		},
+		{
+			Method:      http.MethodGet,
+			GinPath:     "/api/v1/merchant/onboarding/status",
+			SwaggerPath: "/api/v1/merchant/onboarding/status",
+			Permission:  permission.MerchantParticipationsReadMerchant,
 		},
 		{
 			Method:      http.MethodPost,
