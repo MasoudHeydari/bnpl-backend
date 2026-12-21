@@ -157,3 +157,25 @@ docker logs -f --tail 0 bnpl-envoy 2>/dev/null |
   jq -R 'def decode: . as $raw | try fromjson catch $raw;
          fromjson? | .request_body |= decode | .response_body |= decode'
 ```
+
+### Dvers OIDC on the HTTPS Gateway
+
+The default configuration still returns 404 on the public listener for
+`/oidc/*`. When the operator of the intended environment confirms that
+`dvers.ir` is its issuer authority and that the HTTPS certificate covers it,
+set `GATEWAY_DVERS_OIDC_ENABLED=true` in that gateway's environment file and
+render with the matching Local or Hamravesh Makefile. This is a render-time
+setting, not an entrypoint variable.
+
+The opt-in serves only the existing Dvers path/method allowlist on the exact
+`dvers.ir` authority. It preserves the path and query and forwards to that
+environment's existing `identity_service` cluster. It neither exposes nor
+forwards traffic to port 8081, and leaves the pilot and other authorities
+unchanged. The Dvers virtual host disables raw URL and body capture; keep
+Envoy runtime logging at `info` or higher severity for login traffic.
+
+Before publishing, confirm that Discovery returns 200, that its exact
+`issuer` and `authorization_endpoint` point to this environment, and that the
+frontend's existing client and callback are registered. Verify from the
+frontend runtime and browser without disabling TLS validation. Leave the
+option off until those prerequisites are confirmed.
