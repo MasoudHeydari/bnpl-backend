@@ -1,0 +1,264 @@
+//go:build development && integration
+
+package invariants
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/agreementrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/model"
+	"github.com/parstis/bnpl-backend/pkg/core/repo"
+)
+
+func TestPointActivationPersistsExactApprovedEvidence(t *testing.T) {
+	f := newSecurityFixture(t)
+	f.init(t)
+	require.NoError(t, VerifyRuntime(f.ctx, f.runtime))
+
+	owner := insertAcceptancePointProfile(t, f)
+	masterID := insertPointActivationMaster(t, f, owner)
+	testPointAnnexIssuanceEvidence(t, f, owner, masterID)
+
+	var (
+		pointID       model.MerchantAcceptancePointID
+		planVersionID model.FinancingPlanVersionID
+		signer        model.SubjectID
+		master, annex model.PointOfferAgreementFreeze
+		masterConsent uuid.UUID
+		annexConsent  uuid.UUID
+	)
+	err := f.runtime.Pool.QueryRow(f.ctx, `
+		SELECT an.acceptance_point_id, (an.terms_snapshot #>> '{merchant_terms,0,plan_version_id}')::uuid,
+			mc.actor_subject_id,
+			m.id, m.template_id, m.template_version, m.document_sha256, mc.command_id,
+			an.id, an.template_id, an.template_version, an.document_sha256, ac.command_id
+		FROM agreements m
+		JOIN merchant_onboarding_consents mc ON mc.agreement_id = m.id
+		JOIN agreements an ON an.master_agreement_id = m.id AND an.status = 'active'
+		JOIN merchant_onboarding_consents ac ON ac.agreement_id = an.id AND ac.actor_subject_id = mc.actor_subject_id
+		WHERE m.id = $1 AND m.status = 'active'`, masterID,
+	).Scan(
+		&pointID, &planVersionID, &signer,
+		&master.ID, &master.TemplateID, &master.TemplateVersion, &master.DocumentSHA256, &masterConsent,
+		&annex.ID, &annex.TemplateID, &annex.TemplateVersion, &annex.DocumentSHA256, &annexConsent,
+	)
+	require.NoError(t, err)
+
+	policiesAt := time.Now().UTC().Truncate(time.Microsecond)
+	commission := insertActivationPointPolicy(t, f, pointID, "merchant_commission", policiesAt)
+	settlement := insertActivationPointPolicy(t, f, pointID, "merchant_settlement", policiesAt)
+	siblingID := insertAgreementScopePoint(t, f, owner)
+	scope := model.MerchantPointPaymentLinkScope{
+		AcceptancePointID: pointID, MerchantProfileID: owner.ID, ExternalMerchantID: owner.ExternalMerchantID,
+	}
+	store := merchantacceptancepointrp.New()
+	withTx := func(run func(context.Context, repo.Tx) error) error {
+		return f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, run)
+		})
+	}
+
+	var expected model.PointActivationEvidence
+	err = withTx(func(ctx context.Context, tx repo.Tx) error {
+		pointsQ := store.Tx(tx)
+		point, err := pointsQ.GetByID(ctx, owner.ID, pointID)
+		if err != nil {
+			return err
+		}
+
+		at := time.Now().UTC().Truncate(time.Microsecond)
+		channel := point.SalesChannel
+		channel.ReferenceVersion = "merchant-live-channel-revision"
+		channel.ObservedAt = at
+		expected = model.PointActivationEvidence{
+			Master: master, Annex: annex,
+			MasterConsentCommandID: masterConsent, AnnexConsentCommandID: annexConsent,
+			PlanVersionID: planVersionID, ApprovalRevision: 1, MerchantReferenceVersion: 3, MerchantObservedAt: at,
+			Channel: channel, CommissionPolicy: commission, SettlementPolicy: settlement,
+			SettlementDestination: model.SettlementDestinationReference{
+				ID: model.ExternalSettlementDestinationID(uuid.New()), Version: 2, ObservedAt: at,
+			},
+		}
+		event, err := point.NewActivation(expected, signer, uuid.New(), at)
+		if err != nil {
+			return err
+		}
+
+		return pointsQ.RecordTransition(ctx, event)
+	})
+	require.NoError(t, err, "runtime must append the first active event with exact real fixture rows")
+
+	var (
+		persisted    model.PointActivationEvidence
+		active       model.MerchantAcceptancePoint
+		sibling      model.MerchantAcceptancePoint
+		freshProfile model.MerchantProfile
+	)
+	err = withTx(func(ctx context.Context, tx repo.Tx) error {
+		var err error
+		persisted, err = store.ReadCurrentActivation(ctx, tx, scope)
+		if err != nil {
+			return err
+		}
+
+		pointsQ := store.Tx(tx)
+		active, err = pointsQ.GetByID(ctx, owner.ID, pointID)
+		if err != nil {
+			return err
+		}
+
+		sibling, err = pointsQ.GetByID(ctx, owner.ID, siblingID)
+		if err != nil {
+			return err
+		}
+
+		profilesQ := merchantprofilerp.New().Tx(tx)
+		freshProfile, err = profilesQ.GetByID(ctx, owner.ID)
+		return err
+	})
+	require.NoError(t, err)
+	require.Equal(t, expected, persisted)
+	require.Equal(t, model.ActiveAcceptancePointStatus, active.Status)
+	require.EqualValues(t, 1, active.LifecycleRevision)
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, sibling.Status)
+	require.Equal(t, model.PendingReviewMerchantStatus, freshProfile.Status)
+	require.Empty(t, freshProfile.Currencies)
+
+	var baseStatus model.MerchantAcceptancePointStatus
+	err = f.runtime.Pool.QueryRow(f.ctx, "SELECT status FROM merchant_acceptance_points WHERE id = $1", pointID).Scan(&baseStatus)
+	require.NoError(t, err)
+	require.Equal(t, model.PendingReadinessAcceptancePointStatus, baseStatus, "the initial binding is never overwritten")
+
+	wrongMerchant := scope
+	wrongMerchant.ExternalMerchantID = model.ExternalMerchantID(uuid.New())
+	err = withTx(func(ctx context.Context, tx repo.Tx) error {
+		_, err := store.ReadCurrentActivation(ctx, tx, wrongMerchant)
+		return err
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	_, err = f.admin.Exec(
+		f.ctx,
+		"UPDATE bnpl.merchant_acceptance_point_lifecycle SET activation_evidence = '{}' WHERE acceptance_point_id = $1",
+		pointID,
+	)
+	requireConstraint(t, err, "23514", "guard_merchant_acceptance_point_lifecycle")
+
+	suspend, err := active.NewTransition(model.SuspendedAcceptancePointStatus, signer, uuid.New(), time.Now().UTC())
+	require.NoError(t, err)
+	err = withTx(func(ctx context.Context, tx repo.Tx) error {
+		pointsQ := store.Tx(tx)
+		return pointsQ.RecordTransition(ctx, suspend)
+	})
+	require.NoError(t, err)
+
+	err = withTx(func(ctx context.Context, tx repo.Tx) error {
+		_, err := store.ReadCurrentActivation(ctx, tx, scope)
+		return err
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	var preserved int
+	err = f.runtime.Pool.QueryRow(f.ctx, `
+		SELECT count(*) FROM merchant_acceptance_point_lifecycle
+		WHERE acceptance_point_id = $1 AND to_status = 'active' AND activation_evidence IS NOT NULL`, pointID,
+	).Scan(&preserved)
+	require.NoError(t, err)
+	require.Equal(t, 1, preserved, "suspension does not remove historical activation evidence")
+}
+
+func insertPointActivationMaster(t *testing.T, f *securityFixture, owner model.MerchantProfile) model.AgreementID {
+	t.Helper()
+
+	draftID := insertMasterIssuanceDraft(t, f, owner, true)
+	templateID := insertOnboardingAgreementTemplate(t, f, model.MerchantMasterAgreementType)
+	transactionTime := time.Now().UTC().Truncate(time.Microsecond)
+	command := uuid.New()
+	params := repo.CreateAgreementParams{
+		AgreementType: model.MerchantMasterAgreementType, TemplateID: templateID, TemplateVersion: 1,
+		PartyType: model.MerchantAgreementPartyType, MerchantProfileID: &owner.ID, Status: model.DraftAgreementStatus,
+		GuaranteedLimitCurrency: model.IRRCurrency, RequiredAcceptanceCount: 1,
+		GenerationCommandID: &command, GenerationFingerprint: strings.Repeat("a", 64),
+		PartySnapshot: individualMasterIssuanceParty(t, owner), TermsSnapshot: masterIssuanceTerms(t, draftID, 2),
+		CreatedBy: model.SubjectID(uuid.New()), CreatedAt: transactionTime,
+	}
+	var id model.AgreementID
+	err := f.runtime.Conn(f.ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			agreementsQ := agreementrp.New().Tx(tx)
+			reserved, err := agreementsQ.Create(ctx, params)
+			if err != nil {
+				return err
+			}
+
+			id = reserved.ID
+			_, err = agreementsQ.UpdateDocument(ctx, repo.UpdateAgreementDocumentParams{
+				ID: id, DocumentStorageKey: "agreements/" + id.String() + "/issued.pdf",
+				DocumentSHA256: strings.Repeat("a", 64), DocumentContentType: "application/pdf", UpdatedAt: transactionTime,
+			})
+			if err != nil {
+				return err
+			}
+
+			_, err = agreementsQ.UpdateStatus(ctx, id, model.PendingAcceptanceAgreementStatus, nil, transactionTime)
+			return err
+		})
+	})
+	require.NoError(t, err)
+
+	_, err = f.runtime.Pool.Exec(f.ctx, `
+		INSERT INTO merchant_onboarding_consents (command_id, agreement_id, merchant_profile_id, template_id,
+			template_version, document_sha256, actor_subject_id, actor_tenant_id, actor_context_id, acknowledged_at)
+		SELECT gen_random_uuid(), id, merchant_profile_id, template_id, template_version, document_sha256,
+			(party_snapshot #>> '{counterparty,merchant_legal,subject_id}')::uuid, gen_random_uuid(), gen_random_uuid(), now()
+		FROM agreements WHERE id = $1`, id)
+	require.NoError(t, err)
+
+	return id
+}
+
+func insertActivationPointPolicy(
+	t *testing.T,
+	f *securityFixture,
+	point model.MerchantAcceptancePointID,
+	family string,
+	at time.Time,
+) model.AgreementPolicyRef {
+	t.Helper()
+
+	id := uuid.New()
+	_, err := f.runtime.Exec(
+		f.ctx,
+		`WITH p AS (
+			INSERT INTO bnpl.policies (id,family,code,name,created_by,created_at)
+			VALUES ($1,$2,'activation_fixture','Point activation fixture',$3,$4) RETURNING id,family
+		), v AS (
+			INSERT INTO bnpl.policy_versions
+				(id,policy_id,version,revision,schema_version,evaluator_version,configuration,
+				 created_by,created_at,updated_by,updated_at,published_by,published_at)
+			SELECT gen_random_uuid(),p.id,1,1,1,'v1','{}'::jsonb,$3,$4,$3,$4,$3,$4 FROM p RETURNING id,policy_id
+		)
+		INSERT INTO bnpl.policy_assignments
+			(managed_version_id,policy_family,policy_id,policy_version,subject_type,subject_id,
+			 valid_from,created_by,created_at,updated_at)
+		SELECT v.id,p.family,v.policy_id::text,'1','merchant_acceptance_point',$5,$4,$3::uuid::text,$4,$4
+		FROM v JOIN p ON p.id=v.policy_id`,
+		id,
+		family,
+		uuid.New(),
+		at,
+		point.String(),
+	)
+	require.NoError(t, err)
+
+	return model.AgreementPolicyRef{ID: id.String(), Version: "1"}
+}
