@@ -16,7 +16,7 @@ import (
 //
 //	@Summary		Create merchant payment link
 //	@Description	Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.
-//	@Description	Merchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope and full checkout readiness.
+//	@Description	Merchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope. A Point link is preview_only and cannot authorize financial confirmation.
 //	@Description	Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.
 //	@Description	Idempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.
 //	@Tags			Merchant Payment Links
@@ -121,7 +121,7 @@ func (rs *resource) createPoint(c *gin.Context, input merchantpaymentlinkuc.Issu
 	link := output.Publication.Link
 	sendCreatedLink(c, createResponse{
 		LinkID: link.ID, RootLinkID: link.RootLinkID,
-		ExternalMerchantID: output.Publication.Scope.ExternalMerchantID, PointID: &point,
+		ExternalMerchantID: output.Publication.Scope.ExternalMerchantID, PointID: &point, PreviewOnly: true,
 		ActivationRevision: output.Publication.ActivationRevision, PurchaseChannel: model.PaymentLinkPurchaseChannel,
 		Version: link.Version, Status: link.Status, PublicToken: output.PublicToken,
 		ValidFrom: output.Publication.ValidFrom, ExpiresAt: output.TokenReplayableUntil, Replayed: output.Replayed,

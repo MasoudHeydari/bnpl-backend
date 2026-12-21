@@ -70,7 +70,8 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 	}
 
 	out := GetPaymentLinkSessionOutput{Session: stored.Session, CreditOptions: []CreditOption{}}
-	out.NewCommitmentAllowed = stored.Session.Status == model.OpenCheckoutSessionStatus
+	sourceOpen := stored.Session.Status == model.OpenCheckoutSessionStatus
+	out.NewCommitmentAllowed = sourceOpen && sources.RequireNewConfirmation != nil && sources.RequireNewConfirmation() == nil
 	if stored.Session.DecisionID != nil {
 		offer, err := uc.publicPointBuyerOffer(ctx, stored.Session)
 		if err != nil {
@@ -84,7 +85,7 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 		return out, nil
 	}
 
-	if !out.NewCommitmentAllowed || sources.Preparation.Review.Agreements == nil {
+	if !sourceOpen || sources.Preparation.Review.Agreements == nil {
 		out.NewCommitmentAllowed = false
 		return out, nil
 	}
@@ -104,7 +105,7 @@ func (uc *UseCase) GetPublishedPointCheckoutSession(
 
 	available := offerOutcome(assessment.Financing.Outcome) == ApprovedOfferOutcome
 	option := CreditOption{
-		CreditKind: stored.PlanKind, Available: available, PurchaseAllowed: available,
+		CreditKind: stored.PlanKind, Available: available, PurchaseAllowed: available && out.NewCommitmentAllowed,
 		FinancingPlan: stored.Plan, InstallmentCount: stored.Plan.InstallmentCount,
 	}
 	if !available {

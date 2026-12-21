@@ -61,6 +61,14 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 	}
 
 	if claim == nil {
+		if sources.RequireNewConfirmation == nil {
+			return PointConfirmationOutput{}, pointCheckoutNotReadyError(fmt.Errorf("%s: financial confirmation gate is not configured", op))
+		}
+
+		if err := sources.RequireNewConfirmation(); err != nil {
+			return PointConfirmationOutput{}, pointCheckoutNotReadyError(err)
+		}
+
 		preparation := sources.Preparation
 		if preparation.Review.Agreements == nil || preparation.Review.ReadChannel == nil ||
 			preparation.ReadSettlementDestination == nil || preparation.Settlement == nil {
@@ -182,4 +190,13 @@ func matchesPointConfirmationReplay(
 		found.Destination.ID == progress.SettlementDestination.ID &&
 		found.Destination.Version == progress.SettlementDestination.Version &&
 		found.Destination.ObservedAt.Equal(progress.SettlementDestination.ObservedAt)
+}
+
+func pointCheckoutNotReadyError(cause error) error {
+	return cerr.NewPublic(
+		cerr.CodeServiceUnavailable,
+		"error.point_payment_link_checkout_not_ready",
+		cause,
+		cerr.Details{},
+	)
 }

@@ -20,6 +20,7 @@ import (
 )
 
 type resolvePublicResponse struct {
+	PreviewOnly         bool                            `json:"preview_only,omitempty" example:"true"`
 	ExternalMerchantID  model.ExternalMerchantID        `json:"external_merchant_id" format:"uuid"`
 	ExternalOutletID    *model.ExternalOutletID         `json:"external_outlet_id,omitempty" format:"uuid"`
 	MerchantDisplayName string                          `json:"merchant_display_name"`
@@ -35,6 +36,7 @@ type createCheckoutSessionRequest struct {
 }
 
 type createCheckoutSessionResponse struct {
+	PreviewOnly          bool                        `json:"preview_only,omitempty" example:"true"`
 	CheckoutSessionToken string                      `json:"checkout_session_token"`
 	Status               model.CheckoutSessionStatus `json:"status"`
 	PurchaseChannel      model.PurchaseChannel       `json:"purchase_channel" enums:"payment_link"`
@@ -124,6 +126,7 @@ func toResolvePublicResponse(output merchantpaymentlinkuc.ResolvePublicOutput) r
 	}
 
 	return resolvePublicResponse{
+		PreviewOnly:         output.PreviewOnly,
 		ExternalMerchantID:  output.ExternalMerchantID,
 		ExternalOutletID:    outlet,
 		MerchantDisplayName: output.MerchantDisplayName,

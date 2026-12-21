@@ -108,6 +108,63 @@ func observePointProviders(
 		return PointActivationObservation{}, cerr.Conflict(fmt.Errorf("%s: exact pending point binding is required", op))
 	}
 
+	observation, err := observePointCommercial(ctx, scope, point, requiredStatus, readMerchant, readChannel, now)
+	if err != nil {
+		return PointActivationObservation{}, err
+	}
+
+	destination, err := readDestination(ctx, scope.ExternalMerchantID)
+	if err != nil {
+		return PointActivationObservation{}, fmt.Errorf("%s: read settlement readiness: %w", op, err)
+	}
+
+	observation.destination = destination
+	if err := observation.validate(scope, point, now().UTC(), requiredStatus); err != nil {
+		return PointActivationObservation{}, err
+	}
+
+	return observation, nil
+}
+
+// ObservePointLinkCommercial refreshes Merchant and channel facts for an
+// informational link. This path does not call FC or grant financial authority.
+func ObservePointLinkCommercial(
+	ctx context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	point model.MerchantAcceptancePoint,
+	readMerchant func(context.Context, model.ExternalMerchantID) (merchant.MerchantRef, error),
+	readChannel func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error),
+	now func() time.Time,
+) (PointActivationObservation, error) {
+	return observePointCommercial(
+		ctx,
+		scope,
+		point,
+		model.ActiveAcceptancePointStatus,
+		readMerchant,
+		readChannel,
+		now,
+	)
+}
+
+func observePointCommercial(
+	ctx context.Context,
+	scope model.MerchantPointPaymentLinkScope,
+	point model.MerchantAcceptancePoint,
+	requiredStatus model.MerchantAcceptancePointStatus,
+	readMerchant func(context.Context, model.ExternalMerchantID) (merchant.MerchantRef, error),
+	readChannel func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error),
+	now func() time.Time,
+) (PointActivationObservation, error) {
+	const op = "merchantadmission.observePointCommercial"
+	if readMerchant == nil || readChannel == nil || now == nil {
+		return PointActivationObservation{}, cerr.InternalError(fmt.Errorf("%s: Merchant readers and clock are required", op))
+	}
+
+	if !validPointObservationScope(scope, point, requiredStatus) {
+		return PointActivationObservation{}, cerr.Conflict(fmt.Errorf("%s: exact point binding is required", op))
+	}
+
 	commercial, err := readMerchant(ctx, scope.ExternalMerchantID)
 	if err != nil {
 		return PointActivationObservation{}, fmt.Errorf("%s: read merchant registration: %w", op, err)
@@ -126,19 +183,33 @@ func observePointProviders(
 		return PointActivationObservation{}, cerr.Conflict(fmt.Errorf("%s: %s", op, blocker))
 	}
 
-	destination, err := readDestination(ctx, scope.ExternalMerchantID)
-	if err != nil {
-		return PointActivationObservation{}, fmt.Errorf("%s: read settlement readiness: %w", op, err)
+	return PointActivationObservation{
+		scope: scope, revision: point.LifecycleRevision, status: requiredStatus, merchant: commercial, channel: channel,
+	}, nil
+}
+
+// ValidateCommercialPublicationFor rechecks the active scope and Merchant
+// evidence, without asserting settlement readiness.
+func (o PointActivationObservation) ValidateCommercialPublicationFor(
+	scope model.MerchantPointPaymentLinkScope,
+	point model.MerchantAcceptancePoint,
+	activation model.PointActivationEvidence,
+	at time.Time,
+) error {
+	const op = "merchantadmission.PointActivationObservation.ValidateCommercialPublicationFor"
+	if err := o.validateCommercial(scope, point, at, model.ActiveAcceptancePointStatus); err != nil {
+		return err
 	}
 
-	observation := PointActivationObservation{
-		scope: scope, revision: point.LifecycleRevision, status: requiredStatus, merchant: commercial, channel: channel, destination: destination,
-	}
-	if err := observation.validate(scope, point, now().UTC(), requiredStatus); err != nil {
-		return PointActivationObservation{}, err
+	if point.LifecycleRevision <= 0 || activation.MerchantReferenceVersion <= 0 || activation.MerchantObservedAt.IsZero() ||
+		o.merchant.AggregateVersion < activation.MerchantReferenceVersion ||
+		o.merchant.ObservedAt.Before(activation.MerchantObservedAt) ||
+		o.channel.ObservedAt.Before(activation.Channel.ObservedAt) ||
+		point.ValidateCurrentSalesChannel(activation.Channel) != nil {
+		return cerr.Conflict(fmt.Errorf("%s: Merchant evidence no longer matches the active point", op))
 	}
 
-	return observation, nil
+	return nil
 }
 
 // ValidateFor rejects reuse after a change of scope, channel or lifecycle.
@@ -188,6 +259,26 @@ func (o PointActivationObservation) validate(
 ) error {
 	const op = "merchantadmission.PointActivationObservation.ValidateFor"
 
+	if err := o.validateCommercial(scope, point, at, requiredStatus); err != nil {
+		return err
+	}
+
+	if !o.destination.IsValid() || o.destination.ObservedAt.After(at) ||
+		o.destination.ObservedAt.Before(point.SalesChannel.ObservedAt) {
+		return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: invalid settlement readiness observation", op))
+	}
+
+	return nil
+}
+
+func (o PointActivationObservation) validateCommercial(
+	scope model.MerchantPointPaymentLinkScope,
+	point model.MerchantAcceptancePoint,
+	at time.Time,
+	requiredStatus model.MerchantAcceptancePointStatus,
+) error {
+	const op = "merchantadmission.PointActivationObservation.validateCommercial"
+
 	if o.scope != scope || o.revision != point.LifecycleRevision || o.status != requiredStatus || !validPointObservationScope(scope, point, requiredStatus) {
 		return cerr.Conflict(fmt.Errorf("%s: pending point binding changed", op))
 	}
@@ -198,11 +289,6 @@ func (o PointActivationObservation) validate(
 
 	if blocker := checkPointChannelContinuity(point, &o.channel, at); blocker != "" {
 		return cerr.Conflict(fmt.Errorf("%s: %s", op, blocker))
-	}
-
-	if !o.destination.IsValid() || o.destination.ObservedAt.After(at) ||
-		o.destination.ObservedAt.Before(point.SalesChannel.ObservedAt) {
-		return cerr.ExternalServiceUnavailable(fmt.Errorf("%s: invalid settlement readiness observation", op))
 	}
 
 	return nil

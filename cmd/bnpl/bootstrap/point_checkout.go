@@ -65,7 +65,8 @@ func (a *App) pointCheckoutCommitmentSources() (checkoutsessionuc.PointCommitmen
 
 func (a *App) runtimePointCheckoutSources() checkoutsessionuc.PointCommitmentSources {
 	sources := checkoutsessionuc.PointCommitmentSources{
-		Contracts: a.UseCases.Contract,
+		Contracts:              a.UseCases.Contract,
+		RequireNewConfirmation: a.requireNewPointConfirmationSettlement,
 		Preparation: contractuc.PointContractPreparationSources{
 			Settlement: a.UseCases.MerchantSettlement,
 			Review: contractuc.PointContractReviewSources{
@@ -128,4 +129,15 @@ func (a *App) ReadPointActivationObservation(
 		reader.ReadSettlementDestination,
 		a.Infrastructure.Clock.Now,
 	)
+}
+
+// requireNewPointConfirmationSettlement gates a new financial commitment,
+// never publication, read-only evaluation, or recovery of an existing claim.
+func (a *App) requireNewPointConfirmationSettlement() error {
+	const op = "bootstrap.App.requireNewPointConfirmationSettlement"
+	if a.UseCases.PointSettlementLifecycle == nil {
+		return cerr.ServiceUnavailable(fmt.Errorf("%s: Point settlement provider is not configured", op))
+	}
+
+	return cerr.ServiceUnavailable(fmt.Errorf("%s: authoritative Point settlement position scope is not configured", op))
 }

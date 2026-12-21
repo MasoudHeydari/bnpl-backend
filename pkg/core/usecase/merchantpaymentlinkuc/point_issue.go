@@ -27,23 +27,20 @@ type IssuePointLinkOutput struct {
 	Replayed             bool
 }
 
-// PointLinkIssuanceSources provides distinct approved-policy, provider and
-// execution checks. The final execution gate must come from the live checkout
-// capability, not from caller input or a point activation record.
+// PointLinkIssuanceSources verifies authorizations and Merchant facts for an
+// informational link. Financial readiness is checked only before confirmation.
 type PointLinkIssuanceSources struct {
-	RequireCheckoutReady func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) error
-	LockEvidence         func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope) (agreementuc.PointLinkPublicationEvidence, error)
-	ObserveProviders     func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint, model.PointActivationEvidence) (merchantadmission.PointActivationObservation, error)
-	RefreshLegal         func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) (agreementuc.PointActivationLegalObservation, error)
-	RequireLegal         func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence, agreementuc.PointActivationLegalObservation) error
-	CreateRoot           func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
-	ReadDeliveryToken    func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, time.Time) (string, error)
-	ReadPublication      func(context.Context, repo.Tx, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
+	LockEvidence      func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope) (agreementuc.PointLinkPublicationEvidence, error)
+	ObserveProviders  func(context.Context, model.MerchantPointPaymentLinkScope, model.MerchantAcceptancePoint) (merchantadmission.PointActivationObservation, error)
+	RefreshLegal      func(context.Context, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence) (agreementuc.PointActivationLegalObservation, error)
+	RequireLegal      func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, agreementuc.PointLinkPublicationEvidence, agreementuc.PointActivationLegalObservation) error
+	CreateRoot        func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
+	ReadDeliveryToken func(context.Context, repo.Tx, model.MerchantPointPaymentLinkScope, int64, model.MerchantPaymentLinkID, time.Time) (string, error)
+	ReadPublication   func(context.Context, repo.Tx, string, time.Time) (model.PublishedMerchantPointPaymentLink, error)
 }
 
 // IssuePointLink creates a new, explicit publication. Existing shadow links
-// are never upgraded, and the token is returned only after the commit and
-// after the live-checkout capability confirms it can accept this point.
+// are never upgraded. Issuance is informational and does not authorize checkout confirmation.
 func (uc *UseCase) IssuePointLink(
 	ctx context.Context,
 	sources PointLinkIssuanceSources,
@@ -56,7 +53,7 @@ func (uc *UseCase) IssuePointLink(
 		return IssuePointLinkOutput{}, err
 	}
 
-	if sources.RequireCheckoutReady == nil || sources.LockEvidence == nil || sources.ObserveProviders == nil ||
+	if sources.LockEvidence == nil || sources.ObserveProviders == nil ||
 		sources.RefreshLegal == nil || sources.RequireLegal == nil || sources.CreateRoot == nil ||
 		sources.ReadDeliveryToken == nil || sources.ReadPublication == nil {
 		return IssuePointLinkOutput{}, cerr.ServiceUnavailable(fmt.Errorf("%s: point checkout publication is not configured", op))
@@ -83,7 +80,7 @@ func (uc *UseCase) IssuePointLink(
 		return IssuePointLinkOutput{}, fmt.Errorf("%s: inspect current readiness: %w", op, err)
 	}
 
-	observed, err := sources.ObserveProviders(ctx, scope, local.Local.Point, local.Activation)
+	observed, err := sources.ObserveProviders(ctx, scope, local.Local.Point)
 	if err != nil {
 		return IssuePointLinkOutput{}, fmt.Errorf("%s: refresh point provider facts: %w", op, err)
 	}
@@ -116,7 +113,7 @@ func (uc *UseCase) IssuePointLink(
 			}
 
 			now := uc.clock.Now().UTC()
-			if err := observed.ValidatePublicationFor(scope, current.Local.Point, current.Activation, now); err != nil {
+			if err := observed.ValidateCommercialPublicationFor(scope, current.Local.Point, current.Activation, now); err != nil {
 				return err
 			}
 
@@ -169,10 +166,6 @@ func lockPointIssuanceEvidence(
 
 	if current.Local.Point.LifecycleRevision != expectedRevision {
 		return agreementuc.PointLinkPublicationEvidence{}, paymentLinkCreateNotAllowedError(fmt.Errorf("active point revision changed"))
-	}
-
-	if err := sources.RequireCheckoutReady(ctx, tx, scope, current); err != nil {
-		return agreementuc.PointLinkPublicationEvidence{}, err
 	}
 
 	return current, nil

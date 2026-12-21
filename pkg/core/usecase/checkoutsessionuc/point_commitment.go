@@ -15,6 +15,8 @@ import (
 type PointCommitmentSources struct {
 	Contracts   *contractuc.UseCase
 	Preparation contractuc.PointContractPreparationSources
+	// RequireNewConfirmation checks runtime financial authority, not the state of a prior claim.
+	RequireNewConfirmation func() error
 }
 
 type PointCommitmentInput struct {

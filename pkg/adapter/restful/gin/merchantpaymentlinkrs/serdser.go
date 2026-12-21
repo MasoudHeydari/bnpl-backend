@@ -47,6 +47,7 @@ type linkResponse struct {
 }
 
 type createResponse struct {
+	PreviewOnly        bool                             `json:"preview_only,omitempty" example:"true"`
 	PointID            *model.MerchantAcceptancePointID `json:"point_id,omitempty" swaggertype:"string" format:"uuid"`
 	ActivationRevision int64                            `json:"activation_revision,omitempty" minimum:"1" example:"1"`
 	LinkID             model.MerchantPaymentLinkID      `json:"id" example:"7f3d9a10-2b4c-4e5f-9a6b-1c2d3e4f5a6b" format:"uuid"`

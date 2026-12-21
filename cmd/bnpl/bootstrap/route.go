@@ -103,7 +103,7 @@ func (a *App) RegisterRoutes(e *gin.Engine) error {
 			RepaymentBatchProviderCode:  a.Config.External.FinancialCore.CheckoutPaymentProviderCode,
 			RepaymentBatchReturnURL:     a.Config.External.FinancialCore.PaymentReturnURL,
 			Merchant:                    merchantrs.RegisterOptions{},
-			MerchantPaymentLink:         a.pointPaymentLinkOptions(a.requirePointPublicationSettlement),
+			MerchantPaymentLink:         a.pointPaymentLinkOptions(),
 			PaymentLink: paymentlinkrs.RegisterOptions{
 				ResolvePointAware: a.resolvePublicPaymentLink,
 				PointCheckout:     pointBuyerHTTP{app: a},

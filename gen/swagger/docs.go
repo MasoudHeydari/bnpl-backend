@@ -33094,7 +33094,7 @@ const docTemplate = `{
                         "PermissionAuth": []
                     }
                 ],
-                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope and full checkout readiness.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.",
+                "description": "Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.\nMerchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope. A Point link is preview_only and cannot authorize financial confirmation.\nRequires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.\nIdempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.",
                 "consumes": [
                     "application/json"
                 ],
@@ -36783,7 +36783,7 @@ const docTemplate = `{
         },
         "/api/v1/payment/links/{token}": {
             "get": {
-                "description": "Returns merchant/presence display info for a usable payment link token.\nNo customer credit facts. Active and retiring-within-grace tokens resolve; revoked/expired return 404.",
+                "description": "Returns merchant/presence display info for a usable payment link token.\nNo customer credit facts. Point links return preview_only=true; purchases are not yet enabled. Active and retiring-within-grace tokens resolve; revoked/expired return 404.",
                 "produces": [
                     "application/json"
                 ],
@@ -44619,6 +44619,10 @@ const docTemplate = `{
                     "type": "string",
                     "format": "uuid"
                 },
+                "preview_only": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "public_token": {
                     "type": "string",
                     "example": "mpl_example"
@@ -46386,16 +46390,16 @@ const docTemplate = `{
         "model.MerchantAcceptancePointStatus": {
             "type": "string",
             "enum": [
+                "pending_readiness",
                 "active",
                 "suspended",
-                "terminated",
-                "pending_readiness"
+                "terminated"
             ],
             "x-enum-varnames": [
+                "PendingReadinessAcceptancePointStatus",
                 "ActiveAcceptancePointStatus",
                 "SuspendedAcceptancePointStatus",
-                "TerminatedAcceptancePointStatus",
-                "PendingReadinessAcceptancePointStatus"
+                "TerminatedAcceptancePointStatus"
             ]
         },
         "model.MerchantCommercialStatus": {
@@ -46932,6 +46936,10 @@ const docTemplate = `{
                 "expires_at": {
                     "type": "string"
                 },
+                "preview_only": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "purchase_channel": {
                     "enum": [
                         "payment_link"
@@ -47029,6 +47037,10 @@ const docTemplate = `{
                 },
                 "outlet_display_name": {
                     "type": "string"
+                },
+                "preview_only": {
+                    "type": "boolean",
+                    "example": true
                 },
                 "purchase_channel": {
                     "enum": [

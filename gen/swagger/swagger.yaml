@@ -3895,6 +3895,9 @@ definitions:
       point_id:
         format: uuid
         type: string
+      preview_only:
+        example: true
+        type: boolean
       public_token:
         example: mpl_example
         type: string
@@ -5123,16 +5126,16 @@ definitions:
     - IRJurisdiction
   model.MerchantAcceptancePointStatus:
     enum:
+    - pending_readiness
     - active
     - suspended
     - terminated
-    - pending_readiness
     type: string
     x-enum-varnames:
+    - PendingReadinessAcceptancePointStatus
     - ActiveAcceptancePointStatus
     - SuspendedAcceptancePointStatus
     - TerminatedAcceptancePointStatus
-    - PendingReadinessAcceptancePointStatus
   model.MerchantCommercialStatus:
     enum:
     - ""
@@ -5534,6 +5537,9 @@ definitions:
         type: integer
       expires_at:
         type: string
+      preview_only:
+        example: true
+        type: boolean
       purchase_channel:
         allOf:
         - $ref: '#/definitions/model.PurchaseChannel'
@@ -5596,6 +5602,9 @@ definitions:
         type: string
       outlet_display_name:
         type: string
+      preview_only:
+        example: true
+        type: boolean
       purchase_channel:
         allOf:
         - $ref: '#/definitions/model.PurchaseChannel'
@@ -29497,7 +29506,7 @@ paths:
       - application/json
       description: |-
         Creates a payment link for either an authorized Outlet, or an exact active Acceptance Point when outlet-free checkout is available.
-        Merchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope and full checkout readiness.
+        Merchant and ownership come from the trusted workspace, not the actor subject or request body. For Point supply point_id and expected_activation_revision and omit external_outlet_id. Point requires ALL_OUTLETS scope. A Point link is preview_only and cannot authorize financial confirmation.
         Requires bnpl:merchantpaymentlinks:manage:merchant. No terminal/API key; public_token is show-once.
         Idempotent per merchant and Idempotency-Key within the replay window; authorization and readiness are rechecked. Outlet rotate/revoke/history routes do not govern Point publication.
       parameters:
@@ -31764,7 +31773,7 @@ paths:
     get:
       description: |-
         Returns merchant/presence display info for a usable payment link token.
-        No customer credit facts. Active and retiring-within-grace tokens resolve; revoked/expired return 404.
+        No customer credit facts. Point links return preview_only=true; purchases are not yet enabled. Active and retiring-within-grace tokens resolve; revoked/expired return 404.
       parameters:
       - description: Public payment-link token
         in: path
