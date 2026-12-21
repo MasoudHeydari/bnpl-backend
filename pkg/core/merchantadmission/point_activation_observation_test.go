@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -30,15 +31,23 @@ func TestObservePointActivationRejectsUnboundEvidence(t *testing.T) {
 	destination := model.SettlementDestinationReference{
 		ID: model.ExternalSettlementDestinationID{4}, Version: 2, ObservedAt: now.Add(-time.Second),
 	}
-	for _, name := range []string{"valid", "other merchant", "changed channel", "stale settlement", "settlement not ready"} {
+	individual, registered := merchant.IndividualMerchantType, merchant.CompletedBaseRegistration
+	for _, name := range []string{"valid", "other merchant", "inactive merchant", "changed channel", "stale settlement", "settlement not ready"} {
 		t.Run(name, func(t *testing.T) {
 			requested := scope
 			observedChannel := channel
 			observedDestination := destination
 			var settlementErr error
+			commercial := merchant.MerchantRef{
+				MerchantID: scope.ExternalMerchantID, ContractingSubjectID: model.ExternalSubjectID{5},
+				CommercialStatus: merchant.OperationalStatusActive, AggregateVersion: 4, ObservedAt: now,
+				MerchantType: &individual, BaseRegistration: &registered,
+			}
 			switch name {
 			case "other merchant":
 				requested.ExternalMerchantID = model.ExternalMerchantID{99}
+			case "inactive merchant":
+				commercial.CommercialStatus = merchant.OperationalStatusSuspended
 			case "changed channel":
 				observedChannel.DestinationRevision = "new-destination"
 			case "stale settlement":
@@ -50,6 +59,10 @@ func TestObservePointActivationRejectsUnboundEvidence(t *testing.T) {
 			channelCalls, settlementCalls := 0, 0
 			out, err := ObservePointActivation(
 				t.Context(), requested, point,
+				func(_ context.Context, owner model.ExternalMerchantID) (merchant.MerchantRef, error) {
+					require.Equal(t, scope.ExternalMerchantID, owner)
+					return commercial, nil
+				},
 				func(_ context.Context, merchant model.ExternalMerchantID, id model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error) {
 					channelCalls++
 					require.Equal(t, scope.ExternalMerchantID, merchant)
@@ -74,7 +87,7 @@ func TestObservePointActivationRejectsUnboundEvidence(t *testing.T) {
 				changed := point
 				changed.LifecycleRevision++
 				require.Error(t, out.ValidateFor(scope, changed, now))
-			case "other merchant":
+			case "other merchant", "inactive merchant":
 				require.Error(t, err)
 				require.Zero(t, channelCalls)
 				require.Zero(t, settlementCalls)

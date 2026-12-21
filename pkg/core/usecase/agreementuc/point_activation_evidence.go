@@ -20,6 +20,8 @@ type PointActivationEvidence struct {
 	Legal             PointCheckoutLegalEvidence
 	PlanVersionID     model.FinancingPlanVersionID
 	ApprovalRevision  int64
+	CommissionPolicy  model.AgreementPolicyRef
+	SettlementPolicy  model.AgreementPolicyRef
 	FinancialPolicies []policymanagementuc.EvidenceInput
 }
 
@@ -52,7 +54,7 @@ func (uc *UseCase) LockPointActivationEvidence(
 	}
 
 	if !profile.Status.IsValid() || profile.Status.IsTerminal() || profile.Status == model.SuspendedMerchantStatus ||
-		profile.Status == model.DeactivatedMerchantStatus || profile.CommercialStatus != model.ActiveMerchantCommercialStatus {
+		profile.Status == model.DeactivatedMerchantStatus {
 		return PointActivationEvidence{}, cerr.Conflict(fmt.Errorf("%s: merchant cannot activate the point", op))
 	}
 
@@ -81,6 +83,7 @@ func (uc *UseCase) LockPointActivationEvidence(
 	return PointActivationEvidence{
 		Point: point, Master: master, Annex: annex, Legal: legal,
 		PlanVersionID: terms.check.Plan.ID, ApprovalRevision: terms.approvalRevision, FinancialPolicies: terms.policies,
+		CommissionPolicy: terms.check.Current.CommissionPolicy, SettlementPolicy: terms.check.Current.SettlementPolicy,
 	}, nil
 }
 

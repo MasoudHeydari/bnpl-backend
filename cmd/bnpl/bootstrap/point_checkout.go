@@ -113,6 +113,7 @@ func (a *App) ReadPointActivationObservation(
 		ctx,
 		scope,
 		point,
+		a.External.MerchantReferenceClient.GetMerchant,
 		a.readPointCheckoutSalesChannel,
 		reader.ReadSettlementDestination,
 		a.Infrastructure.Clock.Now,

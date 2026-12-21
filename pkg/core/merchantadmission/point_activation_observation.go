@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/external/merchant"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 )
 
@@ -14,8 +15,19 @@ import (
 type PointActivationObservation struct {
 	scope       model.MerchantPointPaymentLinkScope
 	revision    int64
+	merchant    merchant.MerchantRef
 	channel     model.SalesChannelSnapshot
 	destination model.SettlementDestinationReference
+}
+
+// MerchantRevision identifies the exact current commercial observation.
+func (o PointActivationObservation) MerchantRevision() (int64, time.Time) {
+	return o.merchant.AggregateVersion, o.merchant.ObservedAt
+}
+
+// ContractingSubject returns only the reference used to bind commercial and legal facts.
+func (o PointActivationObservation) ContractingSubject() model.ExternalSubjectID {
+	return o.merchant.ContractingSubjectID
 }
 
 // Channel is the authoritative Merchant observation to bind at activation.
@@ -34,18 +46,28 @@ func ObservePointActivation(
 	ctx context.Context,
 	scope model.MerchantPointPaymentLinkScope,
 	point model.MerchantAcceptancePoint,
+	readMerchant func(context.Context, model.ExternalMerchantID) (merchant.MerchantRef, error),
 	readChannel func(context.Context, model.ExternalMerchantID, model.ExternalSalesChannelID) (model.SalesChannelSnapshot, error),
 	readDestination func(context.Context, model.ExternalMerchantID) (model.SettlementDestinationReference, error),
 	now func() time.Time,
 ) (PointActivationObservation, error) {
 	const op = "merchantadmission.ObservePointActivation"
 
-	if readChannel == nil || readDestination == nil || now == nil {
+	if readMerchant == nil || readChannel == nil || readDestination == nil || now == nil {
 		return PointActivationObservation{}, cerr.InternalError(fmt.Errorf("%s: provider readers and clock are required", op))
 	}
 
 	if !validPointActivationScope(scope, point) {
 		return PointActivationObservation{}, cerr.Conflict(fmt.Errorf("%s: exact pending point binding is required", op))
+	}
+
+	commercial, err := readMerchant(ctx, scope.ExternalMerchantID)
+	if err != nil {
+		return PointActivationObservation{}, fmt.Errorf("%s: read merchant registration: %w", op, err)
+	}
+
+	if !currentPointActivationMerchant(scope.ExternalMerchantID, commercial, now().UTC()) {
+		return PointActivationObservation{}, cerr.Conflict(fmt.Errorf("%s: merchant registration or commercial status is not eligible", op))
 	}
 
 	channel, err := readChannel(ctx, scope.ExternalMerchantID, point.SalesChannel.ID)
@@ -63,7 +85,7 @@ func ObservePointActivation(
 	}
 
 	observation := PointActivationObservation{
-		scope: scope, revision: point.LifecycleRevision, channel: channel, destination: destination,
+		scope: scope, revision: point.LifecycleRevision, merchant: commercial, channel: channel, destination: destination,
 	}
 	if err := observation.ValidateFor(scope, point, now().UTC()); err != nil {
 		return PointActivationObservation{}, err
@@ -83,6 +105,10 @@ func (o PointActivationObservation) ValidateFor(
 
 	if o.scope != scope || o.revision != point.LifecycleRevision || !validPointActivationScope(scope, point) {
 		return cerr.Conflict(fmt.Errorf("%s: pending point binding changed", op))
+	}
+
+	if !currentPointActivationMerchant(scope.ExternalMerchantID, o.merchant, at) {
+		return cerr.Conflict(fmt.Errorf("%s: merchant registration or commercial status is not eligible", op))
 	}
 
 	if blocker := checkPointChannelContinuity(point, &o.channel, at); blocker != "" {
@@ -105,4 +131,16 @@ func validPointActivationScope(
 		point.MerchantProfileID == scope.MerchantProfileID && point.ID == scope.AcceptancePointID &&
 		point.LifecycleRevision >= 0 && point.Status == model.PendingReadinessAcceptancePointStatus &&
 		point.SalesChannel.ValidateBinding(scope.ExternalMerchantID, point.SalesChannel.ID) == nil
+}
+
+func currentPointActivationMerchant(
+	owner model.ExternalMerchantID,
+	ref merchant.MerchantRef,
+	at time.Time,
+) bool {
+	return !at.IsZero() && ref.MerchantID == owner && !ref.ContractingSubjectID.IsZero() &&
+		ref.CommercialStatus == merchant.OperationalStatusActive && ref.AggregateVersion > 0 &&
+		!ref.ObservedAt.IsZero() && !ref.ObservedAt.After(at) &&
+		ref.MerchantType != nil && *ref.MerchantType == merchant.IndividualMerchantType &&
+		ref.BaseRegistration != nil && *ref.BaseRegistration == merchant.CompletedBaseRegistration
 }
