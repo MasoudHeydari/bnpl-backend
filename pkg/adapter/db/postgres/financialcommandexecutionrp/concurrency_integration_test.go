@@ -19,6 +19,7 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
@@ -50,7 +51,7 @@ func TestFinancialCommandExecutionConcurrentClaimPostgreSQL(t *testing.T) {
 	req := commandreceipt.ExecutionRequest{
 		CommandID: uuid.New(), Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"source_id": uuid.NewString()}, Policy: commandreceipt.ReplayExactIdempotent,
-		Now: time.Now().UTC(),
+		Clock: adapterclock.NewSystem(time.UTC, time.UTC),
 	}
 
 	var sends atomic.Int32
@@ -95,13 +96,13 @@ func TestFinancialCommandExecutionFingerprintConflictPostgreSQL(t *testing.T) {
 	now := time.Now().UTC()
 	_, err := commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
-		Intent: map[string]string{"destination": "a"}, Policy: commandreceipt.ReplayExactIdempotent, Now: now,
+		Intent: map[string]string{"destination": "a"}, Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewFixed(now, time.UTC),
 	}, func(context.Context) (map[string]string, error) { return map[string]string{"id": "ent-1"}, nil })
 	require.NoError(t, err)
 
 	_, err = commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
-		Intent: map[string]string{"destination": "b"}, Policy: commandreceipt.ReplayExactIdempotent, Now: now,
+		Intent: map[string]string{"destination": "b"}, Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewFixed(now, time.UTC),
 	}, func(context.Context) (map[string]string, error) { return map[string]string{"id": "ent-2"}, nil })
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
 }
@@ -228,7 +229,7 @@ func TestFinancialCommandExecutionExpiredDispatchPersistsUnresolvedPostgreSQL(t 
 	var sends atomic.Int32
 	_, err := commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "point_settlement.request", Intent: intent,
-		Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(), Lease: time.Second,
+		Policy: commandreceipt.NeverReplayAmbiguous, Clock: adapterclock.NewSystem(time.UTC, time.UTC), Lease: time.Second,
 	}, func(context.Context) (map[string]string, error) {
 		sends.Add(1)
 		return map[string]string{"id": "accepted"}, nil
@@ -241,7 +242,7 @@ func TestFinancialCommandExecutionExpiredDispatchPersistsUnresolvedPostgreSQL(t 
 
 	_, err = commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "point_settlement.request", Intent: intent,
-		Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(),
+		Policy: commandreceipt.NeverReplayAmbiguous, Clock: adapterclock.NewSystem(time.UTC, time.UTC),
 	}, func(context.Context) (map[string]string, error) {
 		sends.Add(1)
 		return map[string]string{"id": "accepted"}, nil
@@ -262,7 +263,7 @@ func TestFinancialCommandExecutionUnresolvedRollbackOnDatabaseFailurePostgreSQL(
 	failing := failingUnresolvedStore{FinancialCommandExecutions: store}
 	_, err := commandreceipt.RunExclusive(ctx, pool, failing, commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "point_settlement.request", Intent: intent,
-		Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(),
+		Policy: commandreceipt.NeverReplayAmbiguous, Clock: adapterclock.NewSystem(time.UTC, time.UTC),
 	}, func(context.Context) (map[string]string, error) {
 		t.Fatal("database failure must not resend")
 		return nil, nil
@@ -291,7 +292,7 @@ func TestFinancialCommandExecutionConcurrentSuccessIsNotOverwrittenPostgreSQL(t 
 		<-start
 		got, runErr = commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
 			CommandID: id, Operation: "point_settlement.request", Intent: intent,
-			Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(),
+			Policy: commandreceipt.NeverReplayAmbiguous, Clock: adapterclock.NewSystem(time.UTC, time.UTC),
 		}, func(context.Context) (map[string]string, error) {
 			return nil, fmt.Errorf("expired ambiguous dispatch must not resend")
 		})
@@ -320,7 +321,7 @@ func TestFinancialCommandExecutionConcurrentSuccessIsNotOverwrittenPostgreSQL(t 
 
 	replayed, err := commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "point_settlement.request", Intent: intent,
-		Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(),
+		Policy: commandreceipt.NeverReplayAmbiguous, Clock: adapterclock.NewSystem(time.UTC, time.UTC),
 	}, func(context.Context) (map[string]string, error) {
 		t.Fatal("persisted success must not resend")
 		return nil, nil
@@ -482,10 +483,9 @@ func TestFinancialCommandExecutionLateSuccessReconcilesPostgreSQL(t *testing.T) 
 	store := financialcommandexecutionrp.New()
 	id := uuid.New()
 	intent := map[string]string{"source_id": uuid.NewString()}
-	now := time.Now().UTC()
 	req := commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record", Intent: intent,
-		Policy: commandreceipt.ReplayExactIdempotent, Now: now, Lease: 400 * time.Millisecond,
+		Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewSystem(time.UTC, time.UTC), Lease: 400 * time.Millisecond,
 	}
 
 	started := make(chan struct{})
@@ -509,7 +509,6 @@ func TestFinancialCommandExecutionLateSuccessReconcilesPostgreSQL(t *testing.T) 
 
 	time.Sleep(700 * time.Millisecond)
 	reqB := req
-	reqB.Now = time.Now().UTC()
 	gotB, err := commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
 		sends.Add(1)
 		return map[string]string{"id": "ent-1"}, nil
@@ -530,10 +529,9 @@ func TestFinancialCommandExecutionConflictingLateResultPostgreSQL(t *testing.T) 
 	store := financialcommandexecutionrp.New()
 	id := uuid.New()
 	intent := map[string]string{"source_id": uuid.NewString()}
-	now := time.Now().UTC()
 	req := commandreceipt.ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record", Intent: intent,
-		Policy: commandreceipt.ReplayExactIdempotent, Now: now, Lease: 400 * time.Millisecond,
+		Policy: commandreceipt.ReplayExactIdempotent, Clock: adapterclock.NewSystem(time.UTC, time.UTC), Lease: 400 * time.Millisecond,
 	}
 
 	started := make(chan struct{})
@@ -552,7 +550,6 @@ func TestFinancialCommandExecutionConflictingLateResultPostgreSQL(t *testing.T) 
 
 	time.Sleep(700 * time.Millisecond)
 	reqB := req
-	reqB.Now = time.Now().UTC()
 	gotB, err := commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
 		return map[string]string{"id": "ent-owner"}, nil
 	})

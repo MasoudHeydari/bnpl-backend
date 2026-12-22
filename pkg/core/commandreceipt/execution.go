@@ -12,13 +12,15 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
 const (
 	defaultExecutionLease = 30 * time.Second
 	defaultClaimAttempts  = 8
-	defaultClaimBackoff   = 50 * time.Millisecond
+	defaultClaimBackoff   = 100 * time.Millisecond
+	maxClaimBackoff       = 500 * time.Millisecond
 )
 
 // ReplayPolicy decides whether an ambiguous external outcome may be resent.
@@ -39,7 +41,7 @@ type ExecutionRequest struct {
 	Operation string
 	Intent    any
 	Policy    ReplayPolicy
-	Now       time.Time
+	Clock     clock.Clock
 	Lease     time.Duration
 }
 
@@ -74,8 +76,8 @@ func RunExclusive[T any](
 		return zero, fmt.Errorf("%s: encode immutable command input: %w", op, err)
 	}
 
-	if req.Now.IsZero() {
-		return zero, fmt.Errorf("%s: execution time is required", op)
+	if req.Clock == nil {
+		return zero, fmt.Errorf("%s: clock is required", op)
 	}
 
 	lease := req.Lease
@@ -88,6 +90,7 @@ func RunExclusive[T any](
 		maxAttempts = defaultClaimAttempts
 	}
 
+	createdAt := executionTime(req.Clock)
 	if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, fingerprint); readErr != nil || found {
 		return stored, readErr
 	}
@@ -95,13 +98,14 @@ func RunExclusive[T any](
 	var claimed repo.FinancialCommandExecution
 	var owned bool
 	for attempt := 0; attempt < maxAttempts; attempt++ {
+		now := executionTime(req.Clock)
 		leaseToken := uuid.New()
 		var unresolvedErr error
 		err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				ensured, ensureErr := store.Ensure(ctx, tx, repo.FinancialCommandExecution{
 					CommandID: req.CommandID, Operation: req.Operation, Fingerprint: fingerprint,
-					ImmutableInput: rawIntent, CreatedAt: req.Now.UTC(),
+					ImmutableInput: rawIntent, CreatedAt: createdAt,
 				})
 				if ensureErr != nil {
 					return ensureErr
@@ -116,14 +120,14 @@ func RunExclusive[T any](
 				if req.Policy == NeverReplayAmbiguous &&
 					(ensured.Status == repo.FinancialCommandUnresolved ||
 						(ensured.Status == repo.FinancialCommandDispatching &&
-							(ensured.LeaseUntil == nil || !ensured.LeaseUntil.After(req.Now.UTC())))) {
+							(ensured.LeaseUntil == nil || !ensured.LeaseUntil.After(now)))) {
 					if markErr := store.MarkUnresolved(
 						ctx,
 						tx,
 						req.CommandID,
 						0,
 						nil,
-						req.Now.UTC(),
+						now,
 					); markErr != nil {
 						if !cerr.IsCode(markErr, cerr.CodeConflict) {
 							return markErr
@@ -152,7 +156,7 @@ func RunExclusive[T any](
 					return nil
 				}
 
-				row, claimedNow, claimErr := store.Claim(ctx, tx, req.CommandID, leaseToken, req.Now.UTC(), lease)
+				row, claimedNow, claimErr := store.Claim(ctx, tx, req.CommandID, leaseToken, now, lease)
 				if claimErr != nil {
 					return claimErr
 				}
@@ -163,7 +167,7 @@ func RunExclusive[T any](
 					return nil
 				}
 
-				return store.MarkDispatching(ctx, tx, req.CommandID, row.Generation, leaseToken, req.Now.UTC())
+				return store.MarkDispatching(ctx, tx, req.CommandID, row.Generation, leaseToken, now)
 			})
 		})
 		if err != nil {
@@ -192,10 +196,16 @@ func RunExclusive[T any](
 			return stored, readErr
 		}
 
-		timer := time.NewTimer(defaultClaimBackoff)
+		timer := time.NewTimer(claimBackoff(attempt))
 		select {
 		case <-ctx.Done():
-			timer.Stop()
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+
 			return zero, ctx.Err()
 
 		case <-timer.C:
@@ -208,6 +218,7 @@ func RunExclusive[T any](
 
 	result, sendErr := send(ctx)
 	if sendErr != nil {
+		finishedAt := executionTime(req.Clock)
 		persistErr := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				if req.Policy == NeverReplayAmbiguous && ambiguousExternalError(sendErr) {
@@ -217,7 +228,7 @@ func RunExclusive[T any](
 						req.CommandID,
 						claimed.Generation,
 						claimed.LeaseToken,
-						req.Now.UTC(),
+						finishedAt,
 					)
 				}
 
@@ -231,7 +242,7 @@ func RunExclusive[T any](
 					req.CommandID,
 					claimed.Generation,
 					*claimed.LeaseToken,
-					req.Now.UTC(),
+					finishedAt,
 				)
 			})
 		})
@@ -247,9 +258,10 @@ func RunExclusive[T any](
 		return zero, fmt.Errorf("%s: encode authoritative result: %w", op, err)
 	}
 
+	finishedAt := executionTime(req.Clock)
 	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-			return store.MarkSucceeded(ctx, tx, req.CommandID, encoded, req.Now.UTC())
+			return store.MarkSucceeded(ctx, tx, req.CommandID, encoded, finishedAt)
 		})
 	})
 	if err != nil {
@@ -348,6 +360,22 @@ func executionResultsEqual(stored, incoming json.RawMessage) bool {
 	}
 
 	return reflect.DeepEqual(left, right)
+}
+
+func executionTime(clk clock.Clock) time.Time {
+	return clk.Now().UTC()
+}
+
+func claimBackoff(attempt int) time.Duration {
+	wait := defaultClaimBackoff
+	for i := 0; i < attempt; i++ {
+		wait *= 2
+		if wait >= maxClaimBackoff {
+			return maxClaimBackoff
+		}
+	}
+
+	return wait
 }
 
 func decodeExecutionResult[T any](raw json.RawMessage) (T, error) {

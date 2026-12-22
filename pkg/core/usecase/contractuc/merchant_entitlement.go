@@ -344,7 +344,7 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 			Operation: "merchant_entitlement.record",
 			Intent:    input,
 			Policy:    commandreceipt.ReplayExactIdempotent,
-			Now:       uc.clock.Now().UTC(),
+			Clock:     uc.clock,
 		},
 		func(ctx context.Context) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
 			result, sendErr := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)

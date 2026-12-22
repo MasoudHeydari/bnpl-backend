@@ -10,7 +10,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
@@ -54,7 +56,7 @@ func TestRunExclusiveSerializesConcurrentSend(t *testing.T) {
 	release := make(chan struct{})
 	req := ExecutionRequest{
 		CommandID: uuid.New(), Operation: "merchant_entitlement.record",
-		Intent: map[string]any{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
+		Intent: map[string]any{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
 	}
 
 	var wg sync.WaitGroup
@@ -93,7 +95,7 @@ func TestRunExclusiveReplaysPersistedResult(t *testing.T) {
 	store := NewMemoryExecutions()
 	req := ExecutionRequest{
 		CommandID: uuid.New(), Operation: "merchant_entitlement.record",
-		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
+		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
 	}
 	first, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (map[string]string, error) {
 		return map[string]string{"id": "ent-1"}, nil
@@ -115,13 +117,13 @@ func TestRunExclusiveRejectsChangedFingerprint(t *testing.T) {
 	id := uuid.New()
 	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
-		Intent: map[string]string{"destination": "a"}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
+		Intent: map[string]string{"destination": "a"}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
 	}, func(context.Context) (string, error) { return "ent-1", nil })
 	require.NoError(t, err)
 
 	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
-		Intent: map[string]string{"destination": "b"}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
+		Intent: map[string]string{"destination": "b"}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
 	}, func(context.Context) (string, error) { return "ent-2", nil })
 	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
 }
@@ -133,7 +135,7 @@ func TestRunExclusiveSettlementTimeoutStaysUnresolved(t *testing.T) {
 	var sends atomic.Int32
 	req := ExecutionRequest{
 		CommandID: uuid.New(), Operation: "point_settlement.request",
-		Intent: map[string]string{"request_id": "r1"}, Policy: NeverReplayAmbiguous, Now: time.Unix(100, 0).UTC(),
+		Intent: map[string]string{"request_id": "r1"}, Policy: NeverReplayAmbiguous, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
 	}
 	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		sends.Add(1)
@@ -156,7 +158,7 @@ func TestRunExclusiveExactRetryAfterTimeout(t *testing.T) {
 	var sends atomic.Int32
 	req := ExecutionRequest{
 		CommandID: uuid.New(), Operation: "merchant_entitlement.record",
-		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
+		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
 	}
 	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		sends.Add(1)
@@ -182,7 +184,7 @@ func TestRunExclusiveLeaseExpiryAllowsExactReplay(t *testing.T) {
 	req := ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent,
-		Now: now, Lease: time.Second,
+		Clock: adapterclock.NewFixed(now, time.UTC), Lease: time.Second,
 	}
 	fingerprint, err := Fingerprint(req.Intent)
 	require.NoError(t, err)
@@ -196,7 +198,7 @@ func TestRunExclusiveLeaseExpiryAllowsExactReplay(t *testing.T) {
 	require.True(t, owned)
 	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
 
-	req.Now = now.Add(2 * time.Second)
+	req.Clock = adapterclock.NewFixed(now.Add(2*time.Second), time.UTC)
 	got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		return "ent-1", nil
 	})
@@ -268,7 +270,7 @@ func TestRunExclusiveLateSuccessAfterUnresolvedIsPreserved(t *testing.T) {
 	now := time.Unix(100, 0).UTC()
 	req := ExecutionRequest{
 		CommandID: id, Operation: "point_settlement.request",
-		Intent: map[string]string{"request_id": "r1"}, Policy: NeverReplayAmbiguous, Now: now,
+		Intent: map[string]string{"request_id": "r1"}, Policy: NeverReplayAmbiguous, Clock: adapterclock.NewFixed(now, time.UTC),
 	}
 	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (map[string]string, error) {
 		return nil, context.DeadlineExceeded
@@ -293,7 +295,7 @@ func TestRunExclusiveExpiredDispatchingPersistsUnresolved(t *testing.T) {
 	req := ExecutionRequest{
 		CommandID: id, Operation: "point_settlement.request",
 		Intent: map[string]string{"request_id": "r1"}, Policy: NeverReplayAmbiguous,
-		Now: now, Lease: time.Second,
+		Clock: adapterclock.NewFixed(now, time.UTC), Lease: time.Second,
 	}
 	fingerprint, err := Fingerprint(req.Intent)
 	require.NoError(t, err)
@@ -307,7 +309,7 @@ func TestRunExclusiveExpiredDispatchingPersistsUnresolved(t *testing.T) {
 	require.True(t, owned)
 	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
 
-	req.Now = now.Add(2 * time.Second)
+	req.Clock = adapterclock.NewFixed(now.Add(2*time.Second), time.UTC)
 	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		t.Fatal("expired ambiguous dispatch must not resend")
 		return "", nil
@@ -338,7 +340,7 @@ func TestRunExclusiveDifferentCommandsDoNotSerialize(t *testing.T) {
 	run := func(id uuid.UUID) {
 		_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, ExecutionRequest{
 			CommandID: id, Operation: "merchant_entitlement.record",
-			Intent: map[string]string{"source_id": id.String()}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
+			Intent: map[string]string{"source_id": id.String()}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
 		}, func(context.Context) (string, error) {
 			started.Done()
 			<-release
@@ -351,4 +353,238 @@ func TestRunExclusiveDifferentCommandsDoNotSerialize(t *testing.T) {
 	go run(uuid.New())
 	started.Wait()
 	close(release)
+}
+
+type manualClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func newManualClock(now time.Time) *manualClock {
+	return &manualClock{now: now.UTC()}
+}
+
+func (c *manualClock) fixed() adapterclock.Fixed {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return adapterclock.NewFixed(c.now, time.UTC)
+}
+
+func (c *manualClock) Now() time.Time { return c.fixed().Now() }
+
+func (c *manualClock) Today() time.Time { return c.fixed().Today() }
+
+func (c *manualClock) BusinessLocation() *time.Location { return c.fixed().BusinessLocation() }
+
+func (c *manualClock) Add(t time.Time, d time.Duration) time.Time { return c.fixed().Add(t, d) }
+
+func (c *manualClock) AddDate(t time.Time, years, months, days int) time.Time {
+	return c.fixed().AddDate(t, years, months, days)
+}
+
+func (c *manualClock) StartOfDay(t time.Time) time.Time { return c.fixed().StartOfDay(t) }
+
+func (c *manualClock) EndOfDay(t time.Time) time.Time { return c.fixed().EndOfDay(t) }
+
+func (c *manualClock) IsToday(t time.Time) bool { return c.fixed().IsToday(t) }
+
+func (c *manualClock) DaysBetween(a, b time.Time) int { return c.fixed().DaysBetween(a, b) }
+
+func (c *manualClock) IsAfter(a, b time.Time) bool { return c.fixed().IsAfter(a, b) }
+
+func (c *manualClock) IsBefore(a, b time.Time) bool { return c.fixed().IsBefore(a, b) }
+
+func (c *manualClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+var _ clock.Clock = (*manualClock)(nil)
+
+func TestRunExclusiveWaitingWorkerClaimsAfterClockAdvance(t *testing.T) {
+	t.Parallel()
+
+	store := NewMemoryExecutions()
+	id := uuid.New()
+	now := time.Unix(100, 0).UTC()
+	clk := newManualClock(now)
+	req := ExecutionRequest{
+		CommandID: id, Operation: "merchant_entitlement.record",
+		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent,
+		Clock: clk, Lease: 2 * time.Second,
+	}
+	fingerprint, err := Fingerprint(req.Intent)
+	require.NoError(t, err)
+	_, err = store.Ensure(context.Background(), memoryTx{}, repo.FinancialCommandExecution{
+		CommandID: id, Operation: req.Operation, Fingerprint: fingerprint,
+		ImmutableInput: []byte(`{"source_id":"contract-1"}`), CreatedAt: now,
+	})
+	require.NoError(t, err)
+	claimed, owned, err := store.Claim(context.Background(), memoryTx{}, id, uuid.New(), now, 2*time.Second)
+	require.NoError(t, err)
+	require.True(t, owned)
+	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
+
+	started := make(chan struct{})
+	var sends atomic.Int32
+	done := make(chan struct{})
+	var got string
+	var runErr error
+	go func() {
+		defer close(done)
+		close(started)
+		got, runErr = RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+			sends.Add(1)
+			return "ent-1", nil
+		})
+	}()
+	<-started
+	time.Sleep(150 * time.Millisecond)
+	require.EqualValues(t, 0, sends.Load())
+	clk.Advance(3 * time.Second)
+	<-done
+	require.NoError(t, runErr)
+	require.Equal(t, "ent-1", got)
+	require.EqualValues(t, 1, sends.Load())
+
+	stored, err := store.Lock(context.Background(), memoryTx{}, id)
+	require.NoError(t, err)
+	require.True(t, stored.CreatedAt.Equal(now))
+}
+
+func TestRunExclusiveActiveLeaseIsNotStolen(t *testing.T) {
+	t.Parallel()
+
+	store := NewMemoryExecutions()
+	id := uuid.New()
+	now := time.Unix(100, 0).UTC()
+	clk := adapterclock.NewFixed(now, time.UTC)
+	req := ExecutionRequest{
+		CommandID: id, Operation: "merchant_entitlement.record",
+		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent,
+		Clock: clk, Lease: 300 * time.Millisecond,
+	}
+	fingerprint, err := Fingerprint(req.Intent)
+	require.NoError(t, err)
+	_, err = store.Ensure(context.Background(), memoryTx{}, repo.FinancialCommandExecution{
+		CommandID: id, Operation: req.Operation, Fingerprint: fingerprint,
+		ImmutableInput: []byte(`{"source_id":"contract-1"}`), CreatedAt: now,
+	})
+	require.NoError(t, err)
+	claimed, owned, err := store.Claim(context.Background(), memoryTx{}, id, uuid.New(), now, 30*time.Second)
+	require.NoError(t, err)
+	require.True(t, owned)
+	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
+
+	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+		t.Fatal("active lease must not be stolen")
+		return "", nil
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
+	stored, err := store.Lock(context.Background(), memoryTx{}, id)
+	require.NoError(t, err)
+	require.Equal(t, claimed.Generation, stored.Generation)
+	require.Equal(t, *claimed.LeaseToken, *stored.LeaseToken)
+}
+
+func TestRunExclusiveCompletionUsesFreshClock(t *testing.T) {
+	t.Parallel()
+
+	store := NewMemoryExecutions()
+	now := time.Unix(100, 0).UTC()
+	clk := newManualClock(now)
+	req := ExecutionRequest{
+		CommandID: uuid.New(), Operation: "merchant_entitlement.record",
+		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent,
+		Clock: clk, Lease: time.Second,
+	}
+	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+		clk.Advance(5 * time.Second)
+		return "ent-1", nil
+	})
+	require.NoError(t, err)
+
+	stored, err := store.Lock(context.Background(), memoryTx{}, req.CommandID)
+	require.NoError(t, err)
+	require.True(t, stored.CreatedAt.Equal(now))
+	require.True(t, stored.UpdatedAt.Equal(now.Add(5*time.Second)))
+}
+
+func TestRunExclusiveClaimWaitStopsOnCancel(t *testing.T) {
+	t.Parallel()
+
+	store := NewMemoryExecutions()
+	id := uuid.New()
+	now := time.Unix(100, 0).UTC()
+	req := ExecutionRequest{
+		CommandID: id, Operation: "merchant_entitlement.record",
+		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent,
+		Clock: adapterclock.NewFixed(now, time.UTC), Lease: 300 * time.Millisecond,
+	}
+	fingerprint, err := Fingerprint(req.Intent)
+	require.NoError(t, err)
+	_, err = store.Ensure(context.Background(), memoryTx{}, repo.FinancialCommandExecution{
+		CommandID: id, Operation: req.Operation, Fingerprint: fingerprint,
+		ImmutableInput: []byte(`{"source_id":"contract-1"}`), CreatedAt: now,
+	})
+	require.NoError(t, err)
+	claimed, owned, err := store.Claim(context.Background(), memoryTx{}, id, uuid.New(), now, 30*time.Second)
+	require.NoError(t, err)
+	require.True(t, owned)
+	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, runErr := RunExclusive(ctx, memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+			t.Error("canceled waiter must not send")
+			return "", nil
+		})
+		done <- runErr
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	require.ErrorIs(t, <-done, context.Canceled)
+}
+
+func TestRunExclusiveWaitingWorkerMarksExpiredAmbiguousUnresolved(t *testing.T) {
+	t.Parallel()
+
+	store := NewMemoryExecutions()
+	id := uuid.New()
+	now := time.Unix(100, 0).UTC()
+	clk := newManualClock(now)
+	req := ExecutionRequest{
+		CommandID: id, Operation: "point_settlement.request",
+		Intent: map[string]string{"request_id": "r1"}, Policy: NeverReplayAmbiguous,
+		Clock: clk, Lease: 2 * time.Second,
+	}
+	fingerprint, err := Fingerprint(req.Intent)
+	require.NoError(t, err)
+	_, err = store.Ensure(context.Background(), memoryTx{}, repo.FinancialCommandExecution{
+		CommandID: id, Operation: req.Operation, Fingerprint: fingerprint,
+		ImmutableInput: []byte(`{"request_id":"r1"}`), CreatedAt: now,
+	})
+	require.NoError(t, err)
+	claimed, owned, err := store.Claim(context.Background(), memoryTx{}, id, uuid.New(), now, 2*time.Second)
+	require.NoError(t, err)
+	require.True(t, owned)
+	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
+
+	done := make(chan error, 1)
+	go func() {
+		_, runErr := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+			t.Error("expired ambiguous dispatch must not resend")
+			return "", nil
+		})
+		done <- runErr
+	}()
+	time.Sleep(150 * time.Millisecond)
+	clk.Advance(3 * time.Second)
+	require.True(t, cerr.IsCode(<-done, cerr.CodeServiceUnavailable))
+	stored, err := store.Lock(context.Background(), memoryTx{}, id)
+	require.NoError(t, err)
+	require.Equal(t, repo.FinancialCommandUnresolved, stored.Status)
+	require.True(t, stored.CreatedAt.Equal(now))
 }

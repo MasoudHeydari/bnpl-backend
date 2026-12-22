@@ -266,7 +266,7 @@ func runPointCommand[T, I any](
 			Operation: operation,
 			Intent:    intent,
 			Policy:    commandreceipt.NeverReplayAmbiguous,
-			Now:       w.clock.Now().UTC(),
+			Clock:     w.clock,
 		},
 		send,
 	)
