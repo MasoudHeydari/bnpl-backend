@@ -196,6 +196,24 @@ func (m *MemoryExecutions) ReleaseLease(
 	return nil
 }
 
+func (m *MemoryExecutions) snapshot() map[uuid.UUID]repo.FinancialCommandExecution {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	out := make(map[uuid.UUID]repo.FinancialCommandExecution, len(m.rows))
+	for id, row := range m.rows {
+		out[id] = cloneExecution(row)
+	}
+
+	return out
+}
+
+func (m *MemoryExecutions) restore(rows map[uuid.UUID]repo.FinancialCommandExecution) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.rows = rows
+}
+
 func cloneExecution(row repo.FinancialCommandExecution) repo.FinancialCommandExecution {
 	out := row
 	if row.LeaseToken != nil {

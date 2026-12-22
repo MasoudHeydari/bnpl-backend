@@ -5,6 +5,7 @@ package financialcommandexecutionrp_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"sync"
@@ -132,4 +133,206 @@ func TestFinancialCommandExecutionStaleResultRejectedPostgreSQL(t *testing.T) {
 		})
 	})
 	require.Error(t, err)
+}
+
+func secondRuntimePool(t *testing.T, ctx context.Context) *postgres.Pool {
+	t.Helper()
+
+	dsn := os.Getenv("COLLECTIONS_RUNTIME_TEST_URL")
+	cfg, err := pgxpool.ParseConfig(dsn)
+	require.NoError(t, err)
+	ip := net.ParseIP(cfg.ConnConfig.Host)
+	require.True(t, cfg.ConnConfig.Host == "localhost" || ip != nil && ip.IsLoopback(), "only a local disposable PostgreSQL test server is permitted")
+	require.Equal(t, "bnpl", cfg.ConnConfig.User, "exercise production-style limited runtime grants")
+	cfg.MaxConns = 4
+	pool, err := postgres.NewPool(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, pool.Close()) })
+	return pool
+}
+
+func loadExecution(
+	t *testing.T,
+	ctx context.Context,
+	pool *postgres.Pool,
+	store repo.FinancialCommandExecutions,
+	id uuid.UUID,
+) repo.FinancialCommandExecution {
+	t.Helper()
+
+	var stored repo.FinancialCommandExecution
+	require.NoError(t, pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			row, err := store.Lock(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+
+			stored = row
+			return nil
+		})
+	}))
+	return stored
+}
+
+func seedDispatchingExecution(
+	t *testing.T,
+	ctx context.Context,
+	pool *postgres.Pool,
+	store repo.FinancialCommandExecutions,
+	id uuid.UUID,
+	operation string,
+	intent map[string]string,
+	now time.Time,
+	lease time.Duration,
+) {
+	t.Helper()
+
+	fingerprint, err := commandreceipt.Fingerprint(intent)
+	require.NoError(t, err)
+	raw, err := json.Marshal(intent)
+	require.NoError(t, err)
+	require.NoError(t, pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			_, ensureErr := store.Ensure(ctx, tx, repo.FinancialCommandExecution{
+				CommandID: id, Operation: operation, Fingerprint: fingerprint,
+				ImmutableInput: raw, CreatedAt: now,
+			})
+			if ensureErr != nil {
+				return ensureErr
+			}
+
+			claimed, owned, claimErr := store.Claim(ctx, tx, id, uuid.New(), now, lease)
+			if claimErr != nil {
+				return claimErr
+			}
+
+			if !owned {
+				return cerr.Conflict(fmt.Errorf("seed claim failed"))
+			}
+
+			return store.MarkDispatching(ctx, tx, id, claimed.Generation, *claimed.LeaseToken, now)
+		})
+	}))
+}
+
+func TestFinancialCommandExecutionExpiredDispatchPersistsUnresolvedPostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	observer := secondRuntimePool(t, ctx)
+	store := financialcommandexecutionrp.New()
+	id := uuid.New()
+	now := time.Now().UTC().Add(-2 * time.Second)
+	intent := map[string]string{"request_id": uuid.NewString()}
+	seedDispatchingExecution(t, ctx, pool, store, id, "point_settlement.request", intent, now, time.Second)
+
+	var sends atomic.Int32
+	_, err := commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
+		CommandID: id, Operation: "point_settlement.request", Intent: intent,
+		Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(), Lease: time.Second,
+	}, func(context.Context) (map[string]string, error) {
+		sends.Add(1)
+		return map[string]string{"id": "accepted"}, nil
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
+	require.EqualValues(t, 0, sends.Load())
+
+	stored := loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, repo.FinancialCommandUnresolved, stored.Status)
+
+	_, err = commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
+		CommandID: id, Operation: "point_settlement.request", Intent: intent,
+		Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(),
+	}, func(context.Context) (map[string]string, error) {
+		sends.Add(1)
+		return map[string]string{"id": "accepted"}, nil
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
+	require.EqualValues(t, 0, sends.Load())
+	require.Equal(t, repo.FinancialCommandUnresolved, loadExecution(t, ctx, observer, store, id).Status)
+}
+
+func TestFinancialCommandExecutionUnresolvedRollbackOnDatabaseFailurePostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	store := financialcommandexecutionrp.New()
+	id := uuid.New()
+	now := time.Now().UTC().Add(-2 * time.Second)
+	intent := map[string]string{"request_id": uuid.NewString()}
+	seedDispatchingExecution(t, ctx, pool, store, id, "point_settlement.request", intent, now, time.Second)
+
+	failing := failingUnresolvedStore{FinancialCommandExecutions: store}
+	_, err := commandreceipt.RunExclusive(ctx, pool, failing, commandreceipt.ExecutionRequest{
+		CommandID: id, Operation: "point_settlement.request", Intent: intent,
+		Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(),
+	}, func(context.Context) (map[string]string, error) {
+		t.Fatal("database failure must not resend")
+		return nil, nil
+	})
+	require.Error(t, err)
+	require.Equal(t, repo.FinancialCommandDispatching, loadExecution(t, ctx, pool, store, id).Status)
+}
+
+func TestFinancialCommandExecutionConcurrentSuccessIsNotOverwrittenPostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	observer := secondRuntimePool(t, ctx)
+	store := financialcommandexecutionrp.New()
+	id := uuid.New()
+	now := time.Now().UTC().Add(-2 * time.Second)
+	intent := map[string]string{"request_id": uuid.NewString()}
+	seedDispatchingExecution(t, ctx, pool, store, id, "point_settlement.request", intent, now, time.Second)
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(2)
+	var runErr error
+	var succeedErr error
+	var got map[string]string
+	go func() {
+		defer wg.Done()
+		<-start
+		got, runErr = commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
+			CommandID: id, Operation: "point_settlement.request", Intent: intent,
+			Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(),
+		}, func(context.Context) (map[string]string, error) {
+			return nil, fmt.Errorf("expired ambiguous dispatch must not resend")
+		})
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		succeedErr = observer.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"accepted"}`), time.Now().UTC())
+			})
+		})
+	}()
+	close(start)
+	wg.Wait()
+	require.NoError(t, succeedErr)
+
+	stored := loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, repo.FinancialCommandSucceeded, stored.Status)
+	require.JSONEq(t, `{"id":"accepted"}`, string(stored.Result))
+	if runErr == nil {
+		require.Equal(t, "accepted", got["id"])
+	} else {
+		require.True(t, cerr.IsCode(runErr, cerr.CodeServiceUnavailable), "%v", runErr)
+	}
+
+	replayed, err := commandreceipt.RunExclusive(ctx, pool, store, commandreceipt.ExecutionRequest{
+		CommandID: id, Operation: "point_settlement.request", Intent: intent,
+		Policy: commandreceipt.NeverReplayAmbiguous, Now: time.Now().UTC(),
+	}, func(context.Context) (map[string]string, error) {
+		t.Fatal("persisted success must not resend")
+		return nil, nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, "accepted", replayed["id"])
+}
+
+type failingUnresolvedStore struct {
+	repo.FinancialCommandExecutions
+}
+
+func (s failingUnresolvedStore) MarkUnresolved(context.Context, repo.Tx, uuid.UUID, time.Time) error {
+	return cerr.InternalError(fmt.Errorf("forced unresolved persistence failure"))
 }

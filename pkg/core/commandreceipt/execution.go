@@ -94,6 +94,7 @@ func RunExclusive[T any](
 	var owned bool
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		leaseToken := uuid.New()
+		var unresolvedErr error
 		err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				ensured, ensureErr := store.Ensure(ctx, tx, repo.FinancialCommandExecution{
@@ -118,7 +119,11 @@ func RunExclusive[T any](
 						return markErr
 					}
 
-					return cerr.ServiceUnavailable(fmt.Errorf("%s: settlement command remains unresolved", op))
+					// Persist unresolved before returning the application error.
+					// Returning the business error from this callback would roll
+					// the transaction back and leave an expired dispatching row.
+					unresolvedErr = cerr.ServiceUnavailable(fmt.Errorf("%s: settlement command remains unresolved", op))
+					return nil
 				}
 
 				row, claimedNow, claimErr := store.Claim(ctx, tx, req.CommandID, leaseToken, req.Now.UTC(), lease)
@@ -137,6 +142,16 @@ func RunExclusive[T any](
 		})
 		if err != nil {
 			return zero, err
+		}
+
+		if unresolvedErr != nil {
+			if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, fingerprint); readErr != nil {
+				return zero, readErr
+			} else if found {
+				return stored, nil
+			}
+
+			return zero, unresolvedErr
 		}
 
 		if claimed.Status == repo.FinancialCommandSucceeded && len(claimed.Result) > 0 {

@@ -14,18 +14,33 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-type memoryPool struct{}
+type memoryPool struct {
+	store *MemoryExecutions
+}
 
-func (memoryPool) Conn(ctx context.Context, handler repo.ConnHandler) error {
-	return handler(ctx, memoryConn{})
+func (p memoryPool) Conn(ctx context.Context, handler repo.ConnHandler) error {
+	return handler(ctx, memoryConn{store: p.store})
 }
 
 func (memoryPool) Close() error { return nil }
 
-type memoryConn struct{ repo.Conn }
+type memoryConn struct {
+	repo.Conn
+	store *MemoryExecutions
+}
 
-func (memoryConn) Tx(ctx context.Context, handler repo.TxHandler) error {
-	return handler(ctx, memoryTx{})
+func (c memoryConn) Tx(ctx context.Context, handler repo.TxHandler) error {
+	if c.store == nil {
+		return handler(ctx, memoryTx{})
+	}
+
+	snapshot := c.store.snapshot()
+	err := handler(ctx, memoryTx{})
+	if err != nil {
+		c.store.restore(snapshot)
+	}
+
+	return err
 }
 
 type memoryTx struct{ repo.Tx }
@@ -49,7 +64,7 @@ func TestRunExclusiveSerializesConcurrentSend(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			out, err := RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (string, error) {
+			out, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 				if sends.Add(1) == 1 {
 					close(started)
 					<-release
@@ -80,12 +95,12 @@ func TestRunExclusiveReplaysPersistedResult(t *testing.T) {
 		CommandID: uuid.New(), Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
 	}
-	first, err := RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (map[string]string, error) {
+	first, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (map[string]string, error) {
 		return map[string]string{"id": "ent-1"}, nil
 	})
 	require.NoError(t, err)
 
-	second, err := RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (map[string]string, error) {
+	second, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (map[string]string, error) {
 		t.Fatal("persisted result must not resend")
 		return nil, nil
 	})
@@ -98,13 +113,13 @@ func TestRunExclusiveRejectsChangedFingerprint(t *testing.T) {
 
 	store := NewMemoryExecutions()
 	id := uuid.New()
-	_, err := RunExclusive(context.Background(), memoryPool{}, store, ExecutionRequest{
+	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"destination": "a"}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
 	}, func(context.Context) (string, error) { return "ent-1", nil })
 	require.NoError(t, err)
 
-	_, err = RunExclusive(context.Background(), memoryPool{}, store, ExecutionRequest{
+	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, ExecutionRequest{
 		CommandID: id, Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"destination": "b"}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
 	}, func(context.Context) (string, error) { return "ent-2", nil })
@@ -120,13 +135,13 @@ func TestRunExclusiveSettlementTimeoutStaysUnresolved(t *testing.T) {
 		CommandID: uuid.New(), Operation: "point_settlement.request",
 		Intent: map[string]string{"request_id": "r1"}, Policy: NeverReplayAmbiguous, Now: time.Unix(100, 0).UTC(),
 	}
-	_, err := RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (string, error) {
+	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		sends.Add(1)
 		return "", context.DeadlineExceeded
 	})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 
-	_, err = RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (string, error) {
+	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		sends.Add(1)
 		return "accepted", nil
 	})
@@ -143,13 +158,13 @@ func TestRunExclusiveExactRetryAfterTimeout(t *testing.T) {
 		CommandID: uuid.New(), Operation: "merchant_entitlement.record",
 		Intent: map[string]string{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
 	}
-	_, err := RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (string, error) {
+	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		sends.Add(1)
 		return "", context.DeadlineExceeded
 	})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 
-	got, err := RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (string, error) {
+	got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		sends.Add(1)
 		return "ent-1", nil
 	})
@@ -182,7 +197,7 @@ func TestRunExclusiveLeaseExpiryAllowsExactReplay(t *testing.T) {
 	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
 
 	req.Now = now.Add(2 * time.Second)
-	got, err := RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (string, error) {
+	got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
 		return "ent-1", nil
 	})
 	require.NoError(t, err)
@@ -218,18 +233,62 @@ func TestRunExclusiveLateSuccessAfterUnresolvedIsPreserved(t *testing.T) {
 		CommandID: id, Operation: "point_settlement.request",
 		Intent: map[string]string{"request_id": "r1"}, Policy: NeverReplayAmbiguous, Now: now,
 	}
-	_, err := RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (map[string]string, error) {
+	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (map[string]string, error) {
 		return nil, context.DeadlineExceeded
 	})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 
 	require.NoError(t, store.MarkSucceeded(context.Background(), memoryTx{}, id, []byte(`{"id":"accepted"}`), now.Add(time.Second)))
-	got, err := RunExclusive(context.Background(), memoryPool{}, store, req, func(context.Context) (map[string]string, error) {
+	got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (map[string]string, error) {
 		t.Fatal("late authoritative success must replay without resending")
 		return nil, nil
 	})
 	require.NoError(t, err)
 	require.Equal(t, "accepted", got["id"])
+}
+
+func TestRunExclusiveExpiredDispatchingPersistsUnresolved(t *testing.T) {
+	t.Parallel()
+
+	store := NewMemoryExecutions()
+	id := uuid.New()
+	now := time.Unix(100, 0).UTC()
+	req := ExecutionRequest{
+		CommandID: id, Operation: "point_settlement.request",
+		Intent: map[string]string{"request_id": "r1"}, Policy: NeverReplayAmbiguous,
+		Now: now, Lease: time.Second,
+	}
+	fingerprint, err := Fingerprint(req.Intent)
+	require.NoError(t, err)
+	_, err = store.Ensure(context.Background(), memoryTx{}, repo.FinancialCommandExecution{
+		CommandID: id, Operation: req.Operation, Fingerprint: fingerprint,
+		ImmutableInput: []byte(`{"request_id":"r1"}`), CreatedAt: now,
+	})
+	require.NoError(t, err)
+	claimed, owned, err := store.Claim(context.Background(), memoryTx{}, id, uuid.New(), now, time.Second)
+	require.NoError(t, err)
+	require.True(t, owned)
+	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
+
+	req.Now = now.Add(2 * time.Second)
+	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+		t.Fatal("expired ambiguous dispatch must not resend")
+		return "", nil
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
+
+	stored, err := store.Lock(context.Background(), memoryTx{}, id)
+	require.NoError(t, err)
+	require.Equal(t, repo.FinancialCommandUnresolved, stored.Status)
+
+	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+		t.Fatal("unresolved settlement must stay unresolved")
+		return "", nil
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable), "%v", err)
+	stored, err = store.Lock(context.Background(), memoryTx{}, id)
+	require.NoError(t, err)
+	require.Equal(t, repo.FinancialCommandUnresolved, stored.Status)
 }
 
 func TestRunExclusiveDifferentCommandsDoNotSerialize(t *testing.T) {
@@ -240,7 +299,7 @@ func TestRunExclusiveDifferentCommandsDoNotSerialize(t *testing.T) {
 	started.Add(2)
 	release := make(chan struct{})
 	run := func(id uuid.UUID) {
-		_, err := RunExclusive(context.Background(), memoryPool{}, store, ExecutionRequest{
+		_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, ExecutionRequest{
 			CommandID: id, Operation: "merchant_entitlement.record",
 			Intent: map[string]string{"source_id": id.String()}, Policy: ReplayExactIdempotent, Now: time.Unix(100, 0).UTC(),
 		}, func(context.Context) (string, error) {
