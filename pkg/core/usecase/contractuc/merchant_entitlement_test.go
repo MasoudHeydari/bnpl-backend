@@ -440,6 +440,7 @@ func TestRecordPointEntitlementRequiresDurableExecutionStore(t *testing.T) {
 		t.Context(),
 		model.Contract{ID: model.ContractID{1}, PointCheckoutSessionID: &sessionID},
 		extcheckoutpayment.RecordMerchantEntitlementInput{SourceID: "contract-1"},
+		true,
 	)
 	require.Error(t, err)
 }

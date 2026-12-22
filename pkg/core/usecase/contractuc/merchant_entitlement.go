@@ -272,26 +272,20 @@ func (uc *UseCase) recordMerchantEntitlement(
 		SettlementDestination:             destination,
 	}
 
-	result, err := uc.recordMerchantEntitlementWithFinancialCore(ctx, contractRow, input)
+	requireRecognition := plan.ActivationMode == checkout.ActivationAfterMerchantFunding ||
+		contractRow.PointCheckoutSessionID != nil
+	result, err := uc.recordMerchantEntitlementWithFinancialCore(ctx, contractRow, input, requireRecognition)
 	if err != nil {
 		return merchantEntitlementRecord{}, err
 	}
 
-	entitlementID := strings.TrimSpace(result.MerchantEntitlementID)
-	if entitlementID == "" || len(entitlementID) > maxFinancialIdentifierLength {
-		return merchantEntitlementRecord{}, financialCoreCheckoutPaymentUnavailableError(
-			fmt.Errorf("%s: financial core returned invalid merchant entitlement id", op),
-		)
-	}
-
-	recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
-	if plan.ActivationMode == checkout.ActivationAfterMerchantFunding || contractRow.PointCheckoutSessionID != nil {
-		err = validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt)
-		if err != nil {
-			return merchantEntitlementRecord{}, financialCoreCheckoutPaymentUnavailableError(
-				extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, err),
-			)
-		}
+	entitlementID, recognizedAt, err := validateRecordedMerchantEntitlementResult(
+		result,
+		contractRow,
+		requireRecognition,
+	)
+	if err != nil {
+		return merchantEntitlementRecord{}, err
 	}
 
 	// Financial Core (FC target draft) does not return a separate receivable id. Existing-receivable
@@ -326,6 +320,7 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 	ctx context.Context,
 	contractRow model.Contract,
 	input extcheckoutpayment.RecordMerchantEntitlementInput,
+	requireRecognition bool,
 ) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
 	const op = "contractuc.UseCase.recordMerchantEntitlementWithFinancialCore"
 
@@ -352,9 +347,55 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 			Now:       uc.clock.Now().UTC(),
 		},
 		func(ctx context.Context) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
-			return uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
+			result, sendErr := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
+			if sendErr != nil {
+				return extcheckoutpayment.RecordMerchantEntitlementResult{}, sendErr
+			}
+
+			if _, _, validateErr := validateRecordedMerchantEntitlementResult(
+				result,
+				contractRow,
+				requireRecognition,
+			); validateErr != nil {
+				return extcheckoutpayment.RecordMerchantEntitlementResult{}, validateErr
+			}
+
+			return result, nil
 		},
 	)
+}
+
+// validateRecordedMerchantEntitlementResult rejects incomplete or impossible
+// Financial Core evidence. Incomplete success must not be cached as an
+// authoritative entitlement result, because a later exact replay can still
+// return the original recognition.
+func validateRecordedMerchantEntitlementResult(
+	result extcheckoutpayment.RecordMerchantEntitlementResult,
+	contractRow model.Contract,
+	requireRecognition bool,
+) (string, time.Time, error) {
+	const op = "contractuc.validateRecordedMerchantEntitlementResult"
+
+	entitlementID := strings.TrimSpace(result.MerchantEntitlementID)
+	if entitlementID == "" || len(entitlementID) > maxFinancialIdentifierLength {
+		return "", time.Time{}, financialCoreCheckoutPaymentUnavailableError(
+			extcheckoutpayment.NewFailure(
+				extcheckoutpayment.FailureClassAmbiguous,
+				fmt.Errorf("%s: financial core returned invalid merchant entitlement id", op),
+			),
+		)
+	}
+
+	recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
+	if requireRecognition {
+		if err := validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt); err != nil {
+			return "", time.Time{}, financialCoreCheckoutPaymentUnavailableError(
+				extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, err),
+			)
+		}
+	}
+
+	return entitlementID, recognizedAt, nil
 }
 
 func contractStatusAllowed(status model.ContractStatus, allowed []model.ContractStatus) bool {
