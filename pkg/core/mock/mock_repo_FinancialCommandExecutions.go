@@ -438,16 +438,16 @@ func (_c *FinancialCommandExecutions_MarkSucceeded_Call) RunAndReturn(run func(c
 }
 
 // MarkUnresolved provides a mock function for the type FinancialCommandExecutions
-func (_mock *FinancialCommandExecutions) MarkUnresolved(context1 context.Context, tx repo.Tx, uUID uuid.UUID, time1 time.Time) error {
-	ret := _mock.Called(context1, tx, uUID, time1)
+func (_mock *FinancialCommandExecutions) MarkUnresolved(context1 context.Context, tx repo.Tx, uUID uuid.UUID, n int64, uUID1 *uuid.UUID, time1 time.Time) error {
+	ret := _mock.Called(context1, tx, uUID, n, uUID1, time1)
 
 	if len(ret) == 0 {
 		panic("no return value specified for MarkUnresolved")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, uuid.UUID, time.Time) error); ok {
-		r0 = returnFunc(context1, tx, uUID, time1)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, repo.Tx, uuid.UUID, int64, *uuid.UUID, time.Time) error); ok {
+		r0 = returnFunc(context1, tx, uUID, n, uUID1, time1)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -463,12 +463,14 @@ type FinancialCommandExecutions_MarkUnresolved_Call struct {
 //   - context1 context.Context
 //   - tx repo.Tx
 //   - uUID uuid.UUID
+//   - n int64
+//   - uUID1 *uuid.UUID
 //   - time1 time.Time
-func (_e *FinancialCommandExecutions_Expecter) MarkUnresolved(context1 any, tx any, uUID any, time1 any) *FinancialCommandExecutions_MarkUnresolved_Call {
-	return &FinancialCommandExecutions_MarkUnresolved_Call{Call: _e.mock.On("MarkUnresolved", context1, tx, uUID, time1)}
+func (_e *FinancialCommandExecutions_Expecter) MarkUnresolved(context1 any, tx any, uUID any, n any, uUID1 any, time1 any) *FinancialCommandExecutions_MarkUnresolved_Call {
+	return &FinancialCommandExecutions_MarkUnresolved_Call{Call: _e.mock.On("MarkUnresolved", context1, tx, uUID, n, uUID1, time1)}
 }
 
-func (_c *FinancialCommandExecutions_MarkUnresolved_Call) Run(run func(context1 context.Context, tx repo.Tx, uUID uuid.UUID, time1 time.Time)) *FinancialCommandExecutions_MarkUnresolved_Call {
+func (_c *FinancialCommandExecutions_MarkUnresolved_Call) Run(run func(context1 context.Context, tx repo.Tx, uUID uuid.UUID, n int64, uUID1 *uuid.UUID, time1 time.Time)) *FinancialCommandExecutions_MarkUnresolved_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -482,15 +484,25 @@ func (_c *FinancialCommandExecutions_MarkUnresolved_Call) Run(run func(context1 
 		if args[2] != nil {
 			arg2 = args[2].(uuid.UUID)
 		}
-		var arg3 time.Time
+		var arg3 int64
 		if args[3] != nil {
-			arg3 = args[3].(time.Time)
+			arg3 = args[3].(int64)
+		}
+		var arg4 *uuid.UUID
+		if args[4] != nil {
+			arg4 = args[4].(*uuid.UUID)
+		}
+		var arg5 time.Time
+		if args[5] != nil {
+			arg5 = args[5].(time.Time)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
+			arg5,
 		)
 	})
 	return _c
@@ -501,7 +513,7 @@ func (_c *FinancialCommandExecutions_MarkUnresolved_Call) Return(err error) *Fin
 	return _c
 }
 
-func (_c *FinancialCommandExecutions_MarkUnresolved_Call) RunAndReturn(run func(context1 context.Context, tx repo.Tx, uUID uuid.UUID, time1 time.Time) error) *FinancialCommandExecutions_MarkUnresolved_Call {
+func (_c *FinancialCommandExecutions_MarkUnresolved_Call) RunAndReturn(run func(context1 context.Context, tx repo.Tx, uUID uuid.UUID, n int64, uUID1 *uuid.UUID, time1 time.Time) error) *FinancialCommandExecutions_MarkUnresolved_Call {
 	_c.Call.Return(run)
 	return _c
 }

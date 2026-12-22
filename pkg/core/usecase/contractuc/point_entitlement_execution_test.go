@@ -165,7 +165,14 @@ func (s *entitlementExecStore) MarkSucceeded(
 	return nil
 }
 
-func (s *entitlementExecStore) MarkUnresolved(_ context.Context, _ repo.Tx, id uuid.UUID, now time.Time) error {
+func (s *entitlementExecStore) MarkUnresolved(
+	_ context.Context,
+	_ repo.Tx,
+	id uuid.UUID,
+	generation int64,
+	leaseToken *uuid.UUID,
+	now time.Time,
+) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -176,6 +183,17 @@ func (s *entitlementExecStore) MarkUnresolved(_ context.Context, _ repo.Tx, id u
 
 	if stored.Status == repo.FinancialCommandSucceeded {
 		return nil
+	}
+
+	if leaseToken != nil {
+		if stored.Generation != generation || stored.LeaseToken == nil || *stored.LeaseToken != *leaseToken {
+			return cerr.Conflict(fmt.Errorf("execution ownership changed"))
+		}
+	} else if stored.Status != repo.FinancialCommandUnresolved {
+		expired := stored.LeaseUntil == nil || !stored.LeaseUntil.After(now.UTC())
+		if (stored.Status != repo.FinancialCommandPending && stored.Status != repo.FinancialCommandDispatching) || !expired {
+			return cerr.Conflict(fmt.Errorf("execution ownership changed"))
+		}
 	}
 
 	stored.Status = repo.FinancialCommandUnresolved
@@ -198,12 +216,16 @@ func (s *entitlementExecStore) ReleaseLease(
 	defer s.mu.Unlock()
 
 	stored, ok := s.rows[id]
-	if !ok || stored.Generation != generation || stored.LeaseToken == nil || *stored.LeaseToken != leaseToken {
-		return nil
+	if !ok {
+		return cerr.ResourceNotFound(fmt.Errorf("financial command execution not found"))
 	}
 
 	if stored.Status == repo.FinancialCommandSucceeded {
 		return nil
+	}
+
+	if stored.Generation != generation || stored.LeaseToken == nil || *stored.LeaseToken != leaseToken {
+		return cerr.Conflict(fmt.Errorf("execution ownership changed"))
 	}
 
 	stored.LeaseToken = nil

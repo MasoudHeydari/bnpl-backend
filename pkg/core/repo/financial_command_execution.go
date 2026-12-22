@@ -43,6 +43,10 @@ type FinancialCommandExecutions interface {
 	Claim(context.Context, Tx, uuid.UUID, uuid.UUID, time.Time, time.Duration) (FinancialCommandExecution, bool, error)
 	MarkDispatching(context.Context, Tx, uuid.UUID, int64, uuid.UUID, time.Time) error
 	MarkSucceeded(context.Context, Tx, uuid.UUID, json.RawMessage, time.Time) error
-	MarkUnresolved(context.Context, Tx, uuid.UUID, time.Time) error
+	// MarkUnresolved retains an ambiguous command. A non-nil lease token fences
+	// the mutation to the current owner. A nil token is an inspector transition
+	// that applies only when the command is already unresolved or its lease has
+	// expired.
+	MarkUnresolved(context.Context, Tx, uuid.UUID, int64, *uuid.UUID, time.Time) error
 	ReleaseLease(context.Context, Tx, uuid.UUID, int64, uuid.UUID, time.Time) error
 }

@@ -1,10 +1,12 @@
 package commandreceipt
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/google/uuid"
@@ -115,8 +117,32 @@ func RunExclusive[T any](
 					(ensured.Status == repo.FinancialCommandUnresolved ||
 						(ensured.Status == repo.FinancialCommandDispatching &&
 							(ensured.LeaseUntil == nil || !ensured.LeaseUntil.After(req.Now.UTC())))) {
-					if markErr := store.MarkUnresolved(ctx, tx, req.CommandID, req.Now.UTC()); markErr != nil {
-						return markErr
+					if markErr := store.MarkUnresolved(
+						ctx,
+						tx,
+						req.CommandID,
+						0,
+						nil,
+						req.Now.UTC(),
+					); markErr != nil {
+						if !cerr.IsCode(markErr, cerr.CodeConflict) {
+							return markErr
+						}
+
+						stored, lockErr := store.Lock(ctx, tx, req.CommandID)
+						if lockErr != nil {
+							return lockErr
+						}
+
+						if stored.Status == repo.FinancialCommandSucceeded && len(stored.Result) > 0 {
+							claimed = stored
+							owned = false
+							return nil
+						}
+
+						claimed = stored
+						owned = false
+						return nil
 					}
 
 					// Persist unresolved before returning the application error.
@@ -185,14 +211,28 @@ func RunExclusive[T any](
 		persistErr := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 				if req.Policy == NeverReplayAmbiguous && ambiguousExternalError(sendErr) {
-					return store.MarkUnresolved(ctx, tx, req.CommandID, req.Now.UTC())
+					return store.MarkUnresolved(
+						ctx,
+						tx,
+						req.CommandID,
+						claimed.Generation,
+						claimed.LeaseToken,
+						req.Now.UTC(),
+					)
 				}
 
 				if claimed.LeaseToken == nil {
 					return nil
 				}
 
-				return store.ReleaseLease(ctx, tx, req.CommandID, claimed.Generation, *claimed.LeaseToken, req.Now.UTC())
+				return store.ReleaseLease(
+					ctx,
+					tx,
+					req.CommandID,
+					claimed.Generation,
+					*claimed.LeaseToken,
+					req.Now.UTC(),
+				)
 			})
 		})
 		if persistErr != nil {
@@ -213,16 +253,28 @@ func RunExclusive[T any](
 		})
 	})
 	if err != nil {
-		if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, fingerprint); readErr != nil {
+		stored, found, readErr := readSucceededResult[T](ctx, pool, store, req.CommandID, fingerprint)
+		if readErr != nil {
 			return zero, readErr
-		} else if found {
-			return stored, nil
+		}
+
+		if found {
+			if executionResultsEqual(stored.raw, encoded) {
+				return stored.value, nil
+			}
+
+			return zero, cerr.Conflict(fmt.Errorf("%s: conflicting financial command result", op))
 		}
 
 		return zero, fmt.Errorf("%s: persist authoritative result: %w", op, err)
 	}
 
 	return result, nil
+}
+
+type storedSuccess[T any] struct {
+	value T
+	raw   json.RawMessage
 }
 
 func readSucceeded[T any](
@@ -232,7 +284,18 @@ func readSucceeded[T any](
 	id uuid.UUID,
 	fingerprint string,
 ) (T, bool, error) {
-	var zero T
+	stored, found, err := readSucceededResult[T](ctx, pool, store, id, fingerprint)
+	return stored.value, found, err
+}
+
+func readSucceededResult[T any](
+	ctx context.Context,
+	pool repo.Pool,
+	store repo.FinancialCommandExecutions,
+	id uuid.UUID,
+	fingerprint string,
+) (storedSuccess[T], bool, error) {
+	var zero storedSuccess[T]
 	var stored repo.FinancialCommandExecution
 	err := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
@@ -262,7 +325,29 @@ func readSucceeded[T any](
 	}
 
 	decoded, err := decodeExecutionResult[T](stored.Result)
-	return decoded, err == nil, err
+	if err != nil {
+		return zero, false, err
+	}
+
+	return storedSuccess[T]{value: decoded, raw: stored.Result}, true, nil
+}
+
+func executionResultsEqual(stored, incoming json.RawMessage) bool {
+	if bytes.Equal(stored, incoming) {
+		return true
+	}
+
+	var left any
+	var right any
+	if err := json.Unmarshal(stored, &left); err != nil {
+		return false
+	}
+
+	if err := json.Unmarshal(incoming, &right); err != nil {
+		return false
+	}
+
+	return reflect.DeepEqual(left, right)
 }
 
 func decodeExecutionResult[T any](raw json.RawMessage) (T, error) {

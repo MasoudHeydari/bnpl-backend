@@ -333,6 +333,262 @@ type failingUnresolvedStore struct {
 	repo.FinancialCommandExecutions
 }
 
-func (s failingUnresolvedStore) MarkUnresolved(context.Context, repo.Tx, uuid.UUID, time.Time) error {
+func (s failingUnresolvedStore) MarkUnresolved(context.Context, repo.Tx, uuid.UUID, int64, *uuid.UUID, time.Time) error {
 	return cerr.InternalError(fmt.Errorf("forced unresolved persistence failure"))
+}
+
+type claimedLease struct {
+	generation int64
+	token      uuid.UUID
+}
+
+func claimExecution(
+	t *testing.T,
+	ctx context.Context,
+	pool *postgres.Pool,
+	store repo.FinancialCommandExecutions,
+	id uuid.UUID,
+	now time.Time,
+	lease time.Duration,
+) claimedLease {
+	t.Helper()
+
+	var claimed claimedLease
+	require.NoError(t, pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			row, owned, err := store.Claim(ctx, tx, id, uuid.New(), now, lease)
+			if err != nil {
+				return err
+			}
+
+			if !owned {
+				return cerr.Conflict(fmt.Errorf("claim failed"))
+			}
+
+			if err := store.MarkDispatching(ctx, tx, id, row.Generation, *row.LeaseToken, now); err != nil {
+				return err
+			}
+
+			claimed = claimedLease{generation: row.Generation, token: *row.LeaseToken}
+			return nil
+		})
+	}))
+	return claimed
+}
+
+func ensureExecution(
+	t *testing.T,
+	ctx context.Context,
+	pool *postgres.Pool,
+	store repo.FinancialCommandExecutions,
+	id uuid.UUID,
+	operation string,
+	intent map[string]string,
+	now time.Time,
+) {
+	t.Helper()
+
+	fingerprint, err := commandreceipt.Fingerprint(intent)
+	require.NoError(t, err)
+	raw, err := json.Marshal(intent)
+	require.NoError(t, err)
+	require.NoError(t, pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			_, ensureErr := store.Ensure(ctx, tx, repo.FinancialCommandExecution{
+				CommandID: id, Operation: operation, Fingerprint: fingerprint,
+				ImmutableInput: raw, CreatedAt: now,
+			})
+			return ensureErr
+		})
+	}))
+}
+
+func TestFinancialCommandExecutionLeaseFencingPostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	observer := secondRuntimePool(t, ctx)
+	store := financialcommandexecutionrp.New()
+	id := uuid.New()
+	now := time.Now().UTC()
+	intent := map[string]string{"request_id": uuid.NewString()}
+	ensureExecution(t, ctx, pool, store, id, "point_settlement.request", intent, now)
+
+	workerA := claimExecution(t, ctx, pool, store, id, now, 2*time.Second)
+	require.EqualValues(t, 1, workerA.generation)
+
+	var blocked bool
+	require.NoError(t, observer.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			_, owned, err := store.Claim(ctx, tx, id, uuid.New(), now.Add(500*time.Millisecond), 2*time.Second)
+			blocked = !owned
+			return err
+		})
+	}))
+	require.True(t, blocked)
+
+	expiredAt := now.Add(3 * time.Second)
+	workerB := claimExecution(t, ctx, observer, store, id, expiredAt, 2*time.Second)
+	require.EqualValues(t, 2, workerB.generation)
+
+	err := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			return store.ReleaseLease(ctx, tx, id, workerA.generation, workerA.token, expiredAt)
+		})
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	held := loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, workerB.generation, held.Generation)
+	require.NotNil(t, held.LeaseToken)
+	require.Equal(t, workerB.token, *held.LeaseToken)
+
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			token := workerA.token
+			return store.MarkUnresolved(ctx, tx, id, workerA.generation, &token, expiredAt)
+		})
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	held = loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, repo.FinancialCommandDispatching, held.Status)
+	require.Equal(t, workerB.token, *held.LeaseToken)
+
+	require.NoError(t, pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"accepted"}`), expiredAt)
+		})
+	}))
+	succeeded := loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, repo.FinancialCommandSucceeded, succeeded.Status)
+	require.JSONEq(t, `{"id":"accepted"}`, string(succeeded.Result))
+
+	err = observer.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"accepted"}`), expiredAt)
+		})
+	})
+	require.NoError(t, err)
+
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			return store.MarkSucceeded(ctx, tx, id, json.RawMessage(`{"id":"other"}`), expiredAt)
+		})
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	require.JSONEq(t, `{"id":"accepted"}`, string(loadExecution(t, ctx, observer, store, id).Result))
+}
+
+func TestFinancialCommandExecutionLateSuccessReconcilesPostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	observer := secondRuntimePool(t, ctx)
+	store := financialcommandexecutionrp.New()
+	id := uuid.New()
+	intent := map[string]string{"source_id": uuid.NewString()}
+	now := time.Now().UTC()
+	req := commandreceipt.ExecutionRequest{
+		CommandID: id, Operation: "merchant_entitlement.record", Intent: intent,
+		Policy: commandreceipt.ReplayExactIdempotent, Now: now, Lease: 400 * time.Millisecond,
+	}
+
+	started := make(chan struct{})
+	releaseA := make(chan struct{})
+	var sends atomic.Int32
+	var workerAErr error
+	var workerAGot map[string]string
+	doneA := make(chan struct{})
+	go func() {
+		defer close(doneA)
+		workerAGot, workerAErr = commandreceipt.RunExclusive(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
+			if sends.Add(1) == 1 {
+				close(started)
+				<-releaseA
+			}
+
+			return map[string]string{"id": "ent-1"}, nil
+		})
+	}()
+	<-started
+
+	time.Sleep(700 * time.Millisecond)
+	reqB := req
+	reqB.Now = time.Now().UTC()
+	gotB, err := commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
+		sends.Add(1)
+		return map[string]string{"id": "ent-1"}, nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, "ent-1", gotB["id"])
+	close(releaseA)
+	<-doneA
+	require.NoError(t, workerAErr)
+	require.Equal(t, "ent-1", workerAGot["id"])
+	require.EqualValues(t, 2, sends.Load())
+	require.Equal(t, repo.FinancialCommandSucceeded, loadExecution(t, ctx, observer, store, id).Status)
+}
+
+func TestFinancialCommandExecutionConflictingLateResultPostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	observer := secondRuntimePool(t, ctx)
+	store := financialcommandexecutionrp.New()
+	id := uuid.New()
+	intent := map[string]string{"source_id": uuid.NewString()}
+	now := time.Now().UTC()
+	req := commandreceipt.ExecutionRequest{
+		CommandID: id, Operation: "merchant_entitlement.record", Intent: intent,
+		Policy: commandreceipt.ReplayExactIdempotent, Now: now, Lease: 400 * time.Millisecond,
+	}
+
+	started := make(chan struct{})
+	releaseA := make(chan struct{})
+	var workerAErr error
+	doneA := make(chan struct{})
+	go func() {
+		defer close(doneA)
+		_, workerAErr = commandreceipt.RunExclusive(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
+			close(started)
+			<-releaseA
+			return map[string]string{"id": "ent-late"}, nil
+		})
+	}()
+	<-started
+
+	time.Sleep(700 * time.Millisecond)
+	reqB := req
+	reqB.Now = time.Now().UTC()
+	gotB, err := commandreceipt.RunExclusive(ctx, observer, store, reqB, func(context.Context) (map[string]string, error) {
+		return map[string]string{"id": "ent-owner"}, nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, "ent-owner", gotB["id"])
+	close(releaseA)
+	<-doneA
+	require.True(t, cerr.IsCode(workerAErr, cerr.CodeConflict), "%v", workerAErr)
+	stored := loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, repo.FinancialCommandSucceeded, stored.Status)
+	require.JSONEq(t, `{"id":"ent-owner"}`, string(stored.Result))
+}
+
+func TestFinancialCommandExecutionClaimRollbackPreservesOwnershipPostgreSQL(t *testing.T) {
+	ctx, pool := runtimePool(t)
+	observer := secondRuntimePool(t, ctx)
+	store := financialcommandexecutionrp.New()
+	id := uuid.New()
+	now := time.Now().UTC()
+	intent := map[string]string{"request_id": uuid.NewString()}
+	ensureExecution(t, ctx, pool, store, id, "merchant_entitlement.record", intent, now)
+	workerA := claimExecution(t, ctx, pool, store, id, now, 5*time.Second)
+
+	err := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			if releaseErr := store.ReleaseLease(ctx, tx, id, workerA.generation, workerA.token, now); releaseErr != nil {
+				return releaseErr
+			}
+
+			return cerr.InternalError(fmt.Errorf("forced claim rollback"))
+		})
+	})
+	require.Error(t, err)
+	held := loadExecution(t, ctx, observer, store, id)
+	require.Equal(t, workerA.generation, held.Generation)
+	require.NotNil(t, held.LeaseToken)
+	require.Equal(t, workerA.token, *held.LeaseToken)
+	require.Equal(t, repo.FinancialCommandDispatching, held.Status)
 }

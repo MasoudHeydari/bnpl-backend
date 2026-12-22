@@ -204,6 +204,43 @@ func TestRunExclusiveLeaseExpiryAllowsExactReplay(t *testing.T) {
 	require.Equal(t, "ent-1", got)
 }
 
+func TestRunExclusiveStaleWorkerCannotReleaseNewLease(t *testing.T) {
+	t.Parallel()
+
+	store := NewMemoryExecutions()
+	id := uuid.New()
+	now := time.Unix(100, 0).UTC()
+	fingerprint, err := Fingerprint(map[string]string{"source_id": "contract-1"})
+	require.NoError(t, err)
+	_, err = store.Ensure(context.Background(), memoryTx{}, repo.FinancialCommandExecution{
+		CommandID: id, Operation: "merchant_entitlement.record", Fingerprint: fingerprint,
+		ImmutableInput: []byte(`{"source_id":"contract-1"}`), CreatedAt: now,
+	})
+	require.NoError(t, err)
+	workerA, owned, err := store.Claim(context.Background(), memoryTx{}, id, uuid.New(), now, time.Second)
+	require.NoError(t, err)
+	require.True(t, owned)
+	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, workerA.Generation, *workerA.LeaseToken, now))
+
+	later := now.Add(2 * time.Second)
+	workerB, owned, err := store.Claim(context.Background(), memoryTx{}, id, uuid.New(), later, time.Second)
+	require.NoError(t, err)
+	require.True(t, owned)
+	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, workerB.Generation, *workerB.LeaseToken, later))
+
+	err = store.ReleaseLease(context.Background(), memoryTx{}, id, workerA.Generation, *workerA.LeaseToken, later)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+	token := *workerA.LeaseToken
+	err = store.MarkUnresolved(context.Background(), memoryTx{}, id, workerA.Generation, &token, later)
+	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
+
+	stored, err := store.Lock(context.Background(), memoryTx{}, id)
+	require.NoError(t, err)
+	require.Equal(t, workerB.Generation, stored.Generation)
+	require.Equal(t, *workerB.LeaseToken, *stored.LeaseToken)
+	require.Equal(t, repo.FinancialCommandDispatching, stored.Status)
+}
+
 func TestRunExclusiveStaleWorkerCannotOverwrite(t *testing.T) {
 	t.Parallel()
 

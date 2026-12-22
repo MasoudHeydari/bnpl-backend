@@ -197,21 +197,75 @@ WHERE command_id = $1 AND (status <> 'succeeded' OR result = $2::jsonb)`
 }
 
 // MarkUnresolved retains an ambiguous settlement command without resending it.
-func (r *Repo) MarkUnresolved(ctx context.Context, tx repo.Tx, id uuid.UUID, now time.Time) error {
+// Owner mutations require the current generation and lease token. Inspector
+// mutations use a nil token and apply only to unresolved or expired rows.
+func (r *Repo) MarkUnresolved(
+	ctx context.Context,
+	tx repo.Tx,
+	id uuid.UUID,
+	generation int64,
+	leaseToken *uuid.UUID,
+	now time.Time,
+) error {
 	const op = "financialcommandexecutionrp.Repo.MarkUnresolved"
-	const statement = `
+
+	var (
+		affected int64
+		err      error
+	)
+	if leaseToken != nil {
+		const owned = `
+UPDATE financial_command_executions
+SET status = 'unresolved',
+    lease_token = NULL,
+    lease_until = NULL,
+    updated_at = $4
+WHERE command_id = $1
+  AND generation = $2
+  AND lease_token = $3
+  AND status <> 'succeeded'`
+		affected, err = postgres.MustTx(tx).Exec(ctx, owned, id, generation, *leaseToken, now.UTC())
+	} else {
+		const inspect = `
 UPDATE financial_command_executions
 SET status = 'unresolved',
     lease_token = NULL,
     lease_until = NULL,
     updated_at = $2
-WHERE command_id = $1 AND status <> 'succeeded'`
+WHERE command_id = $1
+  AND status <> 'succeeded'
+  AND (
+    status = 'unresolved'
+    OR (
+      status IN ('pending', 'dispatching')
+      AND (lease_until IS NULL OR lease_until <= $2)
+    )
+  )`
+		affected, err = postgres.MustTx(tx).Exec(ctx, inspect, id, now.UTC())
+	}
 
-	if _, err := postgres.MustTx(tx).Exec(ctx, statement, id, now.UTC()); err != nil {
+	if err != nil {
 		return fmt.Errorf("%s: retain unresolved settlement state: %w", op, postgres.MapError(err))
 	}
 
-	return nil
+	if affected == 1 {
+		return nil
+	}
+
+	stored, lockErr := r.Lock(ctx, tx, id)
+	if lockErr != nil {
+		return lockErr
+	}
+
+	if stored.Status == repo.FinancialCommandSucceeded {
+		return nil
+	}
+
+	if leaseToken == nil && stored.Status == repo.FinancialCommandUnresolved {
+		return nil
+	}
+
+	return cerr.Conflict(fmt.Errorf("%s: execution ownership changed", op))
 }
 
 // ReleaseLease clears the current owner's lease after a retryable failure so a
@@ -230,9 +284,23 @@ UPDATE financial_command_executions
 SET lease_token = NULL, lease_until = NULL, updated_at = $4
 WHERE command_id = $1 AND generation = $2 AND lease_token = $3 AND status <> 'succeeded'`
 
-	if _, err := postgres.MustTx(tx).Exec(ctx, statement, id, generation, leaseToken, now.UTC()); err != nil {
+	affected, err := postgres.MustTx(tx).Exec(ctx, statement, id, generation, leaseToken, now.UTC())
+	if err != nil {
 		return fmt.Errorf("%s: release execution lease: %w", op, postgres.MapError(err))
 	}
 
-	return nil
+	if affected == 1 {
+		return nil
+	}
+
+	stored, lockErr := r.Lock(ctx, tx, id)
+	if lockErr != nil {
+		return lockErr
+	}
+
+	if stored.Status == repo.FinancialCommandSucceeded {
+		return nil
+	}
+
+	return cerr.Conflict(fmt.Errorf("%s: execution ownership changed", op))
 }
