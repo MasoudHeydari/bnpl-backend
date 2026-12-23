@@ -238,6 +238,15 @@ type ContractTxQueryer interface {
 		limit int,
 	) ([]model.ContractID, error)
 
+	// TouchPaymentPendingUpdatedAt advances updated_at on a payment_pending
+	// contract so a later recovery batch can skip a persistently failing row.
+	// A missing or no-longer-pending contract is a successful no-op.
+	TouchPaymentPendingUpdatedAt(
+		ctx context.Context,
+		contractID model.ContractID,
+		updatedAt time.Time,
+	) error
+
 	// MarkExpired transitions a payment_pending contract to expired.
 	MarkExpired(
 		ctx context.Context,

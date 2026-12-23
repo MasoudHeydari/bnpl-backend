@@ -2,14 +2,80 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
+
+// NewPointTerminalRecoveryUseCase wires the collaborators required to apply and
+// recover confirmed Point upfront-payment terminal failures.
+func NewPointTerminalRecoveryUseCase(
+	pool repo.Pool,
+	checkoutSession repo.CheckoutSession,
+	customerProfile repo.CustomerProfile,
+	contract repo.Contract,
+	paymentAttempt repo.PaymentAttempt,
+	installment repo.Installment,
+	installmentCharge repo.InstallmentCharge,
+	clk clock.Clock,
+	expiryBatchSize int,
+) (*UseCase, error) {
+	const op = "checkoutsessionuc.NewPointTerminalRecoveryUseCase"
+
+	if pool == nil {
+		return nil, fmt.Errorf("%s: pool is required", op)
+	}
+
+	if checkoutSession == nil {
+		return nil, fmt.Errorf("%s: checkout session repository is required", op)
+	}
+
+	if customerProfile == nil {
+		return nil, fmt.Errorf("%s: customer profile repository is required", op)
+	}
+
+	if contract == nil {
+		return nil, fmt.Errorf("%s: contract repository is required", op)
+	}
+
+	if paymentAttempt == nil {
+		return nil, fmt.Errorf("%s: payment attempt repository is required", op)
+	}
+
+	if installment == nil {
+		return nil, fmt.Errorf("%s: installment repository is required", op)
+	}
+
+	if installmentCharge == nil {
+		return nil, fmt.Errorf("%s: installment charge repository is required", op)
+	}
+
+	if clk == nil {
+		return nil, fmt.Errorf("%s: clock is required", op)
+	}
+
+	if expiryBatchSize <= 0 {
+		expiryBatchSize = 100
+	}
+
+	return &UseCase{
+		pool:              pool,
+		checkoutSession:   checkoutSession,
+		customerProfile:   customerProfile,
+		contract:          contract,
+		paymentAttempt:    paymentAttempt,
+		installment:       installment,
+		installmentCharge: installmentCharge,
+		clock:             clk,
+		expiryBatchSize:   expiryBatchSize,
+	}, nil
+}
 
 // ApplyPointUpfrontPaymentTerminalFailure terminates a confirmed Point purchase
 // after Financial Core reports a definitive failed or canceled upfront payment
@@ -181,7 +247,11 @@ func (uc *UseCase) RecoverConfirmedPointTerminalUpfrontFailures(ctx context.Cont
 		if recoverErr != nil {
 			stale, staleErr := uc.pointTerminalRecoveryBecameStale(ctx, contractID, recoverErr)
 			if staleErr != nil {
-				batchErr = fmt.Errorf("%s: recheck contract %s: %w", op, contractID, staleErr)
+				batchErr = errors.Join(
+					batchErr,
+					fmt.Errorf("%s: recheck contract %s: %w", op, contractID, staleErr),
+					uc.deferPointTerminalRecovery(ctx, contractID, now),
+				)
 				continue
 			}
 
@@ -189,7 +259,11 @@ func (uc *UseCase) RecoverConfirmedPointTerminalUpfrontFailures(ctx context.Cont
 				continue
 			}
 
-			batchErr = fmt.Errorf("%s: recover contract %s: %w", op, contractID, recoverErr)
+			batchErr = errors.Join(
+				batchErr,
+				fmt.Errorf("%s: recover contract %s: %w", op, contractID, recoverErr),
+				uc.deferPointTerminalRecovery(ctx, contractID, now),
+			)
 			continue
 		}
 
@@ -224,6 +298,26 @@ func (uc *UseCase) pointTerminalRecoveryBecameStale(
 	}
 
 	return contractRow.Status != model.PaymentPendingContractStatus, nil
+}
+
+func (uc *UseCase) deferPointTerminalRecovery(
+	ctx context.Context,
+	contractID model.ContractID,
+	now time.Time,
+) error {
+	const op = "checkoutsessionuc.UseCase.deferPointTerminalRecovery"
+
+	err := uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			contractQ := uc.contract.Tx(tx)
+			return contractQ.TouchPaymentPendingUpdatedAt(ctx, contractID, now)
+		})
+	})
+	if err != nil {
+		return fmt.Errorf("%s: defer contract %s: %w", op, contractID, err)
+	}
+
+	return nil
 }
 
 func pointContractHasCollectionOrEntitlement(contractRow model.Contract) bool {

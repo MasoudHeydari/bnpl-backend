@@ -2553,3 +2553,66 @@ func (_c *ContractTxQueryer_SaveCheckoutPaymentSession_Call) RunAndReturn(run fu
 	_c.Call.Return(run)
 	return _c
 }
+
+// TouchPaymentPendingUpdatedAt provides a mock function for the type ContractTxQueryer
+func (_mock *ContractTxQueryer) TouchPaymentPendingUpdatedAt(ctx context.Context, contractID model.ContractID, updatedAt time.Time) error {
+	ret := _mock.Called(ctx, contractID, updatedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TouchPaymentPendingUpdatedAt")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, model.ContractID, time.Time) error); ok {
+		r0 = returnFunc(ctx, contractID, updatedAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TouchPaymentPendingUpdatedAt'
+type ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call struct {
+	*mock.Call
+}
+
+// TouchPaymentPendingUpdatedAt is a helper method to define mock.On call
+//   - ctx context.Context
+//   - contractID model.ContractID
+//   - updatedAt time.Time
+func (_e *ContractTxQueryer_Expecter) TouchPaymentPendingUpdatedAt(ctx any, contractID any, updatedAt any) *ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call {
+	return &ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call{Call: _e.mock.On("TouchPaymentPendingUpdatedAt", ctx, contractID, updatedAt)}
+}
+
+func (_c *ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call) Run(run func(ctx context.Context, contractID model.ContractID, updatedAt time.Time)) *ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 model.ContractID
+		if args[1] != nil {
+			arg1 = args[1].(model.ContractID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call) Return(err error) *ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call) RunAndReturn(run func(ctx context.Context, contractID model.ContractID, updatedAt time.Time) error) *ContractTxQueryer_TouchPaymentPendingUpdatedAt_Call {
+	_c.Call.Return(run)
+	return _c
+}

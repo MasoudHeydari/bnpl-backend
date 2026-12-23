@@ -3,6 +3,7 @@ package contractrp
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
@@ -89,4 +90,39 @@ func (q txQueryer) ListConfirmedPointTerminalUpfrontFailureContractIDs(
 	limit int,
 ) ([]model.ContractID, error) {
 	return ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, q.Tx, limit)
+}
+
+// TouchPaymentPendingUpdatedAt moves a still-pending contract to the back of
+// updated_at recovery order. Already-final contracts are left unchanged.
+func TouchPaymentPendingUpdatedAt[Q postgres.Queryer](
+	ctx context.Context,
+	q Q,
+	contractID model.ContractID,
+	updatedAt time.Time,
+) error {
+	const op = "contractrp.TouchPaymentPendingUpdatedAt"
+
+	if err := postgres.RequiredTimes(map[string]time.Time{"updated_at": updatedAt}); err != nil {
+		return err
+	}
+
+	const query = `
+UPDATE contracts
+SET updated_at = $2
+WHERE id = $1
+  AND status = $3`
+
+	if _, err := q.Exec(ctx, query, contractID, updatedAt, model.PaymentPendingContractStatus); err != nil {
+		return fmt.Errorf("%s: touch payment pending contract: %w", op, postgres.MapError(err))
+	}
+
+	return nil
+}
+
+func (q txQueryer) TouchPaymentPendingUpdatedAt(
+	ctx context.Context,
+	contractID model.ContractID,
+	updatedAt time.Time,
+) error {
+	return TouchPaymentPendingUpdatedAt(ctx, q.Tx, contractID, updatedAt)
 }
