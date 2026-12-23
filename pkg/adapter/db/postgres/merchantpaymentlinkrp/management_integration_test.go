@@ -672,3 +672,86 @@ func TestPostgreSQLPaymentLinkPublicProjectionRejectsNewerObservedOutlet(t *test
 	require.Equal(t, created.LinkID, historical.ID)
 	require.Equal(t, input.ExternalOutletID, historical.ExternalOutletID)
 }
+
+func TestPostgreSQLPaymentLinkRotationGraceWindowsAndRevoke(t *testing.T) {
+	f := setupPGLinkFixture(t)
+	input := f.seedOutlet(t, "grace-windows")
+	root, err := f.uc.Create(f.ctx, input)
+	require.NoError(t, err)
+
+	zero := time.Duration(0)
+	immediate, err := f.uc.Rotate(f.ctx, linkuc.RotateInput{
+		ExternalMerchantID: f.merchant, OutletScope: input.OutletScope,
+		LinkID: root.LinkID, GracePeriod: &zero, IdempotencyKey: "zero-grace",
+	})
+	require.NoError(t, err)
+	require.Nil(t, immediate.Retiring)
+	_, err = f.uc.LoadUsableByPublicToken(f.ctx, root.PublicToken)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	grace := 30 * time.Minute
+	rotated, err := f.uc.Rotate(f.ctx, linkuc.RotateInput{
+		ExternalMerchantID: f.merchant, OutletScope: input.OutletScope,
+		LinkID: immediate.LinkID, GracePeriod: &grace, IdempotencyKey: "explicit-grace",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, rotated.Retiring)
+	require.Equal(t, f.now.Add(grace), rotated.Retiring.ValidUntil)
+
+	usable, err := f.uc.LoadUsableByPublicToken(f.ctx, immediate.PublicToken)
+	require.NoError(t, err)
+	require.Equal(t, immediate.LinkID, usable.ID)
+
+	f.clk.offset.Store(int64(grace - time.Second))
+	usable, err = f.uc.LoadUsableByPublicToken(f.ctx, immediate.PublicToken)
+	require.NoError(t, err)
+	require.Equal(t, immediate.LinkID, usable.ID)
+
+	replayed, err := f.uc.Rotate(f.ctx, linkuc.RotateInput{
+		ExternalMerchantID: f.merchant, OutletScope: input.OutletScope,
+		LinkID: immediate.LinkID, GracePeriod: &grace, IdempotencyKey: "explicit-grace",
+	})
+	require.NoError(t, err)
+	require.True(t, replayed.Replayed)
+	require.Equal(t, rotated.PublicToken, replayed.PublicToken)
+
+	revoked, err := f.uc.Revoke(f.ctx, linkuc.RevokeInput{
+		ExternalMerchantID: f.merchant, OutletScope: input.OutletScope, LinkID: rotated.LinkID,
+	})
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(revoked.RevokedIDs), 2)
+	_, err = f.uc.LoadUsableByPublicToken(f.ctx, immediate.PublicToken)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+	_, err = f.uc.LoadUsableByPublicToken(f.ctx, rotated.PublicToken)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	historical, err := f.uc.LoadHistoricalByPublicToken(f.ctx, immediate.PublicToken)
+	require.NoError(t, err)
+	require.Equal(t, immediate.LinkID, historical.ID)
+}
+
+func TestPostgreSQLPaymentLinkDefaultGraceExpiresAtDeadline(t *testing.T) {
+	f := setupPGLinkFixture(t)
+	input := f.seedOutlet(t, "default-grace")
+	root, err := f.uc.Create(f.ctx, input)
+	require.NoError(t, err)
+	rotated, err := f.uc.Rotate(f.ctx, linkuc.RotateInput{
+		ExternalMerchantID: f.merchant, OutletScope: input.OutletScope,
+		LinkID: root.LinkID, IdempotencyKey: "default-grace",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, rotated.Retiring)
+	require.Equal(t, f.now.Add(time.Hour), rotated.Retiring.ValidUntil)
+
+	f.clk.offset.Store(int64(time.Hour - time.Second))
+	_, err = f.uc.LoadUsableByPublicToken(f.ctx, root.PublicToken)
+	require.NoError(t, err)
+
+	f.clk.offset.Store(int64(time.Hour))
+	_, err = f.uc.LoadUsableByPublicToken(f.ctx, root.PublicToken)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	historical, err := f.uc.LoadHistoricalByPublicToken(f.ctx, root.PublicToken)
+	require.NoError(t, err)
+	require.Equal(t, root.LinkID, historical.ID)
+}

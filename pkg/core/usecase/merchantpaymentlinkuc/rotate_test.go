@@ -45,6 +45,25 @@ func TestRotateCreatesNextVersionAndRetiresPrevious(t *testing.T) {
 	require.True(t, old.IsAcceptableAt(h.now))
 }
 
+func TestRotateExplicitGraceKeepsPreviousUntilDeadline(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	first := h.create("create-1")
+	grace := 2 * time.Hour
+
+	out, err := h.uc.Rotate(h.ctx, rotateInput(h, first.LinkID, "rotate-explicit", &grace))
+	require.NoError(t, err)
+	require.NotNil(t, out.Retiring)
+	require.Equal(t, h.now.Add(grace), out.Retiring.ValidUntil)
+
+	old, err := h.links.GetByID(h.ctx, first.LinkID)
+	require.NoError(t, err)
+	require.Equal(t, model.RetiringMerchantPaymentLinkStatus, old.Status)
+	require.True(t, old.IsAcceptableAt(h.now.Add(grace-time.Nanosecond)))
+	require.False(t, old.IsAcceptableAt(h.now.Add(grace)))
+}
+
 func TestRotateZeroGraceExpiresPreviousImmediately(t *testing.T) {
 	t.Parallel()
 

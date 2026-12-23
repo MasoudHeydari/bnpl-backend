@@ -26,6 +26,37 @@ func TestLoadUsableByPublicToken_RevokedTokenIsNotFound(t *testing.T) {
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound))
 }
 
+func TestLoadUsableByPublicToken_RetiringWindowBoundaries(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	first := h.create("create-window")
+	rotated, err := h.uc.Rotate(h.ctx, rotateInput(h, first.LinkID, "rotate-window", nil))
+	require.NoError(t, err)
+	require.NotNil(t, rotated.Retiring)
+
+	usable, err := h.uc.LoadUsableByPublicToken(h.ctx, first.PublicToken)
+	require.NoError(t, err)
+	require.Equal(t, first.LinkID, usable.ID)
+
+	h.advance(testDefaultGrace - time.Nanosecond)
+	usable, err = h.uc.LoadUsableByPublicToken(h.ctx, first.PublicToken)
+	require.NoError(t, err)
+	require.Equal(t, model.RetiringMerchantPaymentLinkStatus, usable.Status)
+
+	h.advance(time.Nanosecond)
+	_, err = h.uc.LoadUsableByPublicToken(h.ctx, first.PublicToken)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	h.advance(time.Minute)
+	_, err = h.uc.LoadUsableByPublicToken(h.ctx, first.PublicToken)
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	historical, err := h.uc.LoadHistoricalByPublicToken(h.ctx, first.PublicToken)
+	require.NoError(t, err)
+	require.Equal(t, first.LinkID, historical.ID)
+}
+
 func TestLoadUsableByPublicToken_ExpiredRetiringTokenIsNotFound(t *testing.T) {
 	t.Parallel()
 

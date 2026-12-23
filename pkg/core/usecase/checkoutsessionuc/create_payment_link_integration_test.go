@@ -154,6 +154,95 @@ func TestPostgreSQLPaymentLinkCheckoutConcurrentReplay(t *testing.T) {
 	require.Equal(t, &link.ID, original.Session.MerchantPaymentLinkID)
 }
 
+func TestPostgreSQLPaymentLinkCheckoutCannotCommitAfterGraceExpiry(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	pool := openPaymentLinkCheckoutPostgres(t, ctx)
+	now := time.Date(2026, time.December, 9, 10, 0, 0, 0, time.UTC)
+	fixture := newPaymentLinkCheckoutFixture(t, ctx, pool, now)
+	link := fixture.newRoot(t, ctx, pool)
+	crs := paymentLinkIntegrationCustomer{output: extcustomer.ResolveBySubjectOutput{
+		ExternalCustomerID: model.ExternalCustomerID(uuid.New()),
+		Status:             extcustomer.ActiveStatus,
+		NationalCode:       new(fmt.Sprintf("%010d", uuid.New().ID())),
+	}}
+	createdUC := newPaymentLinkCheckoutIntegrationUseCase(
+		t,
+		pool,
+		now,
+		crs,
+		paymentLinkCheckoutReference(link),
+	)
+	created, err := createdUC.CreateFromPaymentLink(ctx, CreateFromPaymentLinkInput{
+		Link:                 link,
+		RequestedAmountMinor: 50000000,
+		Currency:             model.IRRCurrency,
+		IdempotencyKey:       "checkout-before-expiry",
+		ExternalSubjectID:    model.ExternalSubjectID(uuid.New()),
+	})
+	require.NoError(t, err)
+	require.Equal(t, CreateResultCreated, created.Result)
+
+	_ = fixture.rotate(t, ctx, pool, link)
+	expired := reloadPaymentLinkCheckoutSource(t, ctx, pool, link.ID)
+	require.Equal(t, model.RetiringMerchantPaymentLinkStatus, expired.Status)
+
+	later := now.Add(time.Hour)
+	laterUC := newPaymentLinkCheckoutIntegrationUseCase(
+		t,
+		pool,
+		later,
+		crs,
+		paymentLinkCheckoutReference(expired),
+	)
+	_, err = laterUC.CreateFromPaymentLink(ctx, CreateFromPaymentLinkInput{
+		Link:                 expired,
+		RequestedAmountMinor: 50000000,
+		Currency:             model.IRRCurrency,
+		IdempotencyKey:       "checkout-after-expiry",
+		ExternalSubjectID:    model.ExternalSubjectID(uuid.New()),
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	_, err = laterUC.ConfirmPaymentLink(ctx, ConfirmPaymentLinkInput{
+		Token:              created.Session.PublicToken,
+		ExternalCustomerID: crs.output.ExternalCustomerID,
+		PaymentLinkID:      link.ID,
+	})
+	requireCerr(t, err, cerr.CodeForbidden, "error.new_checkout_not_allowed")
+
+	session, err := laterUC.GetPaymentLinkSession(ctx, GetPaymentLinkSessionInput{
+		Token:              created.Session.PublicToken,
+		ExternalCustomerID: crs.output.ExternalCustomerID,
+		PaymentLinkID:      link.ID,
+	})
+	require.NoError(t, err)
+	require.Equal(t, created.Session.ID, session.Session.ID)
+	require.False(t, session.NewCommitmentAllowed)
+}
+
+func reloadPaymentLinkCheckoutSource(
+	t *testing.T,
+	ctx context.Context,
+	pool *postgres.Pool,
+	id model.MerchantPaymentLinkID,
+) model.MerchantPaymentLink {
+	t.Helper()
+
+	var link model.MerchantPaymentLink
+	err := pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		linkQ := merchantpaymentlinkrp.New().Conn(conn)
+		found, getErr := linkQ.GetByID(ctx, id)
+		link = found
+
+		return getErr
+	})
+	require.NoError(t, err)
+
+	return link
+}
+
 func TestPostgreSQLPaymentLinkCheckoutWaitsForRootRevocation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

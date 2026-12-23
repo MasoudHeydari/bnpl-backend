@@ -340,6 +340,38 @@ func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T)
 	require.NoError(t, err)
 	_, err = read(retiredToken, deadline)
 	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+	_, err = read(retiredToken, deadline.Add(time.Second))
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
+
+	graceToken := uuid.NewString()
+	graceID := model.MerchantPaymentLinkID(uuid.New())
+	_, err = create(scope, activation, now, graceID, graceToken)
+	require.NoError(t, err)
+	graceDeadline := now.Add(2 * time.Minute)
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		q := links.Tx(tx).(repo.MerchantPointPaymentLinkTxQueryer)
+		return q.TransitionPointVersion(
+			ctx,
+			scope,
+			graceID,
+			model.ActiveMerchantPaymentLinkStatus,
+			model.RetiringMerchantPaymentLinkStatus,
+			&graceDeadline,
+			now,
+		)
+	}))
+	_, err = read(graceToken, graceDeadline.Add(-time.Microsecond))
+	require.NoError(t, err)
+	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
+		q := links.Tx(tx).(repo.MerchantPointPaymentLinkTxQueryer)
+		revoked, revokeErr := q.RevokePointRoot(ctx, scope, graceID, now.Add(time.Second))
+		require.NoError(t, revokeErr)
+		require.NotEmpty(t, revoked)
+
+		return nil
+	}))
+	_, err = read(graceToken, now.Add(time.Second))
+	require.True(t, cerr.IsCode(err, cerr.CodeResourceNotFound), "%v", err)
 
 	transition := func(to model.MerchantAcceptancePointStatus) {
 		require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
