@@ -15,11 +15,17 @@ import (
 
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/checkoutsessionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/contractrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantacceptancepointrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantpaymentlinkrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/paymentattemptrp"
+	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
+	"github.com/parstis/bnpl-backend/pkg/core/usecase/checkoutsessionuc"
 )
 
 func TestPointPaymentLinkPublicationRequiresExactCurrentActivation(t *testing.T) {
@@ -822,16 +828,27 @@ func verifyConfirmedPointTerminalUpfrontFailureRecovery(
 	}))
 	require.Contains(t, listed, claim.ContractID)
 
-	now := time.Now().UTC().Truncate(time.Microsecond)
-	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
-		canceled, cancelErr := contracts.Tx(tx).MarkCanceledFromPaymentPending(ctx, claim.ContractID, now, now)
-		if cancelErr != nil {
-			return cancelErr
-		}
+	recovery, err := checkoutsessionuc.NewPointTerminalRecoveryUseCase(
+		f.runtime,
+		checkoutsessionrp.New(),
+		customerprofilerp.New(),
+		contracts,
+		paymentattemptrp.New(),
+		installmentrp.New(),
+		installmentchargerp.New(),
+		adapterclock.NewSystem(time.UTC, time.UTC),
+		25,
+	)
+	require.NoError(t, err)
+	recovered, err := recovery.RecoverConfirmedPointTerminalUpfrontFailures(f.ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, recovered)
 
-		require.Equal(t, model.CanceledContractStatus, canceled.Status)
-		return nil
-	}))
+	var status string
+	require.NoError(t, f.runtime.Pool.QueryRow(f.ctx, "SELECT status FROM contracts WHERE id=$1", claim.ContractID).Scan(&status))
+	require.Equal(t, string(model.CanceledContractStatus), status)
+	require.NoError(t, f.runtime.Pool.QueryRow(f.ctx, "SELECT status FROM installments WHERE id=$1", installmentID).Scan(&status))
+	require.Equal(t, "expired", status)
 
 	require.NoError(t, withTx(func(ctx context.Context, tx repo.Tx) error {
 		ids, err := contracts.Tx(tx).ListConfirmedPointTerminalUpfrontFailureContractIDs(ctx, 25)
