@@ -588,3 +588,36 @@ func TestRunExclusiveWaitingWorkerMarksExpiredAmbiguousUnresolved(t *testing.T) 
 	require.Equal(t, repo.FinancialCommandUnresolved, stored.Status)
 	require.True(t, stored.CreatedAt.Equal(now))
 }
+
+func TestRunExclusiveRejectsDifferentOperationAfterSuccess(t *testing.T) {
+	t.Parallel()
+	store := NewMemoryExecutions()
+	req := ExecutionRequest{CommandID: uuid.New(), Operation: "operation-a", Intent: map[string]string{"source": "contract-1"}, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC)}
+	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) { return "first", nil })
+	require.NoError(t, err)
+	req.Operation = "operation-b"
+	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+		t.Fatal("different operation must not execute")
+		return "", nil
+	})
+	require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict), "%v", err)
+}
+
+func TestExecutionResultsEqualPreservesFinancialEvidence(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, left, right string
+		equal             bool
+	}{
+		{"large integer equal", `{"minor":9007199254740992}`, `{"minor":9007199254740992}`, true},
+		{"large integer different", `{"minor":9007199254740992}`, `{"minor":9007199254740993}`, false},
+		{"key order", `{"id":"E1","minor":9007199254740992}`, `{"minor": 9007199254740992, "id":"E1"}`, true},
+		{"different evidence", `{"id":"E1"}`, `{"id":"E2"}`, false},
+		{"missing evidence", `{"id":"E1"}`, `{"id":"E1","at":"T1"}`, false},
+		{"array order", `[1,2]`, `[2,1]`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.equal, executionResultsEqual([]byte(tc.left), []byte(tc.right)))
+		})
+	}
+}

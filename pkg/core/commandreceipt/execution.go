@@ -91,7 +91,7 @@ func RunExclusive[T any](
 	}
 
 	createdAt := executionTime(req.Clock)
-	if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, fingerprint); readErr != nil || found {
+	if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, req.Operation, fingerprint); readErr != nil || found {
 		return stored, readErr
 	}
 
@@ -175,7 +175,7 @@ func RunExclusive[T any](
 		}
 
 		if unresolvedErr != nil {
-			if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, fingerprint); readErr != nil {
+			if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, req.Operation, fingerprint); readErr != nil {
 				return zero, readErr
 			} else if found {
 				return stored, nil
@@ -192,7 +192,7 @@ func RunExclusive[T any](
 			break
 		}
 
-		if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, fingerprint); readErr != nil || found {
+		if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, req.Operation, fingerprint); readErr != nil || found {
 			return stored, readErr
 		}
 
@@ -265,7 +265,7 @@ func RunExclusive[T any](
 		})
 	})
 	if err != nil {
-		stored, found, readErr := readSucceededResult[T](ctx, pool, store, req.CommandID, fingerprint)
+		stored, found, readErr := readSucceededResult[T](ctx, pool, store, req.CommandID, req.Operation, fingerprint)
 		if readErr != nil {
 			return zero, readErr
 		}
@@ -294,9 +294,10 @@ func readSucceeded[T any](
 	pool repo.Pool,
 	store repo.FinancialCommandExecutions,
 	id uuid.UUID,
+	operation string,
 	fingerprint string,
 ) (T, bool, error) {
-	stored, found, err := readSucceededResult[T](ctx, pool, store, id, fingerprint)
+	stored, found, err := readSucceededResult[T](ctx, pool, store, id, operation, fingerprint)
 	return stored.value, found, err
 }
 
@@ -305,6 +306,7 @@ func readSucceededResult[T any](
 	pool repo.Pool,
 	store repo.FinancialCommandExecutions,
 	id uuid.UUID,
+	operation string,
 	fingerprint string,
 ) (storedSuccess[T], bool, error) {
 	var zero storedSuccess[T]
@@ -328,7 +330,7 @@ func readSucceededResult[T any](
 		return zero, false, nil
 	}
 
-	if stored.Fingerprint != fingerprint {
+	if stored.CommandID != id || stored.Operation != operation || stored.Fingerprint != fingerprint {
 		return zero, false, cerr.IdempotencyConflict(fmt.Errorf("command_id was already used for a different command"))
 	}
 
@@ -345,17 +347,25 @@ func readSucceededResult[T any](
 }
 
 func executionResultsEqual(stored, incoming json.RawMessage) bool {
+	if !json.Valid(stored) || !json.Valid(incoming) {
+		return false
+	}
+
 	if bytes.Equal(stored, incoming) {
 		return true
 	}
 
 	var left any
 	var right any
-	if err := json.Unmarshal(stored, &left); err != nil {
+	leftDecoder := json.NewDecoder(bytes.NewReader(stored))
+	leftDecoder.UseNumber()
+	if err := leftDecoder.Decode(&left); err != nil {
 		return false
 	}
 
-	if err := json.Unmarshal(incoming, &right); err != nil {
+	rightDecoder := json.NewDecoder(bytes.NewReader(incoming))
+	rightDecoder.UseNumber()
+	if err := rightDecoder.Decode(&right); err != nil {
 		return false
 	}
 
