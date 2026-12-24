@@ -29,25 +29,32 @@ const executionColumns = `command_id, operation, fingerprint, immutable_input, s
 func (r *Repo) Ensure(ctx context.Context, tx repo.Tx, row repo.FinancialCommandExecution) (repo.FinancialCommandExecution, error) {
 	const op = "financialcommandexecutionrp.Repo.Ensure"
 
-	const insert = `
+	stored, err := r.Lock(ctx, tx, row.CommandID)
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		const insert = `
 INSERT INTO financial_command_executions (
 	command_id, operation, fingerprint, immutable_input, status, generation, created_at, updated_at
 ) VALUES ($1, $2, $3, $4::jsonb, 'pending', 0, $5, $5)
-ON CONFLICT (command_id) DO NOTHING`
+ON CONFLICT (command_id) DO NOTHING
+RETURNING ` + executionColumns
 
-	if _, err := postgres.MustTx(tx).Exec(
-		ctx,
-		insert,
-		row.CommandID,
-		row.Operation,
-		row.Fingerprint,
-		string(row.ImmutableInput),
-		row.CreatedAt.UTC(),
-	); err != nil {
-		return repo.FinancialCommandExecution{}, fmt.Errorf("%s: persist command identity: %w", op, postgres.MapError(err))
+		stored, err = postgres.QueryOne[repo.FinancialCommandExecution](
+			ctx,
+			postgres.MustTx(tx),
+			op,
+			insert,
+			row.CommandID,
+			row.Operation,
+			row.Fingerprint,
+			string(row.ImmutableInput),
+			row.CreatedAt.UTC(),
+		)
+		if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+			// Another transaction inserted the same identity after our read.
+			stored, err = r.Lock(ctx, tx, row.CommandID)
+		}
 	}
 
-	stored, err := r.Lock(ctx, tx, row.CommandID)
 	if err != nil {
 		return repo.FinancialCommandExecution{}, err
 	}
@@ -87,20 +94,6 @@ func (r *Repo) Claim(
 ) (repo.FinancialCommandExecution, bool, error) {
 	const op = "financialcommandexecutionrp.Repo.Claim"
 
-	stored, err := r.Lock(ctx, tx, id)
-	if err != nil {
-		return repo.FinancialCommandExecution{}, false, err
-	}
-
-	if stored.Status == repo.FinancialCommandSucceeded {
-		return stored, false, nil
-	}
-
-	if stored.LeaseUntil != nil && stored.LeaseUntil.After(now.UTC()) &&
-		(stored.LeaseToken == nil || *stored.LeaseToken != leaseToken) {
-		return stored, false, nil
-	}
-
 	until := now.UTC().Add(lease)
 	const claim = `
 UPDATE financial_command_executions
@@ -109,6 +102,8 @@ SET generation = generation + 1,
     lease_until = $3,
     updated_at = $4
 WHERE command_id = $1
+  AND status <> 'succeeded'
+  AND (lease_until IS NULL OR lease_until <= $4 OR lease_token = $2)
 RETURNING ` + executionColumns
 
 	claimed, err := postgres.QueryOne[repo.FinancialCommandExecution](
@@ -121,6 +116,11 @@ RETURNING ` + executionColumns
 		until,
 		now.UTC(),
 	)
+	if cerr.IsCode(err, cerr.CodeResourceNotFound) {
+		stored, lockErr := r.Lock(ctx, tx, id)
+		return stored, false, lockErr
+	}
+
 	if err != nil {
 		return repo.FinancialCommandExecution{}, false, fmt.Errorf("%s: claim execution lease: %w", op, err)
 	}

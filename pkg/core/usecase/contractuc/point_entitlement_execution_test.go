@@ -15,6 +15,7 @@ import (
 
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	extcheckoutpayment "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
 	"github.com/parstis/bnpl-backend/pkg/core/mock"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
@@ -409,38 +410,39 @@ func TestPointEntitlementConcurrentRetryAfterIncompleteResponse(t *testing.T) {
 	uc, store, contractRow, input, client := pointEntitlementFixture(t, false)
 	recognizedAt := contractRow.CreatedAt.Add(time.Minute)
 	var calls atomic.Int32
+	started, release := make(chan struct{}), make(chan struct{})
 	client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).RunAndReturn(
 		func(context.Context, extcheckoutpayment.RecordMerchantEntitlementInput) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
 			if calls.Add(1) == 1 {
-				return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "ent-partial"}, nil
+				return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "ent-complete"}, nil
 			}
 
+			close(started)
+			<-release
 			return extcheckoutpayment.RecordMerchantEntitlementResult{
-				MerchantEntitlementID: "ent-complete",
-				RecognizedAt:          recognizedAt,
+				MerchantEntitlementID:  "ent-complete",
+				RecognizedAt:           recognizedAt,
+				ReusedIdempotentResult: true,
 			}, nil
 		},
-	)
+	).Twice()
 
 	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
 	require.Error(t, err)
-
-	var wg sync.WaitGroup
-	results := make([]extcheckoutpayment.RecordMerchantEntitlementResult, 2)
-	errs := make([]error, 2)
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			results[i], errs[i] = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
-		}(i)
-	}
-
-	wg.Wait()
-	require.NoError(t, errs[0])
-	require.NoError(t, errs[1])
-	require.Equal(t, "ent-complete", results[0].MerchantEntitlementID)
-	require.Equal(t, "ent-complete", results[1].MerchantEntitlementID)
+	done := make(chan error, 1)
+	go func() {
+		_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+		done <- err
+	}()
+	<-started
+	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	close(release)
+	require.ErrorIs(t, err, commandreceipt.ErrExecutionInProgress)
+	require.NoError(t, <-done)
+	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	require.NoError(t, err)
+	require.Equal(t, "ent-complete", got.MerchantEntitlementID)
+	require.EqualValues(t, 2, calls.Load())
 	require.Equal(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
 }
 

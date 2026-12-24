@@ -2,11 +2,13 @@ package checkoutsessionuc
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 
 	"github.com/parstis/bnpl-backend/pkg/core/cerr"
+	"github.com/parstis/bnpl-backend/pkg/core/commandreceipt"
 	"github.com/parstis/bnpl-backend/pkg/core/model"
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 	"github.com/parstis/bnpl-backend/pkg/core/usecase/contractuc"
@@ -123,6 +125,10 @@ func (uc *UseCase) ConfirmPublishedPointCheckout(
 	}
 
 	fulfilled, err := sources.Contracts.SubmitPointCheckoutConfirmation(ctx, *claim)
+	if errors.Is(err, commandreceipt.ErrExecutionInProgress) {
+		return PointConfirmationOutput{}, checkoutConfirmationInProgressError(err)
+	}
+
 	if err != nil {
 		return PointConfirmationOutput{}, err
 	}

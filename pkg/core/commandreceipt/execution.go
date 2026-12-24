@@ -16,12 +16,11 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/core/repo"
 )
 
-const (
-	defaultExecutionLease = 30 * time.Second
-	defaultClaimAttempts  = 8
-	defaultClaimBackoff   = 100 * time.Millisecond
-	maxClaimBackoff       = 500 * time.Millisecond
-)
+const defaultExecutionLease = 30 * time.Second
+
+// ErrExecutionInProgress means another worker owns the active command lease.
+// It is retryable and does not establish a financial outcome.
+var ErrExecutionInProgress = errors.New("financial command is already executing")
 
 // ReplayPolicy decides whether an ambiguous external outcome may be resent.
 type ReplayPolicy int
@@ -85,135 +84,97 @@ func RunExclusive[T any](
 		lease = defaultExecutionLease
 	}
 
-	maxAttempts := int(lease/defaultClaimBackoff) + 2
-	if maxAttempts < defaultClaimAttempts {
-		maxAttempts = defaultClaimAttempts
-	}
-
-	createdAt := executionTime(req.Clock)
-	if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, req.Operation, fingerprint); readErr != nil || found {
-		return stored, readErr
+	if err := ctx.Err(); err != nil {
+		return zero, err
 	}
 
 	var claimed repo.FinancialCommandExecution
 	var owned bool
-	for attempt := 0; attempt < maxAttempts; attempt++ {
-		now := executionTime(req.Clock)
-		leaseToken := uuid.New()
-		var unresolvedErr error
-		err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
-			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
-				ensured, ensureErr := store.Ensure(ctx, tx, repo.FinancialCommandExecution{
-					CommandID: req.CommandID, Operation: req.Operation, Fingerprint: fingerprint,
-					ImmutableInput: rawIntent, CreatedAt: createdAt,
-				})
-				if ensureErr != nil {
-					return ensureErr
-				}
-
-				if ensured.Status == repo.FinancialCommandSucceeded && len(ensured.Result) > 0 {
-					claimed = ensured
-					owned = false
-					return nil
-				}
-
-				if req.Policy == NeverReplayAmbiguous &&
-					(ensured.Status == repo.FinancialCommandUnresolved ||
-						(ensured.Status == repo.FinancialCommandDispatching &&
-							(ensured.LeaseUntil == nil || !ensured.LeaseUntil.After(now)))) {
-					if markErr := store.MarkUnresolved(
-						ctx,
-						tx,
-						req.CommandID,
-						0,
-						nil,
-						now,
-					); markErr != nil {
-						if !cerr.IsCode(markErr, cerr.CodeConflict) {
-							return markErr
-						}
-
-						stored, lockErr := store.Lock(ctx, tx, req.CommandID)
-						if lockErr != nil {
-							return lockErr
-						}
-
-						if stored.Status == repo.FinancialCommandSucceeded && len(stored.Result) > 0 {
-							claimed = stored
-							owned = false
-							return nil
-						}
-
-						claimed = stored
-						owned = false
-						return nil
-					}
-
-					// Persist unresolved before returning the application error.
-					// Returning the business error from this callback would roll
-					// the transaction back and leave an expired dispatching row.
-					unresolvedErr = cerr.ServiceUnavailable(fmt.Errorf("%s: settlement command remains unresolved", op))
-					return nil
-				}
-
-				row, claimedNow, claimErr := store.Claim(ctx, tx, req.CommandID, leaseToken, now, lease)
-				if claimErr != nil {
-					return claimErr
-				}
-
-				claimed = row
-				owned = claimedNow
-				if !claimedNow {
-					return nil
-				}
-
-				return store.MarkDispatching(ctx, tx, req.CommandID, row.Generation, leaseToken, now)
+	var unresolvedErr error
+	leaseToken := uuid.New()
+	err = pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+			ensured, ensureErr := store.Ensure(ctx, tx, repo.FinancialCommandExecution{
+				CommandID: req.CommandID, Operation: req.Operation, Fingerprint: fingerprint,
+				ImmutableInput: rawIntent, CreatedAt: executionTime(req.Clock),
 			})
-		})
-		if err != nil {
-			return zero, err
-		}
-
-		if unresolvedErr != nil {
-			if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, req.Operation, fingerprint); readErr != nil {
-				return zero, readErr
-			} else if found {
-				return stored, nil
+			if ensureErr != nil {
+				return ensureErr
 			}
 
-			return zero, unresolvedErr
-		}
+			claimed = ensured
+			if ensured.CommandID != req.CommandID || ensured.Operation != req.Operation || ensured.Fingerprint != fingerprint {
+				return cerr.IdempotencyConflict(fmt.Errorf("command_id was already used for a different command"))
+			}
 
-		if claimed.Status == repo.FinancialCommandSucceeded && len(claimed.Result) > 0 {
-			return decodeExecutionResult[T](claimed.Result)
-		}
+			if ensured.Status == repo.FinancialCommandSucceeded {
+				return nil
+			}
 
-		if owned {
-			break
-		}
+			now := executionTime(req.Clock)
+			if ensured.LeaseUntil != nil && ensured.LeaseUntil.After(now) {
+				return nil
+			}
 
-		if stored, found, readErr := readSucceeded[T](ctx, pool, store, req.CommandID, req.Operation, fingerprint); readErr != nil || found {
-			return stored, readErr
-		}
-
-		timer := time.NewTimer(claimBackoff(attempt))
-		select {
-		case <-ctx.Done():
-			if !timer.Stop() {
-				select {
-				case <-timer.C:
-				default:
+			if req.Policy == NeverReplayAmbiguous &&
+				(ensured.Status == repo.FinancialCommandUnresolved || ensured.Status == repo.FinancialCommandDispatching) {
+				if markErr := store.MarkUnresolved(
+					ctx,
+					tx,
+					req.CommandID,
+					0,
+					nil,
+					now,
+				); markErr != nil {
+					return markErr
 				}
+
+				// Commit the unresolved outcome before returning the application error.
+				unresolvedErr = cerr.ServiceUnavailable(fmt.Errorf("%s: settlement command remains unresolved", op))
+				return nil
 			}
 
-			return zero, ctx.Err()
+			row, claimedNow, claimErr := store.Claim(
+				ctx,
+				tx,
+				req.CommandID,
+				leaseToken,
+				now,
+				lease,
+			)
+			if claimErr != nil {
+				return claimErr
+			}
 
-		case <-timer.C:
-		}
+			claimed, owned = row, claimedNow
+			if !owned {
+				return nil
+			}
+
+			return store.MarkDispatching(
+				ctx,
+				tx,
+				req.CommandID,
+				row.Generation,
+				leaseToken,
+				now,
+			)
+		})
+	})
+	if err != nil {
+		return zero, err
+	}
+
+	if unresolvedErr != nil {
+		return zero, unresolvedErr
+	}
+
+	if claimed.Status == repo.FinancialCommandSucceeded && len(claimed.Result) > 0 {
+		return decodeExecutionResult[T](claimed.Result)
 	}
 
 	if !owned {
-		return zero, cerr.ServiceUnavailable(fmt.Errorf("%s: financial command is already executing", op))
+		return zero, cerr.ServiceUnavailable(ErrExecutionInProgress)
 	}
 
 	result, sendErr := send(ctx)
@@ -289,18 +250,6 @@ type storedSuccess[T any] struct {
 	raw   json.RawMessage
 }
 
-func readSucceeded[T any](
-	ctx context.Context,
-	pool repo.Pool,
-	store repo.FinancialCommandExecutions,
-	id uuid.UUID,
-	operation string,
-	fingerprint string,
-) (T, bool, error) {
-	stored, found, err := readSucceededResult[T](ctx, pool, store, id, operation, fingerprint)
-	return stored.value, found, err
-}
-
 func readSucceededResult[T any](
 	ctx context.Context,
 	pool repo.Pool,
@@ -374,18 +323,6 @@ func executionResultsEqual(stored, incoming json.RawMessage) bool {
 
 func executionTime(clk clock.Clock) time.Time {
 	return clk.Now().UTC()
-}
-
-func claimBackoff(attempt int) time.Duration {
-	wait := defaultClaimBackoff
-	for i := 0; i < attempt; i++ {
-		wait *= 2
-		if wait >= maxClaimBackoff {
-			return maxClaimBackoff
-		}
-	}
-
-	return wait
 }
 
 func decodeExecutionResult[T any](raw json.RawMessage) (T, error) {

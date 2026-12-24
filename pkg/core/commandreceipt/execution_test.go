@@ -59,33 +59,27 @@ func TestRunExclusiveSerializesConcurrentSend(t *testing.T) {
 		Intent: map[string]any{"source_id": "contract-1"}, Policy: ReplayExactIdempotent, Clock: adapterclock.NewFixed(time.Unix(100, 0).UTC(), time.UTC),
 	}
 
-	var wg sync.WaitGroup
-	results := make([]string, 2)
-	errs := make([]error, 2)
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			out, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
-				if sends.Add(1) == 1 {
-					close(started)
-					<-release
-				}
-
-				return "ent-1", nil
-			})
-			results[i] = out
-			errs[i] = err
-		}(i)
-	}
-
+	done := make(chan error, 1)
+	go func() {
+		got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+			sends.Add(1)
+			close(started)
+			<-release
+			return "ent-1", nil
+		})
+		if err == nil && got != "ent-1" {
+			t.Error("incorrect result")
+		}
+		done <- err
+	}()
 	<-started
+	_, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+		t.Error("active lease must not resend")
+		return "", nil
+	})
+	require.ErrorIs(t, err, ErrExecutionInProgress)
 	close(release)
-	wg.Wait()
-	require.NoError(t, errs[0])
-	require.NoError(t, errs[1])
-	require.Equal(t, "ent-1", results[0])
-	require.Equal(t, "ent-1", results[1])
+	require.NoError(t, <-done)
 	require.EqualValues(t, 1, sends.Load())
 }
 
@@ -402,7 +396,7 @@ func (c *manualClock) Advance(d time.Duration) {
 
 var _ clock.Clock = (*manualClock)(nil)
 
-func TestRunExclusiveWaitingWorkerClaimsAfterClockAdvance(t *testing.T) {
+func TestRunExclusiveRetryClaimsAfterClockAdvance(t *testing.T) {
 	t.Parallel()
 
 	store := NewMemoryExecutions()
@@ -426,25 +420,17 @@ func TestRunExclusiveWaitingWorkerClaimsAfterClockAdvance(t *testing.T) {
 	require.True(t, owned)
 	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
 
-	started := make(chan struct{})
 	var sends atomic.Int32
-	done := make(chan struct{})
-	var got string
-	var runErr error
-	go func() {
-		defer close(done)
-		close(started)
-		got, runErr = RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
-			sends.Add(1)
-			return "ent-1", nil
-		})
-	}()
-	<-started
-	time.Sleep(150 * time.Millisecond)
+	send := func(context.Context) (string, error) {
+		sends.Add(1)
+		return "ent-1", nil
+	}
+	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, send)
+	require.ErrorIs(t, err, ErrExecutionInProgress)
 	require.EqualValues(t, 0, sends.Load())
 	clk.Advance(3 * time.Second)
-	<-done
-	require.NoError(t, runErr)
+	got, err := RunExclusive(context.Background(), memoryPool{store: store}, store, req, send)
+	require.NoError(t, err)
 	require.Equal(t, "ent-1", got)
 	require.EqualValues(t, 1, sends.Load())
 
@@ -511,7 +497,7 @@ func TestRunExclusiveCompletionUsesFreshClock(t *testing.T) {
 	require.True(t, stored.UpdatedAt.Equal(now.Add(5*time.Second)))
 }
 
-func TestRunExclusiveClaimWaitStopsOnCancel(t *testing.T) {
+func TestRunExclusiveCanceledCallerDoesNotClaim(t *testing.T) {
 	t.Parallel()
 
 	store := NewMemoryExecutions()
@@ -535,20 +521,15 @@ func TestRunExclusiveClaimWaitStopsOnCancel(t *testing.T) {
 	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
 
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		_, runErr := RunExclusive(ctx, memoryPool{store: store}, store, req, func(context.Context) (string, error) {
-			t.Error("canceled waiter must not send")
-			return "", nil
-		})
-		done <- runErr
-	}()
-	time.Sleep(50 * time.Millisecond)
 	cancel()
-	require.ErrorIs(t, <-done, context.Canceled)
+	_, err = RunExclusive(ctx, memoryPool{store: store}, store, req, func(context.Context) (string, error) {
+		t.Error("canceled caller must not send")
+		return "", nil
+	})
+	require.ErrorIs(t, err, context.Canceled)
 }
 
-func TestRunExclusiveWaitingWorkerMarksExpiredAmbiguousUnresolved(t *testing.T) {
+func TestRunExclusiveRetryMarksExpiredAmbiguousUnresolved(t *testing.T) {
 	t.Parallel()
 
 	store := NewMemoryExecutions()
@@ -572,17 +553,15 @@ func TestRunExclusiveWaitingWorkerMarksExpiredAmbiguousUnresolved(t *testing.T) 
 	require.True(t, owned)
 	require.NoError(t, store.MarkDispatching(context.Background(), memoryTx{}, id, claimed.Generation, *claimed.LeaseToken, now))
 
-	done := make(chan error, 1)
-	go func() {
-		_, runErr := RunExclusive(context.Background(), memoryPool{store: store}, store, req, func(context.Context) (string, error) {
-			t.Error("expired ambiguous dispatch must not resend")
-			return "", nil
-		})
-		done <- runErr
-	}()
-	time.Sleep(150 * time.Millisecond)
+	send := func(context.Context) (string, error) {
+		t.Error("ambiguous dispatch must not resend")
+		return "", nil
+	}
+	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, send)
+	require.ErrorIs(t, err, ErrExecutionInProgress)
 	clk.Advance(3 * time.Second)
-	require.True(t, cerr.IsCode(<-done, cerr.CodeServiceUnavailable))
+	_, err = RunExclusive(context.Background(), memoryPool{store: store}, store, req, send)
+	require.True(t, cerr.IsCode(err, cerr.CodeServiceUnavailable))
 	stored, err := store.Lock(context.Background(), memoryTx{}, id)
 	require.NoError(t, err)
 	require.Equal(t, repo.FinancialCommandUnresolved, stored.Status)
@@ -618,6 +597,56 @@ func TestExecutionResultsEqualPreservesFinancialEvidence(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			require.Equal(t, tc.equal, executionResultsEqual([]byte(tc.left), []byte(tc.right)))
+		})
+	}
+}
+
+type countingExecutions struct {
+	*MemoryExecutions
+	ensures atomic.Int32
+	claims  atomic.Int32
+	locks   atomic.Int32
+}
+
+func (s *countingExecutions) Ensure(ctx context.Context, tx repo.Tx, row repo.FinancialCommandExecution) (repo.FinancialCommandExecution, error) {
+	s.ensures.Add(1)
+	return s.MemoryExecutions.Ensure(ctx, tx, row)
+}
+
+func (s *countingExecutions) Lock(ctx context.Context, tx repo.Tx, id uuid.UUID) (repo.FinancialCommandExecution, error) {
+	s.locks.Add(1)
+	return s.MemoryExecutions.Lock(ctx, tx, id)
+}
+
+func (s *countingExecutions) Claim(ctx context.Context, tx repo.Tx, id uuid.UUID, token uuid.UUID, now time.Time, lease time.Duration) (repo.FinancialCommandExecution, bool, error) {
+	s.claims.Add(1)
+	return s.MemoryExecutions.Claim(ctx, tx, id, token, now, lease)
+}
+
+func TestRunExclusiveActiveLeaseHasBoundedStoreCalls(t *testing.T) {
+	for _, lease := range []time.Duration{30 * time.Second, 5 * time.Minute} {
+		t.Run(lease.String(), func(t *testing.T) {
+			memory := NewMemoryExecutions()
+			store := &countingExecutions{MemoryExecutions: memory}
+			now := time.Unix(100, 0).UTC()
+			req := ExecutionRequest{CommandID: uuid.New(), Operation: "merchant_entitlement.record", Intent: map[string]string{"source": "contract"}, Clock: adapterclock.NewFixed(now, time.UTC), Lease: lease}
+			fingerprint, err := Fingerprint(req.Intent)
+			require.NoError(t, err)
+			_, err = memory.Ensure(t.Context(), memoryTx{}, repo.FinancialCommandExecution{CommandID: req.CommandID, Operation: req.Operation, Fingerprint: fingerprint, CreatedAt: now})
+			require.NoError(t, err)
+			_, owned, err := memory.Claim(t.Context(), memoryTx{}, req.CommandID, uuid.New(), now, lease)
+			require.NoError(t, err)
+			require.True(t, owned)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			_, err = RunExclusive(ctx, memoryPool{store: memory}, store, req, func(context.Context) (string, error) {
+				t.Fatal("active lease must not send")
+				return "", nil
+			})
+			require.ErrorIs(t, err, ErrExecutionInProgress)
+			require.EqualValues(t, 1, store.ensures.Load())
+			require.Zero(t, store.claims.Load())
+			require.Zero(t, store.locks.Load())
 		})
 	}
 }

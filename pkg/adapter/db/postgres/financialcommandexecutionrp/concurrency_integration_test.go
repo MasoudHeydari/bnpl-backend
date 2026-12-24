@@ -57,28 +57,25 @@ func TestFinancialCommandExecutionConcurrentClaimPostgreSQL(t *testing.T) {
 	var sends atomic.Int32
 	started := make(chan struct{})
 	release := make(chan struct{})
-	var wg sync.WaitGroup
-	errs := make([]error, 2)
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			_, errs[i] = commandreceipt.RunExclusive(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
-				if sends.Add(1) == 1 {
-					close(started)
-					<-release
-				}
-
-				return map[string]string{"id": "ent-1"}, nil
-			})
-		}(i)
-	}
-
+	done := make(chan error, 1)
+	go func() {
+		_, err := commandreceipt.RunExclusive(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
+			sends.Add(1)
+			close(started)
+			<-release
+			return map[string]string{"id": "ent-1"}, nil
+		})
+		done <- err
+	}()
 	<-started
+	observer := secondRuntimePool(t, ctx)
+	_, err := commandreceipt.RunExclusive(ctx, observer, store, req, func(context.Context) (map[string]string, error) {
+		t.Error("active lease must not resend")
+		return nil, nil
+	})
+	require.ErrorIs(t, err, commandreceipt.ErrExecutionInProgress)
 	close(release)
-	wg.Wait()
-	require.NoError(t, errs[0])
-	require.NoError(t, errs[1])
+	require.NoError(t, <-done)
 	require.EqualValues(t, 1, sends.Load())
 
 	replayed, err := commandreceipt.RunExclusive(ctx, pool, store, req, func(context.Context) (map[string]string, error) {
