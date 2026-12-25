@@ -302,13 +302,14 @@ func TestPointEntitlementIncompleteRecognizedAtThenExactReplay(t *testing.T) {
 	uc, store, contractRow, input, client := pointEntitlementFixture(t, false)
 	recognizedAt := contractRow.CreatedAt.Add(time.Minute)
 	client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(
-		extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "ent-incomplete"},
+		extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "ent-complete"},
 		nil,
 	).Once()
 	client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(
 		extcheckoutpayment.RecordMerchantEntitlementResult{
-			MerchantEntitlementID: "ent-complete",
-			RecognizedAt:          recognizedAt,
+			MerchantEntitlementID:  "ent-complete",
+			RecognizedAt:           recognizedAt,
+			ReusedIdempotentResult: true,
 		},
 		nil,
 	).Once()
@@ -322,6 +323,11 @@ func TestPointEntitlementIncompleteRecognizedAtThenExactReplay(t *testing.T) {
 	require.Equal(t, "ent-complete", got.MerchantEntitlementID)
 	require.True(t, recognizedAt.Equal(got.RecognizedAt))
 	require.Equal(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
+	replayed, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	require.NoError(t, err)
+	require.Equal(t, got, replayed)
+	raw := store.rows[commandIDForContract(contractRow.ID)].Result
+	require.NotContains(t, string(raw), "ReusedIdempotentResult")
 }
 
 func TestPointEntitlementIncompleteIDThenExactReplay(t *testing.T) {
@@ -456,7 +462,7 @@ func TestPointEntitlementRecoveryPreservesOriginalCommandIdentity(t *testing.T) 
 		func(_ context.Context, in extcheckoutpayment.RecordMerchantEntitlementInput) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
 			seen = append(seen, in)
 			if len(seen) == 1 {
-				return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "ent-partial"}, nil
+				return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: "ent-stable"}, nil
 			}
 
 			return extcheckoutpayment.RecordMerchantEntitlementResult{

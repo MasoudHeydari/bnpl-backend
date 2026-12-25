@@ -316,6 +316,13 @@ func validateMerchantFundingRecognitionTime(recognizedAt, createdAt time.Time) e
 	return nil
 }
 
+// pointEntitlementEvidence holds only authoritative, immutable financial facts.
+// Transport replay metadata is deliberately excluded.
+type pointEntitlementEvidence struct {
+	MerchantEntitlementID string
+	RecognizedAt          time.Time
+}
+
 func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 	ctx context.Context,
 	contractRow model.Contract,
@@ -335,7 +342,7 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 	}
 
 	commandID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("bnpl.merchant-entitlement.v1:"+contractRow.ID.String()))
-	return commandreceipt.RunExclusive(
+	stable, err := commandreceipt.RunExclusive(
 		ctx,
 		uc.pool,
 		uc.financialExecutions,
@@ -346,23 +353,28 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 			Policy:    commandreceipt.ReplayExactIdempotent,
 			Clock:     uc.clock,
 		},
-		func(ctx context.Context) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
+		func(ctx context.Context) (pointEntitlementEvidence, error) {
 			result, sendErr := uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
 			if sendErr != nil {
-				return extcheckoutpayment.RecordMerchantEntitlementResult{}, sendErr
+				return pointEntitlementEvidence{}, sendErr
 			}
 
-			if _, _, validateErr := validateRecordedMerchantEntitlementResult(
+			id, recognizedAt, validateErr := validateRecordedMerchantEntitlementResult(
 				result,
 				contractRow,
 				requireRecognition,
-			); validateErr != nil {
-				return extcheckoutpayment.RecordMerchantEntitlementResult{}, validateErr
+			)
+			if validateErr != nil {
+				return pointEntitlementEvidence{}, validateErr
 			}
 
-			return result, nil
+			return pointEntitlementEvidence{MerchantEntitlementID: id, RecognizedAt: recognizedAt}, nil
 		},
 	)
+	return extcheckoutpayment.RecordMerchantEntitlementResult{
+		MerchantEntitlementID: stable.MerchantEntitlementID,
+		RecognizedAt:          stable.RecognizedAt,
+	}, err
 }
 
 // validateRecordedMerchantEntitlementResult rejects incomplete or impossible
