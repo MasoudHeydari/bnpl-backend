@@ -47,6 +47,8 @@ func TestFakeConfigurationCoversOwnedRPCDescriptors(t *testing.T) {
 	}
 	classified := map[protoreflect.FullName]string{
 		"parstis.financial.businesssettlement.v1.BusinessSettlementService":         "FC-owned writes; gRPC contract tests only until a durable point settlement caller exists",
+		"parstis.financial.businesssettlement.v1.SettlementPositionLookupService":   "FC-owned read contract imported from fcc7cdc83; classified before adapter wiring",
+		"parstis.financial.businesssettlement.v1.SettlementPayoutStatusService":     "FC-owned read contract imported from fcc7cdc83; classified before adapter wiring",
 		"parstis.financial.payoutdestination.v1.MerchantSettlementReadinessService": "FC-owned read; verified through gRPC contract tests; the fake provider does not assert settlement readiness",
 		"parstis.merchant.workspace.access.v1.MerchantWorkspaceAccessService":       "gateway-owned, not a BNPL outbound RPC",
 		"parstis.merchant.participation.v1.MerchantParticipationService":            "coordination contract, not registered or invoked by BNPL",
