@@ -11,10 +11,16 @@ matching SQLFluff executable on PATH can be used without installation.
   without modifying them.
 
 The checked-in `.sqlfluff` config uses the PostgreSQL dialect, four-space
-indentation and upper-case keywords. It enables layout and keyword-case rules
-only, without forcing a hard 120-character wrap on SQL strings. Formatting
+indentation, upper-case keywords and a 120-character line-length target.
+SQLFluff wraps long CHECK expressions, IN lists and other long SQL clauses;
+CASE branches (`WHEN` and `ELSE`) start on new lines. Long comments are
+exempt from line wrapping. Short composite-key,
+index and INSERT lists can remain compact because SQLFluff has no
+context-specific one-item-per-line setting for every DDL list. Formatting
 compares parsed SQL tokens and rejects parse errors or any changes beyond
-whitespace and keyword case. PL/pgSQL dollar-quoted bodies remain opaque
+whitespace and keyword case. Only unfixable LT05 line-length findings may
+remain (for example long JSON literals); the formatter reports them without
+changing the literal. PL/pgSQL dollar-quoted bodies remain opaque
 and unchanged. It does not reformat SQL embedded in Go strings.
 
 **Important:** Before the first Production release, the canonical

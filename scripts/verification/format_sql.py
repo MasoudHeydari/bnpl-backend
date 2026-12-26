@@ -60,6 +60,20 @@ def sqlfluff_run(root, executable, action, original, path):
         cwd=root,
         check=False,
     )
+    if action == "fix" and result.returncode == 1:
+        # Long indivisible SQL literals can exceed the target even after fixes.
+        # Confirm machine-readable lint results before accepting partial fixes;
+        # the caller still compares the complete parsed token signature.
+        remaining = subprocess.run(
+            [executable, "lint", *options, "--format", "json", "-"],
+            input=result.stdout, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            cwd=root, check=False,
+        )
+        if remaining.returncode == 1:
+            violations = [v for file in json.loads(remaining.stdout) for v in file["violations"]]
+            if violations and all(v["code"] == "LT05" and v["fixes"] == [] for v in violations):
+                print(f"{path.relative_to(root)}: {len(violations)} unbreakable long lines preserved")
+                return result.stdout
     if result.returncode:
         diagnostic = result.stderr.decode(errors="replace").strip()
         raise RuntimeError(

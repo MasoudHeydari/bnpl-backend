@@ -6,14 +6,57 @@
 --   pay_in_4_upfront  pay_in_installments, 4 installments, first due at purchase
 --   pay_in_3          pay_in_installments, 3 installments, no initial payment
 --   pay_next_month    pay_next_month, single payment on the next Jalali month start
-INSERT INTO bnpl.financing_plans (id, code, name, credit_kind, status, current_version, catalog_requestable, created_at, updated_at)
+INSERT INTO bnpl.financing_plans (
+    id, code, name, credit_kind, status, current_version, catalog_requestable, created_at, updated_at
+)
 VALUES
-('501f9ef2-e133-4a73-aba6-f1fe6d4eb793', 'pay_in_4_upfront', 'Pay in 4 (upfront)', 'pay_in_installments', 'active', 1, TRUE, '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
-('9541afe7-57ba-4ef0-96f7-3839f05c8441', 'pay_in_3', 'Pay in 3', 'pay_in_installments', 'active', 1, FALSE, '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00'),
-('58a81bef-cb61-4f5b-90c8-9331caf51efe', 'pay_next_month', 'Pay next month', 'pay_next_month', 'active', 1, FALSE, '2026-07-04 16:00:28.973+00', '2026-07-04 16:00:28.973+00');
+(
+    '501f9ef2-e133-4a73-aba6-f1fe6d4eb793',
+    'pay_in_4_upfront',
+    'Pay in 4 (upfront)',
+    'pay_in_installments',
+    'active',
+    1,
+    TRUE,
+    '2026-07-04 16:00:28.973+00',
+    '2026-07-04 16:00:28.973+00'
+),
+(
+    '9541afe7-57ba-4ef0-96f7-3839f05c8441',
+    'pay_in_3',
+    'Pay in 3',
+    'pay_in_installments',
+    'active',
+    1,
+    FALSE,
+    '2026-07-04 16:00:28.973+00',
+    '2026-07-04 16:00:28.973+00'
+),
+(
+    '58a81bef-cb61-4f5b-90c8-9331caf51efe',
+    'pay_next_month',
+    'Pay next month',
+    'pay_next_month',
+    'active',
+    1,
+    FALSE,
+    '2026-07-04 16:00:28.973+00',
+    '2026-07-04 16:00:28.973+00'
+);
 
 
-INSERT INTO bnpl.financing_plan_versions (id, plan_id, version, installment_count, initial_payment_required, schedule, created_by, created_at, published_at, published_by)
+INSERT INTO bnpl.financing_plan_versions (
+    id,
+    plan_id,
+    version,
+    installment_count,
+    initial_payment_required,
+    schedule,
+    created_by,
+    created_at,
+    published_at,
+    published_by
+)
 VALUES
 (
     'bb33d4a5-4f62-44b5-b206-427bab9fb5b7',

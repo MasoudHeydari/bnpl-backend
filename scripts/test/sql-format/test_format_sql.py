@@ -2,6 +2,8 @@
 
 import importlib.util
 import hashlib
+import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -58,6 +60,19 @@ class FormatSQLTest(unittest.TestCase):
         with patch.object(format_sql, "sqlfluff_run", return_value=b"[]"):
             with self.assertRaisesRegex(RuntimeError, "did not parse"):
                 format_sql.signature(self.root, "sqlfluff", b"SELECT 1;", path)
+
+    def test_only_unfixable_long_lines_are_accepted(self):
+        path = self.root / "source.sql"
+        fix = subprocess.CompletedProcess([], 1, b"SELECT 'long literal';\n", b"Unfixable violations detected.")
+        for code, fixes, accepted in [("LT05", [], True), ("LT05", [{}], False), ("PRS", [], False)]:
+            with self.subTest(code=code, fixes=fixes):
+                lint = subprocess.CompletedProcess([], 1, json.dumps([{"violations": [{"code": code, "fixes": fixes}]}]).encode(), b"")
+                with patch.object(format_sql.subprocess, "run", side_effect=[fix, lint]):
+                    if accepted:
+                        self.assertEqual(fix.stdout, format_sql.sqlfluff_run(self.root, "sqlfluff", "fix", b"select 1;", path))
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "SQLFluff fix failed"):
+                            format_sql.sqlfluff_run(self.root, "sqlfluff", "fix", b"select 1;", path)
 
     def test_check_does_not_write(self):
         path = self.root / "source.sql"

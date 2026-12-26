@@ -4,11 +4,24 @@ templater = raw
 large_file_skip_byte_limit = 0
 max_line_length = 120
 rules = layout,capitalisation.keywords
-exclude_rules = LT05
+# Keep LT05 enabled: wrap long constraints, column lists and expressions.
 
 [sqlfluff:indentation]
 indent_unit = space
 tab_space_size = 4
+list_wrapping = one_per_line
 
 [sqlfluff:rules:capitalisation.keywords]
 capitalisation_policy = upper
+
+# Put CASE branches on separate lines, even in short expressions.
+[sqlfluff:layout:type:when_clause]
+keyword_line_position = leading:strict
+
+[sqlfluff:layout:type:else_clause]
+keyword_line_position = leading:strict
+
+# Long documentation text is not SQL layout and should stay intact.
+[sqlfluff:rules:layout.long_lines]
+ignore_comment_lines = True
+ignore_comment_clauses = True

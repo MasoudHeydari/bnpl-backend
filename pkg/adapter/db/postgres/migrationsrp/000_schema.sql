@@ -72,11 +72,20 @@ CREATE TABLE IF NOT EXISTS integration_outbox (
     created_at timestamptz NOT NULL DEFAULT now(),
     -- Time at which the message was successfully published.
     published_at timestamptz NULL,
-    CONSTRAINT chk_integration_outbox_status CHECK (status IN ('pending', 'processing', 'published', 'skipped', 'failed')),
+    CONSTRAINT chk_integration_outbox_status CHECK (
+        status IN ('pending', 'processing', 'published', 'skipped', 'failed')
+    ),
     CONSTRAINT chk_integration_outbox_attempt_count CHECK (attempt_count >= 0),
     CONSTRAINT chk_integration_outbox_max_attempts CHECK (max_attempts > 0),
     CONSTRAINT chk_integration_outbox_lock_version CHECK (lock_version >= 0),
-    CONSTRAINT chk_integration_outbox_text_lengths CHECK (char_length(destination) BETWEEN 1 AND 256 AND char_length(message_key) BETWEEN 1 AND 512 AND char_length(event_type) BETWEEN 1 AND 256 AND (aggregate_type IS NULL OR char_length(aggregate_type) BETWEEN 1 AND 128) AND (locked_by IS NULL OR char_length(locked_by) BETWEEN 1 AND 128) AND (last_error IS NULL OR char_length(last_error) <= 4096))
+    CONSTRAINT chk_integration_outbox_text_lengths CHECK (
+        char_length(destination) BETWEEN 1 AND 256
+        AND char_length(message_key) BETWEEN 1 AND 512
+        AND char_length(event_type) BETWEEN 1 AND 256
+        AND (aggregate_type IS NULL OR char_length(aggregate_type) BETWEEN 1 AND 128)
+        AND (locked_by IS NULL OR char_length(locked_by) BETWEEN 1 AND 128)
+        AND (last_error IS NULL OR char_length(last_error) <= 4096)
+    )
 );
 
 -- Efficient polling for messages ready to be published.
@@ -88,10 +97,14 @@ CREATE INDEX IF NOT EXISTS idx_integration_outbox_processing_locked_at ON integr
 WHERE
 status = 'processing';
 
-CREATE INDEX IF NOT EXISTS idx_integration_outbox_status_locked_next_attempt ON integration_outbox (status, locked_at, next_attempt_at);
+CREATE INDEX IF NOT EXISTS idx_integration_outbox_status_locked_next_attempt ON integration_outbox (
+    status, locked_at, next_attempt_at
+);
 
 -- Destination-scoped lookup for operations and debugging.
-CREATE INDEX IF NOT EXISTS idx_integration_outbox_destination_status ON integration_outbox (destination, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_integration_outbox_destination_status ON integration_outbox (
+    destination, status, created_at DESC
+);
 
 -- Aggregate-scoped lookup for traceability.
 CREATE INDEX IF NOT EXISTS idx_integration_outbox_aggregate ON integration_outbox (aggregate_type, created_at DESC)
@@ -130,17 +143,37 @@ CREATE TABLE IF NOT EXISTS integration_inbox (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_integration_inbox_source_event UNIQUE (source_service, event_id),
-    CONSTRAINT chk_integration_inbox_status CHECK (status IN ('received', 'processed', 'reconciliation_required', 'failed')),
-    CONSTRAINT chk_integration_inbox_text_lengths CHECK (char_length(event_id) BETWEEN 1 AND 256 AND char_length(event_type) BETWEEN 1 AND 256 AND char_length(event_version) BETWEEN 1 AND 64 AND char_length(source_service) BETWEEN 1 AND 128 AND (correlation_id IS NULL OR char_length(correlation_id) BETWEEN 1 AND 256) AND (causation_id IS NULL OR char_length(causation_id) BETWEEN 1 AND 256) AND char_length(consumer_name) BETWEEN 1 AND 128 AND (subject_type IS NULL OR char_length(subject_type) BETWEEN 1 AND 128) AND (subject_id IS NULL OR char_length(subject_id) BETWEEN 1 AND 256) AND (external_reference_type IS NULL OR char_length(external_reference_type) BETWEEN 1 AND 128) AND (external_reference IS NULL OR char_length(external_reference) BETWEEN 1 AND 256) AND (failure_code IS NULL OR char_length(failure_code) BETWEEN 1 AND 256) AND (failure_message IS NULL OR char_length(failure_message) <= 4096))
+    CONSTRAINT chk_integration_inbox_status CHECK (
+        status IN ('received', 'processed', 'reconciliation_required', 'failed')
+    ),
+    CONSTRAINT chk_integration_inbox_text_lengths CHECK (
+        char_length(event_id) BETWEEN 1 AND 256
+        AND char_length(event_type) BETWEEN 1 AND 256
+        AND char_length(event_version) BETWEEN 1 AND 64
+        AND char_length(source_service) BETWEEN 1 AND 128
+        AND (correlation_id IS NULL OR char_length(correlation_id) BETWEEN 1 AND 256)
+        AND (causation_id IS NULL OR char_length(causation_id) BETWEEN 1 AND 256)
+        AND char_length(consumer_name) BETWEEN 1 AND 128
+        AND (subject_type IS NULL OR char_length(subject_type) BETWEEN 1 AND 128)
+        AND (subject_id IS NULL OR char_length(subject_id) BETWEEN 1 AND 256)
+        AND (external_reference_type IS NULL OR char_length(external_reference_type) BETWEEN 1 AND 128)
+        AND (external_reference IS NULL OR char_length(external_reference) BETWEEN 1 AND 256)
+        AND (failure_code IS NULL OR char_length(failure_code) BETWEEN 1 AND 256)
+        AND (failure_message IS NULL OR char_length(failure_message) <= 4096)
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_integration_inbox_status_received_at ON integration_inbox (status, received_at ASC);
 
-CREATE INDEX IF NOT EXISTS idx_integration_inbox_consumer_subject ON integration_inbox (consumer_name, subject_type, subject_id)
+CREATE INDEX IF NOT EXISTS idx_integration_inbox_consumer_subject ON integration_inbox (
+    consumer_name, subject_type, subject_id
+)
 WHERE
 subject_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_integration_inbox_external_reference ON integration_inbox (external_reference_type, external_reference)
+CREATE INDEX IF NOT EXISTS idx_integration_inbox_external_reference ON integration_inbox (
+    external_reference_type, external_reference
+)
 WHERE
 external_reference IS NOT NULL;
 
@@ -156,8 +189,14 @@ CREATE TABLE IF NOT EXISTS integration_inbox_conflicts (
     failure_code text NOT NULL,
     detected_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT uq_integration_inbox_conflicts_event_fingerprint UNIQUE (source_service, event_id, incoming_payload_fingerprint),
-    CONSTRAINT chk_integration_inbox_conflicts_text_lengths CHECK (char_length(source_service) BETWEEN 1 AND 128 AND char_length(event_id) BETWEEN 1 AND 256 AND char_length(failure_code) BETWEEN 1 AND 256)
+    CONSTRAINT uq_integration_inbox_conflicts_event_fingerprint UNIQUE (
+        source_service, event_id, incoming_payload_fingerprint
+    ),
+    CONSTRAINT chk_integration_inbox_conflicts_text_lengths CHECK (
+        char_length(source_service) BETWEEN 1 AND 128
+        AND char_length(event_id) BETWEEN 1 AND 256
+        AND char_length(failure_code) BETWEEN 1 AND 256
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_integration_inbox_conflicts_inbox_id ON integration_inbox_conflicts (inbox_id);
@@ -196,20 +235,51 @@ CREATE TABLE IF NOT EXISTS saga_instances (
     CONSTRAINT uq_saga_instances_type_business_key UNIQUE (saga_type, business_key),
     CONSTRAINT chk_saga_instances_definition_version CHECK (definition_version > 0),
     CONSTRAINT chk_saga_instances_phase CHECK (phase IN ('forward', 'compensating')),
-    CONSTRAINT chk_saga_instances_status CHECK (status IN ('running', 'waiting', 'reconciliation_required', 'manual_review_required', 'completed', 'compensated', 'failed')),
+    CONSTRAINT chk_saga_instances_status CHECK (
+        status IN (
+            'running',
+            'waiting',
+            'reconciliation_required',
+            'manual_review_required',
+            'completed',
+            'compensated',
+            'failed'
+        )
+    ),
     CONSTRAINT chk_saga_instances_counters CHECK (step_attempt_count >= 0 AND version >= 0),
     CONSTRAINT chk_saga_instances_subject_pair CHECK ((subject_type IS NULL) = (subject_id IS NULL)),
     CONSTRAINT chk_saga_instances_lease_pair CHECK ((lease_until IS NULL) = (locked_by IS NULL)),
-    CONSTRAINT chk_saga_instances_running_metadata CHECK (status = 'running' OR (next_attempt_at IS NULL AND lease_until IS NULL AND locked_by IS NULL)),
-    CONSTRAINT chk_saga_instances_terminal_time CHECK ((status IN ('completed', 'compensated', 'failed') AND finished_at IS NOT NULL) OR (status NOT IN ('completed', 'compensated', 'failed') AND finished_at IS NULL)),
-    CONSTRAINT chk_saga_instances_terminal_phase CHECK ((status <> 'completed' OR phase = 'forward') AND (status <> 'compensated' OR phase = 'compensating')),
-    CONSTRAINT chk_saga_instances_timestamps CHECK (updated_at >= created_at AND (finished_at IS NULL OR finished_at >= created_at)),
-    CONSTRAINT chk_saga_instances_text_lengths CHECK (char_length(saga_type) BETWEEN 1 AND 128 AND char_length(business_key) BETWEEN 1 AND 512 AND char_length(current_step) BETWEEN 1 AND 128 AND (subject_type IS NULL OR char_length(subject_type) BETWEEN 1 AND 128) AND (subject_id IS NULL OR char_length(subject_id) BETWEEN 1 AND 256) AND (locked_by IS NULL OR char_length(locked_by) BETWEEN 1 AND 128) AND (last_error IS NULL OR char_length(last_error) <= 4096) AND (correlation_id IS NULL OR char_length(correlation_id) BETWEEN 1 AND 256) AND (causation_id IS NULL OR char_length(causation_id) BETWEEN 1 AND 256))
+    CONSTRAINT chk_saga_instances_running_metadata CHECK (
+        status = 'running' OR (next_attempt_at IS NULL AND lease_until IS NULL AND locked_by IS NULL)
+    ),
+    CONSTRAINT chk_saga_instances_terminal_time CHECK (
+        (status IN ('completed', 'compensated', 'failed') AND finished_at IS NOT NULL)
+        OR (status NOT IN ('completed', 'compensated', 'failed') AND finished_at IS NULL)
+    ),
+    CONSTRAINT chk_saga_instances_terminal_phase CHECK (
+        (status <> 'completed' OR phase = 'forward') AND (status <> 'compensated' OR phase = 'compensating')
+    ),
+    CONSTRAINT chk_saga_instances_timestamps CHECK (
+        updated_at >= created_at AND (finished_at IS NULL OR finished_at >= created_at)
+    ),
+    CONSTRAINT chk_saga_instances_text_lengths CHECK (
+        char_length(saga_type) BETWEEN 1 AND 128
+        AND char_length(business_key) BETWEEN 1 AND 512
+        AND char_length(current_step) BETWEEN 1 AND 128
+        AND (subject_type IS NULL OR char_length(subject_type) BETWEEN 1 AND 128)
+        AND (subject_id IS NULL OR char_length(subject_id) BETWEEN 1 AND 256)
+        AND (locked_by IS NULL OR char_length(locked_by) BETWEEN 1 AND 128)
+        AND (last_error IS NULL OR char_length(last_error) <= 4096)
+        AND (correlation_id IS NULL OR char_length(correlation_id) BETWEEN 1 AND 256)
+        AND (causation_id IS NULL OR char_length(causation_id) BETWEEN 1 AND 256)
+    )
 );
 
 -- Supports worker polling for runnable Saga instances. next_attempt_at is NULL
 -- for immediately runnable work and non-NULL for delayed retries.
-CREATE INDEX IF NOT EXISTS idx_saga_instances_running_due ON saga_instances (next_attempt_at ASC, created_at ASC, id ASC)
+CREATE INDEX IF NOT EXISTS idx_saga_instances_running_due ON saga_instances (
+    next_attempt_at ASC, created_at ASC, id ASC
+)
 WHERE
 status = 'running';
 
@@ -242,14 +312,22 @@ CREATE TABLE IF NOT EXISTS saga_forward_step_completions (
         > 0
     ),
     CONSTRAINT chk_saga_forward_step_completions_attempt_count CHECK (attempt_count > 0),
-    CONSTRAINT chk_saga_forward_step_completions_compensation_state CHECK (compensation_state IN ('not_compensated', 'compensated', 'not_required')),
-    CONSTRAINT chk_saga_forward_step_completions_resolution CHECK ((compensation_state = 'not_compensated' AND compensation_resolved_at IS NULL) OR (compensation_state IN ('compensated', 'not_required') AND compensation_resolved_at IS NOT NULL)),
-    CONSTRAINT chk_saga_forward_step_completions_timestamps CHECK (compensation_resolved_at IS NULL OR compensation_resolved_at >= completed_at),
+    CONSTRAINT chk_saga_forward_step_completions_compensation_state CHECK (
+        compensation_state IN ('not_compensated', 'compensated', 'not_required')
+    ),
+    CONSTRAINT chk_saga_forward_step_completions_resolution CHECK (
+        (compensation_state = 'not_compensated' AND compensation_resolved_at IS NULL)
+        OR (compensation_state IN ('compensated', 'not_required') AND compensation_resolved_at IS NOT NULL)
+    ),
+    CONSTRAINT chk_saga_forward_step_completions_timestamps CHECK (
+        compensation_resolved_at IS NULL OR compensation_resolved_at >= completed_at
+    ),
     CONSTRAINT chk_saga_forward_step_completions_step_length CHECK (char_length(step) BETWEEN 1 AND 128)
 );
 
 -- Compensation walks unresolved forward completions in reverse completion order.
-CREATE INDEX IF NOT EXISTS idx_saga_forward_step_completions_unresolved ON saga_forward_step_completions (saga_id, SEQUENCE DESC
+CREATE INDEX IF NOT EXISTS idx_saga_forward_step_completions_unresolved ON saga_forward_step_completions (
+    saga_id, SEQUENCE DESC
 )
 WHERE
 compensation_state = 'not_compensated';
@@ -285,9 +363,40 @@ CREATE TABLE IF NOT EXISTS decisions (
         (idempotency_key = '' AND idempotency_fingerprint = '')
         OR (idempotency_key <> '' AND idempotency_fingerprint <> '')
     ),
-    CONSTRAINT chk_decisions_type CHECK (type IN ('eligibility', 'credit_limit', 'restriction', 'contract_approval', 'manual_override', 'policy_governance', 'membership', 'credit_scope')),
-    CONSTRAINT chk_decisions_target_type CHECK (target_type IN ('customer_profile', 'merchant_profile', 'merchant_outlet', 'contract', 'checkout_key', 'policy_version', 'policy_assignment', 'business_partner', 'business_partner_membership', 'credit_owner', 'merchant_participation_request', 'merchant_financing_eligibility', 'merchant_purchase_channel_eligibility', 'agreement', 'signing_authority')),
-    CONSTRAINT chk_decisions_outcome CHECK (outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')),
+    CONSTRAINT chk_decisions_type CHECK (
+        type IN (
+            'eligibility',
+            'credit_limit',
+            'restriction',
+            'contract_approval',
+            'manual_override',
+            'policy_governance',
+            'membership',
+            'credit_scope'
+        )
+    ),
+    CONSTRAINT chk_decisions_target_type CHECK (
+        target_type IN (
+            'customer_profile',
+            'merchant_profile',
+            'merchant_outlet',
+            'contract',
+            'checkout_key',
+            'policy_version',
+            'policy_assignment',
+            'business_partner',
+            'business_partner_membership',
+            'credit_owner',
+            'merchant_participation_request',
+            'merchant_financing_eligibility',
+            'merchant_purchase_channel_eligibility',
+            'agreement',
+            'signing_authority'
+        )
+    ),
+    CONSTRAINT chk_decisions_outcome CHECK (
+        outcome IN ('approved', 'denied', 'conditional', 'limit_set', 'restricted', 'unrestricted')
+    ),
     CONSTRAINT chk_decisions_actor_type CHECK (actor_type IN ('system', 'admin')),
     CONSTRAINT chk_decisions_jurisdiction CHECK (jurisdiction IN ('IR')),
     CONSTRAINT chk_decisions_text_lengths CHECK (
@@ -326,9 +435,13 @@ CREATE TABLE IF NOT EXISTS credit_owners (
     -- to business_partner_memberships is added after that table exists.
     open_membership_id uuid NULL,
     CONSTRAINT chk_credit_owners_national_code CHECK (national_code ~ '^[0-9]{10}$'),
-    CONSTRAINT chk_credit_owners_credit_scope CHECK (credit_scope IS NULL OR credit_scope IN ('personal', 'organizational')),
+    CONSTRAINT chk_credit_owners_credit_scope CHECK (
+        credit_scope IS NULL OR credit_scope IN ('personal', 'organizational')
+    ),
     -- An organizational scope is meaningful only while a membership is open.
-    CONSTRAINT chk_credit_owners_organizational_scope_membership CHECK (credit_scope IS DISTINCT FROM 'organizational' OR open_membership_id IS NOT NULL),
+    CONSTRAINT chk_credit_owners_organizational_scope_membership CHECK (
+        credit_scope IS DISTINCT FROM 'organizational' OR open_membership_id IS NOT NULL
+    ),
     CONSTRAINT uq_credit_owners_id_national_code UNIQUE (id, national_code)
 );
 
@@ -440,7 +553,9 @@ CREATE TABLE IF NOT EXISTS business_partner_memberships (
     termination_prior_status text NULL,
     terminated_at timestamptz NULL,
     last_decision_id uuid NULL REFERENCES decisions (id),
-    CONSTRAINT chk_business_partner_memberships_status CHECK (status IN ('pending', 'active', 'suspended', 'pending_termination', 'terminated')),
+    CONSTRAINT chk_business_partner_memberships_status CHECK (
+        status IN ('pending', 'active', 'suspended', 'pending_termination', 'terminated')
+    ),
     CONSTRAINT chk_business_partner_memberships_suspended_at CHECK (status <> 'suspended' OR suspended_at IS NOT NULL),
     CONSTRAINT chk_business_partner_memberships_termination_request CHECK (
         CASE
@@ -454,7 +569,9 @@ CREATE TABLE IF NOT EXISTS business_partner_memberships (
     CONSTRAINT fk_membership_approved_eligibility
     FOREIGN KEY (eligibility_decision_id, business_partner_id, credit_owner_id)
     REFERENCES business_partner_membership_eligibilities (decision_id, business_partner_id, credit_owner_id),
-    CONSTRAINT chk_business_partner_memberships_terminated_at CHECK ((status = 'terminated') = (terminated_at IS NOT NULL)),
+    CONSTRAINT chk_business_partner_memberships_terminated_at CHECK (
+        (status = 'terminated') = (terminated_at IS NOT NULL)
+    ),
     CONSTRAINT uq_business_partner_memberships_id_credit_owner UNIQUE (id, credit_owner_id)
 );
 
@@ -462,7 +579,9 @@ CREATE TABLE IF NOT EXISTS business_partner_memberships (
 -- credit owner. Owners and memberships reference each other, so this foreign
 -- key is added once both tables exist.
 ALTER TABLE credit_owners
-ADD CONSTRAINT fk_credit_owners_open_membership FOREIGN KEY (open_membership_id, id) REFERENCES business_partner_memberships (id, credit_owner_id);
+ADD CONSTRAINT fk_credit_owners_open_membership FOREIGN KEY (
+    open_membership_id, id
+) REFERENCES business_partner_memberships (id, credit_owner_id);
 
 -- Identity and lifecycle are immutable except for explicit transitions.
 CREATE OR REPLACE FUNCTION bnpl.guard_business_partner_membership() RETURNS trigger
@@ -590,11 +709,15 @@ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION bnpl.guard_credit_ow
 CREATE CONSTRAINT TRIGGER guard_open_membership_credit_owner AFTER INSERT OR UPDATE ON business_partner_memberships
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION bnpl.guard_credit_owner_open_membership();
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_business_partner_memberships_open_credit_owner ON business_partner_memberships (credit_owner_id)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_business_partner_memberships_open_credit_owner ON business_partner_memberships (
+    credit_owner_id
+)
 WHERE
 status IN ('pending', 'active', 'suspended', 'pending_termination');
 
-CREATE INDEX IF NOT EXISTS idx_business_partner_memberships_partner ON business_partner_memberships (business_partner_id, created_at, id);
+CREATE INDEX IF NOT EXISTS idx_business_partner_memberships_partner ON business_partner_memberships (
+    business_partner_id, created_at, id
+);
 
 -- -----------------------------------------------------------------------------
 -- Customer Profiles
@@ -687,7 +810,8 @@ CREATE TABLE IF NOT EXISTS policy_command_receipts (
     response jsonb NOT NULL,
     PRIMARY KEY (operation, command_id)
 );
-CREATE INDEX IF NOT EXISTS idx_policy_command_editors ON policy_command_receipts (target_id, actor_id) WHERE operation = 'edit_draft';
+CREATE INDEX IF NOT EXISTS idx_policy_command_editors ON policy_command_receipts (target_id, actor_id) WHERE operation
+= 'edit_draft';
 
 -- Administrative receipts share one command namespace across membership,
 -- eligibility configuration and financing plan commands. Runtime reads and
@@ -714,7 +838,10 @@ CREATE TABLE IF NOT EXISTS financial_command_executions (
     result jsonb NULL CHECK (result IS NULL OR jsonb_typeof(result) IN ('object', 'array')),
     dispatch_tokens jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(dispatch_tokens) = 'object'),
     evidence jsonb NULL CHECK (evidence IS NULL OR jsonb_typeof(evidence) = 'object'),
-    conflict_evidence jsonb NULL CHECK (conflict_evidence IS NULL OR (jsonb_typeof(conflict_evidence) = 'array' AND jsonb_array_length(conflict_evidence) > 0)),
+    conflict_evidence jsonb NULL CHECK (
+        conflict_evidence IS NULL
+        OR (jsonb_typeof(conflict_evidence) = 'array' AND jsonb_array_length(conflict_evidence) > 0)
+    ),
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     CONSTRAINT chk_financial_command_executions_lease_pair CHECK ((lease_token IS NULL) = (lease_until IS NULL)),
@@ -876,21 +1003,36 @@ CREATE TABLE IF NOT EXISTS policy_assignments (
     created_by text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT chk_policy_assignments_text_lengths CHECK (char_length(subject_id) BETWEEN 1 AND 256 AND char_length(policy_id) BETWEEN 1 AND 128 AND char_length(policy_version) BETWEEN 1 AND 64 AND char_length(reason) <= 512 AND char_length(source) <= 128 AND char_length(created_by) BETWEEN 1 AND 256),
+    CONSTRAINT chk_policy_assignments_text_lengths CHECK (
+        char_length(subject_id) BETWEEN 1 AND 256
+        AND char_length(policy_id) BETWEEN 1 AND 128
+        AND char_length(policy_version) BETWEEN 1 AND 64
+        AND char_length(reason) <= 512
+        AND char_length(source) <= 128
+        AND char_length(created_by) BETWEEN 1 AND 256
+    ),
     CONSTRAINT chk_policy_assignments_interval CHECK (valid_until IS NULL OR valid_until >= valid_from)
 );
 
 -- At most one open-ended assignment may exist for one subject/policy family.
 -- Historical rows remain queryable after they are closed.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_policy_assignments_open ON policy_assignments (subject_type, subject_id, policy_family)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_policy_assignments_open ON policy_assignments (
+    subject_type, subject_id, policy_family
+)
 WHERE
 valid_until IS NULL AND managed_version_id IS NULL;
 
 -- Managed rows can have several simultaneously applicable priorities.
-CREATE INDEX IF NOT EXISTS idx_managed_policy_assignment_scope ON policy_assignments (policy_family, subject_type, subject_id, priority DESC, valid_from) WHERE managed_version_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_managed_policy_assignment_version ON policy_assignments (managed_version_id) WHERE managed_version_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_managed_policy_assignment_scope ON policy_assignments (
+    policy_family, subject_type, subject_id, priority DESC, valid_from
+) WHERE managed_version_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_managed_policy_assignment_version ON policy_assignments (
+    managed_version_id
+) WHERE managed_version_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_policy_assignments_active_lookup ON policy_assignments (subject_type, subject_id, policy_family, valid_from DESC);
+CREATE INDEX IF NOT EXISTS idx_policy_assignments_active_lookup ON policy_assignments (
+    subject_type, subject_id, policy_family, valid_from DESC
+);
 
 -- Managed assignment denormalized identity must stay aligned with the published
 -- version row. Expiration may only shorten valid_until; reactivation requires
@@ -1048,9 +1190,17 @@ CREATE TABLE IF NOT EXISTS policy_assignment_imports (
     created_by text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     completed_at timestamptz NULL,
-    CONSTRAINT chk_policy_assignment_imports_status CHECK (status IN ('processing', 'completed', 'completed_with_failures')),
-    CONSTRAINT chk_policy_assignment_imports_counts CHECK (total_count >= 0 AND success_count >= 0 AND failure_count >= 0),
-    CONSTRAINT chk_policy_assignment_imports_text_lengths CHECK (char_length(import_type) BETWEEN 1 AND 128 AND char_length(source_file) BETWEEN 1 AND 1024 AND char_length(created_by) BETWEEN 1 AND 256)
+    CONSTRAINT chk_policy_assignment_imports_status CHECK (
+        status IN ('processing', 'completed', 'completed_with_failures')
+    ),
+    CONSTRAINT chk_policy_assignment_imports_counts CHECK (
+        total_count >= 0 AND success_count >= 0 AND failure_count >= 0
+    ),
+    CONSTRAINT chk_policy_assignment_imports_text_lengths CHECK (
+        char_length(import_type) BETWEEN 1 AND 128
+        AND char_length(source_file) BETWEEN 1 AND 1024
+        AND char_length(created_by) BETWEEN 1 AND 256
+    )
 );
 
 CREATE TABLE IF NOT EXISTS policy_assignment_import_items (
@@ -1077,7 +1227,9 @@ CREATE TABLE IF NOT EXISTS policy_assignment_import_items (
     )
 );
 
-CREATE INDEX IF NOT EXISTS idx_policy_assignment_import_items_import_status ON policy_assignment_import_items (import_id, status, row_number);
+CREATE INDEX IF NOT EXISTS idx_policy_assignment_import_items_import_status ON policy_assignment_import_items (
+    import_id, status, row_number
+);
 
 -- Registered credit kinds. Every credit_kind column references this table, so a
 -- new kind needs a reviewed migration row plus application registration
@@ -1211,11 +1363,22 @@ CREATE TABLE credit_allocation_rules (
         OR (scope = 'group' AND group_code IS NOT NULL AND eligibility_id IS NULL)
         OR (scope = 'individual' AND group_code IS NULL AND eligibility_id IS NOT NULL)
     ),
-    CHECK ((strategy = 'fixed_limit' AND fixed_amount_minor > 0) OR (strategy <> 'fixed_limit' AND fixed_amount_minor = 0))
+    CHECK (
+        (strategy = 'fixed_limit' AND fixed_amount_minor > 0) OR (strategy <> 'fixed_limit' AND fixed_amount_minor = 0)
+    )
 );
-CREATE UNIQUE INDEX uq_credit_allocation_default_version ON credit_allocation_rules (credit_kind, currency, version) WHERE scope = 'default';
-CREATE UNIQUE INDEX uq_credit_allocation_group_version ON credit_allocation_rules (group_code, credit_kind, currency, version) WHERE scope = 'group';
-CREATE UNIQUE INDEX uq_credit_allocation_individual_version ON credit_allocation_rules (eligibility_id, credit_kind, currency, version) WHERE scope = 'individual';
+CREATE UNIQUE INDEX uq_credit_allocation_default_version ON credit_allocation_rules (
+    credit_kind, currency, version
+) WHERE scope
+= 'default';
+CREATE UNIQUE INDEX uq_credit_allocation_group_version ON credit_allocation_rules (
+    group_code, credit_kind, currency, version
+) WHERE scope
+= 'group';
+CREATE UNIQUE INDEX uq_credit_allocation_individual_version ON credit_allocation_rules (
+    eligibility_id, credit_kind, currency, version
+) WHERE scope
+= 'individual';
 
 -- Initially only explicitly configured persons/groups may receive credit.
 INSERT INTO credit_allocation_rules (scope, credit_kind, currency, strategy, version, created_by, created_at)
@@ -1257,7 +1420,9 @@ CREATE TABLE credit_requests (
     CHECK (completed_at IS NULL OR queue_source IS NULL),
     CHECK (status <> 'approved' OR decision_id IS NOT NULL)
 );
-CREATE UNIQUE INDEX uq_credit_requests_open ON credit_requests (credit_owner_id, currency, credit_kind) WHERE status IN ('pending', 'processing');
+CREATE UNIQUE INDEX uq_credit_requests_open ON credit_requests (
+    credit_owner_id, currency, credit_kind
+) WHERE status IN ('pending', 'processing');
 CREATE INDEX idx_credit_requests_customer ON credit_requests (customer_id, credit_kind, requested_at DESC, id DESC);
 CREATE INDEX idx_credit_requests_due ON credit_requests (next_attempt_at, id) WHERE queue_source IS NOT NULL;
 -- Recover interrupted identity-only checks without scanning ordinary dormant requests.
@@ -1405,13 +1570,19 @@ CREATE TABLE IF NOT EXISTS merchant_profiles (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_merchant_profiles_id_external UNIQUE (id, external_merchant_id),
-    CONSTRAINT chk_merchant_profiles_status CHECK (status IN ('pending_review', 'active', 'deactivated', 'suspended', 'terminated')),
-    CONSTRAINT chk_merchant_profiles_commercial_status CHECK (commercial_status IN ('', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'CLOSED')),
+    CONSTRAINT chk_merchant_profiles_status CHECK (
+        status IN ('pending_review', 'active', 'deactivated', 'suspended', 'terminated')
+    ),
+    CONSTRAINT chk_merchant_profiles_commercial_status CHECK (
+        commercial_status IN ('', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'CLOSED')
+    ),
     CONSTRAINT chk_merchant_profiles_risk_tier CHECK (risk_tier IN ('low', 'medium', 'high')),
     CONSTRAINT chk_merchant_profiles_max_tenure_months CHECK (max_tenure_months >= 0),
     CONSTRAINT chk_merchant_profiles_max_amount_minor CHECK (max_amount_minor >= 0),
     CONSTRAINT chk_merchant_profiles_jurisdiction CHECK (jurisdiction IN ('IR')),
-    CONSTRAINT chk_merchant_profiles_currencies CHECK (jsonb_typeof(currencies) = 'array' AND currencies <@ '["IRR", "EUR", "USD"]'::jsonb),
+    CONSTRAINT chk_merchant_profiles_currencies CHECK (
+        jsonb_typeof(currencies) = 'array' AND currencies <@ '["IRR", "EUR", "USD"]'::jsonb
+    ),
     CONSTRAINT chk_merchant_profiles_currency CHECK (currency = '' OR currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_merchant_profiles_aggregate_version CHECK (aggregate_version >= 0)
 );
@@ -1427,13 +1598,17 @@ CREATE TABLE merchant_acceptance_points (
     sales_channel_status text NOT NULL CHECK (sales_channel_status = 'active'),
     reference_version text NOT NULL CHECK (reference_version <> ''),
     destination_revision text NOT NULL CHECK (destination_revision <> ''),
-    observed_at timestamptz NOT NULL CHECK (isfinite(observed_at) AND observed_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
+    observed_at timestamptz NOT NULL CHECK (
+        isfinite(observed_at) AND observed_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'
+    ),
     status text NOT NULL DEFAULT 'pending_readiness' CHECK (status = 'pending_readiness'),
     CONSTRAINT fk_acceptance_points_merchant_owner FOREIGN KEY (merchant_profile_id, external_merchant_id)
     REFERENCES merchant_profiles (id, external_merchant_id),
     CONSTRAINT uq_acceptance_points_id_profile UNIQUE (id, merchant_profile_id),
     CONSTRAINT uq_acceptance_points_merchant_binding UNIQUE (id, merchant_profile_id, external_merchant_id),
-    CONSTRAINT uq_acceptance_points_channel_destination UNIQUE (merchant_profile_id, external_sales_channel_id, destination_revision)
+    CONSTRAINT uq_acceptance_points_channel_destination UNIQUE (
+        merchant_profile_id, external_sales_channel_id, destination_revision
+    )
 );
 
 -- Append-only participation history is separate from Merchant's observation.
@@ -1443,12 +1618,16 @@ CREATE TABLE merchant_acceptance_point_lifecycle (
     merchant_profile_id uuid NOT NULL,
     revision bigint NOT NULL CHECK (revision > 0),
     predecessor_revision bigint GENERATED ALWAYS AS
-    (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
+    (CASE
+        WHEN revision > 1 THEN revision - 1
+    END) STORED,
     from_status text NOT NULL,
     to_status text NOT NULL,
     actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     command_id uuid NOT NULL CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
-    occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at) AND occurred_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
+    occurred_at timestamptz NOT NULL CHECK (
+        isfinite(occurred_at) AND occurred_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'
+    ),
     -- Immutable exact evidence is present only on a successful activation event.
     activation_evidence jsonb,
     CONSTRAINT pk_acceptance_point_lifecycle PRIMARY KEY (acceptance_point_id, revision),
@@ -1482,23 +1661,36 @@ CREATE TABLE merchant_point_eligibility_history (
     channel text NOT NULL CHECK (channel = 'payment_link'),
     revision bigint NOT NULL CHECK (revision > 0),
     predecessor_revision bigint GENERATED ALWAYS AS
-    (CASE WHEN revision > 1 THEN revision - 1 END) STORED,
+    (CASE
+        WHEN revision > 1 THEN revision - 1
+    END) STORED,
     status text NOT NULL CHECK (status IN ('approved', 'revoked')),
     predecessor_status text GENERATED ALWAYS AS
-    (CASE status WHEN 'approved' THEN 'revoked' WHEN 'revoked' THEN 'approved' END) STORED,
+    (CASE status
+        WHEN 'approved' THEN 'revoked'
+        WHEN 'revoked' THEN 'approved'
+    END) STORED,
     actor_subject_id uuid NOT NULL CHECK (actor_subject_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     command_id uuid NOT NULL CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
-    occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at) AND occurred_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'),
-    CONSTRAINT pk_point_eligibility_history PRIMARY KEY (acceptance_point_id, financing_plan_version_id, channel, revision),
+    occurred_at timestamptz NOT NULL CHECK (
+        isfinite(occurred_at) AND occurred_at > TIMESTAMPTZ '0001-01-01 00:00:00+00'
+    ),
+    CONSTRAINT pk_point_eligibility_history PRIMARY KEY (
+        acceptance_point_id, financing_plan_version_id, channel, revision
+    ),
     CONSTRAINT uq_point_eligibility_command UNIQUE (command_id),
-    CONSTRAINT uq_point_eligibility_predecessor UNIQUE (acceptance_point_id, financing_plan_version_id, channel, revision, status),
+    CONSTRAINT uq_point_eligibility_predecessor UNIQUE (
+        acceptance_point_id, financing_plan_version_id, channel, revision, status
+    ),
     CONSTRAINT fk_point_eligibility_owner FOREIGN KEY (acceptance_point_id, merchant_profile_id)
     REFERENCES merchant_acceptance_points (id, merchant_profile_id),
     CONSTRAINT fk_point_eligibility_plan FOREIGN KEY (financing_plan_version_id, financing_plan_id)
     REFERENCES financing_plan_versions (id, plan_id),
     CONSTRAINT fk_point_eligibility_predecessor
     FOREIGN KEY (acceptance_point_id, financing_plan_version_id, channel, predecessor_revision, predecessor_status)
-    REFERENCES merchant_point_eligibility_history (acceptance_point_id, financing_plan_version_id, channel, revision, status),
+    REFERENCES merchant_point_eligibility_history (
+        acceptance_point_id, financing_plan_version_id, channel, revision, status
+    ),
     CONSTRAINT chk_point_eligibility_initial CHECK (revision <> 1 OR status = 'approved')
 );
 
@@ -1655,7 +1847,9 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.guard_merchant_commercial_terms();
 -- scoped to the Merchant even before the first local MerchantProfile exists.
 CREATE TABLE merchant_onboarding_drafts (
     id uuid PRIMARY KEY CHECK (id <> '00000000-0000-0000-0000-000000000000'::uuid),
-    external_merchant_id uuid NOT NULL UNIQUE CHECK (external_merchant_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+    external_merchant_id uuid NOT NULL UNIQUE CHECK (
+        external_merchant_id <> '00000000-0000-0000-0000-000000000000'::uuid
+    ),
     revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
     selected_channel_id text CHECK (selected_channel_id <> ''),
     selected_channel_observation jsonb CHECK (jsonb_typeof(selected_channel_observation) = 'object'),
@@ -1763,12 +1957,16 @@ CREATE TABLE merchant_participation_requests (
     CONSTRAINT chk_merchant_participation_requests_outlets CHECK (jsonb_typeof(requested_external_outlet_ids) = 'array')
 );
 
-CREATE INDEX idx_merchant_participation_requests_merchant ON merchant_participation_requests (external_merchant_id, created_at DESC);
+CREATE INDEX idx_merchant_participation_requests_merchant ON merchant_participation_requests (
+    external_merchant_id, created_at DESC
+);
 
 CREATE INDEX idx_merchant_participation_requests_status ON merchant_participation_requests (status, created_at DESC);
 
 -- At most one open (submitted or under_review) request per merchant.
-CREATE UNIQUE INDEX uq_merchant_participation_requests_open_merchant ON merchant_participation_requests (external_merchant_id)
+CREATE UNIQUE INDEX uq_merchant_participation_requests_open_merchant ON merchant_participation_requests (
+    external_merchant_id
+)
 WHERE
 status IN ('submitted', 'under_review');
 
@@ -1797,7 +1995,9 @@ CREATE TABLE merchant_financing_eligibilities (
     CONSTRAINT chk_mfe_decision_time CHECK ((status = 'requested') = (decided_at IS NULL))
 );
 
-CREATE INDEX idx_merchant_financing_eligibilities_merchant ON merchant_financing_eligibilities (merchant_profile_id, status);
+CREATE INDEX idx_merchant_financing_eligibilities_merchant ON merchant_financing_eligibilities (
+    merchant_profile_id, status
+);
 
 CREATE OR REPLACE FUNCTION bnpl.guard_merchant_financing_eligibility() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, bnpl AS $body$
@@ -1991,7 +2191,12 @@ CREATE TABLE agreement_templates (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_agreement_templates_code UNIQUE (code),
     CONSTRAINT chk_agreement_templates_type CHECK (
-        agreement_type IN ('merchant_cooperation', 'organizational_credit_guarantee', 'merchant_master', 'acceptance_point_commercial_annex')
+        agreement_type IN (
+            'merchant_cooperation',
+            'organizational_credit_guarantee',
+            'merchant_master',
+            'acceptance_point_commercial_annex'
+        )
     ),
     CONSTRAINT chk_agreement_templates_status CHECK (status IN ('draft', 'active', 'retired')),
     CONSTRAINT chk_agreement_templates_active_version CHECK (status <> 'active' OR current_version > 0)
@@ -2042,7 +2247,9 @@ CREATE TABLE agreements (
     acceptance_point_id uuid,
     master_agreement_id uuid,
     master_agreement_type text GENERATED ALWAYS AS
-    (CASE WHEN master_agreement_id IS NOT NULL THEN 'merchant_master'::text END) STORED,
+    (CASE
+        WHEN master_agreement_id IS NOT NULL THEN 'merchant_master'::text
+    END) STORED,
     status text NOT NULL,
     change_kind text NOT NULL DEFAULT 'initial',
     predecessor_id uuid REFERENCES agreements (id),
@@ -2068,7 +2275,12 @@ CREATE TABLE agreements (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT chk_agreements_type CHECK (
-        agreement_type IN ('merchant_cooperation', 'organizational_credit_guarantee', 'merchant_master', 'acceptance_point_commercial_annex')
+        agreement_type IN (
+            'merchant_cooperation',
+            'organizational_credit_guarantee',
+            'merchant_master',
+            'acceptance_point_commercial_annex'
+        )
     ),
     CONSTRAINT chk_agreements_party_type CHECK (party_type IN ('merchant', 'business_partner')),
     CONSTRAINT chk_agreements_party_fk CHECK (
@@ -2080,7 +2292,11 @@ CREATE TABLE agreements (
     ),
     CONSTRAINT chk_agreements_lineage CHECK (
         (change_kind = 'initial' AND predecessor_id IS NULL)
-        OR (change_kind IN ('renewal', 'replacement', 'addendum') AND predecessor_id IS NOT NULL AND predecessor_id <> id)
+        OR (
+            change_kind IN ('renewal', 'replacement', 'addendum')
+            AND predecessor_id IS NOT NULL
+            AND predecessor_id <> id
+        )
     ),
     CONSTRAINT chk_agreements_scope_type CHECK (
         (
@@ -2099,7 +2315,9 @@ CREATE TABLE agreements (
     CONSTRAINT uq_agreements_id_merchant_type UNIQUE (id, merchant_profile_id, agreement_type),
     CONSTRAINT fk_agreements_acceptance_point_owner FOREIGN KEY (acceptance_point_id, merchant_profile_id)
     REFERENCES merchant_acceptance_points (id, merchant_profile_id),
-    CONSTRAINT fk_agreements_merchant_master_scope FOREIGN KEY (master_agreement_id, merchant_profile_id, master_agreement_type)
+    CONSTRAINT fk_agreements_merchant_master_scope FOREIGN KEY (
+        master_agreement_id, merchant_profile_id, master_agreement_type
+    )
     REFERENCES agreements (id, merchant_profile_id, agreement_type),
     -- An initial Master may govern only after the separate activation guard.
     -- A point Annex can be issued, but remains non-governing until separately enabled.
@@ -2183,34 +2401,64 @@ CREATE TABLE agreements (
                         ELSE
                             guaranteed_limit_currency = 'IRR'
                             AND jsonb_typeof(terms_snapshot -> 'onboarding_draft_id') IS NOT DISTINCT FROM 'string'
-                            AND COALESCE(terms_snapshot ->> 'onboarding_draft_id', '') ~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
-                            AND jsonb_typeof(terms_snapshot -> 'onboarding_draft_revision') IS NOT DISTINCT FROM 'number'
+                            AND COALESCE(terms_snapshot ->> 'onboarding_draft_id', '')
+                            ~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+                            AND jsonb_typeof(
+                                terms_snapshot -> 'onboarding_draft_revision'
+                            ) IS NOT DISTINCT FROM 'number'
                             AND COALESCE(terms_snapshot ->> 'onboarding_draft_revision', '') ~ '^[1-9][0-9]*$'
-                            AND terms_snapshot - ARRAY['schema', 'currency', 'onboarding_draft_id', 'onboarding_draft_revision'] = '{}'::jsonb
+                            AND terms_snapshot
+                            - ARRAY['schema', 'currency', 'onboarding_draft_id', 'onboarding_draft_revision']
+                            = '{}'::jsonb
                     END
                     AND CASE
                         WHEN party_snapshot #>> '{counterparty,source}' = 'merchant_legal_reference_v1'
                             THEN
                                 -- Official evidence has a dedicated typed object, not legacy registration fields.
-                                jsonb_typeof(party_snapshot #> '{counterparty,merchant_legal}') IS NOT DISTINCT FROM 'object'
+                                jsonb_typeof(
+                                    party_snapshot #> '{counterparty,merchant_legal}'
+                                ) IS NOT DISTINCT FROM 'object'
                                 AND COALESCE(party_snapshot #>> '{counterparty,registration_id}', '') = ''
                                 AND COALESCE(party_snapshot #>> '{counterparty,authority_subject_id}', '') = ''
                                 AND COALESCE(party_snapshot #>> '{counterparty,merchant_version}', '') ~ '^[1-9][0-9]*$'
-                                AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,external_merchant_id}', '') <> ''
+                                AND COALESCE(
+                                    party_snapshot #>> '{counterparty,merchant_legal,external_merchant_id}', ''
+                                )
+                                <> ''
                                 AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,subject_id}', '') <> ''
-                                AND btrim(COALESCE(party_snapshot #>> '{counterparty,merchant_legal,legal_data_version}', '')) <> ''
-                                AND btrim(COALESCE(party_snapshot #>> '{counterparty,merchant_legal,evidence_reference}', '')) <> ''
+                                AND btrim(
+                                    COALESCE(party_snapshot #>> '{counterparty,merchant_legal,legal_data_version}', '')
+                                )
+                                <> ''
+                                AND btrim(
+                                    COALESCE(party_snapshot #>> '{counterparty,merchant_legal,evidence_reference}', '')
+                                )
+                                <> ''
                                 AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,verified_at}', '') <> ''
                                 AND CASE party_snapshot #>> '{counterparty,merchant_legal,kind}'
                                     WHEN 'individual'
                                         THEN
-                                            COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') ~ '^[0-9]{10}$'
-                                            AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') = ''
+                                            COALESCE(
+                                                party_snapshot #>> '{counterparty,merchant_legal,national_code}', ''
+                                            )
+                                            ~ '^[0-9]{10}$'
+                                            AND COALESCE(
+                                                party_snapshot #>> '{counterparty,merchant_legal,national_identifier}',
+                                                ''
+                                            )
+                                            = ''
                                     WHEN 'company'
                                         THEN
                                             agreement_type = 'merchant_cooperation'
-                                            AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_identifier}', '') ~ '^[0-9]{11}$'
-                                            AND COALESCE(party_snapshot #>> '{counterparty,merchant_legal,national_code}', '') = ''
+                                            AND COALESCE(
+                                                party_snapshot #>> '{counterparty,merchant_legal,national_identifier}',
+                                                ''
+                                            )
+                                            ~ '^[0-9]{11}$'
+                                            AND COALESCE(
+                                                party_snapshot #>> '{counterparty,merchant_legal,national_code}', ''
+                                            )
+                                            = ''
                                     ELSE false
                                 END
                         ELSE
@@ -2767,7 +3015,9 @@ CREATE TABLE IF NOT EXISTS merchant_outlets (
     CONSTRAINT uq_merchant_outlets_id_merchant_profile UNIQUE (id, merchant_profile_id),
     CONSTRAINT uq_merchant_outlets_id_external_merchant UNIQUE (id, external_merchant_id),
     CONSTRAINT uq_merchant_outlets_id_external_outlet UNIQUE (id, external_outlet_id),
-    CONSTRAINT chk_merchant_outlets_status CHECK (status IN ('pending_review', 'active', 'deactivated', 'suspended', 'terminated')),
+    CONSTRAINT chk_merchant_outlets_status CHECK (
+        status IN ('pending_review', 'active', 'deactivated', 'suspended', 'terminated')
+    ),
     CONSTRAINT chk_merchant_outlets_commercial_status CHECK (
         commercial_status IN ('', 'ACTIVE', 'INACTIVE', 'SUSPENDED', 'CLOSED')
     ),
@@ -2843,7 +3093,9 @@ CREATE TABLE IF NOT EXISTS credit_accounts (
     version bigint NOT NULL DEFAULT 1,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT uq_credit_accounts_owner_gen_currency_kind UNIQUE (credit_owner_id, scope_generation, currency, credit_kind),
+    CONSTRAINT uq_credit_accounts_owner_gen_currency_kind UNIQUE (
+        credit_owner_id, scope_generation, currency, credit_kind
+    ),
     CONSTRAINT fk_credit_accounts_membership_owner FOREIGN KEY (membership_id, credit_owner_id)
     REFERENCES business_partner_memberships (id, credit_owner_id),
     CONSTRAINT chk_credit_accounts_scope_identity CHECK (
@@ -2852,7 +3104,9 @@ CREATE TABLE IF NOT EXISTS credit_accounts (
     ),
     CONSTRAINT uq_credit_accounts_id_owner UNIQUE (id, credit_owner_id),
     CONSTRAINT uq_credit_accounts_id_owner_currency UNIQUE (id, credit_owner_id, currency),
-    CONSTRAINT fk_credit_accounts_origin_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
+    CONSTRAINT fk_credit_accounts_origin_owner FOREIGN KEY (
+        customer_id, credit_owner_id
+    ) REFERENCES customer_profiles (id, credit_owner_id),
     CONSTRAINT fk_credit_accounts_credit_kind FOREIGN KEY (credit_kind) REFERENCES credit_kinds (code),
     CONSTRAINT chk_credit_accounts_status CHECK (status IN ('active', 'expired', 'revoked')),
     CONSTRAINT chk_credit_accounts_amounts CHECK (limit_amount_minor >= 0 AND exposure_amount_minor >= 0),
@@ -2947,8 +3201,12 @@ CREATE TABLE IF NOT EXISTS customer_credit_enrollments (
     credit_owner_id uuid NOT NULL,
     enrolled_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (customer_id, credit_account_id),
-    CONSTRAINT fk_enrollments_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
-    CONSTRAINT fk_enrollments_credit_owner FOREIGN KEY (credit_account_id, credit_owner_id) REFERENCES credit_accounts (id, credit_owner_id)
+    CONSTRAINT fk_enrollments_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (
+        id, credit_owner_id
+    ),
+    CONSTRAINT fk_enrollments_credit_owner FOREIGN KEY (
+        credit_account_id, credit_owner_id
+    ) REFERENCES credit_accounts (id, credit_owner_id)
 );
 CREATE INDEX IF NOT EXISTS idx_customer_credit_enrollments_account ON customer_credit_enrollments (credit_account_id);
 
@@ -3014,14 +3272,20 @@ CREATE TABLE IF NOT EXISTS credit_transactions (
     occurred_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_credit_transactions_business_fact UNIQUE (credit_account_id, type, reference_type, reference_id),
-    CONSTRAINT chk_credit_transactions_type CHECK (type IN ('limit_set', 'limit_increased', 'limit_decreased', 'exposure_increased', 'exposure_decreased')),
+    CONSTRAINT chk_credit_transactions_type CHECK (
+        type IN ('limit_set', 'limit_increased', 'limit_decreased', 'exposure_increased', 'exposure_decreased')
+    ),
     CONSTRAINT chk_credit_transactions_amount CHECK (amount_minor > 0),
     CONSTRAINT chk_credit_transactions_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
-    CONSTRAINT chk_credit_transactions_reason CHECK (reason_code IN ('credit_assessment', 'contract_activated', 'installment_paid', 'contract_canceled')),
+    CONSTRAINT chk_credit_transactions_reason CHECK (
+        reason_code IN ('credit_assessment', 'contract_activated', 'installment_paid', 'contract_canceled')
+    ),
     CONSTRAINT chk_credit_transactions_reference_type CHECK (reference_type IN ('decision', 'contract', 'installment'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_credit_transactions_account_occurred ON credit_transactions (credit_account_id, occurred_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_credit_transactions_account_occurred ON credit_transactions (
+    credit_account_id, occurred_at DESC, id DESC
+);
 
 -- -----------------------------------------------------------------------------
 -- Contracts
@@ -3093,25 +3357,77 @@ CREATE TABLE IF NOT EXISTS contracts (
     cancellation_financial_core_accepted_at timestamptz NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT chk_contracts_amounts CHECK (requested_amount_minor >= 0 AND approved_financed_amount_minor >= 0 AND upfront_amount_minor >= 0 AND payable_now_amount_minor >= 0 AND remaining_principal_amount_minor >= 0),
+    CONSTRAINT chk_contracts_amounts CHECK (
+        requested_amount_minor >= 0
+        AND approved_financed_amount_minor >= 0
+        AND upfront_amount_minor >= 0
+        AND payable_now_amount_minor >= 0
+        AND remaining_principal_amount_minor >= 0
+    ),
     CONSTRAINT chk_contracts_installment_count CHECK (installment_count > 0),
-    CONSTRAINT chk_contracts_status CHECK (status IN ('payment_pending', 'active', 'canceling', 'completed', 'canceled', 'expired', 'defaulted')),
+    CONSTRAINT chk_contracts_status CHECK (
+        status IN ('payment_pending', 'active', 'canceling', 'completed', 'canceled', 'expired', 'defaulted')
+    ),
     CONSTRAINT chk_contracts_activated_at CHECK (status <> 'active' OR activated_at IS NOT NULL),
     CONSTRAINT chk_contracts_completed_at CHECK (status <> 'completed' OR completed_at IS NOT NULL),
     CONSTRAINT chk_contracts_canceled_at CHECK (status <> 'canceled' OR canceled_at IS NOT NULL),
-    CONSTRAINT chk_contracts_cancellation_metadata CHECK (status <> 'canceling' OR (cancellation_idempotency_key IS NOT NULL AND char_length(cancellation_idempotency_key) BETWEEN 1 AND 256 AND cancellation_reason IS NOT NULL AND cancellation_reason IN ('customer_requested') AND cancellation_request_fingerprint IS NOT NULL AND char_length(cancellation_request_fingerprint) BETWEEN 1 AND 128 AND cancellation_requested_at IS NOT NULL AND cancellation_financial_core_idempotency_key IS NOT NULL AND char_length(cancellation_financial_core_idempotency_key) BETWEEN 1 AND 256 AND cancellation_tenant_id IS NOT NULL AND cancellation_context_id IS NOT NULL)),
-    CONSTRAINT chk_contracts_payment_session_metadata CHECK (financial_payment_link IS NULL OR (financial_invoice_id IS NOT NULL AND financial_payment_intent_id IS NOT NULL AND financial_payment_session_id IS NOT NULL AND financial_payment_expires_at IS NOT NULL)),
-    CONSTRAINT chk_contracts_integration_text_lengths CHECK (char_length(checkout_key) BETWEEN 1 AND 256 AND (financial_invoice_id IS NULL OR char_length(financial_invoice_id) BETWEEN 1 AND 256) AND (financial_payment_intent_id IS NULL OR char_length(financial_payment_intent_id) BETWEEN 1 AND 256) AND (financial_payment_attempt_id IS NULL OR char_length(financial_payment_attempt_id) BETWEEN 1 AND 256) AND (successful_financial_payment_attempt_id IS NULL OR char_length(successful_financial_payment_attempt_id) BETWEEN 1 AND 256) AND (financial_payment_session_id IS NULL OR char_length(financial_payment_session_id) BETWEEN 1 AND 256) AND (financial_payment_link IS NULL OR char_length(financial_payment_link) BETWEEN 1 AND 2048)),
+    CONSTRAINT chk_contracts_cancellation_metadata CHECK (
+        status <> 'canceling'
+        OR (
+            cancellation_idempotency_key IS NOT NULL
+            AND char_length(cancellation_idempotency_key) BETWEEN 1 AND 256
+            AND cancellation_reason IS NOT NULL
+            AND cancellation_reason IN ('customer_requested')
+            AND cancellation_request_fingerprint IS NOT NULL
+            AND char_length(cancellation_request_fingerprint) BETWEEN 1 AND 128
+            AND cancellation_requested_at IS NOT NULL
+            AND cancellation_financial_core_idempotency_key IS NOT NULL
+            AND char_length(cancellation_financial_core_idempotency_key) BETWEEN 1 AND 256
+            AND cancellation_tenant_id IS NOT NULL
+            AND cancellation_context_id IS NOT NULL
+        )
+    ),
+    CONSTRAINT chk_contracts_payment_session_metadata CHECK (
+        financial_payment_link IS NULL
+        OR (
+            financial_invoice_id IS NOT NULL
+            AND financial_payment_intent_id IS NOT NULL
+            AND financial_payment_session_id IS NOT NULL
+            AND financial_payment_expires_at IS NOT NULL
+        )
+    ),
+    CONSTRAINT chk_contracts_integration_text_lengths CHECK (
+        char_length(checkout_key) BETWEEN 1 AND 256
+        AND (financial_invoice_id IS NULL OR char_length(financial_invoice_id) BETWEEN 1 AND 256)
+        AND (financial_payment_intent_id IS NULL OR char_length(financial_payment_intent_id) BETWEEN 1 AND 256)
+        AND (financial_payment_attempt_id IS NULL OR char_length(financial_payment_attempt_id) BETWEEN 1 AND 256)
+        AND (
+            successful_financial_payment_attempt_id IS NULL
+            OR char_length(successful_financial_payment_attempt_id) BETWEEN 1 AND 256
+        )
+        AND (financial_payment_session_id IS NULL OR char_length(financial_payment_session_id) BETWEEN 1 AND 256)
+        AND (financial_payment_link IS NULL OR char_length(financial_payment_link) BETWEEN 1 AND 2048)
+    ),
     CONSTRAINT chk_contracts_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_contracts_purchase_channel CHECK (purchase_channel IN ('online', 'pos', 'payment_link')),
     CONSTRAINT chk_contracts_financing_plan_code CHECK (financing_plan_code ~ '^[a-z][a-z0-9_]{0,63}$'),
     CONSTRAINT chk_contracts_agreement_template_version CHECK (agreement_template_version > 0),
     CONSTRAINT uq_contracts_id_customer UNIQUE (id, customer_id),
-    CONSTRAINT fk_contracts_agreement_template_version FOREIGN KEY (agreement_template_id, agreement_template_version) REFERENCES agreement_template_versions (template_id, version),
-    CONSTRAINT fk_contracts_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
-    CONSTRAINT fk_contracts_account_owner_currency FOREIGN KEY (credit_account_id, credit_owner_id, currency) REFERENCES credit_accounts (id, credit_owner_id, currency),
-    CONSTRAINT fk_contracts_enrollment FOREIGN KEY (customer_id, credit_account_id) REFERENCES customer_credit_enrollments (customer_id, credit_account_id),
-    CONSTRAINT fk_contracts_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id)
+    CONSTRAINT fk_contracts_agreement_template_version FOREIGN KEY (
+        agreement_template_id, agreement_template_version
+    ) REFERENCES agreement_template_versions (template_id, version),
+    CONSTRAINT fk_contracts_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (
+        id, credit_owner_id
+    ),
+    CONSTRAINT fk_contracts_account_owner_currency FOREIGN KEY (
+        credit_account_id, credit_owner_id, currency
+    ) REFERENCES credit_accounts (id, credit_owner_id, currency),
+    CONSTRAINT fk_contracts_enrollment FOREIGN KEY (
+        customer_id, credit_account_id
+    ) REFERENCES customer_credit_enrollments (customer_id, credit_account_id),
+    CONSTRAINT fk_contracts_outlet_merchant FOREIGN KEY (
+        merchant_outlet_id, merchant_profile_id
+    ) REFERENCES merchant_outlets (id, merchant_profile_id)
 );
 
 CREATE OR REPLACE FUNCTION bnpl.set_contract_credit_owner() RETURNS trigger
@@ -3200,21 +3516,35 @@ CREATE TABLE IF NOT EXISTS installments (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT chk_installments_order CHECK (installment_order > 0),
-    CONSTRAINT chk_installments_amounts CHECK (principal_amount_minor > 0 AND upfront_amount_minor >= 0 AND base_fee_amount_minor >= 0 AND total_amount_minor > 0 AND paid_amount_minor >= 0),
+    CONSTRAINT chk_installments_amounts CHECK (
+        principal_amount_minor > 0
+        AND upfront_amount_minor >= 0
+        AND base_fee_amount_minor >= 0
+        AND total_amount_minor > 0
+        AND paid_amount_minor >= 0
+    ),
     CONSTRAINT chk_installments_grace_period_days CHECK (grace_period_days >= 0),
     CONSTRAINT chk_installments_collections_policy CHECK (
         char_length(collections_policy_id) BETWEEN 1 AND 128
         AND char_length(collections_policy_version) BETWEEN 1 AND 64
         AND collections_default_after_days >= 0
     ),
-    CONSTRAINT chk_installments_status CHECK (status IN ('offered', 'scheduled', 'due', 'paid', 'overdue', 'canceled', 'expired')),
-    CONSTRAINT chk_installments_contract_required_after_offer CHECK (status IN ('offered', 'expired', 'canceled') OR contract_id IS NOT NULL),
+    CONSTRAINT chk_installments_status CHECK (
+        status IN ('offered', 'scheduled', 'due', 'paid', 'overdue', 'canceled', 'expired')
+    ),
+    CONSTRAINT chk_installments_contract_required_after_offer CHECK (
+        status IN ('offered', 'expired', 'canceled') OR contract_id IS NOT NULL
+    ),
     CONSTRAINT chk_installments_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     -- Composite keys must exist before default_episode_triggers reference them.
     -- Contract-less provisional offer installments remain allowed (NULL contract_id).
     CONSTRAINT uq_installments_id_customer UNIQUE (id, customer_id),
-    CONSTRAINT fk_installments_contract_customer FOREIGN KEY (contract_id, customer_id) REFERENCES contracts (id, customer_id),
-    CONSTRAINT fk_installments_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id)
+    CONSTRAINT fk_installments_contract_customer FOREIGN KEY (contract_id, customer_id) REFERENCES contracts (
+        id, customer_id
+    ),
+    CONSTRAINT fk_installments_outlet_merchant FOREIGN KEY (
+        merchant_outlet_id, merchant_profile_id
+    ) REFERENCES merchant_outlets (id, merchant_profile_id)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_installments_decision_order ON installments (decision_id, installment_order);
@@ -3250,9 +3580,17 @@ CREATE TABLE IF NOT EXISTS installment_charges (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT chk_installment_charges_amount CHECK (amount_minor >= 0),
-    CONSTRAINT chk_installment_charges_status CHECK (charge_status IN ('offered', 'applied', 'paid', 'waived', 'canceled')),
+    CONSTRAINT chk_installment_charges_status CHECK (
+        charge_status IN ('offered', 'applied', 'paid', 'waived', 'canceled')
+    ),
     CONSTRAINT chk_installment_charges_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
-    CONSTRAINT chk_installment_charges_text_lengths CHECK (char_length(charge_type) BETWEEN 1 AND 128 AND char_length(payer_type) BETWEEN 1 AND 128 AND char_length(recipient_type) BETWEEN 1 AND 128 AND char_length(policy_id) BETWEEN 1 AND 128 AND char_length(policy_version) BETWEEN 1 AND 64)
+    CONSTRAINT chk_installment_charges_text_lengths CHECK (
+        char_length(charge_type) BETWEEN 1 AND 128
+        AND char_length(payer_type) BETWEEN 1 AND 128
+        AND char_length(recipient_type) BETWEEN 1 AND 128
+        AND char_length(policy_id) BETWEEN 1 AND 128
+        AND char_length(policy_version) BETWEEN 1 AND 64
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_installment_charges_installment_id ON installment_charges (installment_id);
@@ -3340,25 +3678,78 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
     -- Checkout payments no longer require caller-supplied Financial Scope.
     -- tenant_id/context_id columns are preserved for legacy rows but may be NULL
     -- for new JWT-independent checkout attempts under Financial Core v2.
-    CONSTRAINT chk_payment_attempts_checkout_context CHECK (purpose <> 'checkout_first_installment' OR (success_return_url IS NOT NULL AND failure_return_url IS NOT NULL AND cancel_return_url IS NOT NULL)),
-    CONSTRAINT chk_payment_attempts_state CHECK (state IN ('created', 'submitted', 'succeeded', 'failed', 'canceled', 'reconciliation_required', 'manual_review_required', 'expired')),
+    CONSTRAINT chk_payment_attempts_checkout_context CHECK (
+        purpose <> 'checkout_first_installment'
+        OR (success_return_url IS NOT NULL AND failure_return_url IS NOT NULL AND cancel_return_url IS NOT NULL)
+    ),
+    CONSTRAINT chk_payment_attempts_state CHECK (
+        state IN (
+            'created',
+            'submitted',
+            'succeeded',
+            'failed',
+            'canceled',
+            'reconciliation_required',
+            'manual_review_required',
+            'expired'
+        )
+    ),
     CONSTRAINT chk_payment_attempts_channel CHECK (channel IN ('gateway', 'bank_transfer', 'wallet')),
-    CONSTRAINT chk_payment_attempts_financial_session_create_attempt_count CHECK (financial_session_create_attempt_count >= 0),
+    CONSTRAINT chk_payment_attempts_financial_session_create_attempt_count CHECK (
+        financial_session_create_attempt_count >= 0
+    ),
     CONSTRAINT chk_payment_attempts_reconciliation_attempt_count CHECK (reconciliation_attempt_count >= 0),
-    CONSTRAINT chk_payment_attempts_reconciliation_required_metadata CHECK (state <> 'reconciliation_required' OR (reconciliation_reason IS NOT NULL AND reconciliation_requested_at IS NOT NULL)),
-    CONSTRAINT chk_payment_attempts_reconciliation_resolved_metadata CHECK (reconciliation_resolved_at IS NULL OR state IN ('submitted', 'succeeded', 'failed', 'canceled')),
-    CONSTRAINT chk_payment_attempts_manual_review_metadata CHECK (state <> 'manual_review_required' OR (manual_review_required_at IS NOT NULL AND last_reconciliation_error IS NOT NULL AND next_reconciliation_at IS NULL)),
-    CONSTRAINT chk_payment_attempts_state_metadata CHECK ((state <> 'submitted' OR submitted_at IS NOT NULL) AND (state <> 'succeeded' OR (financial_paid_at IS NOT NULL AND applied_at IS NOT NULL)) AND (state <> 'failed' OR (failed_at IS NOT NULL AND failure_code IS NOT NULL)) AND (state <> 'canceled' OR canceled_at IS NOT NULL) AND (state <> 'expired' OR expired_at IS NOT NULL)),
-    CONSTRAINT chk_payment_attempts_text_lengths CHECK (char_length(idempotency_key) BETWEEN 1 AND 256 AND char_length(request_fingerprint) = 71 AND (tenant_id IS NULL OR char_length(tenant_id) BETWEEN 1 AND 128) AND (context_id IS NULL OR char_length(context_id) BETWEEN 1 AND 256) AND (provider_code IS NULL OR char_length(provider_code) BETWEEN 1 AND 128) AND (success_return_url IS NULL OR char_length(success_return_url) BETWEEN 1 AND 2048) AND (failure_return_url IS NULL OR char_length(failure_return_url) BETWEEN 1 AND 2048) AND (cancel_return_url IS NULL OR char_length(cancel_return_url) BETWEEN 1 AND 2048) AND (financial_payment_intent_id IS NULL OR char_length(financial_payment_intent_id) BETWEEN 1 AND 256) AND (financial_payment_attempt_id IS NULL OR char_length(financial_payment_attempt_id) BETWEEN 1 AND 256) AND (financial_payment_session_id IS NULL OR char_length(financial_payment_session_id) BETWEEN 1 AND 256) AND (payment_url IS NULL OR char_length(payment_url) BETWEEN 1 AND 2048) AND (failure_code IS NULL OR char_length(failure_code) BETWEEN 1 AND 256) AND (last_reconciliation_error IS NULL OR char_length(last_reconciliation_error) BETWEEN 1 AND 4096)),
+    CONSTRAINT chk_payment_attempts_reconciliation_required_metadata CHECK (
+        state <> 'reconciliation_required'
+        OR (reconciliation_reason IS NOT NULL AND reconciliation_requested_at IS NOT NULL)
+    ),
+    CONSTRAINT chk_payment_attempts_reconciliation_resolved_metadata CHECK (
+        reconciliation_resolved_at IS NULL OR state IN ('submitted', 'succeeded', 'failed', 'canceled')
+    ),
+    CONSTRAINT chk_payment_attempts_manual_review_metadata CHECK (
+        state <> 'manual_review_required'
+        OR (
+            manual_review_required_at IS NOT NULL
+            AND last_reconciliation_error IS NOT NULL
+            AND next_reconciliation_at IS NULL
+        )
+    ),
+    CONSTRAINT chk_payment_attempts_state_metadata CHECK (
+        (state <> 'submitted' OR submitted_at IS NOT NULL)
+        AND (state <> 'succeeded' OR (financial_paid_at IS NOT NULL AND applied_at IS NOT NULL))
+        AND (state <> 'failed' OR (failed_at IS NOT NULL AND failure_code IS NOT NULL))
+        AND (state <> 'canceled' OR canceled_at IS NOT NULL)
+        AND (state <> 'expired' OR expired_at IS NOT NULL)
+    ),
+    CONSTRAINT chk_payment_attempts_text_lengths CHECK (
+        char_length(idempotency_key) BETWEEN 1 AND 256
+        AND char_length(request_fingerprint) = 71
+        AND (tenant_id IS NULL OR char_length(tenant_id) BETWEEN 1 AND 128)
+        AND (context_id IS NULL OR char_length(context_id) BETWEEN 1 AND 256)
+        AND (provider_code IS NULL OR char_length(provider_code) BETWEEN 1 AND 128)
+        AND (success_return_url IS NULL OR char_length(success_return_url) BETWEEN 1 AND 2048)
+        AND (failure_return_url IS NULL OR char_length(failure_return_url) BETWEEN 1 AND 2048)
+        AND (cancel_return_url IS NULL OR char_length(cancel_return_url) BETWEEN 1 AND 2048)
+        AND (financial_payment_intent_id IS NULL OR char_length(financial_payment_intent_id) BETWEEN 1 AND 256)
+        AND (financial_payment_attempt_id IS NULL OR char_length(financial_payment_attempt_id) BETWEEN 1 AND 256)
+        AND (financial_payment_session_id IS NULL OR char_length(financial_payment_session_id) BETWEEN 1 AND 256)
+        AND (payment_url IS NULL OR char_length(payment_url) BETWEEN 1 AND 2048)
+        AND (failure_code IS NULL OR char_length(failure_code) BETWEEN 1 AND 256)
+        AND (last_reconciliation_error IS NULL OR char_length(last_reconciliation_error) BETWEEN 1 AND 4096)
+    ),
     CONSTRAINT chk_payment_attempts_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT uq_payment_attempts_installment_idempotency_key UNIQUE (installment_id, idempotency_key)
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_financial_payment_intent_id ON payment_attempts (financial_payment_intent_id)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_financial_payment_intent_id ON payment_attempts (
+    financial_payment_intent_id
+)
 WHERE
 financial_payment_intent_id IS NOT NULL;
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_financial_payment_attempt_id ON payment_attempts (financial_payment_attempt_id)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_financial_payment_attempt_id ON payment_attempts (
+    financial_payment_attempt_id
+)
 WHERE
 financial_payment_attempt_id IS NOT NULL;
 
@@ -3371,11 +3762,23 @@ state = 'succeeded';
 -- excluded so a new PaymentAttempt (new idempotency key) may proceed.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempts_active_installment ON payment_attempts (installment_id)
 WHERE
-state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required') OR (state = 'expired' AND NOT financial_outcome_resolved AND NOT (purpose = 'installment_repayment' AND submitted_at IS NULL AND (payment_url IS NULL OR btrim(payment_url) = '') AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = '')));
+state IN ('created', 'submitted', 'reconciliation_required', 'manual_review_required')
+OR (
+    state = 'expired'
+    AND NOT financial_outcome_resolved
+    AND NOT (
+        purpose = 'installment_repayment'
+        AND submitted_at IS NULL
+        AND (payment_url IS NULL OR btrim(payment_url) = '')
+        AND (financial_payment_session_id IS NULL OR btrim(financial_payment_session_id) = '')
+    )
+);
 
 CREATE INDEX IF NOT EXISTS idx_payment_attempts_session_creation_expiration ON payment_attempts (created_at ASC, id ASC)
 WHERE
-purpose = 'installment_repayment' AND state IN ('created', 'reconciliation_required') AND NOT financial_outcome_resolved;
+purpose = 'installment_repayment'
+AND state IN ('created', 'reconciliation_required')
+AND NOT financial_outcome_resolved;
 
 CREATE INDEX IF NOT EXISTS idx_payment_attempts_contract_id ON payment_attempts (contract_id);
 
@@ -3383,7 +3786,9 @@ CREATE INDEX IF NOT EXISTS idx_payment_attempts_installment_id ON payment_attemp
 
 CREATE INDEX IF NOT EXISTS idx_payment_attempts_state ON payment_attempts (state);
 
-CREATE INDEX IF NOT EXISTS idx_payment_attempts_reconciliation_due ON payment_attempts (next_reconciliation_at ASC, created_at ASC)
+CREATE INDEX IF NOT EXISTS idx_payment_attempts_reconciliation_due ON payment_attempts (
+    next_reconciliation_at ASC, created_at ASC
+)
 WHERE
 state IN ('created', 'submitted', 'reconciliation_required');
 
@@ -3416,7 +3821,9 @@ CREATE TABLE IF NOT EXISTS payment_attempt_payers (
     CONSTRAINT chk_payment_attempt_payers_type CHECK (payer_type = 'business_partner')
 );
 
-CREATE INDEX IF NOT EXISTS idx_payment_attempt_payers_partner ON payment_attempt_payers (business_partner_id, created_at, payment_attempt_id);
+CREATE INDEX IF NOT EXISTS idx_payment_attempt_payers_partner ON payment_attempt_payers (
+    business_partner_id, created_at, payment_attempt_id
+);
 
 -- -----------------------------------------------------------------------------
 -- Payment Attempt Items
@@ -3437,7 +3844,9 @@ CREATE TABLE IF NOT EXISTS payment_attempt_items (
 
 CREATE INDEX IF NOT EXISTS idx_payment_attempt_items_payment_attempt_id ON payment_attempt_items (payment_attempt_id);
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempt_items_source ON payment_attempt_items (payment_attempt_id, item_type, source_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempt_items_source ON payment_attempt_items (
+    payment_attempt_id, item_type, source_id
+);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_attempt_items_principal ON payment_attempt_items (payment_attempt_id)
 WHERE
@@ -3488,23 +3897,44 @@ CREATE TABLE IF NOT EXISTS checkout_decision_allocations (
     business_rule_version text NOT NULL,
     expires_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT chk_checkout_decision_allocations_amounts CHECK (requested_amount_minor >= 0 AND approved_financed_amount_minor >= 0 AND upfront_amount_minor >= 0 AND available_credit_minor >= 0),
+    CONSTRAINT chk_checkout_decision_allocations_amounts CHECK (
+        requested_amount_minor >= 0
+        AND approved_financed_amount_minor >= 0
+        AND upfront_amount_minor >= 0
+        AND available_credit_minor >= 0
+    ),
     CONSTRAINT chk_checkout_decision_allocations_installment_count CHECK (installment_count > 0),
-    CONSTRAINT chk_checkout_decision_allocations_purchase_channel CHECK (purchase_channel IN ('online', 'pos', 'payment_link')),
-    CONSTRAINT chk_checkout_decision_allocations_financing_plan_code CHECK (financing_plan_code ~ '^[a-z][a-z0-9_]{0,63}$'),
-    CONSTRAINT chk_checkout_decision_allocations_merchant_order_id CHECK (merchant_order_id IS NULL OR char_length(merchant_order_id) BETWEEN 1 AND 256),
+    CONSTRAINT chk_checkout_decision_allocations_purchase_channel CHECK (
+        purchase_channel IN ('online', 'pos', 'payment_link')
+    ),
+    CONSTRAINT chk_checkout_decision_allocations_financing_plan_code CHECK (
+        financing_plan_code ~ '^[a-z][a-z0-9_]{0,63}$'
+    ),
+    CONSTRAINT chk_checkout_decision_allocations_merchant_order_id CHECK (
+        merchant_order_id IS NULL OR char_length(merchant_order_id) BETWEEN 1 AND 256
+    ),
     CONSTRAINT chk_checkout_decision_allocations_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_checkout_decision_allocations_checkout_key CHECK (char_length(checkout_key) BETWEEN 1 AND 256),
-    CONSTRAINT chk_checkout_decision_allocations_business_rule CHECK (char_length(business_rule_id) BETWEEN 1 AND 128 AND char_length(business_rule_version) BETWEEN 1 AND 64),
+    CONSTRAINT chk_checkout_decision_allocations_business_rule CHECK (
+        char_length(business_rule_id) BETWEEN 1 AND 128 AND char_length(business_rule_version) BETWEEN 1 AND 64
+    ),
     CONSTRAINT chk_checkout_decision_allocations_agreement_template_version CHECK (agreement_template_version > 0),
-    CONSTRAINT fk_checkout_decision_allocations_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id),
-    CONSTRAINT fk_checkout_decision_allocations_plan_version FOREIGN KEY (financing_plan_version_id, financing_plan_id) REFERENCES financing_plan_versions (id, plan_id),
-    CONSTRAINT fk_checkout_decision_allocations_agreement_template_version FOREIGN KEY (agreement_template_id, agreement_template_version) REFERENCES agreement_template_versions (template_id, version)
+    CONSTRAINT fk_checkout_decision_allocations_outlet_merchant FOREIGN KEY (
+        merchant_outlet_id, merchant_profile_id
+    ) REFERENCES merchant_outlets (id, merchant_profile_id),
+    CONSTRAINT fk_checkout_decision_allocations_plan_version FOREIGN KEY (
+        financing_plan_version_id, financing_plan_id
+    ) REFERENCES financing_plan_versions (id, plan_id),
+    CONSTRAINT fk_checkout_decision_allocations_agreement_template_version FOREIGN KEY (
+        agreement_template_id, agreement_template_version
+    ) REFERENCES agreement_template_versions (template_id, version)
 );
 
 CREATE INDEX IF NOT EXISTS idx_checkout_decision_allocations_customer_id ON checkout_decision_allocations (customer_id);
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_checkout_decision_allocations_checkout_key ON checkout_decision_allocations (checkout_key);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_checkout_decision_allocations_checkout_key ON checkout_decision_allocations (
+    checkout_key
+);
 
 CREATE INDEX IF NOT EXISTS idx_checkout_decision_allocations_expires_at ON checkout_decision_allocations (expires_at);
 
@@ -3558,8 +3988,12 @@ FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_guarantee_evidence();
 CREATE TRIGGER guard_checkout_guarantee_evidence BEFORE INSERT OR UPDATE ON checkout_decision_allocations
 FOR EACH ROW EXECUTE FUNCTION bnpl.guard_contract_guarantee_evidence();
 
-CREATE INDEX idx_contracts_guarantee_evidence ON contracts (guarantee_agreement_id) WHERE guarantee_agreement_id IS NOT NULL;
-CREATE INDEX idx_checkout_allocations_guarantee_evidence ON checkout_decision_allocations (guarantee_agreement_id) WHERE guarantee_agreement_id IS NOT NULL;
+CREATE INDEX idx_contracts_guarantee_evidence ON contracts (
+    guarantee_agreement_id
+) WHERE guarantee_agreement_id IS NOT NULL;
+CREATE INDEX idx_checkout_allocations_guarantee_evidence ON checkout_decision_allocations (
+    guarantee_agreement_id
+) WHERE guarantee_agreement_id IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
 -- Merchant Return Destinations
@@ -3587,19 +4021,29 @@ CREATE TABLE IF NOT EXISTS merchant_return_destinations (
     -- Creation and update timestamps.
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT chk_merchant_return_destinations_text_lengths CHECK (char_length(destination_name) BETWEEN 1 AND 64 AND char_length(return_url) BETWEEN 1 AND 2048),
+    CONSTRAINT chk_merchant_return_destinations_text_lengths CHECK (
+        char_length(destination_name) BETWEEN 1 AND 64 AND char_length(return_url) BETWEEN 1 AND 2048
+    ),
     -- Lowercase kebab-case: letters, digits, single hyphens; no leading/trailing hyphen.
-    CONSTRAINT chk_merchant_return_destinations_destination_name_format CHECK (destination_name ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+    CONSTRAINT chk_merchant_return_destinations_destination_name_format CHECK (
+        destination_name ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
+    ),
     -- Application policy may further require HTTPS in production; DB allows http
     -- so development localhost fixtures remain valid.
     CONSTRAINT chk_merchant_return_destinations_return_url_scheme CHECK (return_url ~ '^https?://'),
-    CONSTRAINT fk_merchant_return_destinations_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id) REFERENCES merchant_outlets (id, external_merchant_id)
+    CONSTRAINT fk_merchant_return_destinations_outlet_merchant FOREIGN KEY (
+        merchant_outlet_id, external_merchant_id
+    ) REFERENCES merchant_outlets (id, external_merchant_id)
 );
 
 -- One destination name per outlet; checkout resolves the URL by this key.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_return_destinations_name ON merchant_return_destinations (merchant_outlet_id, destination_name);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_return_destinations_name ON merchant_return_destinations (
+    merchant_outlet_id, destination_name
+);
 
-CREATE INDEX IF NOT EXISTS idx_merchant_return_destinations_outlet_id ON merchant_return_destinations (merchant_outlet_id);
+CREATE INDEX IF NOT EXISTS idx_merchant_return_destinations_outlet_id ON merchant_return_destinations (
+    merchant_outlet_id
+);
 
 -- -----------------------------------------------------------------------------
 -- Checkout Sessions
@@ -3711,8 +4155,12 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     selected_credit_kind text NULL,
     -- Increments when a new Decision evaluation is required (e.g. expired offer).
     evaluation_generation integer NOT NULL DEFAULT 1,
-    CONSTRAINT fk_checkout_sessions_merchant_profile FOREIGN KEY (merchant_profile_id) REFERENCES merchant_profiles (id),
-    CONSTRAINT fk_checkout_sessions_outlet_merchant FOREIGN KEY (merchant_outlet_id, merchant_profile_id) REFERENCES merchant_outlets (id, merchant_profile_id),
+    CONSTRAINT fk_checkout_sessions_merchant_profile FOREIGN KEY (merchant_profile_id) REFERENCES merchant_profiles (
+        id
+    ),
+    CONSTRAINT fk_checkout_sessions_outlet_merchant FOREIGN KEY (
+        merchant_outlet_id, merchant_profile_id
+    ) REFERENCES merchant_outlets (id, merchant_profile_id),
     CONSTRAINT fk_checkout_sessions_customer FOREIGN KEY (customer_id) REFERENCES customer_profiles (id),
     CONSTRAINT fk_checkout_sessions_decision FOREIGN KEY (decision_id) REFERENCES decisions (id),
     CONSTRAINT fk_checkout_sessions_contract FOREIGN KEY (contract_id) REFERENCES contracts (id),
@@ -3723,30 +4171,76 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT chk_checkout_sessions_purchase_channel CHECK (purchase_channel IN ('online', 'pos', 'payment_link')),
     CONSTRAINT chk_checkout_sessions_pos_terminal CHECK (purchase_channel <> 'pos' OR merchant_terminal_id IS NOT NULL),
     CONSTRAINT chk_checkout_sessions_payment_link_fk CHECK (
-        (purchase_channel = 'payment_link' AND merchant_payment_link_id IS NOT NULL AND merchant_terminal_id IS NULL AND origin = 'internal')
+        (
+            purchase_channel = 'payment_link'
+            AND merchant_payment_link_id IS NOT NULL
+            AND merchant_terminal_id IS NULL
+            AND origin = 'internal'
+        )
         OR (purchase_channel <> 'payment_link' AND merchant_payment_link_id IS NULL)
     ),
     CONSTRAINT chk_checkout_sessions_exact_source CHECK (
         (merchant_outlet_id IS NOT NULL AND merchant_acceptance_point_id IS NULL)
-        OR (merchant_outlet_id IS NULL AND merchant_acceptance_point_id IS NOT NULL AND purchase_channel = 'payment_link')
+        OR (
+            merchant_outlet_id IS NULL
+            AND merchant_acceptance_point_id IS NOT NULL
+            AND purchase_channel = 'payment_link'
+        )
     ),
     -- Internal point sessions may bind exact decision and contract evidence.
     -- A public checkout or financial attempt still requires admission.
     CONSTRAINT chk_checkout_sessions_point_no_payment CHECK (
         merchant_acceptance_point_id IS NULL
-        OR (status = 'unavailable' AND confirmation_attempt_id IS NULL AND (contract_id IS NULL OR decision_id IS NOT NULL))
+        OR (
+            status = 'unavailable'
+            AND confirmation_attempt_id IS NULL
+            AND (contract_id IS NULL OR decision_id IS NOT NULL)
+        )
     ),
-    CONSTRAINT chk_checkout_sessions_customer_phone_pair CHECK ((customer_phone_ciphertext IS NULL) = (customer_phone_key_id IS NULL)),
-    CONSTRAINT chk_checkout_sessions_customer_phone_lengths CHECK ((customer_phone_ciphertext IS NULL OR char_length(customer_phone_ciphertext) BETWEEN 1 AND 1024) AND (customer_phone_key_id IS NULL OR char_length(customer_phone_key_id) BETWEEN 1 AND 128)),
-    CONSTRAINT chk_checkout_sessions_status CHECK (status IN ('open', 'confirming', 'processing', 'verify_pending', 'completed', 'cancellation_pending', 'canceled', 'expired', 'unavailable')),
-    CONSTRAINT chk_checkout_sessions_confirming_attempt CHECK (status <> 'confirming' OR confirmation_attempt_id IS NOT NULL),
+    CONSTRAINT chk_checkout_sessions_customer_phone_pair CHECK (
+        (customer_phone_ciphertext IS NULL) = (customer_phone_key_id IS NULL)
+    ),
+    CONSTRAINT chk_checkout_sessions_customer_phone_lengths CHECK (
+        (customer_phone_ciphertext IS NULL OR char_length(customer_phone_ciphertext) BETWEEN 1 AND 1024)
+        AND (customer_phone_key_id IS NULL OR char_length(customer_phone_key_id) BETWEEN 1 AND 128)
+    ),
+    CONSTRAINT chk_checkout_sessions_status CHECK (
+        status IN (
+            'open',
+            'confirming',
+            'processing',
+            'verify_pending',
+            'completed',
+            'cancellation_pending',
+            'canceled',
+            'expired',
+            'unavailable'
+        )
+    ),
+    CONSTRAINT chk_checkout_sessions_confirming_attempt CHECK (
+        status <> 'confirming' OR confirmation_attempt_id IS NOT NULL
+    ),
     CONSTRAINT chk_checkout_sessions_currency CHECK (currency IN ('IRR', 'EUR', 'USD')),
     CONSTRAINT chk_checkout_sessions_requested_amount_minor CHECK (requested_amount_minor > 0),
-    CONSTRAINT chk_checkout_sessions_text_lengths CHECK (char_length(idempotency_key) BETWEEN 1 AND 256 AND char_length(merchant_order_id) BETWEEN 1 AND 256 AND char_length(customer_reference) <= 256 AND char_length(return_destination) BETWEEN 1 AND 64 AND char_length(return_url) BETWEEN 1 AND 2048 AND char_length(merchant_state) <= 256),
+    CONSTRAINT chk_checkout_sessions_text_lengths CHECK (
+        char_length(idempotency_key) BETWEEN 1 AND 256
+        AND char_length(merchant_order_id) BETWEEN 1 AND 256
+        AND char_length(customer_reference) <= 256
+        AND char_length(return_destination) BETWEEN 1 AND 64
+        AND char_length(return_url) BETWEEN 1 AND 2048
+        AND char_length(merchant_state) <= 256
+    ),
     CONSTRAINT chk_checkout_sessions_return_destination_format CHECK (return_destination ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
-    CONSTRAINT chk_checkout_sessions_cancellation_reason CHECK (cancellation_reason IS NULL OR cancellation_reason IN ('customer_canceled', 'merchant_canceled', 'technical_failure')),
-    CONSTRAINT fk_checkout_sessions_preferred_credit_kind FOREIGN KEY (preferred_credit_kind) REFERENCES credit_kinds (code),
-    CONSTRAINT fk_checkout_sessions_selected_credit_kind FOREIGN KEY (selected_credit_kind) REFERENCES credit_kinds (code),
+    CONSTRAINT chk_checkout_sessions_cancellation_reason CHECK (
+        cancellation_reason IS NULL
+        OR cancellation_reason IN ('customer_canceled', 'merchant_canceled', 'technical_failure')
+    ),
+    CONSTRAINT fk_checkout_sessions_preferred_credit_kind FOREIGN KEY (preferred_credit_kind) REFERENCES credit_kinds (
+        code
+    ),
+    CONSTRAINT fk_checkout_sessions_selected_credit_kind FOREIGN KEY (selected_credit_kind) REFERENCES credit_kinds (
+        code
+    ),
     CONSTRAINT chk_checkout_sessions_evaluation_generation CHECK (evaluation_generation >= 1),
     CONSTRAINT chk_checkout_sessions_contract_link CHECK (
         (status NOT IN ('processing', 'verify_pending', 'completed', 'cancellation_pending') OR contract_id IS NOT NULL)
@@ -3805,7 +4299,15 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
         (status = 'cancellation_pending' AND cancellation_pending_at IS NOT NULL)
         OR (status <> 'cancellation_pending' AND cancellation_pending_at IS NULL)
     ),
-    CONSTRAINT chk_checkout_sessions_canceled CHECK ((status = 'canceled' AND canceled_at IS NOT NULL AND cancellation_reason IS NOT NULL AND canceled_at >= created_at) OR (status <> 'canceled' AND canceled_at IS NULL AND cancellation_reason IS NULL))
+    CONSTRAINT chk_checkout_sessions_canceled CHECK (
+        (
+            status = 'canceled'
+            AND canceled_at IS NOT NULL
+            AND cancellation_reason IS NOT NULL
+            AND canceled_at >= created_at
+        )
+        OR (status <> 'canceled' AND canceled_at IS NULL AND cancellation_reason IS NULL)
+    )
 );
 
 COMMENT ON COLUMN checkout_sessions.id IS 'Internal checkout session primary key; never exposed to merchants or browsers.';
@@ -3831,26 +4333,36 @@ COMMENT ON COLUMN checkout_sessions.customer_phone_ciphertext IS 'Envelope-encry
 COMMENT ON COLUMN checkout_sessions.customer_phone_key_id IS 'Identifier of the key that encrypted customer_phone_ciphertext.';
 
 -- The create idempotency key is scoped per merchant.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_checkout_sessions_idempotency_key ON checkout_sessions (merchant_profile_id, idempotency_key);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_checkout_sessions_idempotency_key ON checkout_sessions (
+    merchant_profile_id, idempotency_key
+);
 
 -- At most one active session per merchant order, including post-FC verification
 -- and cancellation-pending windows. Canceled, expired, unavailable, and
 -- completed attempts may be followed by application-layer rules for
 -- a new attempt; verified success is refused at the application layer.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_checkout_sessions_active_merchant_order ON checkout_sessions (merchant_profile_id, merchant_order_id)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_checkout_sessions_active_merchant_order ON checkout_sessions (
+    merchant_profile_id, merchant_order_id
+)
 WHERE
 status IN ('open', 'confirming', 'processing', 'verify_pending', 'cancellation_pending');
 
 -- Supports the merchant verification timeout worker.
-CREATE INDEX IF NOT EXISTS idx_checkout_sessions_verify_pending_deadline ON checkout_sessions (verification_deadline_at ASC, id ASC)
+CREATE INDEX IF NOT EXISTS idx_checkout_sessions_verify_pending_deadline ON checkout_sessions (
+    verification_deadline_at ASC, id ASC
+)
 WHERE
 status = 'verify_pending';
 
 -- Supports resolving the most recent session for a merchant order.
-CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_order_created ON checkout_sessions (merchant_profile_id, merchant_order_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_order_created ON checkout_sessions (
+    merchant_profile_id, merchant_order_id, created_at DESC, id DESC
+);
 
 -- Supports merchant-scoped listing and status dashboards.
-CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_status_created ON checkout_sessions (merchant_profile_id, status, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_checkout_sessions_merchant_status_created ON checkout_sessions (
+    merchant_profile_id, status, created_at DESC, id DESC
+);
 
 -- Supports resolving the customer's own hosted checkouts.
 CREATE INDEX IF NOT EXISTS idx_checkout_sessions_customer_status ON checkout_sessions (customer_id, status)
@@ -4012,9 +4524,16 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
     CONSTRAINT chk_otp_challenges_subject_key_length CHECK (char_length(subject_key) BETWEEN 1 AND 256),
     CONSTRAINT chk_otp_challenges_context_version_length CHECK (char_length(context_version) <= 128),
     CONSTRAINT chk_otp_challenges_attempt_count CHECK (attempt_count >= 0),
-    CONSTRAINT chk_otp_challenges_issued CHECK ((verifier IS NULL) = (expires_at IS NULL) AND (verifier IS NULL) = (issue_id IS NULL) AND (verifier IS NULL OR next_issue_at IS NOT NULL)),
+    CONSTRAINT chk_otp_challenges_issued CHECK (
+        (verifier IS NULL) = (expires_at IS NULL)
+        AND (verifier IS NULL) = (issue_id IS NULL)
+        AND (verifier IS NULL OR next_issue_at IS NOT NULL)
+    ),
     CONSTRAINT chk_otp_challenges_issue_id_format CHECK (issue_id IS NULL OR issue_id ~ '^oi_[0-9a-f]{32}$'),
-    CONSTRAINT chk_otp_challenges_lengths CHECK ((verifier IS NULL OR char_length(verifier) BETWEEN 1 AND 256) AND (notification_request_id IS NULL OR char_length(notification_request_id) BETWEEN 1 AND 1024)),
+    CONSTRAINT chk_otp_challenges_lengths CHECK (
+        (verifier IS NULL OR char_length(verifier) BETWEEN 1 AND 256)
+        AND (notification_request_id IS NULL OR char_length(notification_request_id) BETWEEN 1 AND 1024)
+    ),
     CONSTRAINT chk_otp_challenges_send_count CHECK (send_count >= 0)
 );
 
@@ -4097,7 +4616,9 @@ CREATE TABLE IF NOT EXISTS merchant_terminals (
     CONSTRAINT chk_merchant_terminals_terminal_id CHECK (terminal_id > 0),
     CONSTRAINT chk_merchant_terminals_channel CHECK (channel IN ('online', 'pos')),
     CONSTRAINT chk_merchant_terminals_status CHECK (status IN ('active', 'suspended', 'revoked')),
-    CONSTRAINT fk_merchant_terminals_outlet_merchant FOREIGN KEY (merchant_outlet_id, external_merchant_id) REFERENCES merchant_outlets (id, external_merchant_id)
+    CONSTRAINT fk_merchant_terminals_outlet_merchant FOREIGN KEY (
+        merchant_outlet_id, external_merchant_id
+    ) REFERENCES merchant_outlets (id, external_merchant_id)
 );
 
 COMMENT ON TABLE merchant_terminals IS 'Persistent partner integration identity for an outlet; one terminal per outlet.';
@@ -4108,7 +4629,9 @@ COMMENT ON COLUMN merchant_terminals.channel IS 'Trusted PurchaseChannel for Par
 
 -- checkout_sessions is declared before merchant_terminals, so its terminal FK is attached here.
 ALTER TABLE checkout_sessions
-ADD CONSTRAINT fk_checkout_sessions_merchant_terminal FOREIGN KEY (merchant_terminal_id, merchant_outlet_id) REFERENCES merchant_terminals (id, merchant_outlet_id);
+ADD CONSTRAINT fk_checkout_sessions_merchant_terminal FOREIGN KEY (
+    merchant_terminal_id, merchant_outlet_id
+) REFERENCES merchant_terminals (id, merchant_outlet_id);
 
 COMMENT ON COLUMN merchant_terminals.status IS 'Lifecycle gate for partner authentication (active, suspended, revoked).';
 
@@ -4145,7 +4668,9 @@ CREATE TABLE IF NOT EXISTS merchant_terminal_credentials (
     CONSTRAINT chk_merchant_terminal_credentials_status CHECK (status IN ('active', 'retiring', 'retired', 'revoked')),
     CONSTRAINT chk_merchant_terminal_credentials_retiring CHECK (status <> 'retiring' OR retire_at IS NOT NULL),
     CONSTRAINT chk_merchant_terminal_credentials_retired CHECK (status <> 'retired' OR retired_at IS NOT NULL),
-    CONSTRAINT chk_merchant_terminal_credentials_active CHECK (status <> 'active' OR (retire_at IS NULL AND retired_at IS NULL))
+    CONSTRAINT chk_merchant_terminal_credentials_active CHECK (
+        status <> 'active' OR (retire_at IS NULL AND retired_at IS NULL)
+    )
 );
 
 COMMENT ON TABLE merchant_terminal_credentials IS 'Versioned API-key verifier history for a merchant terminal; plaintext keys are never stored.';
@@ -4161,15 +4686,21 @@ COMMENT ON COLUMN merchant_terminal_credentials.retire_at IS 'Deadline until whi
 COMMENT ON COLUMN merchant_terminal_credentials.retired_at IS 'Time the credential became permanently unusable.';
 
 -- Supports auth lookup of acceptable credentials for a terminal.
-CREATE INDEX IF NOT EXISTS idx_merchant_terminal_credentials_terminal_status ON merchant_terminal_credentials (merchant_terminal_id, status);
+CREATE INDEX IF NOT EXISTS idx_merchant_terminal_credentials_terminal_status ON merchant_terminal_credentials (
+    merchant_terminal_id, status
+);
 
 -- At most one active credential per terminal.
-CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_terminal_credentials_active ON merchant_terminal_credentials (merchant_terminal_id)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_terminal_credentials_active ON merchant_terminal_credentials (
+    merchant_terminal_id
+)
 WHERE
 status = 'active';
 
 -- At most one retiring credential per terminal (defense-in-depth with use case).
-CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_terminal_credentials_retiring ON merchant_terminal_credentials (merchant_terminal_id)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_merchant_terminal_credentials_retiring ON merchant_terminal_credentials (
+    merchant_terminal_id
+)
 WHERE
 status = 'retiring';
 
@@ -4212,7 +4743,10 @@ CREATE TABLE IF NOT EXISTS merchant_terminal_issuance_deliveries (
     CONSTRAINT uq_merchant_terminal_issuance_deliveries_idempotency UNIQUE (merchant_terminal_id, idempotency_key),
     -- Unpurged deliveries must carry ciphertext material; purged tombstones
     -- must have secret columns cleared and purged_at set.
-    CONSTRAINT chk_merchant_terminal_issuance_deliveries_purge CHECK ((purged_at IS NULL AND api_key_ciphertext IS NOT NULL AND api_key_encryption_key_id IS NOT NULL) OR (purged_at IS NOT NULL AND api_key_ciphertext IS NULL AND api_key_encryption_key_id IS NULL))
+    CONSTRAINT chk_merchant_terminal_issuance_deliveries_purge CHECK (
+        (purged_at IS NULL AND api_key_ciphertext IS NOT NULL AND api_key_encryption_key_id IS NOT NULL)
+        OR (purged_at IS NOT NULL AND api_key_ciphertext IS NULL AND api_key_encryption_key_id IS NULL)
+    )
 );
 
 COMMENT ON TABLE merchant_terminal_issuance_deliveries IS 'Temporary encrypted API-key delivery for idempotent Provision/Rotate replay; not an auth source of truth.';
@@ -4232,7 +4766,9 @@ COMMENT ON COLUMN merchant_terminal_issuance_deliveries.consumed_at IS 'First ti
 COMMENT ON COLUMN merchant_terminal_issuance_deliveries.purged_at IS 'When ciphertext was scrubbed; non-NULL row is an idempotency tombstone.';
 
 -- Supports scrubbing expired, still-unpurged deliveries.
-CREATE INDEX IF NOT EXISTS idx_merchant_terminal_issuance_deliveries_expires_unpurged ON merchant_terminal_issuance_deliveries (expires_at)
+CREATE INDEX IF NOT EXISTS idx_merchant_terminal_issuance_deliveries_expires_unpurged ON merchant_terminal_issuance_deliveries (
+    expires_at
+)
 WHERE
 purged_at IS NULL;
 
@@ -4270,12 +4806,16 @@ COMMENT ON COLUMN merchant_terminal_permissions.created_at IS 'When BNPL persist
 
 COMMENT ON COLUMN merchant_terminal_permissions.revoked_at IS 'Revocation evidence; NULL is active. Regrant creates a new assignment.';
 
-CREATE UNIQUE INDEX uq_merchant_terminal_permissions_active ON merchant_terminal_permissions (merchant_terminal_id, permission)
+CREATE UNIQUE INDEX uq_merchant_terminal_permissions_active ON merchant_terminal_permissions (
+    merchant_terminal_id, permission
+)
 WHERE
 revoked_at IS NULL;
 
 -- Auth lookup of all grants for one terminal.
-CREATE INDEX IF NOT EXISTS idx_merchant_terminal_permissions_terminal ON merchant_terminal_permissions (merchant_terminal_id);
+CREATE INDEX IF NOT EXISTS idx_merchant_terminal_permissions_terminal ON merchant_terminal_permissions (
+    merchant_terminal_id
+);
 
 -- -----------------------------------------------------------------------------
 -- Merchant Payment Links (self-referencing versions)
@@ -4323,7 +4863,9 @@ CREATE TABLE IF NOT EXISTS merchant_payment_links (
     REFERENCES merchant_outlets (id, external_outlet_id),
     CONSTRAINT fk_merchant_payment_links_root FOREIGN KEY (root_link_id, root_version, merchant_outlet_id)
     REFERENCES merchant_payment_links (id, version, merchant_outlet_id),
-    CONSTRAINT fk_payment_links_point_owner FOREIGN KEY (merchant_acceptance_point_id, merchant_profile_id, external_merchant_id)
+    CONSTRAINT fk_payment_links_point_owner FOREIGN KEY (
+        merchant_acceptance_point_id, merchant_profile_id, external_merchant_id
+    )
     REFERENCES merchant_acceptance_points (id, merchant_profile_id, external_merchant_id),
     CONSTRAINT fk_payment_links_point_activation FOREIGN KEY
     (merchant_acceptance_point_id, point_activation_revision, point_activation_status)
@@ -4554,10 +5096,14 @@ ADD CONSTRAINT uq_point_contract_checkout_decision UNIQUE (id, point_checkout_se
 
 ALTER TABLE checkout_sessions
 ADD COLUMN point_bound_decision_id uuid GENERATED ALWAYS AS (
-    CASE WHEN merchant_acceptance_point_id IS NOT NULL THEN decision_id END
+    CASE
+        WHEN merchant_acceptance_point_id IS NOT NULL THEN decision_id
+    END
 ) STORED,
 ADD COLUMN point_bound_contract_id uuid GENERATED ALWAYS AS (
-    CASE WHEN merchant_acceptance_point_id IS NOT NULL THEN contract_id END
+    CASE
+        WHEN merchant_acceptance_point_id IS NOT NULL THEN contract_id
+    END
 ) STORED,
 ADD CONSTRAINT fk_checkout_point_bound_decision FOREIGN KEY (point_bound_decision_id, id, evaluation_generation)
 REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation),
@@ -4574,11 +5120,15 @@ ADD CONSTRAINT chk_checkout_point_settlement_destination CHECK (
     CASE
         WHEN point_bound_contract_id IS NOT NULL
             THEN
-                num_nonnulls(settlement_destination_id, settlement_destination_version, settlement_destination_observed_at) = 3
+                num_nonnulls(
+                    settlement_destination_id, settlement_destination_version, settlement_destination_observed_at
+                )
+                = 3
                 AND settlement_destination_id <> '00000000-0000-0000-0000-000000000000'::uuid
                 AND settlement_destination_version > 0 AND isfinite(settlement_destination_observed_at)
         ELSE
-            num_nonnulls(settlement_destination_id, settlement_destination_version, settlement_destination_observed_at) = 0
+            num_nonnulls(settlement_destination_id, settlement_destination_version, settlement_destination_observed_at)
+            = 0
     END
 );
 
@@ -4677,11 +5227,15 @@ CREATE TABLE point_checkout_financial_confirmations (
     ),
     command_id uuid NOT NULL UNIQUE CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
     claimed_at timestamptz NOT NULL CHECK (isfinite(claimed_at)),
-    CONSTRAINT fk_point_financial_confirmation_decision FOREIGN KEY (decision_id, checkout_session_id, evaluation_generation)
+    CONSTRAINT fk_point_financial_confirmation_decision FOREIGN KEY (
+        decision_id, checkout_session_id, evaluation_generation
+    )
     REFERENCES checkout_point_decision_sources (decision_id, checkout_session_id, evaluation_generation),
     CONSTRAINT fk_point_financial_confirmation_contract FOREIGN KEY (contract_id, checkout_session_id, decision_id)
     REFERENCES contracts (id, point_checkout_session_id, decision_id),
-    CONSTRAINT fk_point_financial_confirmation_link FOREIGN KEY (payment_link_id, merchant_profile_id, acceptance_point_id)
+    CONSTRAINT fk_point_financial_confirmation_link FOREIGN KEY (
+        payment_link_id, merchant_profile_id, acceptance_point_id
+    )
     REFERENCES merchant_payment_links (id, merchant_profile_id, merchant_acceptance_point_id),
     CONSTRAINT fk_point_financial_confirmation_activation FOREIGN KEY (acceptance_point_id, activation_revision)
     REFERENCES merchant_acceptance_point_lifecycle (acceptance_point_id, revision)
@@ -5059,7 +5613,9 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_plans (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_merchant_settlement_plans_contract UNIQUE (contract_id),
     CONSTRAINT uq_merchant_settlement_plans_commission UNIQUE (merchant_commission_id),
-    CONSTRAINT fk_merchant_settlement_plans_commission_contract FOREIGN KEY (merchant_commission_id, contract_id) REFERENCES merchant_commissions (id, contract_id),
+    CONSTRAINT fk_merchant_settlement_plans_commission_contract FOREIGN KEY (
+        merchant_commission_id, contract_id
+    ) REFERENCES merchant_commissions (id, contract_id),
     CONSTRAINT chk_merchant_settlement_plans_amounts CHECK (
         gross_purchase_amount_minor > 0
         AND commission_amount_minor >= 0
@@ -5133,7 +5689,10 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
     CONSTRAINT chk_merchant_settlement_installments_succeeded CHECK (status <> 'succeeded' OR succeeded_at IS NOT NULL),
     CONSTRAINT chk_merchant_settlement_payout_evidence CHECK (
         jsonb_typeof(payout_status_history) = 'array'
-        AND (financial_settlement_allocation_id IS NOT NULL OR (payout_status_history = '[]'::jsonb AND payout_status_evidence IS NULL AND NOT payout_status_conflict))
+        AND (
+            financial_settlement_allocation_id IS NOT NULL
+            OR (payout_status_history = '[]'::jsonb AND payout_status_evidence IS NULL AND NOT payout_status_conflict)
+        )
         AND (financial_settlement_allocation_id IS NULL OR (
             financial_settlement_instruction_id IS NOT NULL AND financial_settlement_attempt_id IS NOT NULL
             AND status IN ('sent', 'succeeded', 'failed')
@@ -5141,9 +5700,11 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_installments (
         AND (payout_status_evidence IS NULL OR (
             financial_settlement_allocation_id IS NOT NULL
             AND jsonb_typeof(payout_status_evidence) = 'object'
-            AND (payout_status_evidence->>'payout_id') IS NOT DISTINCT FROM financial_settlement_instruction_id
-            AND (payout_status_evidence->>'allocation_id') IS NOT DISTINCT FROM financial_settlement_allocation_id
-            AND coalesce(payout_status_evidence->>'status', '') IN ('requested', 'processing', 'unknown', 'succeeded', 'failed', 'cancelled', 'reversed')
+            AND (payout_status_evidence ->> 'payout_id') IS NOT DISTINCT FROM financial_settlement_instruction_id
+            AND (payout_status_evidence ->> 'allocation_id') IS NOT DISTINCT FROM financial_settlement_allocation_id
+            AND coalesce(payout_status_evidence ->> 'status', '') IN (
+                'requested', 'processing', 'unknown', 'succeeded', 'failed', 'cancelled', 'reversed'
+            )
         ))
     ),
     CONSTRAINT chk_merchant_settlement_installments_metadata CHECK (jsonb_typeof(metadata) = 'object')
@@ -5219,7 +5780,9 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_adjustments (
     recovery_delta_amount_minor bigint NOT NULL,
     manual_payable_amount_minor bigint NOT NULL,
     financial_idempotency_key text NOT NULL UNIQUE,
-    state text NOT NULL CHECK (state IN ('not_required', 'pending', 'accepted', 'unresolved', 'succeeded', 'failed', 'manual_review')),
+    state text NOT NULL CHECK (
+        state IN ('not_required', 'pending', 'accepted', 'unresolved', 'succeeded', 'failed', 'manual_review')
+    ),
     financial_adjustment_id text UNIQUE,
     authoritative_result_ref text UNIQUE,
     authoritative_occurred_at timestamptz,
@@ -5228,7 +5791,10 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_adjustments (
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     CONSTRAINT uq_merchant_settlement_adjustments_command UNIQUE (command_key),
-    CHECK (original_gross_amount_minor >= prior_gross_amount_minor AND prior_gross_amount_minor >= revised_gross_amount_minor),
+    CHECK (
+        original_gross_amount_minor >= prior_gross_amount_minor
+        AND prior_gross_amount_minor >= revised_gross_amount_minor
+    ),
     CHECK (revised_gross_amount_minor >= 0 AND revised_commission_amount_minor >= 0 AND revised_net_amount_minor >= 0),
     CHECK (revised_gross_amount_minor - revised_commission_amount_minor = revised_net_amount_minor),
     CHECK (recoverable_amount_minor = greatest(paid_amount_minor - revised_net_amount_minor, 0)),
@@ -5239,7 +5805,11 @@ CREATE TABLE IF NOT EXISTS merchant_settlement_adjustments (
     CHECK (state NOT IN ('accepted', 'succeeded') OR financial_adjustment_id IS NOT NULL),
     CHECK (
         state NOT IN ('succeeded', 'failed')
-        OR (financial_adjustment_id IS NOT NULL AND authoritative_result_ref IS NOT NULL AND authoritative_occurred_at IS NOT NULL)
+        OR (
+            financial_adjustment_id IS NOT NULL
+            AND authoritative_result_ref IS NOT NULL
+            AND authoritative_occurred_at IS NOT NULL
+        )
     )
 );
 
@@ -5933,7 +6503,9 @@ CREATE TABLE IF NOT EXISTS repayment_reminders (
     notification_idempotency_key text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT repayment_reminders_idempotency_key_unique UNIQUE (notification_idempotency_key),
-    CONSTRAINT repayment_reminders_reminder_type_check CHECK (reminder_type IN ('pre_due', 'due_today', 'grace_period', 'grace_final_day', 'collections_default')),
+    CONSTRAINT repayment_reminders_reminder_type_check CHECK (
+        reminder_type IN ('pre_due', 'due_today', 'grace_period', 'grace_final_day', 'collections_default')
+    ),
     CONSTRAINT repayment_reminders_installment_ids_exactly_one CHECK (cardinality(installment_ids) = 1)
 );
 
@@ -5949,7 +6521,9 @@ COMMENT ON COLUMN repayment_reminders.installment_ids IS 'Exactly one installmen
 
 CREATE INDEX IF NOT EXISTS repayment_reminders_business_date_idx ON repayment_reminders (business_date DESC);
 
-CREATE INDEX IF NOT EXISTS repayment_reminders_external_customer_idx ON repayment_reminders (external_customer_id, business_date DESC);
+CREATE INDEX IF NOT EXISTS repayment_reminders_external_customer_idx ON repayment_reminders (
+    external_customer_id, business_date DESC
+);
 
 CREATE INDEX IF NOT EXISTS repayment_reminders_short_link_id_idx ON repayment_reminders (short_link_id);
 
@@ -5970,9 +6544,14 @@ CREATE TABLE IF NOT EXISTS default_episodes (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT default_episodes_status_check CHECK (status IN ('active', 'recovered')),
-    CONSTRAINT default_episodes_recovered_consistency_check CHECK ((status = 'active' AND recovered_at IS NULL AND closing_decision_id IS NULL) OR (status = 'recovered' AND recovered_at IS NOT NULL AND closing_decision_id IS NOT NULL)),
+    CONSTRAINT default_episodes_recovered_consistency_check CHECK (
+        (status = 'active' AND recovered_at IS NULL AND closing_decision_id IS NULL)
+        OR (status = 'recovered' AND recovered_at IS NOT NULL AND closing_decision_id IS NOT NULL)
+    ),
     CONSTRAINT uq_default_episodes_id_customer UNIQUE (id, customer_id),
-    CONSTRAINT fk_default_episode_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id)
+    CONSTRAINT fk_default_episode_customer_owner FOREIGN KEY (
+        customer_id, credit_owner_id
+    ) REFERENCES customer_profiles (id, credit_owner_id)
 );
 
 CREATE OR REPLACE FUNCTION bnpl.set_default_episode_owner() RETURNS trigger
@@ -6020,8 +6599,12 @@ CREATE TABLE IF NOT EXISTS default_episode_triggers (
     PRIMARY KEY (episode_id, installment_id),
     CONSTRAINT default_episode_triggers_grace_nonnegative CHECK (grace_period_days >= 0),
     CONSTRAINT default_episode_triggers_default_after_nonnegative CHECK (default_after_days >= 0),
-    CONSTRAINT fk_default_trigger_episode_customer FOREIGN KEY (episode_id, customer_id) REFERENCES default_episodes (id, customer_id),
-    CONSTRAINT fk_default_trigger_installment_customer FOREIGN KEY (installment_id, customer_id) REFERENCES installments (id, customer_id),
+    CONSTRAINT fk_default_trigger_episode_customer FOREIGN KEY (episode_id, customer_id) REFERENCES default_episodes (
+        id, customer_id
+    ),
+    CONSTRAINT fk_default_trigger_installment_customer FOREIGN KEY (
+        installment_id, customer_id
+    ) REFERENCES installments (id, customer_id),
     CONSTRAINT default_episode_triggers_collections_policy CHECK (
         char_length(collections_policy_id) BETWEEN 1 AND 128
         AND char_length(collections_policy_version) BETWEEN 1 AND 64
@@ -6062,9 +6645,16 @@ CREATE TABLE IF NOT EXISTS customer_restrictions (
     CONSTRAINT customer_restrictions_type_check CHECK (restriction_type IN ('new_credit_usage')),
     CONSTRAINT customer_restrictions_reason_check CHECK (reason ~ '^[a-z][a-z0-9_]{0,63}$'),
     CONSTRAINT customer_restrictions_status_check CHECK (status IN ('active', 'released')),
-    CONSTRAINT customer_restrictions_released_consistency_check CHECK ((status = 'active' AND released_at IS NULL AND releasing_decision_id IS NULL) OR (status = 'released' AND released_at IS NOT NULL AND releasing_decision_id IS NOT NULL)),
-    CONSTRAINT fk_restriction_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (id, credit_owner_id),
-    CONSTRAINT fk_restriction_episode_customer FOREIGN KEY (default_episode_id, customer_id) REFERENCES default_episodes (id, customer_id)
+    CONSTRAINT customer_restrictions_released_consistency_check CHECK (
+        (status = 'active' AND released_at IS NULL AND releasing_decision_id IS NULL)
+        OR (status = 'released' AND released_at IS NOT NULL AND releasing_decision_id IS NOT NULL)
+    ),
+    CONSTRAINT fk_restriction_customer_owner FOREIGN KEY (customer_id, credit_owner_id) REFERENCES customer_profiles (
+        id, credit_owner_id
+    ),
+    CONSTRAINT fk_restriction_episode_customer FOREIGN KEY (
+        default_episode_id, customer_id
+    ) REFERENCES default_episodes (id, customer_id)
 );
 
 CREATE OR REPLACE FUNCTION bnpl.set_customer_restriction_owner() RETURNS trigger
@@ -6095,7 +6685,9 @@ WHERE status = 'active';
 
 COMMENT ON TABLE customer_restrictions IS 'Durable customer capability restrictions; released rows are never deleted.';
 
-CREATE UNIQUE INDEX IF NOT EXISTS customer_restrictions_one_active_reason_idx ON customer_restrictions (customer_id, restriction_type, reason)
+CREATE UNIQUE INDEX IF NOT EXISTS customer_restrictions_one_active_reason_idx ON customer_restrictions (
+    customer_id, restriction_type, reason
+)
 WHERE
 status = 'active';
 
@@ -6112,9 +6704,13 @@ CREATE TABLE IF NOT EXISTS collections_cases (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     resolved_at timestamptz,
-    CONSTRAINT collections_cases_status_check CHECK (status IN ('pending_human_review', 'under_legal_review', 'legal_action_started', 'resolved')),
+    CONSTRAINT collections_cases_status_check CHECK (
+        status IN ('pending_human_review', 'under_legal_review', 'legal_action_started', 'resolved')
+    ),
     CONSTRAINT collections_cases_episode_unique UNIQUE (default_episode_id),
-    CONSTRAINT fk_collections_case_episode_customer FOREIGN KEY (default_episode_id, customer_id) REFERENCES default_episodes (id, customer_id)
+    CONSTRAINT fk_collections_case_episode_customer FOREIGN KEY (
+        default_episode_id, customer_id
+    ) REFERENCES default_episodes (id, customer_id)
 );
 
 COMMENT ON TABLE collections_cases IS 'Human/legal collections workflow for one default episode; independent of credit restriction recovery.';
@@ -6131,12 +6727,16 @@ CREATE TABLE IF NOT EXISTS collections_case_events (
     actor_type text NOT NULL,
     actor_id uuid,
     created_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT collections_case_events_event_type_check CHECK (event_type IN ('case_opened', 'customer_recovered', 'status_changed', 'payment_uncertainty_noted'))
+    CONSTRAINT collections_case_events_event_type_check CHECK (
+        event_type IN ('case_opened', 'customer_recovered', 'status_changed', 'payment_uncertainty_noted')
+    )
 );
 
 COMMENT ON TABLE collections_case_events IS 'Append-only collections case history; never deleted.';
 
-CREATE INDEX IF NOT EXISTS collections_case_events_case_occurred_idx ON collections_case_events (case_id, occurred_at ASC, id ASC);
+CREATE INDEX IF NOT EXISTS collections_case_events_case_occurred_idx ON collections_case_events (
+    case_id, occurred_at ASC, id ASC
+);
 
 -- -----------------------------------------------------------------------------
 -- FINANCIAL INTEGRITY: canonical initial definitions (pre-release)
@@ -6794,17 +7394,33 @@ GRANT SELECT ON bnpl.migrations TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.integration_outbox TO bnpl;
 
-GRANT UPDATE (attempt_count, last_error, lock_version, locked_at, locked_by, next_attempt_at, published_at, status) ON bnpl.integration_outbox TO bnpl;
+GRANT UPDATE (
+    attempt_count, last_error, lock_version, locked_at, locked_by, next_attempt_at, published_at, status
+) ON bnpl.integration_outbox TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.integration_inbox TO bnpl;
 
-GRANT UPDATE (failed_at, failure_code, failure_message, processed_at, status, updated_at) ON bnpl.integration_inbox TO bnpl;
+GRANT UPDATE (
+    failed_at, failure_code, failure_message, processed_at, status, updated_at
+) ON bnpl.integration_inbox TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.integration_inbox_conflicts TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.saga_instances TO bnpl;
 
-GRANT UPDATE (current_step, finished_at, last_error, lease_until, locked_by, next_attempt_at, phase, status, step_attempt_count, updated_at, version) ON bnpl.saga_instances TO bnpl;
+GRANT UPDATE (
+    current_step,
+    finished_at,
+    last_error,
+    lease_until,
+    locked_by,
+    next_attempt_at,
+    phase,
+    status,
+    step_attempt_count,
+    updated_at,
+    version
+) ON bnpl.saga_instances TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.saga_forward_step_completions TO bnpl;
 
@@ -6835,7 +7451,9 @@ GRANT SELECT, INSERT ON bnpl.admin_command_receipts TO bnpl;
 GRANT SELECT, INSERT, UPDATE ON bnpl.financial_command_executions TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_financial_command_execution() TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_versions TO bnpl;
-GRANT UPDATE (configuration, conditions, revision, updated_at, updated_by, published_at, published_by) ON bnpl.policy_versions TO bnpl;
+GRANT UPDATE (
+    configuration, conditions, revision, updated_at, updated_by, published_at, published_by
+) ON bnpl.policy_versions TO bnpl;
 GRANT SELECT, INSERT ON bnpl.decision_reasons TO bnpl;
 GRANT SELECT, INSERT ON bnpl.policy_assignments TO bnpl;
 
@@ -6854,7 +7472,19 @@ GRANT UPDATE (credit_owner_id) ON bnpl.credit_eligibility_entries TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_group_memberships TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_allocation_rules TO bnpl;
 GRANT SELECT, INSERT ON bnpl.credit_requests TO bnpl;
-GRANT UPDATE (status, reason_code, decision_id, allocation_rule_id, queue_source, next_attempt_at, attempt_count, lease_token, lease_until, updated_at, completed_at) ON bnpl.credit_requests TO bnpl;
+GRANT UPDATE (
+    status,
+    reason_code,
+    decision_id,
+    allocation_rule_id,
+    queue_source,
+    next_attempt_at,
+    attempt_count,
+    lease_token,
+    lease_until,
+    updated_at,
+    completed_at
+) ON bnpl.credit_requests TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.policy_assignment_import_items TO bnpl;
 
@@ -6862,7 +7492,9 @@ GRANT UPDATE (error_code, error_message, status, updated_at) ON bnpl.policy_assi
 
 GRANT SELECT, INSERT ON bnpl.merchant_participation_requests TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_onboarding_drafts TO bnpl;
-GRANT UPDATE (revision, sealed_at, selected_channel_id, selected_channel_observation, submission_snapshot, updated_at, updated_by) ON bnpl.merchant_onboarding_drafts TO bnpl;
+GRANT UPDATE (
+    revision, sealed_at, selected_channel_id, selected_channel_observation, submission_snapshot, updated_at, updated_by
+) ON bnpl.merchant_onboarding_drafts TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_onboarding_draft() TO bnpl;
 
 GRANT UPDATE (
@@ -6877,13 +7509,17 @@ GRANT UPDATE (
 
 GRANT SELECT, INSERT ON bnpl.merchant_financing_eligibilities TO bnpl;
 
-GRANT UPDATE (status, last_decision_id, requested_at, decided_at, updated_at) ON bnpl.merchant_financing_eligibilities TO bnpl;
+GRANT UPDATE (
+    status, last_decision_id, requested_at, decided_at, updated_at
+) ON bnpl.merchant_financing_eligibilities TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_financing_eligibility() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_purchase_channel_eligibilities TO bnpl;
 
-GRANT UPDATE (status, last_decision_id, requested_at, decided_at, updated_at) ON bnpl.merchant_purchase_channel_eligibilities TO bnpl;
+GRANT UPDATE (
+    status, last_decision_id, requested_at, decided_at, updated_at
+) ON bnpl.merchant_purchase_channel_eligibilities TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.signing_authorities TO bnpl;
 
@@ -6934,21 +7570,33 @@ GRANT UPDATE (
 GRANT SELECT, INSERT ON bnpl.agreement_acceptances TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_onboarding_consents TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record(), bnpl.guard_agreement_acceptance_insert(), bnpl.guard_merchant_onboarding_consent() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_agreement_legal_record(),
+bnpl.guard_agreement_acceptance_insert(),
+bnpl.guard_merchant_onboarding_consent() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_reference_versions TO bnpl;
-GRANT UPDATE (version, participation_request_id, event_version, event_fingerprint, reference_version, reference_fingerprint) ON bnpl.merchant_reference_versions TO bnpl;
+GRANT UPDATE (
+    version, participation_request_id, event_version, event_fingerprint, reference_version, reference_fingerprint
+) ON bnpl.merchant_reference_versions TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_commercial_terms() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_profiles TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_acceptance_points, bnpl.merchant_acceptance_point_lifecycle TO bnpl;
 GRANT SELECT, INSERT ON bnpl.merchant_point_eligibility_history TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_eligibility(), bnpl.guard_merchant_acceptance_point_lifecycle() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_merchant_point_eligibility(),
+bnpl.guard_merchant_acceptance_point_lifecycle() TO bnpl;
 
 GRANT UPDATE (
     display_name, external_subject_id, status, commercial_status, aggregate_version, reference_sync_after, updated_at,
-    funding_models, settlement_models, currencies, risk_tier, max_amount_minor, currency, max_tenure_months, commercial_terms_approval_id
+    funding_models,
+    settlement_models,
+    currencies,
+    risk_tier,
+    max_amount_minor,
+    currency,
+    max_tenure_months,
+    commercial_terms_approval_id
 ) ON bnpl.merchant_profiles TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_outlets TO bnpl;
@@ -6976,17 +7624,56 @@ GRANT SELECT, INSERT ON bnpl.credit_owner_checkout_claims TO bnpl;
 -- Runtime may release terminal claims, but cannot delete or alter ownership.
 GRANT UPDATE (released_at) ON bnpl.credit_owner_checkout_claims TO bnpl;
 
-GRANT UPDATE (effective_from, expires_at, exposure_amount_minor, last_limit_decision_id, limit_amount_minor, revoked_at, status, updated_at, version) ON bnpl.credit_accounts TO bnpl;
+GRANT UPDATE (
+    effective_from,
+    expires_at,
+    exposure_amount_minor,
+    last_limit_decision_id,
+    limit_amount_minor,
+    revoked_at,
+    status,
+    updated_at,
+    version
+) ON bnpl.credit_accounts TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.credit_transactions TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.contracts TO bnpl;
 
-GRANT UPDATE (activated_at, canceled_at, cancellation_context_id, cancellation_financial_core_accepted_at, cancellation_financial_core_idempotency_key, cancellation_idempotency_key, cancellation_reason, cancellation_request_fingerprint, cancellation_requested_at, cancellation_tenant_id, completed_at, financial_invoice_id, financial_merchant_entitlement_id, financial_payment_attempt_id, financial_payment_expires_at, financial_payment_intent_id, financial_payment_link, financial_payment_reused_idempotent_result, financial_payment_session_id, financial_receivable_id, payment_id, payment_reference, remaining_principal_amount_minor, status, successful_financial_payment_attempt_id, updated_at) ON bnpl.contracts TO bnpl;
+GRANT UPDATE (
+    activated_at,
+    canceled_at,
+    cancellation_context_id,
+    cancellation_financial_core_accepted_at,
+    cancellation_financial_core_idempotency_key,
+    cancellation_idempotency_key,
+    cancellation_reason,
+    cancellation_request_fingerprint,
+    cancellation_requested_at,
+    cancellation_tenant_id,
+    completed_at,
+    financial_invoice_id,
+    financial_merchant_entitlement_id,
+    financial_payment_attempt_id,
+    financial_payment_expires_at,
+    financial_payment_intent_id,
+    financial_payment_link,
+    financial_payment_reused_idempotent_result,
+    financial_payment_session_id,
+    financial_receivable_id,
+    payment_id,
+    payment_reference,
+    remaining_principal_amount_minor,
+    status,
+    successful_financial_payment_attempt_id,
+    updated_at
+) ON bnpl.contracts TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.installments TO bnpl;
 
-GRANT UPDATE (contract_id, due_at, financial_revision, paid_amount_minor, paid_at, status, updated_at) ON bnpl.installments TO bnpl;
+GRANT UPDATE (
+    contract_id, due_at, financial_revision, paid_amount_minor, paid_at, status, updated_at
+) ON bnpl.installments TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.installment_charges TO bnpl;
 
@@ -6994,7 +7681,40 @@ GRANT UPDATE (charge_status, paid_at, updated_at) ON bnpl.installment_charges TO
 
 GRANT SELECT, INSERT ON bnpl.payment_attempts TO bnpl;
 
-GRANT UPDATE (applied_at, cancel_return_url, canceled_at, context_id, expired_at, failed_at, failure_code, failure_return_url, financial_collection_obligation_id, financial_outcome_resolved, financial_paid_at, financial_payment_attempt_id, financial_payment_expires_at, financial_payment_intent_id, financial_payment_session_id, financial_session_create_attempt_count, financial_session_create_lease_token, financial_session_create_lease_until, last_reconciliation_error, manual_review_required_at, next_reconciliation_at, payment_url, provider_code, reconciliation_attempt_count, reconciliation_reason, reconciliation_requested_at, reconciliation_resolved_at, state, submitted_at, success_return_url, tenant_id, updated_at) ON bnpl.payment_attempts TO bnpl;
+GRANT UPDATE (
+    applied_at,
+    cancel_return_url,
+    canceled_at,
+    context_id,
+    expired_at,
+    failed_at,
+    failure_code,
+    failure_return_url,
+    financial_collection_obligation_id,
+    financial_outcome_resolved,
+    financial_paid_at,
+    financial_payment_attempt_id,
+    financial_payment_expires_at,
+    financial_payment_intent_id,
+    financial_payment_session_id,
+    financial_session_create_attempt_count,
+    financial_session_create_lease_token,
+    financial_session_create_lease_until,
+    last_reconciliation_error,
+    manual_review_required_at,
+    next_reconciliation_at,
+    payment_url,
+    provider_code,
+    reconciliation_attempt_count,
+    reconciliation_reason,
+    reconciliation_requested_at,
+    reconciliation_resolved_at,
+    state,
+    submitted_at,
+    success_return_url,
+    tenant_id,
+    updated_at
+) ON bnpl.payment_attempts TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.payment_attempt_items TO bnpl;
 
@@ -7004,7 +7724,9 @@ GRANT SELECT, INSERT ON bnpl.payment_attempt_payers TO bnpl;
 GRANT SELECT, INSERT ON bnpl.checkout_point_decision_sources TO bnpl;
 GRANT SELECT, INSERT ON bnpl.point_checkout_financial_confirmations TO bnpl;
 GRANT EXECUTE ON FUNCTION bnpl.guard_point_checkout_financial_confirmation() TO bnpl;
-GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_point_decision_source(), bnpl.guard_contract_point_decision_source(), bnpl.guard_checkout_point_settlement_destination() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_checkout_point_decision_source(),
+bnpl.guard_contract_point_decision_source(),
+bnpl.guard_checkout_point_settlement_destination() TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.checkout_decision_allocations TO bnpl;
 
@@ -7016,11 +7738,47 @@ GRANT UPDATE (enabled, return_url, updated_at) ON bnpl.merchant_return_destinati
 
 GRANT SELECT, INSERT ON bnpl.checkout_sessions TO bnpl;
 
-GRANT UPDATE (canceled_at, cancellation_pending_at, cancellation_reason, completed_at, completion_method, confirmation_attempt_id, contract_id, customer_id, decision_id, evaluation_generation, expires_at, merchant_verified_at, merchant_verified_terminal_id, preferred_credit_kind, selected_credit_kind, settlement_destination_id, settlement_destination_observed_at, settlement_destination_version, status, updated_at, verification_deadline_at, verification_pending_at, verification_policy_version) ON bnpl.checkout_sessions TO bnpl;
+GRANT UPDATE (
+    canceled_at,
+    cancellation_pending_at,
+    cancellation_reason,
+    completed_at,
+    completion_method,
+    confirmation_attempt_id,
+    contract_id,
+    customer_id,
+    decision_id,
+    evaluation_generation,
+    expires_at,
+    merchant_verified_at,
+    merchant_verified_terminal_id,
+    preferred_credit_kind,
+    selected_credit_kind,
+    settlement_destination_id,
+    settlement_destination_observed_at,
+    settlement_destination_version,
+    status,
+    updated_at,
+    verification_deadline_at,
+    verification_pending_at,
+    verification_policy_version
+) ON bnpl.checkout_sessions TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.otp_challenges TO bnpl;
 
-GRANT UPDATE (attempt_count, context_version, expires_at, issue_id, next_issue_at, notification_accepted_at, notification_request_id, send_count, updated_at, verified_at, verifier) ON bnpl.otp_challenges TO bnpl;
+GRANT UPDATE (
+    attempt_count,
+    context_version,
+    expires_at,
+    issue_id,
+    next_issue_at,
+    notification_accepted_at,
+    notification_request_id,
+    send_count,
+    updated_at,
+    verified_at,
+    verifier
+) ON bnpl.otp_challenges TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.otp_rate_limits TO bnpl;
 
@@ -7036,7 +7794,9 @@ GRANT UPDATE (retire_at, retired_at, status, updated_at) ON bnpl.merchant_termin
 
 GRANT SELECT, INSERT ON bnpl.merchant_terminal_issuance_deliveries TO bnpl;
 
-GRANT UPDATE (api_key_ciphertext, api_key_encryption_key_id, consumed_at, purged_at) ON bnpl.merchant_terminal_issuance_deliveries TO bnpl;
+GRANT UPDATE (
+    api_key_ciphertext, api_key_encryption_key_id, consumed_at, purged_at
+) ON bnpl.merchant_terminal_issuance_deliveries TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.merchant_terminal_permissions TO bnpl;
 
@@ -7076,7 +7836,17 @@ GRANT SELECT, INSERT ON bnpl.collections_case_events TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.repayment_batches TO bnpl;
 
-GRANT UPDATE (financial_collection_payment_id, last_reason_code, next_reconciliation_at, snapshot_revision, start_fingerprint, start_idempotency_key, status, updated_at, version) ON bnpl.repayment_batches TO bnpl;
+GRANT UPDATE (
+    financial_collection_payment_id,
+    last_reason_code,
+    next_reconciliation_at,
+    snapshot_revision,
+    start_fingerprint,
+    start_idempotency_key,
+    status,
+    updated_at,
+    version
+) ON bnpl.repayment_batches TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.repayment_batch_installment_claims TO bnpl;
 
@@ -7105,12 +7875,41 @@ GRANT UPDATE (status, recoverable_amount_minor, metadata, updated_at) ON bnpl.me
 GRANT SELECT, INSERT ON bnpl.merchant_settlement_installments TO bnpl;
 
 -- due_at, share_bps, sequence, plan_id, and idempotency_key are immutable.
-GRANT UPDATE (amount_minor, claim_owner, claim_until, claim_generation, dispatch_merchant_id, dispatch_entitlement_id, financial_settlement_allocation_id, financial_settlement_attempt_id, financial_settlement_instruction_id, payout_status_evidence, payout_status_history, payout_status_conflict, last_error_code, last_reconciled_at, next_reconcile_at, reconcile_attempt_count, failed_at, status, succeeded_at, updated_at) ON bnpl.merchant_settlement_installments TO bnpl;
+GRANT UPDATE (
+    amount_minor,
+    claim_owner,
+    claim_until,
+    claim_generation,
+    dispatch_merchant_id,
+    dispatch_entitlement_id,
+    financial_settlement_allocation_id,
+    financial_settlement_attempt_id,
+    financial_settlement_instruction_id,
+    payout_status_evidence,
+    payout_status_history,
+    payout_status_conflict,
+    last_error_code,
+    last_reconciled_at,
+    next_reconcile_at,
+    reconcile_attempt_count,
+    failed_at,
+    status,
+    succeeded_at,
+    updated_at
+) ON bnpl.merchant_settlement_installments TO bnpl;
 
 -- Immutable refund input and commercial revision; workers may update lifecycle fields only.
 GRANT SELECT, INSERT ON bnpl.merchant_settlement_refund_inbox, bnpl.merchant_settlement_adjustments TO bnpl;
 GRANT UPDATE (next_attempt_at, applied_at) ON bnpl.merchant_settlement_refund_inbox TO bnpl;
-GRANT UPDATE (state, financial_adjustment_id, authoritative_result_ref, authoritative_occurred_at, claim_generation, next_attempt_at, updated_at) ON bnpl.merchant_settlement_adjustments TO bnpl;
+GRANT UPDATE (
+    state,
+    financial_adjustment_id,
+    authoritative_result_ref,
+    authoritative_occurred_at,
+    claim_generation,
+    next_attempt_at,
+    updated_at
+) ON bnpl.merchant_settlement_adjustments TO bnpl;
 
 GRANT EXECUTE ON FUNCTION bnpl.guard_financing_plan_version_update() TO bnpl;
 
@@ -7137,9 +7936,22 @@ GRANT SELECT, INSERT ON bnpl.business_partner_membership_eligibilities TO bnpl;
 
 GRANT SELECT, INSERT ON bnpl.business_partner_memberships TO bnpl;
 
-GRANT UPDATE (status, suspended_at, termination_requested_at, termination_prior_status, terminated_at, last_decision_id, updated_at) ON bnpl.business_partner_memberships TO bnpl;
+GRANT UPDATE (
+    status,
+    suspended_at,
+    termination_requested_at,
+    termination_prior_status,
+    terminated_at,
+    last_decision_id,
+    updated_at
+) ON bnpl.business_partner_memberships TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_installment_charge(), bnpl.guard_installment_settlement(), bnpl.guard_payment_attempt_freeze(), bnpl.guard_payment_items(), bnpl.verify_payment_snapshot_commit(), bnpl.reject_claimed_installment_payment_attempt() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_installment_charge(),
+bnpl.guard_installment_settlement(),
+bnpl.guard_payment_attempt_freeze(),
+bnpl.guard_payment_items(),
+bnpl.verify_payment_snapshot_commit(),
+bnpl.reject_claimed_installment_payment_attempt() TO bnpl;
 
 GRANT EXECUTE ON FUNCTION
 bnpl.guard_merchant_commission_quote(),
@@ -7152,4 +7964,5 @@ bnpl.guard_merchant_settlement_adjustment(),
 bnpl.verify_merchant_settlement_adjusted_totals()
 TO bnpl;
 
-GRANT EXECUTE ON FUNCTION bnpl.guard_contract_merchant_financial_binding(), bnpl.verify_merchant_settlement_installment_totals() TO bnpl;
+GRANT EXECUTE ON FUNCTION bnpl.guard_contract_merchant_financial_binding(),
+bnpl.verify_merchant_settlement_installment_totals() TO bnpl;
