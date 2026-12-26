@@ -107,6 +107,7 @@ func (d submitPreparedFulfillmentDeps) useCase(t *testing.T) *UseCase {
 		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 		contractfixture.Settlement{},
 		contractfixture.NoHostedCheckout{},
+		newEntitlementExecStore(),
 	)
 	require.NoError(t, err)
 
@@ -266,6 +267,14 @@ func TestSubmitPreparedCheckoutFulfillment_V2PolicyMerchantFundingWithoutPayment
 	deps.expectConn(ctx)
 	deps.contract.EXPECT().Conn(deps.conn).Return(deps.contractCQ).Once()
 	deps.contractCQ.EXPECT().GetByID(ctx, contractID).Return(contractRow, nil).Once()
+
+	seedBoundEntitlementExecution(t, uc, contractRow, now)
+	deps.conn.EXPECT().Tx(ctx, testifymock.Anything).RunAndReturn(
+		func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, mock.NewTx(t))
+		},
+	).Once()
+	deps.expectConn(ctx)
 
 	output, err := uc.SubmitPreparedCheckoutFulfillment(ctx, CreateContractOutput{
 		Result:          CreateContractResultAlreadyExists,

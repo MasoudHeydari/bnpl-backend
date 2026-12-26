@@ -128,6 +128,7 @@ func (d expirePaymentPendingDeps) newUseCase(t *testing.T, grace time.Duration, 
 		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 		contractfixture.Settlement{},
 		contractfixture.NoHostedCheckout{},
+		newEntitlementExecStore(),
 	)
 	if err != nil {
 		panic(err)

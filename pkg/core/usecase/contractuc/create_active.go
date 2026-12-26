@@ -477,7 +477,7 @@ func (uc *UseCase) finalizeMerchantFundingActivation(
 				return err
 			}
 
-			err = uc.requirePointEntitlementConflictFreeTx(ctx, tx, contractRow)
+			_, err = uc.requireEntitlementEvidenceTx(ctx, tx, contractRow, recorded)
 			if err != nil {
 				return err
 			}
@@ -715,11 +715,11 @@ func (uc *UseCase) loadContract(ctx context.Context, contractID model.ContractID
 }
 
 func financialRecognitionMatches(contractRow model.Contract, recorded merchantEntitlementRecord) bool {
-	if !contractHasFinancialRecognition(contractRow) {
+	if !contractHasFinancialRecognition(contractRow) || contractRow.FinancialReceivableID == nil {
 		return false
 	}
 
-	if !recorded.AlreadyBound && (contractRow.ActivatedAt == nil || !recorded.RecognizedAt.Equal(*contractRow.ActivatedAt)) {
+	if recorded.RecognizedAt.IsZero() || contractRow.ActivatedAt == nil || !recorded.RecognizedAt.Equal(*contractRow.ActivatedAt) {
 		return false
 	}
 

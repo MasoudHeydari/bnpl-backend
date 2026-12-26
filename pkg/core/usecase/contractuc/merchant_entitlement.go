@@ -2,6 +2,7 @@ package contractuc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -21,7 +22,6 @@ type merchantEntitlementRecord struct {
 	MerchantEntitlementID model.ExternalMerchantEntitlementID
 	ReceivableID          string
 	AlreadyBound          bool
-	Point                 bool
 	RecognizedAt          time.Time
 
 	// Quote is the commission assessed before the Financial Core call. It is
@@ -58,16 +58,18 @@ func (uc *UseCase) EnsureMerchantEntitlement(
 	return uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
 		return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
 			contractQ := uc.contract.Tx(tx)
-			if recorded.Point {
-				contractRow, bindErr := contractQ.LockByID(ctx, contractID)
-				if bindErr != nil {
-					return bindErr
-				}
+			contractRow, bindErr := contractQ.LockByID(ctx, contractID)
+			if bindErr != nil {
+				return bindErr
+			}
 
-				bindErr = uc.requirePointEntitlementConflictFreeTx(ctx, tx, contractRow)
-				if bindErr != nil {
-					return bindErr
-				}
+			if contractRow.Status != model.ActiveContractStatus {
+				return contractStatusDoesNotAllowCreationError()
+			}
+
+			_, bindErr = uc.requireEntitlementEvidenceTx(ctx, tx, contractRow, recorded)
+			if bindErr != nil {
+				return bindErr
 			}
 
 			if _, bindErr := contractQ.BindMerchantEntitlementIfAbsent(
@@ -127,16 +129,14 @@ func (uc *UseCase) recordMerchantEntitlement(
 			return err
 		}
 
-		// A Point replay can have observed payment_pending just before the
-		// concurrent confirmer committed the original recognition. Only an
-		// already-bound active contract can take that replay path; never
-		// dispatch an additional entitlement request here.
-		pointActivationWon := contractRow.PointCheckoutSessionID != nil &&
-			contractRow.Status == model.ActiveContractStatus &&
+		// Any channel's merchant-funding replay can observe payment_pending
+		// just before a concurrent confirmer commits the original recognition.
+		// Only an already-bound active contract may take this replay path.
+		activationWon := contractRow.Status == model.ActiveContractStatus &&
 			contractStatusAllowed(model.PaymentPendingContractStatus, allowedStatuses) &&
 			contractHasFinancialRecognition(contractRow)
 
-		if !pointActivationWon && !contractStatusAllowed(contractRow.Status, allowedStatuses) {
+		if !activationWon && !contractStatusAllowed(contractRow.Status, allowedStatuses) {
 			return cerr.Conflict(
 				fmt.Errorf("%s: contract status does not allow merchant entitlement recording", op),
 				map[string]any{"contract_id": contractID, "status": contractRow.Status},
@@ -196,27 +196,29 @@ func (uc *UseCase) recordMerchantEntitlement(
 	}
 
 	if contractHasFinancialRecognition(contractRow) {
-		if contractRow.PointCheckoutSessionID != nil {
-			if uc.financialExecutions == nil {
-				return merchantEntitlementRecord{}, cerr.ServiceUnavailable(fmt.Errorf("%s: durable point entitlement execution is not configured", op))
-			}
+		var evidence commandreceipt.MerchantEntitlementEvidence
+		err = uc.pool.Conn(ctx, func(ctx context.Context, conn repo.Conn) error {
+			return conn.Tx(ctx, func(ctx context.Context, tx repo.Tx) error {
+				var readErr error
+				evidence, readErr = uc.requireEntitlementEvidenceTx(ctx, tx, contractRow, merchantEntitlementRecord{
+					MerchantEntitlementID: *contractRow.FinancialMerchantEntitlementID,
+				})
+				return readErr
+			})
+		})
+		if err != nil {
+			return merchantEntitlementRecord{}, err
+		}
 
-			err = commandreceipt.RequireNoFinancialConflict(
-				ctx,
-				uc.pool,
-				uc.financialExecutions,
-				merchantEntitlementCommandID(contractRow.ID),
-				merchantEntitlementOperation,
-			)
-			if err != nil {
-				return merchantEntitlementRecord{}, err
-			}
+		if contractRow.FinancialReceivableID == nil || strings.TrimSpace(*contractRow.FinancialReceivableID) == "" {
+			return merchantEntitlementRecord{}, cerr.ServiceUnavailable(fmt.Errorf("%s: incomplete persisted financial recognition", op))
 		}
 
 		return merchantEntitlementRecord{
 			MerchantEntitlementID: *contractRow.FinancialMerchantEntitlementID,
 			ReceivableID:          strings.TrimSpace(*contractRow.FinancialReceivableID),
 			AlreadyBound:          true,
+			RecognizedAt:          evidence.RecognizedAt,
 		}, nil
 	}
 
@@ -302,9 +304,10 @@ func (uc *UseCase) recordMerchantEntitlement(
 		SettlementDestination:             destination,
 	}
 
-	requireRecognition := plan.ActivationMode == checkout.ActivationAfterMerchantFunding ||
-		contractRow.PointCheckoutSessionID != nil
-	result, err := uc.recordMerchantEntitlementWithFinancialCore(ctx, contractRow, input, requireRecognition)
+	// Recognition is a required immutable financial fact for the shared
+	// settlement lifecycle. The activation timestamp of an upfront-paid
+	// contract remains the authoritative payment timestamp, not this value.
+	result, err := uc.recordMerchantEntitlementWithFinancialCore(ctx, contractRow, input)
 	if err != nil {
 		return merchantEntitlementRecord{}, err
 	}
@@ -312,7 +315,6 @@ func (uc *UseCase) recordMerchantEntitlement(
 	entitlementID, recognizedAt, err := validateRecordedMerchantEntitlementResult(
 		result,
 		contractRow,
-		requireRecognition,
 	)
 	if err != nil {
 		return merchantEntitlementRecord{}, err
@@ -327,7 +329,6 @@ func (uc *UseCase) recordMerchantEntitlement(
 		ReceivableID:          entitlementID.String(),
 		RecognizedAt:          recognizedAt,
 		Quote:                 quote,
-		Point:                 contractRow.PointCheckoutSessionID != nil,
 	}, nil
 }
 
@@ -351,20 +352,7 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 	ctx context.Context,
 	contractRow model.Contract,
 	input extcheckoutpayment.RecordMerchantEntitlementInput,
-	requireRecognition bool,
 ) (extcheckoutpayment.RecordMerchantEntitlementResult, error) {
-	const op = "contractuc.UseCase.recordMerchantEntitlementWithFinancialCore"
-
-	if contractRow.PointCheckoutSessionID == nil {
-		return uc.checkoutPaymentClient.RecordMerchantEntitlement(ctx, input)
-	}
-
-	if uc.financialExecutions == nil {
-		return extcheckoutpayment.RecordMerchantEntitlementResult{}, cerr.ServiceUnavailable(
-			fmt.Errorf("%s: durable point entitlement execution is not configured", op),
-		)
-	}
-
 	commandID := merchantEntitlementCommandID(contractRow.ID)
 	stable, err := commandreceipt.RunExclusiveWithEvidence(
 		ctx,
@@ -395,7 +383,6 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 			id, recognizedAt, validateErr := validateRecordedMerchantEntitlementResult(
 				result,
 				contractRow,
-				requireRecognition,
 			)
 			if validateErr != nil {
 				return partial, validateErr
@@ -427,7 +414,6 @@ func (uc *UseCase) recordMerchantEntitlementWithFinancialCore(
 func validateRecordedMerchantEntitlementResult(
 	result extcheckoutpayment.RecordMerchantEntitlementResult,
 	contractRow model.Contract,
-	requireRecognition bool,
 ) (model.ExternalMerchantEntitlementID, time.Time, error) {
 	const op = "contractuc.validateRecordedMerchantEntitlementResult"
 
@@ -442,12 +428,10 @@ func validateRecordedMerchantEntitlementResult(
 	}
 
 	recognizedAt := result.RecognizedAt.UTC().Truncate(time.Microsecond)
-	if requireRecognition {
-		if err := validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt); err != nil {
-			return model.ExternalMerchantEntitlementID{}, time.Time{}, financialCoreCheckoutPaymentUnavailableError(
-				extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, err),
-			)
-		}
+	if err := validateMerchantFundingRecognitionTime(recognizedAt, contractRow.CreatedAt); err != nil {
+		return model.ExternalMerchantEntitlementID{}, time.Time{}, financialCoreCheckoutPaymentUnavailableError(
+			extcheckoutpayment.NewFailure(extcheckoutpayment.FailureClassAmbiguous, err),
+		)
 	}
 
 	return entitlementID, recognizedAt, nil
@@ -474,21 +458,50 @@ func merchantEntitlementCommandID(contractID model.ContractID) uuid.UUID {
 	return commandreceipt.MerchantEntitlementCommandID(contractID)
 }
 
-func (uc *UseCase) requirePointEntitlementConflictFreeTx(ctx context.Context, tx repo.Tx, contractRow model.Contract) error {
-	const op = "contractuc.UseCase.requirePointEntitlementConflictFreeTx"
-	if contractRow.PointCheckoutSessionID == nil {
-		return nil
-	}
-
-	if uc.financialExecutions == nil {
-		return cerr.ServiceUnavailable(fmt.Errorf("%s: durable point entitlement execution is not configured", op))
-	}
-
-	return commandreceipt.RequireNoFinancialConflictTx(
+// requireEntitlementEvidenceTx fences the local binding with the exact
+// recognized entitlement while holding the same execution lock as conflict
+// reconciliation. It never uses the provider response outside this fence.
+func (uc *UseCase) requireEntitlementEvidenceTx(
+	ctx context.Context,
+	tx repo.Tx,
+	contractRow model.Contract,
+	recorded merchantEntitlementRecord,
+) (commandreceipt.MerchantEntitlementEvidence, error) {
+	const op = "contractuc.UseCase.requireEntitlementEvidenceTx"
+	zero := commandreceipt.MerchantEntitlementEvidence{}
+	row, err := commandreceipt.SuccessfulFinancialExecutionTx(
 		ctx,
 		tx,
 		uc.financialExecutions,
 		merchantEntitlementCommandID(contractRow.ID),
 		merchantEntitlementOperation,
 	)
+	if err != nil {
+		return zero, err
+	}
+
+	var input extcheckoutpayment.RecordMerchantEntitlementInput
+	err = json.Unmarshal(row.ImmutableInput, &input)
+	if err != nil {
+		return zero, cerr.ServiceUnavailable(fmt.Errorf("%s: malformed financial input: %w", op, err))
+	}
+
+	if input.SourceType != financialSourceType || input.SourceID != contractRow.ID.String() ||
+		input.SourceVersion == nil || *input.SourceVersion != *financialSourceVersion() {
+		return zero, cerr.Conflict(fmt.Errorf("%s: entitlement execution does not belong to this contract", op))
+	}
+
+	var evidence commandreceipt.MerchantEntitlementEvidence
+	err = json.Unmarshal(row.Result, &evidence)
+	if err != nil {
+		return zero, cerr.ServiceUnavailable(fmt.Errorf("%s: malformed financial result: %w", op, err))
+	}
+
+	if evidence.MerchantEntitlementID.IsZero() || evidence.MerchantEntitlementID != recorded.MerchantEntitlementID ||
+		validateMerchantFundingRecognitionTime(evidence.RecognizedAt, contractRow.CreatedAt) != nil ||
+		(!recorded.RecognizedAt.IsZero() && !evidence.RecognizedAt.Equal(recorded.RecognizedAt)) {
+		return zero, cerr.Conflict(fmt.Errorf("%s: entitlement evidence does not match the contract binding", op))
+	}
+
+	return evidence, nil
 }

@@ -598,12 +598,11 @@ func (a *App) NewUseCases() (UseCases, error) {
 		paymentLinkAdmission,
 		merchantSettlementUseCase,
 		hostedExpiry,
+		financialcommandexecutionrp.New(),
 	)
 	if err != nil {
 		return UseCases{}, fmt.Errorf("%s: initialize contract use case: %w", op, err)
 	}
-
-	contractUseCase.UseFinancialCommandExecutions(financialcommandexecutionrp.New())
 
 	customerPhoneBox, err := a.Config.Usecases.CheckoutSession.NewCustomerPhoneBox()
 	if err != nil {

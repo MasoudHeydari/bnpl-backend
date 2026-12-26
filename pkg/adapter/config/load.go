@@ -674,6 +674,7 @@ func (c *Config) NewContractUseCase(
 	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	merchantSettlement contractuc.MerchantSettlementPlanner,
 	hostedCheckoutSync contractuc.HostedCheckoutSync,
+	financialExecutions repo.FinancialCommandExecutions,
 ) (*contractuc.UseCase, error) {
 	notificationCommandsTopic := strings.TrimSpace(c.Infrastructure.Messaging.Kafka.Topics.NotificationCommands)
 	if notificationCommandsTopic == "" {
@@ -716,6 +717,7 @@ func (c *Config) NewContractUseCase(
 		paymentLinkAdmission,
 		merchantSettlement,
 		hostedCheckoutSync,
+		financialExecutions,
 	)
 }
 

@@ -2,6 +2,7 @@ package contractuc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -135,19 +136,21 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 		},
 	)).Return(extcheckoutpayment.RecordMerchantEntitlementResult{
 		MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.MustParse("8018a5e5-cb46-5893-beb2-0a328d7aaede")),
+		RecognizedAt:          now,
 	}, nil).Once()
 
-	pool.EXPECT().Conn(ctx, testifymock.Anything).RunAndReturn(
+	pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).RunAndReturn(
 		func(ctx context.Context, handler repo.ConnHandler) error {
 			return handler(ctx, conn)
 		},
-	).Once()
-	conn.EXPECT().Tx(ctx, testifymock.Anything).RunAndReturn(
+	).Times(3)
+	conn.EXPECT().Tx(testifymock.Anything, testifymock.Anything).RunAndReturn(
 		func(ctx context.Context, handler repo.TxHandler) error {
 			return handler(ctx, tx)
 		},
-	).Once()
+	).Times(3)
 	contractRepo.EXPECT().Tx(tx).Return(contractTx).Once()
+	contractTx.EXPECT().LockByID(ctx, contractID).Return(contractRow, nil).Once()
 	contractTx.EXPECT().BindMerchantEntitlementIfAbsent(ctx, contractID, model.ExternalMerchantEntitlementID(uuid.MustParse("8018a5e5-cb46-5893-beb2-0a328d7aaede")), now).
 		Return(contractRow, nil).Once()
 	contractTx.EXPECT().BindReceivableIfAbsent(ctx, contractID, "8018a5e5-cb46-5893-beb2-0a328d7aaede", now).
@@ -164,6 +167,7 @@ func TestEnsureMerchantEntitlement_PersistsEntitlementAndReceivableWithExternalI
 		checkoutPaymentClient: checkoutClient,
 		clock:                 adapterclock.NewFixed(now, time.UTC),
 		merchantSettlement:    contractfixture.Settlement{},
+		financialExecutions:   newEntitlementExecStore(),
 	}
 
 	err := uc.EnsureMerchantEntitlement(ctx, contractID)
@@ -374,6 +378,18 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 		},
 	)).Return(extcheckoutpayment.RecordMerchantEntitlementResult{}, fcErr).Once()
 
+	tx := mock.NewTx(t)
+	pool.EXPECT().Conn(testifymock.Anything, testifymock.Anything).RunAndReturn(
+		func(ctx context.Context, handler repo.ConnHandler) error {
+			return handler(ctx, conn)
+		},
+	).Twice()
+	conn.EXPECT().Tx(testifymock.Anything, testifymock.Anything).RunAndReturn(
+		func(ctx context.Context, handler repo.TxHandler) error {
+			return handler(ctx, tx)
+		},
+	).Twice()
+
 	uc := &UseCase{
 		pool:                  pool,
 		customerProfile:       customerProfile,
@@ -384,6 +400,8 @@ func TestRecordMerchantEntitlement_ActivationPendingCallsFinancialCoreOnceAndDoe
 		installment:           installmentRepo,
 		checkoutPaymentClient: checkoutClient,
 		merchantSettlement:    contractfixture.Settlement{},
+		financialExecutions:   newEntitlementExecStore(),
+		clock:                 adapterclock.NewFixed(time.Unix(1000, 0), time.UTC),
 	}
 
 	_, err := uc.recordMerchantEntitlement(ctx, contractID, model.PaymentPendingContractStatus)
@@ -402,9 +420,11 @@ func TestPointEntitlementConcurrentActivationReusesBoundRecognition(t *testing.T
 	sessionID := model.CheckoutSessionID{2}
 	entitlementID := model.ExternalMerchantEntitlementID(uuid.MustParse("81c95ee4-bb7f-572b-b9c5-53efb236dd37"))
 	receivableID := entitlementID.String()
+	recognizedAt := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 	bound := model.Contract{
 		ID:                             contractID,
 		Status:                         model.ActiveContractStatus,
+		ActivatedAt:                    &recognizedAt,
 		PointCheckoutSessionID:         &sessionID,
 		FinancialMerchantEntitlementID: &entitlementID,
 		FinancialReceivableID:          &receivableID,
@@ -432,11 +452,16 @@ func TestPointEntitlementConcurrentActivationReusesBoundRecognition(t *testing.T
 		},
 	).Once()
 	id := merchantEntitlementCommandID(contractID)
+	input, err := json.Marshal(extcheckoutpayment.RecordMerchantEntitlementInput{
+		SourceType: financialSourceType, SourceID: contractID.String(), SourceVersion: financialSourceVersion(),
+	})
+	require.NoError(t, err)
 	store.EXPECT().Lock(ctx, tx, id).Return(repo.FinancialCommandExecution{
-		CommandID: id,
-		Operation: merchantEntitlementOperation,
-		Status:    repo.FinancialCommandSucceeded,
-		Result:    []byte(`{"merchant_entitlement_id":"81c95ee4-bb7f-572b-b9c5-53efb236dd37"}`),
+		ImmutableInput: input,
+		CommandID:      id,
+		Operation:      merchantEntitlementOperation,
+		Status:         repo.FinancialCommandSucceeded,
+		Result:         []byte(`{"MerchantEntitlementID":"81c95ee4-bb7f-572b-b9c5-53efb236dd37","RecognizedAt":"2026-12-21T12:00:00Z"}`),
 	}, nil).Once()
 	uc := &UseCase{pool: pool, contract: contracts, financialExecutions: store}
 	got, err := uc.recordMerchantEntitlement(ctx, contractID, model.PaymentPendingContractStatus)
@@ -460,7 +485,6 @@ func TestRecordPointEntitlementRequiresDurableExecutionStore(t *testing.T) {
 		t.Context(),
 		model.Contract{ID: model.ContractID{1}, PointCheckoutSessionID: &sessionID},
 		extcheckoutpayment.RecordMerchantEntitlementInput{SourceID: "contract-1"},
-		true,
 	)
 	require.Error(t, err)
 }

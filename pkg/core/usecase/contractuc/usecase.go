@@ -111,15 +111,9 @@ type UseCase struct {
 	// cancellation while settlement is in flight.
 	merchantSettlement MerchantSettlementPlanner
 
-	// financialExecutions coordinates exclusive Point entitlement recording.
-	// Outlet entitlement recording keeps the existing Financial Core replay path.
+	// financialExecutions coordinates exclusive entitlement recording for
+	// every sales channel.
 	financialExecutions repo.FinancialCommandExecutions
-}
-
-// UseFinancialCommandExecutions binds durable exclusive execution for Point
-// Merchant Entitlement recording. A missing store fails closed on that path.
-func (uc *UseCase) UseFinancialCommandExecutions(store repo.FinancialCommandExecutions) {
-	uc.financialExecutions = store
 }
 
 // New constructs the checkout contract use case with payment-attempt persistence,
@@ -167,6 +161,7 @@ func New(
 	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	merchantSettlement MerchantSettlementPlanner,
 	hostedCheckoutSync HostedCheckoutSync,
+	financialExecutions repo.FinancialCommandExecutions,
 ) (*UseCase, error) {
 	const op = "contractuc.New"
 
@@ -348,6 +343,10 @@ func New(
 		return nil, fmt.Errorf("%s: hosted checkout synchronizer is required", op)
 	}
 
+	if missingDependency(financialExecutions) {
+		return nil, fmt.Errorf("%s: financial command execution store is required", op)
+	}
+
 	return &UseCase{
 		managedRuntime:                     managedRuntime,
 		pool:                               pool,
@@ -385,6 +384,7 @@ func New(
 		newCreditUsageGuard:                newCreditUsageGuard,
 		hostedCheckoutSync:                 hostedCheckoutSync,
 		merchantSettlement:                 merchantSettlement,
+		financialExecutions:                financialExecutions,
 		merchantAdmission:                  merchantAdmission,
 		paymentLinkAdmission:               paymentLinkAdmission,
 	}, nil

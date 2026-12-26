@@ -21,6 +21,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/creditaccountrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/customerprofilerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/decisionrp"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentchargerp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/installmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantcommissionrp"
@@ -60,8 +61,9 @@ func (feeAwareActivationCheckoutPolicy) BuildContractPlan(input checkout.Contrac
 type recordingCheckoutPaymentClient struct {
 	extcheckoutpayment.Client
 
-	mu    sync.Mutex
-	calls []extcheckoutpayment.RecordMerchantEntitlementInput
+	mu           sync.Mutex
+	calls        []extcheckoutpayment.RecordMerchantEntitlementInput
+	recognizedAt time.Time
 }
 
 func (c *recordingCheckoutPaymentClient) RecordMerchantEntitlement(
@@ -73,7 +75,7 @@ func (c *recordingCheckoutPaymentClient) RecordMerchantEntitlement(
 
 	c.calls = append(c.calls, input)
 
-	return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.MustParse("6c8aead7-269e-5764-8e0b-6574ef9a2147"))}, nil
+	return extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.MustParse("6c8aead7-269e-5764-8e0b-6574ef9a2147")), RecognizedAt: c.recognizedAt}, nil
 }
 
 type fixedMerchantPolicies struct {
@@ -221,7 +223,7 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 	// Gross 210 = upfront 10 + financed 200. Installment #1 carries principal
 	// 100, upfront 10, and a non-zero customer fee 20 (total 130), with a 15
 	// discount, so the customer pays 115 now.
-	f.exec(t, `UPDATE contracts SET status='payment_pending',activated_at=NULL,requested_amount_minor=210,approved_financed_amount_minor=200,remaining_principal_amount_minor=200,upfront_amount_minor=10,payable_now_amount_minor=115,expires_at=$2,financial_payment_intent_id='intent-first',financial_payment_session_id='session-first' WHERE id=$1`, f.contract, now.Add(time.Hour))
+	f.exec(t, `UPDATE contracts SET status='payment_pending',activated_at=NULL,requested_amount_minor=210,approved_financed_amount_minor=200,remaining_principal_amount_minor=200,upfront_amount_minor=10,payable_now_amount_minor=115,expires_at=$2,financial_payment_intent_id='intent-first',financial_payment_session_id='session-first',created_at=$3 WHERE id=$1`, f.contract, now.Add(time.Hour), now.Add(-time.Hour))
 	f.exec(t, `UPDATE installments SET status='offered',installment_order=1,principal_amount_minor=100,upfront_amount_minor=10,base_fee_amount_minor=20,total_amount_minor=130,due_at=$2 WHERE id=$1`, f.installment, now)
 	f.exec(t, `INSERT INTO installments(id,decision_id,contract_id,customer_id,merchant_profile_id,installment_order,currency,principal_amount_minor,total_amount_minor,due_at,grace_period_days,collections_policy_id,collections_policy_version,collections_default_after_days,status) SELECT $2,decision_id,contract_id,customer_id,merchant_profile_id,2,'IRR',100,100,$3,2,'collections_default','v3',90,'offered' FROM installments WHERE id=$1`, f.installment, uuid.New(), now.AddDate(0, 1, 0))
 	f.exec(
@@ -305,7 +307,7 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 	settlementUC := settlementFor(true)
 	disabledSettlementUC := settlementFor(false)
 
-	fc := &recordingCheckoutPaymentClient{}
+	fc := &recordingCheckoutPaymentClient{recognizedAt: now}
 	uc := &UseCase{
 		pool:                       f.pool,
 		customerProfile:            customerprofilerp.New(),
@@ -320,6 +322,7 @@ func TestPostgreSQLFirstInstallment_NonZeroFeeActivationKeepsFeeOutOfExposureEnt
 		paymentAttempt:             paymentattemptrp.New(),
 		merchantProfile:            merchantprofilerp.New(),
 		checkoutPaymentClient:      fc,
+		financialExecutions:        financialcommandexecutionrp.New(),
 		clock:                      clk,
 		merchantSettlement:         settlementUC,
 	}

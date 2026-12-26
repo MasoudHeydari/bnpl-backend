@@ -408,9 +408,9 @@ func newConfirmSagaHarness(t *testing.T, opts confirmSagaHarnessOptions) *confir
 		linkAdmission,
 		settlement,
 		hostedExpiry,
+		financialcommandexecutionrp.New(),
 	)
 	require.NoError(t, err)
-	contractUC.UseFinancialCommandExecutions(financialcommandexecutionrp.New())
 
 	lifecycle, err := checkoutsessionuc.NewLifecycleOutbox(
 		repos.MerchantProfile,

@@ -168,6 +168,7 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 			contractfixture.UnusedPaymentLinkAdmission(t, clock),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
+			mock.NewFinancialCommandExecutions(t),
 		)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "must not exceed")
@@ -231,6 +232,7 @@ func TestContract_newUseCase_Validation(t *testing.T) {
 			contractfixture.UnusedPaymentLinkAdmission(t, clock),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
+			mock.NewFinancialCommandExecutions(t),
 		)
 		require.NoError(t, err)
 		require.NotNil(t, uc)

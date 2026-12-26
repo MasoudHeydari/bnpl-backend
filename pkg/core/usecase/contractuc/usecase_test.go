@@ -118,6 +118,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
+			newEntitlementExecStore(),
 		)
 	}
 
@@ -249,6 +250,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
+			newEntitlementExecStore(),
 		)
 		require.NoError(t, err)
 
@@ -300,6 +302,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
+			newEntitlementExecStore(),
 		)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "retry max delay")
@@ -355,6 +358,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
+			newEntitlementExecStore(),
 		)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "origination jurisdictions is required")
@@ -402,6 +406,7 @@ func TestNew_ConfigValidation(t *testing.T) {
 			contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 			contractfixture.Settlement{},
 			contractfixture.NoHostedCheckout{},
+			newEntitlementExecStore(),
 		)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cancellation saga repository is required")

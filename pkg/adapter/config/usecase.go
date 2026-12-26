@@ -612,6 +612,7 @@ func (c Contract) newUseCase(
 	paymentLinkAdmission *merchantadmission.PaymentLinkGuard,
 	merchantSettlement contractuc.MerchantSettlementPlanner,
 	hostedCheckoutSync contractuc.HostedCheckoutSync,
+	financialExecutions repo.FinancialCommandExecutions,
 ) (*contractuc.UseCase, error) {
 	sagaConfig.ApplyDefaults()
 
@@ -654,6 +655,7 @@ func (c Contract) newUseCase(
 		paymentLinkAdmission,
 		merchantSettlement,
 		hostedCheckoutSync,
+		financialExecutions,
 	)
 }
 

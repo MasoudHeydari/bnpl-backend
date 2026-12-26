@@ -134,6 +134,7 @@ func (d cancelDeps) newUseCase(t *testing.T) *UseCase {
 		contractfixture.UnusedPaymentLinkAdmission(t, mock.NewClock(t)),
 		contractfixture.Settlement{},
 		contractfixture.NoHostedCheckout{},
+		newEntitlementExecStore(),
 	)
 	if err != nil {
 		panic(err)

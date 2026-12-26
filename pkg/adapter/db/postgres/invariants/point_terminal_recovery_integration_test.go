@@ -962,9 +962,9 @@ func newPointPaymentContractUseCase(t *testing.T, f *securityFixture, fcClient f
 		linkGuard,
 		planner,
 		coremock.NewHostedCheckoutSync(t),
+		financialcommandexecutionrp.New(),
 	)
 	require.NoError(t, err)
-	uc.UseFinancialCommandExecutions(financialcommandexecutionrp.New())
 	return uc
 }
 

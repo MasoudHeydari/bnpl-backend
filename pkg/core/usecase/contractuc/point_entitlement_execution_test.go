@@ -2,6 +2,7 @@ package contractuc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -307,17 +308,17 @@ func TestPointEntitlementIncompleteRecognizedAtThenExactReplay(t *testing.T) {
 		nil,
 	).Once()
 
-	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.Error(t, err)
 	require.NotEqual(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
 	require.JSONEq(t, `{"merchant_entitlement_id":"11f382b1-46e6-54ba-9ad5-3bdfffe910e7"}`, string(store.rows[commandIDForContract(contractRow.ID)].Evidence))
 
-	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.NoError(t, err)
 	require.Equal(t, model.ExternalMerchantEntitlementID(uuid.MustParse("11f382b1-46e6-54ba-9ad5-3bdfffe910e7")), got.MerchantEntitlementID)
 	require.True(t, recognizedAt.Equal(got.RecognizedAt))
 	require.Equal(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
-	replayed, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	replayed, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.NoError(t, err)
 	require.Equal(t, got, replayed)
 	raw := store.rows[commandIDForContract(contractRow.ID)].Result
@@ -341,12 +342,12 @@ func TestPointEntitlementIncompleteIDThenExactReplay(t *testing.T) {
 		nil,
 	).Once()
 
-	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.Error(t, err)
 	require.NotEqual(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
 	require.Empty(t, store.rows[commandIDForContract(contractRow.ID)].Evidence)
 
-	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.NoError(t, err)
 	require.Equal(t, model.ExternalMerchantEntitlementID(uuid.MustParse("c062e5e2-3782-5efc-9cf9-1a1514d6a8cd")), got.MerchantEntitlementID)
 }
@@ -363,7 +364,7 @@ func TestPointEntitlementRejectsRecognitionPredatingContract(t *testing.T) {
 		nil,
 	).Once()
 
-	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.Error(t, err)
 	require.NotEqual(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
 }
@@ -380,7 +381,7 @@ func TestPointEntitlementRejectsInvalidRecognitionTimestamp(t *testing.T) {
 		),
 	).Once()
 
-	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.Error(t, err)
 }
 
@@ -397,12 +398,62 @@ func TestPointEntitlementPersistsValidResultOnceAndReplaysWithoutRPC(t *testing.
 		nil,
 	).Once()
 
-	first, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	first, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.NoError(t, err)
-	second, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	second, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.NoError(t, err)
 	require.Equal(t, first, second)
 	require.Equal(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
+}
+
+func TestNonPointEntitlementUsesDurableExecution(t *testing.T) {
+	t.Parallel()
+	for _, upfront := range []bool{false, true} {
+		t.Run(fmt.Sprint("upfront_", upfront), func(t *testing.T) {
+			uc, store, contractRow, input, client := pointEntitlementFixture(t, upfront)
+			contractRow.PointCheckoutSessionID = nil
+			valid := extcheckoutpayment.RecordMerchantEntitlementResult{
+				MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.New()),
+				RecognizedAt:          contractRow.CreatedAt.Add(time.Minute),
+			}
+			client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(valid, nil).Once()
+			first, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
+			require.NoError(t, err)
+			require.Equal(t, valid, first)
+			require.Equal(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
+			replay, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
+			require.NoError(t, err)
+			require.Equal(t, first, replay)
+		})
+	}
+}
+
+func TestNonPointEntitlementMissingRecognitionPreservesPartialEvidence(t *testing.T) {
+	t.Parallel()
+	for _, upfront := range []bool{false, true} {
+		t.Run(fmt.Sprint("upfront_", upfront), func(t *testing.T) {
+			uc, store, contractRow, input, client := pointEntitlementFixture(t, upfront)
+			contractRow.PointCheckoutSessionID = nil
+			valid := extcheckoutpayment.RecordMerchantEntitlementResult{
+				MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.New()),
+				RecognizedAt:          contractRow.CreatedAt.Add(time.Minute),
+			}
+			partial := valid
+			partial.RecognizedAt = time.Time{}
+			client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(partial, nil).Once()
+			client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(valid, nil).Once()
+			_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
+			require.Error(t, err)
+			require.NotEqual(t, repo.FinancialCommandSucceeded, store.status(commandIDForContract(contractRow.ID)))
+			changed := input
+			changed.MerchantPayableAmountMinor++
+			_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, changed)
+			require.True(t, cerr.IsCode(err, cerr.CodeIdempotencyConflict))
+			replay, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
+			require.NoError(t, err)
+			require.Equal(t, valid, replay)
+		})
+	}
 }
 
 func TestPointEntitlementConcurrentRetryAfterIncompleteResponse(t *testing.T) {
@@ -428,19 +479,19 @@ func TestPointEntitlementConcurrentRetryAfterIncompleteResponse(t *testing.T) {
 		},
 	).Twice()
 
-	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.Error(t, err)
 	done := make(chan error, 1)
 	go func() {
-		_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+		_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 		done <- err
 	}()
 	<-started
-	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	close(release)
 	require.ErrorIs(t, err, commandreceipt.ErrExecutionInProgress)
 	require.NoError(t, <-done)
-	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.NoError(t, err)
 	require.Equal(t, model.ExternalMerchantEntitlementID(uuid.MustParse("11f382b1-46e6-54ba-9ad5-3bdfffe910e7")), got.MerchantEntitlementID)
 	require.EqualValues(t, 2, calls.Load())
@@ -467,9 +518,9 @@ func TestPointEntitlementRecoveryPreservesOriginalCommandIdentity(t *testing.T) 
 		},
 	).Twice()
 
-	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.Error(t, err)
-	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.NoError(t, err)
 	require.Len(t, seen, 2)
 	require.Equal(t, seen[0], seen[1])
@@ -490,9 +541,9 @@ func TestPointEntitlementConflictingPartialEvidence(t *testing.T) {
 	client.EXPECT().RecordMerchantEntitlement(testifymock.Anything, input).Return(
 		extcheckoutpayment.RecordMerchantEntitlementResult{MerchantEntitlementID: model.ExternalMerchantEntitlementID(uuid.MustParse("6fff56bc-b7a2-5809-8337-5c2d956c3a2b")), RecognizedAt: recognizedAt}, nil,
 	).Once()
-	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.Error(t, err)
-	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err = uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.True(t, cerr.IsCode(err, cerr.CodeConflict), "%v", err)
 	row := store.rows[commandIDForContract(contractRow.ID)]
 	require.NotEqual(t, repo.FinancialCommandSucceeded, row.Status)
@@ -515,7 +566,7 @@ func TestPointEntitlementInvalidWireResultThenExactReplay(t *testing.T) {
 		nil,
 	).Once()
 
-	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	_, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.Error(t, err)
 	row := store.rows[commandIDForContract(contractRow.ID)]
 	require.Empty(t, row.Evidence)
@@ -523,10 +574,31 @@ func TestPointEntitlementInvalidWireResultThenExactReplay(t *testing.T) {
 	require.False(t, row.HasFinancialConflict())
 	require.NotEqual(t, repo.FinancialCommandSucceeded, row.Status)
 
-	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input, true)
+	got, err := uc.recordMerchantEntitlementWithFinancialCore(t.Context(), contractRow, input)
 	require.NoError(t, err)
 	require.Equal(t, id, got.MerchantEntitlementID)
 	row = store.rows[commandIDForContract(contractRow.ID)]
 	require.Equal(t, repo.FinancialCommandSucceeded, row.Status)
 	require.False(t, row.HasFinancialConflict())
+}
+
+// seedBoundEntitlementExecution represents a recognition already committed by
+// the shared execution path, before a fixture begins testing checkout replay.
+func seedBoundEntitlementExecution(t *testing.T, uc *UseCase, contract model.Contract, recognizedAt time.Time) {
+	t.Helper()
+	id := merchantEntitlementCommandID(contract.ID)
+	result, err := json.Marshal(commandreceipt.MerchantEntitlementEvidence{
+		MerchantEntitlementID: *contract.FinancialMerchantEntitlementID,
+		RecognizedAt:          recognizedAt,
+	})
+	require.NoError(t, err)
+	input, err := json.Marshal(extcheckoutpayment.RecordMerchantEntitlementInput{
+		SourceType: financialSourceType, SourceID: contract.ID.String(), SourceVersion: financialSourceVersion(),
+	})
+	require.NoError(t, err)
+	store := uc.financialExecutions.(*entitlementExecStore)
+	store.rows[id] = repo.FinancialCommandExecution{
+		CommandID: id, Operation: merchantEntitlementOperation,
+		Status: repo.FinancialCommandSucceeded, Result: result, ImmutableInput: input,
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/financialcommandexecutionrp"
 	"strings"
 	"testing"
 	"time"
@@ -298,6 +299,7 @@ func assertPrepareCheckoutContractMerchantFence(
 		linkGuard,
 		contractfixture.Settlement{},
 		contractfixture.NoHostedCheckout{},
+		financialcommandexecutionrp.New(),
 	)
 	require.NoError(t, err)
 

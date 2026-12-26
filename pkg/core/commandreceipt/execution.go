@@ -40,12 +40,29 @@ func RequireNoFinancialConflict(ctx context.Context, pool repo.Pool, store repo.
 // RequireNoFinancialConflictTx protects a dependent transaction with the same
 // execution-row lock used to persist new financial evidence.
 func RequireNoFinancialConflictTx(ctx context.Context, tx repo.Tx, store repo.FinancialCommandExecutions, id uuid.UUID, operation string) error {
+	_, err := SuccessfulFinancialExecutionTx(ctx, tx, store, id, operation)
+	return err
+}
+
+// SuccessfulFinancialExecutionTx locks and returns the authoritative execution
+// for a dependent domain mutation that must also compare immutable evidence.
+func SuccessfulFinancialExecutionTx(
+	ctx context.Context,
+	tx repo.Tx,
+	store repo.FinancialCommandExecutions,
+	id uuid.UUID,
+	operation string,
+) (repo.FinancialCommandExecution, error) {
 	row, err := store.Lock(ctx, tx, id)
 	if err != nil {
-		return err
+		return repo.FinancialCommandExecution{}, err
 	}
 
-	return requireSuccessfulExecution(row, id, operation)
+	if err := requireSuccessfulExecution(row, id, operation); err != nil {
+		return repo.FinancialCommandExecution{}, err
+	}
+
+	return row, nil
 }
 
 func requireSuccessfulExecution(row repo.FinancialCommandExecution, id uuid.UUID, operation string) error {
