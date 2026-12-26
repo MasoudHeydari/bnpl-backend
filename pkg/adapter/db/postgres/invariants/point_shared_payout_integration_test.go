@@ -4,6 +4,10 @@ package invariants
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +27,7 @@ import (
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementadjustmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementinstallmentrp"
 	"github.com/parstis/bnpl-backend/pkg/adapter/db/postgres/merchantsettlementplanrp"
+	financialcorefake "github.com/parstis/bnpl-backend/pkg/adapter/external/services/financialcore/fake"
 	adapterclock "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/clock"
 	lognoop "github.com/parstis/bnpl-backend/pkg/adapter/infrastructure/log/noop"
 	fc "github.com/parstis/bnpl-backend/pkg/core/external/checkoutpayment"
@@ -131,4 +136,81 @@ func requireSharedPointPayout(t *testing.T, fx *pointTerminalRecoveryFixture, pu
 	require.Equal(t, "completed", planState)
 	peer.AssertNumberOfCalls(t, "RequestSettlement", 1)
 	peer.AssertNumberOfCalls(t, "ActivateNewPosition", 0)
+}
+
+// Verify the entire branchless financial path with the project's stateful FC
+// fake and real PostgreSQL. Only the test merchant/destination fixture keys
+// are substituted; the fake's behavior, RPC contracts and domain stay intact.
+func TestPostgreSQLPointPurchasesSettleThroughOfficialFake(t *testing.T) {
+	fx := newPointTerminalRecoveryFixtureWithPlan(t, 25, false, true)
+	raw, err := os.ReadFile("../../../../../configs/fakes/financial-core.yaml")
+	require.NoError(t, err)
+	original := "merchant_id: 11111111-1111-4111-8111-111111111111\n            response:\n              ready:\n                destination_id: 64bc227b-e390-4f13-bd9d-efe656bd11e2\n                destination_version: '1'"
+	require.Contains(t, string(raw), original)
+	modified := fmt.Sprintf("merchant_id: %s\n            response:\n              ready:\n                destination_id: %s\n                destination_version: '%d'", fx.scope.ExternalMerchantID, fx.proof.SettlementDestination.ID, fx.proof.SettlementDestination.Version)
+	fixture := filepath.Join(t.TempDir(), "financial-core.yaml")
+	require.NoError(t, os.WriteFile(fixture, []byte(strings.Replace(string(raw), original, modified, 1)), 0o600))
+	clk := adapterclock.NewFixed(time.Now().UTC(), time.UTC)
+	peer, err := financialcorefake.NewWithFixtures(financialcorefake.Config{}, &clk, fixture, "")
+	require.NoError(t, err)
+	contractUC := newPointPaymentContractUseCase(t, fx.f, peer)
+	ctx := trace.WithCorrelationID(trace.WithTraceID(fx.f.ctx, "trace-point-official-fake"), "corr-point-official-fake")
+	var entitlements []model.ExternalMerchantEntitlementID
+	var contracts []model.ContractID
+	var due time.Time
+	for i := range 2 {
+		purchase := fx.seedNewCustomerPurchase(t, fmt.Sprintf("point-official-fake-%d", i), false, true)
+		clk.Time = time.Now().UTC()
+		out, err := contractUC.SubmitPointCheckoutConfirmation(ctx, purchase.claim)
+		require.NoError(t, err)
+		require.False(t, out.PaymentRequired)
+		var entitlement model.ExternalMerchantEntitlementID
+		var state string
+		var installmentDue time.Time
+		require.NoError(t, fx.f.runtime.Pool.QueryRow(ctx, `SELECT c.status,c.financial_merchant_entitlement_id,i.due_at FROM contracts c JOIN merchant_settlement_plans p ON p.contract_id=c.id JOIN merchant_settlement_installments i ON i.plan_id=p.id WHERE c.id=$1`, purchase.claim.ContractID).Scan(&state, &entitlement, &installmentDue))
+		require.Equal(t, "active", state)
+		if installmentDue.After(due) {
+			due = installmentDue
+		}
+		entitlements = append(entitlements, entitlement)
+		contracts = append(contracts, purchase.claim.ContractID)
+	}
+	require.NotEqual(t, entitlements[0], entitlements[1])
+	clk.Time = due.Add(time.Hour)
+	allocations := checkoutdecisionallocationrp.New()
+	registry, err := dynamicpolicy.NewRegistry(merchantcommission.Family(), settlementpolicy.Family())
+	require.NoError(t, err)
+	managed, err := policymanagementuc.NewRuntime(managedpolicyrp.New(), registry, &clk, allocations, financingplanrp.New())
+	require.NoError(t, err)
+	planner, err := merchantsettlementuc.New(fx.f.runtime, merchantcommissionrp.New(), merchantsettlementplanrp.New(), merchantsettlementinstallmentrp.New(), merchantsettlementadjustmentrp.New(), contractrp.New(), merchantprofilerp.New(), allocations, agreementrp.New(), managed, managed, managed, coremock.NewMerchantSettlementClient(t), coremock.NewMerchantSettlementRecoveryStatusClient(t), &clk, lognoop.New(), merchantsettlementuc.Settings{BatchSize: 25, ClaimLease: time.Minute, ClaimOwner: "point-official-fake-worker"})
+	require.NoError(t, err)
+	lifecycle, err := merchantsettlementuc.NewSettlementLifecycle(fx.f.runtime, commandreceiptrp.New(), financialcommandexecutionrp.New(), &clk, peer, "bnpl-local-settlement-success")
+	require.NoError(t, err)
+	result, err := planner.ProcessDue(ctx, lifecycle)
+	require.NoError(t, err)
+	require.Equal(t, 2, result.Claimed)
+	require.Equal(t, 2, result.Succeeded)
+	var position uuid.UUID
+	for i, entitlement := range entitlements {
+		lookup, err := peer.LookupSettlementPosition(ctx, entitlement)
+		require.NoError(t, err)
+		require.Equal(t, extmerchantsettlement.PositionLookupActive, lookup.Outcome)
+		if position == uuid.Nil {
+			position = lookup.Position.ID
+		}
+		require.Equal(t, position, lookup.Position.ID)
+		var state, allocation, payout, attempt string
+		require.NoError(t, fx.f.runtime.Pool.QueryRow(ctx, `SELECT i.status,i.financial_settlement_allocation_id,i.financial_settlement_instruction_id,i.financial_settlement_attempt_id FROM merchant_settlement_installments i JOIN merchant_settlement_plans p ON p.id=i.plan_id WHERE p.contract_id=$1`, contracts[i]).Scan(&state, &allocation, &payout, &attempt))
+		require.Equal(t, "succeeded", state)
+		observed, err := peer.GetSettlementPayoutStatus(ctx, uuid.MustParse(payout))
+		require.NoError(t, err)
+		require.Equal(t, extmerchantsettlement.PayoutSucceeded, observed.Status)
+		require.Equal(t, allocation, observed.AllocationID.String())
+		require.NotNil(t, observed.AttemptID)
+		require.Equal(t, attempt, observed.AttemptID.String())
+	}
+	var activations, payouts int
+	require.NoError(t, fx.f.runtime.Pool.QueryRow(ctx, `SELECT count(*) FILTER(WHERE operation='merchant_settlement.activate_new_position' AND status='succeeded'), count(*) FILTER(WHERE operation='merchant_settlement.request' AND status='succeeded') FROM financial_command_executions`).Scan(&activations, &payouts))
+	require.Equal(t, 1, activations)
+	require.Equal(t, 2, payouts)
 }
